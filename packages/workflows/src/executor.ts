@@ -1564,10 +1564,12 @@ class Executor {
       nodeType: step.kind,
       // R6: the owner watches the step itself.
       watched: step,
-      ...(frame.next?.kind === "if"
+      // v0.26: the goal check, before the run takes the next step: a fork's path or an End that
+      // fails right after this step.
+      ...(frame.next?.kind === "if" || frame.next?.kind === "stop"
         ? {
             lookahead: (output: unknown) =>
-              endsShortOf(frame.next as processes.IfStep, step.id, output, frame.scope),
+              endsShortAfter(frame.next as processes.Step, step.id, output, frame.scope),
           }
         : {}),
       verdicts: () => conferred,
@@ -5846,6 +5848,21 @@ function withoutNext(frame: Frame): Frame {
  * of its goal. Read with the rules the fork itself uses, on the run's data with this result in
  * the step's place; an agent's own choice isn't foreseen (it is the agent's to make).
  */
+/**
+ * v0.26 (§10.26): the goal check on what comes right after a step: an End that fails, or a fork
+ * (`endsShortOf`) whose path for this result does. Anything else: null.
+ */
+export function endsShortAfter(
+  next: processes.Step,
+  stepId: string,
+  output: unknown,
+  scope: RunContext,
+): AnomalySignal | null {
+  if (next.kind === "stop")
+    return next.status === "failed" ? { kind: "ends_short", end: next.name } : null;
+  return next.kind === "if" ? endsShortOf(next, stepId, output, scope) : null;
+}
+
 export function endsShortOf(
   fork: processes.IfStep,
   stepId: string,
@@ -5859,6 +5876,9 @@ export function endsShortOf(
   };
   const path = fork.paths.find((p) => evaluateRules(p.when, seen));
   const branch = path ? path.steps : fork.otherwise.steps;
+  // A fork that opens the path is read with the same result in place (its own path may end short).
+  const first = branch[0];
+  if (first?.kind === "if") return endsShortOf(first, stepId, output, scope);
   const end = branch.find((s) => s.kind === "stop" && s.status === "failed");
   if (!end) return null;
   return {

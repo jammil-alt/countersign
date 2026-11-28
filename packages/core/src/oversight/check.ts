@@ -95,8 +95,8 @@ export const AnomalySignalView = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("asked_for_help"), question: z.string() }),
   z.object({
     kind: z.literal("ends_short"),
-    fork: z.string(),
-    path: z.string(),
+    fork: z.string().optional(),
+    path: z.string().optional(),
     end: z.string(),
   }),
 ]);
@@ -159,7 +159,9 @@ export function signalWords(signal: AnomalySignalView | AnomalySignal): string {
     case "asked_for_help":
       return "the step asked how to handle a case its plan didn't cover";
     case "ends_short":
-      return `the run was about to take "${signal.path}" at "${signal.fork}", which ends at "${signal.end}" without reaching its goal`;
+      return signal.fork
+        ? `the run was about to take "${signal.path}" at "${signal.fork}", which ends at "${signal.end}" without reaching its goal`
+        : `the run was about to end at "${signal.end}" without reaching its goal`;
   }
 }
 

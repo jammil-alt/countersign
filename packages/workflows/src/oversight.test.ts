@@ -12,7 +12,7 @@ import {
   successReviewDue,
 } from "@countersign/core";
 import { describe, expect, it } from "vitest";
-import { endsShortOf } from "./executor";
+import { endsShortAfter, endsShortOf } from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN, SKILL, WRITE_TOOL, wf } from "./fakes.test-helper";
 // R6
@@ -179,6 +179,35 @@ describe("a run about to end short of its goal", () => {
     );
     expect(result).toMatchObject({ status: "failed" });
     expect(o.requests).toHaveLength(1);
+  });
+
+  // v0.26: the goal check also looks at an End right after the step, and a fork opening a path.
+  it("reviews a result the run would end on at a failed End right after it", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+    const o = port({ action: "continue", note: "Nothing to book is right." });
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: {} }),
+        { id: "needs", kind: "stop", name: "Needs a person", status: "failed" },
+      ]),
+      {},
+    );
+    expect(o.requests[0]?.signals).toEqual([{ kind: "ends_short", end: "Needs a person" }]);
+    const fork = coding().steps[1] as processes.IfStep;
+    const scope = { trigger: {}, steps: {} } as never;
+    const nested = {
+      ...fork,
+      paths: [],
+      otherwise: { id: "o", steps: [fork] },
+    } as processes.IfStep;
+    expect(endsShortAfter(nested, "code", { count: 0 }, scope)).toMatchObject({
+      kind: "ends_short",
+      end: "Needs a person",
+    });
+    expect(endsShortAfter(nested, "code", { count: 1 }, scope)).toBeNull();
   });
 
   it("reads which path a result would take with the fork's own rules", () => {
