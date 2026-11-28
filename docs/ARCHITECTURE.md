@@ -10,8 +10,9 @@
 > to confirm actions or ask questions." **The area owner becomes a loop that works toward the run's
 > goal**, not one decision per failed step: when a run fails, a step meets a case its plan doesn't
 > cover, or a run would end short of its goal, the owner reads where the run is, looks things up,
-> talks with the agent's human owner, makes changes through the same gate and approvals as any
-> step, and resumes the run, until the goal is met or it hands over. The plan stays the operator's;
+> talks with the agent's human owner, asks the client's other agents and owners, calls their
+> processes (a chart-of-accounts agent's "Create an account"), makes changes through the same gate
+> and approvals as any step, and resumes the run, until the goal is met or it hands over. The plan stays the operator's;
 > what the owner does outside it is a recorded, approved recovery that lets a plan step finish, and
 > becomes a memory note and a proposal. Changed: §10.11 and §10.15 (the owner may call tools in its
 > loop), §10.26 (new); CLAUDE.md invariant 9 (wording drafted in §10.26, not yet applied).
@@ -4032,6 +4033,8 @@ The area owner (§10.15) runs a **loop** for a run that needs it, toward **the r
 | `look` | Calls one of the agent's **read** actions (a connector's Get, an area's Get), within the agent's bindings and grants: the chart of accounts, vendors, projects, a document. |
 | `message` | Writes to the agent's **human owner** (below) and waits for their reply: a question, choices it found, or what it is about to do. |
 | `change` | Proposes one of the agent's **write** actions (a Change, a Save), e.g. create the liability account. It becomes an `external_action` like any step's, with approval **required**; the human owner approves or rejects it in the conversation. |
+| `consult` | Asks another of the client's agents, or another area's owner, a question (below). It only answers: from its notes, memory and read actions. |
+| `call` | Starts a process of another of the client's agents that accepts calls, with an input, waits for that run to end, and reads its declared outputs (below). |
 | `resume` | Runs a step of the plan again: unchanged (`retry`), with a corrected input (`retry_with`), or with an instruction beside its input as data (the step's `help`). The gate decides every write the step makes, again. |
 | `finish` | `done` when the goal is met; `hand_over` with what it tried and found (the operator, or the client's team, takes it from there); `stop` when the run must not go on. |
 
@@ -4039,6 +4042,38 @@ The area owner (§10.15) runs a **loop** for a run that needs it, toward **the r
    with its declared outputs, and what the run took in is accounted for (every receipt read is booked
    or handed to a person). Code checks what the plan declares; the owner judges the rest and says why.
 4. Repeats until `finish`, a limit, or the deadline.
+
+#### Other agents and owners
+
+The owner isn't alone: the client may already have a process for what the case needs. A chart of
+accounts agent with a "Create an account" process should create the account, not the receipts
+owner doing it itself.
+
+- **Delegate first.** When a process of the client's accepts the call and does what is needed, the
+  owner calls it rather than making the change itself; `change` is for what no process does. The
+  owner is shown the processes it may call: each one's agent, purpose, input and declared outputs.
+- **Only what accepts it.** A process can be called only when its workflow has a hand-off trigger
+  (§10.8) that accepts the run's agent, or any of the client's owners. The operator decides what
+  may be called by building that trigger; nothing is callable by default.
+- **Same client, its own rules.** A called process is another of the same client's agents
+  (invariant 1), never a template or another client's. It runs as its own run, under its own plan,
+  grants, mode and approvals: the caller lends it no access, and its writes are approved as its own
+  steps say. It runs in the caller's mode: a test run calls a test run, which writes nothing.
+- **No circles.** A call counts as a hand-off: at most 3 deep (`depth`), and a process already in
+  the chain can't be called again. The called run's own owner may loop on its run but can't call
+  back into the run that called it.
+- **Waiting and results.** The loop waits for the called run to end, within its own deadline. The
+  called run's declared outputs and `sources` come back as data (invariant 9). A called run that
+  fails or hands over is one more fact for the loop, not the end of it.
+- **Asking.** `consult` goes through the Coordinator as `agents.ask` does (§11, `canCommand`): the
+  agent or owner answers from its notes, memory and read actions, makes no change, and starts no
+  loop of its own. "Which liability account do we use for reimbursements?" goes to the Bookkeeping
+  owner.
+- **Limits.** Calls and consults count as moves; at most 3 calls per loop. A called run's cost is
+  its own agent's; a consult's is the caller's.
+- **Who sees what.** The thread shows each call and consult in a line ("Asked Lev, the Bookkeeping
+  owner", "Started Create an account on Ledger: done, account 92"), linked to the called run in the
+  back office.
 
 **When it starts.** The owner's loop replaces the single review where the owner has more than one
 move to make:
@@ -4104,9 +4139,11 @@ the lookups.
 
 > During a run an agent may retry a step or correct its input, never change its plan, approvals or
 > permissions; a corrected write is decided again by the gate. Its area owner may, in its loop,
-> read with the agent's own actions, talk with the agent's human owner, and make a change outside
-> the plan only through an external action that person approves, to let a plan step finish
-> (§10.26). A Loop step reads only, and is used only after its test set passes.
+> read with the agent's own actions, talk with the agent's human owner, ask the client's other
+> agents and owners, call a process of the client's that accepts the call (run under its own
+> rules), and make a change outside the plan only through an external action that person
+> approves, to let a plan step finish (§10.26). A Loop step reads only, and is used only after its
+> test set passes.
 
 #### Built in (when approved)
 
@@ -4117,10 +4154,13 @@ In order, each ending green:
    through `OversightPort`, so `packages/workflows` stays free of models.
 2. **Changes with approval.** `change` through the gate as an external action keyed
    `${nodeId}:owner:${seq}`, its card in the thread.
-3. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
+3. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
+   with the called workflow's hand-off trigger accepting it, waiting on the called run's end.
+4. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
 
-Open: whether a workflow declares its goal check in the step model (an End's outputs today), and
-the default limits, which the owner sets after the first runs.
+Open: whether a workflow declares its goal check in the step model (an End's outputs today); the
+default limits, which the owner sets after the first runs; and whether a hand-off trigger that
+accepts calls needs its own marker, apart from one that starts on another agent's finished run.
 
 ## 11. Inbox and threads
 
