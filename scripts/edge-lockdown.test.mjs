@@ -65,7 +65,12 @@ test("blocks the target's host but its health check", () => {
   );
   assert.equal(rule.action, "block");
   assert.equal(rule.ref, "mezonas_lockdown_production");
-  assert.match(lockdownRule("staging", false).expression, /staging\.mezonas\.com/);
+  const staging = lockdownRule("staging", false);
+  assert.equal(
+    staging.expression,
+    '(http.host eq "staging.mezonas.com" and http.request.uri.path ne "/api/health")',
+  );
+  assert.equal(staging.enabled, false);
   assert.throws(() => lockdownRule("dev", true), /unknown target/);
 });
 
