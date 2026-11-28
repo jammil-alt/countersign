@@ -103,6 +103,8 @@ export const OWNER_MAY = {
   stop: "stop",
   /** v0.26 (§10.26): correct a reading step's result for the rest of the run. */
   correct_result: "correct",
+  /** v0.25 (§10.26): propose one of the agent's writes, approved by a person before it is made. */
+  propose_change: "change",
 } as const satisfies Record<string, OversightActionName>;
 export type OwnerMay = keyof typeof OWNER_MAY;
 

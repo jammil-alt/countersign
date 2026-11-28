@@ -24,6 +24,7 @@ import {
   // R6
   type AnomalySignal,
   // P-4
+  CHANNEL_TOOLS,
   CONVERSE_SKILL,
   changedFields,
   Decimal,
@@ -33,7 +34,6 @@ import {
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
-  OVERSIGHT_ALLOWED,
   OVERSIGHT_DEFAULT_MAX_COST_USD,
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_RETRY_AFTER,
@@ -46,6 +46,7 @@ import {
   OWNER_CONVERSATION_ALLOWED,
   OWNER_HISTORY_MAX,
   type OwnerWatchedStep,
+  oversightDefaults,
   oversightFingerprint,
   oversightFinishSchema,
   ownerAllowedActions,
@@ -122,6 +123,11 @@ export interface OverseeRequest {
   lookups?: boolean | undefined;
   /** v0.26: the decisions this review may make, narrower than its cause allows. */
   allowed?: readonly OversightActionName[] | undefined;
+  /**
+   * v0.25 (§10.26): the owner may propose one of the agent's writes (`change`), which a person
+   * approves before it is made. Absent, or none left in the run: `change` isn't offered.
+   */
+  changes?: { left: number } | undefined;
 }
 
 /** The area owner in a review: who it is, its notes (operator text) and its memory (data). */
@@ -145,7 +151,9 @@ export type OverseeVerdict =
   | { action: "stop"; note: string }
   | { action: "continue"; note: string }
   /** v0.26: the step's result, corrected for the rest of the run (checked, never a write's). */
-  | { action: "correct"; output: unknown; note: string };
+  | { action: "correct"; output: unknown; note: string }
+  /** v0.25: one of the agent's writes, checked against its tool; a person approves it first. */
+  | { action: "change"; tool: string; input: unknown; note: string };
 
 /** A decision as stored. */
 export interface RecordedDecision {
@@ -241,6 +249,11 @@ export const OVERSEE_FINISH_TOOL = "finish";
  * v0.25 (§10.26): the owner works toward the run's goal: it may look things up with the agent's
  * own read tools before it decides, and a review after a person's answer has the conversation.
  */
+/** v0.25 (§10.26): what a review that may propose a change is told, with the writes it may use. */
+const CHANGE_LINES = [
+  "- `change` with a `tool` and its whole `input` when the step can only finish once something exists or is set in the client's tool that nothing in the plan makes (an account the step must book to, a vendor it must name). Only one of the writes listed under \"Changes you may propose\", only to let this step finish, never to do the step's own work instead of it. A person approves it before anything is written; you then review the step again with what came of it, and `retry` it once the change is made. Take every value from the run's data or what you looked up; never invent an id.",
+];
+
 const LOOP_LINES = [
   "You may look things up first with the agent's read tools, when they are offered (the chart of accounts, vendors, projects): only to decide better, at most a few calls. They never change anything.",
   "If you asked a person about this step and they answered, the `conversation` in the `read_step` result has it: use it. Decide with it, look up what it names, or `ask` a short follow-up if it is still unclear.",
@@ -366,6 +379,11 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
       return { action: "retry_with", input: row.inputAfter, note: row.note };
     case "correct":
       return { action: "correct", output: row.inputAfter, note: row.note };
+    // DECISION: a change's tool and input are not columns (the step run that makes it holds
+    // them), so a change found again after its result was lost proposes nothing: the step goes
+    // on as it would without it. The executor's durable step keeps the verdict in every replay.
+    case "change":
+      return none("the change's details were not kept");
     case "ask":
       return row.inboxItemId
         ? { action: "ask", inboxItemId: row.inboxItemId, note: row.note }
@@ -588,11 +606,11 @@ export async function overseeStep(
   // is never offered on a step that writes or reaches people (its result may already be written
   // or sent: invariant 8), nor on a result whose shape the step doesn't declare.
   const narrowed = req.allowed
-    ? (base0 ?? OVERSIGHT_ALLOWED[req.cause]).filter((a) => req.allowed?.includes(a))
+    ? (base0 ?? oversightDefaults(req.cause)).filter((a) => req.allowed?.includes(a))
     : base0;
-  const decides =
+  let decides =
     writes(deps, step, def) || !described.outputSchema
-      ? (narrowed ?? OVERSIGHT_ALLOWED[req.cause]).filter((a) => a !== "correct")
+      ? (narrowed ?? oversightDefaults(req.cause)).filter((a) => a !== "correct")
       : narrowed;
 
   const agent: PinnedAgent = await deps.ports.store.loadAgentVersion(tenantId, req.agentVersionId);
@@ -602,6 +620,19 @@ export async function overseeStep(
     maxTokens: req.settings?.model?.maxTokens ?? definition.model.maxTokens,
   };
   const plan = runPlan(agent.bundle, req.workflowSlug, step.id);
+  // v0.25 (§10.26): the writes the owner may propose, when the executor offers changes and this
+  // review may make one (not on a conversation, nor once a step's write reached the client's
+  // tool, nor where the executor narrowed it to other decisions).
+  const changeTools =
+    (req.changes?.left ?? 0) > 0 &&
+    step.kind !== "conversation" &&
+    allowed === undefined &&
+    (req.allowed === undefined || req.allowed.includes("change"))
+      ? ownerChangeTools(deps, agent)
+      : [];
+  if (changeTools.length > 0) {
+    decides = [...(decides ?? oversightDefaults(req.cause)), "change"];
+  }
   const context = await store.context(tenantId, {
     runId: req.runId,
     agentId: req.agentId,
@@ -636,6 +667,7 @@ export async function overseeStep(
     // Owner, 2026-11-27: the review judges a step by the run's goal, so it sees the whole plan.
     ...(plan ? [`## The run's goal and plan\n${plan}`] : []),
     `## The step\n${described.text}${purposeOf(agent.bundle, req.workflowSlug, step.id)}`,
+    ...(changeTools.length > 0 ? [changeSection(deps, changeTools, req.changes?.left ?? 0)] : []),
     ...(language ? [language] : []),
   ].join("\n\n");
   const data = {
@@ -833,7 +865,7 @@ export async function overseeStep(
   if (
     decision.action === "retry" &&
     instruction !== undefined &&
-    (decides ?? OVERSIGHT_ALLOWED[req.cause]).includes("retry_with")
+    (decides ?? oversightDefaults(req.cause)).includes("retry_with")
   ) {
     const base = req.input && typeof req.input === "object" ? (req.input as object) : {};
     const { help: _old, ...rest } = base as Record<string, unknown>;
@@ -889,6 +921,23 @@ export async function overseeStep(
     inputAfter = checked.value;
   }
 
+  // v0.25: a change must be one of the writes offered, with an input its tool takes, naming no id
+  // the run's data doesn't hold. The gate decides it again when it runs (approval required).
+  let change: { tool: string; input: unknown } | undefined;
+  if (decision.action === "change") {
+    if (!changeTools.includes(decision.tool)) {
+      return none(`${decision.tool} is not a change this review may propose`);
+    }
+    const schema = deps.tools.get(decision.tool)?.spec.input as JsonSchema | undefined;
+    const checked = checkAgainst(schema, decision.input);
+    if (!checked.ok) return none(`the change's input is not valid: ${checked.message}`);
+    const invented = inventedIds({}, checked.value, schema, [seen, ...lookedUp].join("\n"));
+    if (invented.length > 0) {
+      return none(`the change names an id the run's data doesn't hold: ${invented.join(", ")}`);
+    }
+    change = { tool: decision.tool, input: checked.value };
+  }
+
   const label = ownerStepLabel(step);
   const words = OVERSIGHT_WORDS[req.language ?? "en"];
   // R6: the step's `checks.approval`, by its first approver.
@@ -906,7 +955,9 @@ export async function overseeStep(
     inputAfter,
     note: instruction
       ? `${decision.note}\n\nInstruction to the step: ${instruction}`
-      : decision.note,
+      : change
+        ? `${decision.note}\n\nProposed change: ${change.tool} ${String(clip(JSON.stringify(change.input))).slice(0, 1000)}`
+        : decision.note,
     sources: decision.sources,
     proposal,
     // v0.19: an area owner's notes for next time. A test run teaches nothing.
@@ -986,7 +1037,54 @@ export async function overseeStep(
       return { action: "continue", note: decision.note };
     case "correct":
       return { action: "correct", output: inputAfter, note: decision.note };
+    case "change":
+      return change
+        ? { action: "change", tool: change.tool, input: change.input, note: decision.note }
+        : none("the change was not checked");
   }
+}
+
+/** v0.25 (§10.26): the most writes offered to one review as changes it may propose. */
+export const OWNER_CHANGE_TOOLS_MAX = 20;
+
+/**
+ * The writes an owner may propose as a `change`: the tools of the connections the agent is bound
+ * to that create or update a record in the client's tool (`sideEffect: external`), never a
+ * delete (invariant 8) nor a message to a person (the owner talks to people with `ask`), at most
+ * `OWNER_CHANGE_TOOLS_MAX`. Each runs as an external action with approval required, through the
+ * gate, within the agent's bindings and grants: being offered never widens what the agent may do.
+ */
+export function ownerChangeTools(deps: RuntimeDeps, agent: PinnedAgent): string[] {
+  const sends = new Set<string>(
+    Object.values(CHANNEL_TOOLS).flatMap((kinds) => Object.values(kinds) as string[]),
+  );
+  return deps.tools
+    .list()
+    .filter(
+      (t) =>
+        t.kind === "connector" &&
+        agent.bindings?.[t.connector.manifest.id] !== undefined &&
+        t.spec.sideEffect === "external" &&
+        (t.spec.verb === "create" || t.spec.verb === "update") &&
+        !sends.has(t.spec.id),
+    )
+    .map((t) => t.spec.id)
+    .sort()
+    .slice(0, OWNER_CHANGE_TOOLS_MAX);
+}
+
+/** The instructions' section on changes: the rule, then each write with its input schema. */
+function changeSection(deps: RuntimeDeps, tools: readonly string[], left: number): string {
+  const lines = tools.flatMap((id) => {
+    const spec = deps.tools.get(id)?.spec;
+    return spec ? [`- ${id}: ${spec.description} Input schema: ${JSON.stringify(spec.input)}`] : [];
+  });
+  return [
+    "## Changes you may propose",
+    ...CHANGE_LINES,
+    `You may propose at most ${left} more in this run.`,
+    ...lines,
+  ].join("\n");
 }
 
 /** v0.25 (§10.26): the most lookups one review makes before it must decide. */

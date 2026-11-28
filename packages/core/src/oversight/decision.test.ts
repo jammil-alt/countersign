@@ -15,6 +15,7 @@ import {
   inventedIds,
   NEW_AGENT_OVERSIGHT,
   OversightSettings,
+  oversightDefaults,
   oversightFingerprint,
   oversightFinishSchema,
   parseOversightDecision,
@@ -281,5 +282,33 @@ describe("the portal never carries a decision", () => {
     expect(problems).toEqual([]);
     // The timeline's oversight lines are plain strings.
     expect(routes.portalRun.response.shape.steps.element.shape.oversight).toBeDefined();
+  });
+});
+
+// v0.25 (§10.26): `change` only where a review is given the writes it may propose.
+describe("the owner's change", () => {
+  const raw = {
+    action: "change",
+    tool: "qbo.account.create",
+    input: { name: "Mastercard" },
+    note: "The step books to an account that doesn't exist.",
+    sources: [],
+  };
+
+  it("is refused unless offered, and parsed when it is", () => {
+    expect(parseOversightDecision(raw, "failed")).toMatchObject({ ok: false });
+    expect(
+      parseOversightDecision(raw, "failed", [...oversightDefaults("failed"), "change"]),
+    ).toMatchObject({ ok: true, decision: { action: "change", tool: "qbo.account.create" } });
+  });
+
+  it("puts `tool` in the finish tool only where change is offered", () => {
+    const plain = oversightFinishSchema("failed") as { properties: Record<string, unknown> };
+    expect(plain.properties.tool).toBeUndefined();
+    expect((plain.properties.action as { enum: string[] }).enum).not.toContain("change");
+    const offered = oversightFinishSchema("failed", [...oversightDefaults("failed"), "change"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect(offered.properties.tool).toBeDefined();
   });
 });

@@ -760,3 +760,73 @@ describe("the owner's watch", () => {
     expect(watched).toMatchObject({ errorKey: "", signals: empty });
   });
 });
+
+// v0.25 (§10.26): the owner proposes one of the agent's writes so a step can finish; a person
+// approves it, and the owner reviews the step again with what came of it.
+describe("the owner's change", () => {
+  /** The lookup fails until the account it needs exists. */
+  function needsAccount(h: Harness) {
+    let made = false;
+    h.handlers.lookup = () =>
+      made
+        ? { kind: "done", output: { name: "Mastercard" } }
+        : { kind: "failed", error: "no account named Mastercard" };
+    h.handlers["lookup:owner:1"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: true, by: "u-lead" }) },
+    });
+    h.resumeHandler = (req) => {
+      made = req.resolution.approved === true;
+      return { kind: "done", output: { id: "acc-1", written: made } };
+    };
+  }
+  const change: OversightVerdict = {
+    action: "change",
+    tool: WRITE_TOOL.id,
+    input: { name: "Mastercard" },
+    note: "The account the step books to doesn't exist.",
+  };
+
+  it("makes it as an approved external action of its own, then retries the step", async () => {
+    const h = new Harness();
+    needsAccount(h);
+    const o = port(change, { action: "retry", after: "1 second", note: "Made it; try again." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Mastercard" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // Its own node, key and row, with approval required whatever the step says.
+    const made = h.agentCalls.find((c) => c.nodeId === "lookup:owner:1");
+    expect(made).toMatchObject({
+      step: { kind: "action", tool: WRITE_TOOL.id, input: { name: "Mastercard" } },
+      approval: { required: "required", onReject: "continue" },
+    });
+    expect(h.row("lookup:owner:1")).toMatchObject({ nodeType: "write", status: "succeeded" });
+    expect(h.resumeCalls).toHaveLength(1);
+    // Changes are offered while some are left; the next review reads what came of it.
+    expect(o.requests[0]?.changes).toEqual({ left: 3 });
+    expect(o.requests[1]?.changes).toEqual({ left: 2 });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toContain("approved it and it was made");
+  });
+
+  it("goes back to the owner when the person declines, and makes nothing", async () => {
+    const h = new Harness();
+    needsAccount(h);
+    h.handlers["lookup:owner:1"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: false, by: "u-lead" }) },
+    });
+    const o = port(change, { action: "stop", note: "They said no." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Mastercard" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toContain("declined the change");
+  });
+});

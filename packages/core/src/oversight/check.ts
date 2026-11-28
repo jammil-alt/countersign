@@ -170,6 +170,7 @@ const VERDICT_WORDS: Record<OversightActionName, string> = {
   ask: "asked a person",
   stop: "stopped the run",
   correct: "corrected the result and went on",
+  change: "proposed a change for a person to approve",
 };
 
 /** The end of a reason's line. */

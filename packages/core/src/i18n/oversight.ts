@@ -25,6 +25,8 @@ export interface OversightWords {
   checked: string;
   /** v0.26 `correct`: the step's result corrected, and the run went on. */
   correctedResult: string;
+  /** v0.25: the owner proposed one of the agent's writes, for a person to approve. */
+  proposedChange: string;
   /** An ask's inbox title, before the agent's question: `Before we try "Find the vendor" again`. */
   askTitle(step: string): string;
   /** v0.13 M32: a checkpoint's ask, before the agent's question: `Before we go on from "Read…"`. */
@@ -41,6 +43,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Stopped",
     checked: "Checked and went on",
     correctedResult: "Corrected the result and went on",
+    proposedChange: "Proposed a change for your approval",
     askTitle: (s) => `Before we try "${s}" again`,
     askCheckTitle: (s) => `Before we go on from "${s}"`,
   },
@@ -53,6 +56,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Se detuvo",
     checked: "Se revisó y se continuó",
     correctedResult: "Se corrigió el resultado y se continuó",
+    proposedChange: "Propusimos un cambio para su aprobación",
     askTitle: (s) => `Antes de volver a intentar «${s}»`,
     askCheckTitle: (s) => `Antes de continuar después de «${s}»`,
   },
@@ -65,6 +69,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Arrêté",
     checked: "Vérifié, puis poursuivi",
     correctedResult: "Résultat corrigé, puis poursuivi",
+    proposedChange: "Modification proposée pour votre accord",
     askTitle: (s) => `Avant de réessayer « ${s} »`,
     askCheckTitle: (s) => `Avant de continuer après « ${s} »`,
   },
@@ -77,6 +82,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Interrompido",
     checked: "Verificado e seguimos",
     correctedResult: "Resultado corrigido e seguimos",
+    proposedChange: "Propusemos uma alteração para sua aprovação",
     askTitle: (s) => `Antes de tentar "${s}" de novo`,
     askCheckTitle: (s) => `Antes de seguir depois de "${s}"`,
   },
@@ -89,6 +95,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Interrotto",
     checked: "Controllato e proseguito",
     correctedResult: "Risultato corretto e proseguito",
+    proposedChange: "Proposta una modifica da approvare",
     askTitle: (s) => `Prima di riprovare «${s}»`,
     askCheckTitle: (s) => `Prima di proseguire dopo «${s}»`,
   },
@@ -101,6 +108,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     stopped: "Angehalten",
     checked: "Geprüft und fortgesetzt",
     correctedResult: "Ergebnis korrigiert und fortgesetzt",
+    proposedChange: "Änderung zur Freigabe vorgeschlagen",
     askTitle: (s) => `Bevor wir „${s}“ erneut versuchen`,
     askCheckTitle: (s) => `Bevor wir nach „${s}“ weitermachen`,
   },
@@ -131,5 +139,7 @@ export function oversightLine(
       return w.checked;
     case "correct":
       return w.correctedResult;
+    case "change":
+      return w.proposedChange;
   }
 }

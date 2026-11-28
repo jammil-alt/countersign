@@ -564,3 +564,89 @@ describe("the watch's history", () => {
     expect(asked).toEqual([{ agentId: "a1", workflowSlug: "wf", limit: 500 }]);
   });
 });
+
+// v0.25 (ARCHITECTURE §10.26): the owner may propose one of the agent's writes, which a person
+// approves before it is made, so a step can finish.
+describe("the owner proposes a change", () => {
+  function bound(model: FakeModel): RuntimeDeps {
+    const d = deps(model);
+    const store0 = d.ports.store as unknown as { loadAgentVersion: () => Promise<unknown> };
+    const load = store0.loadAgentVersion;
+    store0.loadAgentVersion = async () => ({
+      ...((await load()) as object),
+      bindings: { testkit: "conn-1" },
+    });
+    return d;
+  }
+  const change = (input: Record<string, unknown>) =>
+    finish({
+      action: "change",
+      tool: TESTKIT_UPDATE_TOOL,
+      input,
+      note: "The record's amount must be set before the step can find it.",
+      sources: ["rec-1"],
+    });
+
+  it("offers the writes of the connections the agent is bound to, only when changes are", async () => {
+    const offered = new FakeModel([change({ id: "rec-1", amount: "2.00" })]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      bound(offered),
+      s,
+      request(find, { input: { q: "rec-1" }, error: "nothing found", changes: { left: 3 } }),
+    );
+    expect(finishEnum(offered.requests[0])).toContain("change");
+    expect(String(offered.requests[0]?.system)).toContain("## Changes you may propose");
+    expect(String(offered.requests[0]?.system)).toContain(TESTKIT_UPDATE_TOOL);
+    expect(verdict).toEqual({
+      action: "change",
+      tool: TESTKIT_UPDATE_TOOL,
+      input: { id: "rec-1", amount: "2.00" },
+      note: "The record's amount must be set before the step can find it.",
+    });
+    // Recorded as a decision, with what it proposed in its note; nothing is written here.
+    expect(records[0]).toMatchObject({ action: "change", inputAfter: null });
+    expect(records[0]?.note).toContain(`Proposed change: ${TESTKIT_UPDATE_TOOL}`);
+
+    // Without `changes` (a step's question, or the run's used up), it isn't offered at all.
+    const plain = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(bound(plain), store().s, request(find, { input: { q: "rec-1" } }));
+    expect(finishEnum(plain.requests[0])).not.toContain("change");
+    expect(String(plain.requests[0]?.system)).not.toContain("Changes you may propose");
+    const none = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(deps(none), store().s, request(find, { changes: { left: 3 } }));
+    expect(finishEnum(none.requests[0])).not.toContain("change");
+  });
+
+  it("refuses a change it wasn't offered, one its tool can't take, and an invented id", async () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ amount: "2.00" }, "the change's input is not valid"],
+      [{ id: "rec-999", amount: "2.00" }, "names an id the run's data doesn't hold"],
+    ];
+    for (const [input, reason] of cases) {
+      const model = new FakeModel([change(input)]);
+      const verdict = await overseeStep(
+        bound(model),
+        store().s,
+        request(find, { input: { q: "rec-1" }, error: "nothing found", changes: { left: 1 } }),
+      );
+      expect(verdict).toMatchObject({ action: "none" });
+      expect((verdict as { reason: string }).reason).toContain(reason);
+    }
+    const other = new FakeModel([
+      finish({
+        action: "change",
+        tool: TESTKIT_QUERY_TOOL,
+        input: { q: "x" },
+        note: "n",
+        sources: [],
+      }),
+    ]);
+    const verdict = await overseeStep(
+      bound(other),
+      store().s,
+      request(find, { input: { q: "rec-1" }, changes: { left: 1 } }),
+    );
+    expect(verdict).toMatchObject({ action: "none" });
+  });
+});

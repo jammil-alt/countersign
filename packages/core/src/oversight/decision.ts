@@ -149,16 +149,34 @@ export const OVERSIGHT_ACTIONS = [
   "stop",
   // v0.26 (§10.26): the owner corrects the step's own result for the rest of the run.
   "correct",
+  // v0.25 (§10.26): the owner proposes one of the agent's writes, which a person approves, so a
+  // plan step can finish (an account the step needs and nobody made).
+  "change",
 ] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
-  failed: ["retry", "retry_with", "ask", "stop"],
+  failed: ["retry", "retry_with", "ask", "stop", "change"],
   // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
   // correct. The review narrows it further (never on a step that writes).
-  checkpoint: ["continue", "retry_with", "ask", "stop", "correct"],
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change"],
 };
+
+/**
+ * The decisions a review offers only when it is given what they need: `change` needs the
+ * agent's writes it may propose (`OverseeRequest.changes`). Left out of a review's choices by
+ * default, so every review without them is asked exactly as before.
+ */
+export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = ["change"];
+
+/** The decisions a cause allows by default: `OVERSIGHT_ALLOWED` less the ones offered only. */
+export function oversightDefaults(cause: OversightCause): readonly OversightActionName[] {
+  return OVERSIGHT_ALLOWED[cause].filter((a) => !OVERSIGHT_OFFERED_ONLY.includes(a));
+}
+
+/** The most changes the owner proposes in one run (ARCHITECTURE §10.26's limits). */
+export const OWNER_CHANGES_PER_RUN = 3;
 
 export const OVERSIGHT_NOTE_MAX = 2000;
 
@@ -230,6 +248,17 @@ export const OversightDecision = z
       output: z.record(z.string(), z.unknown()),
       ...common,
     }),
+    z.strictObject({
+      action: z.literal("change"),
+      /**
+       * v0.25: one of the agent's writes (a tool it is bound to and offered), as an external
+       * action with approval required: a person approves it before anything is written.
+       */
+      tool: z.string().trim().min(1).max(200),
+      /** The tool's whole input: checked against the tool's own input schema first. */
+      input: z.record(z.string(), z.unknown()),
+      ...common,
+    }),
     z.strictObject({ action: z.literal("stop"), ...common }),
   ])
   .meta({ id: "OversightDecision" });
@@ -247,7 +276,7 @@ export function parseOversightDecision(
   raw: unknown,
   cause: OversightCause,
   // v0.13 M32: narrower, for a step that can't run again (its write reached the client's tool).
-  allowed: readonly OversightActionName[] = OVERSIGHT_ALLOWED[cause],
+  allowed: readonly OversightActionName[] = oversightDefaults(cause),
 ): ParsedDecision {
   const r = OversightDecision.safeParse(raw);
   if (!r.success) return { ok: false, reason: `invalid decision: ${z.prettifyError(r.error)}` };
@@ -273,11 +302,21 @@ export function parseOversightDecision(
 export function oversightFinishSchema(
   cause: OversightCause,
   // v0.13 M32
-  allowed: readonly OversightActionName[] = OVERSIGHT_ALLOWED[cause],
+  allowed: readonly OversightActionName[] = oversightDefaults(cause),
   // v0.19: an area owner's review also offers `remember`. Off for every other review, so their
   // requests (and the recorded answers replayed by their hash) stay exactly as they were.
   options: { remember?: boolean } = {},
 ): Record<string, unknown> {
+  // v0.25: `tool` only where `change` is offered, so other reviews' requests stay as they were.
+  const change = allowed.includes("change")
+    ? {
+        tool: {
+          type: "string",
+          description:
+            'change only: the write to propose, one of the tools listed under "Changes you may propose". A person approves it before anything is written.',
+        },
+      }
+    : {};
   return {
     type: "object",
     properties: {
@@ -313,8 +352,11 @@ export function oversightFinishSchema(
       },
       input: {
         type: "object",
-        description: "retry_with only: the whole corrected input for the step.",
+        description: change.tool
+          ? "retry_with: the whole corrected input for the step; change: the whole input for the tool."
+          : "retry_with only: the whole corrected input for the step.",
       },
+      ...change,
       output: {
         type: "object",
         description:
@@ -405,7 +447,7 @@ export function ownerAllowedActions(
 ): readonly OversightActionName[] {
   return step.kind === "conversation"
     ? OWNER_CONVERSATION_ALLOWED[cause]
-    : OVERSIGHT_ALLOWED[cause];
+    : oversightDefaults(cause);
 }
 
 /**

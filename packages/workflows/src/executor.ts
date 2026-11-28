@@ -30,6 +30,7 @@ import {
   // v0.13 W2-I
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_MAX_PER_STEP,
+  OWNER_CHANGES_PER_RUN,
   // Wave 6
   type OwnerCheckAttempt,
   type OwnerCheckEntry,
@@ -811,6 +812,8 @@ class Executor {
   // v0.13 W2-I
   /** Oversight decisions taken in this run so far (each counts toward `maxPerRun`). */
   interventions = 0;
+  /** v0.25 (§10.26): the changes the owner proposed in this run (at most OWNER_CHANGES_PER_RUN). */
+  ownerChanges = 0;
   /**
    * v0.13 M32: the workflow's checkpoints (`workflowCheckpoints`): a step by its id, an
    * automation's inner step as `${useStepId}/${innerId}`.
@@ -4975,6 +4978,10 @@ class Executor {
               ...(failing ? {} : { output }),
               ...(after && after.signals.length > 0 ? { signals: after.signals } : {}),
               ...(conversation.length > 0 ? { conversation: [...conversation] } : {}),
+              // v0.25: the owner may propose one of the agent's writes, a few per run.
+              ...(this.ownerChanges < OWNER_CHANGES_PER_RUN
+                ? { changes: { left: OWNER_CHANGES_PER_RUN - this.ownerChanges } }
+                : {}),
               attempts: attemptNo,
               ...(frame.automation ? { automation: frame.automation } : {}),
             });
@@ -5025,6 +5032,17 @@ class Executor {
       }
       this.interventions += 1;
       diagnosis = verdict.note;
+      // v0.25 (§10.26): one of the agent's writes, so the step can finish: an external action of
+      // its own (`${name}:owner:${seq}`, its own row and idempotency key) with approval required,
+      // signed by the step's approver (else the client's lead), never made in a test run. What
+      // came of it goes back to the owner, who reviews the same attempt again and may retry it.
+      if (verdict.action === "change") {
+        this.ownerChanges += 1;
+        const made = await this.ownerChange(step, name, frame, seq, verdict, reviewed);
+        conversation.push(made);
+        rereview = true;
+        continue;
+      }
       if (verdict.action === "stop") {
         // v0.13 M32: a stop at a checkpoint cancels the run before the write it feeds.
         if (!failing) return { kind: "cancelled", reason: "oversight_stop", diagnosis };
@@ -5086,6 +5104,79 @@ class Executor {
       rereview = false;
     }
     return result();
+  }
+
+  /**
+   * v0.25 (§10.26): makes the owner's `change` through the write path every step's write takes:
+   * the gate, one external action with its before state, approval required (whatever the step's
+   * own approval says, and never by itself), the step's approver asked. Returns what came of it,
+   * as an exchange for the owner's next review.
+   */
+  async ownerChange(
+    step: SkillStep | ActionStep,
+    name: string,
+    frame: Frame,
+    seq: number,
+    verdict: Extract<OversightVerdict, { action: "change" }>,
+    reviewed: OwnerWatchedStep,
+  ): Promise<OwnerExchange> {
+    const at = `${name}:owner:${seq}`;
+    const owned = ownerStepApproval(reviewed);
+    const input = isPlainObject(verdict.input) ? verdict.input : {};
+    // DECISION: a "no" goes back to the owner (it may ask, stop or let the step fail), never
+    // stops the run by itself; it waits as long as the step's own approval would.
+    const approval: Approval = {
+      required: "required",
+      ...(owned.approver ? { approver: owned.approver } : {}),
+      ...(owned.timeout ? { timeout: owned.timeout } : {}),
+      onReject: "continue",
+    };
+    const change: ActionStep = {
+      kind: "action",
+      // Its own id: it is no step of the plan, and a port keys nothing of the step's on it.
+      id: at,
+      name: `${clientLabel(step)}: ${this.words.ownerChange}`,
+      tool: verdict.tool,
+      input,
+      approval,
+    };
+    const question = `You proposed a change: ${verdict.tool} ${JSON.stringify(input).slice(0, 500)}`;
+    let made: Attempt;
+    try {
+      made = await this.attempt(
+        change,
+        at,
+        frame,
+        approval,
+        { seq: 0, at, keyNode: at, input },
+        { nodeType: "write", watched: reviewed },
+      );
+    } catch (error) {
+      if (error instanceof RunEnd) throw error;
+      return { question, answer: `The change failed: ${message(error).slice(0, 500)}` };
+    }
+    const { outcome } = made;
+    if (made.rejected) {
+      return {
+        question,
+        answer: made.unanswered
+          ? "Nobody approved the change in time, so it was not made."
+          : "The person declined the change, so it was not made.",
+      };
+    }
+    if (outcome.kind === "failed") {
+      return { question, answer: `The change failed: ${outcome.error.slice(0, 500)}` };
+    }
+    if (outcome.kind !== "done") {
+      return { question, answer: "The change was not made." };
+    }
+    const result = JSON.stringify(outcome.output ?? null).slice(0, 1000);
+    return {
+      question,
+      answer: outcome.notWritten
+        ? `This is a test run: the change was recorded as it would be made, never made. It would have returned: ${result}`
+        : `The person approved it and it was made. It returned: ${result}`,
+    };
   }
 
   // ── The step model: Match, End and the workflow's outputs (docs/step-model-plan.md §7, §9) ─────

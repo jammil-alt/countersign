@@ -673,6 +673,11 @@ export interface OversightRequest {
    * answer it with `retry_with`, pass it to the person with `continue`, or `stop`).
    */
   allowed?: readonly OversightActionName[];
+  /**
+   * v0.25 (§10.26): the owner may propose one of the agent's writes (`change`): how many it may
+   * still propose in this run. Absent: none (a step's question, or the run's changes used up).
+   */
+  changes?: { left: number };
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */
@@ -700,7 +705,13 @@ export type OversightVerdict =
    * v0.26 (§10.26): after a checkpoint, the step's result corrected for the rest of the run: the
    * steps after it read `output`; the step doesn't run again.
    */
-  | { action: "correct"; output: unknown; note: string };
+  | { action: "correct"; output: unknown; note: string }
+  /**
+   * v0.25 (§10.26): one of the agent's writes, checked against its tool, so the step can finish.
+   * The executor makes it as an external action with approval required (`${nodeId}:owner:${seq}`)
+   * and reviews the step again with what came of it.
+   */
+  | { action: "change"; tool: string; input: unknown; note: string };
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The

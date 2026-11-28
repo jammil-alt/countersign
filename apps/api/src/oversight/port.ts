@@ -77,6 +77,7 @@ export function oversightPort(
         // v0.25 (§10.26): what it asked about this step and what the person answered.
         ...(req.conversation?.length ? { conversation: req.conversation } : {}),
         ...(req.allowed ? { allowed: req.allowed } : {}),
+        ...(req.changes ? { changes: req.changes } : {}),
         settings,
       }),
   };

@@ -11,6 +11,8 @@ export interface TimelineWords {
   failed: string;
   approved: string;
   notApproved: string;
+  /** v0.25 (§10.26): the area owner's change, made so a step could finish. */
+  ownerChange: string;
   answered: string;
   declined: string;
   waitingForApproval: string;
@@ -93,6 +95,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "failed",
     approved: "approved",
     notApproved: "not approved",
+    ownerChange: "a change so it can finish",
     answered: "answered",
     declined: "declined",
     waitingForApproval: "waiting for approval",
@@ -131,6 +134,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falló",
     approved: "aprobado",
     notApproved: "no aprobado",
+    ownerChange: "un cambio para poder terminar",
     answered: "respondido",
     declined: "rechazado",
     waitingForApproval: "esperando aprobación",
@@ -169,6 +173,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "échec",
     approved: "approuvé",
     notApproved: "non approuvé",
+    ownerChange: "une modification pour pouvoir terminer",
     answered: "répondu",
     declined: "refusé",
     waitingForApproval: "en attente d'approbation",
@@ -207,6 +212,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falhou",
     approved: "aprovado",
     notApproved: "não aprovado",
+    ownerChange: "uma alteração para poder concluir",
     answered: "respondido",
     declined: "recusado",
     waitingForApproval: "aguardando aprovação",
@@ -245,6 +251,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "non riuscito",
     approved: "approvato",
     notApproved: "non approvato",
+    ownerChange: "una modifica per poter finire",
     answered: "risposto",
     declined: "rifiutato",
     waitingForApproval: "in attesa di approvazione",
@@ -283,6 +290,7 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "fehlgeschlagen",
     approved: "freigegeben",
     notApproved: "nicht freigegeben",
+    ownerChange: "eine Änderung, damit es weitergeht",
     answered: "beantwortet",
     declined: "abgelehnt",
     waitingForApproval: "wartet auf Freigabe",

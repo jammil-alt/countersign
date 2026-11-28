@@ -246,8 +246,13 @@ describe("the steps the owner watches", () => {
   it("never offers a conversation a corrected input", () => {
     expect(ownerAllowedActions(conversation, "failed")).toEqual(["retry", "ask", "stop"]);
     expect(ownerAllowedActions(conversation, "checkpoint")).toEqual(["continue", "ask", "stop"]);
-    expect(ownerAllowedActions(write, "failed")).toBe(OVERSIGHT_ALLOWED.failed);
-    expect(ownerAllowedActions(skill, "checkpoint")).toBe(OVERSIGHT_ALLOWED.checkpoint);
+    // v0.25: `change` only where a review is given the writes it may propose.
+    expect(ownerAllowedActions(write, "failed")).toEqual(
+      OVERSIGHT_ALLOWED.failed.filter((a) => a !== "change"),
+    );
+    expect(ownerAllowedActions(skill, "checkpoint")).toEqual(
+      OVERSIGHT_ALLOWED.checkpoint.filter((a) => a !== "change"),
+    );
   });
 
   it("asks the step's first approver on its deadline", () => {
