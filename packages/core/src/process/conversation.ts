@@ -377,6 +377,24 @@ export function toConverseInput(step: ConversationStep): ConverseInputIn | null 
   };
 }
 
+/** The most a conversation's purpose says on its approval card. */
+export const CONVERSATION_PURPOSE_MAX = 140;
+
+/**
+ * Staging, 2026-11-28: the approval card's title carried the whole goal with our fixed lines
+ * ("Find out: answers. You may tell them onl…"). Its purpose: the goal's first paragraph (the
+ * operator's own words), to its first sentence when that is shorter, at most 140 characters, cut
+ * at a word.
+ */
+export function conversationPurpose(goal: string): string {
+  const first = (goal.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
+  const sentence = /^(.+?[.?!])(\s|$)/.exec(first)?.[1] ?? first;
+  if (sentence.length <= CONVERSATION_PURPOSE_MAX) return sentence;
+  const cut = sentence.slice(0, CONVERSATION_PURPOSE_MAX - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > CONVERSATION_PURPOSE_MAX / 2 ? cut.slice(0, at) : cut).trimEnd()}…`;
+}
+
 /**
  * Fixed words for a conversation an earlier step prepared for (its questions, what is missing):
  * the prepared text is in the record's data, never instructions (invariant 9).
