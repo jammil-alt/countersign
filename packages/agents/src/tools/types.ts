@@ -31,6 +31,8 @@ import type { AccountPort } from "./account";
 import type { InboundPort } from "./inbound";
 // B3 (docs/builder-plan.md §8, tier 3)
 import type { ManualsPort } from "./manual";
+// Reconcile (2026-11-28)
+import type { MatchRulesPort } from "./reconcile";
 // §1.77
 import type { RecordsPort } from "./records";
 import type { ThreadsPort } from "./threads";
@@ -95,6 +97,8 @@ export interface ToolInvocation {
   web?: WebResearchPort | undefined;
   /** Step model §10f: our own records by record type; absent where nothing provides them. */
   records?: RecordsPort | undefined;
+  /** The client's saved match rules (`reconcile.compare`); absent: none are read. */
+  matchRules?: MatchRulesPort | undefined;
   /**
    * Asks another agent of the same client (`agents.ask`): set by the runtime for a skill's tool
    * calls, absent inside an ask (no asks within asks) and in action steps.

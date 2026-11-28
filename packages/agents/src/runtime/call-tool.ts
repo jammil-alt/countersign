@@ -439,6 +439,8 @@ async function dispatch(
       web: deps.ports.web,
       // Step model §10f: the standard record actions.
       records: deps.ports.records,
+      // Reconcile (2026-11-28): the client's saved match rules.
+      matchRules: deps.ports.matchRules,
       ask: step.ask,
       language: step.language,
       now: deps.now,
