@@ -745,3 +745,98 @@ describe("the owner consults another agent", () => {
     expect(consultTool(model.requests[0])).toBeUndefined();
   });
 });
+
+// v0.26 (ARCHITECTURE §10.26, build stage 3): when the plan can't reach the run's goal, the owner
+// may draft a fix to the flow; offered only where the executor offers it.
+describe("the owner drafts a fix to the flow", () => {
+  const fixFlow = finish({
+    action: "fix_flow",
+    fix: "Add a step before booking that makes the card account when it doesn't exist.",
+    note: "The plan has no path for a card account that doesn't exist yet.",
+    sources: ["run-0"],
+    proposal: { summary: "Ignored", change: "The fix is the proposal." },
+  });
+  const plain = () => new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+
+  it("is offered after a failure only when asked, then parsed and kept as a change", async () => {
+    const offered = new FakeModel([fixFlow]);
+    const { s, records } = store();
+    const verdict = await overseeStep(deps(offered), s, request(fix, { flowFix: { left: 1 } }));
+    expect(finishEnum(offered.requests[0])).toContain("fix_flow");
+    expect(String(offered.requests[0]?.system)).toContain(
+      "## When the plan itself can't reach the goal",
+    );
+    expect(verdict).toEqual({
+      action: "fix_flow",
+      fix: "Add a step before booking that makes the card account when it doesn't exist.",
+      note: "The plan has no path for a card account that doesn't exist yet.",
+      sources: ["run-0"],
+    });
+    // Kept as a `change` with its words as the proposal (no migration lists `fix_flow`), and no
+    // proposal item: the operator's item comes once the draft passed.
+    expect(records[0]).toMatchObject({
+      action: "change",
+      proposal: {
+        summary: "Draft fix to the flow",
+        change: "Add a step before booking that makes the card account when it doesn't exist.",
+      },
+      inputAfter: null,
+    });
+    expect(records[0]?.proposalItem).toBeUndefined();
+    expect(records[0]?.note).toContain("Draft fix to the flow: Add a step");
+  });
+
+  it("isn't offered without the executor's offer, with none left, or on a plain checkpoint", async () => {
+    for (const over of [
+      {},
+      { flowFix: { left: 0 } },
+      // A checkpoint with no signal that the run ends short.
+      { cause: "checkpoint" as const, output: { ok: true }, flowFix: { left: 1 } },
+    ]) {
+      const model = plain();
+      await overseeStep(deps(model), store().s, request(fix, over));
+      expect(finishEnum(model.requests[0])).not.toContain("fix_flow");
+      expect(String(model.requests[0]?.system)).not.toContain("the plan itself");
+      const finishTool = model.requests[0]?.tools?.find(
+        (t) => "name" in t && t.name === "finish",
+      ) as { input_schema: { properties: Record<string, unknown> } } | undefined;
+      expect(finishTool?.input_schema.properties).toBeDefined();
+      expect(finishTool?.input_schema.properties.fix).toBeUndefined();
+    }
+    // Not on a conversation.
+    const talking = plain();
+    await overseeStep(deps(talking), store().s, request(talk, { flowFix: { left: 1 } }));
+    expect(finishEnum(talking.requests[0])).not.toContain("fix_flow");
+  });
+
+  it("is offered on a result about to end the run short of its goal", async () => {
+    const ends: AnomalySignal = {
+      kind: "ends_short",
+      fork: "Anything to book?",
+      path: "Nothing could be coded",
+      end: "Needs a person",
+    };
+    const model = new FakeModel([fixFlow]);
+    const verdict = await overseeStep(
+      deps(model),
+      store().s,
+      request(find, {
+        cause: "checkpoint",
+        input: { q: "x" },
+        output: { rows: [] },
+        error: "",
+        errorKey: "",
+        signals: [ends],
+        flowFix: { left: 1 },
+      }),
+    );
+    expect(finishEnum(model.requests[0])).toContain("fix_flow");
+    expect(verdict).toMatchObject({ action: "fix_flow" });
+  });
+
+  it("refuses a fix_flow it wasn't offered", async () => {
+    const model = new FakeModel([fixFlow]);
+    const verdict = await overseeStep(deps(model), store().s, request(fix));
+    expect(verdict).toMatchObject({ action: "none" });
+  });
+});

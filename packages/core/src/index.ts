@@ -331,6 +331,8 @@ export * from "./oversight/charter";
 export * from "./oversight/check";
 // v0.13 W2-I: run oversight
 export * from "./oversight/decision";
+// ARCHITECTURE §10.26 (v0.26): a draft fix to the flow, and the run finished on it
+export * from "./oversight/flow-fix";
 // v0.25 (§10.26): one conversation per run for the owner's questions
 export * from "./oversight/thread";
 export * from "./owners/areas";

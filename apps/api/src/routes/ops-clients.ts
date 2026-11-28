@@ -63,6 +63,7 @@ import { isInternal } from "../internal-client";
 import { bundleWritesWith, stageOf, writesContext } from "../lifecycle/stages";
 // §1.149: every account is in Sales
 import { logAccountInSales } from "../onboarding/account-deal";
+import { isFlowFixItem, makeFlowFixPermanent } from "../oversight/flow-fix";
 // v0.13 W2-I
 import { ownerThreads, withOwnerThread } from "../oversight/thread";
 import { runOversight } from "../oversight/views";
@@ -1194,7 +1195,13 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
     if (!body.fingerprint) throw fingerprintRequired();
     const { fingerprint } = body;
     const [item] = await tx
-      .select({ tenantId: inboxItem.tenantId })
+      .select({
+        tenantId: inboxItem.tenantId,
+        kind: inboxItem.kind,
+        subjectType: inboxItem.subjectType,
+        status: inboxItem.status,
+        payload: inboxItem.payload,
+      })
       .from(inboxItem)
       .where(and(eq(inboxItem.id, params.id), inArray(inboxItem.tenantId, [...ctx.tenantIds])));
     if (!item) throw notFound("inbox item");
@@ -1215,6 +1222,16 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       // Compared under the item's lock with the item as the back office shows it now.
       seen: { fingerprint, of: (row: InboxRow) => opsShownFingerprint(row, by, services.platform) },
     });
+    // v0.26 (§10.26, build stage 3): making an area owner's draft fix permanent publishes it as
+    // the agent's next version, in this transaction (a publish refused leaves the item open);
+    // declining leaves the draft a draft and the published version as it was.
+    if (isFlowFixItem(item) && item.status === "open" && body.decision === "approve") {
+      await makeFlowFixPermanent(tx, {
+        payload: item.payload,
+        actorId: session.user.id,
+        platform: services.platform,
+      });
+    }
     // R7: and a conversation's own event beside it, for a v4 conversation step.
     if (outcome.resume || outcome.conversation) {
       ctx.afterCommit(() => sendResolution(services.instances, outcome));

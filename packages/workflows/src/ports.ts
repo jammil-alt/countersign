@@ -7,6 +7,7 @@ import {
   type AnomalySignal,
   type Approval,
   type Duration,
+  type FlowFixTested,
   type Locale,
   type ModelChoice,
   type OversightActionName,
@@ -586,8 +587,11 @@ export interface V4Notice {
 export interface StepRunStart {
   runId: string;
   nodeId: string;
-  /** The step's kind, or `confer` for one reviewer's check of a step (`${step}:confer:<n>`). */
-  nodeType: processes.StepKind | "confer";
+  /**
+   * The step's kind, or `confer` for one reviewer's check of a step (`${step}:confer:<n>`), or
+   * v0.26 `flow_fix` for a draft fix to the flow (`${step}:owner:<n>:fix`).
+   */
+  nodeType: processes.StepKind | "confer" | "flow_fix";
   skillRef?: string;
   input?: unknown;
   // v0.13 W2-I
@@ -678,6 +682,13 @@ export interface OversightRequest {
    * still propose in this run. Absent: none (a step's question, or the run's changes used up).
    */
   changes?: { left: number };
+  /**
+   * v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow (`fix_flow`): how many it
+   * may still draft in this run (at most one). Offered after a failure, or on a result about to
+   * end the run short of its goal. Absent: none (no flow-fix port, a step's question, a step
+   * inside an automation, or the run's draft used).
+   */
+  flowFix?: { left: number };
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */
@@ -712,10 +723,83 @@ export type OversightVerdict = (
    * and reviews the step again with what came of it.
    */
   | { action: "change"; tool: string; input: unknown; note: string }
+  /**
+   * v0.26 (§10.26, build stage 3): a fix to the flow in words. The executor has the flow-fix port
+   * draft it (`${nodeId}:owner:${seq}:fix`), waits for its test run, and either ends this run to go
+   * on on the draft or reviews the step again with why the draft wasn't used.
+   */
+  | { action: "fix_flow"; fix: string; note: string; sources: string[] }
 ) & {
   /** v0.25 (§10.26): the lookups the review made first, each one of the run's moves. */
   lookups?: number;
 };
+
+/**
+ * v0.26 (§10.26, build stage 3): drafting a fix to the flow on the agent's behalf (apps/api:
+ * the Builder's revise path, the charter check, the confer reviewer, and the draft's test run on
+ * this run's inputs). Called inside durable steps; each call finds what an earlier try of the same
+ * step already did (the step run keeps it) and returns it, so nothing is drafted or started twice.
+ */
+export interface FlowFixPort {
+  draft(request: FlowFixRequest): Promise<FlowFixDrafted>;
+  /**
+   * How the draft's test run stands now: `running` while it hasn't ended. Once it has, the port
+   * keeps it on the draft's step run (`stepRunId`) too.
+   */
+  tested(request: { run: RunInfo; testRunId: string; stepRunId: string }): Promise<FlowFixTested>;
+}
+
+export interface FlowFixRequest {
+  run: RunInfo;
+  /** The step the run failed at (or was about to end short at), as the owner reviewed it. */
+  step: OwnerWatchedStep;
+  /** Its durable name, and the review's place. */
+  nodeId: string;
+  seq: number;
+  /**
+   * The draft's own step run (`${nodeId}:owner:${seq}:fix`): where the port keeps what it did
+   * (its output, core `FlowFixRecord`), and what its model calls' cost is counted on.
+   */
+  stepRunId: string;
+  cause: "failed" | "checkpoint";
+  /** The failure's error and key ("" at a checkpoint), the evidence the Builder is given. */
+  error: string;
+  errorKey: string;
+  /** The owner's words: what to change and why. */
+  fix: string;
+  note: string;
+  sources: readonly string[];
+}
+
+/** What came of drafting: refused (with why), or a draft whose test run has started. */
+export type FlowFixDrafted =
+  | { ok: false; reason: string }
+  | {
+      ok: true;
+      versionId: string;
+      version: number;
+      testRunId: string;
+      /** The top-level step the run goes on from on the draft; null: from the top. */
+      from: string | null;
+    };
+
+/**
+ * What a run that goes on on a draft fix ends with (`RunResult.continueOn`): apps/api finishes
+ * this run as cancelled (`continued_on_draft`) and, in the same transaction, starts the
+ * continuation on the draft (every write signed) and opens the operator's "make it permanent" item.
+ */
+export interface ContinueOnDraft {
+  versionId: string;
+  from: string | null;
+  testRunId: string;
+  /** The draft's step run, which keeps the fix's record. */
+  fixStepRunId: string;
+  nodeId: string;
+  seq: number;
+  stepName: string;
+  fix: string;
+  tested: FlowFixTested;
+}
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The

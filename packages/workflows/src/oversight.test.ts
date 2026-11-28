@@ -2,6 +2,7 @@
 // executor applies the agent's verdicts on the fake runner; it never calls a model.
 
 import {
+  type FlowFixTested,
   OVERSIGHT_REVIEWS,
   OversightSettings,
   type OwnerWatchedStep,
@@ -23,7 +24,13 @@ import {
   ownerReviewsFailureOf,
   ownerStepInput,
 } from "./oversight";
-import type { OversightPort, OversightRequest, OversightVerdict } from "./ports";
+import type {
+  FlowFixPort,
+  FlowFixRequest,
+  OversightPort,
+  OversightRequest,
+  OversightVerdict,
+} from "./ports";
 import { inboxEventType } from "./runner";
 
 /** A port that answers from a script, in order, and records what it was asked. */
@@ -903,5 +910,199 @@ describe("the owner's loop limits", () => {
     expect(result).toMatchObject({ status: "failed" });
     // The first review's 12 lookups and its retry used the run's moves: no second review.
     expect(o.requests).toHaveLength(1);
+  });
+});
+
+// v0.26 (§10.26, build stage 3): when nothing inside the plan can reach the run's goal, the owner
+// drafts a fix to the flow; the run waits for the draft's test run, then ends to go on on the
+// draft, or the owner reviews again with why the draft wasn't used.
+describe("the owner's draft fix to the flow", () => {
+  const fixFlow: OversightVerdict = {
+    action: "fix_flow",
+    fix: "Add a step that makes the vendor before looking it up.",
+    note: "The plan has no path for a vendor that doesn't exist yet.",
+    sources: ["run-0"],
+  };
+  const retry: OversightVerdict = { action: "retry", after: "1 second", note: "Maybe passing." };
+
+  /** A port that drafts as scripted and reports the test run's states in turn. */
+  function fixPort(drafted: Awaited<ReturnType<FlowFixPort["draft"]>>, ...states: FlowFixTested[]) {
+    const drafts: FlowFixRequest[] = [];
+    const looks: { testRunId: string; stepRunId: string }[] = [];
+    const p: FlowFixPort = {
+      async draft(req) {
+        drafts.push(req);
+        return drafted;
+      },
+      async tested(req) {
+        looks.push({ testRunId: req.testRunId, stepRunId: req.stepRunId });
+        return states.length > 1 ? (states.shift() as FlowFixTested) : (states[0] as FlowFixTested);
+      },
+    };
+    return { port: p, drafts, looks };
+  }
+  const ok = {
+    ok: true as const,
+    versionId: "v-draft",
+    version: 4,
+    testRunId: "0192f7a0-0000-7000-8000-0000000000aa",
+    from: "lookup",
+  };
+  const failingLookup = (h: Harness) => {
+    h.handlers.lookup = () => ({ kind: "failed", error: "no vendor named Acme" });
+  };
+
+  it("drafts after a retry failed again, waits for the test, and ends to go on on the draft", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow);
+    const f = fixPort(ok, { status: "running" }, { status: "succeeded" });
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    // The run ends here, cleanly, to go on on the draft: apps/api starts the continuation.
+    expect(result).toMatchObject({
+      status: "cancelled",
+      reason: "continued_on_draft",
+      nodeId: "lookup",
+      continueOn: {
+        versionId: "v-draft",
+        from: "lookup",
+        testRunId: ok.testRunId,
+        nodeId: "lookup",
+        seq: 2,
+        stepName: "Find the vendor",
+        fix: fixFlow.action === "fix_flow" ? fixFlow.fix : "",
+        tested: { status: "succeeded" },
+      },
+    });
+    // Never on a failure's first review: the smallest fix first.
+    expect(o.requests[0]?.flowFix).toBeUndefined();
+    expect(o.requests[1]?.flowFix).toEqual({ left: 1 });
+    // The draft keeps its own row, and the port was given the evidence.
+    const row = h.row("lookup:owner:2:fix");
+    expect(row).toMatchObject({ nodeType: "flow_fix", status: "succeeded" });
+    expect(f.drafts[0]).toMatchObject({
+      nodeId: "lookup",
+      seq: 2,
+      stepRunId: row?.id,
+      cause: "failed",
+      error: "no vendor named Acme",
+      fix: "Add a step that makes the vendor before looking it up.",
+      sources: ["run-0"],
+    });
+    // Looked once, waited a round (the event never came), looked again.
+    expect(f.looks).toHaveLength(2);
+    expect(runner.names("wait")).toContain("lookup:owner:2:fix:wait:1");
+  });
+
+  it("wakes on the test run's end event", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow);
+    const f = fixPort(ok, { status: "running" }, { status: "succeeded" });
+    const runner = new FakeStepRunner({ onWait: "block" });
+    let woken = "";
+    runner.onWaitStarted = (_name, type) => {
+      woken = type;
+      runner.deliver(type, { status: "succeeded" });
+    };
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "cancelled", reason: "continued_on_draft" });
+    expect(woken).toBe("flowfix-0192f7a00000700080000000000000aa");
+  });
+
+  it("gives a refused draft back to the owner, who reviews again, and drafts once per run", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow, { action: "stop", note: "Nothing else to do." });
+    const f = fixPort({
+      ok: false,
+      reason: "the draft adds a connection the agent doesn't have",
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(o.requests[2]?.conversation?.at(-1)).toEqual({
+      question:
+        "You drafted a fix to the flow: Add a step that makes the vendor before looking it up.",
+      answer: "The draft wasn't used: the draft adds a connection the agent doesn't have",
+    });
+    // The run's one draft is used.
+    expect(o.requests[2]?.flowFix).toBeUndefined();
+    expect(h.row("lookup:owner:2:fix")).toMatchObject({ status: "failed" });
+    expect(f.looks).toHaveLength(0);
+  });
+
+  it("doesn't go on on a draft whose test run failed", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow, { action: "stop", note: "The fix didn't hold." });
+    const f = fixPort(ok, { status: "failed", reason: "the step after it failed" });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(result.continueOn).toBeUndefined();
+    expect(o.requests[2]?.conversation?.at(-1)?.answer).toBe(
+      "The draft wasn't used: its test run on this run's inputs failed: the step after it failed",
+    );
+    expect(h.row("lookup:owner:2:fix")).toMatchObject({ status: "failed" });
+  });
+
+  it("is offered on a result about to end the run short, and never without a port", async () => {
+    const coding = () =>
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: {} }),
+        {
+          id: "book",
+          kind: "if",
+          name: "Anything to book?",
+          paths: [
+            {
+              id: "none",
+              name: "Nothing could be coded",
+              when: {
+                match: "all",
+                rules: [{ field: "{{steps.code.output.count}}", op: "=", value: 0 }],
+              },
+              steps: [{ id: "needs", kind: "stop", name: "Needs a person", status: "failed" }],
+            },
+          ],
+          otherwise: { id: "booked", steps: [] },
+        },
+      ]);
+    for (const withPort of [true, false]) {
+      const h = new Harness();
+      h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+      const o = port({ action: "continue", note: "It really is nothing." });
+      const f = fixPort(ok, { status: "succeeded" });
+      await executeProcess(
+        new FakeStepRunner(),
+        h.context({
+          oversight: { port: o.port, settings: settings() },
+          ...(withPort ? { flowFix: f.port } : {}),
+        }),
+        coding(),
+        {},
+      );
+      expect(o.requests[0]?.flowFix).toEqual(withPort ? { left: 1 } : undefined);
+    }
   });
 });

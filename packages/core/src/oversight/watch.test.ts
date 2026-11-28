@@ -246,12 +246,14 @@ describe("the steps the owner watches", () => {
   it("never offers a conversation a corrected input", () => {
     expect(ownerAllowedActions(conversation, "failed")).toEqual(["retry", "ask", "stop"]);
     expect(ownerAllowedActions(conversation, "checkpoint")).toEqual(["continue", "ask", "stop"]);
-    // v0.25: `change` only where a review is given the writes it may propose.
+    // v0.25: `change` only where a review is given the writes it may propose; v0.26: `fix_flow`
+    // only where the executor offers a draft fix.
+    const offeredOnly = (a: string) => a !== "change" && a !== "fix_flow";
     expect(ownerAllowedActions(write, "failed")).toEqual(
-      OVERSIGHT_ALLOWED.failed.filter((a) => a !== "change"),
+      OVERSIGHT_ALLOWED.failed.filter(offeredOnly),
     );
     expect(ownerAllowedActions(skill, "checkpoint")).toEqual(
-      OVERSIGHT_ALLOWED.checkpoint.filter((a) => a !== "change"),
+      OVERSIGHT_ALLOWED.checkpoint.filter(offeredOnly),
     );
   });
 

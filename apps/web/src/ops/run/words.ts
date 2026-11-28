@@ -320,6 +320,7 @@ export const OVERSIGHT_ACTION_WORDS: Record<OversightDecisionView["action"], str
   stop: "Stopped the run",
   correct: "Corrected the result",
   change: "Proposed a change for a person to approve",
+  fix_flow: "Drafted a fix to the flow",
 };
 
 export const OVERSIGHT_CAUSE_WORDS: Record<OversightDecisionView["cause"], string> = {
@@ -342,6 +343,7 @@ export const OWNER_ACTION_WORDS: Record<OversightDecisionView["action"], string>
   stop: "Stopped the run",
   correct: "Corrected the step's result and went on",
   change: "Proposed a change in the client's tool, for a person to approve",
+  fix_flow: "Drafted a fix to the flow to finish the run on, for us to make permanent",
 };
 
 /** "The owner corrected the input and tried again after a failed step". */

@@ -78,6 +78,8 @@ export function oversightPort(
         ...(req.conversation?.length ? { conversation: req.conversation } : {}),
         ...(req.allowed ? { allowed: req.allowed } : {}),
         ...(req.changes ? { changes: req.changes } : {}),
+        // v0.26 (§10.26, build stage 3): a draft fix to the flow, where the executor offers one.
+        ...(req.flowFix ? { flowFix: req.flowFix } : {}),
         settings,
       }),
   };

@@ -29,6 +29,8 @@ import {
   changedFields,
   Decimal,
   type Duration,
+  // v0.26 (§10.26, build stage 3)
+  FLOW_FIX_PROPOSAL_SUMMARY,
   historyTotals,
   inventedIds,
   type JsonSchema,
@@ -37,6 +39,7 @@ import {
   lookupCount,
   OVERSIGHT_DEFAULT_MAX_COST_USD,
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
+  OVERSIGHT_NOTE_MAX,
   OVERSIGHT_RETRY_AFTER,
   OVERSIGHT_WORDS,
   type OversightActionName,
@@ -49,6 +52,7 @@ import {
   OWNER_LOOP_MAX_COST_USD,
   type OwnerLookupRecord,
   type OwnerWatchedStep,
+  oversightActionToStore,
   oversightDefaults,
   oversightFingerprint,
   oversightFinishSchema,
@@ -59,6 +63,7 @@ import {
   parseOversightDecision,
   parseSkillRef,
   type SkillDefinition,
+  type StoredOversightAction,
   skillTools,
   stepPathOf,
   steps,
@@ -132,6 +137,13 @@ export interface OverseeRequest {
    * approves before it is made. Absent, or none left in the run: `change` isn't offered.
    */
   changes?: { left: number } | undefined;
+  /**
+   * v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow (`fix_flow`) when no move
+   * inside the plan can reach the run's goal: how many it may still draft in this run (at most
+   * one). Offered only after a failure or on a result about to end the run short of its goal
+   * (`ends_short`). Absent, or none left: `fix_flow` isn't offered.
+   */
+  flowFix?: { left: number } | undefined;
 }
 
 /** The area owner in a review: who it is, its notes (operator text) and its memory (data). */
@@ -158,6 +170,8 @@ export type OverseeVerdict = (
   | { action: "correct"; output: unknown; note: string }
   /** v0.25: one of the agent's writes, checked against its tool; a person approves it first. */
   | { action: "change"; tool: string; input: unknown; note: string }
+  /** v0.26: a fix to the flow in words, for the Builder to draft; nothing is changed by it alone. */
+  | { action: "fix_flow"; fix: string; note: string; sources: string[] }
 ) & {
   /** v0.25 (§10.26): the lookups the review made first (each one of the run's moves). */
   lookups?: number;
@@ -179,7 +193,8 @@ export interface DecisionRecord {
   nodeId: string;
   seq: number;
   cause: OversightCause;
-  action: OversightDecision["action"];
+  /** v0.26: as stored (a `fix_flow` is kept as a `change` with its proposal, core flow-fix). */
+  action: StoredOversightAction;
   inputBefore: unknown;
   inputAfter: unknown;
   note: string;
@@ -266,6 +281,13 @@ export const OVERSEE_FINISH_TOOL = "finish";
 /** v0.25 (§10.26): what a review that may propose a change is told, with the writes it may use. */
 const CHANGE_LINES = [
   "- `change` with a `tool` and its whole `input` when the step can only finish once something exists or is set in the client's tool that nothing in the plan makes (an account the step must book to, a vendor it must name). Only one of the writes listed under \"Changes you may propose\", only to let this step finish, never to do the step's own work instead of it. A person approves it before anything is written; you then review the step again with what came of it, and `retry` it once the change is made. Take every value from the run's data or what you looked up; never invent an id.",
+];
+
+/** v0.26 (§10.26, build stage 3): what a review that may draft a fix to the flow is told. */
+const FIX_FLOW_LINES = [
+  "## When the plan itself can't reach the goal",
+  "- `fix_flow` with a `fix` only when no other decision can make this run reach its goal because the plan has no path for this case, a step is wired wrong, or a needed step is missing. Say in `fix`, in plain words, what to change in the workflow and why, with the evidence (this run's data, earlier runs alike): the Builder drafts it.",
+  "The draft must keep the workflow's triggers and outputs, add no connection, recipient or write the agent doesn't already have, loosen no approval, remove no check or person step, and change at most 5 steps, all on the path to this step; code refuses anything else. A second reviewer checks it is still the same job, and it is test-run on this run's inputs, writing nothing. If it passes, this run goes on on the draft with every write signed by a person, and the operator decides whether it lasts. You may draft one fix per run: prefer every smaller move first.",
 ];
 
 const LOOP_LINES = [
@@ -396,7 +418,10 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
     // DECISION: a change's tool and input are not columns (the step run that makes it holds
     // them), so a change found again after its result was lost proposes nothing: the step goes
     // on as it would without it. The executor's durable step keeps the verdict in every replay.
+    // v0.26: a draft fix is kept as a `change` too, so the same holds: found again after its
+    // result was lost, it drafts nothing.
     case "change":
+    case "fix_flow":
       return none("the change's details were not kept");
     case "ask":
       return row.inboxItemId
@@ -653,6 +678,20 @@ export async function overseeStep(
   if (changeTools.length > 0) {
     decides = [...(decides ?? oversightDefaults(req.cause)), "change"];
   }
+  // v0.26 (§10.26, build stage 3): a draft fix to the flow, when the executor offers one and the
+  // run can't reach its goal as planned: after a failure, or on a result about to end the run
+  // short (`ends_short`). Not on a conversation, nor once a step's write reached the client's
+  // tool, nor where the executor narrowed the review to other decisions.
+  const endsShort = req.signals?.some((s) => s.kind === "ends_short") === true;
+  const fixesFlow =
+    (req.flowFix?.left ?? 0) > 0 &&
+    step.kind !== "conversation" &&
+    allowed === undefined &&
+    (req.allowed === undefined || req.allowed.includes("fix_flow")) &&
+    (req.cause === "failed" || endsShort);
+  if (fixesFlow) {
+    decides = [...(decides ?? oversightDefaults(req.cause)), "fix_flow"];
+  }
   const context = await store.context(tenantId, {
     runId: req.runId,
     agentId: req.agentId,
@@ -688,6 +727,7 @@ export async function overseeStep(
     ...(plan ? [`## The run's goal and plan\n${plan}`] : []),
     `## The step\n${described.text}${purposeOf(agent.bundle, req.workflowSlug, step.id)}`,
     ...(changeTools.length > 0 ? [changeSection(deps, changeTools, req.changes?.left ?? 0)] : []),
+    ...(fixesFlow ? [FIX_FLOW_LINES.join("\n")] : []),
     ...(language ? [language] : []),
   ].join("\n\n");
   const data = {
@@ -983,10 +1023,17 @@ export async function overseeStep(
   const words = OVERSIGHT_WORDS[req.language ?? "en"];
   // R6: the step's `checks.approval`, by its first approver.
   const approval = ownerStepApproval(step);
-  const proposal = decision.proposal ?? null;
+  // v0.26: a draft fix is kept with its words as the row's proposal (core
+  // `FLOW_FIX_PROPOSAL_SUMMARY`), read back as `fix_flow`; its own "make it permanent" item comes
+  // once its draft passed and the run went on on it, so it opens no proposal item here.
+  // DECISION: a proposal the model added beside a `fix_flow` is dropped: the fix is the proposal.
+  const fixWords = decision.action === "fix_flow" ? decision.fix : null;
+  const proposal = fixWords
+    ? { summary: FLOW_FIX_PROPOSAL_SUMMARY, change: fixWords }
+    : (decision.proposal ?? null);
   const recorded = await store.record(tenantId, {
     ...base,
-    action: decision.action,
+    action: oversightActionToStore(decision.action),
     inputBefore:
       decision.action === "retry_with"
         ? (req.input ?? null)
@@ -998,7 +1045,9 @@ export async function overseeStep(
       ? `${decision.note}\n\nInstruction to the step: ${instruction}`
       : change
         ? `${decision.note}\n\nProposed change: ${change.tool} ${String(clip(JSON.stringify(change.input))).slice(0, 1000)}`
-        : decision.note,
+        : fixWords
+          ? `${decision.note}\n\nDraft fix to the flow: ${fixWords}`.slice(0, OVERSIGHT_NOTE_MAX)
+          : decision.note,
     sources: decision.sources,
     proposal,
     // v0.19: an area owner's notes for next time. A test run teaches nothing.
@@ -1029,7 +1078,7 @@ export async function overseeStep(
           },
         }
       : {}),
-    ...(proposal
+    ...(proposal && !fixWords
       ? {
           proposalItem: {
             title: `Proposed fix for "${step.name}": ${proposal.summary}`.slice(0, 200),
@@ -1084,6 +1133,13 @@ export async function overseeStep(
         return change
           ? { action: "change", tool: change.tool, input: change.input, note: decision.note }
           : none("the change was not checked");
+      case "fix_flow":
+        return {
+          action: "fix_flow",
+          fix: decision.fix,
+          note: decision.note,
+          sources: decision.sources,
+        };
     }
   })();
   // v0.25: each lookup is one of the run's moves, which the executor counts.

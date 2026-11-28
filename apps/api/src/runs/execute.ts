@@ -57,6 +57,7 @@ import {
   type RunSucceededPayload,
   // §10.26 (v0.26)
   readContinuation,
+  readFlowFixTest,
   reusedStepOf,
   runErrorKey,
   runOwnerOf,
@@ -125,6 +126,8 @@ import { mailerFromEnv, texterFromEnv } from "../notify/mailer";
 import { type NotifyDeps, originOf } from "../notify/outbox";
 import { pusherFromEnv } from "../notify/push";
 import { reportHandled } from "../observability/report";
+// v0.26 (§10.26, build stage 3): a draft fix to the flow, and the run finished on it
+import { finishOnDraft, flowFixPort, tellFlowFixWaiter } from "../oversight/flow-fix";
 // v0.13 W2-I
 import { choicePort, oversightPort, type RunAreaOwner } from "../oversight/port";
 import { areaOfAgent, ensureAreaOwner } from "../owners/store";
@@ -625,9 +628,13 @@ export async function executeRun(
     }),
   );
 
-  const finish = async (result: RunResult) => {
+  const finish = async (given: RunResult) => {
     await runner.do("run:finish", async () => {
+      // v0.26: how the run ended, as recorded (a run that can't go on on its draft fix fails).
+      let result = given;
       let couldNotAnswer: { threadId: string; messageId: string } | null = null;
+      // v0.26 (§10.26): the continuation on a draft fix, to start once this commits.
+      let continued: RunParams | null = null;
       await withTenant(db, info.tenantId, async (tx) => {
         const [exists] = await tx.select({ id: run.id }).from(run).where(eq(run.id, info.id));
         if (!exists) return;
@@ -652,6 +659,49 @@ export async function executeRun(
                 },
               }),
         });
+        // v0.26 (§10.26, build stage 3): the run ended to go on on a draft fix that passed its
+        // checks and its test: in this transaction, the continuation on the draft (every write
+        // signed) and the operator's "make it permanent" item.
+        if (ended && result.status === "cancelled" && result.continueOn) {
+          const owner = loaded.ok ? loaded.owner?.name : undefined;
+          const continueOn = result.continueOn;
+          try {
+            continued = await tx.transaction(
+              async (sp) =>
+                (
+                  await finishOnDraft(sp, {
+                    info,
+                    continueOn,
+                    ownerName: owner ?? "The area owner",
+                  })
+                ).params,
+            );
+          } catch (error) {
+            // DECISION: a run that can't go on on its draft (the agent was paused while the
+            // draft was tested, say) ends failed at its step, saying why, as it would have
+            // without the fix; the draft stays a draft and no item asks to make it permanent.
+            reportHandled("going on on a draft fix failed", error, { client: info.tenantId });
+            const why = `it couldn't go on on the draft fix: ${error instanceof Error ? error.message : String(error)}`;
+            result = {
+              status: "failed",
+              reason: why.slice(0, 1000),
+              ...(result.nodeId ? { nodeId: result.nodeId } : {}),
+              errorKey: runErrorKey({ kind: "run" }, why),
+              ...(result.diagnosis ? { diagnosis: result.diagnosis } : {}),
+            };
+            await tx
+              .update(run)
+              .set({
+                status: "failed",
+                error: {
+                  reason: result.reason ?? null,
+                  nodeId: result.nodeId ?? null,
+                  key: result.errorKey ?? null,
+                },
+              })
+              .where(and(eq(run.id, info.id), eq(run.tenantId, info.tenantId)));
+          }
+        }
         // Wave 6: queued for a person's audit by the client's rule, as it finishes (live only).
         await queueFinishedRun(tx, info);
         // `run.failed` (docs/plan.md §1.28), in the transaction that records the failure, so it
@@ -704,6 +754,17 @@ export async function executeRun(
       if (deps.instances && emitted.length > 0) {
         await dispatchEvents({ db, instances: deps.instances }, emitted.splice(0));
       }
+      // v0.26: the continuation on the draft starts (a start that fails, the reconciler makes);
+      // a draft's own test run tells the run waiting for it that it ended.
+      const startOnDraft: RunParams | null = continued;
+      if (startOnDraft && deps.instances) {
+        await deps.instances
+          .start(startOnDraft)
+          .catch((error) =>
+            reportHandled("starting a run on a draft fix failed", error, { client: info.tenantId }),
+          );
+      }
+      await tellFlowFixWaiter(deps.instances, params.trigger, info.id, result.status);
       // S2.1, §1.150: a person who wrote by email or text hears it that way too (best effort).
       if (couldNotAnswer && deps.notify) {
         await deliverSloanAnswer(
@@ -846,6 +907,23 @@ export async function executeRun(
       info,
     }),
     ...handoffStart(params),
+    // v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow and finish the run on
+    // it; never from a draft's own test run, nor from a run already going on on a draft.
+    ...(readFlowFixTest(params.trigger) || readContinuation(params.trigger)?.reason === "draft"
+      ? {}
+      : {
+          flowFix: flowFixPort(
+            {
+              db,
+              platform: deps.platform,
+              runtime,
+              instances: deps.instances,
+              ...(deps.now ? { now: deps.now } : {}),
+            },
+            info,
+            loaded.owner,
+          ),
+        }),
   };
 
   let result: RunResult;

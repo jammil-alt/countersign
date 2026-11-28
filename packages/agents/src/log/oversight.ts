@@ -15,6 +15,7 @@ import {
   memoryNote,
   OVERSIGHT_ACTIONS,
   OVERSIGHT_CAUSES,
+  OWNER_LOOP_ACTIONS,
   oversightDecision,
   run,
   stepRun,
@@ -42,8 +43,12 @@ export const OVERSIGHT_STOP_SUBJECT = "oversight_stop";
 
 type Row = typeof oversightDecision.$inferSelect;
 
+// v0.26 (§10.26): the owner's loop's `correct` and `change` (a draft fix to the flow is kept as a
+// `change`) are reviews too: without them, recording one threw after its insert and the review
+// failed.
 const isReviewAction = (action: string): action is RecordedDecision["action"] =>
-  (OVERSIGHT_ACTIONS as readonly string[]).includes(action);
+  (OVERSIGHT_ACTIONS as readonly string[]).includes(action) ||
+  (OWNER_LOOP_ACTIONS as readonly string[]).includes(action);
 
 /** A review's decision (v0.17: the table also keeps the agent's choices, read elsewhere). */
 function recorded(row: Row): RecordedDecision {

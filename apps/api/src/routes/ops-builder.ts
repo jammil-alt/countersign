@@ -108,7 +108,15 @@ import {
   updateSession,
 } from "../builder/sessions";
 import { clientModels } from "../compliance/models";
-import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
+import {
+  type AppEnv,
+  ensureClient,
+  type HandlerCtx,
+  HttpError,
+  mount,
+  notFound,
+  type Services,
+} from "../http";
 import { meteredLlm, tokensMeta } from "../metering";
 import { reportHandled } from "../observability/report";
 import { agentSummary, versionSummary } from "./mappers";
@@ -146,8 +154,9 @@ type Draft = StepAgentBundle;
 // DECISION (step model, build item 9): the Builder's saves pin as the workflow builder's do, so a
 // draft it made runs (a test, the POC) without a save by hand first; its older pins for this agent
 // are replaced by these.
-async function pinWrittenSteps<B extends Draft>(
-  ctx: Pick<Ctx, "tx" | "services">,
+export async function pinWrittenSteps<B extends Draft>(
+  // v0.26 (§10.26): the platform only, so the area owner's draft fix pins outside a request.
+  ctx: Pick<Ctx, "tx"> & { services: Pick<Services, "platform"> },
   agent: { id: string; tenantId: string | null },
   bundle: B,
   authorId: string | null,
@@ -204,7 +213,8 @@ async function agentInScope(ctx: Pick<Ctx, "tx" | "tenantIds">, id: string): Pro
 // tool the splits replaced or account handler (`stepTools`' rule), each kept where the version
 // being revised already uses it, so a revision keeps its stored steps.
 export async function builderContext(
-  ctx: Pick<Ctx, "tx" | "tenantIds" | "services">,
+  // v0.26 (§10.26): the platform only, so the area owner's draft fix builds it outside a request.
+  ctx: Pick<Ctx, "tx" | "tenantIds"> & { services: Pick<Services, "platform"> },
   clientId: string | null,
   self?: AgentRow,
   source?: AgentBundle | null,

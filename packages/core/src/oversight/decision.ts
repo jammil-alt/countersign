@@ -152,23 +152,28 @@ export const OVERSIGHT_ACTIONS = [
   // v0.25 (§10.26): the owner proposes one of the agent's writes, which a person approves, so a
   // plan step can finish (an account the step needs and nobody made).
   "change",
+  // v0.26 (§10.26, build stage 3): when no move inside the plan can reach the run's goal, the
+  // owner drafts a fix to the workflow through the Builder, and the run finishes on the draft.
+  "fix_flow",
 ] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
-  failed: ["retry", "retry_with", "ask", "stop", "change"],
+  failed: ["retry", "retry_with", "ask", "stop", "change", "fix_flow"],
   // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
   // correct. The review narrows it further (never on a step that writes).
-  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change"],
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change", "fix_flow"],
 };
 
 /**
  * The decisions a review offers only when it is given what they need: `change` needs the
- * agent's writes it may propose (`OverseeRequest.changes`). Left out of a review's choices by
- * default, so every review without them is asked exactly as before.
+ * agent's writes it may propose (`OverseeRequest.changes`); `fix_flow` needs the executor's offer
+ * of a draft fix (`OverseeRequest.flowFix`: at most one per run, after a failure or on a result
+ * about to end the run short of its goal). Left out of a review's choices by default, so every
+ * review without them is asked exactly as before.
  */
-export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = ["change"];
+export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = ["change", "fix_flow"];
 
 /** The decisions a cause allows by default: `OVERSIGHT_ALLOWED` less the ones offered only. */
 export function oversightDefaults(cause: OversightCause): readonly OversightActionName[] {
@@ -189,6 +194,12 @@ export const OWNER_LOOP_MAX_COST_USD = "1.00";
 
 /** How long a person has to answer the owner's question when the step gives no deadline. */
 export const OWNER_ASK_DEADLINE = { after: "2 days", hours: "business" } as const;
+
+/** v0.26 (§10.26): the most draft fixes to the flow in one run. */
+export const FLOW_FIXES_PER_RUN = 1;
+
+/** v0.26: the most a draft fix's words may say (what to change in the workflow, and why). */
+export const FLOW_FIX_MAX = 2000;
 
 export const OVERSIGHT_NOTE_MAX = 2000;
 
@@ -271,6 +282,17 @@ export const OversightDecision = z
       input: z.record(z.string(), z.unknown()),
       ...common,
     }),
+    z.strictObject({
+      action: z.literal("fix_flow"),
+      /**
+       * v0.26 (§10.26): what to change in the workflow so this run can reach its goal, and why,
+       * in plain words with the evidence: the Builder's instruction. It changes nothing alone:
+       * code checks the draft against the agent's charter, a second model reviews it, it is
+       * test-run, and only the operator makes it the agent's version.
+       */
+      fix: z.string().trim().min(1).max(FLOW_FIX_MAX),
+      ...common,
+    }),
     z.strictObject({ action: z.literal("stop"), ...common }),
   ])
   .meta({ id: "OversightDecision" });
@@ -319,6 +341,17 @@ export function oversightFinishSchema(
   // requests (and the recorded answers replayed by their hash) stay exactly as they were.
   options: { remember?: boolean } = {},
 ): Record<string, unknown> {
+  // v0.26: `fix` only where `fix_flow` is offered, so other reviews' requests stay as they were.
+  const fixFlow = allowed.includes("fix_flow")
+    ? {
+        fix: {
+          type: "string",
+          description:
+            "fix_flow only: what to change in the workflow so this run reaches its goal, and why, in plain words with the evidence. The Builder drafts it; this run finishes on the draft, every write signed by a person.",
+          maxLength: FLOW_FIX_MAX,
+        },
+      }
+    : {};
   // v0.25: `tool` only where `change` is offered, so other reviews' requests stay as they were.
   const change = allowed.includes("change")
     ? {
@@ -369,6 +402,7 @@ export function oversightFinishSchema(
           : "retry_with only: the whole corrected input for the step.",
       },
       ...change,
+      ...fixFlow,
       output: {
         type: "object",
         description:

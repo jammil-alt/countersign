@@ -55,6 +55,7 @@ const DECIDED: Record<OversightActionName, { tag: string; tone: Tone }> = {
   stop: { tag: "Stopped", tone: "risk" },
   correct: { tag: "Corrected the result", tone: "neutral" },
   change: { tag: "Proposed a change", tone: "neutral" },
+  fix_flow: { tag: "Drafted a fix", tone: "neutral" },
 };
 
 const VERIFY_CANNOT_WORDS: Record<string, string> = {

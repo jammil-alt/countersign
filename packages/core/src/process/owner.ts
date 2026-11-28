@@ -105,6 +105,11 @@ export const OWNER_MAY = {
   correct_result: "correct",
   /** v0.25 (§10.26): propose one of the agent's writes, approved by a person before it is made. */
   propose_change: "change",
+  /**
+   * v0.26 (§10.26): draft a fix to the flow through the Builder, within the agent's charter, and
+   * finish the run on it with every write signed; only the operator makes it the agent's version.
+   */
+  draft_flow_fix: "fix_flow",
 } as const satisfies Record<string, OversightActionName>;
 export type OwnerMay = keyof typeof OWNER_MAY;
 
