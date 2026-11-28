@@ -44,7 +44,7 @@ export function ownerFeedbackLine(f: {
 // DECISION: appended under one heading, newest last, never rewritten: the notes are the
 // operator's, and each piece of feedback is a new version they can read back or undo by editing.
 export function appendOwnerFeedback(notes: string, line: string): string | null {
-  const body = notes.replace(/\s+$/, "");
+  const body = notes.trimEnd();
   const at = body.indexOf(OWNER_FEEDBACK_HEADING);
   let next: string;
   if (at < 0) {
@@ -55,8 +55,15 @@ export function appendOwnerFeedback(notes: string, line: string): string | null 
     const rest = body.slice(after);
     const m = /\n#{1,2} /.exec(rest);
     const end = m ? after + m.index : body.length;
-    const section = body.slice(0, end).replace(/\s+$/, "");
-    next = `${section}\n${line}\n${end < body.length ? `\n${body.slice(end).replace(/^\n+/, "")}\n` : ""}`;
+    const section = body.slice(0, end).trimEnd();
+    next = `${section}\n${line}\n${end < body.length ? `\n${trimNewlinesStart(body.slice(end))}\n` : ""}`;
   }
   return next.length > OWNER_NOTES_MAX ? null : next;
+}
+
+/** `text` without the line breaks it starts with (a loop, not a regex: notes are long). */
+function trimNewlinesStart(text: string): string {
+  let i = 0;
+  while (text[i] === "\n") i++;
+  return text.slice(i);
 }

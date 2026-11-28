@@ -87,8 +87,10 @@ export function exceptionTag(skill: string): string {
   return `[exception skill=${parseSkillRef(skill).id}]`;
 }
 
-const TAG = /^\[exception skill=\S+\]$/;
-const NOTE = /^(\[exception skill=\S+\]) Case: ([\s\S]*?) Instruction: ([\s\S]*)$/;
+// No `]` or space inside the skill, so a tag can't be matched in more than one way.
+const TAG = /^\[exception skill=[^\]\s]+\]$/;
+const CASE = " Case: ";
+const INSTRUCTION = " Instruction: ";
 
 /** Whether `tag` is an exception's (`exceptionTag`), so an answer may be kept under it. */
 export function isExceptionTag(tag: string): boolean {
@@ -113,10 +115,16 @@ export function exceptionInstructions(
   notes: readonly string[],
 ): ExceptionInstruction[] {
   const out: ExceptionInstruction[] = [];
+  // Read by position, not by a regex with two open-ended parts (notes are people's words).
   for (const n of notes) {
-    const m = NOTE.exec(n);
-    if (!m || m[1] !== tag) continue;
-    out.push({ case: (m[2] ?? "").trim(), instruction: (m[3] ?? "").trim() });
+    if (!n.startsWith(`${tag}${CASE}`)) continue;
+    const rest = n.slice(tag.length + CASE.length);
+    const at = rest.indexOf(INSTRUCTION);
+    if (at < 0) continue;
+    out.push({
+      case: rest.slice(0, at).trim(),
+      instruction: rest.slice(at + INSTRUCTION.length).trim(),
+    });
   }
   return out;
 }
