@@ -133,6 +133,26 @@ describe("a run about to end short of its goal", () => {
     });
   });
 
+  it("can correct the result instead, and the run goes on with it", async () => {
+    const h = new Harness();
+    let runs = 0;
+    h.handlers.code = () => {
+      runs++;
+      return { kind: "done", output: { count: 0 } };
+    };
+    const o = port({ action: "correct", output: { count: 2 }, note: "Both receipts were coded." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      {},
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // The step didn't run again; its row and what the fork read are the corrected result.
+    expect(runs).toBe(1);
+    expect(h.row("code")?.output).toEqual({ count: 2 });
+  });
+
   it("lets the run go on unreviewed when its result takes a path that reaches the goal", async () => {
     const h = new Harness();
     h.handlers.code = () => ({ kind: "done", output: { count: 2 } });

@@ -141,13 +141,23 @@ export function successReviewDue(
 
 export const OVERSIGHT_CAUSES = ["failed", "checkpoint"] as const;
 export type OversightCause = (typeof OVERSIGHT_CAUSES)[number];
-export const OVERSIGHT_ACTIONS = ["continue", "retry", "retry_with", "ask", "stop"] as const;
+export const OVERSIGHT_ACTIONS = [
+  "continue",
+  "retry",
+  "retry_with",
+  "ask",
+  "stop",
+  // v0.26 (§10.26): the owner corrects the step's own result for the rest of the run.
+  "correct",
+] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
   failed: ["retry", "retry_with", "ask", "stop"],
-  checkpoint: ["continue", "retry_with", "ask", "stop"],
+  // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
+  // correct. The review narrows it further (never on a step that writes).
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct"],
 };
 
 export const OVERSIGHT_NOTE_MAX = 2000;
@@ -209,6 +219,15 @@ export const OversightDecision = z
     z.strictObject({
       action: z.literal("ask"),
       question: z.string().trim().min(1).max(500),
+      ...common,
+    }),
+    z.strictObject({
+      action: z.literal("correct"),
+      /**
+       * v0.26: the step's whole corrected result, for the rest of this run: checked against the
+       * step's declared output before the run goes on with it.
+       */
+      output: z.record(z.string(), z.unknown()),
       ...common,
     }),
     z.strictObject({ action: z.literal("stop"), ...common }),
@@ -295,6 +314,11 @@ export function oversightFinishSchema(
       input: {
         type: "object",
         description: "retry_with only: the whole corrected input for the step.",
+      },
+      output: {
+        type: "object",
+        description:
+          "correct only: the step's whole corrected result (every field it gave, with the ones that were wrong fixed). The run goes on with it; the step doesn't run again.",
       },
       instruction: {
         type: "string",

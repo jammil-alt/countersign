@@ -143,7 +143,9 @@ export type OverseeVerdict =
   | { action: "retry_with"; input: unknown; note: string }
   | { action: "ask"; inboxItemId: string; note: string; question?: string }
   | { action: "stop"; note: string }
-  | { action: "continue"; note: string };
+  | { action: "continue"; note: string }
+  /** v0.26: the step's result, corrected for the rest of the run (checked, never a write's). */
+  | { action: "correct"; output: unknown; note: string };
 
 /** A decision as stored. */
 export interface RecordedDecision {
@@ -362,6 +364,8 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
       return { action: "retry", after: OVERSIGHT_RETRY_AFTER, note: row.note };
     case "retry_with":
       return { action: "retry_with", input: row.inputAfter, note: row.note };
+    case "correct":
+      return { action: "correct", output: row.inputAfter, note: row.note };
     case "ask":
       return row.inboxItemId
         ? { action: "ask", inboxItemId: row.inboxItemId, note: row.note }
@@ -388,14 +392,20 @@ function describe(
   step: OwnerWatchedStep,
   def: SkillDefinition | null,
   deps: RuntimeDeps,
-): { text: string; inputSchema: JsonSchema | undefined; fixed: string[] } {
+): {
+  text: string;
+  inputSchema: JsonSchema | undefined;
+  /** v0.26: what the step declares it gives, for a `correct` to be checked against. */
+  outputSchema: JsonSchema | undefined;
+  fixed: string[];
+} {
   // R6: a conversation has no input to correct; its plan is the operator's (who, channel, goal).
   if (step.kind === "conversation") {
     const lines = [
       `Step "${step.name}" (id ${step.id}) holds a conversation by ${step.channel} with ${step.with}, with the goal: ${step.goal}`,
       `It may take at most ${step.maxTurns} turns. It never starts over with a new input.`,
     ];
-    return { text: lines.join("\n"), inputSchema: undefined, fixed: [] };
+    return { text: lines.join("\n"), inputSchema: undefined, outputSchema: undefined, fixed: [] };
   }
   if (step.kind === "skill") {
     const lines = [
@@ -406,6 +416,7 @@ function describe(
     return {
       text: lines.filter(Boolean).join("\n"),
       inputSchema: def?.input,
+      outputSchema: def?.output,
       fixed: def?.fixedInputs ?? [],
     };
   }
@@ -419,6 +430,7 @@ function describe(
   return {
     text: lines.filter(Boolean).join("\n"),
     inputSchema: spec?.input as JsonSchema | undefined,
+    outputSchema: spec?.output as JsonSchema | undefined,
     fixed: spec?.fixedInputs ?? [],
   };
 }
@@ -571,10 +583,17 @@ export async function overseeStep(
   // input), narrowed further by the write check above.
   const base0 =
     allowed ?? (step.kind === "conversation" ? ownerAllowedActions(step, req.cause) : undefined);
-  // v0.26: the executor may narrow it further (a step's question), never widen it.
-  const decides = req.allowed
+  const described = describe(step, def, deps);
+  // v0.26: the executor may narrow it further (a step's question), never widen it; and `correct`
+  // is never offered on a step that writes or reaches people (its result may already be written
+  // or sent: invariant 8), nor on a result whose shape the step doesn't declare.
+  const narrowed = req.allowed
     ? (base0 ?? OVERSIGHT_ALLOWED[req.cause]).filter((a) => req.allowed?.includes(a))
     : base0;
+  const decides =
+    writes(deps, step, def) || !described.outputSchema
+      ? (narrowed ?? OVERSIGHT_ALLOWED[req.cause]).filter((a) => a !== "correct")
+      : narrowed;
 
   const agent: PinnedAgent = await deps.ports.store.loadAgentVersion(tenantId, req.agentVersionId);
   const { definition } = agent.bundle;
@@ -582,7 +601,6 @@ export async function overseeStep(
     id: req.settings?.model?.id ?? definition.model.id,
     maxTokens: req.settings?.model?.maxTokens ?? definition.model.maxTokens,
   };
-  const described = describe(step, def, deps);
   const plan = runPlan(agent.bundle, req.workflowSlug, step.id);
   const context = await store.context(tenantId, {
     runId: req.runId,
@@ -850,6 +868,27 @@ export async function overseeStep(
         : checked.value;
   }
 
+  // v0.26: a corrected result must be a whole result the step declares, name no id the run's data
+  // doesn't hold, and is kept with what it replaced.
+  let outputBefore: unknown = null;
+  if (decision.action === "correct") {
+    const checked = checkAgainst(described.outputSchema, decision.output);
+    if (!checked.ok) return none(`the corrected result is not valid: ${checked.message}`);
+    const invented = inventedIds(
+      req.output,
+      checked.value,
+      described.outputSchema,
+      [seen, ...lookedUp].join("\n"),
+    );
+    if (invented.length > 0) {
+      return none(
+        `the corrected result names an id the run's data doesn't hold: ${invented.join(", ")}`,
+      );
+    }
+    outputBefore = req.output ?? null;
+    inputAfter = checked.value;
+  }
+
   const label = ownerStepLabel(step);
   const words = OVERSIGHT_WORDS[req.language ?? "en"];
   // R6: the step's `checks.approval`, by its first approver.
@@ -858,7 +897,12 @@ export async function overseeStep(
   const recorded = await store.record(tenantId, {
     ...base,
     action: decision.action,
-    inputBefore: decision.action === "retry_with" ? (req.input ?? null) : null,
+    inputBefore:
+      decision.action === "retry_with"
+        ? (req.input ?? null)
+        : decision.action === "correct"
+          ? outputBefore
+          : null,
     inputAfter,
     note: instruction
       ? `${decision.note}\n\nInstruction to the step: ${instruction}`
@@ -940,6 +984,8 @@ export async function overseeStep(
       return { action: "stop", note: decision.note };
     case "continue":
       return { action: "continue", note: decision.note };
+    case "correct":
+      return { action: "correct", output: inputAfter, note: decision.note };
   }
 }
 

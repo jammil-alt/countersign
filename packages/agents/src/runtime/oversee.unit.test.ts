@@ -330,6 +330,34 @@ describe("the owner reviews v4 steps", () => {
     expect(records).toHaveLength(0);
   });
 
+  // v0.26: `correct`, checked against what the step declares it gives.
+  it("corrects a reading step's result, checked against its output, never a write's", async () => {
+    const good = new FakeModel([
+      finish({ action: "correct", output: { records: [] }, note: "Nothing matched.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const checkpoint = { cause: "checkpoint" as const, error: "", errorKey: "", output: { x: 1 } };
+    const verdict = await overseeStep(deps(good), s, request(find, checkpoint));
+    expect(finishEnum(good.requests[0])).toContain("correct");
+    expect(verdict).toMatchObject({ action: "correct", output: { records: [] } });
+    expect(records[0]).toMatchObject({
+      action: "correct",
+      inputBefore: { x: 1 },
+      inputAfter: { records: [] },
+    });
+    // A result that isn't what the step gives is refused.
+    const bad = new FakeModel([
+      finish({ action: "correct", output: { records: "none" }, note: "x", sources: [] }),
+    ]);
+    expect(await overseeStep(deps(bad), store().s, request(find, checkpoint))).toMatchObject({
+      action: "none",
+    });
+    // Never offered on a step that writes.
+    const w = new FakeModel([finish({ action: "continue", note: "Fine.", sources: [] })]);
+    await overseeStep(deps(w), store().s, request(fix, checkpoint));
+    expect(finishEnum(w.requests[0])).not.toContain("correct");
+  });
+
   it("never acts on a decision cut off at max_tokens", async () => {
     const model = new FakeModel([
       {
@@ -418,7 +446,8 @@ describe("the owner reviews v4 steps", () => {
     const sent = model.requests[0];
     expect(String(sent?.system)).toContain(WATCH_PREAMBLE);
     expect(readStep(sent)).toMatchObject({ output: [], signals });
-    expect(finishEnum(sent)).toEqual(["continue", "retry_with", "ask", "stop"]);
+    // v0.26: a step that only reads may have its result corrected.
+    expect(finishEnum(sent)).toEqual(["continue", "retry_with", "ask", "stop", "correct"]);
   });
 
   it("reviews a checkpoint without signals in its own words, with no signals in the data", async () => {

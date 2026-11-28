@@ -689,7 +689,12 @@ export type OversightVerdict =
   | { action: "ask"; inboxItemId: string; note: string; question?: string }
   | { action: "stop"; note: string }
   /** After a checkpoint (M32). */
-  | { action: "continue"; note: string };
+  | { action: "continue"; note: string }
+  /**
+   * v0.26 (§10.26): after a checkpoint, the step's result corrected for the rest of the run: the
+   * steps after it read `output`; the step doesn't run again.
+   */
+  | { action: "correct"; output: unknown; note: string };
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The

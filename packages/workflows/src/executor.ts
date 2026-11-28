@@ -4980,6 +4980,21 @@ class Executor {
       // DECISION: `continue` after a checkpoint changes nothing, so it is not an intervention: it
       // counts toward neither limit (docs/plan.md §1.54).
       if (verdict.action === "continue") break;
+      // v0.26 (§10.26): the result corrected for the rest of the run; the step's row shows it.
+      if (verdict.action === "correct") {
+        this.interventions += 1;
+        diagnosis = verdict.note;
+        if (!("thrown" in current) && current.outcome.kind === "done") {
+          const corrected = verdict.output;
+          const stepRunId = current.stepRunId;
+          await this.runner.do(`${name}:oversee:${seq}:corrected`, async () => {
+            await log.update(stepRunId, { status: "succeeded", output: corrected });
+            return null;
+          });
+          current = { ...current, outcome: { ...current.outcome, output: corrected } };
+        }
+        break;
+      }
       this.interventions += 1;
       diagnosis = verdict.note;
       if (verdict.action === "stop") {

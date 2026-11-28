@@ -169,6 +169,7 @@ const VERDICT_WORDS: Record<OversightActionName, string> = {
   retry_with: "corrected the input and tried again",
   ask: "asked a person",
   stop: "stopped the run",
+  correct: "corrected the result and went on",
 };
 
 /** The end of a reason's line. */

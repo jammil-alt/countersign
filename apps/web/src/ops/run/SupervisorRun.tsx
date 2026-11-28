@@ -100,7 +100,9 @@ export function stepVerdict(
 ): StepVerdict {
   if (decisions.some((d) => d.action === "stop")) return "stopped";
   if (helps > 0 || decisions.some((d) => d.action === "ask")) return "asked";
-  if (decisions.some((d) => d.action === "retry" || d.action === "retry_with")) return "stepped_in";
+  if (decisions.some((d) => ["retry", "retry_with", "correct"].includes(d.action))) {
+    return "stepped_in";
+  }
   if (decisions.length > 0) return "approved";
   if (checks.some((c) => c.result === "flagged")) return "flagged";
   if (checks.some((c) => c.result === "clean" || c.result === "reviewed")) return "passed";
@@ -474,12 +476,12 @@ function DecisionBlock({
       <Labeled label="Why">
         <p className="whitespace-pre-wrap text-ink">{d.note}</p>
       </Labeled>
-      {d.action === "retry_with" ? (
+      {d.action === "retry_with" || d.action === "correct" ? (
         <BeforeAfter
           before={<pre className="ops-code">{JSON.stringify(d.inputBefore, null, 2)}</pre>}
           after={<pre className="ops-code">{JSON.stringify(d.inputAfter, null, 2)}</pre>}
-          beforeLabel="Input before"
-          afterLabel="Corrected input"
+          beforeLabel={d.action === "correct" ? "Result before" : "Input before"}
+          afterLabel={d.action === "correct" ? "Corrected result" : "Corrected input"}
         />
       ) : null}
       {d.inboxItemId ? <AskedLine item={asked.get(d.inboxItemId) ?? null} /> : null}
