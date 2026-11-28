@@ -130,7 +130,7 @@ export function supervisedSteps(
     add(s.nodeId);
   }
   // A decision or question on a node no step row names (an older run) still gets its place.
-  for (const d of oversight) add(d.nodeId);
+  for (const d of oversight) add(d.nodeId.endsWith(":help") ? d.nodeId.slice(0, -5) : d.nodeId);
   for (const i of inbox) {
     const n = helpNode(i);
     if (n) add(n);
@@ -144,7 +144,8 @@ export function supervisedSteps(
     ran: boolean,
   ): SupervisedStep => {
     const c = checks.filter((x) => x.nodeId === nodeId).sort((a, b) => a.attempt - b.attempt);
-    const d = oversight.filter((x) => x.nodeId === nodeId);
+    // v0.26: the owner's first look at a step's question is recorded under `<node>:help`.
+    const d = oversight.filter((x) => x.nodeId === nodeId || x.nodeId === `${nodeId}:help`);
     const h = inbox.filter((i) => helpNode(i) === nodeId);
     const p = proposals.filter((i) => i.payload.stepId === nodeId);
     for (const i of p) placed.add(i.id);

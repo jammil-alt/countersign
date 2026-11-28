@@ -291,6 +291,29 @@ describe("the owner reviews v4 steps", () => {
     });
   });
 
+  // v0.26: a step's question: the owner may answer it, pass it on, or stop; never ask itself.
+  it("decides only what the executor allows for a step's question", async () => {
+    const model = new FakeModel([
+      finish({ action: "ask", question: "Which?", note: "Ask.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(find, {
+        cause: "checkpoint",
+        error: "",
+        errorKey: "",
+        output: { needsHelp: { question: "Which account?" } },
+        signals: [{ kind: "asked_for_help", question: "Which account?" }],
+        allowed: ["continue", "retry_with", "stop"],
+      }),
+    );
+    expect(finishEnum(model.requests[0])).toEqual(["continue", "retry_with", "stop"]);
+    expect(verdict).toMatchObject({ action: "none" });
+    expect(records).toHaveLength(0);
+  });
+
   it("never acts on a decision cut off at max_tokens", async () => {
     const model = new FakeModel([
       {

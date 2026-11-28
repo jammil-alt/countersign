@@ -4251,7 +4251,15 @@ In order, each ending green:
    with its own keys; the decision's note records it. Not yet: the loop starting on a step's
    `need_help`, on a run ending short of its goal, and its own thread on one inbox item (asks are
    still one item each), and the per-run limits of 12 moves (the owner's `maxPerRun` holds).
-   Next in this stage: the thread on the run's inbox item, and the loop's other starts.
+   Built next (2026-11-28): the loop starts **before a run ends short of its goal**: a step whose
+   result would send the run down a fork path ending at a failed End carries an `ends_short`
+   signal (the executor reads the fork's own rules with the result in place, `endsShortOf`), so
+   the owner reviews it in the run, before the path is taken, and can retry it with an
+   instruction, ask, or let it go on. And **a step's question goes to its owner first**
+   (`asked_for_help`, a review of its own at `<node>:help`, limited to `retry_with` with an
+   instruction, `continue` to pass it to the person, or `stop`). Still to come in this stage: the
+   thread on the run's inbox item, the goal check at the run's End, and the per-run limits of 12
+   moves (the owner's `maxPerRun` holds).
 2. **Changes with approval, and `correct`.** `change` through the gate as an external action keyed
    `${nodeId}:owner:${seq}`, its card in the thread; `correct` of a step's handed-on data.
 3. **Fixing the flow.** The charter check (code, then the confer reviewer); a draft through the

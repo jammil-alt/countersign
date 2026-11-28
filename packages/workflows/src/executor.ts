@@ -337,6 +337,11 @@ interface WorkOptions {
   /** The step the owner watches. */
   watched: OwnerWatchedStep;
   /**
+   * v0.26 (§10.26): what the step's result would bring on next: an `ends_short` signal when the
+   * fork right after it would take a path whose End fails, so the owner looks before it does.
+   */
+  lookahead?: (output: unknown) => AnomalySignal | null;
+  /**
    * Before the approval of each write the step proposes: its confer (a native skill), under `at`
    * (the step's own name for the first attempt's first proposal, else the approval's name).
    */
@@ -597,6 +602,8 @@ interface Frame {
    * outermost loop ends (`Executor.writeChecks`), not one per attempt.
    */
   checks?: OwnerCheckEntry[];
+  /** v0.26: the step after the one running, in the same list (none after the last). */
+  next?: processes.Step;
 }
 
 type WorkStep = processes.ReadStep | processes.SkillStep | processes.WriteStep;
@@ -903,7 +910,10 @@ class Executor {
           continue;
         }
       }
-      await this.runStep(step, frame);
+      // v0.26 (§10.26): the step after it, so a result that would send the run down a failing
+      // path is seen before the run takes it.
+      const after = steps[steps.indexOf(step) + 1];
+      await this.runStep(step, after ? { ...frame, next: after } : withoutNext(frame));
       if (range && range.to === step.id) {
         throw new RunEnd({ status: "succeeded", reason: "range", nodeId: step.id });
       }
@@ -1538,6 +1548,12 @@ class Executor {
       nodeType: step.kind,
       // R6: the owner watches the step itself.
       watched: step,
+      ...(frame.next?.kind === "if"
+        ? {
+            lookahead: (output: unknown) =>
+              endsShortOf(frame.next as processes.IfStep, step.id, output, frame.scope),
+          }
+        : {}),
       verdicts: () => conferred,
       ...(mapInput ? { mapInput } : {}),
       ...(binding ? { binding } : {}),
@@ -2952,6 +2968,10 @@ class Executor {
         "the skill needs help, but its input isn't an object the answer can be added to",
       );
     }
+    // v0.26 (§10.26): the owner looks first, and answers the step itself when what it can look up
+    // or remembers settles it; else the person is asked, as before.
+    const settled = await this.helpFromOwner(view, name, frame, approval, done, need, base, opts);
+    if (settled) return settled;
     // What a tool step asks for: who answers, and whether the answer is kept as a note.
     const fromTool = "tool" in view;
     const toOperator = fromTool && need.to === "operator";
@@ -3077,6 +3097,99 @@ class Executor {
       };
     }
     if (needsHelpOf(again.output)) throw new Error("still needs help after the lead's answer");
+    return {
+      output: again.output,
+      proposed: done.proposed || again.proposed,
+      ...(again.approvals ? { approvals: again.approvals } : {}),
+    };
+  }
+
+  /**
+   * v0.26 (§10.26): a skill step's question, seen by its owner first (`asked_for_help`, a review of
+   * its own, `${name}:help:oversee`). The owner may answer it (`retry_with`, with an instruction
+   * the step reads beside its input as `help`), pass it to the person (`continue`), or stop the
+   * run. Null: the person is asked, as without an owner (no owner, the review off, a review that
+   * failed or gave no decision). An owner's answer isn't kept as the step's instruction (the
+   * person's are, when they say so); the owner keeps what it learns in its own memory.
+   */
+  async helpFromOwner(
+    view: SkillStep | ActionStep,
+    name: string,
+    frame: Frame,
+    approval: Approval,
+    done: { output: unknown; stepRunId: string; proposed: boolean },
+    need: NeedsHelp,
+    input: Record<string, unknown>,
+    opts: WorkOptions,
+  ): Promise<{
+    output: unknown;
+    proposed: boolean;
+    why?: NotRun;
+    approvals?: ApprovalRecord[];
+  } | null> {
+    const oversight = this.ctx.oversight;
+    // A recorded script's request goes to us, and a tool step's isn't the owner's to answer.
+    if (!oversight || "tool" in view || !this.oversees(opts)) return null;
+    const maxPerRun = oversight.settings?.maxPerRun ?? OVERSIGHT_DEFAULT_MAX_PER_RUN;
+    if (this.interventions >= maxPerRun) return null;
+    const { run } = this.ctx;
+    let verdict: OversightVerdict;
+    try {
+      verdict = await this.runner.do(
+        `${name}:help:oversee`,
+        () =>
+          oversight.port.review({
+            run,
+            step: opts.watched,
+            nodeId: `${name}:help`,
+            stepRunId: done.stepRunId,
+            seq: 1,
+            cause: "checkpoint",
+            input,
+            error: "",
+            errorKey: "",
+            output: done.output,
+            signals: [{ kind: "asked_for_help", question: need.question }],
+            attempts: 1,
+            allowed: ["continue", "retry_with", "stop"],
+            ...(frame.automation ? { automation: frame.automation } : {}),
+          }),
+        this.ctx.stepConfig,
+      );
+    } catch {
+      return null;
+    }
+    if (verdict.action === "stop") {
+      this.interventions += 1;
+      throw new RunEnd(
+        { status: "failed", reason: "needs_help", nodeId: name },
+        { outcome: "needs_help", error: `needs help: ${verdict.note}` },
+      );
+    }
+    if (verdict.action !== "retry_with") return null;
+    this.interventions += 1;
+    const again = this.finishWork(
+      name,
+      approval,
+      await this.attempt(
+        view,
+        name,
+        frame,
+        approval,
+        { seq: 1, input: verdict.input, keyNode: `${name}:ho1`, at: `${name}:help:owner:run` },
+        opts,
+      ),
+    );
+    if (!again.ran) {
+      return {
+        output: again.output,
+        proposed: done.proposed,
+        why: again.why,
+        ...(again.approvals ? { approvals: again.approvals } : {}),
+      };
+    }
+    // Still asking after the owner's answer: the person is asked the step's new question.
+    if (needsHelpOf(again.output)) return null;
     return {
       output: again.output,
       proposed: done.proposed || again.proposed,
@@ -4556,11 +4669,13 @@ class Executor {
       return { review: false, signals: [], found: [] };
     }
     const verdicts = verdictsOf(opts.verdicts?.());
+    const short = opts.lookahead?.(attempt.outcome.output) ?? null;
     return ownerAfterSuccess(this.ctx.oversight, opts.watched, {
       name,
       checkpoint: this.checkpoints.has(checkpointKey(name, step.id)),
       output: attempt.outcome.output,
       ...(verdicts.length > 0 ? { confer: verdicts } : {}),
+      ...(short ? { extra: [short] } : {}),
     });
   }
 
@@ -5549,4 +5664,40 @@ export function helpAnswer(answer: unknown): { text: string; remember: boolean }
     return { text: answer.answer, remember: answer.keep !== "once" };
   }
   return { text: JSON.stringify(answer), remember: true };
+}
+
+/** A frame without the step-after it carried (the last step of a list has none). */
+function withoutNext(frame: Frame): Frame {
+  if (frame.next === undefined) return frame;
+  const { next: _next, ...rest } = frame;
+  return rest;
+}
+
+/**
+ * v0.26 (§10.26): the `ends_short` signal for a step's result, when the fork right after it would
+ * take a path whose End fails (a "needs a person" ending, nothing booked): the run would end short
+ * of its goal. Read with the rules the fork itself uses, on the run's data with this result in
+ * the step's place; an agent's own choice isn't foreseen (it is the agent's to make).
+ */
+export function endsShortOf(
+  fork: processes.IfStep,
+  stepId: string,
+  output: unknown,
+  scope: RunContext,
+): AnomalySignal | null {
+  if (fork.decide === "agent") return null;
+  const seen: RunContext = {
+    ...scope,
+    steps: { ...scope.steps, [stepId]: { ...(scope.steps[stepId] ?? {}), output } },
+  };
+  const path = fork.paths.find((p) => evaluateRules(p.when, seen));
+  const branch = path ? path.steps : fork.otherwise.steps;
+  const end = branch.find((s) => s.kind === "stop" && s.status === "failed");
+  if (!end) return null;
+  return {
+    kind: "ends_short",
+    fork: fork.name,
+    path: path?.name ?? "Otherwise",
+    end: end.name,
+  };
 }

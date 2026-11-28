@@ -9,6 +9,7 @@ import {
   type Duration,
   type Locale,
   type ModelChoice,
+  type OversightActionName,
   type OwnerCheckEntry,
   type OwnerWatchedStep,
   processes,
@@ -661,6 +662,11 @@ export interface OversightRequest {
    * again (look things up, ask a follow-up, retry with an instruction, stop).
    */
   conversation?: readonly OwnerExchange[];
+  /**
+   * v0.26: the decisions this review may make, narrower than its cause allows (a step's question:
+   * answer it with `retry_with`, pass it to the person with `continue`, or `stop`).
+   */
+  allowed?: readonly OversightActionName[];
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */

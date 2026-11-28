@@ -92,6 +92,13 @@ export const AnomalySignalView = z.discriminatedUnion("kind", [
     runs: z.number().int(),
   }),
   z.object({ kind: z.literal("confer_disagreed"), count: z.number().int() }),
+  z.object({ kind: z.literal("asked_for_help"), question: z.string() }),
+  z.object({
+    kind: z.literal("ends_short"),
+    fork: z.string(),
+    path: z.string(),
+    end: z.string(),
+  }),
 ]);
 export type AnomalySignalView = z.infer<typeof AnomalySignalView>;
 
@@ -149,6 +156,10 @@ export function signalWords(signal: AnomalySignalView | AnomalySignal): string {
       return `${signal.field} ${ratioWords(signal.amount, signal.median)}`;
     case "confer_disagreed":
       return signal.count === 1 ? "a reviewer disagreed" : `${signal.count} reviewers disagreed`;
+    case "asked_for_help":
+      return "the step asked how to handle a case its plan didn't cover";
+    case "ends_short":
+      return `the run was about to take "${signal.path}" at "${signal.fork}", which ends at "${signal.end}" without reaching its goal`;
   }
 }
 
