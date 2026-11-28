@@ -1,0 +1,4 @@
+ALTER TABLE "oversight_decision" DROP CONSTRAINT "oversight_decision_action_check";--> statement-breakpoint
+ALTER TABLE "oversight_decision" DROP CONSTRAINT "oversight_decision_input_check";--> statement-breakpoint
+ALTER TABLE "oversight_decision" ADD CONSTRAINT "oversight_decision_action_check" CHECK ("oversight_decision"."action" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change'));--> statement-breakpoint
+ALTER TABLE "oversight_decision" ADD CONSTRAINT "oversight_decision_input_check" CHECK (("oversight_decision"."action" in ('retry_with', 'correct')) = ("oversight_decision"."input_after" is not null) and ("oversight_decision"."input_before" is null or "oversight_decision"."action" in ('retry_with', 'correct')));

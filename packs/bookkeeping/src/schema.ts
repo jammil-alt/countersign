@@ -397,7 +397,19 @@ export type ReconciliationSide = (typeof RECONCILIATION_SIDES)[number];
 export const RECONCILIATION_ITEM_STATES = ["matched", "unmatched"] as const;
 export const RECONCILIATION_LABELS = ["timing", "missing", "amount_differs", "duplicate"] as const;
 export type ReconciliationLabel = (typeof RECONCILIATION_LABELS)[number];
-export const MATCH_METHODS = ["exact", "amount_date", "group", "model", "person"] as const;
+// Reconcile (owner, 2026-11-28): every matching configuration's rules can be kept, not only
+// bank_to_ledger's: a counterparty and amount, a part payment, and the fuzzy tier's near match
+// (kept `proposed`, for a person).
+export const MATCH_METHODS = [
+  "exact",
+  "amount_date",
+  "group",
+  "model",
+  "person",
+  "counterparty",
+  "partial",
+  "similar",
+] as const;
 export type ReconciliationMatchMethod = (typeof MATCH_METHODS)[number];
 export const MATCH_STATUSES = ["accepted", "proposed", "rejected"] as const;
 export type ReconciliationMatchStatus = (typeof MATCH_STATUSES)[number];
@@ -411,6 +423,12 @@ export const reconciliation = pgTable(
   {
     id: id(),
     tenantId: tenantId(),
+    /**
+     * The business area that owns it (owner, 2026-11-28): `bookkeeping` for a bank or card account
+     * against the books, `purchasing` for bills against orders, the step's choice for invoices in
+     * two systems. Only that area's tools save or read it.
+     */
+    area: text("area").notNull().default("bookkeeping"),
     /** The same two sources over time (e.g. `bank:<link id>|qbo:<connection id>:<account id>`). */
     pairKey: text("pair_key").notNull(),
     aLabel: text("a_label").notNull(),
@@ -454,6 +472,8 @@ export const reconciliation = pgTable(
       foreignColumns: [t.id, t.tenantId],
     }),
     index("reconciliation_pair_idx").on(t.tenantId, t.pairKey, t.asOf),
+    index("reconciliation_area_idx").on(t.tenantId, t.area, t.asOf),
+    check("reconciliation_area_check", sql`${t.area} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     // One open reconciliation per pair and day: a new run supersedes the open one.
     uniqueIndex("reconciliation_open_key")
       .on(t.tenantId, t.pairKey, t.asOf)

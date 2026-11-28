@@ -86,6 +86,8 @@ export * from "./runtime/conversation-step";
 export * from "./runtime/converse";
 // Owner (2026-11-24): a skill tried on a sample names its document input by this.
 export { documentInputFields } from "./runtime/documents";
+// Owner, 2026-11-28: exceptions handled by instruction.
+export * from "./runtime/exceptions";
 export * from "./runtime/json-schema";
 export * from "./runtime/model";
 // The step model: the Match port records its model calls at its step, as the runtime does.

@@ -101,6 +101,8 @@ export const OWNER_MAY = {
   /** Ask the lead (or the step's approver). */
   ask_lead: "ask",
   stop: "stop",
+  /** v0.26 (§10.26): correct a reading step's result for the rest of the run. */
+  correct_result: "correct",
 } as const satisfies Record<string, OversightActionName>;
 export type OwnerMay = keyof typeof OWNER_MAY;
 

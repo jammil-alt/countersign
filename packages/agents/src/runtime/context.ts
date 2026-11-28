@@ -110,6 +110,11 @@ export interface StepContext {
     runId: string | null;
   };
   /**
+   * §10.26 (v0.26): the run continues on a version that isn't the agent's live one (a draft fix):
+   * `signAllWrites` is set from the step's start, and the card says why (`draft`).
+   */
+  onDraft?: boolean;
+  /**
    * A test run's action step whose input reads what an earlier write the test never made would
    * have returned (`ActionStepRequest.afterUnwritten`): its write is proposed without reading its
    * record's current state from the client's tool. Ignored outside a test run.

@@ -465,6 +465,8 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
       "retry_with",
       "ask",
       "stop",
+      // v0.26: a reading step's result may be corrected.
+      "correct",
     ]);
     // A continue counts toward no limit: with maxPerRun 1, the next review still happens.
     const next = new FakeModel([finish({ action: "continue", note: "Fine.", sources: [] })]);

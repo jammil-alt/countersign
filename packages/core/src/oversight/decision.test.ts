@@ -12,6 +12,7 @@ import { AgentDefinition } from "../schemas/agent";
 import {
   changedFields,
   fieldLabel,
+  inventedIds,
   NEW_AGENT_OVERSIGHT,
   OversightSettings,
   oversightFingerprint,
@@ -153,6 +154,31 @@ describe("helpers", () => {
   it("finds the changed fields and names them for people", () => {
     expect(changedFields({ name: "Acme ", n: 1 }, { name: "Acme", n: 1 })).toEqual(["name"]);
     expect(changedFields({ a: 1 }, { a: 1, b: 2 })).toEqual(["b"]);
+  });
+
+  it("finds ids a corrected input names that the review was never shown", () => {
+    const seen = JSON.stringify({
+      input: { documentId: "doc_8f3a", vendorId: "v-1 " },
+      earlier: "v-2",
+    });
+    // Reshaped: not in the data.
+    expect(inventedIds({ documentId: "doc_8f3a" }, { documentId: "8f3a" }, {}, "")).toEqual([
+      "8f3a",
+    ]);
+    expect(inventedIds({ documentId: "doc_8f3a" }, { documentId: "8f3a-0000" }, {}, seen)).toEqual([
+      "8f3a-0000",
+    ]);
+    // Trimmed, or one the data holds: allowed.
+    expect(inventedIds({ vendorId: "v-1 " }, { vendorId: "v-1" }, {}, seen)).toEqual([]);
+    expect(inventedIds({ vendorId: "v-1 " }, { vendorId: "v-2" }, {}, seen)).toEqual([]);
+    // A list of ids, and a field the schema marks as a document.
+    expect(inventedIds({ documentIds: [] }, { documentIds: ["v-2", "x-9"] }, {}, seen)).toEqual([
+      "x-9",
+    ]);
+    const schema = { properties: { file: { type: "string", "x-document": true } } };
+    expect(inventedIds({ file: "a" }, { file: "b" }, schema, seen)).toEqual(["b"]);
+    // Not an id: left to the other checks.
+    expect(inventedIds({ name: "Acme " }, { name: "ACME Inc" }, {}, seen)).toEqual([]);
     expect(fieldLabel({ properties: { name: { title: "vendor name" } } }, "name")).toBe(
       "vendor name",
     );

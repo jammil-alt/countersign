@@ -53,6 +53,7 @@ const DECIDED: Record<OversightActionName, { tag: string; tone: Tone }> = {
   // Signal gold is for what waits on a person, with its word; a stop is the run's error.
   ask: { tag: "Asked a person", tone: "warning" },
   stop: { tag: "Stopped", tone: "risk" },
+  correct: { tag: "Corrected the result", tone: "neutral" },
 };
 
 const VERIFY_CANNOT_WORDS: Record<string, string> = {

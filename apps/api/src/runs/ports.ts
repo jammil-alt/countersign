@@ -11,7 +11,9 @@ import {
   executeAction,
   // S4.5
   expireForRunTx,
+  isExceptionTag,
   keepBrowseHelp,
+  keepExceptionAnswer,
   type RuntimeDeps,
   resolveApprover,
   runAgent,
@@ -376,6 +378,8 @@ export function agentPort(
     externalIndex: { next: 0 },
     // v0.12 W1-E: a retry carries the run retried's approved, not-done writes (§10.10).
     ...(run.retryOf ? { retryOf: run.retryOf } : {}),
+    // §10.26 (v0.26): a continuation on a draft has every write signed (only tightens).
+    ...(run.signAllWrites ? { signAllWrites: true, onDraft: true } : {}),
   });
   /**
    * What an approved change's execution means for the step (its resume, or the run again once a
@@ -420,19 +424,24 @@ export function agentPort(
   const port: AgentPort = {
     async runSkill(request) {
       const { run, step, nodeId, stepRunId, input, approval } = request;
+      // §10.26 (v0.26): on a draft fix the built-in services' sends wait for a person too: they
+      // decide by the step's approval, so it is asked of them as required (only tightens).
+      const service = run.signAllWrites
+        ? { ...request, approval: { ...approval, required: "required" as const } }
+        : request;
       if (parseSkillRef(step.skill).id === REACH_OUT_SKILL) {
         if (!reach) return { kind: "failed", error: "comms.reach-out needs the reach-out service" };
-        return reach.start(request);
+        return reach.start(service);
       }
       // §1.121: the built-in form request goes to the forms service, which sends through reach out.
       if (parseSkillRef(step.skill).id === FORMS_REQUEST_SKILL) {
         if (!forms) return { kind: "failed", error: "forms.request needs its service" };
-        return forms.start(request);
+        return forms.start(service);
       }
       // P-4: the built-in conversation step goes to the conversation service (§1.66).
       if (parseSkillRef(step.skill).id === CONVERSE_SKILL) {
         if (!converse) return { kind: "failed", error: "comms.converse needs its service" };
-        return converse.start(request);
+        return converse.start(service);
       }
       // The step model (§8): a Loop written in the step runs on its own goal and reads, no skill.
       const writtenLoop = request.loop !== undefined && step.skill === LOOP_SKILL;
@@ -458,6 +467,8 @@ export function agentPort(
         ...(run.timeZone ? { timeZone: run.timeZone } : {}),
         // v0.12 W1-E: a retry carries the run retried's approved, not-done writes (§10.10).
         ...(run.retryOf ? { retryOf: run.retryOf } : {}),
+        // §10.26 (v0.26): a continuation on a draft has every write signed (only tightens).
+        ...(run.signAllWrites ? { signAllWrites: true } : {}),
         // v0.12 W2-B: a step of an automation runs with the automation's skills.
         ...(request.automation ? { automation: request.automation } : {}),
         // R3: a v4 step's customization of its skill (its added instructions).
@@ -466,6 +477,9 @@ export function agentPort(
         ...(request.retried ? { retried: true } : {}),
         // Reshape data (2026-11-11): the step's mapping, run by the skill's pure handler.
         ...(request.reshape ? { reshape: request.reshape } : {}),
+        // Owner, 2026-11-28: a workflow's AI step may ask how to handle a case its plan doesn't
+        // cover, and follows the instructions kept from earlier answers.
+        exceptions: true,
       });
       switch (r.status) {
         case "succeeded":
@@ -830,10 +844,13 @@ export function agentPort(
         // sign. Nobody answering goes ahead only where the gate, asked again now, would let the
         // write run unsigned (invariant 8); then the change is approved by its deadline.
         if (resolution.proceeded === true) {
-          const refused = await unsignedRefusal(deps, {
-            tenantId: run.tenantId,
-            actionId: current.actionId,
-          });
+          // §10.26 (v0.26): on a draft fix every write is signed: nobody answering is no signature.
+          const refused = run.signAllWrites
+            ? "every change of a run on a draft fix needs a person's signature"
+            : await unsignedRefusal(deps, {
+                tenantId: run.tenantId,
+                actionId: current.actionId,
+              });
           if (refused) {
             return { kind: "failed", error: `nobody answered in time, and ${refused}` };
           }
@@ -957,8 +974,19 @@ export function agentPort(
 
     // v0.16 (docs/plan.md §1.86): the lead's answer to a browsing skill's help request, kept as
     // the platform's own note (never the model's memory), logged on the step's row.
-    async keepHelp({ run, stepRunId, nodeId, remember, question, answer }) {
+    // Owner, 2026-11-28: an exception's answer (a workflow step's case its plan didn't cover) is
+    // kept as an instruction in the agent's memory, with a proposal to the operator.
+    async keepHelp({ run, stepRunId, nodeId, remember, question, answer, stepName }) {
       const ctx = await platformStep(run, stepRunId, nodeId, DEFAULT_APPROVAL);
+      if (isExceptionTag(remember)) {
+        await keepExceptionAnswer(deps, ctx, {
+          remember,
+          question,
+          answer,
+          stepName: stepName ?? "a step",
+        });
+        return;
+      }
       await keepBrowseHelp(deps, ctx, { remember, question, answer });
     },
   };

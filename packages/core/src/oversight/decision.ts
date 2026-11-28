@@ -141,13 +141,23 @@ export function successReviewDue(
 
 export const OVERSIGHT_CAUSES = ["failed", "checkpoint"] as const;
 export type OversightCause = (typeof OVERSIGHT_CAUSES)[number];
-export const OVERSIGHT_ACTIONS = ["continue", "retry", "retry_with", "ask", "stop"] as const;
+export const OVERSIGHT_ACTIONS = [
+  "continue",
+  "retry",
+  "retry_with",
+  "ask",
+  "stop",
+  // v0.26 (§10.26): the owner corrects the step's own result for the rest of the run.
+  "correct",
+] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
   failed: ["retry", "retry_with", "ask", "stop"],
-  checkpoint: ["continue", "retry_with", "ask", "stop"],
+  // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
+  // correct. The review narrows it further (never on a step that writes).
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct"],
 };
 
 export const OVERSIGHT_NOTE_MAX = 2000;
@@ -181,19 +191,43 @@ const common = {
   remember: z.array(OwnerRemember).max(OWNER_REMEMBER_MAX).optional(),
 };
 
+/** The most an instruction to a step may say. */
+export const OVERSIGHT_INSTRUCTION_MAX = 1000;
+
+/**
+ * v0.25 (§10.26): what the step should do differently when it runs again, from what a person
+ * answered or what the owner looked up. An AI step gets it beside its input, as data (`help`).
+ */
+const Instruction = z.string().trim().min(1).max(OVERSIGHT_INSTRUCTION_MAX);
+
 export const OversightDecision = z
   .discriminatedUnion("action", [
     z.strictObject({ action: z.literal("continue"), ...common }),
-    z.strictObject({ action: z.literal("retry"), after: Duration.optional(), ...common }),
+    z.strictObject({
+      action: z.literal("retry"),
+      after: Duration.optional(),
+      instruction: Instruction.optional(),
+      ...common,
+    }),
     z.strictObject({
       action: z.literal("retry_with"),
       /** The whole corrected input: checked against the step's own input schema before it runs. */
       input: z.record(z.string(), z.unknown()),
+      instruction: Instruction.optional(),
       ...common,
     }),
     z.strictObject({
       action: z.literal("ask"),
       question: z.string().trim().min(1).max(500),
+      ...common,
+    }),
+    z.strictObject({
+      action: z.literal("correct"),
+      /**
+       * v0.26: the step's whole corrected result, for the rest of this run: checked against the
+       * step's declared output before the run goes on with it.
+       */
+      output: z.record(z.string(), z.unknown()),
       ...common,
     }),
     z.strictObject({ action: z.literal("stop"), ...common }),
@@ -280,6 +314,17 @@ export function oversightFinishSchema(
       input: {
         type: "object",
         description: "retry_with only: the whole corrected input for the step.",
+      },
+      output: {
+        type: "object",
+        description:
+          "correct only: the step's whole corrected result (every field it gave, with the ones that were wrong fixed). The run goes on with it; the step doesn't run again.",
+      },
+      instruction: {
+        type: "string",
+        description:
+          "retry or retry_with, an AI step only: what the step should do differently when it runs again, from what the person answered or what you looked up. The step reads it beside its input.",
+        maxLength: OVERSIGHT_INSTRUCTION_MAX,
       },
       question: {
         type: "string",
@@ -397,6 +442,44 @@ export function changedFields(before: unknown, after: unknown): string[] {
     if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) keys.push(k);
   }
   return keys;
+}
+
+/**
+ * The ids a corrected input names that the review was never shown: in each changed field that
+ * holds ids (`id`, `…Id`, `…Ids`, `…_id`, or a schema property marked `x-document` or
+ * `format: "uuid"`, or a list of them), every value not found word for word in `seen`, the data
+ * the review read. Staging, 2026-11-28: a review "corrected" `doc_8f3a1c2e…` into the UUID
+ * `8f3a1c2e-7b4d-…` by reformatting it; an id reshaped is a different record or none, so a
+ * corrected id must be one the data holds. Empty: the correction invents no id.
+ */
+export function inventedIds(
+  before: unknown,
+  after: unknown,
+  schema: unknown,
+  seen: string,
+): string[] {
+  const b = isRecord(after) ? after : {};
+  const props = isRecord(schema) && isRecord(schema.properties) ? schema.properties : {};
+  const out: string[] = [];
+  for (const key of changedFields(before, after)) {
+    if (!isIdField(key, props[key])) continue;
+    for (const value of strings(b[key])) {
+      if (value.trim() && !seen.includes(value) && !out.includes(value)) out.push(value);
+    }
+  }
+  return out;
+}
+
+function isIdField(key: string, prop: unknown): boolean {
+  if (key === "id" || /(Id|Ids|_id|_ids)$/.test(key)) return true;
+  const marked = (p: unknown) => isRecord(p) && (p["x-document"] === true || p.format === "uuid");
+  return marked(prop) || (isRecord(prop) && marked(prop.items));
+}
+
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(strings);
+  return [];
 }
 
 /**

@@ -91,6 +91,7 @@ import {
   opsToolCall,
 } from "./mappers";
 import { inviteToClient, withApprovals } from "./onboarding";
+import { runOwner } from "./owners";
 import { packReviewAnswer } from "./packs";
 import { canSignIn, sourcesOf } from "./portal";
 import { stepOutcomes } from "./run-checks";
@@ -1332,12 +1333,14 @@ export async function opsRunDetail(
     waitedMsOf(r, items),
   );
   const cited = steps.flatMap((s) => sourcesOf(s.output));
-  const [names, stepFacts, from] = await Promise.all([
+  const [names, stepFacts, from, owner] = await Promise.all([
     sourceNames(tx, [r.tenantId], cited),
     // Skill model (2026-11-10), wave A: each step's kind (Deterministic or AI) and write label.
     wf ? stepModelFacts(tx, r.tenantId, wf.workflow, services.platform) : {},
     // Hand off (2026-11-11): the run that handed this one off, and the step it started at.
     handedOffFrom(tx, r.tenantId, r.trigger, wf?.workflow),
+    // Owner, 2026-11-28: the area owner that watched the run (the "Agent run" tab).
+    runOwner(tx, r.tenantId, r.ownerVersionId),
   ]);
   const outcomes = stepOutcomes(steps, items);
   const response = {
@@ -1361,6 +1364,7 @@ export async function opsRunDetail(
     audit,
     stepFacts,
     ...(from ? { handedOffFrom: from } : {}),
+    owner,
   };
   return { response, rows: { run: r, steps, items, version, workflow: wf ?? null } };
 }
