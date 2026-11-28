@@ -178,6 +178,18 @@ export function oversightDefaults(cause: OversightCause): readonly OversightActi
 /** The most changes the owner proposes in one run (ARCHITECTURE §10.26's limits). */
 export const OWNER_CHANGES_PER_RUN = 3;
 
+/**
+ * The most moves the owner's loop makes in one run (§10.26's limits): each decision, each
+ * lookup and each change counts one. `maxPerRun` still limits how many steps it steps into.
+ */
+export const OWNER_MOVES_PER_RUN = 12;
+
+/** What the owner's loop may spend on model calls in one run, its first reviews included. */
+export const OWNER_LOOP_MAX_COST_USD = "1.00";
+
+/** How long a person has to answer the owner's question when the step gives no deadline. */
+export const OWNER_ASK_DEADLINE = { after: "2 days", hours: "business" } as const;
+
 export const OVERSIGHT_NOTE_MAX = 2000;
 
 /** A lasting fix in plain words, for the operator to apply in the builder (never applied here). */

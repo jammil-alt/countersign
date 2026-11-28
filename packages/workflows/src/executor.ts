@@ -30,7 +30,9 @@ import {
   // v0.13 W2-I
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_MAX_PER_STEP,
+  OWNER_ASK_DEADLINE,
   OWNER_CHANGES_PER_RUN,
+  OWNER_MOVES_PER_RUN,
   // Wave 6
   type OwnerCheckAttempt,
   type OwnerCheckEntry,
@@ -814,6 +816,11 @@ class Executor {
   interventions = 0;
   /** v0.25 (§10.26): the changes the owner proposed in this run (at most OWNER_CHANGES_PER_RUN). */
   ownerChanges = 0;
+  /**
+   * v0.25 (§10.26): the owner's moves in this run (each decision, lookup and change), at most
+   * OWNER_MOVES_PER_RUN. `interventions` counts the steps it stepped into (`maxPerRun`).
+   */
+  ownerMoves = 0;
   /**
    * v0.13 M32: the workflow's checkpoints (`workflowCheckpoints`): a step by its id, an
    * automation's inner step as `${useStepId}/${innerId}`.
@@ -4856,6 +4863,8 @@ class Executor {
     let seen: readonly AnomalySignal[] = [];
     let due: NonNullable<ReturnType<typeof this.afterSuccess>>["why"] | undefined;
     let off = false;
+    // v0.25: this step counts once toward `maxPerRun`, however many moves its loop makes.
+    let steppedIn = false;
     const result = () =>
       "thrown" in current
         ? { kind: "thrown" as const, error: current.thrown, ...withDiagnosis(diagnosis) }
@@ -4928,7 +4937,11 @@ class Executor {
       // stored verdicts again); the port holds the cost limit, from the decisions' recorded cost.
       // v0.25: each question the person answered in words buys one more review of the step.
       const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
-      if (seq > OVERSIGHT_MAX_PER_STEP + answered || this.interventions >= maxPerRun) {
+      if (
+        seq > OVERSIGHT_MAX_PER_STEP + answered ||
+        (!steppedIn && this.interventions >= maxPerRun) ||
+        this.ownerMoves >= OWNER_MOVES_PER_RUN
+      ) {
         await flag("limit");
         break;
       }
@@ -4993,6 +5006,8 @@ class Executor {
         await flag("review_failed");
         break;
       }
+      // v0.25: its lookups are moves, whatever it decided.
+      this.ownerMoves += verdict.lookups ?? 0;
       if (verdict.action === "none") {
         await flag("no_decision");
         break;
@@ -5017,7 +5032,8 @@ class Executor {
       if (verdict.action === "continue") break;
       // v0.26 (§10.26): the result corrected for the rest of the run; the step's row shows it.
       if (verdict.action === "correct") {
-        this.interventions += 1;
+        this.stepIn(steppedIn);
+        steppedIn = true;
         diagnosis = verdict.note;
         if (!("thrown" in current) && current.outcome.kind === "done") {
           const corrected = verdict.output;
@@ -5030,7 +5046,8 @@ class Executor {
         }
         break;
       }
-      this.interventions += 1;
+      this.stepIn(steppedIn);
+      steppedIn = true;
       diagnosis = verdict.note;
       // v0.25 (§10.26): one of the agent's writes, so the step can finish: an external action of
       // its own (`${name}:owner:${seq}`, its own row and idempotency key) with approval required,
@@ -5055,9 +5072,16 @@ class Executor {
         const fallback = this.ctx.approvalTimeout ?? DEFAULT_APPROVAL_TIMEOUT;
         const askName = `${name}:oversee:${seq}:ask`;
         const present = opts.plan?.approvers.find((a) => !a.away);
-        const timeout = present
+        // v0.25 (§10.26): with no deadline of the step's, the person has 2 business days.
+        const timeout = present?.deadline
           ? await this.firstTimeout(askName, present, fallback)
-          : (owned.timeout ?? fallback);
+          : owned.timeout
+            ? owned.timeout
+            : await this.firstTimeout(
+                askName,
+                { who: present?.who ?? owned.approver, deadline: OWNER_ASK_DUE, away: false },
+                fallback,
+              );
         const answer = await this.awaitResolution(askName, verdict.inboxItemId, timeout);
         // v0.25 (§10.26): an answer in words goes back to the owner, who reviews the same attempt
         // again with the conversation so far (within the step's and the run's limits).
@@ -5104,6 +5128,12 @@ class Executor {
       rereview = false;
     }
     return result();
+  }
+
+  /** One move of the owner's in this run; the first on a step also counts toward `maxPerRun`. */
+  stepIn(already: boolean): void {
+    this.ownerMoves += 1;
+    if (!already) this.interventions += 1;
   }
 
   /**
@@ -5759,6 +5789,9 @@ function itemText(item: unknown): string {
   const text = values.map(String).join(", ").slice(0, 120);
   return text ? `"${text}"` : "this item";
 }
+
+/** v0.25 (§10.26): the deadline of the owner's question when the step gives none. */
+const OWNER_ASK_DUE = processes.Deadline.parse(OWNER_ASK_DEADLINE);
 
 /** v0.25 (§10.26): the most questions the owner's loop asks about one step. */
 const OWNER_LOOP_ASKS_MAX = 3;

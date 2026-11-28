@@ -473,6 +473,8 @@ describe("run oversight on failures", () => {
     expect(runner.names()).toEqual([
       "lookup",
       "lookup:oversee:1",
+      // v0.25: with no deadline of the step's, 2 business days, worked out once.
+      "lookup:oversee:1:ask:due",
       "lookup:oversee:1:ask:check",
       "lookup:oversee:1:ask:received",
       "lookup:retry:1",
@@ -513,6 +515,8 @@ describe("run oversight on failures", () => {
     expect(runner.names()).toEqual([
       "lookup",
       "lookup:oversee:1",
+      // v0.25: with no deadline of the step's, 2 business days, worked out once.
+      "lookup:oversee:1:ask:due",
       "lookup:oversee:1:ask:check",
       "lookup:oversee:1:ask:received",
       "lookup:oversee:2",
@@ -828,5 +832,47 @@ describe("the owner's change", () => {
     );
     expect(result).toMatchObject({ status: "failed" });
     expect(o.requests[1]?.conversation?.[0]?.answer).toContain("declined the change");
+  });
+});
+
+// v0.25 (§10.26): the loop's limits. A step counts once toward `maxPerRun` however many moves its
+// loop makes; every decision, lookup and change is one of the run's 12 moves.
+describe("the owner's loop limits", () => {
+  it("lets one step's loop go on past maxPerRun, which counts steps, not moves", async () => {
+    const h = new Harness();
+    trims(h);
+    const item = h.approvalItem({ approved: true, by: "u-1", answer: "It's Acme, no space." });
+    const o = port(
+      { action: "ask", inboxItemId: item, note: "Which vendor?", question: "Which vendor?" },
+      { action: "retry_with", input: { name: "Acme" }, note: "The person named it." },
+    );
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings({ maxPerRun: 1 }) } }),
+      wf([lookup()]),
+      { vendor: "Acme " },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toHaveLength(2);
+  });
+
+  it("stops reviewing once the run's moves are used, counting lookups", async () => {
+    const h = new Harness();
+    h.handlers.lookup = () => ({ kind: "failed", error: "locked" });
+    const o = port({
+      action: "retry",
+      after: "1 second",
+      note: "Try again.",
+      lookups: 12,
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    // The first review's 12 lookups and its retry used the run's moves: no second review.
+    expect(o.requests).toHaveLength(1);
   });
 });

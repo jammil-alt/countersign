@@ -45,6 +45,7 @@ import {
   // R6
   OWNER_CONVERSATION_ALLOWED,
   OWNER_HISTORY_MAX,
+  OWNER_LOOP_MAX_COST_USD,
   type OwnerWatchedStep,
   oversightDefaults,
   oversightFingerprint,
@@ -143,7 +144,7 @@ export interface OverseeOwner {
 }
 
 /** The workflows port's verdict, without importing packages/workflows (it depends on us). */
-export type OverseeVerdict =
+export type OverseeVerdict = (
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
@@ -153,7 +154,11 @@ export type OverseeVerdict =
   /** v0.26: the step's result, corrected for the rest of the run (checked, never a write's). */
   | { action: "correct"; output: unknown; note: string }
   /** v0.25: one of the agent's writes, checked against its tool; a person approves it first. */
-  | { action: "change"; tool: string; input: unknown; note: string };
+  | { action: "change"; tool: string; input: unknown; note: string }
+) & {
+  /** v0.25 (§10.26): the lookups the review made first (each one of the run's moves). */
+  lookups?: number;
+};
 
 /** A decision as stored. */
 export interface RecordedDecision {
@@ -533,7 +538,13 @@ export async function overseeStep(
   if (found) return verdictOf(found);
 
   const maxPerRun = req.settings?.maxPerRun ?? OVERSIGHT_DEFAULT_MAX_PER_RUN;
-  const maxCost = new Decimal(req.settings?.maxCostUsd ?? OVERSIGHT_DEFAULT_MAX_COST_USD);
+  // v0.25 (§10.26): a review in the owner's loop (after an answer or a change) may spend up to the
+  // loop's budget for the run; a first review keeps the owner's own limit.
+  // DECISION: the higher of the two, so an operator's larger limit still holds in a loop.
+  const ownLimit = new Decimal(req.settings?.maxCostUsd ?? OVERSIGHT_DEFAULT_MAX_COST_USD);
+  const maxCost = req.conversation?.length
+    ? Decimal.max(ownLimit, new Decimal(OWNER_LOOP_MAX_COST_USD))
+    : ownLimit;
   const totals = await store.runTotals(tenantId, req.runId);
   if (totals.count >= maxPerRun) return none("the run's interventions are used up");
   if (new Decimal(totals.costUsd).gte(maxCost)) return none("the run's oversight budget is spent");
@@ -1013,35 +1024,39 @@ export async function overseeStep(
       : {}),
   });
 
-  switch (decision.action) {
-    case "retry":
-      return {
-        action: "retry",
-        after: decision.after ?? OVERSIGHT_RETRY_AFTER,
-        note: decision.note,
-      };
-    case "retry_with":
-      return { action: "retry_with", input: inputAfter, note: decision.note };
-    case "ask":
-      return recorded.inboxItemId
-        ? {
-            action: "ask",
-            inboxItemId: recorded.inboxItemId,
-            note: decision.note,
-            question: decision.question,
-          }
-        : none("the ask has no item");
-    case "stop":
-      return { action: "stop", note: decision.note };
-    case "continue":
-      return { action: "continue", note: decision.note };
-    case "correct":
-      return { action: "correct", output: inputAfter, note: decision.note };
-    case "change":
-      return change
-        ? { action: "change", tool: change.tool, input: change.input, note: decision.note }
-        : none("the change was not checked");
-  }
+  const verdict = ((): OverseeVerdict => {
+    switch (decision.action) {
+      case "retry":
+        return {
+          action: "retry",
+          after: decision.after ?? OVERSIGHT_RETRY_AFTER,
+          note: decision.note,
+        };
+      case "retry_with":
+        return { action: "retry_with", input: inputAfter, note: decision.note };
+      case "ask":
+        return recorded.inboxItemId
+          ? {
+              action: "ask",
+              inboxItemId: recorded.inboxItemId,
+              note: decision.note,
+              question: decision.question,
+            }
+          : none("the ask has no item");
+      case "stop":
+        return { action: "stop", note: decision.note };
+      case "continue":
+        return { action: "continue", note: decision.note };
+      case "correct":
+        return { action: "correct", output: inputAfter, note: decision.note };
+      case "change":
+        return change
+          ? { action: "change", tool: change.tool, input: change.input, note: decision.note }
+          : none("the change was not checked");
+    }
+  })();
+  // v0.25: each lookup is one of the run's moves, which the executor counts.
+  return looked > 0 && verdict.action !== "none" ? { ...verdict, lookups: looked } : verdict;
 }
 
 /** v0.25 (§10.26): the most writes offered to one review as changes it may propose. */

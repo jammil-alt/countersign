@@ -692,7 +692,7 @@ export interface OwnerExchange {
  * would without oversight. Every other verdict is a recorded decision; `note` is its diagnosis,
  * operator only (it rides on `run.failed`, never the portal).
  */
-export type OversightVerdict =
+export type OversightVerdict = (
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
@@ -711,7 +711,11 @@ export type OversightVerdict =
    * The executor makes it as an external action with approval required (`${nodeId}:owner:${seq}`)
    * and reviews the step again with what came of it.
    */
-  | { action: "change"; tool: string; input: unknown; note: string };
+  | { action: "change"; tool: string; input: unknown; note: string }
+) & {
+  /** v0.25 (§10.26): the lookups the review made first, each one of the run's moves. */
+  lookups?: number;
+};
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The
