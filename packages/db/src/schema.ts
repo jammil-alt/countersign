@@ -4960,9 +4960,10 @@ const DECISION_CAUSES = [...OVERSIGHT_CAUSES, ...CHOICE_CAUSES] as const;
  * ARCHITECTURE v0.26 (§10.26): the area owner's loop corrects the data a step handed on
  * (`correct`, its corrected output in `input_after`) and makes a change in a client's tool through
  * an approved external action (`change`, the action's id in `sources`). It drafts a fix to the
- * flow through the Builder and finishes the run on it (`fix_flow`, its words in `note`).
+ * flow through the Builder and finishes the run on it (`fix_flow`, its words in `note`), and calls
+ * another of the client's processes and waits for it (`call`, what it called on its own step run).
  */
-export const OWNER_LOOP_ACTIONS = ["correct", "change", "fix_flow"] as const;
+export const OWNER_LOOP_ACTIONS = ["correct", "change", "fix_flow", "call"] as const;
 export type OwnerLoopAction = (typeof OWNER_LOOP_ACTIONS)[number];
 const DECISION_ACTIONS = [...OVERSIGHT_ACTIONS, ...CHOICE_ACTIONS, ...OWNER_LOOP_ACTIONS] as const;
 
