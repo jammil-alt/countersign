@@ -321,6 +321,8 @@ export * from "./notify/notify";
 export * from "./notify/render";
 // docs/plan.md §1.149: onboarding v1 (the client file, starts, the guide, the intake).
 export * from "./onboarding";
+// ARCHITECTURE §10.26 (v0.26): the charter check on a draft fix to a run
+export * from "./oversight/charter";
 // Wave 6: the owner's check on every step, and which runs go to a person's audit
 export * from "./oversight/check";
 // v0.13 W2-I: run oversight
