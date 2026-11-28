@@ -650,3 +650,69 @@ describe("the owner proposes a change", () => {
     expect(verdict).toMatchObject({ action: "none" });
   });
 });
+
+// v0.25 (§10.26): the owner may ask the agents its operator lets the agent ask (`canCommand`).
+describe("the owner consults another agent", () => {
+  const LEV = "0192f7a0-0000-7000-8000-0000000000e1";
+  function consulting(model: FakeModel, canCommand: string[]): RuntimeDeps {
+    const d = deps(model);
+    const s = d.ports.store as unknown as { loadAgentVersion: () => Promise<unknown> };
+    const load = s.loadAgentVersion;
+    s.loadAgentVersion = async () => {
+      const a = (await load()) as { bundle: { definition: object } };
+      return {
+        ...a,
+        agentId: "a1",
+        bundle: { definition: { ...a.bundle.definition, canCommand } },
+      };
+    };
+    (d.ports as { health?: unknown }).health = {
+      agents: async () =>
+        [
+          { id: LEV, slug: "bookkeeping-owner", name: "Lev" },
+          { id: "0192f7a0-0000-7000-8000-0000000000e2", slug: "sales", name: "Sal" },
+        ].map((a) => ({
+          ...a,
+          status: "active",
+          runStatus: "idle",
+          liveVersionId: null,
+          liveVersion: null,
+          lastRun: null,
+          lastTest: null,
+        })),
+    };
+    (d.ports.log as unknown as Record<string, unknown>).startToolCall = async () => "tc";
+    (d.ports.log as unknown as Record<string, unknown>).finishToolCall = async () => undefined;
+    return d;
+  }
+  const consultTool = (req: LlmRequest | undefined) =>
+    req?.tools?.find((t) => "name" in t && t.name === "consult") as
+      | { description: string; input_schema: { properties: { agentId: { enum: string[] } } } }
+      | undefined;
+
+  it("offers only the agents it may ask, and refuses any other", async () => {
+    const model = new FakeModel([
+      {
+        toolUse: {
+          name: "consult",
+          input: { agentId: "0192f7a0-0000-7000-8000-0000000000e2", question: "Which account?" },
+        },
+      },
+      finish({ action: "stop", note: "Nobody could say.", sources: [] }),
+    ]);
+    await overseeStep(consulting(model, ["bookkeeping-owner"]), store().s, request(fix));
+    const tool = consultTool(model.requests[0]);
+    expect(tool?.input_schema.properties.agentId.enum).toEqual([LEV]);
+    expect(tool?.description).toContain("Lev");
+    expect(tool?.description).not.toContain("Sal");
+    // An agent it may not ask is refused, as data, without asking it.
+    const results = JSON.stringify(model.requests[1]?.messages.at(-1));
+    expect(results).toContain("that agent isn't one you may ask");
+  });
+
+  it("offers no consult when the agent may ask nobody", async () => {
+    const model = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(consulting(model, []), store().s, request(fix));
+    expect(consultTool(model.requests[0])).toBeUndefined();
+  });
+});
