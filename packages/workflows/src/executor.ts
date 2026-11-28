@@ -2952,6 +2952,12 @@ class Executor {
         "the skill needs help, but its input isn't an object the answer can be added to",
       );
     }
+    // What a tool step asks for: who answers, and whether the answer is kept as a note.
+    const fromTool = "tool" in view;
+    const toOperator = fromTool && need.to === "operator";
+    const keep = !fromTool || need.keep !== false;
+    // Owner, 2026-11-28: an answer that would be kept is the person's call: remember it for next
+    // time, or use it just this once. Their words go in a box; the button they press says which.
     const ask = this.personAsker(done.stepRunId, {
       stepId: view.id,
       name: view.name,
@@ -2960,12 +2966,9 @@ class Executor {
         tried: need.tried,
         ...(need.screenshots ? { screenshots: need.screenshots } : {}),
       },
+      ...(keep ? { choices: HELP_KEEP_CHOICES, fields: HELP_KEEP_FIELDS } : {}),
     });
     const b = `${name}:help`;
-    // What a tool step asks for: who answers, and whether the answer is kept as a note.
-    const fromTool = "tool" in view;
-    const toOperator = fromTool && need.to === "operator";
-    const keep = !fromTool || need.keep !== false;
     await this.runner.do(`${b}:waiting`, async () => {
       await log.update(done.stepRunId, {
         status: "waiting",
@@ -2994,10 +2997,11 @@ class Executor {
         { outcome: "needs_help", error },
       );
     }
-    const help = answer.answer;
+    const { text: help, remember } = helpAnswer(answer.answer);
     // Kept for next time. A note that fails to save never fails the step, but its row says so.
-    // An answer the request says not to keep (a script's: what we did to it) is not.
-    if (keep) {
+    // An answer the request says not to keep (a script's: what we did to it) is not, and nor is
+    // one the person said to use just this once.
+    if (keep && remember) {
       await this.runner.do(`${b}:memory`, async () => {
         const text = typeof help === "string" ? help : JSON.stringify(help);
         // DECISION: a browsing skill's answer (one with `remember`) is kept by the port, as the
@@ -5521,4 +5525,28 @@ export function answerWords(answer: unknown): string | null {
     return parts.length > 0 ? parts.join(": ") : null;
   }
   return null;
+}
+
+/** Owner, 2026-11-28: the two buttons on a help question whose answer could be kept. */
+const HELP_KEEP_CHOICES: NonNullable<processes.PersonStep["choices"]> = [
+  { value: "remember", label: "Remember for next time" },
+  { value: "once", label: "Just this once" },
+];
+
+/** Its fields: the button pressed (`keep`), then the person's answer in words. */
+const HELP_KEEP_FIELDS: NonNullable<processes.PersonStep["fields"]> = [
+  { name: "keep", type: "text", required: true },
+  { name: "answer", type: "text", about: "Your answer", required: true },
+];
+
+/**
+ * A help question's answer: its words, and whether to remember them. An answer from before the
+ * buttons (plain words, or any other shape) is remembered, as it was.
+ */
+export function helpAnswer(answer: unknown): { text: string; remember: boolean } {
+  if (typeof answer === "string") return { text: answer, remember: true };
+  if (isPlainObject(answer) && typeof answer.answer === "string") {
+    return { text: answer.answer, remember: answer.keep !== "once" };
+  }
+  return { text: JSON.stringify(answer), remember: true };
 }

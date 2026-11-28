@@ -17,6 +17,8 @@ import {
   exceptionNote,
   exceptionTag,
   isExceptionTag,
+  QUESTION_MAX,
+  shorten,
 } from "./exceptions";
 import type { MemoryNoteRecord, PinnedAgent, RunLog, RuntimeStore } from "./ports";
 import { runAgent } from "./run-agent";
@@ -317,5 +319,15 @@ describe("exceptions handled by instruction", () => {
         stepName: "s",
       }),
     ).rejects.toThrow("not an exception's tag");
+  });
+
+  // Staging, 2026-11-28: a 500-character cut ended the question mid-word.
+  it("keeps a long question whole up to its limit, and cuts a longer one at a word", () => {
+    const long = `${"Which account? ".repeat(80)}`.trim();
+    expect(long.length).toBeGreaterThan(QUESTION_MAX);
+    const cut = shorten(long, QUESTION_MAX);
+    expect(cut.length).toBeLessThanOrEqual(QUESTION_MAX);
+    expect(cut.endsWith("account?…") || cut.endsWith("Which…")).toBe(true);
+    expect(shorten("Short.", QUESTION_MAX)).toBe("Short.");
   });
 });

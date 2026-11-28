@@ -12,6 +12,20 @@
 
 import { parseSkillRef } from "@countersign/core";
 
+/**
+ * The most a step's question may say. Staging, 2026-11-28: a question cut at 500 characters
+ * ended mid-word ("Options: (a) an exist"), its choices lost.
+ */
+export const QUESTION_MAX = 1000;
+
+/** `text` at most `max` characters, cut at a word with "…" when it is longer. */
+export function shorten(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const at = cut.lastIndexOf(" ");
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).trimEnd()}…`;
+}
+
 /** The tool an AI step calls to ask (the browsing skills' name, so the executor's contract holds). */
 export const EXCEPTION_TOOL = "need_help";
 
@@ -49,8 +63,9 @@ export const EXCEPTION_TOOL_SPEC = {
     properties: {
       question: {
         type: "string",
-        maxLength: 500,
-        description: "One plain question for a person at the client: the case, and the choices",
+        maxLength: QUESTION_MAX,
+        description:
+          "One plain question for a person at the client: the case and the choices, in a few short sentences (under 600 characters). Put what you checked in `tried`, not here.",
       },
       tried: {
         type: "array",
@@ -82,7 +97,7 @@ export function isExceptionTag(tag: string): boolean {
 
 /** A kept instruction as a memory note (at most 2,000 characters). */
 export function exceptionNote(tag: string, question: string, answer: string): string {
-  const q = question.trim().replace(/\s+/g, " ").slice(0, 600);
+  const q = question.trim().replace(/\s+/g, " ").slice(0, QUESTION_MAX);
   return `${tag} Case: ${q} Instruction: ${answer.trim()}`.slice(0, 2000);
 }
 
@@ -120,9 +135,10 @@ export function exceptionHelp(
         .slice(0, 10)
     : [];
   return {
-    question: (
-      q || "This case isn't covered by the step's instructions: how should we handle it?"
-    ).slice(0, 500),
+    question: shorten(
+      q || "This case isn't covered by the step's instructions: how should we handle it?",
+      QUESTION_MAX,
+    ),
     tried,
     remember: exceptionTag(skill),
   };

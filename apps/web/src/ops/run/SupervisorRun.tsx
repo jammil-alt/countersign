@@ -192,6 +192,10 @@ export function answerWords(resolution: unknown): string | null {
   if (typeof answer === "string" && answer.trim()) return answer;
   if (answer && typeof answer === "object") {
     const a = answer as Record<string, unknown>;
+    // A step's question (owner, 2026-11-28): the words, and whether they were for this once.
+    if (typeof a.answer === "string" && a.answer.trim()) {
+      return a.keep === "once" ? `${a.answer} (just this once)` : a.answer;
+    }
     const parts = [a.choice, a.note].filter((v): v is string => typeof v === "string" && !!v);
     if (parts.length > 0) return parts.join(": ");
     return JSON.stringify(answer);
@@ -200,6 +204,15 @@ export function answerWords(resolution: unknown): string | null {
   if (r.approved === true) return "Approved";
   if (r.approved === false) return "Rejected";
   return null;
+}
+
+/** Whether the person said to use their answer just this once. */
+function keptOnce(resolution: unknown): boolean {
+  const answer =
+    resolution && typeof resolution === "object"
+      ? (resolution as Record<string, unknown>).answer
+      : null;
+  return !!answer && typeof answer === "object" && (answer as { keep?: unknown }).keep === "once";
 }
 
 /** "6.1k" for 6,100 tokens. */
@@ -534,7 +547,9 @@ function HelpBlock({ item }: { item: Item }) {
       </Labeled>
       {answer ? (
         <p className="text-sm text-ink-muted">
-          Kept as an instruction for this step: it follows it next time without asking.
+          {keptOnce(item.resolution)
+            ? "Used just this once: not kept for next time."
+            : "Kept as an instruction for this step: it follows it next time without asking."}
         </p>
       ) : null}
     </div>

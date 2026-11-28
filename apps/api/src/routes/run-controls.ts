@@ -12,10 +12,12 @@ import {
   type RunErrorGroup,
   type RunFilter,
   type RunsPerDay,
+  readTestPeople,
   routes,
   shortRunId,
   shortRunIdTail,
   startedByEventTypes,
+  TEST_PEOPLE_TRIGGER,
   type ToolAmount,
   type ToolSpec,
   uuidv7,
@@ -490,6 +492,13 @@ export function runControlRoutes(app: Hono<AppEnv>): void {
     const { tx, params, services } = ctx;
     const r = await runInScope(tx, ctx.tenantIds, params.id);
     const { trigger, payload } = sameTrigger(r);
+    // Staging, 2026-11-28: a replay of a Sandbox test run that talked with its tester copied the
+    // test person into the new row only, so the conversation engine (which reads the row) sent
+    // the messages while the executor (which reads the run's params) didn't know of them, and the
+    // conversation's answers were dropped as "a test run: nothing was sent". The test person now
+    // goes to the run as a param, as a Try's does, and the row gets it from there.
+    const { [TEST_PEOPLE_TRIGGER]: _people, ...rest } = trigger;
+    const testPeople = r.mode === "test" ? readTestPeople(r.trigger) : null;
     // A test run in the run's own client (never the Sandbox: invariant 1); it never writes.
     const req: RunParams = {
       runId: uuidv7(),
@@ -498,8 +507,9 @@ export function runControlRoutes(app: Hono<AppEnv>): void {
       agentVersionId: r.agentVersionId,
       workflowSlug: r.workflowSlug,
       mode: "test",
-      trigger: { ...trigger, replayOf: r.id } as unknown as RunParams["trigger"],
+      trigger: { ...rest, replayOf: r.id } as unknown as RunParams["trigger"],
       payload,
+      ...(testPeople ? { testPeople } : {}),
     };
     await createRunRow(tx, req);
     ctx.afterCommit(() => startAfterCommit(services, req));
