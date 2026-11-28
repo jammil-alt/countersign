@@ -63,6 +63,7 @@ import {
   type LlmRequest,
 } from "@countersign/llm";
 import type { ResolvedSkill } from "../registry/skills";
+import { isStepSkill } from "../registry/step-skills";
 import { AGENTS_ASK_TOOL } from "../tools/ask";
 import type { AskAnswer, AskInput, RunMode } from "../tools/types";
 import { callTool, finishScope, type ToolOutcome } from "./call-tool";
@@ -710,8 +711,17 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   const checkedInput = checkAgainst(def.input, split.input);
   // Exceptions (./exceptions.ts): a workflow step shows it with the instructions kept for it, so it
   // reads once, as the answer to its question; any other skill gets it beside its input.
+  // DECISION (2026-11-28): AI written in a workflow's step only (the skill stored behind a Do
+  // step, `IN_A_STEP`), where a case the operator's instructions didn't plan for comes up. A
+  // library, platform or pack skill (reading an invoice, matching a catalog line, even a client's
+  // copy of one) has a designed output and its own way to say it can't, and its requests (and
+  // recorded answers) stay as they were.
   const exceptionStep =
-    input.exceptions === true && skillRef !== null && !input.asked && !input.loop;
+    input.exceptions === true &&
+    skillRef !== null &&
+    isStepSkill(def) &&
+    !input.asked &&
+    !input.loop;
   const answered = exceptionStep ? split.help : undefined;
   const helpData = !exceptionStep && split.help !== undefined ? { help: split.help } : {};
   if (!checkedInput.ok) return fail(`invalid input: ${checkedInput.message}`);

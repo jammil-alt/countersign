@@ -6,6 +6,7 @@ import type { SkillDefinition } from "@countersign/core";
 import { FakeModel, type FakeTurn, type LlmRequest } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
 import { SkillCatalog } from "../registry/skills";
+import { IN_A_STEP } from "../registry/step-skills";
 import { ToolRegistry } from "../registry/tools";
 import { PLATFORM_TOOLS } from "../tools/platform";
 import { EXCEPTION_SUBJECT, keepExceptionAnswer } from "./call-tool";
@@ -30,7 +31,8 @@ const CODE: SkillDefinition = {
   id: "custom:code-receipts",
   name: "Code each receipt",
   description: "Lays out each receipt's expense",
-  category: "bookkeeping",
+  // The skill stored behind a workflow's AI step: the only kind that may ask.
+  category: IN_A_STEP,
   mode: "task",
   model: { id: "claude-haiku-4-5" },
   instructions: "Book each receipt from a Bank or Credit Card account.",
@@ -51,7 +53,11 @@ const CODE: SkillDefinition = {
 
 const TAG = exceptionTag(`${CODE.id}@6`);
 
-function setUp(notes: Record<string, string[]> = {}, mode: "live" | "test" = "live") {
+function setUp(
+  notes: Record<string, string[]> = {},
+  mode: "live" | "test" = "live",
+  definition: SkillDefinition = CODE,
+) {
   const read: string[] = [];
   const pinned: PinnedAgent = {
     agentId: "a1",
@@ -83,7 +89,7 @@ function setUp(notes: Record<string, string[]> = {}, mode: "live" | "test" = "li
     loadAgentVersion: async () => pinned,
     resolveCustomSkill: async (_t: string, ref: string) => ({
       ref,
-      definition: CODE,
+      definition,
       source: "client",
       versionId: null,
       version: null,
@@ -175,6 +181,23 @@ describe("exceptions handled by instruction", () => {
       input: { paidWith: "own card" },
       runId: "r1",
       stepId: "code",
+    });
+    expect(toolNames(model.requests[0])).not.toContain("need_help");
+  });
+
+  // Staging tests, 2026-11-28: a pack skill copied into a client (`custom:semantic-match-vendor`)
+  // was offered it, which changed its recorded requests.
+  it("never offers it to a library or pack skill, even in a workflow", async () => {
+    const { deps } = setUp({}, "live", { ...CODE, category: "materials" });
+    const model = new FakeModel([call("finish", { count: 0 })]);
+    await runAgent(deps(model), {
+      tenantId: TENANT,
+      agentVersionId: "v1",
+      skill: CODE.id,
+      input: { paidWith: "own card" },
+      runId: "r1",
+      stepId: "code",
+      exceptions: true,
     });
     expect(toolNames(model.requests[0])).not.toContain("need_help");
   });
