@@ -1785,6 +1785,7 @@ export const de: Messages = {
     "Keine Person passt. Fügen Sie jemanden hinzu oder importieren Sie eine Datei.",
   "directory.organizations.empty":
     "Keine Organisation passt. Fügen Sie eine hinzu oder importieren Sie eine Datei.",
+  "directory.person.alsoWhatsapp": "{phone} (auch WhatsApp)",
   "directory.person.noOrganization": "Keine Organisation",
   "directory.person.notSaid": "Nicht angegeben",
   "directory.person.add": "Person hinzufügen",

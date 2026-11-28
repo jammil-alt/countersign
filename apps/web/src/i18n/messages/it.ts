@@ -1751,6 +1751,7 @@ export const it: Messages = {
   "directory.people.empty": "Nessuna persona corrisponde. Ne aggiunga una o importi un file.",
   "directory.organizations.empty":
     "Nessuna organizzazione corrisponde. Ne aggiunga una o importi un file.",
+  "directory.person.alsoWhatsapp": "{phone} (anche WhatsApp)",
   "directory.person.noOrganization": "Nessuna organizzazione",
   "directory.person.notSaid": "Non indicato",
   "directory.person.add": "Aggiungi una persona",

@@ -1690,6 +1690,7 @@ export const en = {
   "directory.field.address": "Address",
   "directory.people.empty": "No people match. Add someone, or import a file.",
   "directory.organizations.empty": "No organizations match. Add one, or import a file.",
+  "directory.person.alsoWhatsapp": "{phone} (also WhatsApp)",
   "directory.person.noOrganization": "No organization",
   "directory.person.notSaid": "Not said",
   "directory.person.add": "Add a person",

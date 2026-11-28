@@ -1736,6 +1736,7 @@ export const ptBR: Messages = {
   "directory.people.empty": "Nenhuma pessoa corresponde. Adicione alguém ou importe um arquivo.",
   "directory.organizations.empty":
     "Nenhuma organização corresponde. Adicione uma ou importe um arquivo.",
+  "directory.person.alsoWhatsapp": "{phone} (também WhatsApp)",
   "directory.person.noOrganization": "Sem organização",
   "directory.person.notSaid": "Não informado",
   "directory.person.add": "Adicionar uma pessoa",
