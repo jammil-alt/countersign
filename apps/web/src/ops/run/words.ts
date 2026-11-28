@@ -318,6 +318,7 @@ export const OVERSIGHT_ACTION_WORDS: Record<OversightDecisionView["action"], str
   retry_with: "Retried with a corrected input",
   ask: "Asked a person",
   stop: "Stopped the run",
+  correct: "Corrected the result",
 };
 
 export const OVERSIGHT_CAUSE_WORDS: Record<OversightDecisionView["cause"], string> = {
@@ -338,6 +339,7 @@ export const OWNER_ACTION_WORDS: Record<OversightDecisionView["action"], string>
   retry_with: "Corrected the input and tried again",
   ask: "Asked the lead",
   stop: "Stopped the run",
+  correct: "Corrected the step's result and went on",
 };
 
 /** "The owner corrected the input and tried again after a failed step". */

@@ -63,11 +63,20 @@ import {
   type LlmRequest,
 } from "@countersign/llm";
 import type { ResolvedSkill } from "../registry/skills";
+import { isStepSkill } from "../registry/step-skills";
 import { AGENTS_ASK_TOOL } from "../tools/ask";
 import type { AskAnswer, AskInput, RunMode } from "../tools/types";
 import { callTool, finishScope, type ToolOutcome } from "./call-tool";
 import type { RuntimeDeps, StepContext } from "./context";
 import { documentAttachments } from "./documents";
+import {
+  EXCEPTION_DATA_NOTE,
+  EXCEPTION_TOOL_SPEC,
+  exceptionHelp,
+  exceptionInstructions,
+  exceptionReadScopes,
+  exceptionTag,
+} from "./exceptions";
 import { readGovernance, stepProfile } from "./governance";
 import { checkAgainst, objectSchema } from "./json-schema";
 import { resolveModel } from "./model";
@@ -116,6 +125,11 @@ export interface RunAgentInput {
   /** A retry's step: the failed run whose approved, not-done writes it may carry (§10.10). */
   retryOf?: string | undefined;
   /**
+   * §10.26 (v0.26): the run continues on a version that isn't the agent's live one: every write
+   * of the step waits for a person, whatever its approval says (invariant 8, as in a trial).
+   */
+  signAllWrites?: boolean | undefined;
+  /**
    * Follow-up 2: the platform's retry of this step's durable work (its earlier try stopped): the
    * budgets go on from what the earlier tries of the same work spent. Absent or false: a new run
    * of the step (its first try, a run again after a release or the lead's help, an oversight
@@ -150,6 +164,13 @@ export interface RunAgentInput {
    * the saved Loop's skill (its instructions, its output); without, the step's own.
    */
   loop?: StepLoopInput | undefined;
+  /**
+   * Exceptions handled by instruction (./exceptions.ts): a workflow step may ask a person how to
+   * handle a case its plan doesn't cover (`need_help`), and is shown the instructions kept from
+   * earlier answers. Set by the workflow's skill steps only, never by an ask or the skill bench.
+   * On the run again after an answer, the executor adds it to the input as `help`.
+   */
+  exceptions?: boolean | undefined;
 }
 
 /** A Loop's goal, reads and limits (`RunAgentInput.loop`), as the executor sends them. */
@@ -451,6 +472,25 @@ export function sourcesFromInput(def: SkillDefinition, input: unknown): string[]
 }
 
 /**
+ * Words of help a workflow step was handed beside its input (`help`: the lead's answer to its
+ * request for help, or §10.26 a continuation's words for the step that runs again), taken out
+ * of the input before it is checked against the skill's schema, which may allow no other field.
+ * They reach the model beside the input, as data (invariant 9). A skill whose input declares its
+ * own `help` field keeps it as its input.
+ */
+export function splitHelp(
+  schema: { properties?: unknown } | undefined,
+  input: unknown,
+): { input: unknown; help?: unknown } {
+  if (!isPlainObject(input) || !Object.hasOwn(input, "help")) return { input };
+  if (isPlainObject(schema?.properties) && Object.hasOwn(schema.properties, "help")) {
+    return { input };
+  }
+  const { help, ...rest } = input;
+  return { input: rest, help };
+}
+
+/**
  * Where a model's answer carries the markup of a tool call inside a field: it wrote several fields
  * into one ("…</purpose>\n<parameter name=\"missing\">…", staging 2026-11-27), so that field holds
  * the others and they are missing or wrong. Found by the call's own tags, or a field's name closed
@@ -665,7 +705,25 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   } else {
     return fail("runAgent needs a skill or a task");
   }
-  const checkedInput = checkAgainst(def.input, input.input);
+  // R3, §10.26: help handed beside the input (a person's answer, the owner's instruction, a
+  // continuation's words) is data of its own, never checked as the input.
+  const split = splitHelp(def.input, input.input);
+  const checkedInput = checkAgainst(def.input, split.input);
+  // Exceptions (./exceptions.ts): a workflow step shows it with the instructions kept for it, so it
+  // reads once, as the answer to its question; any other skill gets it beside its input.
+  // DECISION (2026-11-28): AI written in a workflow's step only (the skill stored behind a Do
+  // step, `IN_A_STEP`), where a case the operator's instructions didn't plan for comes up. A
+  // library, platform or pack skill (reading an invoice, matching a catalog line, even a client's
+  // copy of one) has a designed output and its own way to say it can't, and its requests (and
+  // recorded answers) stay as they were.
+  const exceptionStep =
+    input.exceptions === true &&
+    skillRef !== null &&
+    isStepSkill(def) &&
+    !input.asked &&
+    !input.loop;
+  const answered = exceptionStep ? split.help : undefined;
+  const helpData = !exceptionStep && split.help !== undefined ? { help: split.help } : {};
   if (!checkedInput.ok) return fail(`invalid input: ${checkedInput.message}`);
   // PLATFORM_QA AI-7: the links the step was given are links `web.fetch` may read.
   deps.ports.web?.see(stepRunId, JSON.stringify(checkedInput.value) ?? "");
@@ -691,6 +749,8 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     // The step model (§8): a Loop never writes, whatever it lists.
     readOnly: asked !== undefined || stepLoop !== undefined,
     ...(input.retryOf ? { retryOf: input.retryOf } : {}),
+    // §10.26: a continuation on a draft has every write signed from the start (only tightens).
+    ...(input.signAllWrites ? { signAllWrites: true, onDraft: true } : {}),
     // No asks within an ask: the asked agent can't start a chain.
     ask:
       asked || stepLoop
@@ -985,8 +1045,41 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   });
   if (scope)
     tools.push({ ...NEED_HELP_TOOL_SPEC, input_schema: NEED_HELP_TOOL_SPEC.input_schema as never });
+  // Exceptions: a workflow step that hasn't been answered yet may ask; the instructions kept for
+  // its skill, and the answer it runs again with, go beside the input as data (invariant 9).
+  const exceptionTagged =
+    exceptionStep && !scope && skillRef !== null ? exceptionTag(skillRef) : null;
+  const mayAsk = exceptionTagged !== null && answered === undefined;
+  if (mayAsk) {
+    tools.push({ ...EXCEPTION_TOOL_SPEC, input_schema: EXCEPTION_TOOL_SPEC.input_schema as never });
+  }
+  const kept = exceptionTagged
+    ? exceptionInstructions(
+        exceptionTagged,
+        (
+          await Promise.all(
+            exceptionReadScopes(mode).map((sc) =>
+              store.memoryNotes(input.tenantId, agent.agentId, 50, sc),
+            ),
+          )
+        )
+          .flat()
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .map((n) => n.note),
+      ).slice(0, 20)
+    : [];
+  const instructions =
+    kept.length > 0 || answered !== undefined
+      ? {
+          instructions: {
+            note: EXCEPTION_DATA_NOTE,
+            ...(kept.length > 0 ? { kept } : {}),
+            ...(answered !== undefined ? { answerToYourQuestion: answered } : {}),
+          },
+        }
+      : {};
   // What earlier runs learned about these sites goes beside the input, as data (invariant 9).
-  const learned = browse ? { browse } : {};
+  const learned = { ...(browse ? { browse } : {}), ...instructions };
   // Skill model (2026-11-10): an AI skill's documents (its `x-document` inputs), attached before
   // the input as data; a skill that names none sends the same request as before.
   const attached = await documentAttachments(
@@ -1013,9 +1106,10 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       : {};
   const taskData = JSON.stringify(
     isTask
-      ? { input: checkedInput.value, ...learned, ...notDiscussed }
+      ? { input: checkedInput.value, ...helpData, ...learned, ...notDiscussed }
       : {
           input: checkedInput.value,
+          ...helpData,
           memory: memory.map((m) => m.note),
           ...learned,
           ...notDiscussed,
@@ -1219,8 +1313,9 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       if (stepCost().gt(maxCost)) {
         const done = uses.find((u) => u.name === FINISH_TOOL && checkOutput(def, u.input).ok);
         if (!done) {
-          const plea = scope ? uses.find((u) => u.name === NEED_HELP_TOOL) : undefined;
+          const plea = scope || mayAsk ? uses.find((u) => u.name === NEED_HELP_TOOL) : undefined;
           if (scope && plea) return helpNeeded(scope.askedForHelp(plea.input));
+          if (mayAsk && plea) return helpNeeded(exceptionHelp(skillRef ?? "", plea.input));
           return overBudget("max_cost");
         }
         const out = checkOutput(def, done.input);
@@ -1257,10 +1352,15 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
           results.push({ type: "tool_result", tool_use_id: use.id, content: taskData });
           continue;
         }
-        // v0.16: a browsing skill asks for help in place of finishing.
-        if (scope && use.name === NEED_HELP_TOOL) {
+        // v0.16: a browsing skill asks for help in place of finishing; so does a workflow step
+        // whose case its plan doesn't cover (./exceptions.ts).
+        if ((scope || mayAsk) && use.name === NEED_HELP_TOOL) {
           if (finished === null) {
-            finished = { help: scope.askedForHelp(use.input) };
+            finished = {
+              help: scope
+                ? scope.askedForHelp(use.input)
+                : exceptionHelp(skillRef ?? "", use.input),
+            };
             results.push({ type: "tool_result", tool_use_id: use.id, content: "Asked for help." });
           } else {
             results.push({

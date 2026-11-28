@@ -32,6 +32,16 @@ export interface TotalSample {
 export type AnomalySignal =
   /** A read, a skill or a conversation that gave nothing back. */
   | { kind: "empty_output" }
+  /**
+   * v0.26 (§10.26): the step's result sends the run down a path that ends short of its goal (the
+   * fork right after it takes a path whose End fails): the owner looks before the run takes it.
+   */
+  | { kind: "ends_short"; fork: string; path: string; end: string }
+  /**
+   * v0.26 (§10.26): the step asked how to handle a case its plan doesn't cover (`needsHelp`): the
+   * owner looks first, and answers it itself when what it can look up or remembers settles it.
+   */
+  | { kind: "asked_for_help"; question: string }
   /** A total far outside the step's earlier totals in the same currency. */
   | {
       kind: "total_outlier";

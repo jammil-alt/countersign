@@ -9,6 +9,7 @@ import {
   type Duration,
   type Locale,
   type ModelChoice,
+  type OversightActionName,
   type OwnerCheckEntry,
   type OwnerWatchedStep,
   processes,
@@ -41,6 +42,12 @@ export interface RunInfo {
    * approved, not-done writes with the same input under their original idempotency keys.
    */
   retryOf?: string | undefined;
+  /**
+   * §10.26 (v0.26): a continuation on a version that isn't the agent's live one (a draft fix):
+   * every write of the run waits for a person, whatever its steps' approval says, and a write
+   * nobody signed never goes ahead on `ifNoAnswer: proceed`. Only tightens (invariant 8).
+   */
+  signAllWrites?: boolean | undefined;
   // R3 (docs/plan.md §1.86, §9)
   /**
    * The client's time zone (IANA), for business-hours deadlines when no hours port is wired (the
@@ -441,6 +448,8 @@ export interface KeepHelpRequest {
   remember: string;
   question: string;
   answer: string;
+  /** The step's name (an exception's proposal to the operator names it). */
+  stepName?: string;
 }
 
 /** One more approver for a write that waits (`AgentPort.askApprover`). */
@@ -653,6 +662,23 @@ export interface OversightRequest {
   // R6: the owner's cheap watch (core `anomalySignals`), v4 processes only.
   /** A checkpoint review the watch asked for: why (an empty result, an outlier total, a "no"). */
   signals?: readonly AnomalySignal[];
+  /**
+   * v0.25 (§10.26): the owner's conversation about this step so far in this run: what it asked
+   * and what the person answered, oldest first. A review after an answer reads it and decides
+   * again (look things up, ask a follow-up, retry with an instruction, stop).
+   */
+  conversation?: readonly OwnerExchange[];
+  /**
+   * v0.26: the decisions this review may make, narrower than its cause allows (a step's question:
+   * answer it with `retry_with`, pass it to the person with `continue`, or `stop`).
+   */
+  allowed?: readonly OversightActionName[];
+}
+
+/** One question the owner asked about a step and the person's answer, in words. */
+export interface OwnerExchange {
+  question: string;
+  answer: string;
 }
 
 /**
@@ -665,11 +691,16 @@ export type OversightVerdict =
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
-  /** The port created the inbox item; the run waits on it. */
-  | { action: "ask"; inboxItemId: string; note: string }
+  /** The port created the inbox item; the run waits on it. `question`: what it asked. */
+  | { action: "ask"; inboxItemId: string; note: string; question?: string }
   | { action: "stop"; note: string }
   /** After a checkpoint (M32). */
-  | { action: "continue"; note: string };
+  | { action: "continue"; note: string }
+  /**
+   * v0.26 (§10.26): after a checkpoint, the step's result corrected for the rest of the run: the
+   * steps after it read `output`; the step doesn't run again.
+   */
+  | { action: "correct"; output: unknown; note: string };
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The
@@ -913,7 +944,10 @@ export const NeedsHelp = z.object({
   tried: z.array(z.string()).default([]),
   /** Evidence screenshots: storage keys on the connection's log (the browse stream's scope). */
   screenshots: z.array(z.string()).optional(),
-  /** The tag the lead's answer is kept under (`[browse-help skill=… sites=…]`). */
+  /**
+   * The tag the lead's answer is kept under (`[browse-help skill=… sites=…]`, or an exception's
+   * `[exception skill=…]`: packages/agents' exceptions).
+   */
   remember: z.string().min(1).max(500).optional(),
   /**
    * Who is asked: the lead (absent), or the operator for work only we can do (a recorded script

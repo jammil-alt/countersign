@@ -12,6 +12,7 @@
 // ids never contain `:`.
 
 import {
+  type AnomalySignal,
   type Approval,
   answerFields,
   automationSkillRef,
@@ -90,6 +91,7 @@ import {
   type OversightVerdict,
   // Wave 6
   type OwnerCheckLog,
+  type OwnerExchange,
   type PendingApproval,
   type ResolvedAction,
   type RunInfo,
@@ -237,6 +239,12 @@ export interface RunResume {
       record?: processes.StepRecord;
     }
   >;
+  /**
+   * §10.26 (v0.26): words for the first step that runs again (`at`: the step at `from`, or the
+   * step inside it that failed), handed to it beside its input as `help`, as a skill's re-run
+   * after the lead's answer is (`needsHelp`): data, never instructions (invariant 9).
+   */
+  help?: { at: string; words: string };
 }
 
 export type RunEndStatus = "succeeded" | "failed" | "cancelled";
@@ -334,6 +342,11 @@ interface WorkOptions {
   // R6
   /** The step the owner watches. */
   watched: OwnerWatchedStep;
+  /**
+   * v0.26 (§10.26): what the step's result would bring on next: an `ends_short` signal when the
+   * fork right after it would take a path whose End fails, so the owner looks before it does.
+   */
+  lookahead?: (output: unknown) => AnomalySignal | null;
   /**
    * Before the approval of each write the step proposes: its confer (a native skill), under `at`
    * (the step's own name for the first attempt's first proposal, else the approval's name).
@@ -595,6 +608,8 @@ interface Frame {
    * outermost loop ends (`Executor.writeChecks`), not one per attempt.
    */
   checks?: OwnerCheckEntry[];
+  /** v0.26: the step after the one running, in the same list (none after the last). */
+  next?: processes.Step;
 }
 
 type WorkStep = processes.ReadStep | processes.SkillStep | processes.WriteStep;
@@ -901,7 +916,10 @@ class Executor {
           continue;
         }
       }
-      await this.runStep(step, frame);
+      // v0.26 (§10.26): the step after it, so a result that would send the run down a failing
+      // path is seen before the run takes it.
+      const after = steps[steps.indexOf(step) + 1];
+      await this.runStep(step, after ? { ...frame, next: after } : withoutNext(frame));
       if (range && range.to === step.id) {
         throw new RunEnd({ status: "succeeded", reason: "range", nodeId: step.id });
       }
@@ -1536,6 +1554,12 @@ class Executor {
       nodeType: step.kind,
       // R6: the owner watches the step itself.
       watched: step,
+      ...(frame.next?.kind === "if"
+        ? {
+            lookahead: (output: unknown) =>
+              endsShortOf(frame.next as processes.IfStep, step.id, output, frame.scope),
+          }
+        : {}),
       verdicts: () => conferred,
       ...(mapInput ? { mapInput } : {}),
       ...(binding ? { binding } : {}),
@@ -1810,7 +1834,29 @@ class Executor {
   /** A work step's input for an attempt: resolved, and as an action's tool takes it. */
   stepInput(step: SkillStep | ActionStep, frame: Frame, opts: WorkOptions): unknown {
     const input = this.inputOf(step, frame);
-    return opts.mapInput ? opts.mapInput(input) : input;
+    return this.withContinuationHelp(step, frame, opts.mapInput ? opts.mapInput(input) : input);
+  }
+
+  /**
+   * §10.26 (v0.26): a continuation's help for the step it names (`resume.help.at`), beside its
+   * input as `help`, as the re-run after the lead's answer has it (`needsHelp`): data, which the
+   * runtime hands the skill as such (invariant 9). A step reused from the run continued never gets
+   * here; one whose input isn't an object can't hold the words and fails, saying so.
+   */
+  // DECISION: every attempt at the named step in this run gets the words (each item of a loop,
+  // an oversight retry, the confer before its approval), so whatever reads the step's input reads
+  // the same one. Only a skill step takes them (a tool's input is the tool's own: the API refuses
+  // help for a step that isn't an AI step, `continuationPlan`); steps inside a use step's
+  // automation are never named, their ids being its own.
+  withContinuationHelp(step: SkillStep | ActionStep, frame: Frame, input: unknown): unknown {
+    const help = this.ctx.resume?.help;
+    if (!help || help.at !== step.id || frame.automation || !("skill" in step)) return input;
+    if (!isPlainObject(input)) {
+      throw new Error(
+        "the continuation's help can't be handed to this step: its input isn't an object",
+      );
+    }
+    return { ...input, help: help.words };
   }
 
   /**
@@ -2950,6 +2996,16 @@ class Executor {
         "the skill needs help, but its input isn't an object the answer can be added to",
       );
     }
+    // v0.26 (§10.26): the owner looks first, and answers the step itself when what it can look up
+    // or remembers settles it; else the person is asked, as before.
+    const settled = await this.helpFromOwner(view, name, frame, approval, done, need, base, opts);
+    if (settled) return settled;
+    // What a tool step asks for: who answers, and whether the answer is kept as a note.
+    const fromTool = "tool" in view;
+    const toOperator = fromTool && need.to === "operator";
+    const keep = !fromTool || need.keep !== false;
+    // Owner, 2026-11-28: an answer that would be kept is the person's call: remember it for next
+    // time, or use it just this once. Their words go in a box; the button they press says which.
     const ask = this.personAsker(done.stepRunId, {
       stepId: view.id,
       name: view.name,
@@ -2958,12 +3014,9 @@ class Executor {
         tried: need.tried,
         ...(need.screenshots ? { screenshots: need.screenshots } : {}),
       },
+      ...(keep ? { choices: HELP_KEEP_CHOICES, fields: HELP_KEEP_FIELDS } : {}),
     });
     const b = `${name}:help`;
-    // What a tool step asks for: who answers, and whether the answer is kept as a note.
-    const fromTool = "tool" in view;
-    const toOperator = fromTool && need.to === "operator";
-    const keep = !fromTool || need.keep !== false;
     await this.runner.do(`${b}:waiting`, async () => {
       await log.update(done.stepRunId, {
         status: "waiting",
@@ -2992,10 +3045,11 @@ class Executor {
         { outcome: "needs_help", error },
       );
     }
-    const help = answer.answer;
+    const { text: help, remember } = helpAnswer(answer.answer);
     // Kept for next time. A note that fails to save never fails the step, but its row says so.
-    // An answer the request says not to keep (a script's: what we did to it) is not.
-    if (keep) {
+    // An answer the request says not to keep (a script's: what we did to it) is not, and nor is
+    // one the person said to use just this once.
+    if (keep && remember) {
       await this.runner.do(`${b}:memory`, async () => {
         const text = typeof help === "string" ? help : JSON.stringify(help);
         // DECISION: a browsing skill's answer (one with `remember`) is kept by the port, as the
@@ -3013,6 +3067,7 @@ class Executor {
               remember: need.remember,
               question: need.question,
               answer: text,
+              stepName: view.name,
             });
             return null;
           }
@@ -3070,6 +3125,99 @@ class Executor {
       };
     }
     if (needsHelpOf(again.output)) throw new Error("still needs help after the lead's answer");
+    return {
+      output: again.output,
+      proposed: done.proposed || again.proposed,
+      ...(again.approvals ? { approvals: again.approvals } : {}),
+    };
+  }
+
+  /**
+   * v0.26 (§10.26): a skill step's question, seen by its owner first (`asked_for_help`, a review of
+   * its own, `${name}:help:oversee`). The owner may answer it (`retry_with`, with an instruction
+   * the step reads beside its input as `help`), pass it to the person (`continue`), or stop the
+   * run. Null: the person is asked, as without an owner (no owner, the review off, a review that
+   * failed or gave no decision). An owner's answer isn't kept as the step's instruction (the
+   * person's are, when they say so); the owner keeps what it learns in its own memory.
+   */
+  async helpFromOwner(
+    view: SkillStep | ActionStep,
+    name: string,
+    frame: Frame,
+    approval: Approval,
+    done: { output: unknown; stepRunId: string; proposed: boolean },
+    need: NeedsHelp,
+    input: Record<string, unknown>,
+    opts: WorkOptions,
+  ): Promise<{
+    output: unknown;
+    proposed: boolean;
+    why?: NotRun;
+    approvals?: ApprovalRecord[];
+  } | null> {
+    const oversight = this.ctx.oversight;
+    // A recorded script's request goes to us, and a tool step's isn't the owner's to answer.
+    if (!oversight || "tool" in view || !this.oversees(opts)) return null;
+    const maxPerRun = oversight.settings?.maxPerRun ?? OVERSIGHT_DEFAULT_MAX_PER_RUN;
+    if (this.interventions >= maxPerRun) return null;
+    const { run } = this.ctx;
+    let verdict: OversightVerdict;
+    try {
+      verdict = await this.runner.do(
+        `${name}:help:oversee`,
+        () =>
+          oversight.port.review({
+            run,
+            step: opts.watched,
+            nodeId: `${name}:help`,
+            stepRunId: done.stepRunId,
+            seq: 1,
+            cause: "checkpoint",
+            input,
+            error: "",
+            errorKey: "",
+            output: done.output,
+            signals: [{ kind: "asked_for_help", question: need.question }],
+            attempts: 1,
+            allowed: ["continue", "retry_with", "stop"],
+            ...(frame.automation ? { automation: frame.automation } : {}),
+          }),
+        this.ctx.stepConfig,
+      );
+    } catch {
+      return null;
+    }
+    if (verdict.action === "stop") {
+      this.interventions += 1;
+      throw new RunEnd(
+        { status: "failed", reason: "needs_help", nodeId: name },
+        { outcome: "needs_help", error: `needs help: ${verdict.note}` },
+      );
+    }
+    if (verdict.action !== "retry_with") return null;
+    this.interventions += 1;
+    const again = this.finishWork(
+      name,
+      approval,
+      await this.attempt(
+        view,
+        name,
+        frame,
+        approval,
+        { seq: 1, input: verdict.input, keyNode: `${name}:ho1`, at: `${name}:help:owner:run` },
+        opts,
+      ),
+    );
+    if (!again.ran) {
+      return {
+        output: again.output,
+        proposed: done.proposed,
+        why: again.why,
+        ...(again.approvals ? { approvals: again.approvals } : {}),
+      };
+    }
+    // Still asking after the owner's answer: the person is asked the step's new question.
+    if (needsHelpOf(again.output)) return null;
     return {
       output: again.output,
       proposed: done.proposed || again.proposed,
@@ -4549,11 +4697,13 @@ class Executor {
       return { review: false, signals: [], found: [] };
     }
     const verdicts = verdictsOf(opts.verdicts?.());
+    const short = opts.lookahead?.(attempt.outcome.output) ?? null;
     return ownerAfterSuccess(this.ctx.oversight, opts.watched, {
       name,
       checkpoint: this.checkpoints.has(checkpointKey(name, step.id)),
       output: attempt.outcome.output,
       ...(verdicts.length > 0 ? { confer: verdicts } : {}),
+      ...(short ? { extra: [short] } : {}),
     });
   }
 
@@ -4692,6 +4842,17 @@ class Executor {
     let input: unknown;
     let keyNode = name;
     let diagnosis: string | undefined;
+    // v0.25 (§10.26): the owner's conversation about this step. An ask answered in words is
+    // reviewed again with the answer (the same attempt, no run of the step in between), so the
+    // owner can look things up, ask a follow-up, or retry with an instruction.
+    const conversation: OwnerExchange[] = [];
+    let rereview = false;
+    let attemptNo = 0;
+    let after: ReturnType<typeof this.afterSuccess> | null = null;
+    let attemptOutcome = attemptOutcomeOf(current);
+    let seen: readonly AnomalySignal[] = [];
+    let due: NonNullable<ReturnType<typeof this.afterSuccess>>["why"] | undefined;
+    let off = false;
     const result = () =>
       "thrown" in current
         ? { kind: "thrown" as const, error: current.thrown, ...withDiagnosis(diagnosis) }
@@ -4703,7 +4864,8 @@ class Executor {
     // "no" from it is one).
     for (let seq = 1; ; seq++) {
       const failing = failedAttempt(current);
-      if (!failing && opts.afterRun && !("thrown" in current) && !current.rejected) {
+      if (!rereview) attemptNo += 1;
+      if (!rereview && !failing && opts.afterRun && !("thrown" in current) && !current.rejected) {
         if (current.outcome.kind === "done") {
           try {
             await opts.afterRun(current.outcome.output);
@@ -4714,25 +4876,27 @@ class Executor {
           }
         }
       }
-      const after = failing ? null : this.afterSuccess(step, name, current, opts);
-      // Wave 6: the owner's check on this attempt, recorded whatever came of it.
-      const attemptOutcome = attemptOutcomeOf(current);
-      const seen = after?.signals ?? [];
-      // Wave 6 review: why a review was due on a step that succeeded (checkpoint, all, always).
-      const due = after?.why;
+      if (!rereview) {
+        after = failing ? null : this.afterSuccess(step, name, current, opts);
+        // Wave 6: the owner's check on this attempt, recorded whatever came of it.
+        attemptOutcome = attemptOutcomeOf(current);
+        seen = after?.signals ?? [];
+        // Wave 6 review: why a review was due on a step that succeeded (checkpoint, all, always).
+        due = after?.why;
+        // DECISION (wave 6 review): a check is flagged only when the attempt failed (or escalated)
+        // or the watch saw a signal. A clean step whose routine review (a checkpoint, `all`,
+        // `always`) wasn't made stays clean, with why the review wasn't made and why it was due.
+        off =
+          attemptOutcome === "failed" ||
+          attemptOutcome === "escalated" ||
+          (after?.found.length ?? 0) > 0;
+      }
       const cause = failing ? ("failed" as const) : ("checkpoint" as const);
-      // DECISION (wave 6 review): a check is flagged only when the attempt failed (or escalated)
-      // or the watch saw a signal. A clean step whose routine review (a checkpoint, `all`,
-      // `always`) wasn't made stays clean, with why the review wasn't made and why it was due.
-      const off =
-        attemptOutcome === "failed" ||
-        attemptOutcome === "escalated" ||
-        (after?.found.length ?? 0) > 0;
       const flag = (reason: OwnerCheckReason) =>
         this.recordCheck(
           name,
           {
-            attempt: seq,
+            attempt: attemptNo,
             result: off ? "flagged" : "clean",
             attemptOutcome,
             signals: seen,
@@ -4742,13 +4906,13 @@ class Executor {
           },
           frame,
         );
-      if (after && !after.review) {
+      if (!rereview && after && !after.review) {
         // Nothing off, or (an escalation, a signal on a step whose review is off) off and not
         // reviewed by the setting; a person's no or nobody answering, nothing for the owner.
         await this.recordCheck(
           name,
           {
-            attempt: seq,
+            attempt: attemptNo,
             result: off ? "flagged" : "clean",
             attemptOutcome,
             signals: after.found,
@@ -4759,7 +4923,9 @@ class Executor {
       }
       // DECISION: the executor counts interventions per step and per run (a replay counts the same
       // stored verdicts again); the port holds the cost limit, from the decisions' recorded cost.
-      if (seq > OVERSIGHT_MAX_PER_STEP || this.interventions >= maxPerRun) {
+      // v0.25: each question the person answered in words buys one more review of the step.
+      const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
+      if (seq > OVERSIGHT_MAX_PER_STEP + answered || this.interventions >= maxPerRun) {
         await flag("limit");
         break;
       }
@@ -4808,7 +4974,8 @@ class Executor {
               errorKey: failing ? ownerErrorKey(watched, error) : "",
               ...(failing ? {} : { output }),
               ...(after && after.signals.length > 0 ? { signals: after.signals } : {}),
-              attempts: seq,
+              ...(conversation.length > 0 ? { conversation: [...conversation] } : {}),
+              attempts: attemptNo,
               ...(frame.automation ? { automation: frame.automation } : {}),
             });
           },
@@ -4828,7 +4995,7 @@ class Executor {
       await this.recordCheck(
         name,
         {
-          attempt: seq,
+          attempt: attemptNo,
           result: "reviewed",
           attemptOutcome,
           signals: seen,
@@ -4841,6 +5008,21 @@ class Executor {
       // DECISION: `continue` after a checkpoint changes nothing, so it is not an intervention: it
       // counts toward neither limit (docs/plan.md §1.54).
       if (verdict.action === "continue") break;
+      // v0.26 (§10.26): the result corrected for the rest of the run; the step's row shows it.
+      if (verdict.action === "correct") {
+        this.interventions += 1;
+        diagnosis = verdict.note;
+        if (!("thrown" in current) && current.outcome.kind === "done") {
+          const corrected = verdict.output;
+          const stepRunId = current.stepRunId;
+          await this.runner.do(`${name}:oversee:${seq}:corrected`, async () => {
+            await log.update(stepRunId, { status: "succeeded", output: corrected });
+            return null;
+          });
+          current = { ...current, outcome: { ...current.outcome, output: corrected } };
+        }
+        break;
+      }
       this.interventions += 1;
       diagnosis = verdict.note;
       if (verdict.action === "stop") {
@@ -4859,6 +5041,14 @@ class Executor {
           ? await this.firstTimeout(askName, present, fallback)
           : (owned.timeout ?? fallback);
         const answer = await this.awaitResolution(askName, verdict.inboxItemId, timeout);
+        // v0.25 (§10.26): an answer in words goes back to the owner, who reviews the same attempt
+        // again with the conversation so far (within the step's and the run's limits).
+        const words = answer?.approved === true ? answerWords(answer.answer) : null;
+        if (words && conversation.length < OWNER_LOOP_ASKS_MAX) {
+          conversation.push({ question: verdict.question ?? verdict.note, answer: words });
+          rereview = true;
+          continue;
+        }
         // v0.13 M32: approved at a checkpoint, the run goes on with the output as it is.
         if (answer?.approved === true && !failing) break;
         if (answer?.approved !== true) {
@@ -4893,6 +5083,7 @@ class Executor {
         keyNode = `${name}:o${seq}`;
       }
       current = await this.tryAttempt(step, name, frame, approval, { seq, input, keyNode }, opts);
+      rereview = false;
     }
     return result();
   }
@@ -5476,4 +5667,80 @@ function itemText(item: unknown): string {
       : [item];
   const text = values.map(String).join(", ").slice(0, 120);
   return text ? `"${text}"` : "this item";
+}
+
+/** v0.25 (§10.26): the most questions the owner's loop asks about one step. */
+const OWNER_LOOP_ASKS_MAX = 3;
+
+/** A person's answer in words (typed, or a choice with a note), else null (a plain approve). */
+export function answerWords(answer: unknown): string | null {
+  if (typeof answer === "string") return answer.trim() || null;
+  if (answer && typeof answer === "object" && !Array.isArray(answer)) {
+    const a = answer as Record<string, unknown>;
+    const parts = [a.answer, a.choice, a.note, a.text].filter(
+      (v): v is string => typeof v === "string" && v.trim() !== "",
+    );
+    return parts.length > 0 ? parts.join(": ") : null;
+  }
+  return null;
+}
+
+/** Owner, 2026-11-28: the two buttons on a help question whose answer could be kept. */
+const HELP_KEEP_CHOICES: NonNullable<processes.PersonStep["choices"]> = [
+  { value: "remember", label: "Remember for next time" },
+  { value: "once", label: "Just this once" },
+];
+
+/** Its fields: the button pressed (`keep`), then the person's answer in words. */
+const HELP_KEEP_FIELDS: NonNullable<processes.PersonStep["fields"]> = [
+  { name: "keep", type: "text", required: true },
+  { name: "answer", type: "text", about: "Your answer", required: true },
+];
+
+/**
+ * A help question's answer: its words, and whether to remember them. An answer from before the
+ * buttons (plain words, or any other shape) is remembered, as it was.
+ */
+export function helpAnswer(answer: unknown): { text: string; remember: boolean } {
+  if (typeof answer === "string") return { text: answer, remember: true };
+  if (isPlainObject(answer) && typeof answer.answer === "string") {
+    return { text: answer.answer, remember: answer.keep !== "once" };
+  }
+  return { text: JSON.stringify(answer), remember: true };
+}
+
+/** A frame without the step-after it carried (the last step of a list has none). */
+function withoutNext(frame: Frame): Frame {
+  if (frame.next === undefined) return frame;
+  const { next: _next, ...rest } = frame;
+  return rest;
+}
+
+/**
+ * v0.26 (§10.26): the `ends_short` signal for a step's result, when the fork right after it would
+ * take a path whose End fails (a "needs a person" ending, nothing booked): the run would end short
+ * of its goal. Read with the rules the fork itself uses, on the run's data with this result in
+ * the step's place; an agent's own choice isn't foreseen (it is the agent's to make).
+ */
+export function endsShortOf(
+  fork: processes.IfStep,
+  stepId: string,
+  output: unknown,
+  scope: RunContext,
+): AnomalySignal | null {
+  if (fork.decide === "agent") return null;
+  const seen: RunContext = {
+    ...scope,
+    steps: { ...scope.steps, [stepId]: { ...(scope.steps[stepId] ?? {}), output } },
+  };
+  const path = fork.paths.find((p) => evaluateRules(p.when, seen));
+  const branch = path ? path.steps : fork.otherwise.steps;
+  const end = branch.find((s) => s.kind === "stop" && s.status === "failed");
+  if (!end) return null;
+  return {
+    kind: "ends_short",
+    fork: fork.name,
+    path: path?.name ?? "Otherwise",
+    end: end.name,
+  };
 }

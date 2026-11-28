@@ -55,6 +55,8 @@ import {
   processes,
   RUN_SUCCEEDED_EVENT,
   type RunSucceededPayload,
+  // §10.26 (v0.26)
+  readContinuation,
   reusedStepOf,
   runErrorKey,
   runOwnerOf,
@@ -558,6 +560,8 @@ export async function executeRun(
     ...(params.testPeople && params.mode === "test"
       ? { testPeople: { by: params.testPeople.by } }
       : {}),
+    // §10.26 (v0.26): a continuation on a draft fix, as its trigger records it (`continueRun`).
+    ...(readContinuation(params.trigger)?.signAllWrites ? { signAllWrites: true } : {}),
   };
   const { db } = deps;
   const emitted: EventRow[] = [];
@@ -970,7 +974,16 @@ async function resumeOf(
 ): Promise<RunResume | null> {
   if (!params.retryOf || !params.resumeFrom) return null;
   const index = workflow.steps.findIndex((s) => s.id === params.resumeFrom);
-  if (index <= 0) return null;
+  // §10.26 (v0.26): the help a continuation hands its first step again, kept on its trigger.
+  const continued = readContinuation(params.trigger);
+  const help = continued?.help ? { help: continued.help } : {};
+  if (index < 0) return null;
+  // From the first step there is nothing to reuse: a resume only for the help it carries.
+  if (index === 0) {
+    return continued?.help
+      ? { from: params.resumeFrom, of: shortRunId(params.retryOf), reused: {}, ...help }
+      : null;
+  }
   const before = workflow.steps.slice(0, index);
   const rows = await tx
     .select({
@@ -1006,7 +1019,7 @@ async function resumeOf(
     const found = reusedStepOf(storedStepLike(step, catalogKindOf(tools)), row, rows, items);
     if (found) reused[step.id] = found;
   }
-  return { from: params.resumeFrom, of: shortRunId(params.retryOf), reused };
+  return { from: params.resumeFrom, of: shortRunId(params.retryOf), reused, ...help };
 }
 
 /**

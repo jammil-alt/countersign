@@ -95,7 +95,7 @@ import { ExternalApprover, InviteBody, InviteResult, onboardingRoutes } from "./
 import { operatorRoutes } from "./operators";
 // v0.13 W2-I: run oversight
 import { OversightDecisionView, oversightRoutes } from "./oversight";
-import { ownerRoutes } from "./owners";
+import { ownerRoutes, RunOwnerView } from "./owners";
 import { packRoutes } from "./packs";
 // v0.12 W1-G: people (autonomy).
 import { peopleRoutes, voiceSampleRoutes } from "./people";
@@ -2239,6 +2239,8 @@ export const opsRoutes = {
       stepFacts: z.record(z.string(), StepModelFacts).optional(),
       // Hand off (2026-11-11): the run that handed this one off.
       handedOffFrom: RunHandoffView.optional(),
+      // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
+      owner: RunOwnerView.nullable().optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.

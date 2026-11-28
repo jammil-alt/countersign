@@ -23,6 +23,8 @@ export interface OversightWords {
   stopped: string;
   /** `continue` after a checkpoint (v0.13 M32). */
   checked: string;
+  /** v0.26 `correct`: the step's result corrected, and the run went on. */
+  correctedResult: string;
   /** An ask's inbox title, before the agent's question: `Before we try "Find the vendor" again`. */
   askTitle(step: string): string;
   /** v0.13 M32: a checkpoint's ask, before the agent's question: `Before we go on from "Read…"`. */
@@ -38,6 +40,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Asked your team",
     stopped: "Stopped",
     checked: "Checked and went on",
+    correctedResult: "Corrected the result and went on",
     askTitle: (s) => `Before we try "${s}" again`,
     askCheckTitle: (s) => `Before we go on from "${s}"`,
   },
@@ -49,6 +52,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Se preguntó a su equipo",
     stopped: "Se detuvo",
     checked: "Se revisó y se continuó",
+    correctedResult: "Se corrigió el resultado y se continuó",
     askTitle: (s) => `Antes de volver a intentar «${s}»`,
     askCheckTitle: (s) => `Antes de continuar después de «${s}»`,
   },
@@ -60,6 +64,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Question posée à votre équipe",
     stopped: "Arrêté",
     checked: "Vérifié, puis poursuivi",
+    correctedResult: "Résultat corrigé, puis poursuivi",
     askTitle: (s) => `Avant de réessayer « ${s} »`,
     askCheckTitle: (s) => `Avant de continuer après « ${s} »`,
   },
@@ -71,6 +76,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Perguntamos à sua equipe",
     stopped: "Interrompido",
     checked: "Verificado e seguimos",
+    correctedResult: "Resultado corrigido e seguimos",
     askTitle: (s) => `Antes de tentar "${s}" de novo`,
     askCheckTitle: (s) => `Antes de seguir depois de "${s}"`,
   },
@@ -82,6 +88,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Chiesto al vostro team",
     stopped: "Interrotto",
     checked: "Controllato e proseguito",
+    correctedResult: "Risultato corretto e proseguito",
     askTitle: (s) => `Prima di riprovare «${s}»`,
     askCheckTitle: (s) => `Prima di proseguire dopo «${s}»`,
   },
@@ -93,6 +100,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     askedTeam: "Ihr Team gefragt",
     stopped: "Angehalten",
     checked: "Geprüft und fortgesetzt",
+    correctedResult: "Ergebnis korrigiert und fortgesetzt",
     askTitle: (s) => `Bevor wir „${s}“ erneut versuchen`,
     askCheckTitle: (s) => `Bevor wir nach „${s}“ weitermachen`,
   },
@@ -121,5 +129,7 @@ export function oversightLine(
       return w.stopped;
     case "continue":
       return w.checked;
+    case "correct":
+      return w.correctedResult;
   }
 }
