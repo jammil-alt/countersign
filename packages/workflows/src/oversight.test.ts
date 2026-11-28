@@ -296,6 +296,47 @@ describe("run oversight on failures", () => {
     ]);
   });
 
+  // v0.25 (§10.26): a two-way loop. An answer in words goes back to the owner, which reviews the
+  // same attempt again with the conversation, then decides (here: retries with a corrected input).
+  it("reviews again with a person's answer in words, then acts on it", async () => {
+    const h = new Harness();
+    trims(h);
+    const item = h.approvalItem({ approved: true, by: "u-1", answer: "It's Acme, no space." });
+    const o = port(
+      {
+        action: "ask",
+        inboxItemId: item,
+        note: "Not sure which vendor.",
+        question: "Which vendor is it?",
+      },
+      { action: "retry_with", input: { name: "Acme" }, note: "The person named it." },
+    );
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Acme " },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toHaveLength(2);
+    expect(o.requests[0]).not.toHaveProperty("conversation");
+    expect(o.requests[1]).toMatchObject({
+      seq: 2,
+      attempts: 1,
+      conversation: [{ question: "Which vendor is it?", answer: "It's Acme, no space." }],
+    });
+    // No run of the step between the answer and the second review.
+    expect(runner.names()).toEqual([
+      "lookup",
+      "lookup:oversee:1",
+      "lookup:oversee:1:ask:check",
+      "lookup:oversee:1:ask:received",
+      "lookup:oversee:2",
+      "lookup:retry:2",
+    ]);
+  });
+
   it("asks a person first: declined, the step's onReject decides", async () => {
     for (const onReject of ["continue", "stop"] as const) {
       const h = new Harness();

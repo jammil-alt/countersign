@@ -33,6 +33,7 @@ import {
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
+  OVERSIGHT_ALLOWED,
   OVERSIGHT_DEFAULT_MAX_COST_USD,
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_RETRY_AFTER,
@@ -70,10 +71,12 @@ import {
   type LlmRequest,
   LlmToolError,
 } from "@countersign/llm";
-import type { RuntimeDeps } from "./context";
-import { checkAgainst } from "./json-schema";
+import { callTool } from "./call-tool";
+import type { RuntimeDeps, StepContext } from "./context";
+import { checkAgainst, objectSchema } from "./json-schema";
 import { recordModelCall } from "./model-call";
 import type { PinnedAgent } from "./ports";
+import { toolName } from "./run-agent";
 
 /** What the executor asks about one step (apps/api passes the workflows port's request on). */
 export interface OverseeRequest {
@@ -110,6 +113,13 @@ export interface OverseeRequest {
    * exactly as before (no owner section, no `remember`).
    */
   owner?: OverseeOwner | undefined;
+  /**
+   * v0.25 (§10.26): what the owner asked about this step in this run and what the person answered,
+   * oldest first. Data in the `read_step` result: it decides again with the answer.
+   */
+  conversation?: readonly { question: string; answer: string }[] | undefined;
+  /** False: no lookups (the agent's read tools aren't offered). Default: offered. */
+  lookups?: boolean | undefined;
 }
 
 /** The area owner in a review: who it is, its notes (operator text) and its memory (data). */
@@ -129,7 +139,7 @@ export type OverseeVerdict =
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
-  | { action: "ask"; inboxItemId: string; note: string }
+  | { action: "ask"; inboxItemId: string; note: string; question?: string }
   | { action: "stop"; note: string }
   | { action: "continue"; note: string };
 
@@ -223,6 +233,16 @@ export interface OversightStore {
 
 export const OVERSEE_FINISH_TOOL = "finish";
 
+/**
+ * v0.25 (§10.26): the owner works toward the run's goal: it may look things up with the agent's
+ * own read tools before it decides, and a review after a person's answer has the conversation.
+ */
+const LOOP_LINES = [
+  "You may look things up first with the agent's read tools, when they are offered (the chart of accounts, vendors, projects): only to decide better, at most a few calls. They never change anything.",
+  "If you asked a person about this step and they answered, the `conversation` in the `read_step` result has it: use it. Decide with it, look up what it names, or `ask` a short follow-up if it is still unclear.",
+  "When an AI step should run again knowing something it didn't (what the person said, what you found), give that in `instruction` with `retry` or `retry_with`. It never changes the step's tools, approvals or permissions.",
+];
+
 // P-4: what a conversation's failed turn may decide (docs/plan.md §1.66); R6: the owner's rule for
 // every conversation (core `OWNER_CONVERSATION_ALLOWED`).
 const CONVERSE_FAILED_ACTIONS = OWNER_CONVERSATION_ALLOWED.failed;
@@ -242,6 +262,7 @@ export const OVERSIGHT_PREAMBLE = [
   "- `stop` when nothing you can do inside the plan will fix it.",
   "Write `note` for the operator in English: what went wrong and why you decided this. Cite the record ids you relied on in `sources`.",
   "Add a `proposal` when a lasting change to the workflow would stop this happening again (a trim step, a longer timeout, a vendor alias). The operator decides; nothing changes on its own.",
+  ...LOOP_LINES,
 ].join("\n");
 
 // v0.13 M32: a checkpoint's review, after the step succeeded and before the write its output feeds.
@@ -256,6 +277,7 @@ export const CHECKPOINT_PREAMBLE = [
   "- `stop` when the run must not go on (the write would be wrong and nothing inside the plan fixes it).",
   "Write `note` for the operator in English: what you checked and why you decided this. Cite the record ids you relied on in `sources`.",
   "Add a `proposal` when a lasting change to the workflow would make this right next time. The operator decides; nothing changes on its own.",
+  ...LOOP_LINES,
 ].join("\n");
 
 // R6: the owner's cheap watch noticed something about a step that succeeded (ARCHITECTURE §10.14).
@@ -604,6 +626,8 @@ export async function overseeStep(
     pastDecisions: context.history,
     // v0.19: what the area owner learned before, as data.
     ...(req.owner ? { yourMemory: req.owner.memory } : {}),
+    // v0.25: what it asked about this step in this run and what the person answered.
+    ...(req.conversation?.length ? { conversation: req.conversation } : {}),
   };
   // What the review read, word for word: a corrected id must be found in it.
   const seen = JSON.stringify(data, null, 2);
@@ -659,34 +683,108 @@ export async function overseeStep(
     );
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
+  // v0.25 (§10.26): the agent's own read tools, run read-only through the gate (invariant 13);
+  // what they return is data, and counts as what the review saw (an id it found may be used).
+  const lookups = req.lookups === false ? [] : await ownerReadTools(deps, tenantId, agent);
+  const byName = new Map(lookups.map((id) => [toolName(id), id]));
+  const lookupTools = lookups.flatMap((id) => {
+    const t = deps.tools.get(id);
+    return t
+      ? [
+          {
+            name: toolName(id),
+            description: t.spec.description,
+            input_schema: objectSchema(t.spec.input as JsonSchema) as never,
+          },
+        ]
+      : [];
+  });
+  const finishTool = {
+    name: OVERSEE_FINISH_TOOL,
+    description: "Give your decision about the step. Call it exactly once.",
+    input_schema: oversightFinishSchema(req.cause, decides, {
+      remember: !!req.owner,
+    }) as never,
+  };
+  const readTool = {
+    name: OVERSEE_READ_TOOL,
+    description: "The step under review: already read, its result is above.",
+    input_schema: { type: "object", properties: {} } as never,
+  };
+  const ctx: StepContext = {
+    tenantId,
+    agent,
+    runId: req.runId,
+    stepRunId: req.stepRunId,
+    stepId: `${req.nodeId}:oversee:${req.seq}`,
+    mode: req.mode,
+    externalIndex: { next: 0 },
+    readOnly: true,
+  };
+  const lookedUp: string[] = [];
   let result: LlmCallResult;
-  try {
-    result = await llm.message(
-      {
-        model: model.id,
-        max_tokens: model.maxTokens,
-        system: `${system}\n\n${answerToolInstruction(OVERSEE_FINISH_TOOL)}`,
-        messages,
-        tools: [
-          {
-            name: OVERSEE_READ_TOOL,
-            description: "The step under review: already read, its result is above.",
-            input_schema: { type: "object", properties: {} } as never,
-          },
-          {
-            name: OVERSEE_FINISH_TOOL,
-            description: "Give your decision about the step. Call it exactly once.",
-            input_schema: oversightFinishSchema(req.cause, decides, {
-              remember: !!req.owner,
-            }) as never,
-          },
-        ],
-        tool_choice: ANSWER_TOOL_CHOICE,
-      },
-      { label: `${req.nodeId}:oversee:${req.seq}` },
+  let looked = 0;
+  for (;;) {
+    const mayLook = lookupTools.length > 0 && looked < OWNER_LOOKUPS_MAX;
+    try {
+      result = await llm.message(
+        {
+          model: model.id,
+          max_tokens: model.maxTokens,
+          system: `${system}\n\n${answerToolInstruction(OVERSEE_FINISH_TOOL)}`,
+          messages,
+          tools: mayLook ? [readTool, ...lookupTools, finishTool] : [readTool, finishTool],
+          tool_choice: ANSWER_TOOL_CHOICE,
+        },
+        { label: `${req.nodeId}:oversee:${req.seq}${looked > 0 ? `:l${looked}` : ""}` },
+      );
+    } catch (error) {
+      return none(`the review failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const content = result.message.content;
+    const calls = content.filter(
+      (b): b is Extract<(typeof content)[number], { type: "tool_use" }> =>
+        b.type === "tool_use" && byName.has(b.name),
     );
-  } catch (error) {
-    return none(`the review failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (
+      !mayLook ||
+      calls.length === 0 ||
+      content.some((b) => b.type === "tool_use" && b.name === OVERSEE_FINISH_TOOL)
+    ) {
+      break;
+    }
+    const results = [];
+    for (const call of calls) {
+      looked += 1;
+      const toolId = byName.get(call.name) ?? call.name;
+      // A lookup that throws is an error the review reads, never the end of the review.
+      const o = await callTool(deps, ctx, {
+        toolId,
+        input: call.input,
+        allowed: new Set(lookups),
+      }).catch((error: unknown) => ({
+        status: "failed" as const,
+        error: error instanceof Error ? error.message : String(error),
+      }));
+      const text = JSON.stringify(
+        o.status === "done"
+          ? o.output
+          : o.status === "refused"
+            ? { refused: o.reason }
+            : o.status === "failed"
+              ? { error: o.error }
+              : { status: o.status },
+      );
+      lookedUp.push(text);
+      results.push({
+        type: "tool_result" as const,
+        tool_use_id: call.id,
+        is_error: o.status !== "done",
+        content: String(clip(text)),
+      });
+    }
+    messages.push({ role: "assistant", content: content as never });
+    messages.push({ role: "user", content: results });
   }
   let use: { input: unknown };
   try {
@@ -700,7 +798,23 @@ export async function overseeStep(
   }
   const parsed = parseOversightDecision(use.input, req.cause, decides);
   if (!parsed.ok) return none(parsed.reason);
-  const decision = parsed.decision;
+  let decision = parsed.decision;
+  // v0.25 (§10.26): an instruction goes to an AI step beside its input (`help`, data: the
+  // runtime's exceptions), so a retry that carries one is a retry with that input: its own keys,
+  // and the gate decides any write afresh. A tool step takes no instruction.
+  const instruction =
+    (decision.action === "retry" || decision.action === "retry_with") && step.kind === "skill"
+      ? decision.instruction
+      : undefined;
+  if (
+    decision.action === "retry" &&
+    instruction !== undefined &&
+    (decides ?? OVERSIGHT_ALLOWED[req.cause]).includes("retry_with")
+  ) {
+    const base = req.input && typeof req.input === "object" ? (req.input as object) : {};
+    const { help: _old, ...rest } = base as Record<string, unknown>;
+    decision = { ...decision, action: "retry_with", input: rest };
+  }
 
   // A corrected input must be valid for the step before anything runs, and never touch an input a
   // step must write itself (a reach-out's purpose; an action's fixed inputs).
@@ -713,13 +827,21 @@ export async function overseeStep(
       return none("the corrected input changes an input the step must write itself");
     }
     // An id the review made up (a reformatted one included) names another record or none.
-    const invented = inventedIds(req.input, checked.value, described.inputSchema, seen);
+    const invented = inventedIds(
+      req.input,
+      checked.value,
+      described.inputSchema,
+      [seen, ...lookedUp].join("\n"),
+    );
     if (invented.length > 0) {
       return none(
         `the corrected input names an id the run's data doesn't hold: ${invented.join(", ")}`,
       );
     }
-    inputAfter = checked.value;
+    inputAfter =
+      instruction !== undefined
+        ? { ...(checked.value as Record<string, unknown>), help: instruction }
+        : checked.value;
   }
 
   const label = ownerStepLabel(step);
@@ -732,7 +854,9 @@ export async function overseeStep(
     action: decision.action,
     inputBefore: decision.action === "retry_with" ? (req.input ?? null) : null,
     inputAfter,
-    note: decision.note,
+    note: instruction
+      ? `${decision.note}\n\nInstruction to the step: ${instruction}`
+      : decision.note,
     sources: decision.sources,
     proposal,
     // v0.19: an area owner's notes for next time. A test run teaches nothing.
@@ -799,11 +923,43 @@ export async function overseeStep(
       return { action: "retry_with", input: inputAfter, note: decision.note };
     case "ask":
       return recorded.inboxItemId
-        ? { action: "ask", inboxItemId: recorded.inboxItemId, note: decision.note }
+        ? {
+            action: "ask",
+            inboxItemId: recorded.inboxItemId,
+            note: decision.note,
+            question: decision.question,
+          }
         : none("the ask has no item");
     case "stop":
       return { action: "stop", note: decision.note };
     case "continue":
       return { action: "continue", note: decision.note };
   }
+}
+
+/** v0.25 (§10.26): the most lookups one review makes before it must decide. */
+export const OWNER_LOOKUPS_MAX = 5;
+
+/**
+ * The agent's own read tools, for the owner's lookups: its skills' tools, its extra tools and the
+ * actions its workflows' steps use, those that only read (`sideEffect: none`), never asking
+ * another agent. Each runs read-only through the gate, within the agent's bindings and grants.
+ */
+export async function ownerReadTools(
+  deps: RuntimeDeps,
+  tenantId: string,
+  agent: PinnedAgent,
+): Promise<string[]> {
+  const ids = new Set<string>(agent.bundle.definition.extraTools ?? []);
+  for (const s of agent.bundle.definition.skills ?? []) {
+    const def = await skillOf(deps, tenantId, s.skill).catch(() => null);
+    if (def) for (const t of skillTools(def)) ids.add(t);
+  }
+  // The actions and tools its workflows' steps name (v5 `uses.action`, v4 `tool`).
+  const text = JSON.stringify(agent.bundle.workflows ?? []);
+  for (const m of text.matchAll(/"(?:action|tool)":"([a-z0-9_]+(?:\.[a-z0-9_]+)+)"/g)) {
+    if (m[1]) ids.add(m[1]);
+  }
+  ids.delete("agents.ask");
+  return [...ids].filter((id) => deps.tools.get(id)?.spec.sideEffect === "none").sort();
 }

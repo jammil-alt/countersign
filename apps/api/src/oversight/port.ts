@@ -74,6 +74,8 @@ export function oversightPort(
         automation: req.automation,
         // R6: the cheap watch's signals that asked for this review, as data.
         ...(req.signals?.length ? { signals: req.signals } : {}),
+        // v0.25 (§10.26): what it asked about this step and what the person answered.
+        ...(req.conversation?.length ? { conversation: req.conversation } : {}),
         settings,
       }),
   };

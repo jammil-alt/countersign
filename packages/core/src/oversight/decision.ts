@@ -181,14 +181,29 @@ const common = {
   remember: z.array(OwnerRemember).max(OWNER_REMEMBER_MAX).optional(),
 };
 
+/** The most an instruction to a step may say. */
+export const OVERSIGHT_INSTRUCTION_MAX = 1000;
+
+/**
+ * v0.25 (§10.26): what the step should do differently when it runs again, from what a person
+ * answered or what the owner looked up. An AI step gets it beside its input, as data (`help`).
+ */
+const Instruction = z.string().trim().min(1).max(OVERSIGHT_INSTRUCTION_MAX);
+
 export const OversightDecision = z
   .discriminatedUnion("action", [
     z.strictObject({ action: z.literal("continue"), ...common }),
-    z.strictObject({ action: z.literal("retry"), after: Duration.optional(), ...common }),
+    z.strictObject({
+      action: z.literal("retry"),
+      after: Duration.optional(),
+      instruction: Instruction.optional(),
+      ...common,
+    }),
     z.strictObject({
       action: z.literal("retry_with"),
       /** The whole corrected input: checked against the step's own input schema before it runs. */
       input: z.record(z.string(), z.unknown()),
+      instruction: Instruction.optional(),
       ...common,
     }),
     z.strictObject({
@@ -280,6 +295,12 @@ export function oversightFinishSchema(
       input: {
         type: "object",
         description: "retry_with only: the whole corrected input for the step.",
+      },
+      instruction: {
+        type: "string",
+        description:
+          "retry or retry_with, an AI step only: what the step should do differently when it runs again, from what the person answered or what you looked up. The step reads it beside its input.",
+        maxLength: OVERSIGHT_INSTRUCTION_MAX,
       },
       question: {
         type: "string",

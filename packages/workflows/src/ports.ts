@@ -655,6 +655,18 @@ export interface OversightRequest {
   // R6: the owner's cheap watch (core `anomalySignals`), v4 processes only.
   /** A checkpoint review the watch asked for: why (an empty result, an outlier total, a "no"). */
   signals?: readonly AnomalySignal[];
+  /**
+   * v0.25 (§10.26): the owner's conversation about this step so far in this run: what it asked
+   * and what the person answered, oldest first. A review after an answer reads it and decides
+   * again (look things up, ask a follow-up, retry with an instruction, stop).
+   */
+  conversation?: readonly OwnerExchange[];
+}
+
+/** One question the owner asked about a step and the person's answer, in words. */
+export interface OwnerExchange {
+  question: string;
+  answer: string;
 }
 
 /**
@@ -667,8 +679,8 @@ export type OversightVerdict =
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
-  /** The port created the inbox item; the run waits on it. */
-  | { action: "ask"; inboxItemId: string; note: string }
+  /** The port created the inbox item; the run waits on it. `question`: what it asked. */
+  | { action: "ask"; inboxItemId: string; note: string; question?: string }
   | { action: "stop"; note: string }
   /** After a checkpoint (M32). */
   | { action: "continue"; note: string };

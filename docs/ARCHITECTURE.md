@@ -1,10 +1,10 @@
-# Mezonas — Architecture v0.25 (proposed; v0.24 is the last approved)
+# Mezonas — Architecture v0.25
 
 > **Name and design (2026-11-03, owner):** the product is **Mezonas** (mezonas.com; `countersign` is the
 > code name), built with the Mezonas design system in `packages/design-system`, which replaces Groundwork.
 > Domains: `app.mezonas.com` (production), `staging.mezonas.com`.
 
-> **v0.25, the owner's loop (2026-11-28, owner; proposed, not yet approved):** "Ideally the agent
+> **v0.25, the owner's loop (2026-11-28, owner; approved the same day: "ok and build it"):** "Ideally the agent
 > looks at the progress and is the first line of defense for errors and exceptions, and it has the
 > ability to make decisions within safeguards as well as reach out to the human owner of the agent
 > to confirm actions or ask questions." **The area owner becomes a loop that works toward the run's
@@ -15,7 +15,7 @@
 > and approvals as any step, and resumes the run, until the goal is met or it hands over. The plan stays the operator's;
 > what the owner does outside it is a recorded, approved recovery that lets a plan step finish, and
 > becomes a memory note and a proposal. Changed: §10.11 and §10.15 (the owner may call tools in its
-> loop), §10.26 (new); CLAUDE.md invariant 9 (wording drafted in §10.26, not yet applied).
+> loop), §10.26 (new); CLAUDE.md invariant 9.
 
 > **v0.24, the step model (2026-11-25, owner):** "It is really hard to be able to add a step
 > manually... we should be able to understand what the step does, provide the input and then
@@ -4005,7 +4005,7 @@ its agents delivered beside what it pays: five counters per agent, per business 
   statement goes as a PDF in our own email (Resend) to the same billing address, once. A client in
   HIPAA mode sees it in the portal only until Resend is covered (`docs/plan.md` §1.234).
 
-### 10.26 The owner's loop: first line of defense (v0.25, owner 2026-11-28; proposed)
+### 10.26 The owner's loop: first line of defense (v0.25, owner 2026-11-28)
 
 Owner, 2026-11-28: "Ideally the agent looks at the progress and is the first line of defense for
 errors and exceptions, and it has the ability to make decisions within safeguards as well as reach
@@ -4144,7 +4144,7 @@ the lookups.
   asked you", "Pia created an account after you approved it"), never its prompts, notes or cost
   (invariant 11).
 
-#### Invariant 9, as drafted (not applied until v0.25 is approved)
+#### Invariant 9, as applied
 
 > During a run an agent may retry a step or correct its input, never change its plan, approvals or
 > permissions; a corrected write is decided again by the gate. Its area owner may, in its loop,
@@ -4154,10 +4154,21 @@ the lookups.
 > approves, to let a plan step finish (§10.26). A Loop step reads only, and is used only after its
 > test set passes.
 
-#### Built in (when approved)
+#### Built in
 
 In order, each ending green:
-1. **Reads and talk.** The loop in `packages/agents/src/runtime/` beside `oversee.ts`, its moves a
+1. **Reads and talk** (built 2026-11-28, #720). A review may call the agent's read tools first
+   (`ownerReadTools`: its skills' and extra tools and the actions its workflows' steps name, only
+   `sideEffect: none`, run read-only through the gate, at most 5 per review); what they return
+   counts as what the review saw. An ask answered in words is reviewed again on the same attempt
+   with the `conversation` so far (at most 3 answers per step, within the run's limits), so the
+   owner can look up what the answer names, ask a follow-up, or decide. A `retry` or `retry_with`
+   of an AI step may carry an `instruction`, given to the step beside its input as data (`help`)
+   with its own keys; the decision's note records it. Not yet: the loop starting on a step's
+   `need_help`, on a run ending short of its goal, and its own thread on one inbox item (asks are
+   still one item each), and the per-run limits of 12 moves (the owner's `maxPerRun` holds).
+   Was:
+   **Reads and talk.** The loop in `packages/agents/src/runtime/` beside `oversee.ts`, its moves a
    Zod schema in core (`oversight/`), the thread on the run's inbox item, replies waking the run
    through the existing person-wait; `look`, `message`, `resume`, `finish`. The executor calls it
    through `OversightPort`, so `packages/workflows` stays free of models.

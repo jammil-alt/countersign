@@ -12,6 +12,7 @@
 // ids never contain `:`.
 
 import {
+  type AnomalySignal,
   type Approval,
   answerFields,
   automationSkillRef,
@@ -90,6 +91,7 @@ import {
   type OversightVerdict,
   // Wave 6
   type OwnerCheckLog,
+  type OwnerExchange,
   type PendingApproval,
   type ResolvedAction,
   type RunInfo,
@@ -4693,6 +4695,17 @@ class Executor {
     let input: unknown;
     let keyNode = name;
     let diagnosis: string | undefined;
+    // v0.25 (§10.26): the owner's conversation about this step. An ask answered in words is
+    // reviewed again with the answer (the same attempt, no run of the step in between), so the
+    // owner can look things up, ask a follow-up, or retry with an instruction.
+    const conversation: OwnerExchange[] = [];
+    let rereview = false;
+    let attemptNo = 0;
+    let after: ReturnType<typeof this.afterSuccess> | null = null;
+    let attemptOutcome = attemptOutcomeOf(current);
+    let seen: readonly AnomalySignal[] = [];
+    let due: NonNullable<ReturnType<typeof this.afterSuccess>>["why"] | undefined;
+    let off = false;
     const result = () =>
       "thrown" in current
         ? { kind: "thrown" as const, error: current.thrown, ...withDiagnosis(diagnosis) }
@@ -4704,7 +4717,8 @@ class Executor {
     // "no" from it is one).
     for (let seq = 1; ; seq++) {
       const failing = failedAttempt(current);
-      if (!failing && opts.afterRun && !("thrown" in current) && !current.rejected) {
+      if (!rereview) attemptNo += 1;
+      if (!rereview && !failing && opts.afterRun && !("thrown" in current) && !current.rejected) {
         if (current.outcome.kind === "done") {
           try {
             await opts.afterRun(current.outcome.output);
@@ -4715,25 +4729,27 @@ class Executor {
           }
         }
       }
-      const after = failing ? null : this.afterSuccess(step, name, current, opts);
-      // Wave 6: the owner's check on this attempt, recorded whatever came of it.
-      const attemptOutcome = attemptOutcomeOf(current);
-      const seen = after?.signals ?? [];
-      // Wave 6 review: why a review was due on a step that succeeded (checkpoint, all, always).
-      const due = after?.why;
+      if (!rereview) {
+        after = failing ? null : this.afterSuccess(step, name, current, opts);
+        // Wave 6: the owner's check on this attempt, recorded whatever came of it.
+        attemptOutcome = attemptOutcomeOf(current);
+        seen = after?.signals ?? [];
+        // Wave 6 review: why a review was due on a step that succeeded (checkpoint, all, always).
+        due = after?.why;
+        // DECISION (wave 6 review): a check is flagged only when the attempt failed (or escalated)
+        // or the watch saw a signal. A clean step whose routine review (a checkpoint, `all`,
+        // `always`) wasn't made stays clean, with why the review wasn't made and why it was due.
+        off =
+          attemptOutcome === "failed" ||
+          attemptOutcome === "escalated" ||
+          (after?.found.length ?? 0) > 0;
+      }
       const cause = failing ? ("failed" as const) : ("checkpoint" as const);
-      // DECISION (wave 6 review): a check is flagged only when the attempt failed (or escalated)
-      // or the watch saw a signal. A clean step whose routine review (a checkpoint, `all`,
-      // `always`) wasn't made stays clean, with why the review wasn't made and why it was due.
-      const off =
-        attemptOutcome === "failed" ||
-        attemptOutcome === "escalated" ||
-        (after?.found.length ?? 0) > 0;
       const flag = (reason: OwnerCheckReason) =>
         this.recordCheck(
           name,
           {
-            attempt: seq,
+            attempt: attemptNo,
             result: off ? "flagged" : "clean",
             attemptOutcome,
             signals: seen,
@@ -4743,13 +4759,13 @@ class Executor {
           },
           frame,
         );
-      if (after && !after.review) {
+      if (!rereview && after && !after.review) {
         // Nothing off, or (an escalation, a signal on a step whose review is off) off and not
         // reviewed by the setting; a person's no or nobody answering, nothing for the owner.
         await this.recordCheck(
           name,
           {
-            attempt: seq,
+            attempt: attemptNo,
             result: off ? "flagged" : "clean",
             attemptOutcome,
             signals: after.found,
@@ -4760,7 +4776,9 @@ class Executor {
       }
       // DECISION: the executor counts interventions per step and per run (a replay counts the same
       // stored verdicts again); the port holds the cost limit, from the decisions' recorded cost.
-      if (seq > OVERSIGHT_MAX_PER_STEP || this.interventions >= maxPerRun) {
+      // v0.25: each question the person answered in words buys one more review of the step.
+      const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
+      if (seq > OVERSIGHT_MAX_PER_STEP + answered || this.interventions >= maxPerRun) {
         await flag("limit");
         break;
       }
@@ -4809,7 +4827,8 @@ class Executor {
               errorKey: failing ? ownerErrorKey(watched, error) : "",
               ...(failing ? {} : { output }),
               ...(after && after.signals.length > 0 ? { signals: after.signals } : {}),
-              attempts: seq,
+              ...(conversation.length > 0 ? { conversation: [...conversation] } : {}),
+              attempts: attemptNo,
               ...(frame.automation ? { automation: frame.automation } : {}),
             });
           },
@@ -4829,7 +4848,7 @@ class Executor {
       await this.recordCheck(
         name,
         {
-          attempt: seq,
+          attempt: attemptNo,
           result: "reviewed",
           attemptOutcome,
           signals: seen,
@@ -4860,6 +4879,14 @@ class Executor {
           ? await this.firstTimeout(askName, present, fallback)
           : (owned.timeout ?? fallback);
         const answer = await this.awaitResolution(askName, verdict.inboxItemId, timeout);
+        // v0.25 (§10.26): an answer in words goes back to the owner, who reviews the same attempt
+        // again with the conversation so far (within the step's and the run's limits).
+        const words = answer?.approved === true ? answerWords(answer.answer) : null;
+        if (words && conversation.length < OWNER_LOOP_ASKS_MAX) {
+          conversation.push({ question: verdict.question ?? verdict.note, answer: words });
+          rereview = true;
+          continue;
+        }
         // v0.13 M32: approved at a checkpoint, the run goes on with the output as it is.
         if (answer?.approved === true && !failing) break;
         if (answer?.approved !== true) {
@@ -4894,6 +4921,7 @@ class Executor {
         keyNode = `${name}:o${seq}`;
       }
       current = await this.tryAttempt(step, name, frame, approval, { seq, input, keyNode }, opts);
+      rereview = false;
     }
     return result();
   }
@@ -5477,4 +5505,20 @@ function itemText(item: unknown): string {
       : [item];
   const text = values.map(String).join(", ").slice(0, 120);
   return text ? `"${text}"` : "this item";
+}
+
+/** v0.25 (§10.26): the most questions the owner's loop asks about one step. */
+const OWNER_LOOP_ASKS_MAX = 3;
+
+/** A person's answer in words (typed, or a choice with a note), else null (a plain approve). */
+export function answerWords(answer: unknown): string | null {
+  if (typeof answer === "string") return answer.trim() || null;
+  if (answer && typeof answer === "object" && !Array.isArray(answer)) {
+    const a = answer as Record<string, unknown>;
+    const parts = [a.answer, a.choice, a.note, a.text].filter(
+      (v): v is string => typeof v === "string" && v.trim() !== "",
+    );
+    return parts.length > 0 ? parts.join(": ") : null;
+  }
+  return null;
 }

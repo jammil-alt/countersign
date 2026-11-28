@@ -69,11 +69,12 @@ const v4 = processes.Process.parse({
 }).steps as OwnerWatchedStep[];
 const [find, fix, talk] = v4 as [OwnerWatchedStep, OwnerWatchedStep, OwnerWatchedStep];
 
-function deps(model: FakeModel): RuntimeDeps {
+function deps(model: FakeModel, extraTools: string[] = []): RuntimeDeps {
   const definition = {
     identity: { name: "Tester", role: "checks records", mission: "Keep records right." },
     model: { id: "claude-sonnet-5-5", maxTokens: 1024 },
     instructions: "Check records carefully.",
+    extraTools,
   };
   return {
     tools,
@@ -212,6 +213,84 @@ describe("the owner reviews v4 steps", () => {
     expect(String(model.requests[0]?.system)).toContain("Never reshape an id");
   });
 
+  // v0.25 (§10.26): the owner's loop in a review.
+  it("may look things up with the agent's read tools before it decides", async () => {
+    const lookupName = TESTKIT_QUERY_TOOL.replaceAll(".", "__");
+    const model = new FakeModel([
+      { toolUse: { name: lookupName, input: { q: "liability accounts" } } },
+      finish({ action: "stop", note: "No account fits; a person must decide.", sources: [] }),
+    ]);
+    const { s } = store();
+    const verdict = await overseeStep(
+      deps(model, [TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL]),
+      s,
+      request(fix),
+    );
+    expect(verdict).toMatchObject({ action: "stop" });
+    const offered = (model.requests[0]?.tools ?? []).map((t) => ("name" in t ? t.name : ""));
+    // Its read tool, never its write tool.
+    expect(offered).toContain(lookupName);
+    expect(offered).not.toContain(TESTKIT_UPDATE_TOOL.replaceAll(".", "__"));
+    // The second call carries what the lookup returned (here, the error of a port the test lacks).
+    expect(model.requests).toHaveLength(2);
+    const last = model.requests[1]?.messages.at(-1);
+    expect(Array.isArray(last?.content) && last.content[0]).toMatchObject({ type: "tool_result" });
+  });
+
+  it("reads its conversation about the step when it reviews after an answer", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "retry_with",
+        input: { id: "rec-1", amount: "1.00" },
+        note: "Named.",
+        sources: [],
+      }),
+    ]);
+    const { s } = store();
+    const conversation = [{ question: "Which record?", answer: "rec-1" }];
+    await overseeStep(deps(model), s, request(fix, { seq: 2, conversation }));
+    expect(readStep(model.requests[0])).toMatchObject({ conversation });
+    expect(String(model.requests[0]?.system)).toContain("`conversation`");
+  });
+
+  it("hands an AI step an instruction beside its input, as a retry with that input", async () => {
+    const [code] = processes.Process.parse({
+      schemaVersion: 4,
+      triggers: [{ id: "t", on: { type: "manual", input: {} } }],
+      steps: [
+        { id: "code", kind: "skill", name: "Code each receipt", skill: "custom:code", input: {} },
+      ],
+    }).steps as OwnerWatchedStep[];
+    const model = new FakeModel([
+      finish({
+        action: "retry",
+        instruction: "Book it as a bill to the employee.",
+        note: "She answered.",
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(code as OwnerWatchedStep, { input: { paidWith: "own card", help: "old" } }),
+    );
+    expect(verdict).toMatchObject({
+      action: "retry_with",
+      input: { paidWith: "own card", help: "Book it as a bill to the employee." },
+    });
+    expect(records[0]?.note).toContain(
+      "Instruction to the step: Book it as a bill to the employee.",
+    );
+    // A tool step takes none: a plain retry.
+    const plain = new FakeModel([
+      finish({ action: "retry", instruction: "Anything.", note: "Again.", sources: [] }),
+    ]);
+    expect(await overseeStep(deps(plain), store().s, request(find))).toMatchObject({
+      action: "retry",
+    });
+  });
+
   it("never acts on a decision cut off at max_tokens", async () => {
     const model = new FakeModel([
       {
@@ -272,7 +351,12 @@ describe("the owner reviews v4 steps", () => {
     ]);
     const { s, records } = store();
     const verdict = await overseeStep(deps(model), s, request(fix));
-    expect(verdict).toEqual({ action: "ask", inboxItemId: "item-1", note: "Two match." });
+    expect(verdict).toEqual({
+      action: "ask",
+      inboxItemId: "item-1",
+      note: "Two match.",
+      question: "Which record?",
+    });
     expect(records[0]?.ask).toMatchObject({
       approver: "lead",
       stepLabel: "Fix the amount",
