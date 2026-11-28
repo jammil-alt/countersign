@@ -441,6 +441,8 @@ export interface KeepHelpRequest {
   remember: string;
   question: string;
   answer: string;
+  /** The step's name (an exception's proposal to the operator names it). */
+  stepName?: string;
 }
 
 /** One more approver for a write that waits (`AgentPort.askApprover`). */
@@ -913,7 +915,10 @@ export const NeedsHelp = z.object({
   tried: z.array(z.string()).default([]),
   /** Evidence screenshots: storage keys on the connection's log (the browse stream's scope). */
   screenshots: z.array(z.string()).optional(),
-  /** The tag the lead's answer is kept under (`[browse-help skill=… sites=…]`). */
+  /**
+   * The tag the lead's answer is kept under (`[browse-help skill=… sites=…]`, or an exception's
+   * `[exception skill=…]`: packages/agents' exceptions).
+   */
   remember: z.string().min(1).max(500).optional(),
   /**
    * Who is asked: the lead (absent), or the operator for work only we can do (a recorded script

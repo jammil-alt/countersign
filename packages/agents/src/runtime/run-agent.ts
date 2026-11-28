@@ -68,6 +68,14 @@ import type { AskAnswer, AskInput, RunMode } from "../tools/types";
 import { callTool, finishScope, type ToolOutcome } from "./call-tool";
 import type { RuntimeDeps, StepContext } from "./context";
 import { documentAttachments } from "./documents";
+import {
+  EXCEPTION_DATA_NOTE,
+  EXCEPTION_TOOL_SPEC,
+  exceptionHelp,
+  exceptionInstructions,
+  exceptionReadScopes,
+  exceptionTag,
+} from "./exceptions";
 import { readGovernance, stepProfile } from "./governance";
 import { checkAgainst, objectSchema } from "./json-schema";
 import { resolveModel } from "./model";
@@ -150,6 +158,13 @@ export interface RunAgentInput {
    * the saved Loop's skill (its instructions, its output); without, the step's own.
    */
   loop?: StepLoopInput | undefined;
+  /**
+   * Exceptions handled by instruction (./exceptions.ts): a workflow step may ask a person how to
+   * handle a case its plan doesn't cover (`need_help`), and is shown the instructions kept from
+   * earlier answers. Set by the workflow's skill steps only, never by an ask or the skill bench.
+   * On the run again after an answer, the executor adds it to the input as `help`.
+   */
+  exceptions?: boolean | undefined;
 }
 
 /** A Loop's goal, reads and limits (`RunAgentInput.loop`), as the executor sends them. */
@@ -665,7 +680,14 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   } else {
     return fail("runAgent needs a skill or a task");
   }
-  const checkedInput = checkAgainst(def.input, input.input);
+  // Exceptions (./exceptions.ts): the person's answer the executor added as `help` is data beside
+  // the input, never part of it, so the skill's input schema never sees (or strips) it.
+  const exceptionStep =
+    input.exceptions === true && skillRef !== null && !input.asked && !input.loop;
+  const { help: answered, rest: stepInput } = exceptionStep
+    ? withoutHelp(input.input)
+    : { help: undefined, rest: input.input };
+  const checkedInput = checkAgainst(def.input, stepInput);
   if (!checkedInput.ok) return fail(`invalid input: ${checkedInput.message}`);
   // PLATFORM_QA AI-7: the links the step was given are links `web.fetch` may read.
   deps.ports.web?.see(stepRunId, JSON.stringify(checkedInput.value) ?? "");
@@ -985,8 +1007,41 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   });
   if (scope)
     tools.push({ ...NEED_HELP_TOOL_SPEC, input_schema: NEED_HELP_TOOL_SPEC.input_schema as never });
+  // Exceptions: a workflow step that hasn't been answered yet may ask; the instructions kept for
+  // its skill, and the answer it runs again with, go beside the input as data (invariant 9).
+  const exceptionTagged =
+    exceptionStep && !scope && skillRef !== null ? exceptionTag(skillRef) : null;
+  const mayAsk = exceptionTagged !== null && answered === undefined;
+  if (mayAsk) {
+    tools.push({ ...EXCEPTION_TOOL_SPEC, input_schema: EXCEPTION_TOOL_SPEC.input_schema as never });
+  }
+  const kept = exceptionTagged
+    ? exceptionInstructions(
+        exceptionTagged,
+        (
+          await Promise.all(
+            exceptionReadScopes(mode).map((sc) =>
+              store.memoryNotes(input.tenantId, agent.agentId, 50, sc),
+            ),
+          )
+        )
+          .flat()
+          .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+          .map((n) => n.note),
+      ).slice(0, 20)
+    : [];
+  const instructions =
+    kept.length > 0 || answered !== undefined
+      ? {
+          instructions: {
+            note: EXCEPTION_DATA_NOTE,
+            ...(kept.length > 0 ? { kept } : {}),
+            ...(answered !== undefined ? { answerToYourQuestion: answered } : {}),
+          },
+        }
+      : {};
   // What earlier runs learned about these sites goes beside the input, as data (invariant 9).
-  const learned = browse ? { browse } : {};
+  const learned = { ...(browse ? { browse } : {}), ...instructions };
   // Skill model (2026-11-10): an AI skill's documents (its `x-document` inputs), attached before
   // the input as data; a skill that names none sends the same request as before.
   const attached = await documentAttachments(
@@ -1219,8 +1274,9 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       if (stepCost().gt(maxCost)) {
         const done = uses.find((u) => u.name === FINISH_TOOL && checkOutput(def, u.input).ok);
         if (!done) {
-          const plea = scope ? uses.find((u) => u.name === NEED_HELP_TOOL) : undefined;
+          const plea = scope || mayAsk ? uses.find((u) => u.name === NEED_HELP_TOOL) : undefined;
           if (scope && plea) return helpNeeded(scope.askedForHelp(plea.input));
+          if (mayAsk && plea) return helpNeeded(exceptionHelp(skillRef ?? "", plea.input));
           return overBudget("max_cost");
         }
         const out = checkOutput(def, done.input);
@@ -1257,10 +1313,15 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
           results.push({ type: "tool_result", tool_use_id: use.id, content: taskData });
           continue;
         }
-        // v0.16: a browsing skill asks for help in place of finishing.
-        if (scope && use.name === NEED_HELP_TOOL) {
+        // v0.16: a browsing skill asks for help in place of finishing; so does a workflow step
+        // whose case its plan doesn't cover (./exceptions.ts).
+        if ((scope || mayAsk) && use.name === NEED_HELP_TOOL) {
           if (finished === null) {
-            finished = { help: scope.askedForHelp(use.input) };
+            finished = {
+              help: scope
+                ? scope.askedForHelp(use.input)
+                : exceptionHelp(skillRef ?? "", use.input),
+            };
             results.push({ type: "tool_result", tool_use_id: use.id, content: "Asked for help." });
           } else {
             results.push({
@@ -1410,4 +1471,13 @@ export async function askAgent(
       : `the asked agent stopped (${result.status}) without an answer`;
   await log.finishAskRun(from.tenantId, runId, { status: "failed", error: reason });
   return { ...base, status: "no_answer", answer: "", sources: [], reason };
+}
+
+/** The executor's `help` (a person's answer on the run again) apart from the step's own input. */
+function withoutHelp(value: unknown): { help: unknown; rest: unknown } {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("help" in value)) {
+    return { help: undefined, rest: value };
+  }
+  const { help, ...rest } = value as Record<string, unknown>;
+  return { help, rest };
 }

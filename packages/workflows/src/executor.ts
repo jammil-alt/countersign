@@ -3013,6 +3013,7 @@ class Executor {
               remember: need.remember,
               question: need.question,
               answer: text,
+              stepName: view.name,
             });
             return null;
           }

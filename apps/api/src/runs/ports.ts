@@ -11,7 +11,9 @@ import {
   executeAction,
   // S4.5
   expireForRunTx,
+  isExceptionTag,
   keepBrowseHelp,
+  keepExceptionAnswer,
   type RuntimeDeps,
   resolveApprover,
   runAgent,
@@ -466,6 +468,9 @@ export function agentPort(
         ...(request.retried ? { retried: true } : {}),
         // Reshape data (2026-11-11): the step's mapping, run by the skill's pure handler.
         ...(request.reshape ? { reshape: request.reshape } : {}),
+        // Owner, 2026-11-28: a workflow's AI step may ask how to handle a case its plan doesn't
+        // cover, and follows the instructions kept from earlier answers.
+        exceptions: true,
       });
       switch (r.status) {
         case "succeeded":
@@ -957,8 +962,19 @@ export function agentPort(
 
     // v0.16 (docs/plan.md §1.86): the lead's answer to a browsing skill's help request, kept as
     // the platform's own note (never the model's memory), logged on the step's row.
-    async keepHelp({ run, stepRunId, nodeId, remember, question, answer }) {
+    // Owner, 2026-11-28: an exception's answer (a workflow step's case its plan didn't cover) is
+    // kept as an instruction in the agent's memory, with a proposal to the operator.
+    async keepHelp({ run, stepRunId, nodeId, remember, question, answer, stepName }) {
       const ctx = await platformStep(run, stepRunId, nodeId, DEFAULT_APPROVAL);
+      if (isExceptionTag(remember)) {
+        await keepExceptionAnswer(deps, ctx, {
+          remember,
+          question,
+          answer,
+          stepName: stepName ?? "a step",
+        });
+        return;
+      }
       await keepBrowseHelp(deps, ctx, { remember, question, answer });
     },
   };

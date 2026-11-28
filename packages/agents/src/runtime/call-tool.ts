@@ -61,6 +61,7 @@ import {
   type StepContext,
   signAllWrites,
 } from "./context";
+import { exceptionNote, exceptionNoteScope, isExceptionTag } from "./exceptions";
 import { recordModelCall } from "./model-call";
 import type { ExternalActionRecord, ToolCallStatus } from "./ports";
 import { recordGrantRefusal } from "./record-grants";
@@ -1086,6 +1087,77 @@ export async function keepBrowseHelp(
   if (!saved) throw new Error("the note wasn't saved");
   return saved;
 }
+
+/** A person's answer to a workflow step's exception (./exceptions.ts), to keep. */
+export interface ExceptionAnswer {
+  /** `needsHelp.remember`: the exception's tag (`exceptionTag`). */
+  remember: string;
+  question: string;
+  answer: string;
+  /** The step's name, for the operator's proposal. */
+  stepName: string;
+}
+
+/**
+ * Exceptions handled by instruction: keeps a person's answer as the platform's own note in the
+ * agent's memory (`exception`, or `exception-test` for a test run), where the same step reads it
+ * next time as data, and sends the operator a `review` item proposing to build it into the
+ * workflow. Each write is logged on the step run. Throws when the tag isn't an exception's or the
+ * note wasn't saved; a proposal that fails to send never undoes the note.
+ */
+// DECISION: the platform's write, never the model's `memory.write`: instructions are read back only
+// from their own scopes, so nothing a model saves (from a document's text, say) reads as a
+// person's instruction (invariant 9).
+// DECISION: a proposal per kept instruction, as the owner's proposals are (kind `review`, to the
+// operator): the instruction already works for this agent; the proposal is how the operator makes
+// it part of the plan (and of the template, by promoting it).
+export async function keepExceptionAnswer(
+  deps: RuntimeDeps,
+  step: StepContext,
+  help: ExceptionAnswer,
+): Promise<{ memoryNoteId: string }> {
+  if (!isExceptionTag(help.remember)) throw new Error("not an exception's tag");
+  const note = exceptionNote(help.remember, help.question, help.answer);
+  const saved = await writeScopeNote(deps, step, exceptionNoteScope(step.mode), note);
+  if (!saved) throw new Error("the note wasn't saved");
+  const agentName = step.agent.bundle.definition.identity.name;
+  const title = `Build into the workflow? ${agentName} was told how to handle a case on "${help.stepName}"`;
+  try {
+    await loggedWrite(
+      deps,
+      step,
+      "inbox.create",
+      { kind: "review", title, subjectType: EXCEPTION_SUBJECT, assignee: "operator" },
+      async () => {
+        const created = await deps.ports.platform.createInboxItem(step.tenantId, {
+          kind: "review",
+          title: title.slice(0, 300),
+          payload: {
+            stepId: step.stepId,
+            stepName: help.stepName,
+            agentVersionId: step.agent.agentVersionId,
+            case: help.question,
+            instruction: help.answer,
+            memoryNoteId: saved.memoryNoteId,
+            kept: step.mode === "test" ? "test runs only" : "live runs",
+            ...(step.mode === "test" ? { testRunId: step.runId } : {}),
+          },
+          agentId: step.agent.agentId,
+          runId: step.runId,
+          subjectType: EXCEPTION_SUBJECT,
+          assigneeRole: "operator",
+        });
+        return { inboxItemId: created.id, title };
+      },
+    );
+  } catch {
+    // The instruction is kept and works; the failed `inbox.create` row on the step run says so.
+  }
+  return saved;
+}
+
+/** The inbox subject of an exception's proposal. */
+export const EXCEPTION_SUBJECT = "exception_instruction";
 
 /**
  * Signed record saves: whether a live record write waits for a person, and if so its card (or
