@@ -11,6 +11,14 @@ export interface TimelineWords {
   failed: string;
   approved: string;
   notApproved: string;
+  /** v0.25 (§10.26): the area owner's change, made so a step could finish. */
+  ownerChange: string;
+  /** v0.26 (§10.26): a draft fix to the flow, being tested on the run's inputs. */
+  flowFixTesting: string;
+  /** v0.26: a draft fix that passed its test: the run goes on on it. */
+  flowFixPassed: string;
+  /** v0.26: a draft fix that wasn't used (refused, or its test didn't pass). */
+  flowFixNotUsed: string;
   answered: string;
   declined: string;
   waitingForApproval: string;
@@ -93,6 +101,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "failed",
     approved: "approved",
     notApproved: "not approved",
+    ownerChange: "a change so it can finish",
+    flowFixTesting: "Testing a draft fix on this run's inputs",
+    flowFixPassed: "A draft fix passed its test; the run goes on on it",
+    flowFixNotUsed: "A draft fix wasn't used",
     answered: "answered",
     declined: "declined",
     waitingForApproval: "waiting for approval",
@@ -131,6 +143,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falló",
     approved: "aprobado",
     notApproved: "no aprobado",
+    ownerChange: "un cambio para poder terminar",
+    flowFixTesting: "Probando una corrección con los datos de esta ejecución",
+    flowFixPassed: "Una corrección pasó su prueba; la ejecución sigue con ella",
+    flowFixNotUsed: "No se usó una corrección",
     answered: "respondido",
     declined: "rechazado",
     waitingForApproval: "esperando aprobación",
@@ -169,6 +185,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "échec",
     approved: "approuvé",
     notApproved: "non approuvé",
+    ownerChange: "une modification pour pouvoir terminer",
+    flowFixTesting: "Test d'un correctif sur les données de cette exécution",
+    flowFixPassed: "Un correctif a passé son test ; l'exécution continue avec lui",
+    flowFixNotUsed: "Un correctif n'a pas été utilisé",
     answered: "répondu",
     declined: "refusé",
     waitingForApproval: "en attente d'approbation",
@@ -207,6 +227,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falhou",
     approved: "aprovado",
     notApproved: "não aprovado",
+    ownerChange: "uma alteração para poder concluir",
+    flowFixTesting: "Testando uma correção com os dados desta execução",
+    flowFixPassed: "Uma correção passou no teste; a execução segue com ela",
+    flowFixNotUsed: "Uma correção não foi usada",
     answered: "respondido",
     declined: "recusado",
     waitingForApproval: "aguardando aprovação",
@@ -245,6 +269,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "non riuscito",
     approved: "approvato",
     notApproved: "non approvato",
+    ownerChange: "una modifica per poter finire",
+    flowFixTesting: "Prova di una correzione sui dati di questa esecuzione",
+    flowFixPassed: "Una correzione ha superato la prova; l'esecuzione prosegue con essa",
+    flowFixNotUsed: "Una correzione non è stata usata",
     answered: "risposto",
     declined: "rifiutato",
     waitingForApproval: "in attesa di approvazione",
@@ -283,6 +311,10 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "fehlgeschlagen",
     approved: "freigegeben",
     notApproved: "nicht freigegeben",
+    ownerChange: "eine Änderung, damit es weitergeht",
+    flowFixTesting: "Eine Korrektur wird mit den Daten dieses Laufs getestet",
+    flowFixPassed: "Eine Korrektur hat ihren Test bestanden; der Lauf geht damit weiter",
+    flowFixNotUsed: "Eine Korrektur wurde nicht verwendet",
     answered: "beantwortet",
     declined: "abgelehnt",
     waitingForApproval: "wartet auf Freigabe",

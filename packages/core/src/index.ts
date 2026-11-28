@@ -281,6 +281,8 @@ export * from "./i18n/notify";
 export * from "./i18n/onboarding";
 // v0.13 W2-I
 export * from "./i18n/oversight";
+// v0.25 (§10.26): the owner's conversation per run, in words
+export * from "./i18n/owner-thread";
 // v0.19: area owners (ARCHITECTURE §10.15)
 export * from "./i18n/owners";
 export * from "./i18n/release";
@@ -329,6 +331,10 @@ export * from "./oversight/charter";
 export * from "./oversight/check";
 // v0.13 W2-I: run oversight
 export * from "./oversight/decision";
+// ARCHITECTURE §10.26 (v0.26): a draft fix to the flow, and the run finished on it
+export * from "./oversight/flow-fix";
+// v0.25 (§10.26): one conversation per run for the owner's questions
+export * from "./oversight/thread";
 export * from "./owners/areas";
 export * from "./owners/definition";
 export * from "./owners/feedback";

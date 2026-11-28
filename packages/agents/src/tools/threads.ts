@@ -159,7 +159,8 @@ export const threadsRead = defineInternalTool({
     limit: z.number().int().min(1).max(THREADS_READ_LIMIT_MAX).default(50),
   }),
   output: z.object({
-    threadId: z.string(),
+    /** Null: the run has no thread and none was named, so there was nothing to read. */
+    threadId: z.string().nullable(),
     subjectType: z.string().nullable(),
     count: z.number().int(),
     messages: z.array(ReadMessage),
@@ -168,7 +169,11 @@ export const threadsRead = defineInternalTool({
   }),
   async run(input, ctx) {
     const threadId = input.threadId ?? ctx.threadId;
-    if (!threadId) throw new Error("threads.read needs a thread: this run has none, so name one");
+    // Staging, 2026-11-28: a step reading "the employee's answers" called this in a run with no
+    // thread, failed, and only then read its input. Nothing to read is an answer, not an error.
+    if (!threadId) {
+      return { threadId: null, subjectType: null, count: 0, messages: [], sources: [] };
+    }
     const read = await port(ctx).read(ctx.tenantId, {
       agentId: ctx.agentId,
       threadId,

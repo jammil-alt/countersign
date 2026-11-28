@@ -412,6 +412,8 @@ export const fr: Messages = {
   "desk.chip.request": "Demande",
   "desk.chip.done": "Fait",
   "desk.chip.back": "Revient {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Suite",
   "desk.batch.count": { one: "{count} modification", other: "{count} modifications" },
   "desk.batch.title": {
     one: "{count} modification dans {what}",

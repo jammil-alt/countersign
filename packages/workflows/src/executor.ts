@@ -16,13 +16,21 @@ import {
   type Approval,
   answerFields,
   automationSkillRef,
+  CONTINUED_ON_DRAFT,
   collectRefs,
   DEFAULT_APPROVAL,
   type DeliveredKind,
   type Duration,
   evaluateRules,
+  // v0.26 (§10.26, build stage 3)
+  FLOW_FIX_NODE_TYPE,
+  FLOW_FIX_TEST_ROUND,
+  FLOW_FIX_TEST_ROUNDS,
+  FLOW_FIXES_PER_RUN,
+  type FlowFixTested,
   // Collect reports (owner, 2026-11-24): each link is a "Request info" step.
   FORMS_REQUEST_SKILL,
+  flowFixTestEventType,
   isoToday,
   isPlainObject,
   LEAD_ASSIGNEE,
@@ -30,6 +38,9 @@ import {
   // v0.13 W2-I
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_MAX_PER_STEP,
+  OWNER_ASK_DEADLINE,
+  OWNER_CHANGES_PER_RUN,
+  OWNER_MOVES_PER_RUN,
   // Wave 6
   type OwnerCheckAttempt,
   type OwnerCheckEntry,
@@ -72,10 +83,12 @@ import {
   type ChoicePort,
   type CollectPort,
   type ConferPort,
+  type ContinueOnDraft,
   type ConversationPort,
   type ConversationRequest,
   type ConversationResult,
   conversationEventType,
+  type FlowFixPort,
   type HandoffPort,
   type HoursAnswer,
   type HoursPort,
@@ -198,6 +211,12 @@ export interface ExecutorContext {
    * none pinned, and the step fails. Read from the pinned version, so a replay resolves the same.
    */
   stepSkill?: (stepId: string) => string | undefined;
+  // v0.26 (§10.26, build stage 3)
+  /**
+   * Drafting a fix to the flow when the owner decides `fix_flow`; absent (a draft's own test
+   * run, a run already going on on a draft): `fix_flow` is never offered.
+   */
+  flowFix?: FlowFixPort;
 }
 
 /**
@@ -266,6 +285,11 @@ export interface RunResult {
    * other agents' hand-off triggers receive (`run.succeeded`). Absent: nothing passed on.
    */
   passedOn?: { output: unknown; sources: string[] };
+  /**
+   * v0.26 (§10.26, build stage 3): the run ended (cancelled, `continued_on_draft`) to go on on a
+   * draft fix that passed its checks and its test run: apps/api starts the continuation.
+   */
+  continueOn?: ContinueOnDraft;
 }
 
 // v0.13 W2-I: run oversight (ARCHITECTURE §10.11; docs/plan.md §1.54). R6: the owner, whose
@@ -811,6 +835,15 @@ class Executor {
   // v0.13 W2-I
   /** Oversight decisions taken in this run so far (each counts toward `maxPerRun`). */
   interventions = 0;
+  /** v0.25 (§10.26): the changes the owner proposed in this run (at most OWNER_CHANGES_PER_RUN). */
+  ownerChanges = 0;
+  /** v0.26 (§10.26): the fixes to the flow the owner drafted in this run (FLOW_FIXES_PER_RUN). */
+  flowFixes = 0;
+  /**
+   * v0.25 (§10.26): the owner's moves in this run (each decision, lookup and change), at most
+   * OWNER_MOVES_PER_RUN. `interventions` counts the steps it stepped into (`maxPerRun`).
+   */
+  ownerMoves = 0;
   /**
    * v0.13 M32: the workflow's checkpoints (`workflowCheckpoints`): a step by its id, an
    * automation's inner step as `${useStepId}/${innerId}`.
@@ -1554,10 +1587,12 @@ class Executor {
       nodeType: step.kind,
       // R6: the owner watches the step itself.
       watched: step,
-      ...(frame.next?.kind === "if"
+      // v0.26: the goal check, before the run takes the next step: a fork's path or an End that
+      // fails right after this step.
+      ...(frame.next?.kind === "if" || frame.next?.kind === "stop"
         ? {
             lookahead: (output: unknown) =>
-              endsShortOf(frame.next as processes.IfStep, step.id, output, frame.scope),
+              endsShortAfter(frame.next as processes.Step, step.id, output, frame.scope),
           }
         : {}),
       verdicts: () => conferred,
@@ -3414,6 +3449,10 @@ class Executor {
         const resolved: processes.ConversationStep = {
           ...step,
           with: renderTemplate(step.with, frame.scope),
+          // What earlier steps prepared for it: data, resolved like any step's input.
+          ...(step.context
+            ? { context: resolveTemplate(step.context, frame.scope) as Record<string, unknown> }
+            : {}),
         };
         const stepRunId = await log.start({
           runId: run.id,
@@ -4853,6 +4892,8 @@ class Executor {
     let seen: readonly AnomalySignal[] = [];
     let due: NonNullable<ReturnType<typeof this.afterSuccess>>["why"] | undefined;
     let off = false;
+    // v0.25: this step counts once toward `maxPerRun`, however many moves its loop makes.
+    let steppedIn = false;
     const result = () =>
       "thrown" in current
         ? { kind: "thrown" as const, error: current.thrown, ...withDiagnosis(diagnosis) }
@@ -4925,7 +4966,11 @@ class Executor {
       // stored verdicts again); the port holds the cost limit, from the decisions' recorded cost.
       // v0.25: each question the person answered in words buys one more review of the step.
       const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
-      if (seq > OVERSIGHT_MAX_PER_STEP + answered || this.interventions >= maxPerRun) {
+      if (
+        seq > OVERSIGHT_MAX_PER_STEP + answered ||
+        (!steppedIn && this.interventions >= maxPerRun) ||
+        this.ownerMoves >= OWNER_MOVES_PER_RUN
+      ) {
         await flag("limit");
         break;
       }
@@ -4975,6 +5020,14 @@ class Executor {
               ...(failing ? {} : { output }),
               ...(after && after.signals.length > 0 ? { signals: after.signals } : {}),
               ...(conversation.length > 0 ? { conversation: [...conversation] } : {}),
+              // v0.25: the owner may propose one of the agent's writes, a few per run.
+              ...(this.ownerChanges < OWNER_CHANGES_PER_RUN
+                ? { changes: { left: OWNER_CHANGES_PER_RUN - this.ownerChanges } }
+                : {}),
+              // v0.26: a draft fix to the flow, once per run, where nothing smaller can work.
+              ...(this.offersFlowFix(frame, failing, after?.signals ?? [], seq, conversation)
+                ? { flowFix: { left: FLOW_FIXES_PER_RUN - this.flowFixes } }
+                : {}),
               attempts: attemptNo,
               ...(frame.automation ? { automation: frame.automation } : {}),
             });
@@ -4986,6 +5039,8 @@ class Executor {
         await flag("review_failed");
         break;
       }
+      // v0.25: its lookups are moves, whatever it decided.
+      this.ownerMoves += verdict.lookups ?? 0;
       if (verdict.action === "none") {
         await flag("no_decision");
         break;
@@ -5010,7 +5065,8 @@ class Executor {
       if (verdict.action === "continue") break;
       // v0.26 (§10.26): the result corrected for the rest of the run; the step's row shows it.
       if (verdict.action === "correct") {
-        this.interventions += 1;
+        this.stepIn(steppedIn);
+        steppedIn = true;
         diagnosis = verdict.note;
         if (!("thrown" in current) && current.outcome.kind === "done") {
           const corrected = verdict.output;
@@ -5023,8 +5079,44 @@ class Executor {
         }
         break;
       }
-      this.interventions += 1;
+      this.stepIn(steppedIn);
+      steppedIn = true;
       diagnosis = verdict.note;
+      // v0.25 (§10.26): one of the agent's writes, so the step can finish: an external action of
+      // its own (`${name}:owner:${seq}:change`, its own row and idempotency key) with approval required,
+      // signed by the step's approver (else the client's lead), never made in a test run. What
+      // came of it goes back to the owner, who reviews the same attempt again and may retry it.
+      if (verdict.action === "change") {
+        this.ownerChanges += 1;
+        const made = await this.ownerChange(step, name, frame, seq, verdict, reviewed);
+        conversation.push(made);
+        rereview = true;
+        continue;
+      }
+      // v0.26 (§10.26, build stage 3): a fix to the flow, drafted, checked and test-run on this
+      // run's inputs. Passed: this run ends here and goes on on the draft (apps/api starts the
+      // continuation, every write signed). Not used: why goes back to the owner, who reviews the
+      // same attempt again (it may ask, stop, or let the step fail).
+      if (verdict.action === "fix_flow") {
+        this.flowFixes += 1;
+        const fixed = await this.flowFixed(name, seq, verdict, reviewed, {
+          cause,
+          error,
+          errorKey: failing ? ownerErrorKey(watched, error) : "",
+        });
+        if (fixed.kind === "continue") {
+          throw new RunEnd({
+            status: "cancelled",
+            reason: CONTINUED_ON_DRAFT,
+            nodeId: name,
+            diagnosis: verdict.note,
+            continueOn: fixed.continueOn,
+          });
+        }
+        conversation.push(fixed.exchange);
+        rereview = true;
+        continue;
+      }
       if (verdict.action === "stop") {
         // v0.13 M32: a stop at a checkpoint cancels the run before the write it feeds.
         if (!failing) return { kind: "cancelled", reason: "oversight_stop", diagnosis };
@@ -5037,9 +5129,16 @@ class Executor {
         const fallback = this.ctx.approvalTimeout ?? DEFAULT_APPROVAL_TIMEOUT;
         const askName = `${name}:oversee:${seq}:ask`;
         const present = opts.plan?.approvers.find((a) => !a.away);
-        const timeout = present
+        // v0.25 (§10.26): with no deadline of the step's, the person has 2 business days.
+        const timeout = present?.deadline
           ? await this.firstTimeout(askName, present, fallback)
-          : (owned.timeout ?? fallback);
+          : owned.timeout
+            ? owned.timeout
+            : await this.firstTimeout(
+                askName,
+                { who: present?.who ?? owned.approver, deadline: OWNER_ASK_DUE, away: false },
+                fallback,
+              );
         const answer = await this.awaitResolution(askName, verdict.inboxItemId, timeout);
         // v0.25 (§10.26): an answer in words goes back to the owner, who reviews the same attempt
         // again with the conversation so far (within the step's and the run's limits).
@@ -5086,6 +5185,224 @@ class Executor {
       rereview = false;
     }
     return result();
+  }
+
+  /** One move of the owner's in this run; the first on a step also counts toward `maxPerRun`. */
+  stepIn(already: boolean): void {
+    this.ownerMoves += 1;
+    if (!already) this.interventions += 1;
+  }
+
+  /**
+   * v0.25 (§10.26): makes the owner's `change` through the write path every step's write takes:
+   * the gate, one external action with its before state, approval required (whatever the step's
+   * own approval says, and never by itself), the step's approver asked. Returns what came of it,
+   * as an exchange for the owner's next review.
+   */
+  async ownerChange(
+    step: SkillStep | ActionStep,
+    name: string,
+    frame: Frame,
+    seq: number,
+    verdict: Extract<OversightVerdict, { action: "change" }>,
+    reviewed: OwnerWatchedStep,
+  ): Promise<OwnerExchange> {
+    // Not `${name}:owner:${seq}`: the owner's checks are recorded under `${name}:owner:<attempt>`
+    // (`recordCheck`), and a durable name used twice returns the first step's result.
+    const at = `${name}:owner:${seq}:change`;
+    const owned = ownerStepApproval(reviewed);
+    const input = isPlainObject(verdict.input) ? verdict.input : {};
+    // DECISION: a "no" goes back to the owner (it may ask, stop or let the step fail), never
+    // stops the run by itself; it waits as long as the step's own approval would.
+    const approval: Approval = {
+      required: "required",
+      ...(owned.approver ? { approver: owned.approver } : {}),
+      ...(owned.timeout ? { timeout: owned.timeout } : {}),
+      onReject: "continue",
+    };
+    const change: ActionStep = {
+      kind: "action",
+      // Its own id: it is no step of the plan, and a port keys nothing of the step's on it.
+      id: at,
+      name: `${clientLabel(step)}: ${this.words.ownerChange}`,
+      tool: verdict.tool,
+      input,
+      approval,
+    };
+    const question = `You proposed a change: ${verdict.tool} ${JSON.stringify(input).slice(0, 500)}`;
+    let made: Attempt;
+    try {
+      made = await this.attempt(
+        change,
+        at,
+        frame,
+        approval,
+        { seq: 0, at, keyNode: at, input },
+        { nodeType: "write", watched: reviewed },
+      );
+    } catch (error) {
+      if (error instanceof RunEnd) throw error;
+      return { question, answer: `The change failed: ${message(error).slice(0, 500)}` };
+    }
+    const { outcome } = made;
+    if (made.rejected) {
+      return {
+        question,
+        answer: made.unanswered
+          ? "Nobody approved the change in time, so it was not made."
+          : "The person declined the change, so it was not made.",
+      };
+    }
+    if (outcome.kind === "failed") {
+      return { question, answer: `The change failed: ${outcome.error.slice(0, 500)}` };
+    }
+    if (outcome.kind !== "done") {
+      return { question, answer: "The change was not made." };
+    }
+    const result = JSON.stringify(outcome.output ?? null).slice(0, 1000);
+    return {
+      question,
+      answer: outcome.notWritten
+        ? `This is a test run: the change was recorded as it would be made, never made. It would have returned: ${result}`
+        : `The person approved it and it was made. It returned: ${result}`,
+    };
+  }
+
+  /**
+   * v0.26 (§10.26, build stage 3): whether this review may draft a fix to the flow. Only with a
+   * flow-fix port, while the run's draft is unused, outside an automation (a fix is to this
+   * workflow's own steps), and only where nothing smaller can work: a failure the owner already
+   * reviewed once (a retry that failed again, an answer that didn't settle it, a change), or a
+   * result about to end the run short of its goal.
+   */
+  // DECISION: never on a failure's first review: the owner tries the smallest fix first (§10.26),
+  // and every first review is then asked exactly as before (replay fixtures keep their hashes).
+  offersFlowFix(
+    frame: Frame,
+    failing: boolean,
+    signals: readonly AnomalySignal[],
+    seq: number,
+    conversation: readonly OwnerExchange[],
+  ): boolean {
+    if (!this.ctx.flowFix || this.flowFixes >= FLOW_FIXES_PER_RUN || frame.automation) {
+      return false;
+    }
+    if (!failing) return signals.some((s) => s.kind === "ends_short");
+    return seq > 1 || conversation.length > 0;
+  }
+
+  /**
+   * v0.26 (§10.26, build stage 3): the owner's `fix_flow`. The port drafts the fix through the
+   * Builder, checks it against the agent's charter (code) and with a second model, saves it as a
+   * draft version and starts its test run on this run's inputs (`${name}:owner:${seq}:fix`, its
+   * own step row); the run waits for the test run's end (an event, looked for between rounds);
+   * then reads how it went. Passed: what to continue on. Not used: why, as an exchange for the
+   * owner's next review.
+   */
+  async flowFixed(
+    name: string,
+    seq: number,
+    verdict: Extract<OversightVerdict, { action: "fix_flow" }>,
+    reviewed: OwnerWatchedStep,
+    review: { cause: "failed" | "checkpoint"; error: string; errorKey: string },
+  ): Promise<
+    { kind: "continue"; continueOn: ContinueOnDraft } | { kind: "refused"; exchange: OwnerExchange }
+  > {
+    const { run, log } = this.ctx;
+    const at = `${name}:owner:${seq}:fix`;
+    const question = `You drafted a fix to the flow: ${verdict.fix.slice(0, 500)}`;
+    const refused = (why: string) => ({
+      kind: "refused" as const,
+      exchange: { question, answer: `The draft wasn't used: ${why.slice(0, 900)}` },
+    });
+    const port = this.ctx.flowFix;
+    if (!port) return refused("drafting a fix isn't available in this run");
+    type Drafted = Awaited<ReturnType<FlowFixPort["draft"]>> & { stepRunId: string };
+    let drafted: Drafted;
+    try {
+      drafted = await this.runner.do(
+        at,
+        async (): Promise<Drafted> => {
+          const stepRunId = await log.start({
+            runId: run.id,
+            nodeId: at,
+            nodeType: FLOW_FIX_NODE_TYPE,
+          });
+          const d = await port.draft({
+            run,
+            step: reviewed,
+            nodeId: name,
+            seq,
+            stepRunId,
+            cause: review.cause,
+            error: review.error,
+            errorKey: review.errorKey,
+            fix: verdict.fix,
+            note: verdict.note,
+            sources: verdict.sources,
+          });
+          // The port keeps what it did in the row's output; only its state is set here.
+          await log.update(stepRunId, {
+            status: d.ok ? "waiting" : "failed",
+            summary: d.ok ? this.words.flowFixTesting : this.words.flowFixNotUsed,
+          });
+          return { ...d, stepRunId };
+        },
+        this.ctx.stepConfig,
+      );
+    } catch (error) {
+      if (error instanceof RunEnd) throw error;
+      return refused(`drafting it failed: ${message(error)}`);
+    }
+    if (!drafted.ok) return refused(drafted.reason);
+
+    // The test run's end: looked for first (it may be over already), then waited for, a round at
+    // a time, looking again after each (an event that went missing costs one round).
+    const looked = (n: number) =>
+      this.runner.do(`${at}:tested:${n}`, () =>
+        port.tested({ run, testRunId: drafted.testRunId, stepRunId: drafted.stepRunId }),
+      );
+    let tested: FlowFixTested = await looked(0);
+    for (let n = 1; tested.status === "running" && n <= FLOW_FIX_TEST_ROUNDS; n++) {
+      try {
+        await this.runner.waitForEvent(`${at}:wait:${n}`, {
+          type: flowFixTestEventType(drafted.testRunId),
+          timeout: FLOW_FIX_TEST_ROUND,
+        });
+      } catch (error) {
+        if (!isWaitTimeout(error)) throw error;
+      }
+      tested = await looked(n);
+    }
+    const passed = tested.status === "succeeded";
+    await this.runner.do(`${at}:done`, async () => {
+      await log.update(drafted.stepRunId, {
+        status: passed ? "succeeded" : "failed",
+        summary: passed ? this.words.flowFixPassed : this.words.flowFixNotUsed,
+      });
+      return null;
+    });
+    if (!passed) {
+      return refused(
+        tested.status === "running"
+          ? "its test run on this run's inputs hadn't finished after an hour"
+          : `its test run on this run's inputs ${tested.status === "failed" ? "failed" : "was stopped"}${tested.reason ? `: ${tested.reason}` : ""}`,
+      );
+    }
+    return {
+      kind: "continue",
+      continueOn: {
+        versionId: drafted.versionId,
+        from: drafted.from,
+        testRunId: drafted.testRunId,
+        fixStepRunId: drafted.stepRunId,
+        nodeId: name,
+        seq,
+        stepName: reviewed.name,
+        fix: verdict.fix,
+        tested,
+      },
+    };
   }
 
   // ── The step model: Match, End and the workflow's outputs (docs/step-model-plan.md §7, §9) ─────
@@ -5669,6 +5986,9 @@ function itemText(item: unknown): string {
   return text ? `"${text}"` : "this item";
 }
 
+/** v0.25 (§10.26): the deadline of the owner's question when the step gives none. */
+const OWNER_ASK_DUE = processes.Deadline.parse(OWNER_ASK_DEADLINE);
+
 /** v0.25 (§10.26): the most questions the owner's loop asks about one step. */
 const OWNER_LOOP_ASKS_MAX = 3;
 
@@ -5722,6 +6042,21 @@ function withoutNext(frame: Frame): Frame {
  * of its goal. Read with the rules the fork itself uses, on the run's data with this result in
  * the step's place; an agent's own choice isn't foreseen (it is the agent's to make).
  */
+/**
+ * v0.26 (§10.26): the goal check on what comes right after a step: an End that fails, or a fork
+ * (`endsShortOf`) whose path for this result does. Anything else: null.
+ */
+export function endsShortAfter(
+  next: processes.Step,
+  stepId: string,
+  output: unknown,
+  scope: RunContext,
+): AnomalySignal | null {
+  if (next.kind === "stop")
+    return next.status === "failed" ? { kind: "ends_short", end: next.name } : null;
+  return next.kind === "if" ? endsShortOf(next, stepId, output, scope) : null;
+}
+
 export function endsShortOf(
   fork: processes.IfStep,
   stepId: string,
@@ -5735,6 +6070,9 @@ export function endsShortOf(
   };
   const path = fork.paths.find((p) => evaluateRules(p.when, seen));
   const branch = path ? path.steps : fork.otherwise.steps;
+  // A fork that opens the path is read with the same result in place (its own path may end short).
+  const first = branch[0];
+  if (first?.kind === "if") return endsShortOf(first, stepId, output, scope);
   const end = branch.find((s) => s.kind === "stop" && s.status === "failed");
   if (!end) return null;
   return {

@@ -68,7 +68,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
 import { offActionIds } from "../actions-off";
 import { returnAgentLine } from "../channels/agent-line";
-import { type AppEnv, type HandlerCtx, HttpError, mount, notFound } from "../http";
+import { type AppEnv, type HandlerCtx, HttpError, mount, notFound, type Services } from "../http";
 import type { Platform } from "../platform";
 import { recordActionsFor } from "../records/catalog";
 import { zohoToolInputsFor } from "../zoho/fields";
@@ -316,7 +316,8 @@ function skillOption(
 // Step model E: what the operator turned off on a connector's page, and what the new model folded
 // into another action, is left out; Web's actions sit under the Web connector.
 export async function actionCatalogFor(
-  ctx: Pick<HandlerCtx<never>, "tx" | "services">,
+  // v0.26 (§10.26): the platform only, so the area owner's draft fix reads it outside a request.
+  ctx: Pick<HandlerCtx<never>, "tx"> & { services: Pick<Services, "platform"> },
   row: Pick<AgentRow, "tenantId" | "testCopy"> & { id?: string },
   /** The bundle a test-only connector may be in use in; absent: the agent's latest version's. */
   bundle?: unknown,

@@ -12,6 +12,7 @@ import {
   ownerDid,
   parseSkillRef,
   steps,
+  storedDecisionAction,
 } from "@countersign/core";
 import {
   appUser,
@@ -40,7 +41,8 @@ export function decisionView(row: DecisionRow): OversightDecisionView {
     seq: row.seq,
     // Reviews only: the queries below keep to their causes (v0.17's choices are read apart).
     cause: row.cause as OversightDecisionView["cause"],
-    action: row.action as OversightDecisionView["action"],
+    // v0.26: a draft fix to the flow is kept as a `change` with its proposal; read back as one.
+    action: storedDecisionAction(row.action, row.proposal) as OversightDecisionView["action"],
     inputBefore: row.inputBefore ?? null,
     inputAfter: row.inputAfter ?? null,
     note: row.note,
@@ -102,6 +104,8 @@ export async function timelineOversight(
       stepRunId: oversightDecision.stepRunId,
       nodeId: oversightDecision.nodeId,
       action: oversightDecision.action,
+      // v0.26: only to tell a draft fix (kept as a `change`) from a change; never shown.
+      proposal: oversightDecision.proposal,
       inputBefore: oversightDecision.inputBefore,
       inputAfter: oversightDecision.inputAfter,
       skillRef: stepRun.skillRef,
@@ -164,7 +168,7 @@ export async function timelineOversight(
         ? r.askedName?.trim() || (r.askedEmail?.split("@")[0] ?? null)
         : null;
     const said = oversightLine(locale, {
-      action: r.action as OversightDecisionView["action"],
+      action: storedDecisionAction(r.action, r.proposal) as OversightDecisionView["action"],
       field,
       askedName,
     });
