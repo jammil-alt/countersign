@@ -447,7 +447,11 @@ export function OpsRunScreen() {
             owner={data.owner ?? null}
             oversight={oversight}
             inbox={data.inbox}
-            stepName={(nodeId) => names.get(parseNodeId(nodeId).stepId) ?? null}
+            stepName={(nodeId) =>
+              names.get(parseNodeId(nodeId).stepId) ??
+              stepNameById.get(data.steps.find((s) => s.nodeId === nodeId)?.id ?? null) ??
+              null
+            }
           />
         ) : null}
         {tab === "changes" ? <Changes data={data} onResolve={resolve} /> : null}

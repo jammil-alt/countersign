@@ -151,7 +151,13 @@ export function AgentRun({
       {owner ? (
         <Card title="About the run as a whole" testId="ops-run-agent-overall">
           <div className="ui-card__body">
-            <Feedback runId={runId} ownerName={owner.name} decisionId={null} step={null} />
+            <Feedback
+              runId={runId}
+              ownerName={owner.name}
+              decisionId={null}
+              step={null}
+              divider={false}
+            />
           </div>
         </Card>
       ) : null}
@@ -311,11 +317,14 @@ function Feedback({
   ownerName,
   decisionId,
   step,
+  divider = true,
 }: {
   runId: string;
   ownerName: string;
   decisionId: string | null;
   step: string | null;
+  /** A line above it, inside a decision's card. */
+  divider?: boolean;
 }) {
   const api = useApiClient();
   const [verdict, setVerdict] = useState<OwnerFeedbackVerdict | null>(null);
@@ -352,7 +361,10 @@ function Feedback({
     }
   };
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-3" data-testid={testId}>
+    <div
+      className={`flex flex-col gap-2${divider ? " border-t border-line pt-3" : ""}`}
+      data-testid={testId}
+    >
       <fieldset className="ds-seg self-start" aria-label="Was this right?">
         {VERDICTS.map(([v, words]) => (
           <button
