@@ -154,20 +154,17 @@ export type FlowFixItemPayload = z.infer<typeof FlowFixItemPayload>;
 /**
  * The summary a `fix_flow` decision's proposal carries: how its row is told from a `change`'s.
  */
-// DECISION (no migration): `oversight_decision.action` takes the actions its check constraint
-// lists (migration 0103: through `change`), and `fix_flow` is not one of them. A draft fix is
-// kept as a `change` (a change outside the plan, approved by people: every write signed, and the
-// operator makes it permanent) with its words as the row's `proposal` under this summary, and
-// read back as `fix_flow` by `storedDecisionAction`. A later migration that lists `fix_flow`
-// lets `oversightActionToStore` keep it under its own name, and old rows still read the same.
+// Migration 0104 lists `fix_flow`, so a draft fix is kept under its own name. Before it (staging
+// only, never production) one was kept as a `change` with its words as the proposal under this
+// summary; `storedDecisionAction` still reads such a row as `fix_flow`.
 export const FLOW_FIX_PROPOSAL_SUMMARY = "Draft fix to the flow";
 
-/** The actions an `oversight_decision` row is written with (migration 0103's list). */
-export type StoredOversightAction = Exclude<OversightActionName, "fix_flow">;
+/** The actions an `oversight_decision` row is written with (migration 0104's list). */
+export type StoredOversightAction = OversightActionName;
 
-/** The action an `oversight_decision` row is written with. */
+/** The action an `oversight_decision` row is written with: its own (migration 0104). */
 export function oversightActionToStore(action: OversightActionName): StoredOversightAction {
-  return action === "fix_flow" ? "change" : action;
+  return action;
 }
 
 /** A row's action as the owner decided it: `fix_flow` for a draft fix kept as a `change`. */

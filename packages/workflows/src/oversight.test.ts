@@ -811,7 +811,7 @@ describe("the owner's change", () => {
       made
         ? { kind: "done", output: { name: "Mastercard" } }
         : { kind: "failed", error: "no account named Mastercard" };
-    h.handlers["lookup:owner:1"] = () => ({
+    h.handlers["lookup:owner:1:change"] = () => ({
       kind: "approval",
       pending: { inboxItemId: h.approvalItem({ approved: true, by: "u-lead" }) },
     });
@@ -839,12 +839,15 @@ describe("the owner's change", () => {
     );
     expect(result).toEqual({ status: "succeeded" });
     // Its own node, key and row, with approval required whatever the step says.
-    const made = h.agentCalls.find((c) => c.nodeId === "lookup:owner:1");
+    const made = h.agentCalls.find((c) => c.nodeId === "lookup:owner:1:change");
     expect(made).toMatchObject({
       step: { kind: "action", tool: WRITE_TOOL.id, input: { name: "Mastercard" } },
       approval: { required: "required", onReject: "continue" },
     });
-    expect(h.row("lookup:owner:1")).toMatchObject({ nodeType: "write", status: "succeeded" });
+    expect(h.row("lookup:owner:1:change")).toMatchObject({
+      nodeType: "write",
+      status: "succeeded",
+    });
     expect(h.resumeCalls).toHaveLength(1);
     // Changes are offered while some are left; the next review reads what came of it.
     expect(o.requests[0]?.changes).toEqual({ left: 3 });
@@ -855,7 +858,7 @@ describe("the owner's change", () => {
   it("goes back to the owner when the person declines, and makes nothing", async () => {
     const h = new Harness();
     needsAccount(h);
-    h.handlers["lookup:owner:1"] = () => ({
+    h.handlers["lookup:owner:1:change"] = () => ({
       kind: "approval",
       pending: { inboxItemId: h.approvalItem({ approved: false, by: "u-lead" }) },
     });

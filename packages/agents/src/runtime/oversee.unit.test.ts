@@ -758,7 +758,7 @@ describe("the owner drafts a fix to the flow", () => {
   });
   const plain = () => new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
 
-  it("is offered after a failure only when asked, then parsed and kept as a change", async () => {
+  it("is offered after a failure only when asked, then parsed and kept under its own name", async () => {
     const offered = new FakeModel([fixFlow]);
     const { s, records } = store();
     const verdict = await overseeStep(deps(offered), s, request(fix, { flowFix: { left: 1 } }));
@@ -772,16 +772,9 @@ describe("the owner drafts a fix to the flow", () => {
       note: "The plan has no path for a card account that doesn't exist yet.",
       sources: ["run-0"],
     });
-    // Kept as a `change` with its words as the proposal (no migration lists `fix_flow`), and no
-    // proposal item: the operator's item comes once the draft passed.
-    expect(records[0]).toMatchObject({
-      action: "change",
-      proposal: {
-        summary: "Draft fix to the flow",
-        change: "Add a step before booking that makes the card account when it doesn't exist.",
-      },
-      inputAfter: null,
-    });
+    // Kept under its own name (migration 0104) with its words in the note, and no proposal
+    // item: the operator's item comes once the draft passed.
+    expect(records[0]).toMatchObject({ action: "fix_flow", proposal: null, inputAfter: null });
     expect(records[0]?.proposalItem).toBeUndefined();
     expect(records[0]?.note).toContain("Draft fix to the flow: Add a step");
   });

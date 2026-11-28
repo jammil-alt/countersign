@@ -24,8 +24,8 @@ describe("a draft fix to the flow", () => {
     expect(flowFixFingerprint({ ...base, nodeId: "code", errorKey: "" })).toContain("ends_short");
   });
 
-  it("keeps a draft fix as a change with its proposal, and reads it back as fix_flow", () => {
-    expect(oversightActionToStore("fix_flow")).toBe("change");
+  it("keeps a draft fix under its own name, and reads an early one kept as a change", () => {
+    expect(oversightActionToStore("fix_flow")).toBe("fix_flow");
     expect(oversightActionToStore("retry")).toBe("retry");
     expect(
       storedDecisionAction("change", { summary: FLOW_FIX_PROPOSAL_SUMMARY, change: "x" }),

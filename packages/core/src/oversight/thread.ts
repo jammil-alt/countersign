@@ -53,13 +53,14 @@ export function lookupCount(output: unknown): number | null {
 /**
  * - `owner_ask`: the owner's question (`ask`).
  * - `owner_change`: one of the agent's writes the owner proposed (`change`): an external action
- *   whose step is `${nodeId}:owner:${seq}` (the executor's `ownerChange`).
+ *   whose step is `${nodeId}:owner:${seq}:change` (the executor's `ownerChange`).
  * - `step_ask`: a step's own question for help (`needsHelp`), asked once the owner passed it on.
  */
 export const OWNER_THREAD_PARTS = ["owner_ask", "owner_change", "step_ask"] as const;
 export type OwnerThreadPart = (typeof OWNER_THREAD_PARTS)[number];
 
-const OWNER_CHANGE_STEP = /:owner:\d+$/;
+// The old form (`:owner:<seq>`, before 2026-11-28's rename) is read too.
+const OWNER_CHANGE_STEP = /:owner:\d+(:change)?$/;
 
 export function isOwnerChangeStep(stepId: unknown): boolean {
   return typeof stepId === "string" && OWNER_CHANGE_STEP.test(stepId);

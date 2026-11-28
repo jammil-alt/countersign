@@ -40,6 +40,7 @@ describe("ownerThreadPart", () => {
       });
     expect(change("code:owner:2")).toBe("owner_change");
     expect(change("each:1:code:owner:1")).toBe("owner_change");
+    expect(change("each:1:code:owner:2:change")).toBe("owner_change");
     // A step's own write, a retried one and an owner's check are not the owner's changes.
     expect(change("code")).toBeNull();
     expect(change("code:o1")).toBeNull();

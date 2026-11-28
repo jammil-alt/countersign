@@ -29,8 +29,6 @@ import {
   changedFields,
   Decimal,
   type Duration,
-  // v0.26 (§10.26, build stage 3)
-  FLOW_FIX_PROPOSAL_SUMMARY,
   historyTotals,
   inventedIds,
   type JsonSchema,
@@ -1023,14 +1021,12 @@ export async function overseeStep(
   const words = OVERSIGHT_WORDS[req.language ?? "en"];
   // R6: the step's `checks.approval`, by its first approver.
   const approval = ownerStepApproval(step);
-  // v0.26: a draft fix is kept with its words as the row's proposal (core
-  // `FLOW_FIX_PROPOSAL_SUMMARY`), read back as `fix_flow`; its own "make it permanent" item comes
-  // once its draft passed and the run went on on it, so it opens no proposal item here.
+  // v0.26: a draft fix is kept under its own name with its words in the note; its own "make it
+  // permanent" item comes once its draft passed and the run went on on it, so it opens no
+  // proposal item here.
   // DECISION: a proposal the model added beside a `fix_flow` is dropped: the fix is the proposal.
   const fixWords = decision.action === "fix_flow" ? decision.fix : null;
-  const proposal = fixWords
-    ? { summary: FLOW_FIX_PROPOSAL_SUMMARY, change: fixWords }
-    : (decision.proposal ?? null);
+  const proposal = fixWords ? null : (decision.proposal ?? null);
   const recorded = await store.record(tenantId, {
     ...base,
     action: oversightActionToStore(decision.action),

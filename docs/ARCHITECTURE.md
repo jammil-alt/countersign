@@ -4261,7 +4261,7 @@ In order, each ending green:
    thread on the run's inbox item, the goal check at the run's End, and the per-run limits of 12
    moves (the owner's `maxPerRun` holds).
 2. **Changes with approval, and `correct`.** `change` through the gate as an external action keyed
-   `${nodeId}:owner:${seq}`, its card in the thread; `correct` of a step's handed-on data.
+   `${nodeId}:owner:${seq}:change`, its card in the thread; `correct` of a step's handed-on data.
 3. **Fixing the flow.** The charter check (code, then the confer reviewer); a draft through the
    revise path; its test runs on the run's inputs; continuing a run on a draft (a continuation on
    another version, from the failed or first changed step, every write signed); the operator's

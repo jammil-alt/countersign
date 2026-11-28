@@ -3,7 +3,6 @@
 
 import {
   Decimal,
-  FLOW_FIX_PROPOSAL_SUMMARY,
   type OpsOversightList,
   type OpsOversightQuery,
   type OversightActionName,
@@ -11,7 +10,7 @@ import {
   routes,
 } from "@countersign/core";
 import { oversightDecision, run, type Tx } from "@countersign/db";
-import { and, desc, eq, inArray, not, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import type { Hono } from "hono";
 import { type AppEnv, ensureClient, mount } from "../http";
 import { decisionView } from "../oversight/views";
@@ -59,17 +58,9 @@ export async function oversightList(
   };
 }
 
-/**
- * v0.26 (§10.26): the rows of one decision as the owner made it. A draft fix to the flow is kept
- * as a `change` with its words as the proposal (core `storedDecisionAction`), so `fix_flow` and
- * `change` are told apart by the proposal's summary.
- */
+/** v0.26 (§10.26): the rows of one decision, each kept under its own name (migration 0104). */
 function actionWhere(action: OversightActionName): SQL {
-  const stored = oversightActionToStore(action);
-  const isFix = sql`coalesce(${oversightDecision.proposal}->>'summary', '') = ${FLOW_FIX_PROPOSAL_SUMMARY}`;
-  if (action === "fix_flow") return and(eq(oversightDecision.action, stored), isFix) as SQL;
-  if (action === "change") return and(eq(oversightDecision.action, stored), not(isFix)) as SQL;
-  return eq(oversightDecision.action, stored);
+  return eq(oversightDecision.action, oversightActionToStore(action));
 }
 
 export function opsOversightRoutes(app: Hono<AppEnv>): void {

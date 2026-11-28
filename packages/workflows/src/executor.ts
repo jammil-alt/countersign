@@ -5083,7 +5083,7 @@ class Executor {
       steppedIn = true;
       diagnosis = verdict.note;
       // v0.25 (§10.26): one of the agent's writes, so the step can finish: an external action of
-      // its own (`${name}:owner:${seq}`, its own row and idempotency key) with approval required,
+      // its own (`${name}:owner:${seq}:change`, its own row and idempotency key) with approval required,
       // signed by the step's approver (else the client's lead), never made in a test run. What
       // came of it goes back to the owner, who reviews the same attempt again and may retry it.
       if (verdict.action === "change") {
@@ -5207,7 +5207,9 @@ class Executor {
     verdict: Extract<OversightVerdict, { action: "change" }>,
     reviewed: OwnerWatchedStep,
   ): Promise<OwnerExchange> {
-    const at = `${name}:owner:${seq}`;
+    // Not `${name}:owner:${seq}`: the owner's checks are recorded under `${name}:owner:<attempt>`
+    // (`recordCheck`), and a durable name used twice returns the first step's result.
+    const at = `${name}:owner:${seq}:change`;
     const owned = ownerStepApproval(reviewed);
     const input = isPlainObject(verdict.input) ? verdict.input : {};
     // DECISION: a "no" goes back to the owner (it may ask, stop or let the step fail), never

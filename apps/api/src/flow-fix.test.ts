@@ -21,7 +21,7 @@ import {
 import { agent, agentVersion, externalAction, inboxItem, run, stepRun } from "@countersign/db";
 import { FakeModel, type LlmRequest } from "@countersign/llm";
 import type { FlowFixRequest } from "@countersign/workflows";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   type ApiHarness,
@@ -239,15 +239,6 @@ describe.skipIf(!h)("a draft fix to the flow, and the run finished on it", () =>
     H.t.db.select().from(agentVersion).where(eq(agentVersion.agentId, agentId));
 
   beforeAll(async () => {
-    // Migration 0103 (on main, #721) lets `oversight_decision` keep `correct` and `change`, which
-    // a draft fix is kept as; this branch's migrations end before it, so the test applies its
-    // constraint (the same statements: only widening).
-    await H.t.db.execute(
-      sql`alter table oversight_decision drop constraint oversight_decision_action_check`,
-    );
-    await H.t.db.execute(
-      sql`alter table oversight_decision add constraint oversight_decision_action_check check (action in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change'))`,
-    );
     await H.call(admin("a"), "POST", "/api/connections/testkit/authorize");
     ({ agentId, versionId: liveId } = await install("fixing-clerk"));
   });
@@ -401,25 +392,14 @@ describe.skipIf(!h)("a draft fix to the flow, and the run finished on it", () =>
     });
     expect(payload.changes.join("\n")).toContain('the step "Update the record"');
     expect(readContinuation(cont?.trigger)?.by).toBe(payload.by);
-    // The back office reads the decision back as the draft fix it was, with its words.
+    // The back office reads the decision back as the draft fix it was, with its words in the note.
     const ops = await H.call(OPERATOR, "GET", `/api/ops/runs/${fixed.runId}`);
     expect(ops.status, JSON.stringify(ops.json)).toBe(200);
-    expect(
-      j(ops.json).oversight.map((d: { action: string; proposal: unknown }) => [
-        d.action,
-        d.proposal,
-      ]),
-    ).toEqual([
-      ["retry", null],
-      [
-        "fix_flow",
-        {
-          summary: "Draft fix to the flow",
-          change:
-            "Write the amount as 12.00: the trigger spells it with a comma, which the record refuses.",
-        },
-      ],
-    ]);
+    const decisions = j(ops.json).oversight as { action: string; note: string }[];
+    expect(decisions.map((d) => d.action)).toEqual(["retry", "fix_flow"]);
+    expect(decisions[1]?.note).toContain(
+      "Draft fix to the flow: Write the amount as 12.00: the trigger spells it with a comma",
+    );
     // The client sees only the platform's words, never the fix's, its item or the draft's row.
     const portal = await H.call(admin("a"), "GET", `/api/runs/${fixed.runId}`);
     expect(portal.status, JSON.stringify(portal.json)).toBe(200);
