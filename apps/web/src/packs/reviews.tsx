@@ -5,7 +5,12 @@ import type { ResolveInput } from "../inbox/InboxCard";
 import { AccountQuestions } from "./bookkeeping/AccountQuestions";
 import { BookingsReview } from "./bookkeeping/BookingsReview";
 import { ReconciliationReview } from "./bookkeeping/ReconciliationReview";
-import { ACCOUNT_QUESTIONS, BOOKINGS_REVIEW, RECONCILIATION_REVIEW } from "./bookkeeping/types";
+import {
+  ACCOUNT_QUESTIONS,
+  BOOKINGS_REVIEW,
+  RECONCILIATION_CARD,
+  RECONCILIATION_REVIEW,
+} from "./bookkeeping/types";
 import { CLOSE_REVIEW } from "./close/types";
 import { MatchReview } from "./materials/MatchReview";
 // P-9: the Purchasing area's cards (docs/plan.md §1.71)
@@ -48,6 +53,8 @@ const CARDS: Record<string, (props: ReviewCardProps) => ReactNode> = {
   [ACCOUNT_QUESTIONS]: (p) => <AccountQuestions {...p} />,
   // R-1 (docs/plan.md §1.80): the reconciliation card.
   [RECONCILIATION_REVIEW]: (p) => <ReconciliationReview {...p} />,
+  // Owner, 2026-11-28: the platform's card for any area's reconciliation, on the same screen.
+  [RECONCILIATION_CARD]: (p) => <ReconciliationReview {...p} />,
   // §1.232: the month's sign-off (the Close pack).
   [CLOSE_REVIEW]: (p) => (
     <Suspense fallback={null}>

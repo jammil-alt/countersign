@@ -199,11 +199,21 @@ export const DECIDABLE: readonly BankTxnStatus[] = ["new", "proposed", "needs_re
 // ── R-1 (docs/plan.md §1.80): reconciliation ────────────────────────────────────────────────────
 
 export const RECONCILIATION_REVIEW = "bookkeeping.reconciliation";
+/** Owner, 2026-11-28: the platform's card for any area's kept reconciliation (the same screen). */
+export const RECONCILIATION_CARD = "reconcile.reconciliation";
 
 export type ReconOutcome = "balanced" | "explained" | "unexplained";
 export type ReconStatus = "open" | "signed_off" | "superseded";
 export type ReconLabel = "timing" | "missing" | "amount_differs" | "duplicate";
-export type ReconMethod = "exact" | "amount_date" | "group" | "model" | "person";
+export type ReconMethod =
+  | "exact"
+  | "amount_date"
+  | "group"
+  | "model"
+  | "person"
+  | "counterparty"
+  | "partial"
+  | "similar";
 
 export const OUTCOME_LABEL: Record<ReconOutcome, PlainKey> = {
   balanced: "bookkeeping.recon.outcome.balanced",
@@ -234,6 +244,9 @@ export const METHOD_WORDS: Record<ReconMethod, PlainKey> = {
   group: "bookkeeping.recon.method.group",
   model: "bookkeeping.recon.method.model",
   person: "bookkeeping.recon.method.person",
+  counterparty: "bookkeeping.recon.method.counterparty",
+  partial: "bookkeeping.recon.method.partial",
+  similar: "bookkeeping.recon.method.similar",
 };
 
 export interface ReconItem {
