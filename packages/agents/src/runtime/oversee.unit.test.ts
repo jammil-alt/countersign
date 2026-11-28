@@ -11,6 +11,7 @@ import {
 import {
   type AnomalySignal,
   OversightSettings,
+  type OwnerCallable,
   type OwnerWatchedStep,
   processes,
 } from "@countersign/core";
@@ -831,5 +832,110 @@ describe("the owner drafts a fix to the flow", () => {
     const model = new FakeModel([fixFlow]);
     const verdict = await overseeStep(deps(model), store().s, request(fix));
     expect(verdict).toMatchObject({ action: "none" });
+  });
+});
+
+// v0.25 (ARCHITECTURE §10.26, build stage 4): the owner calls another of the client's processes
+// that accepts the call; offered only where the executor offers calls and apps/api found some.
+describe("the owner calls another process", () => {
+  const ledger: OwnerCallable = {
+    id: "ledger/create-account",
+    agentId: "0192f7a0-0000-7000-8000-0000000000f1",
+    agentSlug: "ledger",
+    agentName: "Ledger",
+    workflowSlug: "create-account",
+    workflowName: "Create an account",
+    purpose: "keeps the chart of accounts. Every account the business books to exists.",
+    reads: ["name", "type"],
+    outputs: ["The account: its id and name"],
+  };
+  const calls = { left: 3, processes: [ledger] };
+  const callIt = (over: Record<string, unknown> = {}) =>
+    finish({
+      action: "call",
+      process: ledger.id,
+      input: { name: "Employee reimbursements", type: "liability" },
+      note: "The receipt books to a liability account that doesn't exist; Ledger makes accounts.",
+      sources: ["rec-1"],
+      ...over,
+    });
+  const plain = () => new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+  const finishProps = (req: LlmRequest | undefined) =>
+    (
+      req?.tools?.find((t) => "name" in t && t.name === "finish") as
+        | { input_schema: { properties: Record<string, unknown> } }
+        | undefined
+    )?.input_schema.properties;
+
+  it("is offered only when asked, with only the processes it may call, then parsed", async () => {
+    const model = new FakeModel([callIt()]);
+    const { s, records } = store();
+    const verdict = await overseeStep(deps(model), s, request(find, { input: { q: "x" }, calls }));
+    const sent = model.requests[0];
+    expect(finishEnum(sent)).toContain("call");
+    expect(finishProps(sent)?.process).toBeDefined();
+    const system = String(sent?.system);
+    expect(system).toContain("## Processes you may call");
+    expect(system).toContain('- ledger/create-account: "Create an account" on Ledger.');
+    expect(system).toContain("It reads from its input: name, type.");
+    expect(system).toContain("You may call at most 3 more in this run.");
+    expect(verdict).toEqual({
+      action: "call",
+      process: ledger.id,
+      agentId: ledger.agentId,
+      agentName: "Ledger",
+      workflowName: "Create an account",
+      input: { name: "Employee reimbursements", type: "liability" },
+      note: "The receipt books to a liability account that doesn't exist; Ledger makes accounts.",
+    });
+    // Kept under its own name (migration 0104), what it called in the note.
+    expect(records[0]).toMatchObject({ action: "call", inputAfter: null, proposal: null });
+    expect(records[0]?.note).toContain(
+      "Called: Create an account on Ledger (ledger/create-account)",
+    );
+  });
+
+  it("asks exactly as before when not offered: no calls, none left, or none to call", async () => {
+    const before = plain();
+    await overseeStep(deps(before), store().s, request(find, { input: { q: "x" } }));
+    for (const over of [
+      { calls: { left: 0, processes: [ledger] } },
+      { calls: { left: 3, processes: [] } },
+    ]) {
+      const model = plain();
+      await overseeStep(deps(model), store().s, request(find, { input: { q: "x" }, ...over }));
+      // Byte for byte the request a review without calls sends (replay fixtures keep their hash).
+      expect(JSON.stringify(model.requests[0])).toBe(JSON.stringify(before.requests[0]));
+    }
+    expect(finishEnum(before.requests[0])).not.toContain("call");
+    expect(finishProps(before.requests[0])?.process).toBeUndefined();
+    // Not on a conversation.
+    const talking = plain();
+    await overseeStep(deps(talking), store().s, request(talk, { calls }));
+    expect(finishEnum(talking.requests[0])).not.toContain("call");
+  });
+
+  it("refuses a call it wasn't offered, a process it wasn't shown, and an invented id", async () => {
+    const unoffered = await overseeStep(
+      deps(new FakeModel([callIt()])),
+      store().s,
+      request(find, { input: { q: "x" } }),
+    );
+    expect(unoffered).toMatchObject({ action: "none" });
+    const cases: [Record<string, unknown>, string][] = [
+      [{ process: "sales/close-deal" }, "is not a process this review may call"],
+      [{ input: { accountId: "acct-777", name: "x" } }, "names an id the run's data doesn't hold"],
+    ];
+    for (const [over, reason] of cases) {
+      const { s, records } = store();
+      const verdict = await overseeStep(
+        deps(new FakeModel([callIt(over)])),
+        s,
+        request(find, { input: { q: "x" }, calls }),
+      );
+      expect(verdict).toMatchObject({ action: "none" });
+      expect((verdict as { reason: string }).reason).toContain(reason);
+      expect(records).toHaveLength(0);
+    }
   });
 });

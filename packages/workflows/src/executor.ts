@@ -39,14 +39,23 @@ import {
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_MAX_PER_STEP,
   OWNER_ASK_DEADLINE,
+  // v0.25 (§10.26, build stage 4)
+  OWNER_CALL_NODE_TYPE,
+  OWNER_CALL_ROUND,
+  OWNER_CALL_ROUNDS,
+  OWNER_CALLS_PER_LOOP,
   OWNER_CHANGES_PER_RUN,
   OWNER_MOVES_PER_RUN,
+  type OwnerCallOutcome,
+  type OwnerCallRecord,
   // Wave 6
   type OwnerCheckAttempt,
   type OwnerCheckEntry,
   type OwnerCheckReason,
   // R6
   type OwnerWatchedStep,
+  ownerCallAnswer,
+  ownerCallEventType,
   ownerStepApproval,
   parseDuration,
   processes,
@@ -102,6 +111,7 @@ import {
   // v0.13 W2-I
   type OversightPort,
   type OversightVerdict,
+  type OwnerCallPort,
   // Wave 6
   type OwnerCheckLog,
   type OwnerExchange,
@@ -217,6 +227,12 @@ export interface ExecutorContext {
    * run, a run already going on on a draft): `fix_flow` is never offered.
    */
   flowFix?: FlowFixPort;
+  // v0.25 (§10.26, build stage 4)
+  /**
+   * Starting another of the client's processes when the owner decides `call`, and reading how
+   * that run stands; absent: `call` is never offered.
+   */
+  ownerCall?: OwnerCallPort;
 }
 
 /**
@@ -839,6 +855,8 @@ class Executor {
   ownerChanges = 0;
   /** v0.26 (§10.26): the fixes to the flow the owner drafted in this run (FLOW_FIXES_PER_RUN). */
   flowFixes = 0;
+  /** v0.25 (§10.26, build stage 4): the processes the owner called (OWNER_CALLS_PER_LOOP). */
+  ownerCalls = 0;
   /**
    * v0.25 (§10.26): the owner's moves in this run (each decision, lookup and change), at most
    * OWNER_MOVES_PER_RUN. `interventions` counts the steps it stepped into (`maxPerRun`).
@@ -5028,6 +5046,10 @@ class Executor {
               ...(this.offersFlowFix(frame, failing, after?.signals ?? [], seq, conversation)
                 ? { flowFix: { left: FLOW_FIXES_PER_RUN - this.flowFixes } }
                 : {}),
+              // v0.25 (build stage 4): another of the client's processes, a few per loop.
+              ...(this.offersCall(frame)
+                ? { calls: { left: OWNER_CALLS_PER_LOOP - this.ownerCalls } }
+                : {}),
               attempts: attemptNo,
               ...(frame.automation ? { automation: frame.automation } : {}),
             });
@@ -5097,6 +5119,17 @@ class Executor {
       // run's inputs. Passed: this run ends here and goes on on the draft (apps/api starts the
       // continuation, every write signed). Not used: why goes back to the owner, who reviews the
       // same attempt again (it may ask, stop, or let the step fail).
+      // v0.25 (§10.26, build stage 4): another of the client's processes, run under its own rules
+      // (its own run, approvals and grants; this run lends it no access), waited for; what came
+      // of it goes back to the owner, who reviews the same attempt again and may retry it. A test
+      // run starts nothing and records what it would have called.
+      if (verdict.action === "call") {
+        this.ownerCalls += 1;
+        const called = await this.ownerCalled(name, seq, verdict);
+        conversation.push(called);
+        rereview = true;
+        continue;
+      }
       if (verdict.action === "fix_flow") {
         this.flowFixes += 1;
         const fixed = await this.flowFixed(name, seq, verdict, reviewed, {
@@ -5403,6 +5436,135 @@ class Executor {
         tested,
       },
     };
+  }
+
+  /**
+   * v0.25 (§10.26, build stage 4): whether this review may call another of the client's
+   * processes: with a call port, while the loop's calls aren't used up, outside an automation (a
+   * process calls for its own steps). Which processes it may call is the port's to find; with
+   * none, the review isn't offered `call` and is asked exactly as before.
+   */
+  offersCall(frame: Frame): boolean {
+    return !!this.ctx.ownerCall && this.ownerCalls < OWNER_CALLS_PER_LOOP && !frame.automation;
+  }
+
+  /**
+   * v0.25 (§10.26, build stage 4): the owner's `call`. The port starts the called run through the
+   * hand-off path (`${name}:owner:${seq}:call`, its own step row keeping what was called and what
+   * came of it, core `OwnerCallRecord`); the run waits for the called run's end (an event, looked
+   * for between rounds, within the owner's deadline); what came of it goes back to the owner as an
+   * exchange for its next review. A test run starts nothing: it records what it would have called.
+   */
+  async ownerCalled(
+    name: string,
+    seq: number,
+    verdict: Extract<OversightVerdict, { action: "call" }>,
+  ): Promise<OwnerExchange> {
+    const { run, log } = this.ctx;
+    // Not `${name}:owner:${seq}`: the owner's checks are recorded under `${name}:owner:<attempt>`.
+    const at = `${name}:owner:${seq}:call`;
+    const called = this.words.processOn(verdict.workflowName, verdict.agentName);
+    const input = isPlainObject(verdict.input) ? verdict.input : {};
+    const question = `You called ${called} (${verdict.process}) with ${JSON.stringify(input).slice(0, 500)}`;
+    const record: OwnerCallRecord = {
+      process: verdict.process,
+      agentId: verdict.agentId,
+      agentName: verdict.agentName,
+      workflowName: verdict.workflowName,
+      input,
+      test: run.mode === "test",
+    };
+    const answer = (outcome: OwnerCallOutcome): OwnerExchange => ({
+      question,
+      answer: ownerCallAnswer(called, outcome),
+    });
+    const port = this.ctx.ownerCall;
+    // A test run never starts a real run: what it would have called is recorded, and the owner
+    // reviews again knowing nothing was started.
+    if (run.mode === "test" || !port) {
+      const outcome: OwnerCallOutcome = port
+        ? { status: "test" }
+        : { status: "not_started", reason: "calling a process isn't available in this run" };
+      await this.runner.do(at, async () => {
+        const stepRunId = await log.start({
+          runId: run.id,
+          nodeId: at,
+          nodeType: OWNER_CALL_NODE_TYPE,
+        });
+        await log.update(stepRunId, {
+          status: port ? "succeeded" : "failed",
+          output: { ...record, outcome },
+          summary: this.words.ownerCall(called, outcome.status),
+        });
+        return null;
+      });
+      return answer(outcome);
+    }
+    type Started = { stepRunId: string } & (
+      | { ok: true; runId: string }
+      | { ok: false; reason: string }
+    );
+    let started: Started;
+    try {
+      started = await this.runner.do(
+        at,
+        async (): Promise<Started> => {
+          const stepRunId = await log.start({
+            runId: run.id,
+            nodeId: at,
+            nodeType: OWNER_CALL_NODE_TYPE,
+          });
+          const s = await port.start({ run, nodeId: at, process: verdict.process, input });
+          await log.update(
+            stepRunId,
+            s.ok
+              ? {
+                  status: "waiting",
+                  output: { ...record, calledRunId: s.runId },
+                  summary: this.words.ownerCall(called, "waiting"),
+                }
+              : {
+                  status: "failed",
+                  output: { ...record, outcome: { status: "not_started", reason: s.reason } },
+                  summary: this.words.ownerCall(called, "not_started"),
+                },
+          );
+          return { ...s, stepRunId };
+        },
+        this.ctx.stepConfig,
+      );
+    } catch (error) {
+      if (error instanceof RunEnd) throw error;
+      return answer({ status: "not_started", reason: message(error).slice(0, 500) });
+    }
+    if (!started.ok) return answer({ status: "not_started", reason: started.reason });
+    const calledRunId = started.runId;
+
+    // The called run's end: looked for first (it may be over already), then waited for, a round
+    // at a time, looking again after each (an event that went missing costs one round).
+    const looked = (n: number) =>
+      this.runner.do(`${at}:ended:${n}`, () => port.outcome({ run, calledRunId }));
+    let outcome = await looked(0);
+    for (let n = 1; outcome.status === "running" && n <= OWNER_CALL_ROUNDS; n++) {
+      try {
+        await this.runner.waitForEvent(`${at}:wait:${n}`, {
+          type: ownerCallEventType(calledRunId),
+          timeout: OWNER_CALL_ROUND,
+        });
+      } catch (error) {
+        if (!isWaitTimeout(error)) throw error;
+      }
+      outcome = await looked(n);
+    }
+    await this.runner.do(`${at}:done`, async () => {
+      await log.update(started.stepRunId, {
+        status: outcome.status === "succeeded" ? "succeeded" : "failed",
+        output: { ...record, calledRunId, outcome },
+        summary: this.words.ownerCall(called, outcome.status),
+      });
+      return null;
+    });
+    return answer(outcome);
   }
 
   // ── The step model: Match, End and the workflow's outputs (docs/step-model-plan.md §7, §9) ─────

@@ -32,6 +32,11 @@ export interface OversightWords {
    * (Mezonas) review before it lasts.
    */
   draftedFix: string;
+  /**
+   * v0.25 `call` (§10.26, build stage 4): the owner started another of the client's processes so
+   * the step could finish; that process ran under its own rules.
+   */
+  calledProcess: string;
   /** An ask's inbox title, before the agent's question: `Before we try "Find the vendor" again`. */
   askTitle(step: string): string;
   /** v0.13 M32: a checkpoint's ask, before the agent's question: `Before we go on from "Read…"`. */
@@ -50,6 +55,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Corrected the result and went on",
     proposedChange: "Proposed a change for your approval",
     draftedFix: "Drafted a fix so the run can finish; Mezonas will review it",
+    calledProcess: "Started another of your processes so the step could finish",
     askTitle: (s) => `Before we try "${s}" again`,
     askCheckTitle: (s) => `Before we go on from "${s}"`,
   },
@@ -64,6 +70,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Se corrigió el resultado y se continuó",
     proposedChange: "Propusimos un cambio para su aprobación",
     draftedFix: "Preparamos una corrección para que la ejecución termine; Mezonas la revisará",
+    calledProcess: "Iniciamos otro de sus procesos para que el paso pudiera terminar",
     askTitle: (s) => `Antes de volver a intentar «${s}»`,
     askCheckTitle: (s) => `Antes de continuar después de «${s}»`,
   },
@@ -78,6 +85,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Résultat corrigé, puis poursuivi",
     proposedChange: "Modification proposée pour votre accord",
     draftedFix: "Correctif préparé pour que l'exécution se termine ; Mezonas l'examinera",
+    calledProcess: "Lancé un autre de vos processus pour que l'étape puisse se terminer",
     askTitle: (s) => `Avant de réessayer « ${s} »`,
     askCheckTitle: (s) => `Avant de continuer après « ${s} »`,
   },
@@ -92,6 +100,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Resultado corrigido e seguimos",
     proposedChange: "Propusemos uma alteração para sua aprovação",
     draftedFix: "Preparamos uma correção para a execução terminar; a Mezonas vai revisá-la",
+    calledProcess: "Iniciamos outro dos seus processos para a etapa poder terminar",
     askTitle: (s) => `Antes de tentar "${s}" de novo`,
     askCheckTitle: (s) => `Antes de seguir depois de "${s}"`,
   },
@@ -106,6 +115,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Risultato corretto e proseguito",
     proposedChange: "Proposta una modifica da approvare",
     draftedFix: "Preparata una correzione per finire l'esecuzione; Mezonas la esaminerà",
+    calledProcess: "Avviato un altro dei vostri processi perché il passaggio potesse finire",
     askTitle: (s) => `Prima di riprovare «${s}»`,
     askCheckTitle: (s) => `Prima di proseguire dopo «${s}»`,
   },
@@ -120,6 +130,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     correctedResult: "Ergebnis korrigiert und fortgesetzt",
     proposedChange: "Änderung zur Freigabe vorgeschlagen",
     draftedFix: "Korrektur entworfen, damit der Lauf fertig wird; Mezonas prüft sie",
+    calledProcess: "Einen anderen Ihrer Prozesse gestartet, damit der Schritt fertig wird",
     askTitle: (s) => `Bevor wir „${s}“ erneut versuchen`,
     askCheckTitle: (s) => `Bevor wir nach „${s}“ weitermachen`,
   },
@@ -154,5 +165,7 @@ export function oversightLine(
       return w.proposedChange;
     case "fix_flow":
       return w.draftedFix;
+    case "call":
+      return w.calledProcess;
   }
 }

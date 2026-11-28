@@ -110,6 +110,11 @@ export const OWNER_MAY = {
    * finish the run on it with every write signed; only the operator makes it the agent's version.
    */
   draft_flow_fix: "fix_flow",
+  /**
+   * v0.25 (§10.26, build stage 4): call another of the client's processes that accepts the call;
+   * it runs under its own rules, and the step is reviewed again with what came of it.
+   */
+  call_process: "call",
 } as const satisfies Record<string, OversightActionName>;
 export type OwnerMay = keyof typeof OWNER_MAY;
 

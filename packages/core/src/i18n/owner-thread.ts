@@ -6,8 +6,10 @@
 //
 // The lines other than English are drafts for the owner's fluent speakers to review.
 
+import type { OwnerCallStatus } from "../oversight/call";
 import type { OwnerThreadLine } from "../oversight/thread";
 import type { Locale } from "./locale";
+import { TIMELINE_WORDS } from "./timeline";
 
 interface OwnerThreadWords {
   /** Who acts when the run has no area owner, and who the heading names then. */
@@ -26,6 +28,8 @@ interface OwnerThreadWords {
   changeDeclined(o: string, what: string, by: string | null): string;
   changeApproved(o: string, what: string, by: string | null): string;
   changeNotMade(o: string, what: string): string;
+  /** Build stage 4: "Pia started Create an account on Ledger: done". */
+  called(o: string, name: string, status: OwnerCallStatus | "waiting"): string;
   /** The heading over the history, and the line on an earlier item that the conversation went on. */
   heading(o: string): string;
   continued: string;
@@ -66,6 +70,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         ? `${o} proposed a change, and ${by} approved it: ${w}`
         : `${o} proposed a change, which was approved: ${w}`,
     changeNotMade: (o, w) => `${o} proposed a change, which wasn't made: ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} started ${n}: waiting for it to finish`,
+        succeeded: `${o} started ${n}: done`,
+        failed: `${o} started ${n}: failed`,
+        cancelled: `${o} started ${n}: stopped`,
+        running: `${o} started ${n}: still running`,
+        not_started: `${o} couldn't start ${n}`,
+        test: `${o} would have started ${n} (test run, nothing started)`,
+      })[s],
     heading: (o) => `Your conversation with ${o} about this run`,
     continued: "This conversation went on in a newer item.",
   },
@@ -101,6 +115,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         ? `${o} propuso un cambio y ${by} lo aprobó: ${w}`
         : `${o} propuso un cambio, que se aprobó: ${w}`,
     changeNotMade: (o, w) => `${o} propuso un cambio, que no se hizo: ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} inició ${n}: esperando a que termine`,
+        succeeded: `${o} inició ${n}: hecho`,
+        failed: `${o} inició ${n}: falló`,
+        cancelled: `${o} inició ${n}: detenido`,
+        running: `${o} inició ${n}: sigue en curso`,
+        not_started: `${o} no pudo iniciar ${n}`,
+        test: `${o} habría iniciado ${n} (ejecución de prueba, no se inició nada)`,
+      })[s],
     heading: (o) => `Su conversación con ${o} sobre esta ejecución`,
     continued: "Esta conversación siguió en un elemento más reciente.",
   },
@@ -136,6 +160,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         ? `${o} a proposé une modification, acceptée par ${by} : ${w}`
         : `${o} a proposé une modification, acceptée : ${w}`,
     changeNotMade: (o, w) => `${o} a proposé une modification, qui n'a pas été faite : ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} a lancé ${n}: en attente de la fin`,
+        succeeded: `${o} a lancé ${n}: terminé`,
+        failed: `${o} a lancé ${n}: échec`,
+        cancelled: `${o} a lancé ${n}: arrêté`,
+        running: `${o} a lancé ${n}: toujours en cours`,
+        not_started: `${o} n'a pas pu lancer ${n}`,
+        test: `${o} aurait lancé ${n} (exécution de test, rien n'a été lancé)`,
+      })[s],
     heading: (o) => `Votre conversation avec ${o} sur cette exécution`,
     continued: "Cette conversation s'est poursuivie dans un élément plus récent.",
   },
@@ -171,6 +205,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         ? `${o} propôs uma alteração, e ${by} aprovou: ${w}`
         : `${o} propôs uma alteração, que foi aprovada: ${w}`,
     changeNotMade: (o, w) => `${o} propôs uma alteração, que não foi feita: ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} iniciou ${n}: aguardando terminar`,
+        succeeded: `${o} iniciou ${n}: concluído`,
+        failed: `${o} iniciou ${n}: falhou`,
+        cancelled: `${o} iniciou ${n}: interrompido`,
+        running: `${o} iniciou ${n}: ainda em andamento`,
+        not_started: `${o} não conseguiu iniciar ${n}`,
+        test: `${o} teria iniciado ${n} (execução de teste, nada foi iniciado)`,
+      })[s],
     heading: (o) => `Sua conversa com ${o} sobre esta execução`,
     continued: "Esta conversa continuou em um item mais recente.",
   },
@@ -206,6 +250,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         ? `${o} ha proposto una modifica, approvata da ${by}: ${w}`
         : `${o} ha proposto una modifica, approvata: ${w}`,
     changeNotMade: (o, w) => `${o} ha proposto una modifica, che non è stata fatta: ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} ha avviato ${n}: in attesa che finisca`,
+        succeeded: `${o} ha avviato ${n}: fatto`,
+        failed: `${o} ha avviato ${n}: non riuscito`,
+        cancelled: `${o} ha avviato ${n}: interrotto`,
+        running: `${o} ha avviato ${n}: ancora in corso`,
+        not_started: `${o} non è riuscito ad avviare ${n}`,
+        test: `${o} avrebbe avviato ${n} (esecuzione di prova, niente avviato)`,
+      })[s],
     heading: (o) => `La tua conversazione con ${o} su questa esecuzione`,
     continued: "Questa conversazione è continuata in un elemento più recente.",
   },
@@ -242,6 +296,16 @@ export const OWNER_THREAD_WORDS: Record<Locale, OwnerThreadWords> = {
         : `${o} hat eine Änderung vorgeschlagen, sie wurde freigegeben: ${w}`,
     changeNotMade: (o, w) =>
       `${o} hat eine Änderung vorgeschlagen, sie wurde nicht vorgenommen: ${w}`,
+    called: (o, n, s) =>
+      ({
+        waiting: `${o} hat ${n} gestartet: wartet auf das Ende`,
+        succeeded: `${o} hat ${n} gestartet: erledigt`,
+        failed: `${o} hat ${n} gestartet: fehlgeschlagen`,
+        cancelled: `${o} hat ${n} gestartet: gestoppt`,
+        running: `${o} hat ${n} gestartet: läuft noch`,
+        not_started: `${o} konnte ${n} nicht starten`,
+        test: `${o} hätte ${n} gestartet (Testlauf, nichts gestartet)`,
+      })[s],
     heading: (o) => `Ihr Gespräch mit ${o} zu diesem Lauf`,
     continued: "Dieses Gespräch ging in einem neueren Eintrag weiter.",
   },
@@ -273,6 +337,13 @@ export function ownerThreadText(
       return line.approved ? w.approved(line.by) : w.declined(line.by);
     case "unanswered":
       return w.unanswered;
+    case "called": {
+      const name = (TIMELINE_WORDS[locale] ?? TIMELINE_WORDS.en).processOn(
+        line.process,
+        line.agent,
+      );
+      return w.called(o, name, line.status);
+    }
     case "change":
       switch (line.status) {
         case "waiting":

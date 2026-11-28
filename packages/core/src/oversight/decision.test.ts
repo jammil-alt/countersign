@@ -359,3 +359,61 @@ describe("the owner's draft fix to the flow", () => {
     }
   });
 });
+
+// v0.25 (§10.26, build stage 4): `call` only where the executor offers processes to call.
+describe("the owner's call of another process", () => {
+  const raw = {
+    action: "call",
+    process: "ledger/create-account",
+    input: { name: "Employee reimbursements", type: "liability" },
+    note: "The receipt books to a liability account nobody made; Ledger's process makes accounts.",
+    sources: ["run-1"],
+  };
+
+  it("is refused unless offered, and parsed when it is, at a failure or a checkpoint", () => {
+    expect(parseOversightDecision(raw, "failed")).toMatchObject({ ok: false });
+    expect(oversightDefaults("failed")).not.toContain("call");
+    for (const cause of ["failed", "checkpoint"] as const) {
+      expect(
+        parseOversightDecision(raw, cause, [...oversightDefaults(cause), "call"]),
+      ).toMatchObject({ ok: true, decision: { action: "call", process: raw.process } });
+    }
+    const offered = [...oversightDefaults("failed"), "call"] as const;
+    // A process is named, and its input is an object.
+    expect(parseOversightDecision({ ...raw, process: " " }, "failed", offered)).toMatchObject({
+      ok: false,
+    });
+    expect(parseOversightDecision({ ...raw, input: "x" }, "failed", offered)).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("puts `process` in the finish tool only where call is offered, other reviews unchanged", () => {
+    const plain = oversightFinishSchema("failed") as { properties: Record<string, unknown> };
+    expect(plain.properties.process).toBeUndefined();
+    expect((plain.properties.input as { description: string }).description).toBe(
+      "retry_with only: the whole corrected input for the step.",
+    );
+    const offered = oversightFinishSchema("failed", [...oversightDefaults("failed"), "call"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect(offered.properties.process).toBeDefined();
+    expect((offered.properties.action as { enum: string[] }).enum).toContain("call");
+    expect((offered.properties.input as { description: string }).description).toBe(
+      "retry_with: the whole corrected input for the step; call: what the process is given.",
+    );
+    // With a change offered, its words are as they were before calls.
+    const change = oversightFinishSchema("failed", [...oversightDefaults("failed"), "change"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect((change.properties.input as { description: string }).description).toBe(
+      "retry_with: the whole corrected input for the step; change: the whole input for the tool.",
+    );
+  });
+
+  it("has the platform's words in every language", () => {
+    for (const locale of LOCALES) {
+      expect(oversightLine(locale, { action: "call" })).toBe(OVERSIGHT_WORDS[locale].calledProcess);
+    }
+  });
+});

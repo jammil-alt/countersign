@@ -155,25 +155,33 @@ export const OVERSIGHT_ACTIONS = [
   // v0.26 (§10.26, build stage 3): when no move inside the plan can reach the run's goal, the
   // owner drafts a fix to the workflow through the Builder, and the run finishes on the draft.
   "fix_flow",
+  // v0.25 (§10.26, build stage 4): the owner calls another of the client's processes that accepts
+  // the call, waits for that run to end and reviews the step again with what came of it.
+  "call",
 ] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
-  failed: ["retry", "retry_with", "ask", "stop", "change", "fix_flow"],
+  failed: ["retry", "retry_with", "ask", "stop", "change", "fix_flow", "call"],
   // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
   // correct. The review narrows it further (never on a step that writes).
-  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change", "fix_flow"],
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change", "fix_flow", "call"],
 };
 
 /**
  * The decisions a review offers only when it is given what they need: `change` needs the
  * agent's writes it may propose (`OverseeRequest.changes`); `fix_flow` needs the executor's offer
  * of a draft fix (`OverseeRequest.flowFix`: at most one per run, after a failure or on a result
- * about to end the run short of its goal). Left out of a review's choices by default, so every
- * review without them is asked exactly as before.
+ * about to end the run short of its goal); `call` needs the processes it may call
+ * (`OverseeRequest.calls`: another of the client's agents whose workflow accepts the call). Left
+ * out of a review's choices by default, so every review without them is asked exactly as before.
  */
-export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = ["change", "fix_flow"];
+export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = [
+  "change",
+  "fix_flow",
+  "call",
+];
 
 /** The decisions a cause allows by default: `OVERSIGHT_ALLOWED` less the ones offered only. */
 export function oversightDefaults(cause: OversightCause): readonly OversightActionName[] {
@@ -194,6 +202,14 @@ export const OWNER_LOOP_MAX_COST_USD = "1.00";
 
 /** How long a person has to answer the owner's question when the step gives no deadline. */
 export const OWNER_ASK_DEADLINE = { after: "2 days", hours: "business" } as const;
+
+/**
+ * v0.25 (§10.26, build stage 4): the most processes the owner calls in its loop. Each call is one
+ * of the run's moves too (`OWNER_MOVES_PER_RUN`).
+ */
+// DECISION: counted per run, as changes are: a run has one loop at a time (§10.26), and the moves
+// that bound the loop are counted per run.
+export const OWNER_CALLS_PER_LOOP = 3;
 
 /** v0.26 (§10.26): the most draft fixes to the flow in one run. */
 export const FLOW_FIXES_PER_RUN = 1;
@@ -293,6 +309,17 @@ export const OversightDecision = z
       fix: z.string().trim().min(1).max(FLOW_FIX_MAX),
       ...common,
     }),
+    z.strictObject({
+      action: z.literal("call"),
+      /**
+       * v0.25 (§10.26, build stage 4): one of the processes the review was shown it may call
+       * (`<agent slug>/<workflow slug>`). It runs as its own run under its own rules.
+       */
+      process: z.string().trim().min(1).max(200),
+      /** What the called process is given: it reads it as a hand-off's `trigger.output`. */
+      input: z.record(z.string(), z.unknown()),
+      ...common,
+    }),
     z.strictObject({ action: z.literal("stop"), ...common }),
   ])
   .meta({ id: "OversightDecision" });
@@ -352,6 +379,16 @@ export function oversightFinishSchema(
         },
       }
     : {};
+  // v0.25 (build stage 4): `process` only where `call` is offered, likewise.
+  const call = allowed.includes("call")
+    ? {
+        process: {
+          type: "string",
+          description:
+            'call only: the process to start, one of those listed under "Processes you may call". It runs under its own rules; you review the step again once it has ended.',
+        },
+      }
+    : {};
   // v0.25: `tool` only where `change` is offered, so other reviews' requests stay as they were.
   const change = allowed.includes("change")
     ? {
@@ -397,11 +434,10 @@ export function oversightFinishSchema(
       },
       input: {
         type: "object",
-        description: change.tool
-          ? "retry_with: the whole corrected input for the step; change: the whole input for the tool."
-          : "retry_with only: the whole corrected input for the step.",
+        description: inputWords(Boolean(change.tool), Boolean(call.process)),
       },
       ...change,
+      ...call,
       ...fixFlow,
       output: {
         type: "object",
@@ -428,6 +464,17 @@ export function oversightFinishSchema(
     },
     required: ["action", "note", "sources"],
   };
+}
+
+/** The `input` field's words: what it is for each offered decision that takes one. */
+function inputWords(change: boolean, call: boolean): string {
+  if (!change && !call) return "retry_with only: the whole corrected input for the step.";
+  const parts = [
+    "retry_with: the whole corrected input for the step",
+    ...(change ? ["change: the whole input for the tool"] : []),
+    ...(call ? ["call: what the process is given"] : []),
+  ];
+  return `${parts.join("; ")}.`;
 }
 
 // ── R6: the owner (ARCHITECTURE §10.14 "Agents and their owner"; docs/plan.md §1.86, §9) ──────

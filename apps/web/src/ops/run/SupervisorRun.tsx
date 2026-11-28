@@ -17,6 +17,8 @@ import {
   FlowFixRecord,
   type OversightDecisionView,
   OWNER_FEEDBACK_MAX,
+  type OwnerCallOutcome,
+  OwnerCallRecord,
   type OwnerCheckView,
   type OwnerFeedbackVerdict,
   type RunOwnerView,
@@ -109,7 +111,7 @@ export function stepVerdict(
   if (helps > 0 || decisions.some((d) => d.action === "ask")) return "asked";
   if (
     decisions.some((d) =>
-      ["retry", "retry_with", "correct", "change", "fix_flow"].includes(d.action),
+      ["retry", "retry_with", "correct", "change", "fix_flow", "call"].includes(d.action),
     )
   ) {
     return "stepped_in";
@@ -270,6 +272,7 @@ export function SupervisorRun({
   const { steps: list, otherProposals } = supervisedSteps(planned, steps, checks, oversight, inbox);
   const asked = new Map(inbox.map((i) => [i.id, i]));
   const fixes = flowFixes(steps, inbox);
+  const calls = ownerCalls(steps);
   const who = owner ? owner.name : "The supervisor";
   const ran = list.filter((s) => s.ran);
   const watched = ran.filter((s) => s.verdict !== "not_watched");
@@ -338,6 +341,7 @@ export function SupervisorRun({
                   owner={owner}
                   asked={asked}
                   fixes={fixes}
+                  calls={calls}
                   open={isOpen(s)}
                   onToggle={() => setOpen((was) => ({ ...was, [s.nodeId]: !isOpen(s) }))}
                 />
@@ -380,6 +384,7 @@ function StepCard({
   owner,
   asked,
   fixes,
+  calls,
   open,
   onToggle,
 }: {
@@ -393,6 +398,8 @@ function StepCard({
   asked: ReadonlyMap<string, Item>;
   /** v0.26: each draft fix to the flow, by its decision's node and review (`flowFixes`). */
   fixes: ReadonlyMap<string, FlowFixView>;
+  /** Build stage 4: each process the owner called, by its decision's node and review. */
+  calls: ReadonlyMap<string, OwnerCallView>;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -449,6 +456,7 @@ function StepCard({
               who={who}
               asked={asked}
               fix={d.action === "fix_flow" ? (fixes.get(fixKey(d.nodeId, d.seq)) ?? null) : null}
+              called={d.action === "call" ? (calls.get(fixKey(d.nodeId, d.seq)) ?? null) : null}
             />
           ))}
           {step.proposals.map((p) => (
@@ -475,12 +483,15 @@ function DecisionBlock({
   who,
   asked,
   fix,
+  called,
 }: {
   decision: OversightDecisionView;
   who: string;
   asked: ReadonlyMap<string, Item>;
   /** v0.26: a `fix_flow`'s draft, its checks, its test run and the run it went on as. */
   fix: FlowFixView | null;
+  /** Build stage 4: a `call`'s process, what it was given, its run and what came of it. */
+  called: OwnerCallView | null;
 }) {
   return (
     <div
@@ -513,6 +524,7 @@ function DecisionBlock({
         />
       ) : null}
       {d.inboxItemId ? <AskedLine item={asked.get(d.inboxItemId) ?? null} /> : null}
+      {d.action === "call" ? <CallBlock decision={d} call={called} /> : null}
       {d.action === "fix_flow" ? (
         <FlowFixBlock decision={d} fix={fix} />
       ) : d.proposal ? (
@@ -522,6 +534,106 @@ function DecisionBlock({
       ) : null}
       {d.sources.length > 0 ? (
         <p className="text-sm text-ink-muted">Relied on: {d.sources.join(", ")}</p>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Build stage 4 (§10.26): a process the owner called ─────────────────────────────────────
+
+/** One call, as its own row (`<node>:owner:<seq>:call`) keeps it. */
+export interface OwnerCallView {
+  record: OwnerCallRecord;
+  /** The call's row: `waiting` while the called run hadn't ended. */
+  status: string;
+}
+
+/** The run's calls, by their decision's node and review, from each call's own row. */
+export function ownerCalls(steps: readonly Step[]): Map<string, OwnerCallView> {
+  const out = new Map<string, OwnerCallView>();
+  for (const s of steps) {
+    const m = /^(.*):owner:(\d+):call$/.exec(s.nodeId);
+    if (!m?.[1] || !m[2]) continue;
+    const parsed = OwnerCallRecord.safeParse(s.output);
+    if (parsed.success)
+      out.set(fixKey(m[1], Number(m[2])), { record: parsed.data, status: s.status });
+  }
+  return out;
+}
+
+const CALL_OUTCOME_WORDS: Record<OwnerCallOutcome["status"], string> = {
+  succeeded: "Done",
+  failed: "Failed",
+  cancelled: "Stopped",
+  running: "Still running when the wait ended",
+  not_started: "Didn't start",
+  test: "Test run: recorded as it would be made, nothing started",
+};
+
+const CALL_OUTCOME_CHIP: Record<OwnerCallOutcome["status"], ChipState> = {
+  succeeded: "done",
+  failed: "failed",
+  cancelled: "failed",
+  running: "running",
+  not_started: "idle",
+  test: "idle",
+};
+
+/** A `call` decision: the process, what it was given, a link to its run and what came of it. */
+function CallBlock({
+  decision: d,
+  call,
+}: {
+  decision: OversightDecisionView;
+  call: OwnerCallView | null;
+}) {
+  const testId = `ops-run-supervisor-call-${d.id}`;
+  if (!call) {
+    return (
+      <p className="text-sm text-ink-muted" data-testid={testId}>
+        What it called wasn't kept.
+      </p>
+    );
+  }
+  const { record } = call;
+  const outcome = record.outcome;
+  return (
+    <div className="flex flex-col gap-3" data-testid={testId}>
+      <Labeled label="Called">
+        <p className="text-ink">
+          {record.workflowName} on {record.agentName}{" "}
+          <span className="text-sm text-ink-muted">({record.process})</span>
+        </p>
+      </Labeled>
+      <Labeled label="What it was given">
+        <pre className="ops-code">{JSON.stringify(record.input, null, 2)}</pre>
+      </Labeled>
+      <p className="text-sm">
+        <StatusChip
+          state={outcome ? CALL_OUTCOME_CHIP[outcome.status] : "running"}
+          testId={`${testId}-outcome`}
+        >
+          {outcome ? CALL_OUTCOME_WORDS[outcome.status] : "Waiting for it to finish"}
+        </StatusChip>{" "}
+        {record.calledRunId ? (
+          <Link
+            to={`/ops/runs/${record.calledRunId}`}
+            className="text-link underline"
+            data-testid={`${testId}-run`}
+          >
+            the run it started
+          </Link>
+        ) : null}
+      </p>
+      {outcome?.reason ? (
+        <p className="text-sm text-ink" data-testid={`${testId}-reason`}>
+          {outcome.reason}
+        </p>
+      ) : null}
+      {outcome?.status === "succeeded" && outcome.output !== undefined ? (
+        <Labeled label="What it gave">
+          <pre className="ops-code">{JSON.stringify(outcome.output, null, 2)}</pre>
+        </Labeled>
       ) : null}
     </div>
   );
