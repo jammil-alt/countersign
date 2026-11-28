@@ -16,6 +16,7 @@ import {
   type ContactConsentChangeInput,
   type ContactCreateInput,
   type ContactPatchInput,
+  formatPhone,
   LOCALE_NAMES,
   LOCALES,
   type Locale,
@@ -29,7 +30,7 @@ import { useApi, useApiClient } from "../api/useApi";
 import type { PlainKey } from "../i18n/catalog";
 import { errorText as apiErrorText } from "../i18n/errors";
 import { type I18n, useI18n } from "../i18n/i18n";
-import { Field, Select, TextInput } from "../ui/forms";
+import { Field, PhoneInput, Select, TextInput } from "../ui/forms";
 import {
   Badge,
   Button,
@@ -216,8 +217,8 @@ function ContactDetails({
   const i18n = useI18n();
   const { t } = i18n;
   const [email, setEmail] = useState(contact.email ?? "");
-  const [phone, setPhone] = useState(contact.phone ?? "");
-  const [whatsapp, setWhatsapp] = useState(contact.whatsapp ?? "");
+  const [phone, setPhone] = useState(contact.phone ? formatPhone(contact.phone) : "");
+  const [whatsapp, setWhatsapp] = useState(contact.whatsapp ? formatPhone(contact.whatsapp) : "");
   const [language, setLanguage] = useState(contact.language ?? "");
   const [preferred, setPreferred] = useState<ReachChannel[]>(contact.preferredChannels ?? []);
   const [timezone, setTimezone] = useState(contact.timezone ?? "");
@@ -294,14 +295,10 @@ function ContactDetails({
           />
         </Field>
         <Field label={t("contacts.phone")}>
-          <TextInput value={phone} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
+          <PhoneInput value={phone} onValue={setPhone} />
         </Field>
         <Field label={t("contacts.whatsapp")}>
-          <TextInput
-            value={whatsapp}
-            inputMode="tel"
-            onChange={(e) => setWhatsapp(e.target.value)}
-          />
+          <PhoneInput value={whatsapp} onValue={setWhatsapp} />
         </Field>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -416,9 +413,9 @@ function ContactCard({
           <div className="font-medium text-ink">{contact.name}</div>
           <div className="mt-0.5 text-sm text-ink-muted figures">
             {[
-              contact.phone,
+              contact.phone && formatPhone(contact.phone),
               contact.whatsapp && contact.whatsapp !== contact.phone
-                ? `WhatsApp ${contact.whatsapp}`
+                ? `WhatsApp ${formatPhone(contact.whatsapp)}`
                 : null,
               contact.email,
             ]
@@ -852,20 +849,10 @@ function AddContact({
           />
         </Field>
         <Field label={t("contacts.phone")} hint={t("contacts.phoneHint")}>
-          <TextInput
-            value={phone}
-            inputMode="tel"
-            onChange={(e) => setPhone(e.target.value)}
-            data-testid="contact-add-phone"
-          />
+          <PhoneInput value={phone} onValue={setPhone} data-testid="contact-add-phone" />
         </Field>
         <Field label={t("contacts.whatsapp")} hint={t("contacts.whatsappHint")}>
-          <TextInput
-            value={whatsapp}
-            inputMode="tel"
-            onChange={(e) => setWhatsapp(e.target.value)}
-            data-testid="contact-add-whatsapp"
-          />
+          <PhoneInput value={whatsapp} onValue={setWhatsapp} data-testid="contact-add-whatsapp" />
         </Field>
         <Field label={t("contacts.email")}>
           <TextInput

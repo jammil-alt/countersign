@@ -28,6 +28,47 @@ export function normalizePhone(raw: string): string | null {
   return E164_RE.test(v) ? v : null;
 }
 
+/**
+ * A number a person typed into one of our screens (a contact, an organization, the Sandbox): the
+ * international form, or a 10-digit US or Canadian number as people write it ("(512) 555-0177",
+ * "512.555.0177", "1 512 555 0177"), read as +1. Null when it is neither.
+ */
+// DECISION (owner, 2026-11-27, staging feedback): people type a number's 10 digits and see it as
+// (###) ###-####, so a bare 10-digit number is read as +1. A number in another country is typed
+// with its + and country code. normalizePhone stays strict for what providers and files give us.
+export function normalizeEnteredPhone(raw: string): string | null {
+  const strict = normalizePhone(raw);
+  if (strict) return strict;
+  if (raw.trim().startsWith("+")) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (/^[2-9]\d{9}$/.test(digits)) return `+1${digits}`;
+  if (/^1[2-9]\d{9}$/.test(digits)) return `+${digits}`;
+  return null;
+}
+
+/** A number as people read it: (512) 555-0177 for +1; any other country's as stored. */
+export function formatPhone(e164: string): string {
+  const m = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : e164;
+}
+
+/**
+ * A number as it is typed: digits shaped into (512) 555-0177 as they come; a number that starts
+ * with + (another country) is left as typed, and so is anything past ten digits.
+ */
+export function formatPhoneTyping(raw: string): string {
+  const v = raw.trimStart();
+  // Every country code that starts with 1 is +1 (the US, Canada and the Caribbean).
+  if (v.startsWith("+") && !v.startsWith("+1")) return raw;
+  let d = v.replace(/\D/g, "");
+  if (v.startsWith("+1") || (d.length === 11 && d.startsWith("1"))) d = d.slice(1);
+  if (d.length > 10) return raw;
+  if (d.length === 0) return "";
+  if (d.length < 4) return `(${d}`;
+  if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
+  return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
+
 /** A US or Canadian number (+1): texting it needs an approved A2P 10DLC campaign. */
 export function isNanpNumber(e164: string): boolean {
   return /^\+1\d{10}$/.test(e164);

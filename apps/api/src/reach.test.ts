@@ -81,12 +81,13 @@ const fetch: FetchLike = (url, init) =>
     ? el.fetch(url, init)
     : url.startsWith(RESEND_API)
       ? resendKeyRestricted && url === `${RESEND_API}/api-keys`
-        ? Promise.resolve(
-            new Response(
+        ? Promise.resolve({
+            status: 401,
+            ok: false,
+            headers: { get: (n: string) => (n === "content-type" ? "application/json" : null) },
+            text: async () =>
               JSON.stringify({ message: "This API key is restricted to only send emails" }),
-              { status: 401, headers: { "content-type": "application/json" } },
-            ),
-          )
+          })
         : resend.fetch(url, init)
       : twilio.fetch(url, init);
 const PAT = "+15555550100";

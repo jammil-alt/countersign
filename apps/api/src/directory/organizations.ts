@@ -6,7 +6,7 @@
 import { findOrCreateVendor } from "@countersign/connectors";
 import {
   languageFor,
-  normalizePhone,
+  normalizeEnteredPhone,
   normalizeVendorName,
   type Organization,
   type OrganizationAddress,
@@ -86,7 +86,7 @@ export async function logOrganization(
 // without its country code is kept as written rather than refused.
 function orgPhone(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  return normalizePhone(raw) ?? raw.trim();
+  return normalizeEnteredPhone(raw) ?? raw.trim();
 }
 
 /** Another organization of this client with the same name (case aside), if any. */

@@ -15,6 +15,7 @@ import {
   type DirectoryImportKind,
   type DirectoryListQuery,
   type DirectorySuggestion,
+  formatPhone,
   type ImportApplyBody,
   type ImportPreview,
   type ImportResult,
@@ -22,6 +23,7 @@ import {
   LOCALE_NAMES,
   LOCALES,
   type Locale,
+  normalizeEnteredPhone,
   ORGANIZATION_KINDS,
   type Organization,
   type OrganizationCreateInput,
@@ -42,7 +44,7 @@ import { AccessBadge, InviteContactAction } from "../people/People";
 import { PORTAL_PATHS } from "../portal/paths";
 import { RecordRuns } from "../records/RecordRuns";
 import { useAnswered, useDebounced } from "../runs/useDebounced";
-import { Field, Select, TextArea, TextInput } from "../ui/forms";
+import { Field, PhoneInput, Select, TextArea, TextInput } from "../ui/forms";
 import { Loaded } from "../ui/page";
 import {
   Badge,
@@ -414,7 +416,7 @@ function People({
         <ul className="flex flex-col gap-3" data-testid="directory-people">
           {people.map((p) => (
             <li key={p.id}>
-              <Card testId={`directory-person-${p.id}`}>
+              <Card pad testId={`directory-person-${p.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{p.name}</span>
@@ -427,9 +429,9 @@ function People({
                       {[
                         p.email,
                         p.phone && p.phone === p.whatsapp
-                          ? t("directory.person.alsoWhatsapp", { phone: p.phone })
-                          : p.phone,
-                        p.whatsapp && p.whatsapp !== p.phone ? p.whatsapp : null,
+                          ? t("directory.person.alsoWhatsapp", { phone: formatPhone(p.phone) })
+                          : p.phone && formatPhone(p.phone),
+                        p.whatsapp && p.whatsapp !== p.phone ? formatPhone(p.whatsapp) : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -493,7 +495,7 @@ function People({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.person.add")}</SectionLabel>
-          <Card>
+          <Card pad>
             <PersonForm
               person={null}
               organizations={organizations}
@@ -527,7 +529,7 @@ export function PersonForm({
   const [where, setWhere] = useState("");
   const [name, setName] = useState(person?.name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
-  const [phone, setPhone] = useState(person?.phone ?? "");
+  const [phone, setPhone] = useState(person?.phone ? formatPhone(person.phone) : "");
   const [title, setTitle] = useState(person?.title ?? "");
   const [relationship, setRelationship] = useState<Relationship | "">(person?.relationship ?? "");
   const [organizationId, setOrganizationId] = useState(person?.organization?.id ?? "");
@@ -552,11 +554,18 @@ export function PersonForm({
     }
     setBusy(true);
     setMessage(null);
+    // The number as the API keeps it (+15125550177), or as typed for the API to refuse in words.
+    const typedPhone = phone.trim() ? (normalizeEnteredPhone(phone) ?? phone.trim()) : null;
     const body: ContactPatchInput & Pick<ContactCreateInput, "consent"> = person
       ? {
           name: name.trim(),
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: typedPhone,
+          // Staging feedback (2026-11-27): a number that was also the WhatsApp number (the
+          // Sandbox sets both) changes as one; the form has no WhatsApp box to change it apart.
+          ...(person.whatsapp && person.whatsapp === person.phone && typedPhone !== person.phone
+            ? { whatsapp: typedPhone }
+            : {}),
           title: title.trim() || null,
           relationship: relationship || null,
           organizationId: organizationId || null,
@@ -565,7 +574,7 @@ export function PersonForm({
       : {
           name: name.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
-          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          ...(typedPhone ? { phone: typedPhone } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(relationship ? { relationship } : {}),
           ...(organizationId ? { organizationId } : {}),
@@ -614,11 +623,7 @@ export function PersonForm({
         />
       </Field>
       <Field label={t("directory.field.phone")} hint={t("directory.person.phoneHint")}>
-        <TextInput
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          data-testid={`${prefix}-phone`}
-        />
+        <PhoneInput value={phone} onValue={setPhone} data-testid={`${prefix}-phone`} />
       </Field>
       <Field label={t("directory.field.title")}>
         <TextInput
@@ -781,12 +786,14 @@ function Organizations({
         <ul className="flex flex-col gap-3" data-testid="directory-organizations">
           {organizations.map((o) => (
             <li key={o.id}>
-              <Card testId={`directory-org-${o.id}`}>
+              <Card pad testId={`directory-org-${o.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
                     <span className="block text-sm text-ink-muted">
-                      {[o.website, o.email, o.phone].filter(Boolean).join(" · ")}
+                      {[o.website, o.email, o.phone && formatPhone(o.phone)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     <span className="block text-sm text-ink-muted">
                       {t("directory.org.people", { count: o.people })}
@@ -864,7 +871,7 @@ function Organizations({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.org.add")}</SectionLabel>
-          <Card>
+          <Card pad>
             <OrganizationForm
               organization={null}
               onSubmit={async (body) => {
@@ -892,7 +899,7 @@ function OrganizationForm({
   const [kinds, setKinds] = useState<OrganizationKind[]>(organization?.kinds ?? []);
   const [website, setWebsite] = useState(organization?.website ?? "");
   const [email, setEmail] = useState(organization?.email ?? "");
-  const [phone, setPhone] = useState(organization?.phone ?? "");
+  const [phone, setPhone] = useState(organization?.phone ? formatPhone(organization.phone) : "");
   const [notes, setNotes] = useState(organization?.notes ?? "");
   const [language, setLanguage] = useState<Locale | "">(
     (organization?.language as Locale | null) ?? "",
@@ -982,7 +989,7 @@ function OrganizationForm({
         <TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
       <Field label={t("directory.field.phone")}>
-        <TextInput value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <PhoneInput value={phone} onValue={setPhone} />
       </Field>
       <Field label={t("directory.field.language")} hint={t("directory.language.orgHint")}>
         <Select
@@ -1122,7 +1129,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
   return (
     <div className="flex flex-col gap-6" data-testid="directory-import">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card>
+        <Card pad>
           <Field label={t("directory.import.kind")}>
             <Select
               value={kind}
@@ -1138,7 +1145,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           </Field>
           <p className="mt-3 text-sm text-ink-muted">{t("directory.import.note")}</p>
         </Card>
-        <Card>
+        <Card pad>
           <Field label={t("directory.import.csv")} hint={t("directory.import.csvHint")}>
             <input
               type="file"
@@ -1150,7 +1157,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
             />
           </Field>
         </Card>
-        <Card>
+        <Card pad>
           <SectionLabel>{t("directory.import.fromTool")}</SectionLabel>
           {sources.data && sources.data.sources.length === 0 ? (
             <p className="text-sm text-ink-muted">{t("directory.import.noTools")}</p>
@@ -1417,7 +1424,7 @@ function SuggestionList({
     <ul className="flex flex-col gap-3" data-testid="directory-suggestions">
       {items.map((s) => (
         <li key={s.id}>
-          <Card testId={`directory-suggestion-${s.id}`}>
+          <Card pad testId={`directory-suggestion-${s.id}`}>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <span className="block text-sm text-ink-muted">

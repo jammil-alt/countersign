@@ -3,11 +3,11 @@
 // workflow's lookups and Match steps find records. The operator may add themselves as one of its
 // employees, so their own email and texts arrive as an employee's. Pressing it again adds only
 // what is missing. Shown in the Sandbox client only (the API refuses it anywhere else).
-import type { SampleCompanyCounts, SampleCompanyResult } from "@countersign/core";
+import { formatPhone, type SampleCompanyCounts, type SampleCompanyResult } from "@countersign/core";
 import { useState } from "react";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
-import { Field, TextInput } from "../../ui/forms";
+import { Field, PhoneInput, TextInput } from "../../ui/forms";
 import { Button, Card, ErrorNotice } from "../../ui/primitives";
 import { plural } from "../../usage/format";
 
@@ -107,14 +107,8 @@ export function SampleCompanySetup({
             data-testid="ops-sample-company-email"
           />
         </Field>
-        <Field label="Your phone" hint="+15551234567, or a 10-digit US number">
-          <TextInput
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            autoComplete="tel"
-            data-testid="ops-sample-company-phone"
-          />
+        <Field label="Your phone" hint="10 digits for a US number, or + and the country code">
+          <PhoneInput value={phone} onValue={setPhone} data-testid="ops-sample-company-phone" />
         </Field>
       </div>
       <div className="mt-4">
@@ -194,7 +188,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
   const shownEmail = email ?? data?.email ?? "";
-  const shownPhone = phone ?? data?.phone ?? "";
+  const shownPhone = phone ?? (data?.phone ? formatPhone(data.phone) : "");
 
   async function save() {
     setBusy(true);
@@ -247,15 +241,16 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
             data-testid="ops-sandbox-delivery-email"
           />
         </Field>
-        <Field label="Texts and calls to" hint="+15551234567, or a 10-digit US number">
-          <TextInput
-            type="tel"
+        <Field
+          label="Texts and calls to"
+          hint="10 digits for a US number, or + and the country code"
+        >
+          <PhoneInput
             value={shownPhone}
-            onChange={(e) => {
-              setPhone(e.target.value);
+            onValue={(v) => {
+              setPhone(v);
               setSaved(false);
             }}
-            autoComplete="tel"
             data-testid="ops-sandbox-delivery-phone"
           />
         </Field>

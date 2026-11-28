@@ -1,5 +1,7 @@
 // Form controls on the Mezonas TextField and Select (ds-field, ds-input, ds-textarea, ds-select with
 // the mz-chevron-down icon), shared by the back office and the portal; no raw colours.
+
+import { formatPhoneTyping } from "@countersign/core";
 import {
   type InputHTMLAttributes,
   lazy,
@@ -127,6 +129,32 @@ export function TextInput({
     >
       {input}
     </Assisted>
+  );
+}
+
+/**
+ * A phone number (owner, 2026-11-27): a US number's 10 digits are shaped into (512) 555-0177 as
+ * they are typed; a number that starts with + and another country code is left as typed. The API
+ * reads both (`normalizeEnteredPhone`).
+ */
+export function PhoneInput({
+  value,
+  onValue,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & {
+  value: string;
+  onValue(value: string): void;
+  invalid?: boolean;
+}) {
+  return (
+    <TextInput
+      type="tel"
+      inputMode="tel"
+      autoComplete="tel"
+      {...rest}
+      value={value}
+      onChange={(e) => onValue(formatPhoneTyping(e.target.value))}
+    />
   );
 }
 

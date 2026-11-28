@@ -838,7 +838,7 @@ function AgentActions({
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <span className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {canDiscard(view) ? <DiscardButton agent={view} onDiscarded={onDiscarded} /> : null}
         {canRevise && !view.testCopy && view.status === "active" ? (
           <Link
@@ -862,6 +862,18 @@ function AgentActions({
             <AssignToClient templateId={view.id} version={live.version} />
           </>
         ) : null}
+        {/* Staging feedback (2026-11-28): every button on one line. Request an action is a
+            button there; open (its form) or sent, it takes a row of its own below them. */}
+        <div className="text-left [&:not(:has(>button))]:order-last [&:not(:has(>button))]:basis-full [&:not(:has(>button))]:max-w-md">
+          <RequestAction
+            as="operator"
+            // A template has no client; its request carries only the words.
+            {...(view.kind === "client" && view.tenantId
+              ? { agentId: view.id, clientId: view.tenantId }
+              : {})}
+            testId="agent-request-action"
+          />
+        </div>
         {/* Only a draft newer than the live version publishes; a live version says Live. */}
         {draft && draft.id !== live?.id && view.status === "active" ? (
           <Button
@@ -874,16 +886,6 @@ function AgentActions({
             {action.busy ? "Publishing…" : `Publish v${draft.version}`}
           </Button>
         ) : null}
-      </span>
-      <div className="w-full max-w-md text-left">
-        <RequestAction
-          as="operator"
-          // A template has no client; its request carries only the words.
-          {...(view.kind === "client" && view.tenantId
-            ? { agentId: view.id, clientId: view.tenantId }
-            : {})}
-          testId="agent-request-action"
-        />
       </div>
       {published !== null ? (
         <Notice tone="positive" testId="agent-publish-done">

@@ -1582,7 +1582,8 @@ export const de: Messages = {
   "contacts.status.no-answer": "nicht angenommen",
   "contacts.add": "Kontakt hinzufügen",
   "contacts.name": "Name",
-  "contacts.phoneHint": "Mit Ländervorwahl, z. B. +49 30 1234567.",
+  "contacts.phoneHint":
+    "10 Ziffern für eine US-Nummer; für ein anderes Land mit + und der Ländervorwahl beginnen.",
   "contacts.whatsappHint": "Leer lassen, wenn die Person kein WhatsApp nutzt.",
   "contacts.agreedToHear":
     "Hat zugestimmt, unter diesen Nummern und dieser Adresse von Ihnen zu hören",
@@ -1792,7 +1793,8 @@ export const de: Messages = {
   "directory.person.added": "Hinzugefügt.",
   "directory.person.needsAddress":
     "Geben Sie eine E-Mail oder ein Telefon an, damit Ihre Agenten die Person erreichen.",
-  "directory.person.phoneHint": "Im internationalen Format, z. B. +15551234567.",
+  "directory.person.phoneHint":
+    "10 Ziffern für eine US-Nummer; für ein anderes Land mit + und der Ländervorwahl beginnen.",
   "directory.person.addressNote":
     "Eine neue Adresse braucht erneut die Einwilligung: die für die alte gilt nicht weiter.",
   "directory.edit": "Bearbeiten",

@@ -23,7 +23,7 @@ import {
   type LanguageUsed,
   languageFor,
   type MessagingChannel,
-  normalizePhone,
+  normalizeEnteredPhone,
   type OpsContactMessage,
   type OrganizationKind,
   QuietHours,
@@ -146,12 +146,13 @@ export function contactView(
 }
 
 function phoneOrThrow(raw: string, field: string): string {
-  const v = normalizePhone(raw);
+  // Owner, 2026-11-27: a person types a US number's 10 digits (`normalizeEnteredPhone`).
+  const v = normalizeEnteredPhone(raw);
   if (!v) {
     throw new HttpError(
       422,
       "invalid_phone",
-      `${field}: give the number in international form, e.g. +15551234567`,
+      `${field}: give 10 digits for a US number, or + and the country code for another`,
     );
   }
   return v;

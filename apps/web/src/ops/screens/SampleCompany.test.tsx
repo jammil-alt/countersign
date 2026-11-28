@@ -188,7 +188,7 @@ describe("the Sandbox's sample company", () => {
       { email: "pat@mezonas.co", phone: "(512) 555-1234" },
     ]);
     await waitFor(() =>
-      expect(within(card).getByTestId("ops-sandbox-delivery-phone")).toHaveValue("+15125551234"),
+      expect(within(card).getByTestId("ops-sandbox-delivery-phone")).toHaveValue("(512) 555-1234"),
     );
   });
 });

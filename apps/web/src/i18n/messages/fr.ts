@@ -1560,7 +1560,8 @@ export const fr: Messages = {
   "contacts.status.no-answer": "sans réponse",
   "contacts.add": "Ajouter un contact",
   "contacts.name": "Nom",
-  "contacts.phoneHint": "Avec l'indicatif du pays, p. ex. +33 6 12 34 56 78.",
+  "contacts.phoneHint":
+    "10 chiffres pour un numéro américain ; pour un autre pays, commencez par + et son indicatif.",
   "contacts.whatsappHint": "Laissez vide si la personne n'utilise pas WhatsApp.",
   "contacts.agreedToHear":
     "La personne a accepté d'être contactée par vous à ces numéros et à cette adresse",
@@ -1775,7 +1776,8 @@ export const fr: Messages = {
   "directory.person.added": "Ajoutée.",
   "directory.person.needsAddress":
     "Indiquez un e-mail ou un téléphone pour que vos agents puissent la joindre.",
-  "directory.person.phoneHint": "Au format international, par ex. +15551234567.",
+  "directory.person.phoneHint":
+    "10 chiffres pour un numéro américain ; pour un autre pays, commencez par + et son indicatif.",
   "directory.person.addressNote":
     "Une nouvelle adresse demande à nouveau son accord : celui de l'ancienne ne suit pas.",
   "directory.edit": "Modifier",
