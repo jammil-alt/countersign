@@ -28,7 +28,6 @@ export { isDatabaseDrop } from "./drops";
 export * from "./ledger";
 // §1.215: a client's saved match rules (the matching engine's first tier).
 export * from "./match-rules";
-export * from "./reconciliations";
 export {
   accountIn,
   membershipsOfUser,
@@ -36,6 +35,7 @@ export {
   userMemberships,
   userWithMemberships,
 } from "./queries";
+export * from "./reconciliations";
 // Step model §10f: a record type's store over one table.
 export * from "./records";
 export * from "./schema";

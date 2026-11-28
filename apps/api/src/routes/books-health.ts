@@ -1,7 +1,7 @@
 // Books health (docs/plan.md §1.216): the one-page report on a client's QuickBooks. The checks
 // library (core `checkBooks`) runs on the connection's synced records (connectors `loadQboBooks`);
 // this route is the only place that adds what QuickBooks' API doesn't say, which accounts were
-// reconciled, from the Bookkeeping pack's signed-off reconciliations (apps/api wires packs; the
+// reconciled, from Bookkeeping's signed-off reconciliations (apps/api wires packs; the
 // platform's library never imports one).
 
 import { loadQboBooks } from "@countersign/connectors";
@@ -12,8 +12,7 @@ import {
   QBO_CONNECTOR_ID,
   routes,
 } from "@countersign/core";
-import { connection, type Tx, tenantPack } from "@countersign/db";
-import { reconciliation } from "@countersign/pack-bookkeeping";
+import { connection, reconciliation, type Tx, tenantPack } from "@countersign/db";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { type AppEnv, ensureClient, mount } from "../http";
@@ -91,6 +90,8 @@ async function reconciledThrough(
     .where(
       and(
         eq(reconciliation.tenantId, tenantId),
+        // Owner, 2026-11-28: Bookkeeping's own; another area's never says an account is reconciled.
+        eq(reconciliation.area, "bookkeeping"),
         eq(reconciliation.status, "signed_off"),
         sql`strpos(${reconciliation.pairKey}, ${marker}) > 0`,
       ),

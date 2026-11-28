@@ -120,7 +120,11 @@ describe.skipIf(!h)("reconcile.keep on the database", () => {
 
   it("never carries or shows one client's reconciliation to another", async () => {
     const out = await keepReconciliations(
-      { ...october, asOf: "2026-11-30", sides: [{ name: "Bills", rows: [] }, october.sides[1]] },
+      {
+        ...october,
+        asOf: "2026-11-30",
+        sides: [{ name: "Bills", rows: [] }, october.sides[1] as (typeof october.sides)[number]],
+      },
       ctx(H.B),
       ports(),
     );
