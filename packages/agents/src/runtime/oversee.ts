@@ -946,10 +946,16 @@ export async function overseeStep(
 /** v0.25 (§10.26): the most lookups one review makes before it must decide. */
 export const OWNER_LOOKUPS_MAX = 5;
 
+/** v0.26: the most read tools offered to one review (the workflow's own first). */
+export const OWNER_READ_TOOLS_MAX = 40;
+
 /**
  * The agent's own read tools, for the owner's lookups: its skills' tools, its extra tools and the
- * actions its workflows' steps use, those that only read (`sideEffect: none`), never asking
- * another agent. Each runs read-only through the gate, within the agent's bindings and grants.
+ * actions its workflows' steps use, then (owner, 2026-11-28) every other read of the connections
+ * the agent is bound to (the vendors and bills of its QuickBooks, though its workflow never reads
+ * them), those that only read (`sideEffect: none`), never asking another agent, at most
+ * `OWNER_READ_TOOLS_MAX`. Each runs read-only through the gate, within the agent's bindings and
+ * grants: being offered a tool never widens what the agent may reach.
  */
 export async function ownerReadTools(
   deps: RuntimeDeps,
@@ -967,5 +973,19 @@ export async function ownerReadTools(
     if (m[1]) ids.add(m[1]);
   }
   ids.delete("agents.ask");
-  return [...ids].filter((id) => deps.tools.get(id)?.spec.sideEffect === "none").sort();
+  const reads = (id: string) => deps.tools.get(id)?.spec.sideEffect === "none";
+  const own = [...ids].filter(reads).sort();
+  // The other reads of the connectors it is bound to.
+  const bound = deps.tools
+    .list()
+    .filter(
+      (t) =>
+        t.kind === "connector" &&
+        agent.bindings?.[t.connector.manifest.id] !== undefined &&
+        t.spec.sideEffect === "none" &&
+        !ids.has(t.spec.id),
+    )
+    .map((t) => t.spec.id)
+    .sort();
+  return [...own, ...bound].slice(0, OWNER_READ_TOOLS_MAX);
 }

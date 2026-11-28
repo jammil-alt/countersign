@@ -29,6 +29,7 @@ import {
   type OversightStore,
   overseeStep,
   ownerHistory,
+  ownerReadTools,
   runPlan,
   WATCH_PREAMBLE,
 } from "./oversee";
@@ -235,6 +236,21 @@ describe("the owner reviews v4 steps", () => {
     expect(model.requests).toHaveLength(2);
     const last = model.requests[1]?.messages.at(-1);
     expect(Array.isArray(last?.content) && last.content[0]).toMatchObject({ type: "tool_result" });
+  });
+
+  it("offers every read of the connections the agent is bound to, never a write", async () => {
+    const d = deps(new FakeModel([]));
+    const agent = {
+      bundle: { definition: { extraTools: [], skills: [] }, workflows: [] },
+      bindings: { testkit: "conn-1" },
+    } as never;
+    const tools = await ownerReadTools(d, "t1", agent);
+    expect(tools).toContain(TESTKIT_QUERY_TOOL);
+    expect(tools).not.toContain(TESTKIT_UPDATE_TOOL);
+    // Not bound: nothing of that connector.
+    expect(
+      await ownerReadTools(d, "t1", { ...(agent as object), bindings: {} } as never),
+    ).not.toContain(TESTKIT_QUERY_TOOL);
   });
 
   it("reads its conversation about the step when it reviews after an answer", async () => {
