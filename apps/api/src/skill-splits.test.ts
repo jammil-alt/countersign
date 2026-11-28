@@ -37,13 +37,7 @@ import {
   withRecording,
 } from "@countersign/llm";
 import { DEFAULT_FIXTURE_DIR, fileFixtureStore } from "@countersign/llm/node";
-import {
-  catalogItem,
-  itemMatch,
-  parseLine,
-  VENDOR_INVOICE_SKILLS,
-  VENDOR_INVOICE_WRITES,
-} from "@countersign/pack-materials";
+import { catalogItem, itemMatch, parseLine } from "@countersign/pack-materials";
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -63,6 +57,22 @@ type J = any;
 
 const platform = createPlatform({ connectors: deploymentConnectors({}, false) });
 const lookup = toolLookup(platform.tools.specs());
+
+/** The skills and write tools of the "Process a vendor invoice" pattern (`patterns.invoice`). */
+const VENDOR_INVOICE_SKILLS = [
+  "docs.read-document",
+  "docs.check-totals",
+  "materials.lookup-existing",
+  "materials.match-unmatched",
+  "materials.check-matches",
+  "materials.compare-prices",
+] as const;
+const VENDOR_INVOICE_WRITES = [
+  "docs.reading.record",
+  "materials.matches.record",
+  "materials.prices.record",
+  "materials.prices.check",
+] as const;
 
 /** The split's new built-ins and their kinds. */
 const SPLIT = {

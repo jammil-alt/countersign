@@ -14,13 +14,11 @@
 //
 // The old skills stay registered, unchanged, for stored agents (invariant 3).
 
-import { lazy, lazyObject, type processes, type SkillDefinition } from "@countersign/core";
+import { lazy, lazyObject, type SkillDefinition } from "@countersign/core";
 import { DEFAULT_MODELS } from "@countersign/llm";
 import { z } from "zod";
 import { PACK_ID } from "./ids";
 import { jsonSchemaOf } from "./pack";
-
-type Step = processes.Step;
 
 const CATEGORY = "Bookkeeping";
 const Id = z.uuid();
@@ -182,136 +180,3 @@ export const BOOKKEEPING_SPLIT_SKILLS: readonly SkillDefinition[] = [
   SUGGEST_MATCHES_SKILL,
   READ_STATEMENT_DOCUMENT_SKILL,
 ];
-
-// ── Step patterns for the template stream ──────────────────────────────────────────────────────
-
-/** Categorize the open transactions: reads, the AI's proposals, a Save to records write for each. */
-export function categorizeSteps(bankTxnIds: string, prefix = ""): Step[] {
-  const id = (s: string) => `${prefix}${s}`;
-  return [
-    {
-      id: id("open"),
-      name: "The open transactions",
-      kind: "read",
-      tool: "bookkeeping.transactions.open",
-      input: { ids: bankTxnIds },
-      client: { visible: false },
-    },
-    {
-      id: id("chart"),
-      name: "The chart of accounts",
-      kind: "read",
-      // One chart of accounts (Shared): the classifications Bookkeeping books to.
-      tool: "ledger.accounts.list",
-      input: { classifications: ["expense", "revenue", "asset", "liability", "equity"] },
-      client: { visible: false },
-    },
-    {
-      id: id("propose"),
-      name: "Propose accounts",
-      kind: "skill",
-      skill: PROPOSE_ACCOUNTS_SKILL.id,
-      input: {
-        transactions: `{{steps.${id("open")}.output.transactions}}`,
-        accounts: `{{steps.${id("chart")}.output.accounts}}`,
-      },
-      client: { visible: true, label: "Proposed accounts for new transactions" },
-    },
-    {
-      id: id("each-proposal"),
-      name: "Each proposal",
-      kind: "for_each",
-      over: `{{steps.${id("propose")}.output.proposals}}`,
-      concurrency: 1,
-      steps: [
-        {
-          id: id("save-proposal"),
-          name: "Save to records: the proposed booking",
-          kind: "write",
-          tool: "bookkeeping.booking.propose",
-          input: {
-            bankTxnId: "{{item.bankTxnId}}",
-            lines: "{{item.lines}}",
-            confidence: "{{item.confidence}}",
-            reason: "{{item.reason}}",
-          },
-          client: { visible: false },
-        },
-      ],
-    },
-    {
-      id: id("each-note"),
-      name: "Each note",
-      kind: "for_each",
-      over: `{{steps.${id("propose")}.output.notes}}`,
-      concurrency: 1,
-      steps: [
-        {
-          id: id("save-note"),
-          name: "Save to records: what the account is for",
-          kind: "write",
-          tool: "bookkeeping.account.note",
-          input: {
-            ledgerAccountId: "{{item.ledgerAccountId}}",
-            note: "{{item.note}}",
-            sources: "{{item.sources}}",
-          },
-          client: { visible: false },
-        },
-      ],
-    },
-  ];
-}
-
-/** Explain what a reconciliation left: a read, the AI's suggestions, a write for each. */
-export function leftoverSteps(reconciliationId: string, prefix = ""): Step[] {
-  const id = (s: string) => `${prefix}${s}`;
-  return [
-    {
-      id: id("recon"),
-      name: "The reconciliation",
-      kind: "read",
-      tool: "bookkeeping.reconcile.open",
-      input: { reconciliationId },
-      client: { visible: false },
-    },
-    {
-      id: id("suggest"),
-      name: "Suggest matches for what is left",
-      kind: "skill",
-      skill: SUGGEST_MATCHES_SKILL.id,
-      input: { reconciliation: `{{steps.${id("recon")}.output}}` },
-      client: { visible: false },
-    },
-    {
-      id: id("each-match"),
-      name: "Each suggestion",
-      kind: "for_each",
-      over: `{{steps.${id("suggest")}.output.proposals}}`,
-      concurrency: 1,
-      steps: [
-        {
-          id: id("save-match"),
-          name: "Save to records: the suggested match",
-          kind: "write",
-          tool: "bookkeeping.reconcile.propose",
-          input: {
-            reconciliationId,
-            aItemIds: "{{item.aItemIds}}",
-            bItemIds: "{{item.bItemIds}}",
-            reason: "{{item.reason}}",
-            confidence: "{{item.confidence}}",
-          },
-          client: { visible: false },
-        },
-      ],
-    },
-  ];
-}
-
-/** The tools the patterns' write steps call (an agent lists them in `extraTools`). */
-export const BOOKKEEPING_SPLIT_WRITES = [
-  "bookkeeping.booking.propose",
-  "bookkeeping.account.note",
-  "bookkeeping.reconcile.propose",
-] as const;

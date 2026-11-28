@@ -52,8 +52,6 @@ import {
   parseLine,
   priceObservation,
   SEMANTIC_MATCH_VENDOR,
-  VENDOR_CATALOG_SKILLS,
-  VENDOR_CATALOG_TOOLS,
   vendorItem,
   vendorItemText,
 } from "@countersign/pack-materials";
@@ -71,6 +69,24 @@ import { createPlatform, deploymentConnectors } from "./platform";
 import { executeRun } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 import vendorCatalogWorkflow from "./vendor-catalog.workflow.json";
+
+/** The skills and tools of the vendor-first matching workflow (`vendor-catalog.workflow.json`). */
+const VENDOR_CATALOG_SKILLS = [
+  "materials.match-vendor",
+  "materials.match-sku-vendor",
+  SEMANTIC_MATCH_VENDOR,
+  MASTER_ITEM_MANAGER,
+  "materials.check-matches",
+] as const;
+const VENDOR_CATALOG_TOOLS = [
+  "materials.vendor_items.similar",
+  "materials.master_items.candidates",
+  "materials.vendor_items.register",
+  "materials.embeddings.write",
+  // The AI skills' retrieval reads.
+  "materials.vendor_items.list",
+  "materials.catalog.search",
+] as const;
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 type J = any;

@@ -296,8 +296,6 @@ export function endSteps(workflow: Pick<Workflow, "steps">): EndStep[] {
     .filter((s): s is EndStep => s.kind === "end");
 }
 
-export const NOTHING_TO_DO_DEFAULT = "";
-
 /** What an End delivers: outputs by id, or nothing to do with its reason (never both, §9). */
 export function setEndOutputs(
   workflow: Workflow,

@@ -265,9 +265,6 @@ export function addWorkflow(
   } as AgentBundle["workflows"][number];
 }
 
-/** A start on the main workflow with nothing to it until it gets one: started by hand. */
-export const BY_HAND: TriggerOn = { type: "manual", input: { type: "object", properties: {} } };
-
 // ── New steps ────────────────────────────────────────────────────────────────────────────────────
 
 export type LogicKind = "if" | "for_each" | "repeat" | "wait" | "stop";

@@ -13,7 +13,6 @@ const OPS = ["operator"] as const;
 const CLIENT_ADMIN = ["client_admin"] as const;
 
 export const EXPORT_STATUSES = ["running", "ready", "failed"] as const;
-export type ExportStatus = (typeof EXPORT_STATUSES)[number];
 export const EXPORT_REASON_MAX = 500;
 /** The longest period one accountant or audit export covers. */
 export const EXPORT_PERIOD_MAX_DAYS = 366;

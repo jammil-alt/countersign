@@ -10,9 +10,6 @@ import { dispatchByIds } from "./runs/dispatch";
 import type { RunDeps } from "./runs/execute";
 import { catchUpZoho } from "./zoho/sync";
 
-/** The connectors whose synced records a step can bring up to date before it reads them. */
-export const FEEDS_CAUGHT_UP: readonly string[] = [ZOHO_CRM_CONNECTOR_ID];
-
 /**
  * The run's catch-up for a pack tool's feed, or null where the run has no credentials to read the
  * client's tools with (tests without them). Events a catch-up raises are dispatched at once when

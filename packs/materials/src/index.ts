@@ -50,7 +50,6 @@ export * from "./contracts/tools";
 export { seedDemoPrices } from "./demo";
 export { MATERIALS_EVENTS, materialsEventRegistry } from "./events";
 export { MATERIALS_HANDLERS, MATERIALS_SKILLS, materialsManifest, PACK_ID } from "./manifest";
-export * from "./patterns";
 export { checkPrices } from "./pricing/check";
 export * from "./pricing/contract";
 export { PricingError, recordPrices } from "./pricing/record";
@@ -89,7 +88,6 @@ export {
   stripTerms,
 } from "./vendor/embedding-text";
 export { MATERIALS_MATCHERS, MATERIALS_RETIRED_TOOLS } from "./vendor/matchers";
-export * from "./vendor/patterns";
 export {
   type LoadedDocument,
   lineEmbeddingText,

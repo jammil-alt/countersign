@@ -587,64 +587,6 @@ function CountSlot() {
   );
 }
 
-/** Rows that hold the agents' place in the sidebar while they load, the size of real rows. */
-export function SidebarAgentSkeleton({ rows }: { rows: number }) {
-  return (
-    <>
-      {Array.from({ length: rows }, (_, i) => (
-        <div
-          // biome-ignore lint/suspicious/noArrayIndexKey: identical placeholder rows.
-          key={i}
-          aria-hidden
-          data-testid="sidebar-agent-skeleton"
-          className="ds-navitem ui-navitem ui-navagent ui-navskel"
-        >
-          <span className="flex min-w-0 items-center gap-2.5">
-            <span className="ui-agentbadge ui-agentbadge--sm ui-skel" />
-            <span className="ui-navitem__label flex min-w-0 flex-col gap-1">
-              <span className="ui-skel ui-navskel__bar--name" />
-              <span className="ui-skel ui-navskel__bar--line" />
-            </span>
-          </span>
-        </div>
-      ))}
-    </>
-  );
-}
-
-/** An agent's row in the sidebar: its badge, its name, and a muted line (role · status). */
-export function SidebarAgent({
-  to,
-  name,
-  line,
-  badge,
-  testId,
-}: {
-  to: string;
-  name: string;
-  line?: ReactNode;
-  badge: ReactNode;
-  testId?: string;
-}) {
-  const { rail } = useContext(SidebarRail);
-  return (
-    <NavLink
-      to={to}
-      data-testid={testId}
-      data-tip={rail ? name : undefined}
-      className="ds-navitem ui-navitem ui-navagent"
-    >
-      <span className="flex min-w-0 items-center gap-2.5">
-        {badge}
-        <span className="ui-navitem__label min-w-0">
-          <span className="block truncate text-ink">{name}</span>
-          {line ? <span className="block truncate text-xs text-ink-muted">{line}</span> : null}
-        </span>
-      </span>
-    </NavLink>
-  );
-}
-
 /** How tall the fade over the nav's last rows is while more is below (shell.css). */
 const NAV_FADE_PX = 32;
 

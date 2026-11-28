@@ -7,7 +7,6 @@ import {
   CONVERSE_SKILL,
   FORMS_REQUEST_SKILL,
   processes,
-  promptJson,
   REACH_OUT_SKILL,
   type SkillDefinition,
   skillKind,
@@ -230,8 +229,4 @@ export function stepCatalogForPrompt(ctx: BuilderContext): Record<string, unknow
         }
       : {}),
   };
-}
-
-export function stepCatalogBlock(ctx: BuilderContext): string {
-  return `<catalog>\n${promptJson(stepCatalogForPrompt(ctx))}\n</catalog>`;
 }

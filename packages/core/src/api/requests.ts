@@ -55,7 +55,6 @@ export const RequestResolution = z
     message: "a declined request links no versions",
     path: ["links"],
   });
-export type RequestResolutionInput = z.input<typeof RequestResolution>;
 
 const Person = z.object({ id: z.string(), email: z.string(), name: z.string().nullable() });
 const Named = z.object({ id: z.string(), name: z.string() });

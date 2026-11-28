@@ -101,10 +101,6 @@ export function refuse(
   return { ok: false, status: STATUS[code], code, message, setCookies };
 }
 
-export function isRefusal(value: unknown): value is AuthRefusal {
-  return typeof value === "object" && value !== null && (value as { ok?: unknown }).ok === false;
-}
-
 /** What an adapter learns from a request: which app_user it is, and cookies to set. */
 export type Identification =
   | {
