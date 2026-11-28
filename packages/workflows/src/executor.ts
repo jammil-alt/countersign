@@ -3426,6 +3426,10 @@ class Executor {
         const resolved: processes.ConversationStep = {
           ...step,
           with: renderTemplate(step.with, frame.scope),
+          // What earlier steps prepared for it: data, resolved like any step's input.
+          ...(step.context
+            ? { context: resolveTemplate(step.context, frame.scope) as Record<string, unknown> }
+            : {}),
         };
         const stepRunId = await log.start({
           runId: run.id,

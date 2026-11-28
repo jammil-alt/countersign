@@ -14,6 +14,7 @@ import {
   DEFAULT_OPENING,
   findResultSchema,
   foundOf,
+  PREPARED_RULE,
   parseFindField,
   requiredFindFields,
   splitGoal,
@@ -178,6 +179,19 @@ describe("into the engine", () => {
     expect(input.limits).toMatchObject({ waitPerReply: "1440 minutes", deadline: "20160 minutes" });
     const short = toConverseInput(step({ deadline: { after: "2 hours" } })) as ConverseInput;
     expect(short.limits).toMatchObject({ waitPerReply: "120 minutes", deadline: "120 minutes" });
+  });
+
+  // Staging, 2026-11-28: the questions an earlier step prepared reach the conversation as data.
+  it("gives what an earlier step prepared as data, with a fixed rule to use it", () => {
+    const input = toConverseInput(
+      step({ context: { questions: "Which project was the Home Depot receipt for?" } }),
+    ) as ConverseInput;
+    expect(input.data).toEqual({
+      prepared: { questions: "Which project was the Home Depot receipt for?" },
+    });
+    expect(input.goal).toContain(PREPARED_RULE);
+    expect(input.goal).not.toContain("Home Depot");
+    expect((toConverseInput(step()) as ConverseInput).goal).not.toContain(PREPARED_RULE);
   });
 
   it("makes a call gather or confirm only, with no tools, announcing the recording", () => {

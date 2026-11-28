@@ -276,6 +276,12 @@ export const ConversationStep = z.object({
   /** What it must find out: field name to record type, `?` for optional. */
   find: z.record(z.string(), z.string()).default({}),
   maxTurns: z.number().int().min(1).max(20).default(4),
+  /**
+   * Staging, 2026-11-28: what earlier steps prepared for it (a v5 Contact step's input: the
+   * questions to ask, what is missing), templates resolved when it starts. Data the conversation
+   * reads, never its instructions (invariant 9).
+   */
+  context: z.record(z.string(), z.unknown()).optional(),
   messages: z
     .strictObject({
       first: ApprovalRequirement.default("required"),
