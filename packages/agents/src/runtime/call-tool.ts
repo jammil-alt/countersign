@@ -718,6 +718,8 @@ async function dispatch(
               // Review 2, item 2: a retry's write signed because of an earlier change, which
               // the card names so the person checks it first.
               retry: step.signedBecause ?? null,
+              // §10.26: the run goes on on a draft fix, where every write is signed.
+              draft: step.onDraft === true,
             }) as JsonObject,
           },
           // v0.12 W1-D: the items one step proposes are signed together.
@@ -1181,7 +1183,9 @@ async function signedRecordSave(
     ? stage === "live"
       ? "This agent suggests only: its saves to our records wait for you."
       : `This agent is in its ${stage ?? "bench"} stage: every save waits for you.`
-    : "This step asks for an approval before it saves.";
+    : step.onDraft === true && !stepAsks
+      ? "This run goes on with a fix we drafted: every save waits for you."
+      : "This step asks for an approval before it saves.";
   const records = deps.ports.records;
   if (!records?.propose) {
     return {

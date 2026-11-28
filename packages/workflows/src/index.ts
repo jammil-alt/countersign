@@ -2,6 +2,8 @@
 // injected ports, a fake runner for tests, and the pure trigger router.
 // Allowed workspace dependencies: agents threads senses db core. See docs/plan.md §2.
 
+// §10.26 (v0.26): what a run may continue from, on its own version or a draft's.
+export * from "./continuation";
 export {
   DEFAULT_APPROVAL_TIMEOUT,
   type ExecutorContext,

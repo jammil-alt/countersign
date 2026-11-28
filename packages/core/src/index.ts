@@ -131,6 +131,8 @@ export * from "./api/routes";
 export * from "./api/run-audit";
 // R8: what a run's rows say about a step's checks (docs/plan.md §1.86).
 export * from "./api/run-checks";
+// §10.26 (v0.26): a run that continues another, as its trigger records it.
+export * from "./api/run-continuation";
 // v0.12 W1-E
 export * from "./api/run-controls";
 // UI cleanup (stream A)

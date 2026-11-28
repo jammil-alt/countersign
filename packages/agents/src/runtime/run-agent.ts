@@ -124,6 +124,11 @@ export interface RunAgentInput {
   /** A retry's step: the failed run whose approved, not-done writes it may carry (§10.10). */
   retryOf?: string | undefined;
   /**
+   * §10.26 (v0.26): the run continues on a version that isn't the agent's live one: every write
+   * of the step waits for a person, whatever its approval says (invariant 8, as in a trial).
+   */
+  signAllWrites?: boolean | undefined;
+  /**
    * Follow-up 2: the platform's retry of this step's durable work (its earlier try stopped): the
    * budgets go on from what the earlier tries of the same work spent. Absent or false: a new run
    * of the step (its first try, a run again after a release or the lead's help, an oversight
@@ -466,6 +471,25 @@ export function sourcesFromInput(def: SkillDefinition, input: unknown): string[]
 }
 
 /**
+ * Words of help a workflow step was handed beside its input (`help`: the lead's answer to its
+ * request for help, or §10.26 a continuation's words for the step that runs again), taken out
+ * of the input before it is checked against the skill's schema, which may allow no other field.
+ * They reach the model beside the input, as data (invariant 9). A skill whose input declares its
+ * own `help` field keeps it as its input.
+ */
+export function splitHelp(
+  schema: { properties?: unknown } | undefined,
+  input: unknown,
+): { input: unknown; help?: unknown } {
+  if (!isPlainObject(input) || !Object.hasOwn(input, "help")) return { input };
+  if (isPlainObject(schema?.properties) && Object.hasOwn(schema.properties, "help")) {
+    return { input };
+  }
+  const { help, ...rest } = input;
+  return { input: rest, help };
+}
+
+/**
  * Where a model's answer carries the markup of a tool call inside a field: it wrote several fields
  * into one ("…</purpose>\n<parameter name=\"missing\">…", staging 2026-11-27), so that field holds
  * the others and they are missing or wrong. Found by the call's own tags, or a field's name closed
@@ -680,14 +704,16 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   } else {
     return fail("runAgent needs a skill or a task");
   }
-  // Exceptions (./exceptions.ts): the person's answer the executor added as `help` is data beside
-  // the input, never part of it, so the skill's input schema never sees (or strips) it.
+  // R3, §10.26: help handed beside the input (a person's answer, the owner's instruction, a
+  // continuation's words) is data of its own, never checked as the input.
+  const split = splitHelp(def.input, input.input);
+  const checkedInput = checkAgainst(def.input, split.input);
+  // Exceptions (./exceptions.ts): a workflow step shows it with the instructions kept for it, so it
+  // reads once, as the answer to its question; any other skill gets it beside its input.
   const exceptionStep =
     input.exceptions === true && skillRef !== null && !input.asked && !input.loop;
-  const { help: answered, rest: stepInput } = exceptionStep
-    ? withoutHelp(input.input)
-    : { help: undefined, rest: input.input };
-  const checkedInput = checkAgainst(def.input, stepInput);
+  const answered = exceptionStep ? split.help : undefined;
+  const helpData = !exceptionStep && split.help !== undefined ? { help: split.help } : {};
   if (!checkedInput.ok) return fail(`invalid input: ${checkedInput.message}`);
   // PLATFORM_QA AI-7: the links the step was given are links `web.fetch` may read.
   deps.ports.web?.see(stepRunId, JSON.stringify(checkedInput.value) ?? "");
@@ -713,6 +739,8 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     // The step model (§8): a Loop never writes, whatever it lists.
     readOnly: asked !== undefined || stepLoop !== undefined,
     ...(input.retryOf ? { retryOf: input.retryOf } : {}),
+    // §10.26: a continuation on a draft has every write signed from the start (only tightens).
+    ...(input.signAllWrites ? { signAllWrites: true, onDraft: true } : {}),
     // No asks within an ask: the asked agent can't start a chain.
     ask:
       asked || stepLoop
@@ -1068,9 +1096,10 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       : {};
   const taskData = JSON.stringify(
     isTask
-      ? { input: checkedInput.value, ...learned, ...notDiscussed }
+      ? { input: checkedInput.value, ...helpData, ...learned, ...notDiscussed }
       : {
           input: checkedInput.value,
+          ...helpData,
           memory: memory.map((m) => m.note),
           ...learned,
           ...notDiscussed,
@@ -1471,13 +1500,4 @@ export async function askAgent(
       : `the asked agent stopped (${result.status}) without an answer`;
   await log.finishAskRun(from.tenantId, runId, { status: "failed", error: reason });
   return { ...base, status: "no_answer", answer: "", sources: [], reason };
-}
-
-/** The executor's `help` (a person's answer on the run again) apart from the step's own input. */
-function withoutHelp(value: unknown): { help: unknown; rest: unknown } {
-  if (value === null || typeof value !== "object" || Array.isArray(value) || !("help" in value)) {
-    return { help: undefined, rest: value };
-  }
-  const { help, ...rest } = value as Record<string, unknown>;
-  return { help, rest };
 }

@@ -5,6 +5,7 @@
 
 import { closeRunApprovalsTx } from "@countersign/agents";
 import {
+  CONTINUATION_TRIGGER,
   Decimal,
   errorGroupKey,
   type ModelCallBody,
@@ -35,13 +36,13 @@ import {
   type Tx,
   tenant,
 } from "@countersign/db";
-import { resumePoint } from "@countersign/workflows";
 import { and, desc, eq, gt, gte, inArray, lt, or, type SQL, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { csvFile } from "../exports/csv";
 import { type AppEnv, ensureClient, HttpError, iso, mount, mountFile, notFound } from "../http";
 import { queueFinishedRun } from "../run-audit/store";
 import { aboutRefs, aboutWhere, type SubjectSurface, subjectTextWhere } from "../runs/about";
+import { ContinueRunError, continueRun } from "../runs/continue";
 import { createRunRow } from "../runs/dispatch";
 import type { RunParams } from "../runs/instances";
 import { closeRunReachOuts, startAfterCommit } from "../runs/reconcile";
@@ -278,9 +279,16 @@ async function runInScope(tx: Tx, tenantIds: readonly string[], id: string) {
   return r;
 }
 
-/** The run's trigger and payload as they started it, to start the same again. */
+/**
+ * The run's trigger and payload as they started it, to start the same again. §10.26: what it
+ * continued is its own (a replay continues nothing).
+ */
 function sameTrigger(r: typeof run.$inferSelect) {
-  const { payload, ...trigger } = r.trigger as Record<string, unknown>;
+  const {
+    payload,
+    [CONTINUATION_TRIGGER]: _continued,
+    ...trigger
+  } = r.trigger as Record<string, unknown>;
   return { trigger, payload: payload ?? {} };
 }
 
@@ -363,56 +371,42 @@ export const RUNS_CSV_MAX = 5000;
 
 export function runControlRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsRetryRun, async (ctx) => {
-    const { tx, params, services } = ctx;
+    const { tx, params, services, session } = ctx;
     const r = await runInScope(tx, ctx.tenantIds, params.id);
     if (r.mode !== "live") throw new HttpError(409, "not_live", "only live runs are retried");
     if (r.status !== "failed")
       throw new HttpError(409, "not_failed", "only failed runs are retried");
-    const [already] = await tx
-      .select({ id: run.id })
-      .from(run)
-      .where(and(eq(run.retryOf, r.id), eq(run.tenantId, r.tenantId)))
-      .limit(1);
-    // DECISION: a run is retried once; a retry that fails is retried in its turn, so the attempts
-    // form one line (run → retry → retry) and each retry's carried approvals are unambiguous.
-    if (already) {
-      throw new HttpError(
-        409,
-        "already_retried",
-        `this run was retried as ${shortRunId(already.id)}; retry that one`,
-      );
-    }
-    const [v] = await tx
-      .select({ bundle: agentVersion.bundle })
-      .from(agentVersion)
-      .where(and(eq(agentVersion.id, r.agentVersionId), eq(agentVersion.tenantId, r.tenantId)));
-    const wf = v?.bundle.workflows.find((w) => w.slug === r.workflowSlug);
-    const failedAt = (r.error as { nodeId?: unknown } | null)?.nodeId;
-    const resumeFrom = wf
-      ? resumePoint(wf.workflow, typeof failedAt === "string" ? failedAt : null)
-      : null;
-    const { trigger, payload } = sameTrigger(r);
-    const req: RunParams = {
-      runId: uuidv7(),
-      tenantId: r.tenantId,
-      agentId: r.agentId,
-      agentVersionId: r.agentVersionId,
-      workflowSlug: r.workflowSlug,
-      mode: "live",
-      trigger: trigger as unknown as RunParams["trigger"],
-      payload,
-      retryOf: r.id,
-      resumeFrom,
-    };
+    // §10.26 (v0.26): a retry is a continuation on the run's own version, from its failed step.
     // The same checks as any live run: the agent must be active; the gate checks matrix, grant,
     // go-live stage and release again for every write (a trial agent has every write signed).
-    await createRunRow(tx, req);
-    await tx
-      .update(run)
-      .set({ retryOf: r.id, resumeFrom })
-      .where(and(eq(run.id, req.runId), eq(run.tenantId, r.tenantId)));
-    ctx.afterCommit(() => startAfterCommit(services, req));
-    return { runId: req.runId, shortId: shortRunId(req.runId), resumeFrom };
+    let continued: Awaited<ReturnType<typeof continueRun>>;
+    try {
+      continued = await continueRun(tx, {
+        runId: r.id,
+        tenantIds: [r.tenantId],
+        reason: "retry",
+        by: session.user.id,
+      });
+    } catch (error) {
+      if (!(error instanceof ContinueRunError)) throw error;
+      // DECISION: a run is retried once; a retry that fails is retried in its turn, so the
+      // attempts form one line (run → retry → retry) and each retry's carried approvals are
+      // unambiguous (`continueRun` holds this for every continuation).
+      if (error.code === "already_continued" && error.details.existing) {
+        throw new HttpError(
+          409,
+          "already_retried",
+          `this run was retried as ${shortRunId(error.details.existing)}; retry that one`,
+        );
+      }
+      throw new HttpError(error.status, error.code, error.message, error.details);
+    }
+    ctx.afterCommit(() => startAfterCommit(services, continued.params));
+    return {
+      runId: continued.runId,
+      shortId: continued.shortId,
+      resumeFrom: continued.resumeFrom,
+    };
   });
 
   mount(app, routes.opsCancelRun, async (ctx) => {

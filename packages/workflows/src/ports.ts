@@ -42,6 +42,12 @@ export interface RunInfo {
    * approved, not-done writes with the same input under their original idempotency keys.
    */
   retryOf?: string | undefined;
+  /**
+   * §10.26 (v0.26): a continuation on a version that isn't the agent's live one (a draft fix):
+   * every write of the run waits for a person, whatever its steps' approval says, and a write
+   * nobody signed never goes ahead on `ifNoAnswer: proceed`. Only tightens (invariant 8).
+   */
+  signAllWrites?: boolean | undefined;
   // R3 (docs/plan.md §1.86, §9)
   /**
    * The client's time zone (IANA), for business-hours deadlines when no hours port is wired (the

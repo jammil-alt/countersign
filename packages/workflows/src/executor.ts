@@ -239,6 +239,12 @@ export interface RunResume {
       record?: processes.StepRecord;
     }
   >;
+  /**
+   * §10.26 (v0.26): words for the first step that runs again (`at`: the step at `from`, or the
+   * step inside it that failed), handed to it beside its input as `help`, as a skill's re-run
+   * after the lead's answer is (`needsHelp`): data, never instructions (invariant 9).
+   */
+  help?: { at: string; words: string };
 }
 
 export type RunEndStatus = "succeeded" | "failed" | "cancelled";
@@ -1828,7 +1834,29 @@ class Executor {
   /** A work step's input for an attempt: resolved, and as an action's tool takes it. */
   stepInput(step: SkillStep | ActionStep, frame: Frame, opts: WorkOptions): unknown {
     const input = this.inputOf(step, frame);
-    return opts.mapInput ? opts.mapInput(input) : input;
+    return this.withContinuationHelp(step, frame, opts.mapInput ? opts.mapInput(input) : input);
+  }
+
+  /**
+   * §10.26 (v0.26): a continuation's help for the step it names (`resume.help.at`), beside its
+   * input as `help`, as the re-run after the lead's answer has it (`needsHelp`): data, which the
+   * runtime hands the skill as such (invariant 9). A step reused from the run continued never gets
+   * here; one whose input isn't an object can't hold the words and fails, saying so.
+   */
+  // DECISION: every attempt at the named step in this run gets the words (each item of a loop,
+  // an oversight retry, the confer before its approval), so whatever reads the step's input reads
+  // the same one. Only a skill step takes them (a tool's input is the tool's own: the API refuses
+  // help for a step that isn't an AI step, `continuationPlan`); steps inside a use step's
+  // automation are never named, their ids being its own.
+  withContinuationHelp(step: SkillStep | ActionStep, frame: Frame, input: unknown): unknown {
+    const help = this.ctx.resume?.help;
+    if (!help || help.at !== step.id || frame.automation || !("skill" in step)) return input;
+    if (!isPlainObject(input)) {
+      throw new Error(
+        "the continuation's help can't be handed to this step: its input isn't an object",
+      );
+    }
+    return { ...input, help: help.words };
   }
 
   /**
