@@ -1,12 +1,14 @@
 // The run's "Supervisor run" tab (owner, 2026-11-28: "a UI that allows to audit the decision
 // process and even provide feedback that can get added to the memory md of the agent… make it more
-// step focused: list the steps that it reviewed, even if it approves, and then the ones it had to
-// intervene"). Every step of the run in order, with the supervisor's (the area owner's, §10.11,
-// §10.15, §10.26) verdict on it: passed, approved after a review, stepped in, asked a person,
-// stopped the run, flagged but not reviewed, or not watched. A step it stepped in on opens with
-// what it decided and why, the input it changed, who it asked and the answer, a step's own
-// question about a case its plan didn't cover, and what it proposed. Any step can take feedback
-// (right call, wrong call or a note), added to the owner's notes, its Markdown memory file.
+// step focused… list out all the steps and make them collapsible; steps that it did not interject
+// or review just grey them out to show it was there but it did not need to review"). Every step
+// of the workflow in order, each run of it (a for-each's items one by one) with the supervisor's
+// (the area owner's, §10.11, §10.15, §10.26) verdict on it: approved after a review, stepped in,
+// asked a person, stopped the run or flagged but not reviewed open at once; passed with nothing
+// off, not watched and didn't run are greyed and closed. A step it stepped in on shows what it
+// decided and why, the input it changed, who it asked and the answer, a step's own question about
+// a case its plan didn't cover, and what it proposed. Any step it watched takes feedback (right
+// call, wrong call or a note), added to the owner's notes, its Markdown memory file.
 
 import {
   type OversightDecisionView,
@@ -25,6 +27,7 @@ import { BeforeAfter } from "../../ui/activity";
 import { TextArea } from "../../ui/forms";
 import { Button, Card, EmptyState, ErrorNotice, Tag } from "../../ui/primitives";
 import { type ChipState, StatusChip } from "../../ui/status";
+import { parseNodeId } from "./checklist";
 import { OVERSIGHT_CAUSE_WORDS, OWNER_ACTION_WORDS } from "./words";
 
 type RunDetail = ResponseOf<typeof apiRoutes.opsRun>;
@@ -39,7 +42,8 @@ export type StepVerdict =
   | "asked"
   | "stopped"
   | "flagged"
-  | "not_watched";
+  | "not_watched"
+  | "not_run";
 
 const VERDICT_CHIP: Record<StepVerdict, { state: ChipState; words: string }> = {
   passed: { state: "checked", words: "Passed" },
@@ -49,11 +53,28 @@ const VERDICT_CHIP: Record<StepVerdict, { state: ChipState; words: string }> = {
   stopped: { state: "failed", words: "Stopped the run" },
   flagged: { state: "waiting", words: "Flagged, not reviewed" },
   not_watched: { state: "idle", words: "Not watched" },
+  not_run: { state: "idle", words: "Didn't run" },
 };
 
-/** One step of the run, with everything the supervisor did about it. */
+/** Verdicts the supervisor had nothing to do with: greyed, and closed until opened. */
+const QUIET: StepVerdict[] = ["passed", "not_watched", "not_run"];
+
+/** A step of the workflow that ran, in order (`stepModel.eachStep`), with how deep it sits. */
+export interface PlannedStep {
+  id: string;
+  name: string;
+  depth: number;
+}
+
+/** One step of the workflow (or one run of it), with everything the supervisor did about it. */
 export interface SupervisedStep {
+  /** The node it ran as (a for-each item's `<loop>:<i>:<step>`), else the step's id. */
   nodeId: string;
+  name: string | null;
+  depth: number;
+  /** A for-each item's place (1, 2, …) when the step ran more than once. */
+  item: number | null;
+  ran: boolean;
   checks: OwnerCheckView[];
   decisions: OversightDecisionView[];
   /** The step's own questions about a case its plan didn't cover (`needsHelp`). */
@@ -87,21 +108,23 @@ export function stepVerdict(
 }
 
 /**
- * The run's steps in the order they ran, each with the supervisor's checks, decisions and the
- * step's own questions; proposals that name no step of the run come back apart.
+ * Every step of the workflow in its order, each run of it in the order it ran (a step that didn't
+ * run on this path is there too, as `not_run`), then any node the workflow doesn't name; and the
+ * proposals that name no step of the run.
  */
 export function supervisedSteps(
+  planned: readonly PlannedStep[],
   steps: readonly Step[],
   checks: readonly OwnerCheckView[],
   oversight: readonly OversightDecisionView[],
   inbox: readonly Item[],
 ): { steps: SupervisedStep[]; otherProposals: Item[] } {
-  const order: string[] = [];
+  const ranOrder: string[] = [];
   const seen = new Set<string>();
   const add = (node: string) => {
     if (seen.has(node)) return;
     seen.add(node);
-    order.push(node);
+    ranOrder.push(node);
   };
   for (const s of [...steps].sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""))) {
     add(s.nodeId);
@@ -114,7 +137,12 @@ export function supervisedSteps(
   }
   const proposals = inbox.filter((i) => i.subjectType && PROPOSAL_SUBJECTS.includes(i.subjectType));
   const placed = new Set<string>();
-  const out = order.map((nodeId) => {
+  const entry = (
+    nodeId: string,
+    at: { name: string | null; depth: number },
+    item: number | null,
+    ran: boolean,
+  ): SupervisedStep => {
     const c = checks.filter((x) => x.nodeId === nodeId).sort((a, b) => a.attempt - b.attempt);
     const d = oversight.filter((x) => x.nodeId === nodeId);
     const h = inbox.filter((i) => helpNode(i) === nodeId);
@@ -122,13 +150,35 @@ export function supervisedSteps(
     for (const i of p) placed.add(i.id);
     return {
       nodeId,
+      name: at.name,
+      depth: at.depth,
+      item,
+      ran,
       checks: c,
       decisions: d,
       helps: h,
       proposals: p,
-      verdict: stepVerdict(c, d, h.length),
+      verdict: ran ? stepVerdict(c, d, h.length) : "not_run",
     };
-  });
+  };
+  const byStep = new Map<string, string[]>();
+  for (const node of ranOrder) {
+    const id = parseNodeId(node).stepId;
+    byStep.set(id, [...(byStep.get(id) ?? []), node]);
+  }
+  const used = new Set<string>();
+  const out: SupervisedStep[] = [];
+  for (const p of planned) {
+    const nodes = byStep.get(p.id) ?? [];
+    if (nodes.length === 0) out.push(entry(p.id, p, null, false));
+    nodes.forEach((node, i) => {
+      used.add(node);
+      out.push(entry(node, p, nodes.length > 1 ? i + 1 : null, true));
+    });
+  }
+  for (const node of ranOrder) {
+    if (!used.has(node)) out.push(entry(node, { name: null, depth: 0 }, null, true));
+  }
   return { steps: out, otherProposals: proposals.filter((i) => !placed.has(i.id)) };
 }
 
@@ -168,6 +218,7 @@ export function SupervisorRun({
   runId,
   tenantId,
   owner,
+  planned,
   steps,
   checks,
   oversight,
@@ -177,27 +228,35 @@ export function SupervisorRun({
   runId: string;
   tenantId: string;
   owner: RunOwnerView | null;
+  /** The workflow's steps in order. */
+  planned: readonly PlannedStep[];
   steps: readonly Step[];
   checks: readonly OwnerCheckView[];
   oversight: readonly OversightDecisionView[];
   inbox: readonly Item[];
-  /** A node's step name, from the workflow that ran. */
+  /** A node's step name, for a node the workflow doesn't name. */
   stepName: (nodeId: string) => string | null;
 }) {
-  const { steps: list, otherProposals } = supervisedSteps(steps, checks, oversight, inbox);
+  const { steps: list, otherProposals } = supervisedSteps(planned, steps, checks, oversight, inbox);
   const asked = new Map(inbox.map((i) => [i.id, i]));
   const who = owner ? owner.name : "The supervisor";
-  const reviewed = list.filter((s) => s.verdict !== "not_watched");
-  const steppedIn = reviewed.filter((s) => STEPPED_IN.includes(s.verdict)).length;
-  const passed = reviewed.filter((s) => s.verdict === "passed" || s.verdict === "approved").length;
-  const flagged = reviewed.filter((s) => s.verdict === "flagged").length;
+  const ran = list.filter((s) => s.ran);
+  const watched = ran.filter((s) => s.verdict !== "not_watched");
+  const reviewed = ran.filter((s) => !QUIET.includes(s.verdict) && s.verdict !== "flagged");
+  const steppedIn = steppedInCount(ran);
+  const flagged = ran.filter((s) => s.verdict === "flagged").length;
+  // Open: what it reviewed or stepped in on, and what was flagged; the rest stay closed.
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const isOpen = (s: SupervisedStep) => open[s.nodeId] ?? !QUIET.includes(s.verdict);
+  const setAll = (value: boolean) =>
+    setOpen(Object.fromEntries(list.map((s) => [s.nodeId, value])));
   return (
     <div className="flex flex-col gap-6" data-testid="ops-run-supervisor">
       <div className="flex flex-col gap-1">
         <p className="text-ink" data-testid="ops-run-supervisor-summary">
-          {reviewed.length === 0
-            ? `${who} reviewed no steps of this run.`
-            : `${who} reviewed ${reviewed.length} of ${list.length} steps: ${passed} passed, ${steppedIn} needed ${who} to step in${flagged ? `, ${flagged} flagged but not reviewed` : ""}.`}
+          {watched.length === 0
+            ? `${who} watched none of the ${ran.length} steps that ran.`
+            : `${who} watched ${watched.length} of the ${ran.length} steps that ran, reviewed ${reviewed.length} and stepped in on ${steppedIn}${flagged ? `; ${flagged} flagged but not reviewed` : ""}. The greyed steps needed nothing.`}
         </p>
         <p className="text-sm text-ink-muted">
           {owner ? (
@@ -217,21 +276,43 @@ export function SupervisorRun({
       {list.length === 0 ? (
         <EmptyState>No step has run yet.</EmptyState>
       ) : (
-        <ol className="flex flex-col gap-3" data-testid="ops-run-supervisor-steps">
-          {list.map((s, i) => (
-            <li key={s.nodeId}>
-              <StepCard
-                n={i + 1}
-                step={s}
-                name={stepName(s.nodeId) ?? s.nodeId}
-                who={who}
-                runId={runId}
-                owner={owner}
-                asked={asked}
-              />
-            </li>
-          ))}
-        </ol>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2 self-end">
+            <Button
+              size="sm"
+              onClick={() => setAll(true)}
+              data-testid="ops-run-supervisor-open-all"
+            >
+              Expand all
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => setAll(false)}
+              data-testid="ops-run-supervisor-close-all"
+            >
+              Collapse all
+            </Button>
+          </div>
+          <ol className="flex flex-col gap-2" data-testid="ops-run-supervisor-steps">
+            {list.map((s, i) => (
+              <li key={s.nodeId} style={{ marginLeft: `${Math.min(s.depth, 3) * 1.5}rem` }}>
+                <StepCard
+                  n={i + 1}
+                  step={s}
+                  name={
+                    (s.name ?? stepName(s.nodeId) ?? s.nodeId) + (s.item ? ` · item ${s.item}` : "")
+                  }
+                  who={who}
+                  runId={runId}
+                  owner={owner}
+                  asked={asked}
+                  open={isOpen(s)}
+                  onToggle={() => setOpen((was) => ({ ...was, [s.nodeId]: !isOpen(s) }))}
+                />
+              </li>
+            ))}
+          </ol>
+        </div>
       )}
       {otherProposals.length > 0 ? (
         <div className="flex flex-col gap-3">
@@ -266,6 +347,8 @@ function StepCard({
   runId,
   owner,
   asked,
+  open,
+  onToggle,
 }: {
   n: number;
   step: SupervisedStep;
@@ -275,16 +358,23 @@ function StepCard({
   owner: RunOwnerView | null;
   /** The run's inbox items by id: the questions decisions asked. */
   asked: ReadonlyMap<string, Item>;
+  open: boolean;
+  onToggle: () => void;
 }) {
   const chip = VERDICT_CHIP[step.verdict];
-  const detail = STEPPED_IN.includes(step.verdict) || step.verdict === "approved";
+  const quiet = QUIET.includes(step.verdict);
   const last = step.decisions.at(-1);
   const testId = `ops-run-supervisor-step-${step.nodeId}`;
   return (
     <Card
+      dashed={quiet}
+      {...(quiet ? { className: "opacity-70" } : {})}
       title={
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-muted ds-num">{n}</span>
+        <span
+          className={`flex flex-wrap items-center gap-2${quiet ? " text-ink-muted" : ""}`}
+          data-quiet={quiet || undefined}
+        >
+          <span className="ds-num text-ink-muted">{n}</span>
           <span>{name}</span>
         </span>
       }
@@ -293,41 +383,48 @@ function StepCard({
           {chip.words}
         </StatusChip>
       }
+      fold={{ open, onToggle, testId: `${testId}-fold` }}
       testId={testId}
     >
-      <div className="ui-card__body flex flex-col gap-3">
-        {step.checks.length > 0 ? (
-          <ul className="flex flex-col gap-0.5 text-sm text-ink-muted">
-            {step.checks.map((c) => (
-              <li key={c.id}>
-                {step.checks.length > 1 ? `Attempt ${c.attempt}: ` : ""}
-                {c.words}
-              </li>
-            ))}
-          </ul>
-        ) : step.verdict === "not_watched" ? (
-          <p className="text-sm text-ink-muted">{who} wasn't asked to check this step.</p>
-        ) : null}
-        {detail ? step.helps.map((h) => <HelpBlock key={h.id} item={h} />) : null}
-        {detail
-          ? step.decisions.map((d) => (
-              <DecisionBlock key={d.id} decision={d} who={who} asked={asked} />
-            ))
-          : null}
-        {step.proposals.map((p) => (
-          <ProposalLine key={p.id} item={p} />
-        ))}
-        {owner && step.verdict !== "not_watched" ? (
-          <Feedback
-            runId={runId}
-            ownerName={owner.name}
-            decisionId={last?.id ?? null}
-            step={name}
-            testId={`${testId}-feedback`}
-            open={detail}
-          />
-        ) : null}
-      </div>
+      {open ? (
+        <div className="ui-card__body flex flex-col gap-3">
+          {step.checks.length > 0 ? (
+            <ul className="flex flex-col gap-0.5 text-sm text-ink-muted">
+              {step.checks.map((c) => (
+                <li key={c.id}>
+                  {step.checks.length > 1 ? `Attempt ${c.attempt}: ` : ""}
+                  {c.words}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-muted">
+              {step.verdict === "not_run"
+                ? "This step didn't run: the run took another path."
+                : `${who} wasn't asked to check this step.`}
+            </p>
+          )}
+          {step.helps.map((h) => (
+            <HelpBlock key={h.id} item={h} />
+          ))}
+          {step.decisions.map((d) => (
+            <DecisionBlock key={d.id} decision={d} who={who} asked={asked} />
+          ))}
+          {step.proposals.map((p) => (
+            <ProposalLine key={p.id} item={p} />
+          ))}
+          {owner && step.ran && step.verdict !== "not_watched" ? (
+            <Feedback
+              runId={runId}
+              ownerName={owner.name}
+              decisionId={last?.id ?? null}
+              step={name}
+              testId={`${testId}-feedback`}
+              open={!quiet}
+            />
+          ) : null}
+        </div>
+      ) : null}
     </Card>
   );
 }

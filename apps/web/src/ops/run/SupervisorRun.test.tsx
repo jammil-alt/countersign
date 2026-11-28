@@ -115,6 +115,14 @@ const help = item({
   resolution: { approved: true, answer: "Bill the employee." },
 });
 
+const planned = [
+  { id: "read", name: "Read the message", depth: 0 },
+  { id: "code", name: "Code each receipt", depth: 0 },
+  { id: "ask", name: "Ask the bookkeeper", depth: 1 },
+  { id: "book", name: "Book the receipt", depth: 0 },
+  { id: "end", name: "Receipts booked", depth: 0 },
+];
+
 const names: Record<string, string> = {
   read: "Read the message",
   code: "Code each receipt",
@@ -132,10 +140,11 @@ describe("the Supervisor run tab", () => {
     expect(stepVerdict([], [{ action: "stop" }], 0)).toBe("stopped");
     expect(stepVerdict([{ result: "flagged" }], [], 0)).toBe("flagged");
     expect(stepVerdict([{ result: "not_watched" }], [], 0)).toBe("not_watched");
-    const { steps: list } = supervisedSteps(steps, checks, [decision], [help]);
+    const { steps: list } = supervisedSteps(planned, steps, checks, [decision], [help]);
     expect(list.map((s) => [s.nodeId, s.verdict])).toEqual([
       ["read", "passed"],
       ["code", "asked"],
+      ["ask", "not_run"],
       ["book", "stepped_in"],
       ["end", "not_watched"],
     ]);
@@ -163,6 +172,7 @@ describe("the Supervisor run tab", () => {
             runId={RUN}
             tenantId={TENANT}
             owner={{ id: OWNER, name: "Pia", area: "bookkeeping" }}
+            planned={planned}
             steps={steps}
             checks={checks}
             oversight={[decision]}
@@ -173,8 +183,14 @@ describe("the Supervisor run tab", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("ops-run-supervisor-summary")).toHaveTextContent(
-      "Pia reviewed 3 of 4 steps: 1 passed, 2 needed Pia to step in.",
+      "Pia watched 3 of the 4 steps that ran, reviewed 2 and stepped in on 2. The greyed steps needed nothing.",
     );
+    // Every step of the workflow is listed; what needed nothing is greyed and closed.
+    expect(screen.getByTestId("ops-run-supervisor-step-ask-verdict")).toHaveTextContent(
+      "Didn't run",
+    );
+    expect(screen.getByTestId("ops-run-supervisor-step-read")).toHaveAttribute("data-folded");
+    expect(screen.getByTestId("ops-run-supervisor-step-book")).not.toHaveAttribute("data-folded");
     expect(screen.getByTestId("ops-run-supervisor-step-read-verdict")).toHaveTextContent("Passed");
     expect(screen.getByTestId("ops-run-supervisor-step-book-verdict")).toHaveTextContent(
       "Stepped in",
@@ -188,6 +204,7 @@ describe("the Supervisor run tab", () => {
     // A step that passed keeps its feedback behind a link; one not watched takes none.
     expect(screen.queryByTestId("ops-run-supervisor-step-end-feedback-open")).toBeNull();
     const user = userEvent.setup();
+    await user.click(screen.getByTestId("ops-run-supervisor-step-read-fold"));
     await user.click(screen.getByTestId("ops-run-supervisor-step-read-feedback-open"));
     await user.click(screen.getByTestId("ops-run-supervisor-step-read-feedback-right"));
     await user.type(screen.getByTestId("ops-run-supervisor-step-read-feedback-text"), "Fine.");
@@ -219,6 +236,7 @@ describe("the Supervisor run tab", () => {
             runId={RUN}
             tenantId={TENANT}
             owner={null}
+            planned={planned}
             steps={steps}
             checks={checks}
             oversight={[decision]}
@@ -230,5 +248,31 @@ describe("the Supervisor run tab", () => {
     );
     expect(screen.getByText(/No area owner supervised this run/)).toBeInTheDocument();
     expect(screen.queryByTestId("ops-run-supervisor-step-book-feedback")).toBeNull();
+  });
+
+  it("expands and collapses every step at once", async () => {
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={null}
+            planned={planned}
+            steps={steps}
+            checks={checks}
+            oversight={[decision]}
+            inbox={[help]}
+            stepName={() => null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("ops-run-supervisor-open-all"));
+    expect(screen.getByTestId("ops-run-supervisor-step-ask")).not.toHaveAttribute("data-folded");
+    expect(screen.getByText("This step didn't run: the run took another path.")).toBeVisible();
+    await user.click(screen.getByTestId("ops-run-supervisor-close-all"));
+    expect(screen.getByTestId("ops-run-supervisor-step-book")).toHaveAttribute("data-folded");
   });
 });

@@ -84,7 +84,12 @@ import { OwnerCheckLines, RunAuditCard, RunExportCard } from "../run/RunAudit";
 import { ModelCalls, RunControls } from "../run/RunControls";
 import { OpsStepPanel } from "../run/StepPanel";
 import { SupervisionLines, stepSupervision } from "../run/Supervision";
-import { SupervisorRun, steppedInCount, supervisedSteps } from "../run/SupervisorRun";
+import {
+  type PlannedStep,
+  SupervisorRun,
+  steppedInCount,
+  supervisedSteps,
+} from "../run/SupervisorRun";
 import { type RunWait, runWaiting, waitingOn, waitingWhat } from "../run/waiting";
 import {
   actionBadge,
@@ -314,8 +319,14 @@ export function OpsRunScreen() {
           : "timeline";
   // Owner, 2026-11-28: the supervisor's review of each step, to audit and give feedback on; the
   // count is the steps it stepped in on.
+  const planned: PlannedStep[] = [];
+  if (workflow) {
+    stepModel.eachStep(workflow.steps, ({ step, parents }) =>
+      planned.push({ id: step.id, name: names.get(step.id) ?? step.id, depth: parents.length }),
+    );
+  }
   const steppedIn = steppedInCount(
-    supervisedSteps(data.steps, data.ownerChecks ?? [], oversight, data.inbox).steps,
+    supervisedSteps(planned, data.steps, data.ownerChecks ?? [], oversight, data.inbox).steps,
   );
   const tabs: [TabId, string, number | null][] = [
     ["timeline", "Timeline", null],
@@ -453,6 +464,7 @@ export function OpsRunScreen() {
             runId={run.id}
             tenantId={run.tenantId}
             owner={data.owner ?? null}
+            planned={planned}
             steps={data.steps}
             checks={data.ownerChecks ?? []}
             oversight={oversight}
