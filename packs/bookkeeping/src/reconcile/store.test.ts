@@ -5,7 +5,16 @@
 // statement as one group; a client's saved match rule (§1.215) settling what amounts alone can't;
 // test runs record nothing; one client never sees another's.
 
-import { closeDb, createDb, type Db, saveMatchRule, withTenant } from "@countersign/db";
+import {
+  closeDb,
+  createDb,
+  type Db,
+  reconciliation,
+  reconciliationItem,
+  reconciliationMatch,
+  saveMatchRule,
+  withTenant,
+} from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,13 +22,7 @@ import { BOOKKEEPING_ACTIONS, BOOKKEEPING_REPORTS, BOOKKEEPING_REVIEWS } from ".
 import { importFeeds } from "../feed";
 import { BOOKKEEPING_HANDLERS } from "../manifest";
 import type { PackToolContext } from "../pack";
-import {
-  bankAccountLink,
-  bankTxn,
-  reconciliation,
-  reconciliationItem,
-  reconciliationMatch,
-} from "../schema";
+import { bankAccountLink, bankTxn } from "../schema";
 import { type BooksFixture, CHECKING, insertBooks } from "../testing.test-helper";
 import { RECONCILIATION_REVIEW } from "./api";
 import { monthPeriod } from "./store";

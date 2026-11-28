@@ -442,6 +442,7 @@ async function dispatch(
       records: deps.ports.records,
       // Reconcile (2026-11-28): the client's saved match rules.
       matchRules: deps.ports.matchRules,
+      reconciliations: deps.ports.reconciliations,
       ask: step.ask,
       language: step.language,
       now: deps.now,

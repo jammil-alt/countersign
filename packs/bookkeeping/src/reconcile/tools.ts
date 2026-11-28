@@ -4,12 +4,13 @@
 // the model's suggested matches for a person. None writes to a client's tool (a fix is a booking,
 // behind approval). A test run records nothing.
 
-import { connection, ledgerAccount, withTenant } from "@countersign/db";
+import { connection, ledgerAccount, reconciliation, withTenant } from "@countersign/db";
 import { and, asc, desc, eq, isNotNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../pack";
-import { bankAccountLink, reconciliation } from "../schema";
+import { bankAccountLink } from "../schema";
 import {
+  BOOKKEEPING_AREA,
   clientTimezone,
   monthPeriod,
   proposeMatch,
@@ -104,6 +105,7 @@ export const pairsTool = defineTool({
           .where(
             and(
               eq(reconciliation.tenantId, ctx.tenantId),
+              eq(reconciliation.area, BOOKKEEPING_AREA),
               eq(reconciliation.pairKey, pairKey),
               ne(reconciliation.status, "superseded"),
             ),

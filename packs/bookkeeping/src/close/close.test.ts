@@ -6,12 +6,19 @@
 // reason; the month signed off, after which nothing changes. November reverses the accrual and
 // repeats the recurring journal. A test run keeps nothing; one client never sees another's close.
 
-import { closeDb, createDb, type Db, externalAction, rawRecord, withTenant } from "@countersign/db";
+import {
+  closeDb,
+  createDb,
+  type Db,
+  externalAction,
+  rawRecord,
+  reconciliation,
+  withTenant,
+} from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PackToolContext } from "../pack";
-import { reconciliation } from "../schema";
 import { type BooksFixture, insertBooks } from "../testing.test-helper";
 import { CLOSE_REPORTS, CLOSE_REVIEW, CLOSE_REVIEWS } from "./api";
 import { accrualPatterns, booksAsOf, entryTotal } from "./engine";

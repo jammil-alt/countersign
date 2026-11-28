@@ -24,6 +24,7 @@ import { dbManualsPort } from "./manuals-port";
 import { dbMatchRulesPort } from "./match-rules-port";
 import type { ModelCallPort } from "./model-calls";
 import { dbPlatformStore } from "./platform-store";
+import { dbReconciliationsPort } from "./reconciliations-port";
 import { dbRunLog } from "./run-log";
 import { dbThreadsPort } from "./threads-port";
 // P-7
@@ -73,6 +74,8 @@ export function createDbPorts(db: Db, options: DbPortsOptions = {}): RuntimePort
     ledger: dbLedgerPort(db),
     // Reconcile (2026-11-28): the client's saved match rules.
     matchRules: dbMatchRulesPort(db),
+    // Reconcile and save (2026-11-28): reconciliations kept by area.
+    reconciliations: dbReconciliationsPort(db),
     health: dbHealthPort(db, options.connectorName ? { connectorName: options.connectorName } : {}),
     findings: dbFindingsPort(db, emit),
     attention: dbConnectionAttention(db, emit),

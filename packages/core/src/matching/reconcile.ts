@@ -94,10 +94,16 @@ function ownTotal(side: ReconcileSide): Decimal {
   return sum(side.items.filter((i) => !i.carried).map((i) => dec(i.amount)));
 }
 
-/** The side's closing: as given, else its opening (0 when unknown) plus its own items. */
+/**
+ * The side's closing: as given, else its opening (0 when unknown) plus its items, those carried in
+ * from the pair's last sign-off included: a list with no balance of its own (an invoice report) is
+ * the total of what is in play, so a carried item that clears this time explains nothing twice.
+ */
+// DECISION: a balance given (a bank's) already holds what was carried, so it is never added again.
 export function sideClosing(side: ReconcileSide): string {
   if (side.closing !== null) return toNumeric(dec(side.closing));
-  return toNumeric(dec(side.opening ?? "0").plus(ownTotal(side)));
+  const all = sum(side.items.map((i) => dec(i.amount)));
+  return toNumeric(dec(side.opening ?? "0").plus(all));
 }
 
 /** The side's roll-forward: opening + its own items (carried ones excluded) − closing. */

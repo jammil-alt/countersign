@@ -116,6 +116,7 @@ describe("tool registry", () => {
       "memory.write",
       // Reconcile (2026-11-28)
       "reconcile.compare",
+      "reconcile.keep",
       // S2 (docs/sop-plan.md §6): Sloan reads an agent's SOP
       "sop.read",
       "supervisor.check",

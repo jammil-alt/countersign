@@ -13,19 +13,24 @@ import {
   once,
   toNumeric,
 } from "@countersign/core";
-import { liveMatchRules, type Tx, tenant } from "@countersign/db";
-import { and, asc, desc, eq, gt, inArray, lte, notInArray, or, sql } from "drizzle-orm";
-import { z } from "zod";
-import { PackRefusal } from "../pack";
 import {
-  bankAccountLink,
-  bankTxn,
+  carriedInto,
+  type KeptItem,
+  keepReconciliation,
+  liveMatchRules,
   type ReconciliationLabel,
   type ReconciliationSide,
   reconciliation,
   reconciliationItem,
   reconciliationMatch,
-} from "../schema";
+  type Tx,
+  tenant,
+} from "@countersign/db";
+import { and, asc, eq, gt, inArray, lte, notInArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { PACK_ID } from "../ids";
+import { PackRefusal } from "../pack";
+import { bankAccountLink, bankTxn } from "../schema";
 import {
   DEFAULT_RECON_SETTINGS,
   type EngineLabel,
@@ -34,6 +39,9 @@ import {
   type ReconSide,
   reconcile,
 } from "./engine";
+
+/** The area Bookkeeping's reconciliations are kept under (owner, 2026-11-28). */
+export const BOOKKEEPING_AREA = PACK_ID;
 
 // PLATFORM_QA INPUT-4: core's limit, what `numeric(14,4)` holds, refused plainly at the door.
 export const ReconMoney = z
@@ -424,48 +432,20 @@ export async function runReconciliation(
     }
   }
   const pairKey = input.pairKey ?? `${a.key}|${b.key}`;
-  // The pair's last settled reconciliation before this day: its leftovers are carried in.
-  // DECISION (docs/plan.md §1.80): settled is signed off, or balanced (nothing left to carry, so it
-  // needs no person); an open one with leftovers isn't, so they are never carried unchecked.
-  const [previous] = await tx
-    .select()
-    .from(reconciliation)
-    .where(
-      and(
-        eq(reconciliation.tenantId, who.tenantId),
-        eq(reconciliation.pairKey, pairKey),
-        or(
-          eq(reconciliation.status, "signed_off"),
-          and(eq(reconciliation.status, "open"), eq(reconciliation.outcome, "balanced")),
-        ),
-        sql`${reconciliation.asOf} < ${asOf}`,
-      ),
-    )
-    .orderBy(desc(reconciliation.asOf), desc(reconciliation.id))
-    .limit(1);
-  if (previous) {
-    const carried = await tx
-      .select()
-      .from(reconciliationItem)
-      .where(
-        and(
-          eq(reconciliationItem.tenantId, who.tenantId),
-          eq(reconciliationItem.reconciliationId, previous.id),
-          eq(reconciliationItem.state, "unmatched"),
-        ),
-      )
-      .orderBy(asc(reconciliationItem.id));
-    for (const c of carried) {
-      const item: ReconItem = {
-        ref: c.ref,
-        date: c.txnDate,
-        effect: c.effect,
-        reference: c.reference,
-        description: c.description,
-        carried: true,
-      };
-      (c.side === "a" ? a.side : b.side).items.push(item);
-    }
+  // The pair's last settled reconciliation before this day: its leftovers are carried in
+  // (`carriedInto`, the platform's, so every area carries the same way).
+  const carried = await carriedInto(tx, who.tenantId, BOOKKEEPING_AREA, pairKey, asOf);
+  const previous = carried ? { id: carried.fromId } : null;
+  for (const c of carried?.items ?? []) {
+    const item: ReconItem = {
+      ref: c.ref,
+      date: c.date,
+      effect: c.effect,
+      reference: c.reference,
+      description: c.description,
+      carried: true,
+    };
+    (c.side === "a" ? a.side : b.side).items.push(item);
   }
   // §1.215: the client's saved corrections for bank lines to the ledger.
   const rules = await liveMatchRules(tx, who.tenantId, BANK_TO_LEDGER.id);
@@ -526,84 +506,50 @@ export async function runReconciliation(
   };
   if (opts.testRun) return { ...out, recorded: false, reconciliationId: null };
 
-  // A new run for the pair and day supersedes an open one.
-  await tx
-    .update(reconciliation)
-    .set({ status: "superseded" })
-    .where(
-      and(
-        eq(reconciliation.tenantId, who.tenantId),
-        eq(reconciliation.pairKey, pairKey),
-        eq(reconciliation.asOf, asOf),
-        eq(reconciliation.status, "open"),
-      ),
-    );
-  const [row] = await tx
-    .insert(reconciliation)
-    .values({
-      tenantId: who.tenantId,
-      pairKey,
-      aLabel: a.side.label,
-      bLabel: b.side.label,
-      periodStart: period.start,
-      asOf,
-      currency,
-      aOpening: a.side.opening,
-      aClosing: a.side.closing,
-      bOpening: b.side.opening,
-      bClosing: b.side.closing,
-      difference: result.difference,
-      residual: result.residual,
-      outcome: result.outcome,
-      settings: { ...settings, startGap: result.startGap },
-      carriedFromId: previous?.id ?? null,
-      sources,
-      agentVersionId: who.agentVersionId,
-      runId: who.runId,
-    })
-    .returning({ id: reconciliation.id });
-  if (!row) throw new Error("reconciliation not stored");
-  const ids: Record<"a" | "b", string[]> = { a: [], b: [] };
-  for (const sideKey of ["a", "b"] as const) {
-    const s = sideKey === "a" ? a.side : b.side;
-    const labels = result.unmatched[sideKey];
-    for (let i = 0; i < s.items.length; i++) {
-      const it = s.items[i] as ReconItem;
-      const [made] = await tx
-        .insert(reconciliationItem)
-        .values({
-          tenantId: who.tenantId,
-          reconciliationId: row.id,
-          side: sideKey,
-          ref: it.ref,
-          txnDate: it.date,
-          effect: toNumeric(dec(it.effect)),
-          description: it.description ?? null,
-          reference: it.reference ?? null,
-          carried: it.carried === true,
-          state: labels.has(i) ? "unmatched" : "matched",
-          label: labels.get(i) ?? null,
-        })
-        .returning({ id: reconciliationItem.id });
-      ids[sideKey].push(made?.id ?? "");
-    }
-  }
-  for (const m of result.matches) {
-    await tx.insert(reconciliationMatch).values({
-      tenantId: who.tenantId,
-      reconciliationId: row.id,
+  // A new run for the pair and day supersedes an open one (`keepReconciliation`, the platform's).
+  const kept = (side: ReconSide, labels: Map<number, EngineLabel>): KeptItem[] =>
+    side.items.map((it, i) => ({
+      ref: it.ref,
+      date: it.date,
+      effect: toNumeric(dec(it.effect)),
+      description: it.description ?? null,
+      reference: it.reference ?? null,
+      carried: it.carried === true,
+      label: labels.get(i) ?? null,
+    }));
+  const id = await keepReconciliation(tx, {
+    tenantId: who.tenantId,
+    area: BOOKKEEPING_AREA,
+    pairKey,
+    aLabel: a.side.label,
+    bLabel: b.side.label,
+    periodStart: period.start,
+    asOf,
+    currency,
+    aOpening: a.side.opening,
+    aClosing: a.side.closing,
+    bOpening: b.side.opening,
+    bClosing: b.side.closing,
+    difference: result.difference,
+    residual: result.residual,
+    outcome: result.outcome,
+    settings: { ...settings, startGap: result.startGap },
+    carriedFromId: previous?.id ?? null,
+    sources,
+    agentVersionId: who.agentVersionId,
+    runId: who.runId,
+    items: { a: kept(a.side, result.unmatched.a), b: kept(b.side, result.unmatched.b) },
+    matches: result.matches.map((m) => ({
       method: m.method,
-      status: "accepted",
-      aItemIds: m.a.map((i) => ids.a[i] as string),
-      bItemIds: m.b.map((j) => ids.b[j] as string),
+      status: "accepted" as const,
+      a: m.a,
+      b: m.b,
       confidence: "1.000",
       // The saved rule that made it, when one did (§1.215).
       reason: m.rule.startsWith("client_rule:") ? `Saved rule ${m.rule.slice(12)}` : null,
-      agentVersionId: who.agentVersionId,
-      decidedAt: new Date(),
-    });
-  }
-  return { ...out, recorded: true, reconciliationId: row.id };
+    })),
+  });
+  return { ...out, recorded: true, reconciliationId: id };
 }
 
 // ── Reading one, and what the model and a person do with it ─────────────────────────────────────
@@ -612,7 +558,13 @@ export async function reconciliationOf(tx: Tx, tenantId: string, id: string) {
   const [r] = await tx
     .select()
     .from(reconciliation)
-    .where(and(eq(reconciliation.tenantId, tenantId), eq(reconciliation.id, id)));
+    .where(
+      and(
+        eq(reconciliation.tenantId, tenantId),
+        eq(reconciliation.area, BOOKKEEPING_AREA),
+        eq(reconciliation.id, id),
+      ),
+    );
   if (!r) throw new PackRefusal(`reconciliation ${id} isn't one of this client's`);
   return r;
 }

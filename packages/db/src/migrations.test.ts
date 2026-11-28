@@ -179,10 +179,6 @@ describe.skipIf(!online)("migrations on an empty database", () => {
         "booking",
         "booking_line",
         "booking_rule",
-        // R-1 (0040): reconciliations, their items and matches.
-        "reconciliation",
-        "reconciliation_item",
-        "reconciliation_match",
         // §1.88 (0047): the vendor catalog.
         "vendor_item",
         // §1.104 (0051): vendor contracts.

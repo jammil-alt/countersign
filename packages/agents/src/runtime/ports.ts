@@ -23,7 +23,7 @@ import type { InboundPort } from "../tools/inbound";
 // B3 (docs/builder-plan.md §8, tier 3)
 import type { ManualsPort } from "../tools/manual";
 // §1.77
-import type { MatchRulesPort } from "../tools/reconcile";
+import type { MatchRulesPort, ReconciliationsPort } from "../tools/reconcile";
 import type { RecordsPort } from "../tools/records";
 import type { ThreadsPort } from "../tools/threads";
 // P-7
@@ -506,6 +506,8 @@ export interface RuntimePorts {
   records?: RecordsPort;
   /** The client's saved match rules for `reconcile.compare`; absent: none are read. */
   matchRules?: MatchRulesPort;
+  /** The client's kept reconciliations for `reconcile.keep`; absent: it fails, saying so. */
+  reconciliations?: ReconciliationsPort;
   // Round 4 D (§1.211)
   /** The run's sources for the verifier before a write; absent: writes go on unverified. */
   verify?: VerifyPort;

@@ -4,14 +4,14 @@
 // as the reader writes it, to its given side (INPUT-2).
 
 import { resolveTemplate } from "@countersign/core";
-import { closeDb, createDb, type Db, tenant, withTenant } from "@countersign/db";
+import { closeDb, createDb, type Db, reconciliation, tenant, withTenant } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { importFeeds } from "../feed";
 import { BOOKKEEPING_HANDLERS } from "../manifest";
 import type { PackToolContext } from "../pack";
-import { bankTxn, reconciliation } from "../schema";
+import { bankTxn } from "../schema";
 import { type BooksFixture, insertBooks } from "../testing.test-helper";
 import { givenCurrency, monthPeriod, ReconcileInput, ReconMoney } from "./store";
 
