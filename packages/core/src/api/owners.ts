@@ -57,7 +57,7 @@ export const OwnerFeedbackInput = z.strictObject({
   text: z.string().trim().min(1).max(OWNER_FEEDBACK_MAX),
   /** The decision it is about; absent: the run as a whole. */
   decisionId: Id.optional(),
-  /** The step the decision was on, as the operator read it (with `decisionId`). */
+  /** The step it is about, as the operator read it ("Code each receipt"). */
   step: z.string().trim().max(200).optional(),
 });
 export type OwnerFeedbackInput = z.infer<typeof OwnerFeedbackInput>;

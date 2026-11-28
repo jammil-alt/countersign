@@ -198,7 +198,7 @@ export function ownerRoutes(app: Hono<AppEnv>): void {
         "No area owner watched this run, so there are no owner's notes to add to",
       );
     }
-    let step: string | null = null;
+    let step: string | null = body.step?.trim() || null;
     if (body.decisionId) {
       const [d] = await tx
         .select({ nodeId: oversightDecision.nodeId })
@@ -211,7 +211,7 @@ export function ownerRoutes(app: Hono<AppEnv>): void {
           ),
         );
       if (!d) throw notFound("decision");
-      step = body.step?.trim() || d.nodeId;
+      step ??= d.nodeId;
     }
     const [live] = await tx
       .select({ definition: areaOwnerVersion.definition })

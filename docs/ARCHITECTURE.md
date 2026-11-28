@@ -4130,10 +4130,12 @@ the lookups.
 - **It proposes.** A recovery the plan should have had (a step, an account, a rule) becomes the
   owner's proposal, and from three alike in 14 days a drafted change (§10.15), for the operator to
   approve. Nothing changes a bundle on its own.
-- **Audited, with feedback.** The run's **Agent run** tab in the back office shows only the run's
-  interaction with its owner, in order: what started each loop, every move with why, lookups,
-  changes with their before state, who it asked and what they answered, calls and consults, and
-  what it proposed and remembered. The operator can mark any move right or wrong, or add a note;
+- **Audited, with feedback.** The run's **Supervisor run** tab in the back office lists every step
+  of the run in order with the owner's verdict on it (passed, approved after review, stepped in,
+  asked a person, stopped the run, flagged but not reviewed, not watched). A step it stepped in on
+  opens with what started the loop and every move with why: lookups, changes with their before
+  state, who it asked and what they answered, calls and consults, and what it proposed and
+  remembered. The operator can mark any step's review right or wrong, or add a note;
   the feedback is added to the owner's notes (its Markdown memory file, §10.15) as the operator's
   next version, so every later review and loop reads it. (Built 2026-11-28 for today's reviews and
   a step's asks; the loop's moves join it as they are built.)

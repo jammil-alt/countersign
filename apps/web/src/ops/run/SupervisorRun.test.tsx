@@ -1,0 +1,234 @@
+// Owner, 2026-11-28: the run's "Supervisor run" tab lists every step of the run in order with the
+// supervisor's verdict on it (passed, approved after review, stepped in, asked a person, stopped,
+// flagged, not watched); a step it stepped in on opens with what it did and why; any reviewed step
+// takes feedback, which goes into the owner's notes.
+import {
+  type OversightDecisionView,
+  type OwnerCheckView,
+  ownerCheckWords,
+} from "@countersign/core";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import type { ResponseOf } from "../../api/client";
+import type { apiRoutes } from "../../api/routes";
+import { ApiProvider } from "../../api/useApi";
+import { fakeApi } from "../../test/fixtures";
+import { answerWords, SupervisorRun, stepVerdict, supervisedSteps } from "./SupervisorRun";
+
+type Item = ResponseOf<typeof apiRoutes.opsRun>["inbox"][number];
+
+const RUN = "00000000-0000-4000-8000-0000000f1001";
+const TENANT = "00000000-0000-4000-8000-00000000a001";
+const OWNER = "00000000-0000-4000-8000-00000000c001";
+const DECISION = "00000000-0000-4000-8000-00000000d001";
+const ASK = "00000000-0000-4000-8000-00000000e001";
+
+const steps = [
+  { id: "s1", nodeId: "read", status: "succeeded", startedAt: "2026-11-28T10:00:00.000Z" },
+  { id: "s2", nodeId: "code", status: "succeeded", startedAt: "2026-11-28T10:01:00.000Z" },
+  { id: "s3", nodeId: "book", status: "succeeded", startedAt: "2026-11-28T10:02:00.000Z" },
+  { id: "s4", nodeId: "end", status: "succeeded", startedAt: "2026-11-28T10:03:00.000Z" },
+];
+
+const check = (
+  nodeId: string,
+  attempt: number,
+  over: Partial<OwnerCheckView> & Pick<OwnerCheckView, "result">,
+): OwnerCheckView => {
+  const base = {
+    id: `${nodeId}-${attempt}`,
+    nodeId,
+    attempt,
+    attemptOutcome: "succeeded" as const,
+    signals: [],
+    reason: null,
+    cause: null,
+    verdict: null,
+    reviewDue: null,
+    decisionId: null,
+    createdAt: "2026-11-28T10:00:00.000Z",
+    ...over,
+  };
+  return { ...base, words: ownerCheckWords(base) };
+};
+
+const checks = [
+  check("read", 1, { result: "clean" }),
+  check("code", 1, { result: "clean" }),
+  check("book", 1, { result: "flagged", attemptOutcome: "failed" }),
+  check("book", 2, {
+    result: "reviewed",
+    cause: "failed",
+    verdict: "retry_with",
+    decisionId: DECISION,
+  }),
+];
+
+const decision: OversightDecisionView = {
+  id: DECISION,
+  runId: RUN,
+  stepRunId: "s3",
+  nodeId: "book",
+  seq: 1,
+  cause: "failed",
+  action: "retry_with",
+  inputBefore: { reference: "Hicks Hardware 2025-06-10" },
+  inputAfter: { reference: "HH-48213" },
+  note: "QuickBooks refused the reference because it has spaces.",
+  proposal: { summary: "Use the receipt number as the reference", change: null },
+  inboxItemId: null,
+  sources: ["receipt HH-48213"],
+  model: "claude-sonnet-5-5",
+  costUsd: "0.0100",
+  tokensIn: 4500,
+  tokensOut: 900,
+  agentVersionId: "v1",
+  createdAt: "2026-11-28T10:02:30.000Z",
+};
+
+const item = (over: Partial<Item> & Pick<Item, "id" | "title">): Item => ({
+  tenantId: TENANT,
+  kind: "request",
+  agentId: "a1",
+  runId: RUN,
+  subjectType: null,
+  subjectId: null,
+  assigneeRole: "operator",
+  assigneeUserId: null,
+  payload: {},
+  status: "resolved",
+  resolution: null,
+  resolvedBy: null,
+  dueAt: null,
+  createdAt: "2026-11-28T10:01:30.000Z",
+  resolvedAt: null,
+  resolvableByOperator: true,
+  ...over,
+});
+
+const help = item({
+  id: ASK,
+  title: "Dana paid with her own card. Which account?",
+  payload: { nodeId: "code:help", tried: ["Looked for a personal-card account"] },
+  resolution: { approved: true, answer: "Bill the employee." },
+});
+
+const names: Record<string, string> = {
+  read: "Read the message",
+  code: "Code each receipt",
+  book: "Book the receipt",
+  end: "Receipts booked",
+};
+
+describe("the Supervisor run tab", () => {
+  it("gives each step one verdict, from its checks, decisions and questions", () => {
+    expect(stepVerdict([{ result: "clean" }], [], 0)).toBe("passed");
+    expect(stepVerdict([{ result: "reviewed" }], [{ action: "continue" }], 0)).toBe("approved");
+    expect(stepVerdict([], [{ action: "retry_with" }], 0)).toBe("stepped_in");
+    expect(stepVerdict([], [{ action: "retry" }, { action: "ask" }], 0)).toBe("asked");
+    expect(stepVerdict([{ result: "clean" }], [], 1)).toBe("asked");
+    expect(stepVerdict([], [{ action: "stop" }], 0)).toBe("stopped");
+    expect(stepVerdict([{ result: "flagged" }], [], 0)).toBe("flagged");
+    expect(stepVerdict([{ result: "not_watched" }], [], 0)).toBe("not_watched");
+    const { steps: list } = supervisedSteps(steps, checks, [decision], [help]);
+    expect(list.map((s) => [s.nodeId, s.verdict])).toEqual([
+      ["read", "passed"],
+      ["code", "asked"],
+      ["book", "stepped_in"],
+      ["end", "not_watched"],
+    ]);
+    expect(answerWords({ approved: true, answer: { choice: "missing", note: "Use AP." } })).toBe(
+      "missing: Use AP.",
+    );
+  });
+
+  it("lists the steps, opens the ones it stepped in on, and takes feedback on any", async () => {
+    const posted: unknown[] = [];
+    const api = fakeApi({
+      [`POST /api/ops/runs/${RUN}/owner-feedback`]: async ({ init }) => {
+        posted.push(JSON.parse(String(init.body)));
+        return {
+          owner: { id: OWNER, name: "Pia", area: "bookkeeping" },
+          version: 4,
+          line: "- 2026-11-28, run R-1, Read the message (right call): Fine.",
+        };
+      },
+    });
+    render(
+      <MemoryRouter>
+        <ApiProvider client={api.client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={{ id: OWNER, name: "Pia", area: "bookkeeping" }}
+            steps={steps}
+            checks={checks}
+            oversight={[decision]}
+            inbox={[help]}
+            stepName={(n) => names[n] ?? null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("ops-run-supervisor-summary")).toHaveTextContent(
+      "Pia reviewed 3 of 4 steps: 1 passed, 2 needed Pia to step in.",
+    );
+    expect(screen.getByTestId("ops-run-supervisor-step-read-verdict")).toHaveTextContent("Passed");
+    expect(screen.getByTestId("ops-run-supervisor-step-book-verdict")).toHaveTextContent(
+      "Stepped in",
+    );
+    expect(
+      screen.getByText("QuickBooks refused the reference because it has spaces."),
+    ).toBeVisible();
+    expect(screen.getByTestId(`ops-run-supervisor-help-${ASK}`)).toHaveTextContent(
+      "AnswerBill the employee.",
+    );
+    // A step that passed keeps its feedback behind a link; one not watched takes none.
+    expect(screen.queryByTestId("ops-run-supervisor-step-end-feedback-open")).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("ops-run-supervisor-step-read-feedback-open"));
+    await user.click(screen.getByTestId("ops-run-supervisor-step-read-feedback-right"));
+    await user.type(screen.getByTestId("ops-run-supervisor-step-read-feedback-text"), "Fine.");
+    await user.click(screen.getByTestId("ops-run-supervisor-step-read-feedback-save"));
+    await waitFor(() =>
+      expect(screen.getByTestId("ops-run-supervisor-step-read-feedback-added")).toHaveTextContent(
+        "Added to Pia's notes (version 4)",
+      ),
+    );
+    expect(posted).toEqual([{ verdict: "right", text: "Fine.", step: "Read the message" }]);
+    // On a step it stepped in on, the feedback names its decision.
+    await user.click(screen.getByTestId("ops-run-supervisor-step-book-feedback-wrong"));
+    await user.type(screen.getByTestId("ops-run-supervisor-step-book-feedback-text"), "Ask first.");
+    await user.click(screen.getByTestId("ops-run-supervisor-step-book-feedback-save"));
+    await waitFor(() => expect(posted).toHaveLength(2));
+    expect(posted[1]).toEqual({
+      verdict: "wrong",
+      text: "Ask first.",
+      decisionId: DECISION,
+      step: "Book the receipt",
+    });
+  });
+
+  it("says so when no owner supervised the run, and takes no feedback", () => {
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={null}
+            steps={steps}
+            checks={checks}
+            oversight={[decision]}
+            inbox={[]}
+            stepName={() => null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/No area owner supervised this run/)).toBeInTheDocument();
+    expect(screen.queryByTestId("ops-run-supervisor-step-book-feedback")).toBeNull();
+  });
+});
