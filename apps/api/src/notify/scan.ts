@@ -9,6 +9,7 @@ import {
   LEAD_UNREAD_MS,
   type NotificationChannel,
   notificationPath,
+  ownerThreadPart,
   RECONNECT_EVERY_MS,
 } from "@countersign/core";
 import {
@@ -53,6 +54,10 @@ export async function itemsWaitingCandidates(
       assigneeUserId: inboxItem.assigneeUserId,
       assigneeRole: inboxItem.assigneeRole,
       createdAt: inboxItem.createdAt,
+      kind: inboxItem.kind,
+      subjectType: inboxItem.subjectType,
+      runId: inboxItem.runId,
+      payload: inboxItem.payload,
     })
     .from(inboxItem)
     .where(
@@ -64,6 +69,7 @@ export async function itemsWaitingCandidates(
       ),
     );
   if (items.length === 0) return [];
+  const followUps = await followUpIds(tx, t.id, items);
   const out: Candidate[] = [];
   for (const p of people) {
     const mine = items.filter(
@@ -72,7 +78,9 @@ export async function itemsWaitingCandidates(
         (i.assigneeUserId === null && i.assigneeRole === p.role && p.canSign),
     );
     if (mine.length === 0) continue;
-    const counts = { items: mine.length };
+    // v0.25 (§10.26): the follow-ups among them, so the notification names them as such.
+    const follow = mine.filter((i) => followUps.has(i.id)).length;
+    const counts = { items: mine.length, ...(follow > 0 ? { followUps: follow } : {}) };
     const path = notificationPath("items_waiting");
     // Email and texts: at most once an hour (ARCHITECTURE §11.3).
     if (await due(tx, t.id, p.userId, ["email", "sms"], mine, now, ITEMS_WAITING_EVERY_MS)) {
@@ -109,6 +117,52 @@ export async function itemsWaitingCandidates(
     }
   }
   return out;
+}
+
+/**
+ * v0.25 (§10.26): the open items that continue a run's conversation with its area owner: a part of
+ * it (core `ownerThreadPart`) with an earlier part of the same run on the client's side.
+ */
+// DECISION: "earlier" is any earlier part of the run the client's side holds (not only one this
+// person answered): a run's conversation goes to the step's approver, so it is theirs as a rule.
+async function followUpIds(
+  tx: Tx,
+  tenantId: string,
+  items: {
+    id: string;
+    kind: string;
+    subjectType: string | null;
+    runId: string | null;
+    payload: unknown;
+    createdAt: Date;
+  }[],
+): Promise<Set<string>> {
+  const parts = items.filter((i) => ownerThreadPart(i) !== null);
+  const runIds = [...new Set(parts.map((i) => i.runId as string))];
+  if (runIds.length === 0) return new Set();
+  const earlier = await tx
+    .select({
+      id: inboxItem.id,
+      kind: inboxItem.kind,
+      subjectType: inboxItem.subjectType,
+      runId: inboxItem.runId,
+      payload: inboxItem.payload,
+      createdAt: inboxItem.createdAt,
+    })
+    .from(inboxItem)
+    .where(
+      and(
+        eq(inboxItem.tenantId, tenantId),
+        inArray(inboxItem.runId, runIds),
+        or(isNull(inboxItem.assigneeRole), ne(inboxItem.assigneeRole, "operator")),
+      ),
+    );
+  const ofRun = earlier.filter((e) => ownerThreadPart(e) !== null);
+  return new Set(
+    parts
+      .filter((i) => ofRun.some((e) => e.runId === i.runId && e.createdAt < i.createdAt))
+      .map((i) => i.id),
+  );
 }
 
 /**

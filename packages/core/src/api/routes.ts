@@ -10,6 +10,7 @@ import { DeviceSignature, ItemFingerprint } from "../mobile/mobile";
 import { DecimalString } from "../money";
 // Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
 import { OwnerCheckView } from "../oversight/check";
+import { OwnerThread } from "../oversight/thread";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
@@ -545,6 +546,8 @@ export const OpsInboxItem = z.object({
   resolvableByOperator: z.boolean(),
   // v0.12 W1-D: the Desk's undo window, snooze and batch.
   ...DESK_ITEM_FIELDS,
+  /** v0.25 (§10.26): the run's conversation with its owner, on each item that is part of it. */
+  ownerThread: OwnerThread.optional(),
 });
 
 /** The client agent a run or inbox item belongs to, for the back office's lists (Track B). */
@@ -795,6 +798,11 @@ export const PortalInboxItem = z.object({
   // P-6: we stepped in, on the client's behalf, with the reason (docs/plan.md §1.68). The portal
   // names no person of ours: `resolvedBy.name` is then null and the screens say "Mezonas".
   steppedIn: SteppedIn.nullable().optional(),
+  /**
+   * v0.25 (§10.26): the run's conversation with its area owner, on each item that is part of it:
+   * the items the person may see, in platform words only (never a note, prompt, model or cost).
+   */
+  ownerThread: OwnerThread.optional(),
 });
 
 export const ToolAccessSchema = z.object({

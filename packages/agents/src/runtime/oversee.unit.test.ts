@@ -238,6 +238,35 @@ describe("the owner reviews v4 steps", () => {
     expect(Array.isArray(last?.content) && last.content[0]).toMatchObject({ type: "tool_result" });
   });
 
+  // §10.26 "Where the conversation happens": the question that follows a lookup keeps which read
+  // it was, for the run's conversation; never the lookup's input or result.
+  it("keeps its lookups on the question it then asks", async () => {
+    const lookupName = TESTKIT_QUERY_TOOL.replaceAll(".", "__");
+    const model = new FakeModel([
+      { toolUse: { name: lookupName, input: { q: "liability accounts" } } },
+      finish({ action: "ask", question: "Which account?", note: "Three fit.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model, [TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL]),
+      s,
+      request(fix),
+    );
+    expect(verdict).toMatchObject({ action: "ask", lookups: 1 });
+    // The port the test lacks makes the lookup fail: no count.
+    expect(records[0]?.ask?.lookups).toEqual([{ tool: TESTKIT_QUERY_TOOL, count: null }]);
+    expect(JSON.stringify(records[0]?.ask)).not.toContain("liability accounts");
+  });
+
+  it("keeps no lookups on a question it asks without looking anything up", async () => {
+    const model = new FakeModel([
+      finish({ action: "ask", question: "Which record?", note: "Two match.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    await overseeStep(deps(model), s, request(fix));
+    expect(records[0]?.ask).not.toHaveProperty("lookups");
+  });
+
   it("offers every read of the connections the agent is bound to, never a write", async () => {
     const d = deps(new FakeModel([]));
     const agent = {

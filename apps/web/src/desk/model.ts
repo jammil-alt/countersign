@@ -4,6 +4,7 @@
 // this only arranges what it sent.
 import {
   type DeskItemState,
+  isOwnerQuestion,
   isPlainObject,
   readWhyApproval,
   type WhyApproval,
@@ -18,6 +19,11 @@ export interface DeskEntry {
   /** The item's id, or `batch:<batchKey>`. */
   key: string;
   items: DeskItem[];
+  /**
+   * v0.25 (§10.26): the earlier items of the lead's run's conversation with its area owner, read
+   * in the lead's history rather than as rows of their own (`ownerThread`).
+   */
+  folded?: string[];
 }
 
 /** The entry's first item: its agent, its run, its time. */
@@ -35,7 +41,22 @@ export function isBatch(entry: DeskEntry): boolean {
  */
 // DECISION: only open changes group: a batch is signed together (ARCHITECTURE §11.1 "sign part of a
 // batch"), while what is done reads one line per change.
-export function entriesOf(items: readonly DeskItem[]): DeskEntry[] {
+export function entriesOf(listed: readonly DeskItem[]): DeskEntry[] {
+  // v0.25 (§10.26): one entry per run's conversation with its owner: its newest item, the others
+  // folded into it (the API sends newest first).
+  // DECISION: each question keeps its own item (the run waits on each), and the Desk shows the
+  // newest one the person may see, with the conversation's history above it.
+  const conversation = new Map<string, string[]>();
+  const items: DeskItem[] = [];
+  for (const item of listed) {
+    const runId = item.ownerThread?.runId;
+    const folded = runId ? conversation.get(runId) : undefined;
+    if (folded) folded.push(item.id);
+    else {
+      if (runId) conversation.set(runId, []);
+      items.push(item);
+    }
+  }
   const groups = new Map<string, DeskItem[]>();
   for (const item of items) {
     const key = groupKey(item);
@@ -54,10 +75,22 @@ export function entriesOf(items: readonly DeskItem[]): DeskEntry[] {
       seen.add(key);
       out.push({ key: `batch:${key}`, items: group });
     } else {
-      out.push({ key: item.id, items: [item] });
+      const folded = item.ownerThread ? conversation.get(item.ownerThread.runId) : undefined;
+      out.push({ key: item.id, items: [item], ...(folded?.length ? { folded } : {}) });
     }
   }
   return out;
+}
+
+/**
+ * Whether the entry shows this item: as one of its own, folded into it, or as an earlier item of
+ * its lead's conversation (a link to the first question opens the newest).
+ */
+export function entryHolds(entry: DeskEntry, itemId: string): boolean {
+  return (
+    entry.items.some((i) => i.id === itemId || i.ownerThread?.itemIds.includes(itemId)) ||
+    (entry.folded?.includes(itemId) ?? false)
+  );
 }
 
 function groupKey(item: DeskItem): string | null {
@@ -105,6 +138,8 @@ export function needOf(item: Pick<DeskItem, "kind" | "payload">): DeskNeed {
   if (isPlainObject(item.payload.accessRelease)) return "code";
   if (item.kind === "change_request") return "request";
   if (item.kind === "request") return "answer";
+  // v0.25 (§10.26): the area owner's question takes an answer in words (core `isOwnerQuestion`).
+  if (isOwnerQuestion(item)) return "answer";
   if (item.kind === "review" && typeof item.payload.fingerprint === "string") return "done";
   return "sign";
 }

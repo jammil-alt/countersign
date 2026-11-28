@@ -64,6 +64,7 @@ import { bundleWritesWith, stageOf, writesContext } from "../lifecycle/stages";
 // §1.149: every account is in Sales
 import { logAccountInSales } from "../onboarding/account-deal";
 // v0.13 W2-I
+import { ownerThreads, withOwnerThread } from "../oversight/thread";
 import { runOversight } from "../oversight/views";
 import { runAuditState, runOwnerChecks } from "../run-audit/store";
 import { aboutNames, aboutRefs } from "../runs/about";
@@ -1163,8 +1164,15 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       ctx.session.user.id,
       rows.map((i) => i.tenantId),
     );
+    // v0.25 (§10.26): each item of a run's conversation with its owner carries all of it.
+    const threads = await ownerThreads(tx, rows, {
+      platform: ctx.services.platform,
+      surface: "ops",
+    });
     return {
-      items: rows.map((i) => opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform)),
+      items: rows.map((i) =>
+        withOwnerThread(opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform), threads),
+      ),
       sourceNames: await sourceNames(
         tx,
         [...new Set(rows.map((i) => i.tenantId))],

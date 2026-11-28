@@ -5,7 +5,7 @@ import * as Notifications from "expo-notifications";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { isApiError } from "../api/client";
-import type { DeskItem } from "../desk/model";
+import { type DeskItem, foldConversations } from "../desk/model";
 import { useApp } from "./app";
 import { FIXTURES } from "./store";
 
@@ -49,7 +49,8 @@ export function DeskProvider({ children }: { children: ReactNode }) {
           api.call(routes.portalInbox, { query: { view: "waiting" }, byPerson }),
           api.call(routes.portalInbox, { query: { view: "snoozed" } }),
         ]);
-        setItems(waiting.items);
+        // v0.25 (§10.26): one item per run's conversation with its owner.
+        setItems(foldConversations(waiting.items));
         setSetAside(snoozed.items.length);
         setError(null);
       } catch (e) {

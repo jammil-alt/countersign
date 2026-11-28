@@ -5,6 +5,7 @@
 // made once per fingerprint while open) and a stop the operator must check (a write that reached
 // the client's tool). Every read and write is scoped to the run's own client (invariant 1).
 
+import { OWNER_ASK_SUBJECT, OWNER_LOOKUPS_KEPT_MAX, OWNER_LOOKUPS_KEY } from "@countersign/core";
 import {
   agent,
   CHOICE_CAUSES,
@@ -34,7 +35,8 @@ import type {
 
 /** Where a proposal's fingerprint lives in its item's payload (as findings', §1.28). */
 export const OVERSIGHT_FINGERPRINT_KEY = "fingerprint";
-export const OVERSIGHT_ASK_SUBJECT = "oversight_ask";
+// v0.25 (§10.26): core's, so the run's conversation (core `ownerThreadPart`) reads the same subject.
+export const OVERSIGHT_ASK_SUBJECT = OWNER_ASK_SUBJECT;
 export const OVERSIGHT_PROPOSAL_SUBJECT = "oversight_proposal";
 export const OVERSIGHT_STOP_SUBJECT = "oversight_stop";
 
@@ -297,6 +299,14 @@ export function dbOversightStore(db: Db): OversightStore & ChoiceStore {
                 question: d.ask.question,
                 step: d.ask.stepLabel,
                 oversight: { nodeId: d.nodeId, seq: d.seq },
+                // v0.25 (§10.26): the reads it made before asking, for the run's conversation
+                // ("Pia looked up your accounts: 3 found"): which read and a count, nothing else.
+                // DECISION: kept on the question that followed them, with no migration. A review
+                // that looked things up and then proposed a change or retried makes no item of its
+                // own here, so those lookups are not lines of the conversation.
+                ...(d.ask.lookups?.length
+                  ? { [OWNER_LOOKUPS_KEY]: d.ask.lookups.slice(0, OWNER_LOOKUPS_KEPT_MAX) }
+                  : {}),
                 ...(d.ask.test ? { testRun: true } : {}),
               },
               dueAt: d.ask.dueAt,

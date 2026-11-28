@@ -34,6 +34,7 @@ import {
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
+  lookupCount,
   OVERSIGHT_DEFAULT_MAX_COST_USD,
   OVERSIGHT_DEFAULT_MAX_PER_RUN,
   OVERSIGHT_RETRY_AFTER,
@@ -46,6 +47,7 @@ import {
   OWNER_CONVERSATION_ALLOWED,
   OWNER_HISTORY_MAX,
   OWNER_LOOP_MAX_COST_USD,
+  type OwnerLookupRecord,
   type OwnerWatchedStep,
   oversightDefaults,
   oversightFingerprint,
@@ -73,7 +75,7 @@ import {
   type LlmRequest,
   LlmToolError,
 } from "@countersign/llm";
-import { ASK_QUESTION_MAX } from "../tools/ask";
+import { AGENTS_ASK_TOOL, ASK_QUESTION_MAX } from "../tools/ask";
 import { callTool } from "./call-tool";
 import type { RuntimeDeps, StepContext } from "./context";
 import { checkAgainst, objectSchema } from "./json-schema";
@@ -200,6 +202,12 @@ export interface DecisionRecord {
     approver?: string | undefined;
     dueAt: Date;
     test: boolean;
+    /**
+     * v0.25 (§10.26): the lookups this review made before it asked, kept on the question's item
+     * (core `OWNER_LOOKUPS_KEY`) so the run's conversation shows them: each read and how many
+     * records it found, never its input or result.
+     */
+    lookups?: OwnerLookupRecord[];
   };
   /** A proposal for the operator (kind `review`, subject `oversight_proposal`), once per fingerprint. */
   proposalItem?: {
@@ -794,6 +802,8 @@ export async function overseeStep(
   // through `agents.ask`'s path; their answers are data, and count as lookups.
   const consultable = req.lookups === false ? [] : await consultTargets(deps, ctx, agent);
   const consultTools = consultable.length > 0 ? [consultTool(consultable)] : [];
+  // v0.25 (§10.26): what each lookup was, for the question's item (the run's conversation).
+  const lookupLog: OwnerLookupRecord[] = [];
   let result: LlmCallResult;
   let looked = 0;
   for (;;) {
@@ -833,6 +843,8 @@ export async function overseeStep(
       if (call.name === OWNER_CONSULT_TOOL) {
         const text = await consult(deps, req, consultable, call.input);
         lookedUp.push(text);
+        // A consult is a line of the run's conversation too ("asked another agent").
+        lookupLog.push({ tool: AGENTS_ASK_TOOL, count: null });
         results.push({
           type: "tool_result" as const,
           tool_use_id: call.id,
@@ -860,6 +872,7 @@ export async function overseeStep(
               : { status: o.status },
       );
       lookedUp.push(text);
+      lookupLog.push({ tool: toolId, count: o.status === "done" ? lookupCount(o.output) : null });
       results.push({
         type: "tool_result" as const,
         tool_use_id: call.id,
@@ -1012,6 +1025,7 @@ export async function overseeStep(
               (deps.now?.() ?? new Date()).getTime() + parseDuration(approval.timeout ?? "7 days"),
             ),
             test: req.mode === "test",
+            ...(lookupLog.length > 0 ? { lookups: lookupLog } : {}),
           },
         }
       : {}),
