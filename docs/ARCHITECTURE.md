@@ -4167,11 +4167,7 @@ In order, each ending green:
    with its own keys; the decision's note records it. Not yet: the loop starting on a step's
    `need_help`, on a run ending short of its goal, and its own thread on one inbox item (asks are
    still one item each), and the per-run limits of 12 moves (the owner's `maxPerRun` holds).
-   Was:
-   **Reads and talk.** The loop in `packages/agents/src/runtime/` beside `oversee.ts`, its moves a
-   Zod schema in core (`oversight/`), the thread on the run's inbox item, replies waking the run
-   through the existing person-wait; `look`, `message`, `resume`, `finish`. The executor calls it
-   through `OversightPort`, so `packages/workflows` stays free of models.
+   Next in this stage: the thread on the run's inbox item, and the loop's other starts.
 2. **Changes with approval.** `change` through the gate as an external action keyed
    `${nodeId}:owner:${seq}`, its card in the thread.
 3. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
