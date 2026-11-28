@@ -1,8 +1,21 @@
-# Mezonas — Architecture v0.25
+# Mezonas — Architecture v0.26
 
 > **Name and design (2026-11-03, owner):** the product is **Mezonas** (mezonas.com; `countersign` is the
 > code name), built with the Mezonas design system in `packages/design-system`, which replaces Groundwork.
 > Domains: `app.mezonas.com` (production), `staging.mezonas.com`.
+
+> **v0.26, the owner fixes the run, and the flow through the Builder (2026-11-28, owner):** "The
+> intention is that it makes the run work when there is an error… allow it to fix a run, modify
+> data structure things like that within boundaries; if it needs to change the flow it does
+> through the actual work of modifying the flow and seeks approvals to make it permanent. Make sure
+> that it has guardrails to not allow it to deviate that same agent into something that goes outside
+> the intended rules." **The owner's loop makes the failing run finish.** Inside the plan it may
+> also correct the data an earlier step handed on, for this run. When the plan itself is wrong it
+> drafts the fix through the Builder, tests it on this run's inputs, and continues this run on the
+> draft with every write signed; publishing the draft (making it permanent) is a separate approval.
+> Code holds every draft to the agent's **charter of intent** (its purpose, triggers, outputs,
+> connections, access and approvals), so a fix never turns the agent into something else. Changed:
+> §10.26 ("Fixing the run, and the flow"); CLAUDE.md invariant 9.
 
 > **v0.25, the owner's loop (2026-11-28, owner; approved the same day: "ok and build it"):** "Ideally the agent
 > looks at the progress and is the first line of defense for errors and exceptions, and it has the
@@ -4144,6 +4157,73 @@ the lookups.
   asked you", "Pia created an account after you approved it"), never its prompts, notes or cost
   (invariant 11).
 
+#### Fixing the run, and the flow (v0.26)
+
+The loop's job is that **this run finishes**, correctly. It tries the smallest fix first and goes
+further only when the smaller one can't work.
+
+**1. Fix the run inside the plan.** The moves above, plus one:
+
+| Move | What happens |
+|---|---|
+| `correct` | Corrects the data an earlier step handed on, for the rest of this run: a misread field, a list in the wrong shape, a value the person gave. The corrected output must validate against that step's declared output (its fields and types), is recorded field by field with its before and after and why, and changes nothing in a client's tool or our own records. Steps after it read the corrected data; a step that already ran on the old data runs again only by a `resume`. |
+
+What `correct` may never touch: an id the run's data doesn't hold (the invented-id check, #720),
+money that doesn't add up (totals are re-checked as the step's own checks would), a field a step
+must write itself (an action's fixed inputs), and approvals, recipients or permissions in any form.
+
+**2. Fix the flow, and finish this run on the fix.** When no move inside the plan can reach the
+goal (the plan has no path for the case, a step is wired wrong, a needed step is missing), the
+owner does the Builder's actual work on a **draft**:
+1. It writes the change in plain words with the evidence (this run, earlier runs alike) and calls
+   the Builder's revise path (`POST /api/ops/agents/:id/revise`) on the agent's behalf. The
+   Builder's own guards hold: new steps start with approval on, step and fork-path ids are kept,
+   validation passes.
+2. Code runs the **charter check** below on the draft. A draft that fails it is not used; the owner
+   hands over with what it tried.
+3. The draft runs as a **test run on this run's own inputs** (and the agent's saved test cases),
+   which never writes. A draft that fails them, or does worse than the published version on the
+   steps both have, is not used.
+4. **This run continues on the draft**: a continuation linked to the run (as "retry from the failed
+   step" is today, `retryOf`), from the failed step, or from the first changed step before it,
+   reusing every step already done; a write already made is never made again (its idempotency
+   key). Every write on the draft is **signed by a person**, whatever the steps' approval settings
+   say, as in a trial (invariant 8): the human owner approves each in the conversation. The run's
+   view reads as one run: "Continued on a draft fix by Pia".
+5. **Making it permanent is a separate approval**: an operator item with the change, the diff, the
+   test results and the run it finished. Publishing makes it the agent's next version (invariant 3);
+   declining leaves the published version as it was, and the run already finished stands. Clients
+   never edit agents (invariant 11), so publishing is ours; a client is never kept waiting on it,
+   since their run finished on the draft with their own signatures.
+
+**The charter of intent.** What the agent is for, read by code from the published version, never
+from the model: its purpose and SOP (§10.17), its triggers, its workflows' declared outputs, the
+connections and record types it is bound to, its grants, every step's approval, its mode and stage,
+and its contacts policy. A draft fix (a run-only one too) **passes only if**:
+- its triggers and declared outputs are the same (an output may only be added to by a step that
+  writes nothing);
+- it adds no connection, record type, connector or recipient, and no write verb the agent's grants
+  don't already hold; delete stays off;
+- no approval is loosened: every step that was `required` stays so, new steps start `required`, no
+  matrix, grant, mode or stage changes (invariant 8);
+- it doesn't remove a check, a person step or an End's outputs;
+- it changes only steps on the failing path and steps it adds there, within a size limit (at most
+  5 steps added or changed); a larger change is a proposal for the operator, never a run fix;
+- a second model (the confer reviewer, §10.14) reads the draft against the agent's purpose and SOP
+  and agrees it is the same job; its "no" stops the draft.
+Code computes the first five from the bundle diff; the sixth is a model's check on top, never
+instead.
+
+**Limits.** At most one draft per run, one open draft per agent, and the same failure (its
+fingerprint) drafted at most once; a declined fix isn't drafted again for 30 days. A continuation
+on a draft counts toward the run's moves and cost limits. A test run may do all of this; its draft
+is marked as a test's.
+
+**Seen and audited.** The Supervisor run tab shows each `correct` with its before and after, the
+draft with its diff, its test results and the charter check, the continuation, and each signed
+write. The portal shows the platform's words: "Pia fixed the data and went on", "Pia drafted a fix
+and finished the run on it; Mezonas will review it".
+
 #### Invariant 9, as applied
 
 > During a run an agent may retry a step or correct its input, never change its plan, approvals or
@@ -4151,8 +4231,12 @@ the lookups.
 > read with the agent's own actions, talk with the agent's human owner, ask the client's other
 > agents and owners, call a process of the client's that accepts the call (run under its own
 > rules), and make a change outside the plan only through an external action that person
-> approves, to let a plan step finish (§10.26). A Loop step reads only, and is used only after its
-> test set passes.
+> approves, to let a plan step finish (§10.26). It may correct the data a step handed on for the
+> rest of the run, checked against that step's declared output. When the plan can't reach the
+> run's goal, it may draft a fix through the Builder that passes the agent's charter check and its
+> tests, and continue the run on that draft with every write signed by a person; only the
+> operator's approval makes the draft the agent's version (§10.26, v0.26). A Loop step reads only,
+> and is used only after its test set passes.
 
 #### Built in
 
@@ -4168,11 +4252,15 @@ In order, each ending green:
    `need_help`, on a run ending short of its goal, and its own thread on one inbox item (asks are
    still one item each), and the per-run limits of 12 moves (the owner's `maxPerRun` holds).
    Next in this stage: the thread on the run's inbox item, and the loop's other starts.
-2. **Changes with approval.** `change` through the gate as an external action keyed
-   `${nodeId}:owner:${seq}`, its card in the thread.
-3. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
+2. **Changes with approval, and `correct`.** `change` through the gate as an external action keyed
+   `${nodeId}:owner:${seq}`, its card in the thread; `correct` of a step's handed-on data.
+3. **Fixing the flow.** The charter check (code, then the confer reviewer); a draft through the
+   revise path; its test runs on the run's inputs; continuing a run on a draft (a continuation on
+   another version, from the failed or first changed step, every write signed); the operator's
+   "make it permanent" item.
+4. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
    with the called workflow's hand-off trigger accepting it, waiting on the called run's end.
-4. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
+5. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
 
 Open: whether a workflow declares its goal check in the step model (an End's outputs today); the
 default limits, which the owner sets after the first runs; and whether a hand-off trigger that
