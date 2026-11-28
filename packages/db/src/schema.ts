@@ -4956,7 +4956,14 @@ export const CHOICE_CAUSES = ["choose", "until"] as const;
 export const CHOICE_ACTIONS = ["choose", "unsure", "done", "again"] as const;
 export type ChoiceAction = (typeof CHOICE_ACTIONS)[number];
 const DECISION_CAUSES = [...OVERSIGHT_CAUSES, ...CHOICE_CAUSES] as const;
-const DECISION_ACTIONS = [...OVERSIGHT_ACTIONS, ...CHOICE_ACTIONS] as const;
+/**
+ * ARCHITECTURE v0.26 (§10.26): the area owner's loop corrects the data a step handed on
+ * (`correct`, its corrected output in `input_after`) and makes a change in a client's tool through
+ * an approved external action (`change`, the action's id in `sources`).
+ */
+export const OWNER_LOOP_ACTIONS = ["correct", "change"] as const;
+export type OwnerLoopAction = (typeof OWNER_LOOP_ACTIONS)[number];
+const DECISION_ACTIONS = [...OVERSIGHT_ACTIONS, ...CHOICE_ACTIONS, ...OWNER_LOOP_ACTIONS] as const;
 
 /**
  * One decision the run's own agent took about a step that failed or reached a checkpoint: what it
@@ -4975,7 +4982,7 @@ export const oversightDecision = pgTable(
     nodeId: text("node_id").notNull(),
     seq: integer("seq").notNull(),
     cause: text("cause").$type<(typeof DECISION_CAUSES)[number]>().notNull(),
-    action: text("action").$type<OversightAction | ChoiceAction>().notNull(),
+    action: text("action").$type<OversightAction | ChoiceAction | OwnerLoopAction>().notNull(),
     /** v0.17: `choose` only: the path id the agent picked. */
     choice: text("choice"),
     /** `retry_with` only: the step's input before and after the correction. */
@@ -5024,7 +5031,7 @@ export const oversightDecision = pgTable(
     check("oversight_decision_seq_check", sql`${t.seq} >= 1`),
     check(
       "oversight_decision_input_check",
-      sql`(${t.action} = 'retry_with') = (${t.inputAfter} is not null) and (${t.inputBefore} is null or ${t.action} = 'retry_with')`,
+      sql`(${t.action} in ('retry_with', 'correct')) = (${t.inputAfter} is not null) and (${t.inputBefore} is null or ${t.action} in ('retry_with', 'correct'))`,
     ),
     check("oversight_decision_note_check", sql`length(${t.note}) between 1 and 2000`),
     check("oversight_decision_sources_check", sql`jsonb_typeof(${t.sources}) = 'array'`),
