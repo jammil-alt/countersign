@@ -2,7 +2,8 @@
 // §10.10, §10.11): the full view of one run, titled by what it is about (its invoice or its first
 // change). When it waits, a block at the top says on whom and since when, with Approve and Reject
 // where the server lets us resolve the item, else who must approve and where. Tabs: Timeline (each
-// step with its time, cost, tokens and models, a failed step with its tool calls), Changes (now /
+// step with its time, cost, tokens and models, a failed step with its tool calls), Agent run (the
+// run's interaction with its area owner, with feedback into the owner's notes), Changes (now /
 // after this change for each action) and Details (model calls with request and answer, the run
 // oversight's decisions, and the raw trigger, inputs, outputs and tool calls). Beside it: about
 // this run and the same error elsewhere. Retry, cancel and replay. Polls every 2 s while it goes.
@@ -70,6 +71,7 @@ import { StatusChip } from "../../ui/status";
 import { type StepItem, StepList, type StepState } from "../../ui/steps";
 import { Transcript } from "../../ui/transcript";
 import { usePageClient } from "../pickedClient";
+import { AgentRun, agentRunEntries } from "../run/AgentRun";
 import {
   checklistRows,
   parseNodeId,
@@ -100,7 +102,7 @@ type Item = RunDetail["inbox"][number];
 type Decision = NonNullable<RunDetail["oversight"]>[number];
 type Wait = RunWait<Item>;
 
-const TABS = ["timeline", "changes", "details"] as const;
+const TABS = ["timeline", "agent", "changes", "details"] as const;
 type TabId = (typeof TABS)[number];
 /** The tabs Details took in: their old addresses open it. */
 const FOLDED_TABS = ["calls", "oversight", "raw"];
@@ -305,8 +307,11 @@ export function OpsRunScreen() {
       : wait?.mine
         ? "changes"
         : "timeline";
+  // Owner, 2026-11-28: the run's interaction with its supervisor, to audit and give feedback on.
+  const agentEntries = agentRunEntries(oversight, data.inbox).length;
   const tabs: [TabId, string, number | null][] = [
     ["timeline", "Timeline", null],
+    ["agent", "Agent run", agentEntries],
     ["changes", "Changes", data.actions.length],
     ["details", "Details", null],
   ];
@@ -433,6 +438,16 @@ export function OpsRunScreen() {
               });
               reload();
             }}
+          />
+        ) : null}
+        {tab === "agent" ? (
+          <AgentRun
+            runId={run.id}
+            tenantId={run.tenantId}
+            owner={data.owner ?? null}
+            oversight={oversight}
+            inbox={data.inbox}
+            stepName={(nodeId) => names.get(parseNodeId(nodeId).stepId) ?? null}
           />
         ) : null}
         {tab === "changes" ? <Changes data={data} onResolve={resolve} /> : null}

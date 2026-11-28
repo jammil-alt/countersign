@@ -4,15 +4,28 @@
 // model or cost reach the portal.
 
 import {
+  appendOwnerFeedback,
+  isoToday,
   type OpsOwnerView,
   OWNER_AREAS,
   type OwnerArea,
   OwnerDefinition,
+  ownerFeedbackLine,
   ownerNameProblem,
   type PortalOwnerView,
+  type RunOwnerView,
   routes,
+  shortRunId,
 } from "@countersign/core";
-import { agent, areaOwner, areaOwnerVersion, memoryNote, type Tx } from "@countersign/db";
+import {
+  agent,
+  areaOwner,
+  areaOwnerVersion,
+  memoryNote,
+  oversightDecision,
+  run,
+  type Tx,
+} from "@countersign/db";
 import { knownModelIds } from "@countersign/llm";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -158,30 +171,83 @@ export function ownerRoutes(app: Hono<AppEnv>): void {
       notes: body.notes,
       ...(body.oversight ? { oversight: body.oversight } : {}),
     });
-    const [last] = await tx
-      .select({ version: areaOwnerVersion.version })
-      .from(areaOwnerVersion)
-      .where(and(eq(areaOwnerVersion.ownerId, params.id), eq(areaOwnerVersion.tenantId, tenantId)))
-      .orderBy(desc(areaOwnerVersion.version))
-      .limit(1);
-    const [v] = await tx
-      .insert(areaOwnerVersion)
-      .values({
-        tenantId,
-        ownerId: params.id,
-        version: (last?.version ?? 0) + 1,
-        definition,
-        authorType: "operator",
-        authorId: session.user.id,
-        changeNote: body.changeNote ?? null,
-      })
-      .returning({ id: areaOwnerVersion.id });
-    if (!v) throw new Error("owner version insert returned nothing");
-    await tx
-      .update(areaOwner)
-      .set({ liveVersionId: v.id })
-      .where(and(eq(areaOwner.id, params.id), eq(areaOwner.tenantId, tenantId)));
+    await saveOwnerVersion(tx, {
+      tenantId,
+      ownerId: params.id,
+      definition,
+      authorId: session.user.id,
+      changeNote: body.changeNote ?? null,
+    });
     return { owner: await ownerView(tx, params.id, ctx.tenantIds, services.platform) };
+  });
+
+  // Owner, 2026-11-28: feedback on what the run's area owner did, from the run's "Agent run" tab,
+  // added to the owner's notes (its Markdown memory file) as the operator's next version.
+  mount(app, routes.opsRunOwnerFeedback, async (ctx) => {
+    const { tx, params, body, session } = ctx;
+    const [r] = await tx
+      .select({ id: run.id, tenantId: run.tenantId, ownerVersionId: run.ownerVersionId })
+      .from(run)
+      .where(and(eq(run.id, params.id), inArray(run.tenantId, [...ctx.tenantIds])));
+    if (!r) throw notFound("run");
+    const owner = await runOwner(tx, r.tenantId, r.ownerVersionId);
+    if (!owner) {
+      throw new HttpError(
+        409,
+        "no_owner",
+        "No area owner watched this run, so there are no owner's notes to add to",
+      );
+    }
+    let step: string | null = null;
+    if (body.decisionId) {
+      const [d] = await tx
+        .select({ nodeId: oversightDecision.nodeId })
+        .from(oversightDecision)
+        .where(
+          and(
+            eq(oversightDecision.id, body.decisionId),
+            eq(oversightDecision.runId, r.id),
+            eq(oversightDecision.tenantId, r.tenantId),
+          ),
+        );
+      if (!d) throw notFound("decision");
+      step = body.step?.trim() || d.nodeId;
+    }
+    const [live] = await tx
+      .select({ definition: areaOwnerVersion.definition })
+      .from(areaOwner)
+      .innerJoin(
+        areaOwnerVersion,
+        and(
+          eq(areaOwnerVersion.id, areaOwner.liveVersionId),
+          eq(areaOwnerVersion.tenantId, areaOwner.tenantId),
+        ),
+      )
+      .where(and(eq(areaOwner.id, owner.id), eq(areaOwner.tenantId, r.tenantId)));
+    const current = OwnerDefinition.parse(live?.definition ?? {});
+    const line = ownerFeedbackLine({
+      date: isoToday(new Date()),
+      run: shortRunId(r.id),
+      step,
+      verdict: body.verdict,
+      text: body.text,
+    });
+    const notes = appendOwnerFeedback(current.notes, line);
+    if (notes === null) {
+      throw new HttpError(
+        422,
+        "notes_full",
+        `${owner.name}'s notes are full: shorten them on the owner's page first`,
+      );
+    }
+    const version = await saveOwnerVersion(tx, {
+      tenantId: r.tenantId,
+      ownerId: owner.id,
+      definition: { ...current, notes },
+      authorId: session.user.id,
+      changeNote: `Feedback on run ${shortRunId(r.id)}`,
+    });
+    return { owner, version, line };
   });
 
   mount(app, routes.opsOwnerRename, async (ctx) => {
@@ -240,4 +306,63 @@ export function ownerRoutes(app: Hono<AppEnv>): void {
     if (!row) throw notFound("owner");
     return { owner: portalView(row) };
   });
+}
+
+/** Saves an owner's next version and makes it live; answers its number. */
+async function saveOwnerVersion(
+  tx: Tx,
+  v: {
+    tenantId: string;
+    ownerId: string;
+    definition: OwnerDefinition;
+    authorId: string;
+    changeNote: string | null;
+  },
+): Promise<number> {
+  const [last] = await tx
+    .select({ version: areaOwnerVersion.version })
+    .from(areaOwnerVersion)
+    .where(and(eq(areaOwnerVersion.ownerId, v.ownerId), eq(areaOwnerVersion.tenantId, v.tenantId)))
+    .orderBy(desc(areaOwnerVersion.version))
+    .limit(1);
+  const version = (last?.version ?? 0) + 1;
+  const [row] = await tx
+    .insert(areaOwnerVersion)
+    .values({
+      tenantId: v.tenantId,
+      ownerId: v.ownerId,
+      version,
+      definition: v.definition,
+      authorType: "operator",
+      authorId: v.authorId,
+      changeNote: v.changeNote,
+    })
+    .returning({ id: areaOwnerVersion.id });
+  if (!row) throw new Error("owner version insert returned nothing");
+  await tx
+    .update(areaOwner)
+    .set({ liveVersionId: row.id })
+    .where(and(eq(areaOwner.id, v.ownerId), eq(areaOwner.tenantId, v.tenantId)));
+  return version;
+}
+
+/** The area owner a run was watched by (`run.owner_version_id`), or null. */
+export async function runOwner(
+  tx: Tx,
+  tenantId: string,
+  ownerVersionId: string | null,
+): Promise<RunOwnerView | null> {
+  if (!ownerVersionId) return null;
+  const [o] = await tx
+    .select({ id: areaOwner.id, name: areaOwner.name, area: areaOwner.area })
+    .from(areaOwnerVersion)
+    .innerJoin(
+      areaOwner,
+      and(
+        eq(areaOwner.id, areaOwnerVersion.ownerId),
+        eq(areaOwner.tenantId, areaOwnerVersion.tenantId),
+      ),
+    )
+    .where(and(eq(areaOwnerVersion.id, ownerVersionId), eq(areaOwnerVersion.tenantId, tenantId)));
+  return o ?? null;
 }

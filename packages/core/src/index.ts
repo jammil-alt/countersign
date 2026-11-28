@@ -327,6 +327,7 @@ export * from "./oversight/check";
 export * from "./oversight/decision";
 export * from "./owners/areas";
 export * from "./owners/definition";
+export * from "./owners/feedback";
 export * from "./owners/names";
 // Connectors C4 (docs/connectors-plan.md §5.4, §7): a change's rows and direction, who may set it.
 export * from "./permissions/change";

@@ -4,6 +4,7 @@ import { DecimalString } from "../money";
 import { OversightReview } from "../oversight/decision";
 import { OWNER_AREAS } from "../owners/areas";
 import { OWNER_NOTES_MAX } from "../owners/definition";
+import { OWNER_FEEDBACK_MAX, OWNER_FEEDBACK_VERDICTS } from "../owners/feedback";
 import { OWNER_NAME_MAX, OWNER_NAME_MIN } from "../owners/names";
 import { ModelChoice } from "../schemas/skill";
 import { defineRoute } from "./contract";
@@ -41,6 +42,25 @@ export const OwnerMemoryView = z.object({
   note: z.string(),
   createdAt: z.string(),
 });
+
+/** The area owner a run was watched by (pinned at its start), in the run's view. */
+export const RunOwnerView = z.object({
+  id: z.string(),
+  name: z.string(),
+  area: Area,
+});
+export type RunOwnerView = z.infer<typeof RunOwnerView>;
+
+/** Feedback on the owner's work in a run, added to its notes (owner, 2026-11-28). */
+export const OwnerFeedbackInput = z.strictObject({
+  verdict: z.enum(OWNER_FEEDBACK_VERDICTS),
+  text: z.string().trim().min(1).max(OWNER_FEEDBACK_MAX),
+  /** The decision it is about; absent: the run as a whole. */
+  decisionId: Id.optional(),
+  /** The step the decision was on, as the operator read it (with `decisionId`). */
+  step: z.string().trim().max(200).optional(),
+});
+export type OwnerFeedbackInput = z.infer<typeof OwnerFeedbackInput>;
 
 /** An owner in the back office. */
 export const OpsOwnerView = z.object({
@@ -134,6 +154,22 @@ export const ownerRoutes = {
     summary: "Delete one of an owner's memory notes",
     params: z.object({ id: Id, noteId: Id }),
     response: z.object({ ok: z.literal(true) }),
+  }),
+  opsRunOwnerFeedback: defineRoute({
+    method: "POST",
+    path: "/api/ops/runs/:id/owner-feedback",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Feedback on what the run's area owner did, added to the owner's notes as a new version",
+    params: IdParams,
+    body: OwnerFeedbackInput,
+    response: z.object({
+      owner: RunOwnerView,
+      version: z.number().int(),
+      /** The line added to the notes. */
+      line: z.string(),
+    }),
   }),
   opsAgentArea: defineRoute({
     method: "PATCH",

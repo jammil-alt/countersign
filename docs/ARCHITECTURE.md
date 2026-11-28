@@ -4130,6 +4130,13 @@ the lookups.
 - **It proposes.** A recovery the plan should have had (a step, an account, a rule) becomes the
   owner's proposal, and from three alike in 14 days a drafted change (§10.15), for the operator to
   approve. Nothing changes a bundle on its own.
+- **Audited, with feedback.** The run's **Agent run** tab in the back office shows only the run's
+  interaction with its owner, in order: what started each loop, every move with why, lookups,
+  changes with their before state, who it asked and what they answered, calls and consults, and
+  what it proposed and remembered. The operator can mark any move right or wrong, or add a note;
+  the feedback is added to the owner's notes (its Markdown memory file, §10.15) as the operator's
+  next version, so every later review and loop reads it. (Built 2026-11-28 for today's reviews and
+  a step's asks; the loop's moves join it as they are built.)
 - **Who sees what.** The back office shows every move, note, lookup, change and cost. The portal
   shows the platform's words under the owner's name ("Pia looked up your liability accounts", "Pia
   asked you", "Pia created an account after you approved it"), never its prompts, notes or cost
