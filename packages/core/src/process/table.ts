@@ -48,7 +48,8 @@ export const READ_TABLE_PARAMETERS: readonly SkillParameter[] = [
     name: "header_row",
     label: "Header row",
     type: "number",
-    description: "The row the headers are on, as the file numbers it (1 is the first).",
+    description:
+      "The row the headers are on, as the file numbers it (1 is the first); 0 finds it, past title rows and over two rows.",
     default: 1,
   },
   {
