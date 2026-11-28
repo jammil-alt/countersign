@@ -185,6 +185,33 @@ describe("the owner reviews v4 steps", () => {
     });
   });
 
+  // Staging, 2026-11-28: "doc_8f3a1c2e…" was "corrected" into the UUID "8f3a1c2e-7b4d-…".
+  it("refuses a corrected input that reshapes an id into one the data doesn't hold", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "retry_with",
+        input: { id: "8f3a1c2e-7b4d-4a96-b5e0-c1d2a7f94b31", amount: "1.00" },
+        note: "Removed the doc_ prefix and formatted it as a UUID.",
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(fix, {
+        input: { id: "doc_8f3a1c2e7b4d4a96b5e0c1d2a7f94b31", amount: "1.00" },
+        error: "id must be a UUID",
+      }),
+    );
+    expect(verdict).toMatchObject({ action: "none" });
+    expect((verdict as { reason: string }).reason).toContain(
+      "names an id the run's data doesn't hold: 8f3a1c2e-7b4d-4a96-b5e0-c1d2a7f94b31",
+    );
+    expect(records).toHaveLength(0);
+    expect(String(model.requests[0]?.system)).toContain("Never reshape an id");
+  });
+
   it("never acts on a decision cut off at max_tokens", async () => {
     const model = new FakeModel([
       {

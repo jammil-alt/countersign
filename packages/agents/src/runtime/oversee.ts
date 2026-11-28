@@ -29,6 +29,7 @@ import {
   Decimal,
   type Duration,
   historyTotals,
+  inventedIds,
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
@@ -236,7 +237,7 @@ export const OVERSIGHT_PREAMBLE = [
   "Judge the step against the run's goal and plan (under \"The run's goal and plan\" below): a result that is well formed but leaves the goal out of reach (nothing usable, or what earlier steps found left unused) is not right.",
   "Decide what happens next and call `finish` exactly once:",
   "- `retry` (with `after`, at most 1 hour) when the failure looks passing: a timeout, a rate limit, a connection that may be back.",
-  "- `retry_with` with the whole corrected `input` when the input itself was wrong in a way you can see and fix from the data you were given (stray spaces, a wrong format). Never invent values: only correct what the data shows.",
+  "- `retry_with` with the whole corrected `input` when the input itself was wrong in a way you can see and fix from the data you were given (stray spaces, a wrong format). Never invent values: only correct what the data shows. Never reshape an id (add or remove a prefix, dashes or case): an id that points at nothing is not fixed by reformatting it, so `stop` or `ask`.",
   "- `ask` with a `question` when a person must decide or tell you something first.",
   "- `stop` when nothing you can do inside the plan will fix it.",
   "Write `note` for the operator in English: what went wrong and why you decided this. Cite the record ids you relied on in `sources`.",
@@ -604,6 +605,8 @@ export async function overseeStep(
     // v0.19: what the area owner learned before, as data.
     ...(req.owner ? { yourMemory: req.owner.memory } : {}),
   };
+  // What the review read, word for word: a corrected id must be found in it.
+  const seen = JSON.stringify(data, null, 2);
   type MessageParam = LlmRequest["messages"][number];
   const messages: MessageParam[] = [
     {
@@ -620,7 +623,7 @@ export async function overseeStep(
         {
           type: "tool_result",
           tool_use_id: "toolu_read_step",
-          content: JSON.stringify(data, null, 2),
+          content: seen,
         },
       ],
     },
@@ -708,6 +711,13 @@ export async function overseeStep(
     const changed = changedFields(req.input, checked.value);
     if (described.fixed.some((f) => changed.includes(f))) {
       return none("the corrected input changes an input the step must write itself");
+    }
+    // An id the review made up (a reformatted one included) names another record or none.
+    const invented = inventedIds(req.input, checked.value, described.inputSchema, seen);
+    if (invented.length > 0) {
+      return none(
+        `the corrected input names an id the run's data doesn't hold: ${invented.join(", ")}`,
+      );
     }
     inputAfter = checked.value;
   }

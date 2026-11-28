@@ -400,6 +400,44 @@ export function changedFields(before: unknown, after: unknown): string[] {
 }
 
 /**
+ * The ids a corrected input names that the review was never shown: in each changed field that
+ * holds ids (`id`, `…Id`, `…Ids`, `…_id`, or a schema property marked `x-document` or
+ * `format: "uuid"`, or a list of them), every value not found word for word in `seen`, the data
+ * the review read. Staging, 2026-11-28: a review "corrected" `doc_8f3a1c2e…` into the UUID
+ * `8f3a1c2e-7b4d-…` by reformatting it; an id reshaped is a different record or none, so a
+ * corrected id must be one the data holds. Empty: the correction invents no id.
+ */
+export function inventedIds(
+  before: unknown,
+  after: unknown,
+  schema: unknown,
+  seen: string,
+): string[] {
+  const b = isRecord(after) ? after : {};
+  const props = isRecord(schema) && isRecord(schema.properties) ? schema.properties : {};
+  const out: string[] = [];
+  for (const key of changedFields(before, after)) {
+    if (!isIdField(key, props[key])) continue;
+    for (const value of strings(b[key])) {
+      if (value.trim() && !seen.includes(value) && !out.includes(value)) out.push(value);
+    }
+  }
+  return out;
+}
+
+function isIdField(key: string, prop: unknown): boolean {
+  if (key === "id" || /(Id|Ids|_id|_ids)$/.test(key)) return true;
+  const marked = (p: unknown) => isRecord(p) && (p["x-document"] === true || p.format === "uuid");
+  return marked(prop) || (isRecord(prop) && marked(prop.items));
+}
+
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(strings);
+  return [];
+}
+
+/**
  * A field's words for people: its schema `title` when it has one, else its name in words
  * (`vendorName` → "vendor name").
  */
