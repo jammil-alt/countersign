@@ -8,6 +8,8 @@ import { routeEmail } from "./mail-route";
 import { scheduled } from "./scheduled";
 
 export { app } from "./app";
+// Staging, 2026-11-28: a build's draft, written in the background
+export { BuildDraftWorkflow } from "./build/draft-workflow";
 // v0.14 capture: WhatsApp attachments
 export { CaptureWorkflow } from "./conversations/workflow";
 export { ExportWorkflow } from "./exports/workflow";

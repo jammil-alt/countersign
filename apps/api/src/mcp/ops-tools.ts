@@ -23,6 +23,7 @@ import { and, count, desc, inArray } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
 import { type AuditEntry, auditAlone, auditInTx } from "../audit";
+import type { DraftJobs } from "../build/draft-job";
 import { attentionOf } from "../connection-attention";
 import {
   type AppContext,
@@ -71,6 +72,8 @@ export interface OpsToolCtx {
    * in LEAVE_OUT_HELD leave them out. Unset for Reggie, whose model calls are held instead.
    */
   hipaaHeld?: ReadonlySet<string>;
+  /** Where a build's draft is started in the background; absent, it is made in the call. */
+  draftJobs?: DraftJobs;
 }
 
 /** Of the clients from a list, those the connector may show; and how many it left out. */

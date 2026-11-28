@@ -29,7 +29,7 @@ import {
   UpdateBuild,
 } from "@countersign/core";
 import { z } from "zod";
-import { invokeRoute, type RouteInput } from "../http";
+import { HttpError, invokeRoute, type RouteInput } from "../http";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
 import { clip, dataResult } from "./output";
@@ -409,6 +409,26 @@ const buildMove: Tool<OpsToolCtx> = {
   },
 };
 
+/**
+ * What draft it now refuses (routes/ops-builds.ts `draftNow`), said before the draft is started in
+ * the background, where a refusal would reach nobody. The route checks again when it runs.
+ */
+function refuseUndraftable(d: BuildDetailT, description: string | undefined): void {
+  if (d.build.status !== "open") {
+    throw new HttpError(409, "build_closed", `this build is ${d.build.status}`);
+  }
+  const phase = d.build.phase;
+  if (phase !== "intake" && phase !== "fitgap" && !(phase === "draft" && !d.build.agentId)) {
+    throw new HttpError(409, "same_phase", "this build already has its draft");
+  }
+  if (d.build.agentId) {
+    throw new HttpError(409, "has_draft", "this build already has a draft: move on to it");
+  }
+  if (!description && !d.build.brief.goal?.text.trim()) {
+    throw new HttpError(400, "nothing_to_draft", "say what it should do first");
+  }
+}
+
 const buildDraftNow: Tool<OpsToolCtx> = {
   name: "build_draft_now",
   title: "Draft it now",
@@ -422,6 +442,27 @@ const buildDraftNow: Tool<OpsToolCtx> = {
   async run(ctx, args) {
     const a = args as { id: string; description?: string };
     ctx.audit.target = { build: a.id };
+    // Staging, 2026-11-28: an agent's draft takes the Builder a minute or more, longer than an MCP
+    // client waits, and a call dropped mid-draft left the build with no draft. Where drafts run in
+    // the background, an agent build's is started there and this answers at once; build_get shows
+    // it when it lands. A skill build's draft (a conversation's first turn) is made in the call.
+    if (ctx.draftJobs) {
+      const before = await route(ctx, routes.opsBuild, { params: { id: a.id } });
+      if (before.build.kind === "agent") {
+        refuseUndraftable(before, a.description);
+        await ctx.draftJobs.start({
+          buildId: a.id,
+          userId: ctx.session.user.id,
+          ...(a.description ? { description: a.description } : {}),
+        });
+        return built(
+          "build_draft_now",
+          "Drafting in the background: the Builder takes a minute or two. Read the build with build_get to see the draft once it lands; if it fails, the build stays where it was and can be drafted again.",
+          before,
+          3,
+        );
+      }
+    }
     const d = await route(ctx, routes.opsDraftBuildNow, {
       params: { id: a.id },
       body: a.description ? { description: a.description } : {},

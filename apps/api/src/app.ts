@@ -13,6 +13,7 @@ import { assuranceTick } from "./assurance/run";
 import { backOfficeTick } from "./backoffice/tick";
 import { bankfeedCron } from "./bankfeed/sync";
 import { billingTick } from "./billing/jobs";
+import { draftJobRoutes } from "./build/draft-job";
 import { raiseCodeAlerts } from "./codes/alerts";
 import { codesFor } from "./codes/client";
 import { clientModels } from "./compliance/models";
@@ -492,6 +493,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   autopilotRoutes(app);
   // The back office's MCP server (/mcp and its .well-known metadata), after every route it reads.
   mcpRoutes(app, deps);
+  // A build's draft written in the background, reached only from this Worker (./build/draft-job.ts).
+  draftJobRoutes(app, deps);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
   // An error no route handled (routes answer their own through errorResponse): reported to
   // Sentry there, and answered here in the API's error shape.
