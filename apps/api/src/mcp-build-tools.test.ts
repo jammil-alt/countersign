@@ -498,11 +498,16 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     }
   });
 
-  it("drafts again a build whose draft never landed, and says so when an edit had nothing to edit", async () => {
+  // Staging, 2026-11-28: a draft took the Builder 6 minutes; a retry meanwhile was told "already
+  // has its draft", and the conversation's Builder claimed to be drafting.
+  it("says a draft is still being written, drafts again one abandoned, and says when an edit had nothing to edit", async () => {
     let r = await ok("build_start", { kind: "agent", title: "Record fixer, stuck" });
     const id = r.data().build.id as string;
-    // As the dropped call left it: in its draft, with no agent.
+    // A draft being written: in its draft, with no agent yet.
     await H.t.db.update(build).set({ phase: "draft" }).where(eq(build.id, id));
+    const writing = await tool("build_draft_now", { id, description: DESCRIPTION });
+    expect(writing.isError).toBe(true);
+    expect(writing.text).toContain("still being written");
 
     // The Builder offers an edit to a draft that isn't there: its words aren't left to stand.
     model.push(editProposal("20.00"));
@@ -512,6 +517,11 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(last.text).toContain("That change wasn't made: there is no draft yet to change.");
     expect(last.proposal).toBeUndefined();
 
+    // Abandoned: nothing written to the build for longer than a draft takes.
+    await H.t.db
+      .update(build)
+      .set({ updatedAt: new Date(Date.now() - 21 * 60_000) })
+      .where(eq(build.id, id));
     model.push(draftAnswer());
     r = await ok("build_draft_now", { id, description: DESCRIPTION });
     const b = r.data();

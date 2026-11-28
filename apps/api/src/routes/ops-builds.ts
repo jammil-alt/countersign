@@ -1026,7 +1026,9 @@ export function droppedProposal(
 ): string {
   const head = "That change wasn't made:";
   if (action === "edit_draft" && why === "wrong_phase" && !d.draft) {
-    return `${head} there is no draft yet to change. Draft it now (or move the build on to its draft) first.`;
+    return d.build.phase === "draft"
+      ? `${head} there is no draft yet to change. One may still be being written (it can take several minutes); it shows here when it lands.`
+      : `${head} there is no draft yet to change. Draft it now (or move the build on to its draft) first.`;
   }
   const reason: Record<Exclude<ProposalMiss, "already_settled">, string> = {
     not_an_open_item: "the item it names isn't open on this build.",
@@ -1956,7 +1958,7 @@ export async function draftSkillNow(
       to: "draft",
       reason:
         from === "draft"
-          ? "Drafted again: the first draft never landed."
+          ? "Drafted again: the first draft was abandoned without landing."
           : "Drafted at once from the description, without the questions or the fit-gap.",
       userId,
     });
@@ -1969,6 +1971,13 @@ export async function draftSkillNow(
   });
 }
 
+/**
+ * How long a build may sit in its draft with no agent before its draft counts as abandoned and can
+ * be drafted again. DECISION (2026-11-28): 20 minutes, over three times the longest draft seen
+ * (6 minutes on staging) and longer than a BuildDraftWorkflow's step may run (15).
+ */
+export const DRAFT_ABANDONED_MS = 20 * 60_000;
+
 export async function draftNow(ctx: LongCtx, id: string, given: string | null): Promise<void> {
   const userId = ctx.session.user.id;
   // 1. The build is an open agent build with no draft yet, and there is something to draft from.
@@ -1979,13 +1988,20 @@ export async function draftNow(ctx: LongCtx, id: string, given: string | null): 
     if (r.kind !== "agent") {
       throw new HttpError(422, "not_an_agent", "a skill is drafted in its own conversation");
     }
-    // Staging, 2026-11-28: a draft that never landed. The move into the draft is claimed before
-    // the Builder writes it (a minute or more); a request dropped meanwhile (an MCP client's 60
-    // seconds) leaves the build in its draft with no agent, and every retry answered "already has
-    // its draft". Such a build is drafted again. Two at once are still one: whichever lands
-    // second finds the agent there and its own is discarded (step 3).
-    const neverLanded = r.phase === "draft" && !r.agentId;
-    if (r.phase !== "intake" && r.phase !== "fitgap" && !neverLanded) {
+    // Staging, 2026-11-28: the move into the draft is claimed before the Builder writes it, which
+    // took 6 minutes there, and a retry meanwhile was told "already has its draft" with no draft
+    // to see. A draft still being written says so; one that never landed (the Worker stopped
+    // mid-draft: no agent, nothing written for DRAFT_ABANDONED_MS) is drafted again. Two at once
+    // are still one: whichever lands second finds the agent there and its own is discarded.
+    const writing = r.phase === "draft" && !r.agentId;
+    if (writing && Date.now() - r.updatedAt.getTime() < DRAFT_ABANDONED_MS) {
+      throw new HttpError(
+        409,
+        "drafting",
+        "this build's draft is still being written: look again in a few minutes",
+      );
+    }
+    if (r.phase !== "intake" && r.phase !== "fitgap" && !writing) {
       throw new HttpError(409, "same_phase", "this build already has its draft");
     }
     if (r.agentId) {

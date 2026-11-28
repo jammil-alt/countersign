@@ -30,6 +30,7 @@ import {
 } from "@countersign/core";
 import { z } from "zod";
 import { HttpError, invokeRoute, type RouteInput } from "../http";
+import { DRAFT_ABANDONED_MS } from "../routes/ops-builds";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
 import { clip, dataResult } from "./output";
@@ -418,7 +419,15 @@ function refuseUndraftable(d: BuildDetailT, description: string | undefined): vo
     throw new HttpError(409, "build_closed", `this build is ${d.build.status}`);
   }
   const phase = d.build.phase;
-  if (phase !== "intake" && phase !== "fitgap" && !(phase === "draft" && !d.build.agentId)) {
+  const writing = phase === "draft" && !d.build.agentId;
+  if (writing && Date.now() - Date.parse(d.build.updatedAt) < DRAFT_ABANDONED_MS) {
+    throw new HttpError(
+      409,
+      "drafting",
+      "this build's draft is still being written: look again in a few minutes",
+    );
+  }
+  if (phase !== "intake" && phase !== "fitgap" && !writing) {
     throw new HttpError(409, "same_phase", "this build already has its draft");
   }
   if (d.build.agentId) {
