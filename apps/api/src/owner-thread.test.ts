@@ -4,7 +4,7 @@
 // portal's holds only the client's own items, in platform words under the owner's name (never a
 // note, model or cost: invariant 11); the back office's holds every item of the run.
 import { TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { OwnerThread } from "@countersign/core";
+import { OwnerThread, ownerThreadText } from "@countersign/core";
 import {
   agent,
   agentVersion,
@@ -13,6 +13,7 @@ import {
   externalAction,
   inboxItem,
   run,
+  stepRun,
   withTenant,
 } from "@countersign/db";
 import { eq } from "drizzle-orm";
@@ -31,7 +32,7 @@ describe.skipIf(!h)("a run's conversation with its area owner", () => {
   const H = h as NonNullable<typeof h>;
   const db = H.t.db;
   const ids = {} as Record<
-    "run" | "other" | "ask1" | "change" | "help" | "ask2" | "plain" | "otherAsk",
+    "run" | "other" | "ask1" | "change" | "help" | "ask2" | "plain" | "otherAsk" | "version",
     string
   >;
   const MIN = 60_000;
@@ -67,6 +68,7 @@ describe.skipIf(!h)("a run's conversation with its area owner", () => {
       })
       .returning();
     if (!v) throw new Error("no version");
+    ids.version = v.id;
     const owner = await withTenant(db, A, (tx) => ensureAreaOwner(tx, A, "purchasing"));
     // The client renamed the owner after the run: the thread reads its name now.
     await db.update(areaOwner).set({ name: "Pia" }).where(eq(areaOwner.id, owner.ownerId));
@@ -329,5 +331,57 @@ describe.skipIf(!h)("a run's conversation with its area owner", () => {
     const email = out.find((c) => c.channel === "email");
     // The open items: the follow-up, the person step and the other run's first question.
     expect(email?.counts).toEqual({ items: 3, followUps: 1 });
+  });
+
+  // Build stage 4 (§10.26): a process the owner called is a line of the conversation, from the
+  // call's own step run; it is no item of it.
+  it("shows a process the owner called as a line, never as one of its items", async () => {
+    const [call] = await db
+      .insert(stepRun)
+      .values({
+        tenantId: H.A.tenantId,
+        runId: ids.run,
+        nodeId: "code:owner:2:call",
+        nodeType: "owner_call",
+        agentVersionId: ids.version,
+        status: "succeeded",
+        startedAt: at(15),
+        finishedAt: at(16),
+        output: {
+          process: "ledger/create-account",
+          agentId: "a-ledger",
+          agentName: "Ledger",
+          workflowName: "Create an account",
+          input: { name: "Employee reimbursements" },
+          test: false,
+          calledRunId: "r-called",
+          outcome: { status: "succeeded", output: { accountId: "92" } },
+        },
+      })
+      .returning({ id: stepRun.id });
+    const res = await H.call(admin("a"), "GET", "/api/inbox");
+    expect(res.status).toBe(200);
+    const thread = threadOf((res.json as { items: Listed[] }).items, ids.ask2);
+    expect(thread).toMatchObject({
+      latestItemId: ids.ask2,
+      itemIds: [ids.ask1, ids.change, ids.ask2],
+    });
+    const kinds = thread?.lines.map((l) => l.kind);
+    expect(kinds).toEqual(["looked_up", "asked", "answered", "change", "called", "asked"]);
+    const line = thread?.lines.find((l) => l.kind === "called");
+    expect(line).toEqual({
+      kind: "called",
+      at: at(15).toISOString(),
+      itemId: call?.id,
+      process: "Create an account",
+      agent: "Ledger",
+      status: "succeeded",
+    });
+    if (line) {
+      expect(ownerThreadText(line, "Pia")).toBe("Pia started Create an account on Ledger: done");
+    }
+    // Only platform facts: never what it was given or what it gave.
+    expect(JSON.stringify(thread)).not.toContain("Employee reimbursements");
+    expect(JSON.stringify(thread)).not.toContain("accountId");
   });
 });

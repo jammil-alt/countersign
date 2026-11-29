@@ -245,7 +245,13 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
         request(READ_STEP, ids),
       );
       expect(verdict.action, JSON.stringify(answer)).toBe("none");
-      expect(await decisions(ids.runId)).toEqual([]);
+      // Migration 0105: kept as not used, with why and its cost, and no intervention.
+      const kept = await decisions(ids.runId);
+      expect(kept.map((d) => d.action)).toEqual(["not_used"]);
+      expect(kept[0]?.note).toContain("Not used: ");
+      const totals = await store().runTotals(h.A.tenantId, ids.runId);
+      expect(totals.count).toBe(0);
+      expect(Number(totals.costUsd)).toBeGreaterThan(0);
     }
   });
 
@@ -340,14 +346,16 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     );
     expect(verdict).toEqual({ action: "none", reason: "the run's interventions are used up" });
     expect(limited.requests).toHaveLength(0);
-    // maxCostUsd: spent.
+    // maxCostUsd: spent. A first review of another step: a second review of a step is in the
+    // owner's loop, which has the loop's budget.
     const broke = new FakeModel([finish({ action: "retry", note: "n", sources: [] })]);
     expect(
       await overseeStep(
         h.deps(broke),
         store(),
         request(READ_STEP, ids, {
-          seq: 2,
+          seq: 1,
+          nodeId: `${READ_STEP.id}-next`,
           settings: OversightSettings.parse({ review: "failures", maxCostUsd: "0.0000" }),
         }),
       ),
@@ -550,7 +558,8 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     const verdict = await overseeStep(h.deps(model), store(), request(WRITE_STEP, ids, checkpoint));
     expect(verdict).toEqual({ action: "none", reason: "retry_with is not allowed for this step" });
     expect(model.requests[0]?.system).toContain("can't run again");
-    expect(await decisions(ids.runId)).toEqual([]);
+    // Migration 0105: kept as not used, never as the retry it asked for.
+    expect((await decisions(ids.runId)).map((d) => d.action)).toEqual(["not_used"]);
   });
 
   it("titles a checkpoint's ask for going on, not trying again", async () => {

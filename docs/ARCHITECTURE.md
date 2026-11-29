@@ -4268,11 +4268,17 @@ In order, each ending green:
    "make it permanent" item.
 4. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
    with the called workflow's hand-off trigger accepting it, waiting on the called run's end.
+   (`call` built 2026-11-28: an `oversight_decision` row of its own, migration 0104; the call's
+   step run `${nodeId}:owner:${seq}:call` keeps what was called and what came of it; the called
+   run starts from its first step with the call's input as `trigger.output`, and its declared
+   outputs and sources come back to the owner's next review. A test run starts nothing.)
 5. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
 
-Open: whether a workflow declares its goal check in the step model (an End's outputs today); the
-default limits, which the owner sets after the first runs; and whether a hand-off trigger that
-accepts calls needs its own marker, apart from one that starts on another agent's finished run.
+Open: whether a workflow declares its goal check in the step model (an End's outputs today); and
+the default limits, which the owner sets after the first runs. Settled (2026-11-28): a hand-off
+trigger that accepts calls has no marker of its own: one whose `from.agent` is the calling agent
+(and `from.workflow`, when set, the calling workflow) accepts its owner's calls too, so a process
+that starts after the caller's finished runs is callable by the caller's owner as well.
 
 ## 11. Inbox and threads
 

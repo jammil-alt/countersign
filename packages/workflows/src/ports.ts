@@ -11,6 +11,7 @@ import {
   type Locale,
   type ModelChoice,
   type OversightActionName,
+  type OwnerCallOutcome,
   type OwnerCheckEntry,
   type OwnerWatchedStep,
   processes,
@@ -589,9 +590,10 @@ export interface StepRunStart {
   nodeId: string;
   /**
    * The step's kind, or `confer` for one reviewer's check of a step (`${step}:confer:<n>`), or
-   * v0.26 `flow_fix` for a draft fix to the flow (`${step}:owner:<n>:fix`).
+   * v0.26 `flow_fix` for a draft fix to the flow (`${step}:owner:<n>:fix`), or `owner_call` for
+   * the owner's call of another process (`${step}:owner:<n>:call`).
    */
-  nodeType: processes.StepKind | "confer" | "flow_fix";
+  nodeType: processes.StepKind | "confer" | "flow_fix" | "owner_call";
   skillRef?: string;
   input?: unknown;
   // v0.13 W2-I
@@ -689,6 +691,13 @@ export interface OversightRequest {
    * inside an automation, or the run's draft used).
    */
   flowFix?: { left: number };
+  /**
+   * v0.25 (§10.26, build stage 4): the owner may call another of the client's processes that
+   * accepts the call (`call`): how many it may still call in this run. The port finds which
+   * processes it may call; with none, `call` isn't offered. Absent: none (no call port, a step's
+   * question, a step inside an automation, or the run's calls used up).
+   */
+  calls?: { left: number };
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */
@@ -729,6 +738,22 @@ export type OversightVerdict = (
    * on on the draft or reviews the step again with why the draft wasn't used.
    */
   | { action: "fix_flow"; fix: string; note: string; sources: string[] }
+  /**
+   * v0.25 (§10.26, build stage 4): another of the client's processes, one of those the review was
+   * shown (`process`, named `name` for people), with what it is given. The executor starts it
+   * through the call port (`${nodeId}:owner:${seq}:call`), waits for that run to end and reviews
+   * the step again with what came of it; a test run starts nothing.
+   */
+  | {
+      action: "call";
+      process: string;
+      /** The process's agent, its process's and its own names (core `ownerCallName`). */
+      agentId: string;
+      agentName: string;
+      workflowName: string;
+      input: unknown;
+      note: string;
+    }
 ) & {
   /** v0.25 (§10.26): the lookups the review made first, each one of the run's moves. */
   lookups?: number;
@@ -811,6 +836,30 @@ export interface ContinueOnDraft {
  */
 export interface OversightPort {
   review(request: OversightRequest): Promise<OversightVerdict>;
+}
+
+/**
+ * v0.25 (§10.26, build stage 4): starting another of the client's processes for the owner's
+ * `call` (apps/api, through the hand-off path: same client, a workflow whose hand-off trigger
+ * accepts the run's agent, at most 3 deep, never a process already in the chain), and reading how
+ * that run stands. Called inside durable steps; `start` is idempotent per (run, nodeId). A test
+ * run never calls it: it starts nothing.
+ */
+export interface OwnerCallPort {
+  start(
+    request: OwnerCallRequest,
+  ): Promise<{ ok: true; runId: string } | { ok: false; reason: string }>;
+  /** How the called run stands now: `running` while it hasn't ended. */
+  outcome(request: { run: RunInfo; calledRunId: string }): Promise<OwnerCallOutcome>;
+}
+
+export interface OwnerCallRequest {
+  run: RunInfo;
+  /** The call's durable name (`${nodeId}:owner:${seq}:call`): the called run's id derives from it. */
+  nodeId: string;
+  /** `<agent slug>/<workflow slug>`, one of the processes the review was shown. */
+  process: string;
+  input: unknown;
 }
 
 // ── M61: the agent chooses (ARCHITECTURE v0.17 §10.14; docs/plan.md §1.99) ────────────────────
