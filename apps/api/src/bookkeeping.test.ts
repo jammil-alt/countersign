@@ -352,7 +352,6 @@ describe.skipIf(!h)("the Bookkeeper, end to end", () => {
     expect(ids.fuel).not.toBe("");
     // Any of the client's agents reads it through the platform's ledger tools, by kind.
     expect(H.platform.tools.get("ledger.accounts.list")?.spec.sideEffect).toBe("none");
-    expect(H.platform.catalog.get("ledger.chart")?.handler).toBe("ledger.accounts.list");
     const ledger = createDbPorts(H.db).ledger;
     if (!ledger) throw new Error("no ledger port");
     const cards = await ledger.accounts(A(), { kinds: ["card"] });

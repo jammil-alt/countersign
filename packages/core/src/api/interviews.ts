@@ -54,7 +54,6 @@ export const InterviewAnswer = z
   .refine((a) => a.skip || a.text.trim().length > 0, {
     message: "write an answer, or say you don't know",
   });
-export type InterviewAnswerInput = z.input<typeof InterviewAnswer>;
 
 export const OpsInterviewSummary = z.object({
   id: z.string(),
@@ -88,7 +87,6 @@ export const NewInterview = z.strictObject({
   process: z.string().trim().min(1).max(200),
   area: IntakeArea.nullable().default(null),
 });
-export type NewInterviewInput = z.input<typeof NewInterview>;
 
 export const interviewRoutes = {
   interviewView: defineRoute({

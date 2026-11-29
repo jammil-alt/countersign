@@ -52,6 +52,7 @@ import { OPS_PATHS } from "../paths";
 import { TriggersPanel } from "../triggers/TriggersScreen";
 import { liveAndDraft, parseBundle, versionBadges } from "../versions";
 import { stepCountWords, workflowStats } from "../workflow/describe";
+import { AreaPart } from "./AreaPart";
 import { ReviseTab } from "./BuilderParts";
 import { DefinitionEditor, type SaveResult } from "./DefinitionEditor";
 import { canDiscard, DiscardButton, DiscardedNotice } from "./DiscardDraft";
@@ -994,6 +995,7 @@ type SettingsPart =
   | "security"
   | "access"
   | "people"
+  | "area"
   | "price"
   | "definition";
 
@@ -1057,6 +1059,7 @@ function SettingsTab({
                   hint: "Connections, grants, human release",
                 },
                 { id: "people" as const, label: "People and channels" },
+                { id: "area" as const, label: "Business area", hint: "Whose owner watches it" },
               ]
             : []),
           ...(showPrice ? [{ id: "price" as const, label: "Price" }] : []),
@@ -1140,6 +1143,8 @@ function SettingsTab({
           <AccessPart agent={agent} connections={connections} onChanged={onChanged} />
         ) : part === "people" ? (
           <PeoplePart agent={agent} />
+        ) : part === "area" ? (
+          <AreaPart agent={agent} />
         ) : part === "price" ? (
           <div className="flex flex-col gap-6" data-testid="agent-settings-price-part">
             <PartHeader title="Price">

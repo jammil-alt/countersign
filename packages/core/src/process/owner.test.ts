@@ -114,6 +114,32 @@ describe("the checkpoints of an engine process", () => {
     expect(processCheckpoints(p, ctx).sort()).toEqual(["find", "q", "w", "x"]);
   });
 
+  it("count the step whose list a loop of writes goes over (staging, R-a21c0d)", () => {
+    const p = Process.parse({
+      schemaVersion: 4,
+      triggers: [{ id: "t", on: { type: "event", event: "document.received" } }],
+      steps: [
+        { id: "find", kind: "read", name: "Find", tool: "qbo.bill.query" },
+        {
+          id: "each",
+          kind: "for_each",
+          name: "Each bill",
+          over: "{{steps.find.output.bills}}",
+          steps: [
+            {
+              id: "w",
+              kind: "write",
+              name: "Itemize",
+              tool: "qbo.bill.update_lines",
+              input: { billId: "{{item.id}}", lines: "{{item.lines}}" },
+            },
+          ],
+        },
+      ],
+    });
+    expect(processCheckpoints(p, ctx)).toEqual(["find"]);
+  });
+
   it("list a pinned sub-process's own checkpoints under its step", () => {
     const inner = Process.parse({
       schemaVersion: 4,

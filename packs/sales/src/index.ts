@@ -105,10 +105,7 @@ export { SALES_SYNCED } from "./synced";
 export {
   ConfirmedUpdate,
   confirmedMatchesTool,
-  keysRefreshTool,
   LookupRecordOut,
-  MatchRecordsOutput,
-  matchRecordsTool,
   recordsLookupTool,
   SALES_TOOLS,
 } from "./tools";

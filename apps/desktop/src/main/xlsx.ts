@@ -24,7 +24,6 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const DOC_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
 
 /** Unpacked, a workbook may hold at most this much (a zip bomb is refused, not unpacked). */
 const MAX_UNPACKED_BYTES = 300 * 1024 * 1024;
@@ -554,6 +553,3 @@ export class Sheet {
     );
   }
 }
-
-/** The relationship namespace of a package part, for tests that build workbooks. */
-export const XLSX_NAMESPACES = { MAIN, DOC_REL, PKG_REL } as const;

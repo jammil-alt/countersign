@@ -109,14 +109,6 @@ const h = await createApiHarness({
 afterAll(() => h?.close());
 
 function bundle(): AgentBundle {
-  const _read = (id: string) => ({
-    id,
-    name: "Read the records",
-    kind: "skill",
-    skill: TESTKIT_QUERY_TOOL,
-    input: {},
-    client: { visible: true, label: "Read the records" },
-  });
   return AgentBundle.parse({
     schemaVersion: 1,
     definition: {
@@ -125,8 +117,8 @@ function bundle(): AgentBundle {
       kind: "functional",
       model: { id: "test-model", maxTokens: 1024 },
       instructions: "Be brief.",
-      skills: [{ skill: TESTKIT_QUERY_TOOL }],
-      extraTools: [TESTKIT_UPDATE_TOOL],
+      skills: [],
+      extraTools: [TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL],
       canCommand: [],
       permissions: { mode: "suggest_only" },
       budgets: { maxSteps: 4, maxCostUsd: "0.10" },

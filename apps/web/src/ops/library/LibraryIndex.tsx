@@ -9,16 +9,14 @@ import { buttonClass, Card, PageHeader } from "../../ui/primitives";
 import { LibraryFrame } from "./LibraryFrame";
 import { BANKS, type BankInfo, counted } from "./paths";
 
-/** "3 workflows", "15 skills · 85 tool wrappers retiring": the bank's count in words. */
+/** "3 workflows", "15 skills": the bank's count in words. */
 export function bankCount(info: BankInfo, row: Index["banks"][number] | undefined): string {
   if (!row) return "";
   switch (info.bank) {
     case "processes":
       return counted(row.count, "workflow");
     case "skills":
-      return row.retired > 0
-        ? `${counted(row.count, "skill")} · ${row.retired} tool wrappers retiring`
-        : counted(row.count, "skill");
+      return counted(row.count, "skill");
     case "tools":
       return counted(row.count, "tool");
     case "connectors":

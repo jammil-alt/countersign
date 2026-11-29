@@ -85,5 +85,8 @@ function iconOf(line: OwnerThreadLine) {
       return "calendar" as const;
     case "change":
       return "sign" as const;
+    // Build stage 4: another of the client's processes the owner started.
+    case "called":
+      return "arrow" as const;
   }
 }

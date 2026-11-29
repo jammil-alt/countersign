@@ -42,8 +42,6 @@ describe("the Materials manifest", () => {
   });
 
   it("defaults match_confidence_auto to 0.90 and ignores nonsense settings", () => {
-    const skill = MATERIALS_SKILLS.find((s) => s.id === "materials.match-lines");
-    expect(skill?.settings.find((s) => s.key === "match_confidence_auto")?.default).toBe(0.9);
     expect(thresholdFrom({})).toBe(0.9);
     expect(thresholdFrom({ match_confidence_auto: 0.95 })).toBe(0.95);
     expect(thresholdFrom({ match_confidence_auto: "lots" })).toBe(0.9);
@@ -59,12 +57,24 @@ describe("ingredients only (docs/plan.md §1.63)", () => {
     expect(materialsManifest.templates).toEqual([]);
   });
 
-  it("raises alerts only from a skill whose outputs carry sources", () => {
-    const check = MATERIALS_SKILLS.find((s) => s.id === "materials.price-check");
-    expect(check?.producesAlerts).toBe(true);
-    expect((check?.output as { required?: string[] } | undefined)?.required).toContain("sources");
-    expect(check?.settings.find((s) => s.key === "ignore_vendors")?.clientSpecific).toBe(true);
-    expect(check?.settings.find((s) => s.key === "price_change_pct")?.default).toBe(5);
+  it("raises alerts only from a tool or skill whose outputs carry sources", () => {
+    // The price check is the `materials.prices.check` action: its output carries the sources.
+    const alerting = materialsManifest.tools.filter((t) => t.entity === "alert");
+    expect(alerting.map((t) => t.id)).toContain("materials.prices.check");
+    for (const t of alerting) {
+      expect((t.output as { required?: string[] } | undefined)?.required, t.id).toContain(
+        "sources",
+      );
+    }
+    for (const skill of MATERIALS_SKILLS.filter((s) => s.producesAlerts)) {
+      expect((skill.output as { required?: string[] } | undefined)?.required, skill.id).toContain(
+        "sources",
+      );
+    }
+    // The alert rules' thresholds, as Compare to historicals offers them.
+    const compare = MATERIALS_SKILLS.find((s) => s.id === "materials.compare-prices");
+    expect(compare?.parameters?.find((p) => p.name === "price_change_pct")?.default).toBe(5);
+    expect(compare?.parameters?.map((p) => p.name)).toContain("ignore_vendors");
   });
 });
 
@@ -76,7 +86,6 @@ describe("the Purchasing area's tools and skills", () => {
     "materials.request.list",
     "materials.request.update",
     "materials.request.add-lines",
-    "materials.request.match-lines",
     "materials.catalog.match-text",
     "materials.vendors-for-items",
     "materials.frequent-items",
@@ -102,8 +111,8 @@ describe("the Purchasing area's tools and skills", () => {
     expect(MATERIALS_HANDLERS["materials.request.update"]?.spec.verb).toBe("update");
   });
 
-  it("reads text with two task skills on the small model; the rest are tool skills", () => {
-    for (const id of ["materials.read-request", "materials.read-quote"]) {
+  it("reads text with two task skills on the small model; its tools are used as actions", () => {
+    for (const id of ["materials.read-request", "materials.read-quote-document"]) {
       const skill = MATERIALS_SKILLS.find((s) => s.id === id);
       expect(skill?.mode, id).toBe("task");
       expect(skill?.model?.id, id).toBe(DEFAULT_MODELS.classification);
@@ -112,17 +121,9 @@ describe("the Purchasing area's tools and skills", () => {
         "sources",
       );
     }
+    // The step model (R1): no skill stands for one tool; a step uses the tool as an action.
     const purchasing = MATERIALS_SKILLS.filter((s) => s.category === "Purchasing");
-    expect(purchasing.filter((s) => s.mode === "tool").map((s) => s.handler)).toEqual(
-      expect.arrayContaining([
-        "materials.request.create",
-        "materials.quote.compare",
-        "materials.po.document",
-        "materials.backfill-from-bills",
-      ]),
-    );
-    const compare = MATERIALS_SKILLS.find((s) => s.id === "materials.compare-quotes");
-    expect(compare?.settings.find((s) => s.key === "split_min_saving_pct")?.default).toBe(5);
+    expect(purchasing.map((s) => s.id)).toEqual(["materials.read-request"]);
     expect(splitSavingFrom({})).toBe(5);
     expect(splitSavingFrom({ split_min_saving_pct: 10 })).toBe(10);
     expect(splitSavingFrom({ split_min_saving_pct: "lots" })).toBe(5);

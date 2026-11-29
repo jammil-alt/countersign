@@ -31,8 +31,6 @@ export const keptRef = (buildId: string) => `kept:${buildId}`;
 /** A case that isn't a try waiting to be kept: what a full run, a count or a gate reads. */
 export const notPendingTry = () => sql`coalesce(${testCase.sourceRef}, '') not like 'try:%'`;
 
-export const isPendingTry = (sourceRef: string | null) => !!sourceRef?.startsWith("try:");
-
 /** How long one case may run (TestSuiteWorkflow's step timeout, testbench/workflow.ts). */
 export const CASE_TIMEOUT_MS = 15 * 60 * 1000;
 

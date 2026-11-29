@@ -7,7 +7,6 @@
 import type { Tx } from "@countersign/db";
 import { sql } from "drizzle-orm";
 import {
-  DEFAULT_PERIOD_DAYS,
   type MedianBand,
   medianBand,
   num,
@@ -25,8 +24,6 @@ import { ENGAGED_BANDS } from "./schema";
 import type { SiteRow } from "./sites";
 
 export { SMALL_SAMPLE };
-/** The overview's default period: the last 28 finished days, against the 28 before. */
-export const PERIOD_DAYS = DEFAULT_PERIOD_DAYS;
 
 export interface PeriodTotals {
   visits: number;

@@ -105,11 +105,6 @@ export function unitOf(raw: string): { kind: string; unit: string } | null {
   return null;
 }
 
-/** Every unit the table knows, by kind (for the builder's pickers). */
-export function knownUnits(): Record<string, string[]> {
-  return Object.fromEntries(Object.entries(KINDS).map(([k, u]) => [k, Object.keys(u)]));
-}
-
 /**
  * `value` in `from` as `to`, exactly (decimal.js); null when either unit is unknown or the two
  * measure different things (feet to pounds).

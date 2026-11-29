@@ -51,11 +51,3 @@ export const AUTOMATION_SKILL_REF_PREFIX = "automation:";
 export function automationSkillRef(ref: string): string {
   return `${AUTOMATION_SKILL_REF_PREFIX}${ref}`;
 }
-
-/**
- * The durable name of a step inside a use step: `${useNodeId}/${innerId}` (ids never contain `/`
- * or `:`, so the name stays unique and a retried run finds it).
- */
-export function automationNodeId(useNodeId: string, innerId: string): string {
-  return `${useNodeId}/${innerId}`;
-}

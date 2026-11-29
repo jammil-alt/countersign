@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isUuid } from "../ids";
 import { OVERSIGHT_ACTIONS, OVERSIGHT_CAUSES } from "../oversight/decision";
+import { OWNER_REVIEW_NOT_USED } from "../oversight/flow-fix";
 import { defineRoute } from "./contract";
 
 // v0.13 W2-I: run oversight in the back office (ARCHITECTURE §10.11, §5.6; docs/plan.md §1.54).
@@ -17,7 +18,8 @@ export const OversightDecisionView = z.object({
   nodeId: z.string(),
   seq: z.number().int(),
   cause: z.enum(OVERSIGHT_CAUSES),
-  action: z.enum(OVERSIGHT_ACTIONS),
+  // Migration 0105: a review whose decision couldn't be used, kept with why.
+  action: z.enum([...OVERSIGHT_ACTIONS, OWNER_REVIEW_NOT_USED]),
   /** `retry_with` only. */
   inputBefore: z.unknown().nullable(),
   inputAfter: z.unknown().nullable(),

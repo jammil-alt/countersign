@@ -1,8 +1,9 @@
 // Skill model (2026-11-10): the golden invoices (fixtures/invoices) through the split chain,
 //   Read document (AI)  →  Check totals (deterministic)  →  Save to records: record the reading,
-// judged by the same tolerance as `docs.extract`'s golden test (header exact; qty and prices within
-// $0.01; descriptions ≥ 0.9 similar). The model's answers are HAND-WRITTEN replays (no API key
-// here), each the invoice's `*.expected.json`, as `docs.extract`'s are; rebuild them after a change
+// judged by the golden tolerance (header exact; qty and prices within $0.01; descriptions ≥ 0.9
+// similar). Check totals is the `docs.totals.check` action, called here through a test-local tool
+// skill as a step would. The model's answers are HAND-WRITTEN replays (no API key
+// here), each the invoice's `*.expected.json`; rebuild them after a change
 // to the skill's instructions, schema or the task prompt:
 //   WRITE_SKILL_FIXTURES=1 COUNTERSIGN_REQUIRE_DB=1 pnpm --filter @countersign/agents exec vitest run src/log/docs-split.test.ts
 // then delete the files whose hashes no longer appear. Re-record with a key: LLM_MODE=record.
@@ -10,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ContentStore, ensureUploadConnection, MemoryObjectStore } from "@countersign/connectors";
-import type { InvoiceExtraction } from "@countersign/core";
+import type { InvoiceExtraction, SkillDefinition } from "@countersign/core";
 import { agent, docExtraction, docLine, document, modelCall } from "@countersign/db";
 import { goldenProblems, storeDocument } from "@countersign/documents";
 import { fakeMessage, type LlmTransport, withRecording } from "@countersign/llm";
@@ -22,9 +23,9 @@ import { SkillCatalog } from "../registry/skills";
 import { FINISH_TOOL, runAgent } from "../runtime/run-agent";
 import { DOCS_SKILLS, docsRead } from "../tools/docs";
 import {
-  CHECK_TOTALS_SKILL,
   DOCS_SPLIT_SKILLS,
   docsReadingRecord,
+  docsTotalsCheck,
   READ_DOCUMENT_SKILL,
 } from "../tools/docs-split";
 import type { ToolInvocation } from "../tools/types";
@@ -52,6 +53,26 @@ const FIXED_IDS: Record<string, string> = {
   "northline-20418": "0193f000-0000-7000-8000-000000020418",
   "cedar-ridge-7731": "0193f000-0000-7000-8000-000000007731",
   "keystone-55102": "0193f000-0000-7000-8000-000000055102",
+};
+
+/** Check totals as a step calls it: a tool-mode skill over `docs.totals.check`. */
+const CHECK_TOTALS_SKILL = "test.check-totals";
+const checkTotalsSkill: SkillDefinition = {
+  schemaVersion: 1,
+  id: CHECK_TOTALS_SKILL,
+  name: "Check totals",
+  description: "A test skill over docs.totals.check.",
+  category: "documents",
+  mode: "tool",
+  handler: docsTotalsCheck.spec.id,
+  tools: [],
+  input: docsTotalsCheck.spec.input as Record<string, unknown>,
+  output: docsTotalsCheck.spec.output as Record<string, unknown>,
+  settings: [],
+  summary: docsTotalsCheck.spec.summary ?? "",
+  requiresConnectors: [],
+  requiresPacks: [],
+  producesAlerts: false,
 };
 
 const expectedOf = (stem: string) =>
@@ -104,7 +125,7 @@ function transportFor(stemOf: (requestText: string) => string | undefined): LlmT
 describe.skipIf(!harness)("Read document → Check totals → record the reading (golden)", () => {
   const h = harness as Harness;
   const content = new ContentStore(new MemoryObjectStore());
-  const catalog = new SkillCatalog(DOCS_SKILLS, h.tools);
+  const catalog = new SkillCatalog([...DOCS_SKILLS, checkTotalsSkill], h.tools);
   const documents = new Map<string, string>();
   const transport = transportFor((text) => [...documents].find(([, id]) => text.includes(id))?.[0]);
   const ports = createDbPorts(h.db, {
@@ -166,12 +187,11 @@ describe.skipIf(!harness)("Read document → Check totals → record the reading
     }
   });
 
-  it("the split skills are an AI one and a deterministic one", () => {
-    const [read, check] = DOCS_SPLIT_SKILLS;
+  it("Read document is an AI skill and Check totals a deterministic action", () => {
+    const read = DOCS_SPLIT_SKILLS.find((d) => d.id === READ_DOCUMENT_SKILL);
     expect(read?.mode).toBe("task");
     expect(read?.model?.id).toBeTruthy();
-    expect(check?.mode).toBe("tool");
-    expect(check?.tools).toEqual([check?.handler]);
+    expect(docsTotalsCheck.spec.usesModel).toBeUndefined();
   });
 
   for (const inv of GOLDEN) {

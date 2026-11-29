@@ -163,16 +163,11 @@ describe("refinements", () => {
       templates: [],
       screens: [],
       librarySkills: [{ ...task, id: "custom:pick-one" }],
-      superseded: { "demo.pick": "custom:pick-one" },
     };
     expect(PackManifest.safeParse(p).success).toBe(true);
     // A Library skill is an operator skill: custom:<slug>.
     expect(
       PackManifest.safeParse({ ...p, librarySkills: [{ ...task, id: "demo.pick-two" }] }).success,
-    ).toBe(false);
-    // A replacement must be one of the pack's skills or Library skills.
-    expect(
-      PackManifest.safeParse({ ...p, superseded: { "demo.pick": "custom:other" } }).success,
     ).toBe(false);
   });
 });

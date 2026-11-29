@@ -74,7 +74,7 @@ export const OpsOwnerView = z.object({
   /** Null: each process reviews on its own model. */
   model: ModelChoice.nullable(),
   notes: z.string(),
-  /** Null: v4 processes reviewed on failures, stored v3 ones off. */
+  /** Null: reviewed on failures. */
   oversight: OwnerOversightEdit.nullable(),
   processes: z.array(OwnerProcess),
   memory: z.array(OwnerMemoryView),

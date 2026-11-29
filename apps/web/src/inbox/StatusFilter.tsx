@@ -1,15 +1,4 @@
-// A segmented filter (the Mezonas Segmented, ds-seg: open / resolved, assigned to you / all),
-// shared by the inboxes and run lists of both surfaces.
-import type { I18n } from "../i18n/i18n";
 import { useI18n } from "../i18n/i18n";
-
-/** Open / resolved, in the reader's language. */
-export function openResolved({ t }: Pick<I18n, "t">): ["open" | "resolved", string][] {
-  return [
-    ["open", t("inbox.filter.open")],
-    ["resolved", t("inbox.filter.resolved")],
-  ];
-}
 
 /** The back office's (English) open / resolved. */
 export const OPEN_RESOLVED: ["open" | "resolved", string][] = [

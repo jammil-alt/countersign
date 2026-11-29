@@ -444,4 +444,69 @@ describe("the Supervisor run tab", () => {
       "Not used: it goes outside the agent's charter",
     );
   });
+
+  // Build stage 4 (§10.26): the owner's call of another of the client's processes.
+  it("shows a call with what it was given, a link to the run it started and what came of it", () => {
+    const CALL = "00000000-0000-4000-8000-00000000d004";
+    const CALLED = "00000000-0000-4000-8000-0000000f1002";
+    const called: OversightDecisionView = {
+      ...decision,
+      id: CALL,
+      seq: 1,
+      action: "call",
+      inputBefore: null,
+      inputAfter: null,
+      proposal: null,
+      note: "Ledger makes accounts.\n\nCalled: Create an account on Ledger (ledger/create-account)",
+    };
+    const callStep = {
+      id: "s8",
+      nodeId: "book:owner:1:call",
+      status: "succeeded",
+      startedAt: "2026-11-28T10:02:35.000Z",
+      output: {
+        process: "ledger/create-account",
+        agentId: "a2",
+        agentName: "Ledger",
+        workflowName: "Create an account",
+        input: { name: "Employee reimbursements" },
+        test: false,
+        calledRunId: CALLED,
+        outcome: { status: "succeeded", output: { accountId: "92" } },
+      },
+    };
+    const cleanBook = checks.filter((c) => c.nodeId !== "book");
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={null}
+            planned={planned}
+            steps={[...steps, callStep]}
+            checks={cleanBook}
+            oversight={[called]}
+            inbox={[]}
+            stepName={(n) => names[n] ?? null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    // A call is stepping in; its own row is no step of the run.
+    expect(screen.getByTestId("ops-run-supervisor-step-book-verdict")).toHaveTextContent(
+      "Stepped in",
+    );
+    expect(screen.queryByTestId("ops-run-supervisor-step-book:owner:1:call")).toBeNull();
+    const block = screen.getByTestId(`ops-run-supervisor-call-${CALL}`);
+    expect(block).toHaveTextContent("Create an account on Ledger");
+    expect(block).toHaveTextContent("Employee reimbursements");
+    expect(block).toHaveTextContent('"accountId": "92"');
+    expect(screen.getByTestId(`ops-run-supervisor-call-${CALL}-outcome`)).toHaveTextContent("Done");
+    expect(screen.getByTestId(`ops-run-supervisor-call-${CALL}-run`)).toHaveAttribute(
+      "href",
+      `/ops/runs/${CALLED}`,
+    );
+    expect(stepVerdict([], [{ action: "call" }], 0)).toBe("stepped_in");
+  });
 });

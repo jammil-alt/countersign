@@ -31,9 +31,6 @@ export type FormPageView = z.infer<typeof FormPageView>;
 const Answers = z.record(z.string(), z.unknown());
 
 export const FormSave = z.strictObject({ answers: Answers });
-export type FormSaveInput = z.input<typeof FormSave>;
-
-export const FormProblemView = z.object({ question: z.string().optional(), message: z.string() });
 
 export const formRoutes = {
   formView: defineRoute({

@@ -47,16 +47,3 @@ export function ChapterFrame({
     </Page>
   );
 }
-
-/** A chapter whose stream isn't built yet: the frame and a note. */
-export function ChapterComing({ chapter }: { chapter: SetupChapter }) {
-  const { t } = useI18n();
-  return (
-    <ChapterFrame chapter={chapter}>
-      <div className="rounded-md border border-line bg-surface p-6">
-        <p className="text-ink">{t("setup.notBuilt")}</p>
-        <p className="mt-1 text-sm text-ink-muted">{t("setup.notBuiltBody")}</p>
-      </div>
-    </ChapterFrame>
-  );
-}

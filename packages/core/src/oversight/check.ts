@@ -174,6 +174,7 @@ const VERDICT_WORDS: Record<OversightActionName, string> = {
   correct: "corrected the result and went on",
   change: "proposed a change for a person to approve",
   fix_flow: "drafted a fix to the flow to finish the run on",
+  call: "called another process so the step could finish",
 };
 
 /** The end of a reason's line. */

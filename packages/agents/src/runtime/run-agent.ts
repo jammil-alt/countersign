@@ -38,12 +38,14 @@ import {
   Decimal,
   evaluateSkillRules,
   isoToday,
+  isPersonAnswer,
   isPlainObject,
   isUuid,
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
   type ModelChoice,
+  PERSON_ANSWERED,
   parameterValueProblems,
   parseSkillRef,
   processes,
@@ -722,8 +724,17 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     isStepSkill(def) &&
     !input.asked &&
     !input.loop;
-  const answered = exceptionStep ? split.help : undefined;
-  const helpData = !exceptionStep && split.help !== undefined ? { help: split.help } : {};
+  // Staging, 2026-11-29 (R-96be18): a person's answer says so to the step that asked; any other
+  // skill gets the answer itself, as before.
+  const answered = exceptionStep
+    ? isPersonAnswer(split.help)
+      ? { from: PERSON_ANSWERED, answer: split.help.answer }
+      : split.help
+    : undefined;
+  const helpData =
+    !exceptionStep && split.help !== undefined
+      ? { help: isPersonAnswer(split.help) ? split.help.answer : split.help }
+      : {};
   if (!checkedInput.ok) return fail(`invalid input: ${checkedInput.message}`);
   // PLATFORM_QA AI-7: the links the step was given are links `web.fetch` may read.
   deps.ports.web?.see(stepRunId, JSON.stringify(checkedInput.value) ?? "");

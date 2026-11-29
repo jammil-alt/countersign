@@ -262,5 +262,3 @@ export function forwardTwiml(input: { to: string; callerId: string }): string {
 export function sayAndHangUpTwiml(text: string, language: string): string {
   return `${XML_HEAD}<Response>${say(text, language)}<Hangup/></Response>`;
 }
-
-export const TWIML_HANGUP = `${XML_HEAD}<Response><Hangup/></Response>`;
