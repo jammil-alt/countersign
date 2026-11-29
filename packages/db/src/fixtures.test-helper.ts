@@ -64,6 +64,9 @@ import {
   rawRecord,
   reachOut,
   receivable,
+  reconciliation,
+  reconciliationItem,
+  reconciliationMatch,
   runAudit,
   runAuditMark,
   savedView,
@@ -1029,6 +1032,49 @@ export async function insertClient(db: Db, name: string): Promise<ClientFixture>
       bValue: "amazon",
       createdBy: u.id,
     });
+  // 0107: a reconciliation, the platform's since then, with an item and a match.
+  const [recArea] = await db.$client<{ present: boolean }[]>`
+    select exists (select 1 from information_schema.columns
+      where table_name = 'reconciliation' and column_name = 'area') as present`;
+  if (recArea?.present) {
+    const [rec] = await db
+      .insert(reconciliation)
+      .values({
+        tenantId,
+        area: "purchasing",
+        pairKey: "purchasing:bill_to_po:bills|purchase-orders",
+        aLabel: "Bills",
+        bLabel: "Purchase orders",
+        asOf: "2026-10-31",
+        aClosing: "410.0000",
+        bClosing: "410.0000",
+        difference: "0.0000",
+        residual: "0.0000",
+        outcome: "balanced",
+      })
+      .returning();
+    const items = await db
+      .insert(reconciliationItem)
+      .values(
+        (["a", "b"] as const).map((side) => ({
+          tenantId,
+          reconciliationId: rec?.id as string,
+          side,
+          ref: `${side}-1`,
+          effect: "410.0000",
+          state: "matched" as const,
+        })),
+      )
+      .returning();
+    await db.insert(reconciliationMatch).values({
+      tenantId,
+      reconciliationId: rec?.id as string,
+      method: "exact",
+      status: "accepted",
+      aItemIds: [items[0]?.id as string],
+      bItemIds: [items[1]?.id as string],
+    });
+  }
   await db.insert(ledgerAccountNote).values({
     tenantId,
     ledgerAccountId: la.id,

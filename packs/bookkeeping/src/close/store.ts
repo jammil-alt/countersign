@@ -20,13 +20,14 @@ import {
   connection,
   externalAction,
   ledgerAccount,
+  reconciliation,
   type Tx,
   tenant,
 } from "@countersign/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { PackRefusal } from "../pack";
 import { clientTimezone, monthPeriod } from "../reconcile/store";
-import { bankAccountLink, bankTxn, reconciliation } from "../schema";
+import { bankAccountLink, bankTxn } from "../schema";
 import { CLOSE_CONFIG_DEFAULTS, CLOSE_CONFIG_FIELDS } from "./config";
 import {
   accrualPatterns,
