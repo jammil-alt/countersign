@@ -638,6 +638,13 @@
       "when": 1795931854269,
       "tag": "0105_owner_review_not_used",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1795984531189,
+      "tag": "0106_lockdown",
+      "breakpoints": true
     }
   ]
 }

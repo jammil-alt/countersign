@@ -13,6 +13,7 @@ import {
   normalizePhone,
   numberFor,
   RELEASE_TEXT_PREFIXES,
+  redirectedText,
   type StoredMedia,
   sendBlockMessage,
   TwilioNumber,
@@ -862,11 +863,18 @@ async function send(
 
   const checked = await checkSend(ctx, input.channel, input.to, { forSending: true });
   const { contact, from, lastInboundAt } = checked;
+  // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the message goes to
+  // its delivery number instead, marked with who it was for.
+  const delivery =
+    (await services.deliverTo?.({ channel: input.channel, to: input.to, name: contact.name })) ??
+    null;
+  if (delivery && "refused" in delivery) throw new SendBlockedError("sandbox", delivery.refused);
+  const deliverTo = delivery ? delivery.to : input.to;
   const config = configOf(ctx);
   const auth = await twilioAuthOf(ctx);
   const prefix = input.channel === "whatsapp" ? "whatsapp:" : "";
   const form: Record<string, string> = {
-    To: `${prefix}${input.to}`,
+    To: `${prefix}${deliverTo}`,
     From: `${prefix}${from}`,
     StatusCallback: config.webhooks.status,
   };
@@ -891,7 +899,8 @@ async function send(
     }
   } else {
     // §1.97: a first text names the client and offers STOP, added here, in code.
-    form.Body = smsBody(input.text ?? "", checked, ctx.now()).text;
+    const body = smsBody(input.text ?? "", checked, ctx.now()).text;
+    form.Body = delivery ? redirectedText(body, contact.name) : body;
   }
   // P-3: each file as a MediaUrl Twilio fetches within the link's five minutes; with a template
   // (outside WhatsApp's window) no file can go, so the send is refused rather than sent without.
@@ -922,7 +931,7 @@ async function send(
     channel: input.channel,
     contactId: contact.id,
     contactName: contact.name,
-    to: input.to,
+    to: deliverTo,
     from,
     text,
     templateId,

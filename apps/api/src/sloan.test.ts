@@ -4,7 +4,7 @@
 // the operator paused. What Sloan may do is unchanged: the guard still refuses it any write tool.
 
 import { ACCOUNT_AGENT_SERVICE_NAME, SUPERVISOR_SLUG } from "@countersign/core";
-import { agent, agentChange, run, tenant, withOperator } from "@countersign/db";
+import { agent, agentChange, membership, run, tenant, withOperator } from "@countersign/db";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { SLOAN_SETTING, SLOAN_SWEEP_MINUTE, sloanTick } from "./account/sloan";
@@ -132,13 +132,23 @@ describe.skipIf(!h)("Sloan, on by default", () => {
     expect(rows[0]?.runStatus).toBe("paused");
   });
 
-  it("the Sandbox gets none: it has no client people", async () => {
+  it("the Sandbox gets one once it has client people (owner, 2026-11-29)", async () => {
     const [sandbox] = await H.t.db
       .insert(tenant)
       .values({ name: "Sandbox", settings: { sandbox: true } })
       .returning();
+    const id = sandbox?.id as string;
     await sloanTick(H.db, H.platform, tick());
-    expect(await sloans(sandbox?.id as string)).toEqual([]);
+    expect(await sloans(id)).toEqual([]);
+    // Run as a sample client: its admin signs in to its portal, and talks to Sloan there.
+    await H.t.db.insert(membership).values({ tenantId: id, userId: H.operator, role: "operator" });
+    const invited = await H.call(OPERATOR, "POST", `/api/ops/clients/${id}/invites`, {
+      email: "sandbox.admin@ridgeline-test.dev",
+      role: "client_admin",
+    });
+    expect(invited.status, JSON.stringify(invited.json)).toBe(200);
+    await sloanTick(H.db, H.platform, tick());
+    expect(await sloans(id)).toHaveLength(1);
   });
 
   it("still refuses Sloan a write tool: turning it on loosens nothing (invariant 11)", async () => {
