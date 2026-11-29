@@ -14,7 +14,7 @@ import {
   XLSX_MIME_TYPE,
 } from "@countersign/core";
 import { strFromU8, strToU8 } from "fflate";
-import { CsvError, parseCsv, writeCsv } from "./csv";
+import { CsvError, csvDelimiter, csvText, parseCsv, writeCsv } from "./csv";
 import { readXlsx, writeXlsx, XlsxError } from "./xlsx";
 
 /** Why a table file can't be read or written: the step fails with this, in plain words. */
@@ -61,7 +61,9 @@ export function readTableFile(
     case "csv": {
       let grid: string[][];
       try {
-        grid = parseCsv(text(file.bytes), { keepBlankLines: true });
+        // Owner, 2026-11-28: semicolon, tab and bar exports, and Windows-1252 files, read too.
+        const body = csvText(file.bytes);
+        grid = parseCsv(body, { keepBlankLines: true, delimiter: csvDelimiter(body) });
       } catch (error) {
         throw new TableFileError(
           `${file.filename} isn't a CSV we can read: ${error instanceof CsvError ? error.message : "unreadable"}`,

@@ -23,6 +23,7 @@ import { LEDGER_TOOLS } from "./ledger";
 import { manualRead } from "./manual";
 import { memoryScope } from "./memory-scope";
 import { reachOutTool } from "./reach";
+import { RECONCILE_TOOLS } from "./reconcile";
 import { reshapeTool } from "./reshape";
 import { SUPERVISOR_TOOLS } from "./supervisor";
 import { TABLE_TOOLS } from "./tables";
@@ -135,4 +136,6 @@ export const PLATFORM_TOOLS: readonly InternalTool[] = [
   groupListTool,
   // Read table and Write table (2026-11-20, docs/plan.md §1.164).
   ...TABLE_TOOLS,
+  // Reconcile (2026-11-28): two or more lists matched and tied out; reads only.
+  ...RECONCILE_TOOLS,
 ];

@@ -1,29 +1,21 @@
 // The reconciliation engine (docs/plan.md §1.80): two sides, each a closing balance (and its opening
-// when known) with the items behind it, compared in decimal. Pure: no database, no model. Matching
-// is the platform's matching engine (§1.215) under its `bank_to_ledger` configuration, in
-// invariant 7's order (the client's saved rules, exact by reference, then amount and date with one
-// candidate only, then groups); the model's proposals and a person's decisions come after, outside
-// this file.
-//
-// The anchor: each side rolls forward (opening + its items = closing) and the difference is
-// explained by the items: (closing A − closing B) = Σ unmatched A − Σ unmatched B. What is left is
-// the residual; anything but 0 is "unexplained". The start gap, (opening A − opening B) less what
-// was carried from the pair's last sign-off, is part of the residual, never an explanation: the
-// openings should differ by exactly what was carried, and when they don't, something changed
-// before the period (an entry deleted or edited in a month already signed off) that a person
-// explains.
+// when known) with the items behind it, compared in decimal. Pure: no database, no model. The
+// tie-out (roll-forward, residual, labels) is core's `reconcilePair`, the platform's Reconcile tool
+// uses too; matching is the platform's matching engine (§1.215) under its `bank_to_ledger`
+// configuration, in invariant 7's order (the client's saved rules, exact by reference, then amount
+// and date with one candidate only, then groups); the model's proposals and a person's decisions
+// come after, outside this file. This file keeps the pack's own shape: items with an `effect`, a
+// closing always given, and the methods §1.80's tables store.
 
 import {
   alnumReference,
   BANK_TO_LEDGER,
-  dec,
+  rollForward as coreRollForward,
   type MatchConfig,
-  matchItems,
+  type ReconcileSide,
+  reconcilePair,
   type SavedMatchRule,
-  toNumeric,
 } from "@countersign/core";
-
-type Decimal = ReturnType<typeof dec>;
 
 export interface ReconItem {
   /** Its id where it came from. */
@@ -101,13 +93,6 @@ export interface EngineResult {
 /** Candidate pools larger than this aren't searched for groups (the search stays bounded). */
 export const GROUP_POOL_MAX = 18;
 
-const DAY = 86_400_000;
-
-function days(a: string | null, b: string | null): number {
-  if (!a || !b) return 0;
-  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY;
-}
-
 /** A reference compared on its letters and digits, lower case: "CHK #1042" is "chk1042". */
 export function normalizeReference(v: string | null | undefined): string | null {
   return alnumReference(v);
@@ -124,16 +109,33 @@ export function bankToLedger(settings: ReconSettings): MatchConfig {
   };
 }
 
-function sum(values: readonly Decimal[]): Decimal {
-  return values.reduce((s, v) => s.plus(v), dec("0"));
+function toSide(side: ReconSide): ReconcileSide {
+  return {
+    label: side.label,
+    opening: side.opening,
+    closing: side.closing,
+    items: side.items.map((i) => ({
+      amount: i.effect,
+      date: i.date,
+      reference: i.reference ?? null,
+      description: i.description ?? null,
+      carried: i.carried,
+    })),
+  };
 }
 
 /** The side's roll-forward: opening + its own period items (carried ones excluded) − closing. */
 export function rollForward(side: ReconSide): RollForward {
-  if (side.opening === null) return { gap: null };
-  const items = sum(side.items.filter((i) => !i.carried).map((i) => dec(i.effect)));
-  return { gap: toNumeric(dec(side.opening).plus(items).minus(dec(side.closing))) };
+  return coreRollForward(toSide(side));
 }
+
+// DECISION: a match by a client's saved rule is kept as `exact` (the method's list is §1.80's);
+// the rule that made it is kept beside it (`rule`, and the match row's reason).
+const METHOD: Record<string, EngineMethod> = {
+  reference: "exact",
+  amount_date: "amount_date",
+  group: "group",
+};
 
 export function reconcile(
   a: ReconSide,
@@ -143,107 +145,24 @@ export function reconcile(
   /** The client's live saved rules for `bank_to_ledger` (match_rule, §1.215). */
   rules: readonly SavedMatchRule[] = [],
 ): EngineResult {
-  const ea = a.items.map((i) => dec(i.effect));
-  const eb = b.items.map((i) => dec(i.effect));
-  const toItem = (i: ReconItem) => ({
-    amount: i.effect,
-    date: i.date,
-    reference: i.reference ?? null,
-    description: i.description ?? null,
-  });
-  const matched = matchItems(a.items.map(toItem), b.items.map(toItem), bankToLedger(settings), {
+  const r = reconcilePair(toSide(a), toSide(b), bankToLedger(settings), {
+    asOf,
+    timingDays: settings.timingDays,
     rules,
   });
-  // DECISION: a match by a client's saved rule is kept as `exact` (the method's list is §1.80's);
-  // the rule that made it is kept beside it (`rule`, and the match row's reason).
-  const METHOD: Record<string, EngineMethod> = {
-    reference: "exact",
-    amount_date: "amount_date",
-    group: "group",
-  };
-  const matches: EngineMatch[] = matched.matches.map((m) => ({
-    method: METHOD[m.rule] ?? "exact",
-    rule: m.rule,
-    a: m.a,
-    b: m.b,
-  }));
-  const freeA = new Set(matched.unmatched.a);
-  const freeB = new Set(matched.unmatched.b);
-  const refA = a.items.map((i) => normalizeReference(i.reference));
-  const refB = b.items.map((i) => normalizeReference(i.reference));
-
-  // Labels for what is left.
-  const label = (
-    side: ReconSide,
-    refs: (string | null)[],
-    otherRefs: (string | null)[],
-    effects: Decimal[],
-    otherEffects: Decimal[],
-    free: Set<number>,
-  ): Map<number, EngineLabel> => {
-    const out = new Map<number, EngineLabel>();
-    for (const i of [...free].sort((x, y) => x - y)) {
-      const item = side.items[i] as ReconItem;
-      const r = refs[i];
-      const dup = [...free].some(
-        (k) =>
-          k < i &&
-          (effects[k] as Decimal).equals(effects[i] as Decimal) &&
-          refs[k] === r &&
-          side.items[k]?.date === item.date,
-      );
-      if (dup) out.set(i, "duplicate");
-      else if (
-        r &&
-        otherRefs.some(
-          (o, j) => o === r && !(otherEffects[j] as Decimal).equals(effects[i] as Decimal),
-        )
-      ) {
-        out.set(i, "amount_differs");
-      } else if (
-        item.carried ||
-        (asOf && item.date && days(item.date, asOf) <= settings.timingDays && item.date <= asOf)
-      ) {
-        out.set(i, "timing");
-      } else out.set(i, "missing");
-    }
-    return out;
-  };
-  const unmatched = {
-    a: label(a, refA, refB, ea, eb, freeA),
-    b: label(b, refB, refA, eb, ea, freeB),
-  };
-
-  const difference = dec(a.closing).minus(dec(b.closing));
-  const carriedNet = sum(a.items.filter((i) => i.carried).map((i) => dec(i.effect))).minus(
-    sum(b.items.filter((i) => i.carried).map((i) => dec(i.effect))),
-  );
-  // DECISION: with an opening unknown, the start is taken as what was carried (start gap 0).
-  const startGap =
-    a.opening === null || b.opening === null
-      ? dec("0")
-      : dec(a.opening).minus(dec(b.opening)).minus(carriedNet);
-  const unmatchedNet = sum([...freeA].map((i) => ea[i] as Decimal)).minus(
-    sum([...freeB].map((j) => eb[j] as Decimal)),
-  );
-  // DECISION: the start gap is never taken off the residual. With both sides rolling forward,
-  // taking it off would leave the residual 0 whatever the openings were, so a gap at the start
-  // (on a pair's first reconciliation too, where nothing is carried) waits for a person, who
-  // explains it with an item of their own.
-  const residual = difference.minus(unmatchedNet);
-  const outcome = !residual.isZero()
-    ? "unexplained"
-    : difference.isZero() && freeA.size === 0 && freeB.size === 0
-      ? "balanced"
-      : "explained";
   return {
-    difference: toNumeric(difference),
-    startGap: toNumeric(startGap),
-    unmatchedNet: toNumeric(unmatchedNet),
-    residual: toNumeric(residual),
-    outcome,
-    matches,
-    unmatched,
-    rollForward: { a: rollForward(a), b: rollForward(b) },
+    difference: r.difference,
+    startGap: r.startGap,
+    unmatchedNet: r.unmatchedNet,
+    residual: r.residual,
+    outcome: r.outcome,
+    matches: r.matches.map((m) => ({
+      method: METHOD[m.rule] ?? "exact",
+      rule: m.rule,
+      a: m.a,
+      b: m.b,
+    })),
+    unmatched: r.unmatched,
+    rollForward: r.rollForward,
   };
 }

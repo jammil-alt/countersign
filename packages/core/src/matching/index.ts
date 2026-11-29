@@ -5,4 +5,5 @@ export * from "./fields";
 export * from "./model";
 export * from "./normalize";
 export * from "./profile";
+export * from "./reconcile";
 export * from "./rules";
