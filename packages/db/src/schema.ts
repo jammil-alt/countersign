@@ -4965,7 +4965,19 @@ const DECISION_CAUSES = [...OVERSIGHT_CAUSES, ...CHOICE_CAUSES] as const;
  */
 export const OWNER_LOOP_ACTIONS = ["correct", "change", "fix_flow", "call"] as const;
 export type OwnerLoopAction = (typeof OWNER_LOOP_ACTIONS)[number];
-const DECISION_ACTIONS = [...OVERSIGHT_ACTIONS, ...CHOICE_ACTIONS, ...OWNER_LOOP_ACTIONS] as const;
+/**
+ * Staging, 2026-11-29 (R-bc155c): a review whose decision couldn't be used (an invalid answer, an
+ * id the run's data doesn't hold, a change that didn't check out) is kept as `not_used`, its reason
+ * in `note` and its model cost counted, so the run shows why nothing came of it. It is no
+ * intervention.
+ */
+export const NOT_USED_ACTION = "not_used";
+const DECISION_ACTIONS = [
+  ...OVERSIGHT_ACTIONS,
+  ...CHOICE_ACTIONS,
+  ...OWNER_LOOP_ACTIONS,
+  NOT_USED_ACTION,
+] as const;
 
 /**
  * One decision the run's own agent took about a step that failed or reached a checkpoint: what it
@@ -4984,7 +4996,9 @@ export const oversightDecision = pgTable(
     nodeId: text("node_id").notNull(),
     seq: integer("seq").notNull(),
     cause: text("cause").$type<(typeof DECISION_CAUSES)[number]>().notNull(),
-    action: text("action").$type<OversightAction | ChoiceAction | OwnerLoopAction>().notNull(),
+    action: text("action")
+      .$type<OversightAction | ChoiceAction | OwnerLoopAction | typeof NOT_USED_ACTION>()
+      .notNull(),
     /** v0.17: `choose` only: the path id the agent picked. */
     choice: text("choice"),
     /** `retry_with` only: the step's input before and after the correction. */
