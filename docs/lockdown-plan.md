@@ -158,7 +158,7 @@ Each ends green (`pnpm check`).
 
 | Stream | What | Migration |
 |---|---|---|
-| **K0** (built) | The migration (§6), 0103 (0101 until main took that number) | Own PR |
+| **K0** (built) | The migration (§6), 0106 (renumbered twice as main took 0101 to 0105) | Own PR |
 | **K1** (built) | `packages/db`: every scope through `app_scope_tenant_ids` (`inScope`, `withSession`, `narrowToTenant`); `ClientLockedError` and `isClientLocked`; `withInvestigation` and a session's `investigate`; `admitTenant`; `lockClient`, `unlockClient`, `lockEverything`, `unlockEverything`, `lockState`, `countLockedInbound` (`src/lockdown.ts`); the one scope set outside `packages/db` (creating a client, `apps/api/src/routes/ops-clients.ts`) through `admitTenant`; DB tests | After K0 |
 | **K2** (built) | `apps/api`: 423 everywhere; Workflow steps end without retries (`stepUnlessLocked`); crons and sweeps leave locked clients out; providers' inbound answered as usual and counted, email dropped and counted; the lock and unlock routes (ops, everything, the client's own) with runs stopped and notices sent; the security officer (`SECURITY_OFFICER_EMAILS`) and recent sign-in; `?investigate=1`; audit rows for locked clients; the walk over every portal route | None (the migration amended before merge: the audit insert policy) |
 | **K3** (built) | `apps/web`: Security → Lockdown, a client's settings → Lockdown, the back office's banner; the portal's locked page (any 423 shows it) with the client's own unlock, and Settings → Lock our account, in six languages. Not built: the phone and desktop apps' own locked page (they show the 423's words as an error) | None |
