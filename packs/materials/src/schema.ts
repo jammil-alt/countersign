@@ -792,4 +792,3 @@ export const MATERIALS_TABLES = [
   // §1.104 (0051)
   "vendor_contract",
 ] as const;
-export type MaterialsTable = (typeof MATERIALS_TABLES)[number];

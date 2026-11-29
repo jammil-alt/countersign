@@ -58,22 +58,6 @@ export const WORK_ENHANCEMENT_DECISIONS = ["do", "later", "no", "sell"] as const
 export const WorkEnhancementDecision = z.enum(WORK_ENHANCEMENT_DECISIONS);
 export type WorkEnhancementDecision = z.infer<typeof WorkEnhancementDecision>;
 
-export const WORK_DEAL_NEW_STAGES = [
-  "lead",
-  "qualified",
-  "diagnostic",
-  "proposal",
-  "setup",
-  "live",
-] as const;
-export const WORK_DEAL_EXPANSION_STAGES = [
-  "spotted",
-  "pitch",
-  "offered",
-  "agreed",
-  "billed",
-] as const;
-
 export const WORK_WAITING_ON = ["operator", "reggie", "client"] as const;
 export const WorkWaitingOn = z.enum(WORK_WAITING_ON);
 export type WorkWaitingOn = z.infer<typeof WorkWaitingOn>;

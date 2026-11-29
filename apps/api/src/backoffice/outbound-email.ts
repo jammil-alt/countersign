@@ -18,7 +18,6 @@ import {
   issueEvent,
   membership,
   message,
-  type Tx,
   tenant,
   withOperator,
 } from "@countersign/db";
@@ -99,20 +98,6 @@ export function backOfficeAddress(
   if (!locals.includes(local)) return null;
   const tag = rest.join("+");
   return { local, tag: tag || null };
-}
-
-/** Gives the issue a reply tag when it has none; returns it. */
-export async function ensureIssueTag(
-  tx: Tx,
-  row: { id: string; tenantId: string; replyTag: string | null },
-) {
-  if (row.replyTag) return row.replyTag;
-  const tag = clientItemTag(row.tenantId);
-  await tx
-    .update(issue)
-    .set({ replyTag: tag })
-    .where(and(eq(issue.id, row.id), eq(issue.tenantId, row.tenantId)));
-  return tag;
 }
 
 const subjectOf = (title: string, number: number) =>

@@ -112,7 +112,6 @@ export const IntakePersonDraft = z.strictObject({
   language: Locale.optional(),
 });
 export type IntakePersonDraft = z.infer<typeof IntakePersonDraft>;
-export type IntakePersonDraftInput = z.input<typeof IntakePersonDraft>;
 
 // ── The welcome link (cases-plan §4.4) ──────────────────────────────────────────────────────────
 

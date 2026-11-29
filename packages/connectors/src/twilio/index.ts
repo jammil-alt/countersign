@@ -997,13 +997,6 @@ export interface TwilioConnectorOptions {
   fetch?: FetchLike;
 }
 
-export const TWILIO_TOOLS = {
-  smsSend: SMS_SEND_TOOL,
-  whatsappSend: WHATSAPP_SEND_TOOL,
-  messagesSearch: MESSAGES_SEARCH_TOOL,
-  messageGet: MESSAGE_GET_TOOL,
-} as const;
-
 const before = async (
   ctx: ToolContext,
   channel: MessagingChannel,

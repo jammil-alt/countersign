@@ -1,7 +1,6 @@
 // The Dev queue's words for the screens (docs/plan.md §1.125), apart from the schemas so they
 // load with the back office, not in the app's first load (scripts/web-size.mjs).
 
-import type { StepCodeRequest } from "../api/step-code-request";
 import type {
   CloseReason,
   CodeRequestDecision,
@@ -40,15 +39,3 @@ export const CLOSE_REASON_WORDS: Record<CloseReason, string> = {
   not_possible: "Not possible: the provider's API doesn't allow it",
   superseded: "Superseded",
 };
-
-/** "Requires code · DQ-012 · In review": a step's status from its request. */
-export function stepCodeStatus(r: StepCodeRequest["request"]): string {
-  const words: Record<StepCodeRequest["request"]["status"], string> = {
-    triage: "Triage",
-    accepted: "Accepted",
-    in_progress: "In progress",
-    shipped: "Shipped",
-    closed: "Closed",
-  };
-  return `Requires code · ${r.ref} · ${r.inReview ? "In review" : words[r.status]}`;
-}

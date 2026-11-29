@@ -325,6 +325,3 @@ export const apReceipt = pgTable(
     check("ap_receipt_sources_check", sql`jsonb_typeof(${t.sources}) = 'array'`),
   ],
 );
-
-/** The pack's tenant tables, in the order its RLS tests walk them. */
-export const AP_TABLES = [apBill, apBillLine, apReceipt] as const;

@@ -22,8 +22,6 @@ import { bankAccountLink, bankTxn, booking, bookingLine } from "./schema";
 const Id = z.string().uuid();
 const cents = (v: string) => dec(v).toFixed(2);
 
-/** The reference records written before 2026-11-17 carry (`[Mezonas bk-<booking id>]`). */
-export const bookingReference = (bookingId: string) => `bk-${bookingId}`;
 /**
  * The reference a booking's record carries in the accounting tool (`[Mezonas bt-<bank transaction
  * id>]`): every booking of one bank transaction carries the same, so a write made for an earlier

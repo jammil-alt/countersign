@@ -84,9 +84,6 @@ export const OUTLOOK_REF_HEADER = "X-Mezonas-Ref";
 export const OutlookCredentials = MicrosoftCredentials;
 export type OutlookCredentials = MicrosoftCredentials;
 
-/** Graph refused a send (Outlook's name for the shared error). */
-export const OutlookApiError = MicrosoftApiError;
-
 /** `resend.send`'s output. Graph answers a send with 202 and no body, so `id` is our own reference. */
 // DECISION: `id` is our `X-Mezonas-Ref` (from the action's key; it is on the sent message) and
 // `messageId` is empty: Graph assigns the Internet Message-ID itself and `sendMail` doesn't say

@@ -26,16 +26,6 @@ describe("the Match port", () => {
       ["crm-records", "sales", "crm_record"],
     ]);
   });
-
-  it("names every retired tool among the pack's own", () => {
-    const retired = DEPLOYMENT_PACKS.flatMap((p) => Object.keys(p.manifest.retiredTools ?? {}));
-    expect(retired).toHaveLength(15);
-    for (const pack of DEPLOYMENT_PACKS) {
-      for (const id of Object.keys(pack.manifest.retiredTools ?? {})) {
-        expect(pack.handlers[id], id).toBeDefined();
-      }
-    }
-  });
 });
 
 // Staging, 2026-11-28: a SKU match's vendor sat beside the invoice's lines and reached none.

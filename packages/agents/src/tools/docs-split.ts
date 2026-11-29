@@ -7,8 +7,7 @@
 // "Read document" is a task skill: the runtime attaches the document named by its `x-document`
 // input to the model call, as data (invariant 9), and the answer is checked against the reading's
 // schema. "Check totals" is built-in code over that answer. Recording is a write step calling
-// `docs.reading.record`. The old `docs.extract` and `docs.read` stay registered, unchanged, for the
-// agents whose stored versions use them (invariant 3).
+// `docs.reading.record`.
 
 import {
   CurrencyCode,
@@ -34,8 +33,6 @@ export const READ_DOCUMENT_SKILL = "docs.read-document";
 export const CHECK_TOTALS_SKILL = "docs.check-totals";
 /** Skill model (2026-11-10): an invoice as a bill, for the Create bill action (the template stream). */
 export const PREPARE_BILL_SKILL = "docs.prepare-bill";
-/** Review: the deterministic check between Prepare bill and Create bill. */
-export const CHECK_BILL_SKILL = "docs.check-bill";
 
 function port(ctx: ToolInvocation) {
   if (!ctx.documents) throw new Error("the documents capability is not available here");
@@ -280,10 +277,6 @@ export const DOCS_SPLIT_TOOLS: readonly InternalTool[] = [
   docsBillCheck,
 ];
 
-// Worker startup (2026-11-11): skills read their tools' schemas on first use (core `lazy`).
-const schema = (tool: InternalTool, key: "input" | "output") =>
-  lazy(() => tool.spec[key] as Record<string, unknown>);
-
 /** What the model is told: the document is data; copy figures exactly (as `docs.extract`). */
 export const READ_DOCUMENT_INSTRUCTIONS = [
   "Read the one supplier invoice or receipt attached (the document named by documentId) and finish with its reading.",
@@ -345,12 +338,7 @@ export const PREPARE_BILL_SKILL_DEFINITION: SkillDefinition = lazyObject({
   producesAlerts: false,
 });
 
-/**
- * The split's two skills. A built-in code skill lists its handler in `tools` as well, which tells
- * it from a tool wrapper (`isToolWrapper`: a handler and no tools), so it stays in the Library.
- */
-// DECISION: a built-in deterministic code skill names its handler in `tools` too; no stored
-// definition changes and `isToolWrapper` keeps meaning "the 92 skills that are only a tool".
+/** The split's skills. */
 export const DOCS_SPLIT_SKILLS: readonly SkillDefinition[] = lazyObjects([
   {
     schemaVersion: 1,
@@ -379,54 +367,5 @@ export const DOCS_SPLIT_SKILLS: readonly SkillDefinition[] = lazyObjects([
     requiresPacks: [],
     producesAlerts: false,
   },
-  {
-    schemaVersion: 1,
-    id: CHECK_TOTALS_SKILL,
-    name: "Check totals",
-    description:
-      "Checks a reading's figures add up: lines to subtotal, and subtotal with freight, surcharges and tax to the total. The same every time; no model.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.totals.check",
-    tools: ["docs.totals.check"],
-    input: schema(docsTotalsCheck, "input"),
-    output: schema(docsTotalsCheck, "output"),
-    settings: [],
-    summary: "Checked the totals of {{vendorName}} invoice {{invoiceNumber}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
   PREPARE_BILL_SKILL_DEFINITION,
-  // Review (invariant 7): what Prepare bill answered, checked by code before Create bill.
-  // DECISION: its input is typed loosely (any invoice, bill and lists of objects with ids), as
-  // Prepare bill's is, so the process passes docs.get's extraction and the accounting system's
-  // lists as read; the tool's own schema parses the fields it checks and a mismatch fails the step.
-  {
-    schemaVersion: 1,
-    id: CHECK_BILL_SKILL,
-    name: "Check bill",
-    description:
-      "Checks a prepared bill before it is created: vendor and accounts among those read, number, date, currency and total the invoice's, lines adding up, and line amounts the invoice's. The same every time; no model.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.bill.check",
-    tools: ["docs.bill.check"],
-    input: {
-      type: "object",
-      properties: {
-        bill: { type: "object" },
-        invoice: { type: "object" },
-        vendors: { type: "array", items: { type: "object" } },
-        accounts: { type: "array", items: { type: "object" } },
-      },
-      required: ["bill", "invoice", "vendors", "accounts"],
-    },
-    output: schema(docsBillCheck, "output"),
-    settings: [],
-    summary: "Checked bill {{billTotal}} against invoice total {{invoiceTotal}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
 ]);

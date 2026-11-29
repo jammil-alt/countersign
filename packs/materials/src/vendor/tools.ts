@@ -10,28 +10,11 @@ import { z } from "zod";
 import { identifyingSku } from "../catalog/store";
 import { unitWord } from "../pricing/uom";
 import { catalogItem, VENDOR_ITEM_STATUSES, vendorItem } from "../schema";
-import { Answer, Checked, LookedUp, Open } from "../split";
+import { Checked } from "../split";
 import { defineTool, type PackTool, type PackToolContext, savedUnlessTest } from "../tools";
 import { EMBEDDING_TEMPLATE } from "./embedding-text";
 import { importPriceList, readPriceList } from "./import";
-import {
-  itemsToEmbed,
-  lookupBySku,
-  MASTER_CANDIDATES,
-  masterCandidates,
-  matchVendor,
-  newToVendorLines,
-  openLineEmbeddingText,
-  registerLines,
-  similarForOpenLines,
-  VENDOR_CANDIDATES,
-  VENDOR_IDENTIFIERS,
-  VENDOR_METHODS,
-  type VendorIdentifier,
-  VendorMatchError,
-  vendorAbbreviations,
-  vendorItemsToEmbed,
-} from "./pipeline";
+import { itemsToEmbed, registerLines, VendorMatchError, vendorItemsToEmbed } from "./pipeline";
 import {
   cleanSku,
   createVendorItem,
@@ -49,72 +32,6 @@ import {
 const Uuid = z.uuid();
 const Decimal = z.string().regex(/^\d{1,10}(\.\d{1,4})?$/, "a decimal string, e.g. 12.5000");
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date, yyyy-mm-dd");
-
-/** `min_name_similarity` from the step's parameters: 1 (exact names only) unless set lower. */
-export function nameSimilarityFrom(settings: Readonly<Record<string, unknown>>): number {
-  const v = Number(settings.min_name_similarity);
-  return Number.isFinite(v) && v > 0 && v <= 1 ? v : 1;
-}
-
-const IDENTIFIER_WORDS: Readonly<Record<string, VendorIdentifier>> = {
-  document: "document",
-  purchase: "document",
-  "tax id": "tax_id",
-  "email domain": "email_domain",
-  email: "email_domain",
-  domain: "email_domain",
-  name: "name",
-  names: "name",
-};
-
-/**
- * `match_on` from the step's parameters: the identifiers Match vendor tries, written as words
- * ("document, tax id, email domain, name"), in any order; absent or empty, all of them. A word it
- * doesn't know fails the step in plain words rather than being skipped.
- */
-// DECISION (review of vendor/web3, finding 1): the identifiers are one text parameter (the skill
-// model's parameter types have no list), comma-separated words; the order tried stays the code's
-// (`VENDOR_IDENTIFIERS`), because a purchase or a tax id is surer than a name whatever is listed.
-export function vendorIdentifiersFrom(
-  settings: Readonly<Record<string, unknown>>,
-): VendorIdentifier[] {
-  const raw = settings.match_on;
-  if (typeof raw !== "string" || raw.trim() === "") return [...VENDOR_IDENTIFIERS];
-  const out = new Set<VendorIdentifier>();
-  for (const part of raw.split(/[,;\n]/)) {
-    const word = part.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-    if (!word) continue;
-    const id = IDENTIFIER_WORDS[word];
-    if (!id) {
-      throw new VendorMatchError(
-        "bad_input",
-        `match_on: "${part.trim()}" isn't something Match vendor matches on; use document, tax id, email domain or name`,
-      );
-    }
-    out.add(id);
-  }
-  return VENDOR_IDENTIFIERS.filter((i) => out.has(i));
-}
-
-/** A shortlist size from the step's parameters: 1 to 10, else the default. */
-function shortlistSize(value: unknown, fallback: number): number {
-  const v = Number(value);
-  return Number.isInteger(v) && v >= 1 && v <= 10 ? v : fallback;
-}
-
-/**
- * The shortlist sizes Match by SKU (vendor) hands on (its parameters): how many of the vendor's
- * closest items an open line is shown with, and how many master items a line new to its vendor.
- */
-export function shortlistFrom(settings: Readonly<Record<string, unknown>>): {
-  vendorItems: number;
-  masterItems: number;
-} {
-  return {
-    vendorItems: shortlistSize(settings.vendor_shortlist_size, VENDOR_CANDIDATES),
-    masterItems: shortlistSize(settings.master_shortlist_size, MASTER_CANDIDATES),
-  };
-}
 
 /**
  * Embeds texts on the step's model transport, a batch at a time, between transactions. Without
@@ -135,222 +52,6 @@ export async function embedTexts(
   }
   return out;
 }
-
-const VendorMatchOut = z.object({
-  matched: z.boolean(),
-  vendorId: z.string().nullable(),
-  vendorName: z.string().nullable(),
-  method: z.enum(VENDOR_METHODS).nullable(),
-  read: z.object({
-    name: z.string().nullable(),
-    email: z.string().nullable(),
-    taxId: z.string().nullable(),
-  }),
-  candidates: z.array(z.object({ vendorId: z.string(), name: z.string(), similarity: z.number() })),
-  sources: z.array(z.string()),
-});
-
-/** Step 1: Match vendor. */
-export const vendorMatch = defineTool({
-  id: "materials.vendor.match",
-  description:
-    "Finds the client's vendor for a document, or for a name, email or tax id: the vendor id given, the document's purchase, the tax id, the sender's email domain, then the vendor's name or one of its known names. Writes nothing.",
-  sideEffect: "none",
-  entity: "vendor",
-  area: "shared",
-  summary: "Vendor: {{vendorName}}",
-  input: z
-    .object({
-      documentId: Uuid.optional(),
-      vendorId: Uuid.optional(),
-      name: z.string().max(200).optional(),
-      email: z.string().max(320).optional(),
-      taxId: z.string().max(50).optional(),
-    })
-    .refine((v) => Object.values(v).some((x) => x !== undefined && x !== ""), {
-      message: "give a document, a vendor id, a name, an email or a tax id",
-    }),
-  output: VendorMatchOut,
-  async run(input, ctx) {
-    const m = await withTenant(ctx.db, ctx.tenantId, (tx) =>
-      matchVendor(
-        tx,
-        ctx.tenantId,
-        input,
-        nameSimilarityFrom(ctx.settings),
-        vendorIdentifiersFrom(ctx.settings),
-      ),
-    );
-    return {
-      ...m,
-      sources: [
-        ...(input.documentId ? [input.documentId] : []),
-        ...(m.vendorId ? [m.vendorId] : []),
-      ],
-    };
-  },
-});
-
-const KnownOut = z.object({
-  lineNo: z.number().int(),
-  docLineId: z.string(),
-  vendorItemId: z.string().nullable(),
-  catalogItemId: z.string(),
-  via: z.enum(["sku", "sku_alias", "wording"]),
-});
-
-/** Step 2: Match by SKU (vendor). */
-export const vendorItemsLookup = defineTool({
-  id: "materials.vendor_items.lookup",
-  description:
-    "Looks up each line of a document's latest reading in this vendor's catalog: the vendor's item with the line's SKU, then a SKU or wording this vendor used before. A hit gives the master item; no other vendor is searched. Every other line comes back open. Writes nothing.",
-  sideEffect: "none",
-  entity: "vendor_item",
-  summary: "{{known.length}} lines known to this vendor; {{openCount}} open",
-  input: z.object({ documentId: Uuid, vendorId: Uuid }),
-  output: z.object({
-    documentId: z.string(),
-    vendorId: z.string(),
-    lines: z.array(LookedUp),
-    known: z.array(KnownOut),
-    openCount: z.number().int(),
-    /** The shortlist sizes the next reads take (the agent's parameters for this skill). */
-    shortlist: z.object({
-      vendorItems: z.number().int().min(1).max(10),
-      masterItems: z.number().int().min(1).max(10),
-    }),
-    sources: z.array(z.string()),
-  }),
-  async run(input, ctx) {
-    const r = await withTenant(ctx.db, ctx.tenantId, (tx) => lookupBySku(tx, ctx.tenantId, input));
-    return {
-      ...r,
-      shortlist: shortlistFrom(ctx.settings),
-      sources: [
-        input.documentId,
-        ...r.known.flatMap((k) => [k.docLineId, ...(k.vendorItemId ? [k.vendorItemId] : [])]),
-      ],
-    };
-  },
-});
-
-export const VendorOpen = z.object({
-  lineNo: z.number().int().positive(),
-  description: z.string(),
-  category: Open.shape.category,
-  attributes: z.record(z.string(), z.string()),
-  missing: z.array(z.string()),
-  candidates: z.array(
-    z.object({
-      vendorItemId: z.string(),
-      catalogItemId: z.string(),
-      name: z.string(),
-      sku: z.string().nullable(),
-      masterName: z.string(),
-      attributes: z.record(z.string(), z.string()),
-    }),
-  ),
-});
-
-/** Step 3's read: this vendor's items closest to each open line. */
-export const vendorItemsSimilar = defineTool({
-  id: "materials.vendor_items.similar",
-  usesModel:
-    "embeds each open line's description to search this vendor's items by meaning (OpenAI embeddings)",
-  description:
-    "For each open line, this vendor's closest items (by meaning, then by name), one per master item, scored by the category's key attributes. One with every key attribute equal settles the line; none that could be it makes the line new to this vendor; the rest stay open for Semantic match. Writes nothing.",
-  sideEffect: "none",
-  entity: "vendor_item",
-  summary: "{{openCount}} lines for the semantic match",
-  input: z.object({
-    vendorId: Uuid,
-    lines: z.array(LookedUp).max(500),
-    limit: z.number().int().min(1).max(10).optional(),
-  }),
-  output: z.object({
-    lines: z.array(LookedUp),
-    open: z.array(VendorOpen),
-    openCount: z.number().int(),
-    settled: z.array(
-      z.object({ lineNo: z.number().int(), decision: z.enum(["matched", "new_item"]) }),
-    ),
-    sources: z.array(z.string()),
-  }),
-  async run(input, ctx) {
-    const lines = input.lines as Parameters<typeof similarForOpenLines>[2]["lines"];
-    const abbreviations = await withTenant(ctx.db, ctx.tenantId, (tx) =>
-      vendorAbbreviations(tx, ctx.tenantId, input.vendorId),
-    );
-    const open = lines.filter((l) => l.decision === "open");
-    // Known lines are never embedded: only the open ones are searched by meaning.
-    const vectors = await embedTexts(
-      ctx,
-      open.map((l) => openLineEmbeddingText(l.description, abbreviations)),
-      "materials.vendor_items.similar",
-    );
-    const r = await withTenant(ctx.db, ctx.tenantId, (tx) =>
-      similarForOpenLines(tx, ctx.tenantId, {
-        vendorId: input.vendorId,
-        lines,
-        vectors,
-        abbreviations,
-        limit: input.limit,
-      }),
-    );
-    return {
-      ...r,
-      sources: [input.vendorId, ...r.open.flatMap((o) => o.candidates.map((c) => c.vendorItemId))],
-    };
-  },
-});
-
-/** Step 4's read: the client's master items closest to each line new to its vendor. */
-export const masterItemsCandidates = defineTool({
-  id: "materials.master_items.candidates",
-  usesModel:
-    "embeds each line new to its vendor to search the client's master items by meaning (OpenAI embeddings)",
-  description:
-    "For each line Check matches found new to its vendor, the client's master items it could be: equal key attributes, close names, then close meaning, in its category. One equal item links it; none that could be it, with every required attribute stated, makes a new master item; the rest are for the Master item manager. Writes nothing.",
-  sideEffect: "none",
-  entity: "catalog_item",
-  summary: "{{newCount}} lines new to this vendor; {{openCount}} for the master item manager",
-  input: z.object({
-    vendorId: Uuid,
-    lines: z.array(Checked).max(500),
-    limit: z.number().int().min(1).max(10).optional(),
-  }),
-  output: z.object({
-    lines: z.array(LookedUp),
-    open: z.array(Open),
-    openCount: z.number().int(),
-    newCount: z.number().int(),
-    sources: z.array(z.string()),
-  }),
-  async run(input, ctx) {
-    const lines = input.lines as Parameters<typeof newToVendorLines>[2];
-    const fresh = await withTenant(ctx.db, ctx.tenantId, async (tx) =>
-      newToVendorLines(
-        tx,
-        ctx.tenantId,
-        lines,
-        await vendorAbbreviations(tx, ctx.tenantId, input.vendorId),
-      ),
-    );
-    const vectors = await embedTexts(
-      ctx,
-      fresh.map((l) => l.embedText),
-      "materials.master_items.candidates",
-    );
-    const r = await withTenant(ctx.db, ctx.tenantId, (tx) =>
-      masterCandidates(tx, ctx.tenantId, fresh, vectors, input.limit),
-    );
-    return {
-      ...r,
-      newCount: fresh.length,
-      sources: r.lines.flatMap((l) => [l.docLineId, ...l.candidates.map((c) => c.catalogItemId)]),
-    };
-  },
-});
 
 const PersonAnswerIn = z.object({
   lineNo: z.number().int().positive(),
@@ -806,35 +507,6 @@ export const vendorItemDiscontinue = defineTool({
     }),
 });
 
-/** Save to records: embeddings for master items and vendor items. */
-export const embeddingsWrite = defineTool({
-  id: "materials.embeddings.write",
-  usesModel:
-    "embeds master items' and vendor items' names for the search by meaning (OpenAI embeddings)",
-  description:
-    "Makes the embeddings the semantic searches use, for the master items and vendor items given (those just registered), and for up to `missing` more of the client's items that have none yet (or are due again); with no ids, for up to `missing` such items. An item already embedded from the same text is left as it is.",
-  sideEffect: "internal",
-  entity: "catalog_item",
-  verb: "update",
-  summary: "Embedded {{embedded}} items",
-  input: z.object({
-    catalogItemIds: z.array(Uuid).max(500).optional(),
-    vendorItemIds: z.array(Uuid).max(500).optional(),
-    missing: z.number().int().min(1).max(500).optional(),
-  }),
-  output: z.object({
-    embedded: z.number().int(),
-    catalogItems: z.number().int(),
-    vendorItems: z.number().int(),
-    left: z.number().int(),
-    testRun: z.boolean(),
-    sources: z.array(z.string()),
-  }),
-  async run(input, ctx) {
-    return writeEmbeddings(ctx, input);
-  },
-});
-
 /** What an item was embedded from, kept in its `ext` so the same text is never embedded twice. */
 const embeddedFrom = (text: string) =>
   JSON.stringify({ embedding: { text, template: EMBEDDING_TEMPLATE } });
@@ -935,10 +607,6 @@ export async function writeEmbeddings(
 }
 
 export const VENDOR_TOOLS: readonly PackTool[] = [
-  vendorMatch,
-  vendorItemsLookup,
-  vendorItemsSimilar,
-  masterItemsCandidates,
   vendorItemsRegister,
   vendorItemsList,
   vendorItemsForItem,
@@ -946,11 +614,7 @@ export const VENDOR_TOOLS: readonly PackTool[] = [
   vendorItemsImport,
   vendorItemSetPreferred,
   vendorItemDiscontinue,
-  embeddingsWrite,
 ];
-
-/** The vendor-level answer Semantic match (vendor) gives: Check matches' shape and the item. */
-export const VendorAnswer = Answer.extend({ vendorItemId: z.string().nullable().optional() });
 
 export type { Db };
 export { VendorItemError, VendorMatchError };

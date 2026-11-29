@@ -938,8 +938,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             input: { documentId: doc.document.id, entity: "Bill", entityId: "145" },
           },
         ],
-        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.attachableUpload],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.attachableUpload, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1016,8 +1015,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateMemo],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateMemo, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1059,8 +1057,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateLines],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1094,8 +1091,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateMemo],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateMemo, QBO_TOOLS.billQuery],
       ),
     );
     const grant = await call(OPERATOR, "PUT", `/api/ops/agents/${agentId}/grants/${connectionId}`, {

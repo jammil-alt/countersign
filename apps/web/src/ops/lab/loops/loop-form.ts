@@ -60,11 +60,6 @@ export const REVIEW_LABEL: Record<LoopReview, string> = {
   off: "Never review",
 };
 
-/** Whether a skill is a Loop (it has a loop block: agent mode alone is retired). */
-export function isLoopDefinition(def: Pick<SkillDefinition, "loop">): boolean {
-  return def.loop !== undefined;
-}
-
 export function formFromLoop(def: SkillDefinition): LoopForm {
   return {
     slug: def.id.startsWith("custom:") ? def.id.slice("custom:".length) : def.id,

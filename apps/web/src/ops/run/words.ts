@@ -28,12 +28,6 @@ export function hoursWords(hours: number): string {
   return `${Math.floor(hours / 24)} days`;
 }
 
-/** Seconds as "26 h", "3 days", "under an hour". */
-export function ageSeconds(seconds: number | null): string {
-  if (seconds === null) return "";
-  return age(new Date(Date.now() - seconds * 1000).toISOString());
-}
-
 /** 0.982 → "98.2%"; null → null. */
 export function percent(share: number | null): string | null {
   if (share === null) return null;
@@ -117,11 +111,6 @@ export function runChip(run: string | RunStateFields): { state: ChipState; words
       ? `${STATE_WORDS.waiting} · ${waitOnWords(wait)}`
       : STATE_WORDS[state];
   return { state: STATE_CHIP[state], words };
-}
-
-/** "Waiting for approval · client admin · 39 h", with why nobody can act when that's so. */
-export function waitLine(w: RunWait, now: Date = new Date()): string {
-  return `${STATE_WORDS.waiting} · ${waitOnWords(w)} · ${age(w.since, now)}`;
 }
 
 const ERROR_REASON_WORDS: Record<string, string> = {

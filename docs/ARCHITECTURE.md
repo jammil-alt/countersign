@@ -4747,7 +4747,7 @@ Deterministic first, model second, human last.
 7. **Hard rules** (code, not model): never match when any key attribute differs; never compare prices
    across different `standard_uom` without a conversion rule.
 
-UOM conversion table in `packages/core/units`: sheet, each, box(n), board foot, linear foot, roll(n ft),
+UOM conversion table in `packages/core/src/units.ts`: sheet, each, box(n), board foot, linear foot, roll(n ft),
 gallon, quart. Pack sizes parsed from description (`BX/10`, `100PK`).
 
 Golden tests: `fixtures/matching/*.json` with line pairs labeled same/different. Target ≥ 95% precision

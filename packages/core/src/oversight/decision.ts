@@ -508,7 +508,6 @@ function inputWords(change: boolean, call: boolean): string {
  * notify and logic steps are a person's or the plan's, never the owner's.
  */
 export const OWNER_WATCHED_KINDS = ["skill", "action", "read", "write", "conversation"] as const;
-export type OwnerWatchedKind = (typeof OWNER_WATCHED_KINDS)[number];
 
 /** A step the owner watches. */
 export type OwnerWatchedStep = ReadStep | ProcessSkillStep | WriteStep | ConversationStep;

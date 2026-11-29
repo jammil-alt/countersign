@@ -116,7 +116,6 @@ export const OWNER_MAY = {
    */
   call_process: "call",
 } as const satisfies Record<string, OversightActionName>;
-export type OwnerMay = keyof typeof OWNER_MAY;
 
 /**
  * What the owner may never do (invariant 9): there is no decision for any of these, and the
@@ -124,7 +123,6 @@ export type OwnerMay = keyof typeof OWNER_MAY;
  * `proposal` the operator applies in the builder.
  */
 export const OWNER_NEVER = ["change_plan", "change_approvals", "change_permissions"] as const;
-export type OwnerNever = (typeof OWNER_NEVER)[number];
 
 /** Whether a decision is one the owner may make (every oversight decision, nothing else). */
 export function ownerMay(action: string): action is OversightActionName {

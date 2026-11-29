@@ -161,13 +161,6 @@ export interface ValidationContext extends TypingContext {
   profiles?: readonly MatchProfile[];
 }
 
-export interface ValidationResult<T> {
-  valid: boolean;
-  errors: ValidationError[];
-  /** The parsed value (defaults applied) when it passed the schema. */
-  value?: T;
-}
-
 // ── Shared with the v4 validator (process/validate.ts) ──────────────────────────────────────
 // R1 (docs/plan.md §1.86): the v3 checks below are exported so `validateProcess` runs the same
 // code. Each takes a `RefChecker`: where errors go, and how a reference types in the caller's

@@ -69,7 +69,7 @@ describe("the Bookkeeping manifest", () => {
       ...bookkeepingManifest,
       loopTests: {
         ...bookkeepingManifest.loopTests,
-        "bookkeeping.read-statement":
+        "bookkeeping.read-statement-document":
           bookkeepingManifest.loopTests?.["bookkeeping.investigate-leftovers"],
       },
     });

@@ -444,7 +444,6 @@ export function quietHoursEnd(hours: ReachHours, now: Date): Date {
 
 // ── Language, subject and message ───────────────────────────────────────────────────────────────
 
-export const REACH_LANGUAGES = CALL_LANGUAGES;
 export type ReachLanguage = CallLanguage;
 
 /** The contact's language, else the client's, else English (§1.18). */
@@ -497,11 +496,6 @@ export const CHANNEL_TOOLS: Record<string, Partial<Record<ReachChannel, string>>
  * when that id became the merged Email action's (`steps.MERGED_CONNECTORS`).
  */
 export const LEGACY_TOOL_IDS: Readonly<Record<string, string>> = { "email.send": "resend.send" };
-
-/** The current id of a tool a stored row names. */
-export function currentToolId(id: string): string {
-  return LEGACY_TOOL_IDS[id] ?? id;
-}
 
 /** Connectors planned to carry a channel, refused with "isn't built yet" until then. */
 export const PLANNED_CHANNEL_CONNECTORS: Record<string, ReachChannel[]> = {};
@@ -556,7 +550,6 @@ export const ReachOutInput = z
   })
   .meta({ id: "ReachOutInput" });
 export type ReachOutInput = z.infer<typeof ReachOutInput>;
-export type ReachOutInputIn = z.input<typeof ReachOutInput>;
 
 /** The fields of the step that must be its own fixed text (§1.23's rule). */
 export const REACH_OUT_FIXED_INPUTS = ["purpose"] as const;

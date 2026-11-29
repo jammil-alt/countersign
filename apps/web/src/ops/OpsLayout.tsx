@@ -33,9 +33,6 @@ import { OPS_PATHS } from "./paths";
 import { PickedClientProvider, usePickedClient, useRouteClientId } from "./pickedClient";
 import { LockdownBanner } from "./security/Lockdown";
 
-/** `/ops/clients/:clientId/...`, except the "new client" page. */
-export const useSelectedClientId = useRouteClientId;
-
 type ClientSummaryRow = ResponseOf<typeof apiRoutes.opsClients>["clients"][number];
 
 /** The clients list the frame polls (Needs us, waiting runs per client); null until it loads. */

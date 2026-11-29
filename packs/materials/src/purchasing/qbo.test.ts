@@ -15,6 +15,7 @@ import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { catalogCreateItem, type PackTool, packToolContext } from "../tools";
 import { poContent } from "./po";
 import { cents } from "./qbo";
+import { matchRequestLines } from "./requests";
 import {
   itemQboTool,
   poQboLinesTool,
@@ -22,7 +23,6 @@ import {
   quoteMarkSent,
   quoteRecord,
   requestCreate,
-  requestMatchLines,
   requestUpdate,
   vendorQboTool,
 } from "./tools";
@@ -417,10 +417,14 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     });
     // The oak isn't in the catalog yet: added, and a person says the line is it.
     const oakItem = await call(catalogCreateItem, { description: "4/4 RED OAK FAS" });
-    const matched = await call(requestMatchLines, {
-      requestId: r.request.id,
-      choices: [{ lineId: r.request.lines[1].id, catalogItemId: oakItem.item.id }],
-    });
+    const matched = await matchRequestLines(
+      db,
+      { tenantId: A.tenantId, agentVersionId: A.agentVersionId, runId: null, testRun: false },
+      {
+        requestId: r.request.id,
+        choices: [{ lineId: r.request.lines[1].id, catalogItemId: oakItem.item.id }],
+      },
+    );
     const [bb, oak] = matched.request.lines.map((l: J) => l.catalogItemId as string);
     expect(bb).toBeTruthy();
     expect(oak).toBe(oakItem.item.id);
