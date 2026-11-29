@@ -29,6 +29,7 @@ import { appUser } from "@countersign/db";
 import { eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { authDirectory } from "../auth";
+import { type DraftJobs, draftJobs } from "../build/draft-job";
 import type { Bindings } from "../env";
 import { type AppContext, type AppDeps, type AppEnv, HttpError, requestState } from "../http";
 import { reportHandled, reportProblem } from "../observability/report";
@@ -61,6 +62,11 @@ export interface McpDeps {
   audit(c: AppContext): McpAuditSink;
   rateLimiter(env: Bindings): RateLimiter;
   now(): Date;
+  /**
+   * Where `build_draft_now` starts a build's draft in the background (../build/draft-job.ts):
+   * the BUILD_DRAFT_WORKFLOW binding where it is bound; none, and the draft is made in the call.
+   */
+  draftJobs?(env: Bindings): DraftJobs | null;
 }
 
 export const defaultMcpDeps: McpDeps = {
@@ -68,6 +74,7 @@ export const defaultMcpDeps: McpDeps = {
   audit: (c) => auditEventSink(c.get("req").services().db, c),
   rateLimiter: (env) => rateLimiterFor(env),
   now: () => new Date(),
+  draftJobs: (env) => (env.BUILD_DRAFT_WORKFLOW ? draftJobs(env.BUILD_DRAFT_WORKFLOW) : null),
 };
 
 export const SERVER_INFO = { name: "mezonas-ops", title: "Mezonas back office", version: "1.0.0" };
@@ -431,7 +438,17 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       instructions: instructions(config),
       tools: OPS_TOOLS,
       call: (tool, raw) => {
-        const ctx: OpsToolCtx = { app, c, session, config, objects, now: mcp.now, audit: {} };
+        const jobs = (mcp.draftJobs ?? defaultMcpDeps.draftJobs)?.(c.env) ?? null;
+        const ctx: OpsToolCtx = {
+          app,
+          c,
+          session,
+          config,
+          objects,
+          now: mcp.now,
+          audit: {},
+          ...(jobs ? { draftJobs: jobs } : {}),
+        };
         return called(tool, raw, ctx, async (args) => {
           const held = await heldFromConnector(
             services.db,

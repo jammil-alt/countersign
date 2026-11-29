@@ -239,6 +239,8 @@ export interface OptionalBindings {
   // v0.12 W2-C
   /** TestSuiteWorkflow: one instance per test suite run (docs/plan.md §1.46). */
   TEST_SUITE_WORKFLOW?: Workflow;
+  /** A build's draft written in the background (./build/draft-job.ts). */
+  BUILD_DRAFT_WORKFLOW?: Workflow;
   // v0.14 capture
   /** CaptureWorkflow: one instance per WhatsApp message whose attachments are fetched (§1.55). */
   CAPTURE_WORKFLOW?: Workflow;
