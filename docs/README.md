@@ -22,6 +22,7 @@ line.
 | `docs/plaid-plan.md` | Plaid's attestation, due 2027-04-10. |
 | `docs/marketing/trust-plan.md` | What we promise clients about their data, and what's left to back it. |
 | `docs/enterprise-readiness.md` | The enterprise pilots' list (E1–E16). |
+| `docs/lockdown-plan.md` | The kill switch and the unusual-read alert: built; the owner's steps in `open.md` §14.5. |
 | `docs/policies/` | The company's policies (three still drafts). |
 | `docs/eol-inventory.md` | The end-of-life register, reviewed each quarter. |
 | `docs/marketing/claims.md`, `privacy-measurement-draft.md`, `processor-terms-draft.md` | Content and drafts waiting on the owner and the lawyer. |

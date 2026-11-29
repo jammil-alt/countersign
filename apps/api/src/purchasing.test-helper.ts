@@ -1,7 +1,9 @@
 // A purchasing agent as an operator might build it in the Agent lab, for the API's tests only
 // (docs/plan.md §1.63: packs ship skills and tools, not agents). Its one workflow, purchase intake,
-// uses only the platform's skills and the Materials pack's: find the invoice for a new purchase, read
-// it, match its lines to the catalog, record the prices and check them.
+// uses only the platform's actions and Match profiles and the Materials pack's (the step model,
+// docs/step-model-plan.md §7, §10d): find the invoice for a new purchase, read it, match its vendor
+// and its lines to the catalog, ask the client which catalog item each line is, register the
+// decided lines (Register lines records each line's price), and check the prices.
 
 import {
   type AgentBundle,
@@ -10,7 +12,8 @@ import {
 } from "@countersign/core";
 import { DEFAULT_MODELS } from "@countersign/llm";
 
-const _doc = "{{steps.read.output.documentId}}";
+/** The question the purchase intake asks the client about the invoice's lines. */
+export const PURCHASING_LINES_QUESTION = "Which catalog items are these invoice lines?";
 
 const bundle: AgentBundleInput = {
   schemaVersion: 1,
@@ -28,14 +31,13 @@ const bundle: AgentBundleInput = {
       "Every invoice line is matched to the shop's catalog before its price is recorded, so prices compare across vendors in one unit.",
       "Cite the records you used. Never invent a price or a quantity; when something is unclear, ask a person.",
     ].join(" "),
-    skills: [
-      { skill: "docs.find-support", settings: {} },
-      { skill: "docs.extract", settings: {} },
-      { skill: "materials.match-lines", settings: {} },
-      { skill: "materials.record-prices", settings: {} },
-      { skill: "materials.price-check", settings: {} },
+    skills: [],
+    extraTools: [
+      "docs.find_support",
+      "docs.read",
+      "materials.vendor_items.register",
+      "materials.prices.check",
     ],
-    extraTools: [],
     canCommand: [],
     permissions: { mode: "suggest_only" },
     budgets: { maxSteps: 12, maxCostUsd: "0.50" },
@@ -112,8 +114,8 @@ const bundle: AgentBundleInput = {
             client: { visible: true, label: "Read the invoice" },
             kind: "do",
             doneBy: "rules",
-            uses: { type: "action", action: "docs.extract" },
-            input: { documentId: "{{steps.find.output.documentIds.0}}" },
+            uses: { type: "action", action: "docs.read" },
+            input: { documentId: "{{steps.find.output.documentIds.0}}", as: "invoice" },
           },
           {
             id: "totals",
@@ -125,7 +127,13 @@ const bundle: AgentBundleInput = {
                 name: "Totals don't add up",
                 when: {
                   match: "all",
-                  rules: [{ field: "{{steps.read.output.totalsMatch}}", op: "=", value: false }],
+                  rules: [
+                    {
+                      field: "{{steps.read.output.extraction.totalsMatch}}",
+                      op: "=",
+                      value: false,
+                    },
+                  ],
                 },
                 steps: [
                   {
@@ -139,8 +147,8 @@ const bundle: AgentBundleInput = {
                       who: "client_admin",
                       question: "The totals on this invoice don't add up. Price its lines anyway?",
                       show: {
-                        documentId: "{{steps.read.output.documentId}}",
-                        problems: "{{steps.read.output.problems}}",
+                        documentId: "{{steps.read.output.id}}",
+                        problems: "{{steps.read.output.extraction.problems}}",
                       },
                       deadline: {
                         after: "5 days",
@@ -158,65 +166,61 @@ const bundle: AgentBundleInput = {
             otherwise: { id: "totals-ok", steps: [] },
           },
           {
+            id: "vendor",
+            name: "Find the vendor",
+            client: { visible: true, label: "Found the vendor" },
+            kind: "do",
+            doneBy: "rules",
+            uses: { type: "match", match: { to: "vendors", type: "exact" } },
+            input: { name: "{{steps.read.output.extraction.header.vendorName}}" },
+          },
+          {
             id: "match",
             name: "Match the lines",
             client: { visible: true, label: "Matched the lines to your catalog" },
             kind: "do",
             doneBy: "rules",
-            uses: { type: "action", action: "materials.match_lines" },
-            input: { documentId: "{{steps.read.output.documentId}}" },
+            uses: {
+              type: "match",
+              match: { to: "master-items", type: "exact", belowFloor: "new" },
+            },
+            input: {
+              items: "{{steps.read.output.extraction.lines}}",
+              vendorId: "{{steps.vendor.output.items.0.matched}}",
+            },
           },
           {
-            id: "review",
-            name: "Any line below threshold",
-            kind: "fork",
-            paths: [
-              {
-                id: "review-lines",
-                name: "Any line below threshold",
-                when: {
-                  match: "all",
-                  rules: [{ field: "{{steps.match.output.needsReview}}", op: ">", value: 0 }],
-                },
-                steps: [
-                  {
-                    id: "review-matches",
-                    name: "Review the matches",
-                    client: { visible: true, label: "Asked you about lines we weren't sure of" },
-                    kind: "do",
-                    doneBy: "person",
-                    person: {
-                      mode: "ask",
-                      who: "client_admin",
-                      question: "Which catalog items are these invoice lines?",
-                      show: {
-                        review: "materials.match",
-                        documentId: "{{steps.read.output.documentId}}",
-                        docLineIds: "{{steps.match.output.belowThreshold}}",
-                      },
-                      deadline: {
-                        after: "5 days",
-                        hours: "clock",
-                        ifNoAnswer: "proceed",
-                        remind: ["2 days"],
-                      },
-                      channel: "inbox",
-                      onReject: "stop",
-                    },
-                  },
-                ],
+            id: "lines",
+            name: "Decide the lines",
+            client: { visible: true, label: "Asked you which catalog item each line is" },
+            kind: "do",
+            doneBy: "person",
+            person: {
+              mode: "ask",
+              who: "client_admin",
+              question: PURCHASING_LINES_QUESTION,
+              show: {
+                documentId: "{{steps.read.output.id}}",
+                matches: "{{steps.match.output.items}}",
               },
-            ],
-            otherwise: { id: "all-matched", steps: [] },
+              deadline: { after: "5 days", hours: "clock", ifNoAnswer: "stop", tell: ["operator"] },
+              channel: "inbox",
+              onReject: "stop",
+            },
           },
           {
-            id: "prices",
-            name: "Record the prices",
-            client: { visible: true, label: "Recorded the prices" },
+            id: "register",
+            name: "Register the lines",
+            client: { visible: true, label: "Registered the lines and their prices" },
             kind: "do",
             doneBy: "rules",
-            uses: { type: "action", action: "materials.prices.record" },
-            input: { documentId: "{{steps.read.output.documentId}}" },
+            uses: { type: "action", action: "materials.vendor_items.register" },
+            input: {
+              documentId: "{{steps.read.output.id}}",
+              vendorId: "{{steps.vendor.output.items.0.matched}}",
+              answers: "{{steps.lines.output.answer.lines}}",
+              decidedBy: "{{steps.lines.output.by}}",
+            },
           },
           {
             id: "check",
@@ -225,7 +229,7 @@ const bundle: AgentBundleInput = {
             kind: "do",
             doneBy: "rules",
             uses: { type: "action", action: "materials.prices.check" },
-            input: { documentId: "{{steps.read.output.documentId}}" },
+            input: { documentId: "{{steps.read.output.id}}" },
           },
           { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
         ],

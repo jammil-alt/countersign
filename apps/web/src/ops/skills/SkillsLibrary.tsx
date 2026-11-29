@@ -108,7 +108,7 @@ export function SkillsScreen({ automations: withAutomations = true }: { automati
   const [openId, setOpenId] = useState<string | null>(null);
   // Skill model (2026-11-10): tool wrappers leave the Library (the API no longer lists them; a
   // list from before still hides them). A process reads through the tool directly.
-  const skills = (library.data?.skills ?? []).filter((s) => s.retired !== true);
+  const skills = library.data?.skills ?? [];
   const autos = withAutomations ? (automations.data?.automations ?? []) : [];
   const tools = library.data?.tools ?? [];
   const q = search.trim().toLowerCase();

@@ -15,6 +15,7 @@ import {
   formatMoney,
 } from "../../src/desk/change";
 import {
+  conversationOf,
   type DeskItem,
   isChange,
   needOf,
@@ -62,6 +63,7 @@ export default function ItemScreen() {
 
   const need = needOf(item);
   const why = whyLines(item, locale);
+  const conversation = conversationOf(item, locale);
   const service = item.service?.name ?? null;
   const index = desk.items.findIndex((i) => i.id === item.id);
   const description =
@@ -101,6 +103,20 @@ export default function ItemScreen() {
           </Text>
           {description ? <Text tone="inkMuted">{description}</Text> : null}
         </View>
+
+        {/* v0.25 (§10.26): the run's conversation with its owner so far, above this item. */}
+        {conversation ? (
+          <Card style={{ gap: space["1_5"], padding: space["3_5"] }}>
+            <Text variant="label" style={{ fontSize: 14 }}>
+              {conversation.heading}
+            </Text>
+            {conversation.lines.map((line) => (
+              <Text key={line.key} variant="small" tone="inkMuted">
+                {line.text}
+              </Text>
+            ))}
+          </Card>
+        ) : null}
 
         {isChange(item) ? <Change item={item} locale={locale} /> : null}
         {need === "answer" ? <Question item={item} locale={locale} /> : null}

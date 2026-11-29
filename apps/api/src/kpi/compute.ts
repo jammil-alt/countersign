@@ -193,16 +193,6 @@ export async function measureValues(tx: Tx, asks: readonly MeasureAsk[]): Promis
   return shape.map(resolve);
 }
 
-/** One measure's value over the period. */
-export async function measureValue(
-  tx: Tx,
-  scope: KpiScope,
-  m: Measure,
-  b: KpiBounds,
-): Promise<MeasureResult> {
-  return (await measureValues(tx, [{ scope, measure: m, bounds: b }]))[0] as MeasureResult;
-}
-
 export interface KpiAsk {
   scope: KpiScope;
   kpis: readonly Kpi[];

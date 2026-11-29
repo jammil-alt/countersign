@@ -7,7 +7,7 @@ import { createApiHarness } from "./api.test-helper";
 
 const h = await createApiHarness();
 afterAll(() => h?.close());
-const RECORDS_A_READING = ["docs.reading.record", "docs.extract"];
+const RECORDS_A_READING = ["docs.reading.record"];
 
 describe.skipIf(!h)("model-driven skills and readings", () => {
   const platform = () => (h as NonNullable<typeof h>).platform;
@@ -16,11 +16,13 @@ describe.skipIf(!h)("model-driven skills and readings", () => {
       .catalog.list()
       .filter((s) => s.mode === "agent" || s.mode === "task");
 
-  it("there are model-driven skills that read documents", () => {
-    const readers = driven().filter((s) => s.tools.includes("docs.read"));
-    expect(readers.map((s) => s.id)).toEqual(
-      expect.arrayContaining(["materials.read-quote", "bookkeeping.read-statement"]),
-    );
+  it("reads a vendor's quote and a statement with the document attached, not through docs.read", () => {
+    expect(driven().filter((s) => s.tools.includes("docs.read"))).toEqual([]);
+    for (const id of ["materials.read-quote-document", "bookkeeping.read-statement-document"]) {
+      const def = platform().catalog.get(id);
+      expect(def?.tools, id).toEqual([]);
+      expect(JSON.stringify(def?.input), id).toContain('"x-document":true');
+    }
   });
 
   it("none is offered a tool that records a reading", () => {

@@ -31,9 +31,7 @@ import { useAgentsChanged } from "./agents/ui";
 import { ClientPicker } from "./ClientPicker";
 import { OPS_PATHS } from "./paths";
 import { PickedClientProvider, usePickedClient, useRouteClientId } from "./pickedClient";
-
-/** `/ops/clients/:clientId/...`, except the "new client" page. */
-export const useSelectedClientId = useRouteClientId;
+import { LockdownBanner } from "./security/Lockdown";
 
 type ClientSummaryRow = ResponseOf<typeof apiRoutes.opsClients>["clients"][number];
 
@@ -41,6 +39,9 @@ type ClientSummaryRow = ResponseOf<typeof apiRoutes.opsClients>["clients"][numbe
 const OpsClientsContext = createContext<readonly ClientSummaryRow[] | null>(null);
 
 /** §1.73: the frame's clients list (with `internal` and `sandbox`); null until it loads. */
+/** The frame's clients list, given by hand (a screen shown outside the frame, its tests). */
+export const OpsClientsProvider = OpsClientsContext.Provider;
+
 export function useOpsClients(): readonly ClientSummaryRow[] | null {
   return useContext(OpsClientsContext);
 }
@@ -358,7 +359,11 @@ function OpsFrame({ children }: { children: ReactNode }) {
       >
         <OpsClientsContext.Provider value={clientRows}>
           <ShareCountsContext.Provider value={setShared}>
-            <ReloadCallContext.Provider value={reloadCall}>{children}</ReloadCallContext.Provider>
+            <ReloadCallContext.Provider value={reloadCall}>
+              {/* §1.243: while anything is locked, every page says so. */}
+              <LockdownBanner />
+              {children}
+            </ReloadCallContext.Provider>
           </ShareCountsContext.Provider>
         </OpsClientsContext.Provider>
       </AppShell>

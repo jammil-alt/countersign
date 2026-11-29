@@ -130,7 +130,7 @@ These exist today, or the API serves them, but they aren't in the prototype. We 
 | New client (onboarding) | `/ops/clients/new` | creating a client and inviting its admin |
 | Update merge | `/ops/agents/:id/merge` | template updates into a client agent; inside Agent lab |
 | Test bench | inside the agent page | test cases and test runs before publish |
-| Agent page (back office) | `/ops/clients/:id/agents/:slug` | overview, versions, publish, activate, settings, around O6 and O7 |
+| Agent page (back office) | `/ops/clients/:id/agents/:slug` | the owner's redesign (2026-11-29): actions on one line (Try it, Edit workflow, Publish, More); tabs Runs (opens here: figures, needs attention, working parts, runs), Workflow, Tests, Versions, Settings (About, Manual, Security; Access, People and channels, Price; Definition); a template opens on Workflow |
 | Usage and billing | `/ops/usage`, `/ops/billing` | in the sidebar, with no screen in the prototype |
 | Feedback | `/ops/feedback` | in the sidebar, with no screen in the prototype |
 | Audit log | `/ops/security/audit` (Security, §1.102) | compliance (SOC 2, HIPAA) |

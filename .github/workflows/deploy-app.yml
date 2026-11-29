@@ -70,6 +70,8 @@ jobs:
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       # §1.220: the signing secret of Resend's webhook endpoint (/api/hooks/resend).
       RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+      # §1.243: the security officer, who alone unlocks a lockdown (sign-in emails, comma-separated).
+      SECURITY_OFFICER_EMAILS: ${{ secrets.SECURITY_OFFICER_EMAILS }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       # The code service's own Twilio subaccount (plan §1.26), not the clients' messaging account.
@@ -341,7 +343,8 @@ jobs:
             HUBSPOT_CLIENT_ID HUBSPOT_CLIENT_SECRET PLAID_CLIENT_ID PLAID_SECRET BILL_DEV_KEY \
             SLACK_CLIENT_ID SLACK_CLIENT_SECRET GOOGLE_PICKER_API_KEY GOOGLE_PROJECT_NUMBER \
             GOOGLE_CHAT_SERVICE_ACCOUNT GOOGLE_CHAT_PROJECT_NUMBER \
-            META_APP_ID META_APP_SECRET META_WEBHOOK_VERIFY_TOKEN META_CONFIG_ID; do
+            META_APP_ID META_APP_SECRET META_WEBHOOK_VERIFY_TOKEN META_CONFIG_ID \
+            SECURITY_OFFICER_EMAILS; do
             if [ -n "${!name:-}" ]; then put "$name" "${!name}"; fi
           done
           # Generated once inside Cloudflare and never shown or stored anywhere else. Replacing

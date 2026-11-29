@@ -283,11 +283,6 @@ export function toResponsesInput(
   return items;
 }
 
-/** The Responses `input` OpenAI gets for a list of Anthropic messages. */
-export function toOpenAIInput(messages: readonly Anthropic.MessageParam[]): OAInputItem[] {
-  return toResponsesInput(messages, OPENAI_DIALECT);
-}
-
 function toResponsesTool(
   tool: NonNullable<LlmRequest["tools"]>[number],
   refuse: (what: string) => Error,

@@ -12,7 +12,15 @@ import type { DocumentServices, WriteContext } from "../connector";
 import { CredentialCipher, generateEncryptionKey, memoryTenantKeys } from "../credentials";
 import { encryptedCredentials, memoryCredentials } from "../credentials-accessor";
 import { formDecode } from "../http";
-import { captureBefore, executeWrite, runReadTool, standInOutput, ToolCallError } from "../invoke";
+import {
+  captureBefore,
+  executeWrite,
+  moneyAsDecimals,
+  parseWriteInput,
+  runReadTool,
+  standInOutput,
+  ToolCallError,
+} from "../invoke";
 import { memoryLogger } from "../logger";
 import { beginAuthorization, completeAuthorization } from "../oauth/flow";
 import {
@@ -132,7 +140,7 @@ describe("qbo connector: manifest and sign-in", () => {
     const creates = connector.manifest.tools.filter(
       (t) => t.verb === "create" && t.id !== QBO_TOOLS.attachableUpload,
     );
-    expect(creates.length).toBe(10);
+    expect(creates.length).toBe(13);
     for (const t of creates) {
       const handler = connector.tools[t.id];
       expect(handler?.kind === "write" && handler.testOutput, t.id).toBeTruthy();
@@ -169,7 +177,7 @@ describe("qbo connector: manifest and sign-in", () => {
     expect(qbo.requests).toHaveLength(0);
   });
 
-  it("declares fourteen reads and twenty approval-gated writes, no delete", () => {
+  it("declares fourteen reads and twenty-three approval-gated writes, no delete", () => {
     const { connector } = setup();
     new ConnectorRegistry([connector]);
     expect(connector.manifest.auth).toBe("oauth2");
@@ -215,6 +223,10 @@ describe("qbo connector: manifest and sign-in", () => {
       [QBO_REGISTER_TOOL, "none", "read"],
       // §1.232: the Close pack's journal entries.
       [JOURNAL_TOOLS.create, "external", "create"],
+      // Owner, 2026-11-29: customers, products and services, invoices.
+      [QBO_TOOLS.customerCreate, "external", "create"],
+      [QBO_TOOLS.itemCreate, "external", "create"],
+      [QBO_TOOLS.invoiceCreate, "external", "create"],
     ]);
     for (const id of Object.values(LEDGER_WRITE_TOOLS)) {
       expect(connector.manifest.tools.find((t) => t.id === id)?.approval, id).toBe("always");
@@ -252,6 +264,7 @@ describe("qbo connector: manifest and sign-in", () => {
         t.id === QBO_TOOLS.billCreate ||
         t.id === QBO_TOOLS.purchaseOrderCreate ||
         t.id === JOURNAL_TOOLS.create ||
+        t.id === QBO_TOOLS.invoiceCreate ||
         (Object.values(BANKING_TOOLS) as string[]).includes(t.id)
           ? /syncToken|\.id\b|Ids?\b/
           : /syncToken|expectedTotal|\.id\b|Ids?\b/;
@@ -634,6 +647,40 @@ describe("qbo connector: read tools", () => {
     const query = decodeURIComponent(s.qbo.apiCalls("GET", "query").at(-1)?.url ?? "");
     expect(query).toContain("maxresults 3");
     expect(query).toContain("minorversion=75");
+  });
+
+  // Staging, 2026-11-27: QuickBooks refuses `EntityRef` in a Purchase query ("property
+  // 'EntityRef' is not queryable"), so a payee's purchases are filtered after the query.
+  it("finds one payee's purchases without asking QuickBooks to filter by payee", async () => {
+    const s = setup();
+    const { ctx } = await signedIn(s);
+    const out = (await runReadTool(s.connector, QBO_TOOLS.purchaseQuery, { vendorId: "58" }, ctx()))
+      .output as { purchases: { id: string; vendor: { id: string } }[]; more: boolean };
+    expect(out.purchases.map((p) => p.id).sort()).toEqual(["201", "203"]);
+    expect(out.purchases.every((p) => p.vendor.id === "58")).toBe(true);
+    expect(out.more).toBe(false);
+    const queries = s.qbo
+      .apiCalls("GET", "query")
+      .map((r) => decodeURIComponent(r.url.replace(/\+/g, " ")))
+      .filter((u) => u.includes("from Purchase"));
+    expect(queries.some((u) => u.includes("EntityRef"))).toBe(false);
+    // Paged over the payee's own purchases.
+    const first = (
+      await runReadTool(s.connector, QBO_TOOLS.purchaseQuery, { vendorId: "58", limit: 1 }, ctx())
+    ).output as { purchases: { id: string }[]; more: boolean };
+    expect(first.purchases).toHaveLength(1);
+    expect(first.more).toBe(true);
+    const second = (
+      await runReadTool(
+        s.connector,
+        QBO_TOOLS.purchaseQuery,
+        { vendorId: "58", limit: 1, start: 2 },
+        ctx(),
+      )
+    ).output as { purchases: { id: string }[]; more: boolean };
+    expect(second.purchases).toHaveLength(1);
+    expect(second.purchases[0]?.id).not.toBe(first.purchases[0]?.id);
+    expect(second.more).toBe(false);
   });
 
   it("finds items and attachments, and escapes quotes in what an agent types", async () => {
@@ -1256,5 +1303,44 @@ describe("qbo webhooks", () => {
         lastUpdated: null,
       },
     ]);
+  });
+});
+
+// Staging, 2026-11-28: a receipt agent's coded lines reached qbo.purchase.create as money objects.
+describe("money from a step, into a QuickBooks write", () => {
+  const purchase = (amount: unknown, total: unknown) => ({
+    accountId: "42",
+    paymentType: "CreditCard",
+    txnDate: "2026-11-26",
+    currency: "USD",
+    reference: "HH-20481",
+    expectedTotal: total,
+    lines: [{ accountId: "63", amount, description: "Landscape fabric" }],
+  });
+
+  it("takes each money value as its amount when the tool wants a decimal", () => {
+    const s = setup();
+    const parsed = parseWriteInput(
+      s.connector,
+      "qbo.purchase.create",
+      purchase({ amount: "79.25", currency: "USD" }, { amount: "79.25", currency: "USD" }),
+    ) as { expectedTotal: unknown; lines: { amount: unknown }[] };
+    expect(parsed.expectedTotal).toBe("79.25");
+    expect(parsed.lines[0]?.amount).toBe("79.25");
+  });
+
+  it("never drops a currency: another than the input's, or two, is still refused", () => {
+    const s = setup();
+    expect(() =>
+      parseWriteInput(
+        s.connector,
+        "qbo.purchase.create",
+        purchase({ amount: "79.25", currency: "CAD" }, { amount: "79.25", currency: "CAD" }),
+      ),
+    ).toThrow(ToolCallError);
+    expect(
+      moneyAsDecimals({ a: { amount: "1", currency: "USD" }, b: { amount: "2", currency: "EUR" } }),
+    ).toBeUndefined();
+    expect(moneyAsDecimals({ a: "1" })).toBeUndefined();
   });
 });

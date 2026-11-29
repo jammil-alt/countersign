@@ -3,19 +3,43 @@
 // pickers and what the new structure needs). One workflow of an agent's version, `schemaVersion: 5`:
 // the chart (the builder's own, `../../flow`), the bar, the step's side panel with its form and Data
 // tab, the palette of eight kinds, the workflow's outputs next to the triggers, and Publish, which
-// shows `validateWorkflow`'s issues on their steps and refuses while any remain.
+// shows the server's publish check of the draft on its steps and refuses while any issue remains.
+//
+// One checker (staging, 2026-11-28): the issues are the server's (`./check`), asked as the page
+// opens and after each edit, and the page never changes the workflow by itself: what opens is what
+// is stored, and "Unsaved" means a person changed it.
 //
 // Feedback, 2026-11-26: a step's settings open in a full-height side drawer over the page; the
 // chart scrolls inside a frame the window's height under the bar; the outputs come after the chart;
 // an issue on an output opens it; Try it and the Builder are back in the bar (both had gone with
 // the v4 builder in #707), each in the same drawer beside the page.
 
-import { type AgentBundle, canonicalJson, steps, uuidv7 } from "@countersign/core";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type AgentBundle,
+  canonicalJson,
+  type OversightReview,
+  type OversightSettings,
+  oversightReviewOf,
+  steps,
+  triggerOnSchema,
+  uuidv7,
+  wantsDocument,
+  wantsMessage,
+  withOversightReview,
+} from "@countersign/core";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate } from "react-router-dom";
 import { type AgentSummary, apiRoutes, type VersionDetail } from "../../../api/routes";
 import { useApi } from "../../../api/useApi";
-import { Badge, Button, ErrorNotice } from "../../../ui/primitives";
+import { Badge, Button, cx, ErrorNotice } from "../../../ui/primitives";
 import { Skeleton, SkeletonBlock } from "../../../ui/skeleton";
 import { detailMessages, errorText, Notice, useAction } from "../../agents/ui";
 import { Chart } from "../../flow/Chart";
@@ -31,12 +55,13 @@ import type { Member, People } from "../people";
 import { AddWorkflowForm, WorkflowSwitcher } from "../workflow-switcher";
 import { BuilderChat, useBuilderSession } from "./BuilderChat";
 import { triggerFields, useStepsCatalog } from "./catalog";
-import { Drawer } from "./Drawer";
-import { translateAll } from "./data";
+import { useWorkflowCheck } from "./check";
+import { Drawer, DrawerTab } from "./Drawer";
 import { type BoxWords, boxWords, displayProcess } from "./display";
+import { fixFor, type IssueFix } from "./fixes";
 import type { SaveAsSkill, StepFormEnv } from "./form-kit";
 import { canRedo, canUndo, commit, redo, startHistory, undo } from "./history";
-import { canPublish, issuesByStep, publishSummary, workflowIssues } from "./issues";
+import { type BuilderIssue, canPublish, issuesByStep, publishSummary } from "./issues";
 import {
   canRemove,
   findStep,
@@ -51,11 +76,14 @@ import {
   walk,
 } from "./model";
 import { OutputsEditor } from "./OutputsEditor";
+import { agentModelsOf, runsOn } from "./runsOn";
 import { StepEditor } from "./StepEditor";
+import { SupervisorControl, SupervisorField, supervisorMarks } from "./Supervisor";
 import { statusesFor, stepCounts } from "./status";
 import { guardedSuggestion, type SuggestFn, suggestBody, withStep } from "./suggest";
 import { TryPanel } from "./TryPanel";
 import type { Step, StepKind, Workflow } from "./types";
+import { forgetKept, keptToOffer, readKept, useKeepUnsaved, useLeaveGuard } from "./unsaved";
 import { hasWrittenSteps, withStepSkillPins } from "./written";
 
 export interface StepsBuilderProps {
@@ -83,6 +111,19 @@ interface StoredBundle {
 export function withWorkflow(bundle: unknown, slug: string, workflow: Workflow): unknown {
   const b = bundle as StoredBundle;
   return { ...b, workflows: b.workflows.map((w) => (w.slug === slug ? { ...w, workflow } : w)) };
+}
+
+/** The supervisor's settings as the bundle stores them (`definition.oversight`), if any. */
+export function oversightOf(bundle: unknown): OversightSettings | undefined {
+  const d = (bundle as { definition?: { oversight?: OversightSettings } }).definition;
+  return d?.oversight;
+}
+
+/** The bundle with the supervisor's settings replaced; absent leaves them as stored. */
+export function withOversight(bundle: unknown, oversight: OversightSettings | undefined): unknown {
+  if (!oversight) return bundle;
+  const b = bundle as { definition: Record<string, unknown> };
+  return { ...b, definition: { ...b.definition, oversight } };
 }
 
 export default function StepsBuilder(props: StepsBuilderProps) {
@@ -167,22 +208,46 @@ function Body(
         .workflows,
     [props.bundle],
   );
-  // Stream G: every Do step's incoming side worked out on load, opened or not; what changes shows
-  // as unsaved, as an edit would.
-  const [history, setHistory] = useState(() =>
-    startHistory(
-      translateAll(props.start, catalog.uses, triggerFields(props.start, catalog.events)),
-    ),
-  );
+  // The workflow as stored: nothing is worked out or filled in as the page opens (staging,
+  // 2026-11-28: a step's input dropped on load was saved as a broken version).
+  const [history, setHistory] = useState(() => startHistory(props.start));
   const workflow = history.present;
   const edit = useCallback((next: Workflow) => setHistory((h) => commit(h, next)), []);
+  // The supervisor's settings (owner, 2026-11-27): the agent's `definition.oversight`, changed
+  // from the bar and saved with the workflow as a new draft, like any edit.
+  // DECISION: kept beside the workflow's history, not in it: Undo undoes steps, and the bar's
+  // control sets the level back; edits kept in this browser hold the workflow only.
+  const [oversight, setOversight] = useState(() => oversightOf(props.bundle));
   const [saved, setSaved] = useState({
     id: from.id,
     version: from.version,
     status: from.status,
     canon: canonicalJson(props.start),
+    oversight: canonicalJson(oversightOf(props.bundle) ?? null),
   });
-  const dirty = canonicalJson(workflow) !== saved.canon;
+  const oversightDirty = canonicalJson(oversight ?? null) !== saved.oversight;
+  // Only a person's edit makes the draft differ from what is stored.
+  const dirty = canonicalJson(workflow) !== saved.canon || oversightDirty;
+  // Each step as the page opened it: a step the person hasn't changed is never rewritten by its
+  // form (the Input box offers what it works out instead).
+  const openedSteps = useMemo(
+    () => new Map(walk(props.start).map((l) => [l.step.id, canonicalJson(l.step)])),
+    [props.start],
+  );
+  const review: OversightReview = oversightReviewOf(oversight);
+  // Edits kept in this browser from before a reload, offered back (owner, 2026-11-26).
+  const [offer, setOffer] = useState(() =>
+    keptToOffer(readKept(agent.id, props.workflow), from.id, history.present),
+  );
+  useKeepUnsaved({
+    agentId: agent.id,
+    slug: props.workflow,
+    baseId: saved.id,
+    workflow,
+    dirty,
+    enabled: offer === null,
+  });
+  useLeaveGuard(dirty);
   const [selection, setSelection] = useState<string | null>(null);
   const [addAt, setAddAt] = useState<InsertPoint | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -191,19 +256,54 @@ function Body(
   const [showIssues, setShowIssues] = useState(false);
   // The drawer's other two uses: Try it and the Builder (a step's settings and the palette are
   // `selection` and `addAt`). One drawer at a time.
-  const [tool, setTool] = useState<"try" | "builder" | null>(null);
+  // `#try` (the Turn on sheet's Try it) opens with Try it open.
+  const [tool, setTool] = useState<"try" | "builder" | null>(() =>
+    typeof window !== "undefined" && window.location.hash === "#try" ? "try" : null,
+  );
+  // The sticky bar's height, measured: one row on a wide window, two or more when it wraps.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barHeight, setBarHeight] = useState(76);
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setBarHeight(Math.ceil(el.getBoundingClientRect().height));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  // Folded to a tab at the window's edge (a click outside, or a step opened): the conversation
+  // and the try stay as they were, to open again.
+  const [toolFolded, setToolFolded] = useState(false);
   const [tried, setTried] = useState<TryMark[]>([]);
+  // The steps the Builder's last answer changed (by id), until its next answer or a save.
+  const [builderChanged, setBuilderChanged] = useState<ReadonlySet<string>>(new Set());
+  // Words put in the Builder's box by "Ask the Builder" on an issue, to read over and send.
+  const [prefill, setPrefill] = useState<{ text: string; n: number } | null>(null);
   const [outputsOpen, setOutputsOpen] = useState(true);
   const api = useRef(action);
   api.current = action;
 
-  const issues = useMemo(() => workflowIssues(workflow, catalog.uses), [workflow, catalog.uses]);
+  // What would stop a publish, as the server's save and publish check it.
+  const check = useWorkflowCheck({
+    agentId: agent.id,
+    slug: props.workflow,
+    parentVersionId: saved.id,
+    workflow,
+  });
+  const issues = useMemo(() => check.issues ?? [], [check.issues]);
   const byStep = useMemo(() => issuesByStep(issues), [issues]);
   const statuses = useMemo(() => statusesFor(issues), [issues]);
   // What the chart and the list show: the issues, and the last try's result on each step.
   const shown = useMemo<StatusMap>(() => {
-    if (tried.length === 0) return statuses;
+    if (tried.length === 0 && builderChanged.size === 0) return statuses;
     const out = new Map(statuses);
+    // The steps the Builder's last answer changed, marked on the chart and the list.
+    for (const id of builderChanged) {
+      const s = out.get(id);
+      const tag = { word: "Builder changed", tone: "neutral" as const };
+      out.set(id, s ? { ...s, tag } : { stepId: id, level: "ok", items: [], decided: [], tag });
+    }
     for (const t of tried) {
       const s = out.get(t.stepId);
       out.set(
@@ -214,18 +314,28 @@ function Body(
       );
     }
     return out;
-  }, [statuses, tried]);
+  }, [statuses, tried, builderChanged]);
   const counts = useMemo(() => stepCounts(workflow, catalog.uses), [workflow, catalog.uses]);
+  // The steps the supervisor checks after they succeed, with the words of their mark.
+  const supervised = useMemo(
+    () => supervisorMarks(workflow, review, catalog.uses),
+    [workflow, review, catalog.uses],
+  );
+  const supervisor = useCallback((id: string) => supervised.get(id) ?? null, [supervised]);
   const process = useMemo(() => displayProcess(workflow, catalog.uses), [workflow, catalog.uses]);
+  // The agent's own model and per-skill models, for what an AI step runs on when it sets none.
+  const agentModels = useMemo(() => agentModelsOf(props.bundle), [props.bundle]);
   const label = useCallback(
     (s: { id: string }) => {
       const real = findStep(workflow, s.id)?.step;
       const w: BoxWords = real
         ? boxWords(real, catalog.uses, workflow)
         : { title: "", kind: "", detail: null };
-      return { ...w, detail: w.detail };
+      // Owner, 2026-11-26: every AI step's box names the model it runs on, set or not.
+      const runs = real ? runsOn(real, catalog.uses, agentModels) : null;
+      return { ...w, detail: w.detail, ...(runs ? { model: runs.id } : {}) };
     },
-    [workflow, catalog.uses],
+    [workflow, catalog.uses, agentModels],
   );
 
   // Suggest: the workflow as drawn goes with the step the form holds (the route's shape).
@@ -271,25 +381,48 @@ function Body(
       people: props.people,
       suggest,
       models: catalog.models,
+      agentModels,
       agents: props.handoffAgents,
       saveAsSkill,
+      edited: (id) => {
+        const was = openedSteps.get(id);
+        const now = findStep(workflow, id)?.step;
+        return was === undefined || (now !== undefined && canonicalJson(now) !== was);
+      },
     }),
-    [workflow, catalog, props.people, suggest, props.handoffAgents, saveAsSkill],
+    [
+      workflow,
+      catalog,
+      props.people,
+      suggest,
+      props.handoffAgents,
+      saveAsSkill,
+      agentModels,
+      openedSteps,
+    ],
   );
 
   const selected = selection ? (findStep(workflow, selection)?.step ?? null) : null;
   // A step opens in the drawer in place of Try it or the Builder.
+  // A step opens over Try it (folded to its tab); the Builder, when open, stays beside it.
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
   const select = useCallback((id: string | null) => {
     setSelection(id);
     if (id) {
-      setTool(null);
+      if (toolRef.current !== "builder") setToolFolded(true);
       setAddAt(null);
     }
   }, []);
+  const askBuilderHere = () => {
+    setTool("builder");
+    setToolFolded(false);
+  };
   const openTool = (t: "try" | "builder") => {
     setSelection(null);
     setAddAt(null);
-    setTool((was) => (was === t ? null : t));
+    setTool(t);
+    setToolFolded(false);
   };
   // "Show me" on an output's issue: the outputs open, and that output comes into view.
   const showOutput = (id: string) => {
@@ -332,7 +465,8 @@ function Body(
   // ── Save and publish ──
   const save = async (added: AgentBundle["workflows"] = [], note?: string) => {
     const snapshot = workflow;
-    let bundle = withWorkflow(props.bundle, props.workflow, snapshot);
+    const keptOversight = oversight;
+    let bundle = withOversight(withWorkflow(props.bundle, props.workflow, snapshot), keptOversight);
     if (added.length > 0) {
       const b = bundle as { workflows: unknown[] };
       bundle = { ...b, workflows: [...b.workflows, ...added] };
@@ -374,8 +508,10 @@ function Body(
       version: res.data.version.version,
       status: res.data.version.status,
       canon: canonicalJson(snapshot),
+      oversight: canonicalJson(keptOversight ?? null),
     };
     setSaved(next);
+    setBuilderChanged(new Set());
     props.onChanged();
     return next;
   };
@@ -427,15 +563,36 @@ function Body(
       const v = dirty ? await save() : saved;
       return v ? { id: v.id } : null;
     },
-    onDraft: edit,
+    onDraft: (next) => {
+      setBuilderChanged(changedSteps(workflow, next));
+      edit(next);
+    },
   });
   const sample = useMemo(
     () => samplePayload(workflow as unknown as Triggered, catalog.events as never),
     [workflow, catalog.events],
   );
+  // What the trigger carries: Try it makes up a document, a whole email, or JSON.
+  const triggerSchema = useMemo(() => {
+    const on = workflow.triggers[0]?.on;
+    const events = Object.fromEntries(catalog.events.map((e) => [e.type, e]));
+    return on ? triggerOnSchema(on as never, { events: events as never }) : undefined;
+  }, [workflow.triggers, catalog.events]);
+  const triggerKind: "json" | "document" | "message" = wantsDocument(triggerSchema)
+    ? "document"
+    : wantsMessage(triggerSchema)
+      ? "message"
+      : "json";
   const tryBlocked = canPublish(issues)
     ? null
     : `Settle what stops Publish first: a test run is checked as a publish is. ${publishSummary(issues)}`;
+
+  // The step before and after the open one, in reading order.
+  const order = walk(workflow).map((l) => l.step.id);
+  const stepAt = (delta: number): string | null => {
+    const i = selection ? order.indexOf(selection) : -1;
+    return i < 0 ? null : (order[i + delta] ?? null);
+  };
 
   const stepName = (id: string) => findStep(workflow, id)?.step.name.trim() || "A step";
   const open = { issues: statuses.size, questions: 0 };
@@ -448,12 +605,18 @@ function Body(
     // One frame at least as tall as the window under the header, ending the page as the v4
     // builder's does (`builder-frame`: the walkthrough checks the page scrolls no further).
     <div
-      className="-mb-8 flex min-h-[calc(100vh-var(--header-h))] flex-col gap-3 md:-mb-12"
+      className={cx(
+        "-mb-8 flex min-h-[calc(100vh-var(--header-h))] flex-col gap-3 md:-mb-12",
+        // Try it or the Builder open beside the page: on a wide window the page moves over, so
+        // the chart isn't under them.
+        tool && !toolFolded && !selected && !addAt && "flow-frame--beside",
+      )}
       data-testid="builder-frame"
     >
       <div className="contents" data-testid="steps-builder">
         {/* The bar stays in view while the page scrolls to the chart and the outputs. */}
-        <div className="sticky top-[var(--header-h)] z-10">
+        {/* On a phone the bar wraps to several rows: it scrolls with the page there. */}
+        <div ref={barRef} className="md:sticky md:top-[var(--header-h)] md:z-10">
           <FlowBar
             lead={
               <WorkflowSwitcher
@@ -480,6 +643,14 @@ function Body(
             canRedo={canRedo(history)}
             onUndo={() => setHistory(undo)}
             onRedo={() => setHistory(redo)}
+            extra={
+              <SupervisorControl
+                review={review}
+                set={oversight !== undefined}
+                verifies={oversight === undefined || oversight.verify === "writes"}
+                onChange={(r) => setOversight((o) => withOversightReview(o, r))}
+              />
+            }
             onAskBuilder={() => openTool("builder")}
             onTry={() => openTool("try")}
             tryBlocked={tryBlocked}
@@ -515,6 +686,40 @@ function Body(
             }}
           />
         ) : null}
+        {offer ? (
+          <Notice tone="warning" testId="steps-kept">
+            You have changes here that weren't saved (
+            {new Date(offer.at).toLocaleString(undefined, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+            ).{" "}
+            <button
+              type="button"
+              className="font-medium underline"
+              data-testid="steps-kept-restore"
+              onClick={() => {
+                edit(offer.workflow);
+                setOffer(null);
+              }}
+            >
+              Bring them back
+            </button>{" "}
+            or{" "}
+            <button
+              type="button"
+              className="underline"
+              data-testid="steps-kept-discard"
+              onClick={() => {
+                forgetKept(agent.id, props.workflow);
+                setOffer(null);
+              }}
+            >
+              discard them
+            </button>
+            .
+          </Notice>
+        ) : null}
         {notice ? <Notice tone={notice.tone}>{notice.body}</Notice> : null}
         {action.error ? (
           <Notice tone="warning" testId="builder-error">
@@ -528,6 +733,13 @@ function Body(
             ) : null}
           </Notice>
         ) : null}
+        {check.failed ? (
+          <p className="text-sm text-ink-muted" data-testid="steps-check-failed">
+            We couldn't check this draft just now
+            {check.issues ? ", so what stops Publish below may be out of date" : ""}. Saving still
+            works; we'll check again after your next change.
+          </p>
+        ) : null}
         {showIssues || !canPublish(issues) ? (
           <PublishIssues
             issues={issues}
@@ -539,12 +751,25 @@ function Body(
               if (findStep(workflow, id)) select(id);
               else if (workflow.outputs.some((o) => o.id === id)) showOutput(id);
             }}
+            fix={(i) => fixFor(i, workflow, catalog.uses)}
+            onApply={(run) => edit(run(workflow))}
+            onAsk={(i) => {
+              setPrefill((p) => ({ text: `Fix this: ${i.message}`, n: (p?.n ?? 0) + 1 }));
+              if (i.at && findStep(workflow, i.at)) {
+                select(i.at);
+                askBuilderHere();
+              } else openTool("builder");
+            }}
           />
         ) : null}
         {/* Feedback, 2026-11-26: the chart scrolls inside a frame as tall as the window under the
             bar; it had no height of its own, so it never scrolled. */}
         <div
-          className="h-[calc(100vh-var(--header-h)-88px)] min-h-[420px] shrink-0 border border-line bg-surface"
+          // Owner, 2026-11-26 ("the scroll does not go all the way to the bottom"): the frame is the
+          // window's height under the bar as the bar really is (it wraps to two rows on a narrower
+          // window), so the chart's last box is never below the window.
+          style={{ "--flow-bar-h": `${barHeight}px` } as CSSProperties}
+          className="h-[70vh] min-h-[420px] shrink-0 border border-line bg-surface md:h-[calc(100vh-var(--header-h)-var(--flow-bar-h)-12px)]"
           data-testid="steps-canvas"
         >
           {view === "chart" ? (
@@ -563,10 +788,11 @@ function Body(
                 })
               }
               label={label as never}
+              supervisor={supervisor}
               onSelect={select}
               onInsert={(at) => {
                 setSelection(null);
-                setTool(null);
+                setToolFolded(true);
                 setAddAt(at);
               }}
               onMove={(id, to) => edit(moveStep(workflow, id, to))}
@@ -581,9 +807,10 @@ function Body(
                 selected={selection}
                 onSelect={select}
                 label={label as never}
+                supervisor={supervisor}
                 onAdd={() => {
                   setSelection(null);
-                  setTool(null);
+                  setToolFolded(true);
                   setAddAt({ container: ROOT, index: Math.max(0, workflow.steps.length - 1) });
                 }}
               />
@@ -621,7 +848,24 @@ function Body(
           <Palette onPick={add} onClose={() => setAddAt(null)} />
         </Drawer>
       ) : selected ? (
-        <Drawer label="Step settings" testId="steps-drawer" onClose={() => setSelection(null)}>
+        <Drawer
+          label="Step settings"
+          testId="steps-drawer"
+          onClose={() => setSelection(null)}
+          {...(tool === "builder" && !toolFolded
+            ? {
+                companion: (
+                  <BuilderChat
+                    session={builder}
+                    prefill={prefill}
+                    focus={{ id: selected.id, name: selected.name }}
+                    onClose={() => setTool(null)}
+                  />
+                ),
+                companionLabel: "Builder",
+              }
+            : {})}
+        >
           <StepPanel
             stepId={selected.id}
             kind={`Step ${walk(workflow).findIndex((l) => l.step.id === selected.id) + 1} · ${kindLabel(selected.kind)}`}
@@ -629,6 +873,10 @@ function Body(
             onRename={(name) => edit(updateStep(workflow, selected.id, (s) => ({ ...s, name })))}
             status={shown.get(selected.id)}
             onClose={() => setSelection(null)}
+            onDone={() => setSelection(null)}
+            {...(tool === "builder" && !toolFolded ? {} : { onAskBuilder: askBuilderHere })}
+            onPreviousStep={stepAt(-1) ? () => select(stepAt(-1) as string) : undefined}
+            onNextStep={stepAt(1) ? () => select(stepAt(1) as string) : undefined}
             onRemove={
               canRemove(workflow, selected.id)
                 ? () => {
@@ -638,22 +886,56 @@ function Body(
                 : undefined
             }
           >
+            {builderChanged.has(selected.id) ? (
+              <Notice tone="warning" testId="steps-builder-changed">
+                The Builder just changed this step. Check it; each change has its own Undo in the
+                Builder's answer.
+              </Notice>
+            ) : null}
             <StepEditor
               key={selected.id}
               step={selected}
               env={env}
               issues={byStep.get(selected.id) ?? []}
               onChange={(next: Step) => edit(updateStep(workflow, selected.id, () => next))}
+              settingsFooter={
+                <SupervisorField
+                  step={selected}
+                  uses={catalog.uses}
+                  review={review}
+                  onChange={(next) => edit(updateStep(workflow, selected.id, () => next))}
+                />
+              }
             />
           </StepPanel>
         </Drawer>
-      ) : tool === "try" ? (
-        <Drawer label="Try it" testId="steps-drawer" modal={false} onClose={() => setTool(null)}>
+      ) : null}
+      {/* Try it and the Builder stay mounted while folded or under a step, so a message being
+          typed and a try under way are kept; a tab at the edge opens them again. */}
+      {tool && toolFolded && !selected && !addAt ? (
+        <DrawerTab
+          label={tool === "try" ? "Try it" : "Builder"}
+          testId="steps-drawer-tab"
+          onOpen={() => setToolFolded(false)}
+        />
+      ) : null}
+      {tool === "try" ? (
+        <Drawer
+          label="Try it"
+          testId="steps-tool-drawer"
+          modal={false}
+          hidden={toolFolded || !!selected || !!addAt}
+          onCollapse={() => setToolFolded(true)}
+          onClose={() => setTool(null)}
+        >
           <TryPanel
             agent={{ id: agent.id, kind: agent.kind, tenantId: agent.tenantId ?? null }}
             workflow={workflow}
             slug={props.workflow}
             sample={sample}
+            name={workflows.find((w) => w.slug === props.workflow)?.name ?? props.workflow}
+            triggerKind={triggerKind}
+            triggerSchema={triggerSchema}
             prepare={async () => {
               const v = dirty ? await save(undefined, "Saved to try it") : saved;
               return v?.id ?? null;
@@ -664,8 +946,17 @@ function Body(
           />
         </Drawer>
       ) : tool === "builder" ? (
-        <Drawer label="Builder" testId="steps-drawer" modal={false} onClose={() => setTool(null)}>
-          <BuilderChat session={builder} onClose={() => setTool(null)} />
+        <Drawer
+          label="Builder"
+          testId="steps-tool-drawer"
+          modal={false}
+          // A step clicked on the chart or the list opens beside the Builder rather than folding it.
+          keepOn={'.flow-box, [data-testid^="flow-list-row-"]'}
+          hidden={toolFolded || !!selected || !!addAt}
+          onCollapse={() => setToolFolded(true)}
+          onClose={() => setTool(null)}
+        >
+          <BuilderChat session={builder} prefill={prefill} onClose={() => setTool(null)} />
         </Drawer>
       ) : null}
     </div>,
@@ -705,14 +996,22 @@ function Palette({ onPick, onClose }: { onPick(kind: StepKind): void; onClose():
   );
 }
 
-/** What stops Publish, each on its step, in plain words; a step's line opens it. */
+/**
+ * What stops Publish, each on its step or output, in plain words, with how to settle it
+ * (owner, 2026-11-26): a fix in one click where there is one sensible answer, "For this to work…"
+ * where what has to change is elsewhere, and the Builder for the rest.
+ */
 export function PublishIssues(props: {
-  issues: ReturnType<typeof workflowIssues>;
+  issues: readonly BuilderIssue[];
   show: boolean;
   name(id: string): string;
   outputName(id: string): string;
   onToggle(): void;
   onPick(id: string): void;
+  /** How to settle an issue; absent: only its line and a way to open it. */
+  fix?: ((issue: BuilderIssue) => IssueFix) | undefined;
+  onApply?: ((run: (w: Workflow) => Workflow) => void) | undefined;
+  onAsk?: ((issue: BuilderIssue) => void) | undefined;
 }) {
   const { issues } = props;
   return (
@@ -724,35 +1023,109 @@ export function PublishIssues(props: {
         <Badge tone="risk">Can't publish yet</Badge>
         <span className="text-risk-ink">{publishSummary(issues)}</span>
       </div>
-      <ul className="flex flex-col gap-1">
-        {issues.map((i, n) => {
-          // Feedback, 2026-11-26: "it tells me there is an issue, but I don't know what it is or
-          // how to fix it". Each line says whether it is a step or an output, and Show me opens it.
-          const output = !!i.at && props.name(i.at) === "A step" && props.outputName(i.at) !== i.at;
-          const what = !i.at
-            ? "This workflow"
-            : output
-              ? `Output “${props.outputName(i.at)}”`
-              : `Step “${props.name(i.at)}”`;
-          return (
-            // biome-ignore lint/suspicious/noArrayIndexKey: issues have no ids; their order is their identity.
-            <li key={n} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-medium text-ink">{what}:</span>
-              <span className="text-ink">{i.message}</span>
-              {i.at ? (
-                <button
-                  type="button"
-                  className="text-slate underline"
-                  data-testid="publish-issue-show"
-                  onClick={() => props.onPick(i.at ?? "")}
-                >
-                  {output ? "Show me in Outputs" : "Open the step"}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
+      <ul className="flex flex-col gap-2">
+        {(props.show || issues.length <= ISSUES_SHOWN ? issues : issues.slice(0, ISSUES_SHOWN)).map(
+          (i, n) => {
+            // Feedback, 2026-11-26: "it tells me there is an issue, but I don't know what it is or
+            // how to fix it". Each line says whether it is a step or an output, and Show me opens it.
+            const output =
+              !!i.at && props.name(i.at) === "A step" && props.outputName(i.at) !== i.at;
+            const what = !i.at
+              ? "This workflow"
+              : output
+                ? `Output “${props.outputName(i.at)}”`
+                : `Step “${props.name(i.at)}”`;
+            const fix = props.fix?.(i) ?? {};
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: issues have no ids; their order is their identity.
+              <li key={n} className="flex flex-col gap-1" data-testid="publish-issue">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="font-medium text-ink">{what}:</span>
+                  <span className="text-ink">{i.message}</span>
+                </div>
+                {fix.elsewhere ? (
+                  <p className="text-ink-muted" data-testid="publish-issue-elsewhere">
+                    {fix.elsewhere.text}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  {fix.apply && props.onApply ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      data-testid="publish-issue-fix"
+                      onClick={() => props.onApply?.(fix.apply?.run as (w: Workflow) => Workflow)}
+                    >
+                      {fix.apply.label}
+                    </Button>
+                  ) : null}
+                  {props.onAsk ? (
+                    <Button
+                      size="sm"
+                      data-testid="publish-issue-ask"
+                      onClick={() => props.onAsk?.(i)}
+                    >
+                      Ask the Builder
+                    </Button>
+                  ) : null}
+                  {i.at || fix.elsewhere?.open ? (
+                    <button
+                      type="button"
+                      className="text-slate underline"
+                      data-testid="publish-issue-show"
+                      onClick={() => props.onPick(fix.elsewhere?.open ?? i.at ?? "")}
+                    >
+                      {output && !fix.elsewhere?.open ? "Show me in Outputs" : "Open the step"}
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          },
+        )}
       </ul>
+      {issues.length > ISSUES_SHOWN ? (
+        <button
+          type="button"
+          className="self-start text-slate underline"
+          data-testid="publish-issues-toggle"
+          onClick={props.onToggle}
+        >
+          {props.show ? "Show fewer" : `Show all ${issues.length}`}
+        </button>
+      ) : null}
     </section>
   );
+}
+
+/** The issues listed before "Show all" (on a phone a long list hid the steps). */
+const ISSUES_SHOWN = 3;
+
+/** The steps (by id) whose settings differ between two drafts, added ones included. */
+export function changedSteps(before: Workflow, after: Workflow): ReadonlySet<string> {
+  // A step's own settings, not the steps inside it: a change inside a Fork marks that step only.
+  const own = (step: Step) => {
+    const {
+      steps: _s,
+      paths,
+      otherwise,
+      ...rest
+    } = step as Step & {
+      steps?: unknown;
+      paths?: { steps: unknown }[];
+      otherwise?: { steps: unknown };
+    };
+    return canonicalJson({
+      ...rest,
+      // A path's name and condition are the Fork's own; the steps on it are theirs.
+      ...(paths ? { paths: paths.map(({ steps: _x, ...p }) => p) } : {}),
+      ...(otherwise ? { otherwise: { ...otherwise, steps: [] } } : {}),
+    });
+  };
+  const was = new Map(walk(before).map((l) => [l.step.id, own(l.step)]));
+  const out = new Set<string>();
+  for (const l of walk(after)) {
+    if (was.get(l.step.id) !== own(l.step)) out.add(l.step.id);
+  }
+  return out;
 }

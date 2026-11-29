@@ -73,6 +73,7 @@ import {
 } from "../inbox";
 import { checkDeviceSignature, signatureRequired } from "../mobile/devices";
 // v0.13 W2-I
+import { ownerThreads, withOwnerThread } from "../oversight/thread";
 import { timelineOversight } from "../oversight/views";
 import type { Platform } from "../platform";
 import { aboutNames, aboutRefs } from "../runs/about";
@@ -941,8 +942,18 @@ export function portalRouteHandlers(app: Hono<AppEnv>): void {
       )
       .orderBy(desc(inboxItem.createdAt))
       .limit(200);
+    // v0.25 (§10.26): each item of a run's conversation with its owner carries it, from the
+    // items this person may see.
+    const [items, threads] = await Promise.all([
+      portalItems(tx, rows, services.platform),
+      ownerThreads(tx, rows, {
+        platform: services.platform,
+        surface: "portal",
+        visible: portalInboxFilter(role, session.user.id),
+      }),
+    ]);
     return {
-      items: await portalItems(tx, rows, services.platform),
+      items: items.map((i) => withOwnerThread(i, threads)),
       sourceNames: await sourceNames(
         tx,
         [tenantId],

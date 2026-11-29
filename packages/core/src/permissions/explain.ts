@@ -28,6 +28,8 @@ import { type GrantLimits, grantLevel } from "./grants";
  * - `retry_reworded`: a retry asked for a change its step already had, with another input, so
  *   every write of that try is signed (`related` names the change it already had);
  * - `retry_unconfirmed`: an earlier try of this change may have gone through (`related`).
+ * - `draft`: the run goes on on a fix we drafted, not yet the agent's version, so every write of
+ *   it is signed (ARCHITECTURE §10.26, v0.26).
  */
 export const WHY_CODES = [
   "step",
@@ -40,6 +42,7 @@ export const WHY_CODES = [
   "held",
   "retry_reworded",
   "retry_unconfirmed",
+  "draft",
 ] as const;
 export const WhyCode = z.enum(WHY_CODES);
 export type WhyCode = z.infer<typeof WhyCode>;
@@ -114,6 +117,11 @@ export interface ExplainWriteInput {
       }
     | null
     | undefined;
+  /**
+   * §10.26 (v0.26): the run goes on on a version that isn't the agent's live one (a draft fix),
+   * where every write is signed (the runtime's `signAllWrites`, set for the whole run).
+   */
+  draft?: boolean | undefined;
 }
 
 /**
@@ -144,6 +152,7 @@ export function explainWrite(input: ExplainWriteInput): WhyApproval {
   if (input.alwaysSigned) reasons.push("always");
   if (input.held) reasons.push("held");
   if (input.retry) reasons.push(input.retry.code);
+  if (input.draft) reasons.push("draft");
   return {
     reasons,
     ...(input.retry

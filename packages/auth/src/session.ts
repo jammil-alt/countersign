@@ -168,10 +168,6 @@ export function requireRole(session: Session, roles: readonly Role[]): RoleCheck
   return refuse("forbidden", `this needs one of: ${roles.join(", ") || "(no role)"}`);
 }
 
-export function activeTenant(session: Session): string | null {
-  return session.activeTenantId;
-}
-
 /** The tenant ids a request runs with (`app.tenant_ids`) and whether `app.operator` is on. */
 export type TenantScope =
   | { readonly ok: true; readonly tenantIds: readonly string[]; readonly operator: boolean }

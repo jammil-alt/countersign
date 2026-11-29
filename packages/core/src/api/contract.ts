@@ -33,6 +33,11 @@ export interface RouteSpec<
    * a secret is refused; apps/api's contract test lists every route that uses this.
    */
   secretShownOnce?: readonly string[];
+  /**
+   * A non-`GET` route that changes nothing (a check of a draft sent in its body): the web app's
+   * store doesn't count a call to it as a write, so it doesn't make every stored answer stale.
+   */
+  readOnly?: boolean;
 }
 
 export function defineRoute<
@@ -45,15 +50,6 @@ export function defineRoute<
 }
 
 export type RouteResponse<T extends RouteSpec> = z.infer<T["response"]>;
-export type RouteBody<T extends RouteSpec> = T["body"] extends z.ZodType
-  ? z.input<T["body"]>
-  : never;
-export type RouteQuery<T extends RouteSpec> = T["query"] extends z.ZodType
-  ? z.input<T["query"]>
-  : never;
-export type RouteParams<T extends RouteSpec> = T["params"] extends z.ZodType
-  ? z.input<T["params"]>
-  : never;
 
 /** `/api/ops/*` is the back office; everything else under /api is the portal or shared. */
 export function routeFamily(route: Pick<RouteSpec, "path">): "ops" | "portal" {

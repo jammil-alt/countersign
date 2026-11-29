@@ -32,7 +32,7 @@ import { type InvoiceLine, insertShop, type ShopFixture } from "../testing.test-
 import { type PackToolContext, packToolContext } from "../tools";
 import { EMBEDDING_TEMPLATE } from "./embedding-text";
 import { importPriceList } from "./import";
-import { registerLines } from "./pipeline";
+import { lookupBySku, matchVendor, registerLines } from "./pipeline";
 import {
   priceForVendorItem,
   recordLastPrice,
@@ -41,18 +41,33 @@ import {
   vendorItemForUnit,
 } from "./store";
 import {
-  embeddingsWrite,
   vendorItemDiscontinue,
   vendorItemSetPreferred,
   vendorItemsForItem,
   vendorItemsImport,
   vendorItemsList,
-  vendorItemsLookup,
   vendorItemUpsert,
-  vendorMatch,
+  writeEmbeddings,
 } from "./tools";
 
 const online = await databaseAvailable();
+
+// The code the Vendors and Vendor items profiles and Register lines run on, called as the old
+// actions over it were, so a test reads as it did (step model §10d: the actions are gone).
+const vendorMatch = {
+  run: (input: Record<string, unknown>, ctx: PackToolContext) =>
+    withTenant(ctx.db, ctx.tenantId, (tx) =>
+      matchVendor(tx, ctx.tenantId, input, Number(ctx.settings.min_name_similarity ?? 1)),
+    ),
+};
+const vendorItemsLookup = {
+  run: (input: { documentId: string; vendorId: string }, ctx: PackToolContext) =>
+    withTenant(ctx.db, ctx.tenantId, (tx) => lookupBySku(tx, ctx.tenantId, input)),
+};
+const embeddingsWrite = {
+  run: (input: Parameters<typeof writeEmbeddings>[1], ctx: PackToolContext) =>
+    writeEmbeddings(ctx, input),
+};
 
 // biome-ignore lint/suspicious/noExplicitAny: jsonb read loosely in tests.
 type J = any;
@@ -1752,46 +1767,6 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       ext: { from: "qbo_bill" },
     });
     expect(await vendorItemRow(box.id)).toMatchObject({ lastPrice: "9.0000" });
-  });
-
-  it("matches a vendor only on what the agent's match_on names, and refuses a word it doesn't know", async () => {
-    const run = (input: Record<string, unknown>, settings: Record<string, unknown>) =>
-      vendorMatch.run(input, { ...ctxA, settings }) as Promise<{
-        matched: boolean;
-        method: string | null;
-      }>;
-    expect(await run({ taxId: "123456789" }, { match_on: "name" })).toMatchObject({
-      matched: false,
-    });
-    expect(
-      await run({ taxId: "123456789", name: "Cedar Ridge" }, { match_on: "Tax ID, name" }),
-    ).toMatchObject({ method: "tax_id" });
-    expect(await run({ email: "ap@northline.example" }, { match_on: "" })).toMatchObject({
-      method: "email_domain",
-    });
-    // A vendor id given is always taken.
-    expect(await run({ vendorId: cedar }, { match_on: "name" })).toMatchObject({ method: "id" });
-    expect(await errorOf(run({ name: "Cedar Ridge" }, { match_on: "name, phone" }))).toMatch(
-      /phone/,
-    );
-  });
-
-  it("hands on the agent's shortlist sizes, 1 to 10, else the defaults", async () => {
-    const { documentId } = await A.invoiceDoc(cedar, [
-      { description: "ASH 4/4 FAS", qty: "10", uom: "BF", unitPrice: "6.00" },
-    ]);
-    const sizes = async (settings: Record<string, unknown>) =>
-      (
-        (await vendorItemsLookup.run({ documentId, vendorId: cedar }, { ...ctxA, settings })) as {
-          shortlist: unknown;
-        }
-      ).shortlist;
-    expect(await sizes({})).toEqual({ vendorItems: 5, masterItems: 5 });
-    expect(await sizes({ vendor_shortlist_size: 3, master_shortlist_size: 8 })).toEqual({
-      vendorItems: 3,
-      masterItems: 8,
-    });
-    expect(await sizes({ vendor_shortlist_size: 40 })).toEqual({ vendorItems: 5, masterItems: 5 });
   });
 
   it("keeps the last price in the vendor item's own unit when the line is in another", async () => {

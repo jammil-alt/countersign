@@ -1,11 +1,9 @@
 // R8 (docs/plan.md §1.86, §9; ARCHITECTURE §10.14 "The Library and the client's settings"): the
 // Library, the banks the operator builds from. Read only, the operator's only (invariant 11):
 //
-// - processes: the templates and their versions, each workflow read as a v4 process (stored v3
-//   versions are never rewritten, invariant 3; they read through `processes.fromWorkflowV3`).
-//   Automations (processes used inside another) stay on `GET /api/ops/automations`.
-// - tools: every registered tool with its side effect, verb, record type and undo, and the
-//   retiring built-in skills that only wrap it.
+// - processes: the templates and their versions, with their workflows. Automations (processes
+//   used inside another) stay on `GET /api/ops/automations`.
+// - tools: every registered tool with its side effect, verb, record type and undo.
 // - record types: the record types connectors' tools touch (their `permissionEntities`), with
 //   their verbs, scopes and tools, and the platform's own records a source id can name.
 // - conditions: the conditions the processes use, grouped where the same rules are used twice.
@@ -43,10 +41,8 @@ export const LibraryIndex = z.object({
   banks: z.array(
     z.object({
       bank: LibraryBank,
-      /** What the bank holds and is offered to build with (retired entries not counted). */
+      /** What the bank holds and is offered to build with. */
       count: Count,
-      /** Entries kept for stored versions but no longer offered: today's tool-wrapper skills. */
-      retired: Count,
     }),
   ),
 });
@@ -132,8 +128,6 @@ export const LibraryTool = z.object({
   undoDeclared: z.boolean(),
   /** A verb a person always signs, whatever else is set (§1.73). */
   alwaysSigned: z.boolean(),
-  /** Built-in skills that only wrap this tool: retiring, a read or write step on it instead. */
-  wrappedBy: z.array(z.string()),
 });
 export type LibraryTool = z.infer<typeof LibraryTool>;
 

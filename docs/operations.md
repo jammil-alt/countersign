@@ -98,6 +98,30 @@ After the first run: save the project id from the run summary as the repository 
      `mezonas-staging`: each staging client's forwarding address (the back office shows it) and each
      agent identity's address you test with. Rules match exact addresses only. A staging address
      without a rule reaches production, which doesn't know it and drops it.
+   - **A Sandbox agent's address on staging** (testing a workflow by real email, 2026-11-27). There
+     is no catch-all for `in.staging.mezonas.com` alone: the zone's one catch-all is production's,
+     and pointing it at `mezonas-staging` would take production's mail too. So each Sandbox agent
+     address you mail gets its own rule, the same way:
+     1. Back office → the Sandbox client → the agent → Workflow tab → "Try it with a message":
+        name the address's first part if you want (`ap-inbox`), then **Copy** the full address
+        (`ap-inbox.sandbox-<26 characters>@in.staging.mezonas.com`). The agent must be on (Turn on
+        in the Sandbox from its template), or it has no address yet.
+     2. Cloudflare → `mezonas.com` → Email → Email Routing → Settings → Subdomains: check that
+        `in.staging.mezonas.com` is listed (else Add subdomain, and let Cloudflare add its MX and
+        SPF records).
+     3. Email Routing → Routing rules → Custom addresses → **Create address**: Custom address = the
+        copied address, Action = **Send to a Worker**, Destination = `mezonas-staging`. Save.
+     4. Check: mail it from an address that is one of the Sandbox's people (a contact with that
+        email, its domain passing DMARC, so not a forged From) and that its message trigger takes;
+        the run shows on the agent's Runs tab. Anyone else gets the polite reply, and the Sandbox's
+        lead thread a note.
+     A renamed address is a new address: add its rule, and delete the old one. Without a rule,
+     test with "Send a test message" on the same tab: it goes in as a received message would, with
+     no mail at all. Production's catch-all and its own addresses are
+     untouched by any of this. A real catch-all for staging needs a mail domain on a zone of its
+     own (a separate domain added to Cloudflare, Email Routing on, its catch-all → Send to a
+     Worker → `mezonas-staging`, and staging's `EMAIL_FORWARDING_DOMAIN` changed to it, which
+     changes every staging address): the owner's call.
    - Each environment's `email()` takes its forwarding domain and its agent domain: mail to
      `AGENT_EMAIL_DOMAIN` is handed to that environment's code service through `CODES`
      (`apps/api/src/mail-route.ts`), the rest is forwarding. The code service needs no rule of its
@@ -822,7 +846,7 @@ What to check against Stripe's docs and a test-mode account before the first rea
 | Repository secret | Settings → Secrets and variables → Actions | `NEON_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 | Repository variable | same page, Variables tab | `NEON_PROJECT_ID` |
 | Environment secret | Settings → Environments → `staging` / `production` | `WORKOS_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY` (xAI's Grok), `GEMINI_API_KEY` (Google's Gemini) (one per environment; a repository secret also works; the model keys after Anthropic's are optional) |
-| Environment secret (when each provider is set up) | same place | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (texts and calls), `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_SECRET` (calls), `RESEND_API_KEY` (email), `RESEND_WEBHOOK_SECRET` (Resend's webhook endpoint `/api/hooks/resend`, events `email.delivered` and `email.bounced`: the onboarding emails' delivered and bounced, plan §1.220), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing): the deploy copies each into the Worker only when it is set, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET` (Zoho CRM), `PODIO_CLIENT_ID`, `PODIO_CLIENT_SECRET` (Podio), `RAMP_CLIENT_ID`, `RAMP_CLIENT_SECRET` (Ramp), `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET` (HubSpot), `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET` (Outlook), `PLAID_CLIENT_ID`, `PLAID_SECRET` (bank and card feeds), `BILL_DEV_KEY` (BILL, plan §1.87), `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` (Slack), `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` (Google Sheets' picking, public values), `GOOGLE_CHAT_SERVICE_ACCOUNT`, `GOOGLE_CHAT_PROJECT_NUMBER` (Google Chat), `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `META_CONFIG_ID` (WhatsApp through Meta) |
+| Environment secret (when each provider is set up) | same place | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (texts and calls), `ELEVENLABS_API_KEY`, `ELEVENLABS_WEBHOOK_SECRET` (calls), `RESEND_API_KEY` (email), `RESEND_WEBHOOK_SECRET` (Resend's webhook endpoint `/api/hooks/resend`, events `email.delivered` and `email.bounced`: the onboarding emails' delivered and bounced, plan §1.220), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (billing): the deploy copies each into the Worker only when it is set, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET` (Zoho CRM), `PODIO_CLIENT_ID`, `PODIO_CLIENT_SECRET` (Podio), `RAMP_CLIENT_ID`, `RAMP_CLIENT_SECRET` (Ramp), `HUBSPOT_CLIENT_ID`, `HUBSPOT_CLIENT_SECRET` (HubSpot), `OUTLOOK_CLIENT_ID`, `OUTLOOK_CLIENT_SECRET` (Outlook), `PLAID_CLIENT_ID`, `PLAID_SECRET` (bank and card feeds), `BILL_DEV_KEY` (BILL, plan §1.87), `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` (Slack), `GOOGLE_PICKER_API_KEY`, `GOOGLE_PROJECT_NUMBER` (Google Sheets' picking, public values), `GOOGLE_CHAT_SERVICE_ACCOUNT`, `GOOGLE_CHAT_PROJECT_NUMBER` (Google Chat), `META_APP_ID`, `META_APP_SECRET`, `META_WEBHOOK_VERIFY_TOKEN`, `META_CONFIG_ID` (WhatsApp through Meta), `SECURITY_OFFICER_EMAILS` (who unlocks a lockdown, §1.4) |
 | Environment secret (sign-in codes, plan §1.100) | same place | `TWILIO_VERIFY_API_KEY_SID` (`SK…`), `TWILIO_VERIFY_API_KEY_SECRET`: a Standard API key of the Twilio subaccount that holds the environment's Verify service, copied into the app's Worker when set |
 | Environment secret (the code service) | same place | `MFA_TWILIO_ACCOUNT_SID`, `MFA_TWILIO_AUTH_TOKEN`: the codes Twilio subaccount, copied into the code service's Worker only |
 | Environment variable (email) | Settings → Environments → Variables | `RESEND_FALLBACK_DOMAIN`, `RESEND_FALLBACK_DOMAIN_ID`: our own sending domain until a client's is verified; passed to the Worker as vars |
@@ -887,6 +911,30 @@ PR that says `Fixes MEZONAS-API-12` resolves the issue in that release, and Sent
    with the Sentry connector can read the stack trace, find the cause and open the fix PR.
 
 A fix ships with a test that fails without it (the error's input as a fixture where it can be).
+
+### The connector self-test (staging)
+
+Every connector is tested against fakes, so a call can pass every test and fail on first real use
+(2026-11-27: `qbo.purchase.query` by `EntityRef`; a Resend subject over its limit). The self-test
+(`apps/api/src/selftest/`) runs a fixed list of checks on the **Sandbox client's own live
+connections** (QuickBooks' sandbox company, Resend, Twilio), with their stored credentials, through
+the connectors' own code: every QuickBooks read with its variants (bills and purchases with and
+without a vendor and a window, purchase orders by vendor and status, attachments, receivables,
+banking marks, a register), each write's "before" read (what the approval card shows; it never
+writes), every other write's input parsed by its schema, Resend's sending domain and the subject
+rule, and Twilio's subaccount, numbers and message search. **It never writes to a tool and never
+sends**, and it refuses any client but the Sandbox and any environment but staging and local
+(`ENVIRONMENT`); a deployment whose `QBO_ENV` is `production` skips QuickBooks.
+
+- **When:** the cron, daily at 12:05 UTC on staging. **Now:** `POST /api/ops/clients/<sandbox
+  id>/selftest` from the back office's session, or the MCP server's `selftest_run` (both audited);
+  `selftest_last` (or `GET` on the same path) reads each connection's latest results.
+- **Where a failure shows:** each check is stored on its connection (`connection_change`, kind
+  `selftest`: pass, fail or skip, time taken, the provider's error scrubbed of anything shaped like a
+  secret), so the connection's history says "Self-test: 2 of 50 checks failed". The platform health
+  pass turns each failed check into an `ops_health` finding (`selftest_failed`, keyed by the check's
+  id): in the MCP server's `ops_health` at once and in Sentry at the 13:12 pass (staging's daily
+  digest). A skip says why (no bill to read, a call the connection has off).
 
 ### The first production release
 
@@ -1497,6 +1545,64 @@ workflow. Then, and only the security officer:
    stores it: every workflow fetches a fresh connection string, and the app uses `cs_worker`
    through Hyperdrive. Delete any copy left in a shell history or `.env` file.
 
+## 1.4 Lockdown: stopping everything for a client, or for every client (`docs/plan.md` §1.243)
+
+The incident response policy's first containment step (`docs/policies/incident-response.md` §5,
+`docs/lockdown-plan.md`). A lock takes effect on the next database transaction everywhere: nothing
+reads or writes the client's data, its tools or its model calls; its runs in progress stop; its
+people see the locked page; what providers send for it is answered and dropped, only counted.
+
+**Set once per environment: who unlocks.** Only the security officer unlocks. Name them, by sign-in
+email (comma-separated for more than one), as the environment secret `SECURITY_OFFICER_EMAILS` on
+GitHub's `staging` and `production` environments, as every other Worker secret is kept. The deploy
+copies it into the Worker (`deploy-app.yml`, "Worker secrets") when it copies secrets: production,
+a run by hand, or a push that changes that file. To set it and have it take effect on staging now:
+
+```sh
+gh secret set SECURITY_OFFICER_EMAILS --repo jammil-alt/countersign --env staging
+gh workflow run deploy.yml --repo jammil-alt/countersign -f target=staging
+```
+
+Without it anyone can still lock, and nobody can unlock in the app (`no_security_officer`).
+
+**Lock.** Any operator who serves the client: the client's settings → Lockdown (a reason and its
+name typed), or every client at once from Security → Lockdown (a reason and "lock everything"
+typed). The API behind them: `POST /api/ops/clients/<id>/lock` with `{ "reason", "confirmName" }`,
+or `POST /api/ops/lockdown/lock` with `{ "reason", "confirm": "lock everything" }`. Every
+back-office page shows a banner while anything is locked. The client's admins and the security officer are
+emailed. Security → Lockdown (`GET /api/ops/lockdown`) lists what is locked, with who, why and the
+inbound counts. A client admin may lock their own account: the portal's Settings → General, Lock
+our account. Their people then see the locked page in place of every screen.
+
+**Investigate.** The security officer, signed in (or past the second step) in the last 10
+minutes, reads a locked client as the back office does by adding `?investigate=1` to a back-office
+GET: read only (the database refuses any write), each read in the audit log tagged `investigate`.
+
+**Unlock.** The security officer, signed in in the last 10 minutes: Unlock on Security → Lockdown
+or on the client's settings → Lockdown, with a note of what was found, kept in each client's change
+log (`POST /api/ops/clients/<id>/unlock`, `POST /api/ops/lockdown/unlock`). Unlocking resumes nothing: runs stopped by the lock stay
+cancelled (`client_locked`), and what came in while locked isn't replayed; start what's needed by
+hand. A write that was being made when the lock came stays `executing`: check it in the client's
+tool and settle it by hand. A client admin may lift a lock their own side made, from the locked
+page, never ours.
+
+**Unusual activity alerts** (`docs/plan.md` §1.245). Every 5 minutes the audit log's last hour is
+checked: a person past 1,000 reads of a client in an hour, 150 document reads, or 3 exports in a
+day raises a to-do ("Unusual activity: …") for the operators who serve the client, an email to the
+security officer and a Sentry warning, once an hour at most. Open Security → Audit log for that
+person. If it isn't expected, lock the client down (above) and remove the person's access (§1.3 for
+an operator; the client's admin, or Team, for one of theirs). Nothing is locked for you. The limits
+are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
+
+**When the app itself may be compromised.** Lock at the edge: Actions → **Lockdown at the edge**
+(`lockdown.yml`, §2), `on` for the environment. Cloudflare then blocks every request to it but
+`/api/health`. Switch it `off` once the Worker and its keys are known good again.
+
+**Break-glass.** If the app can't be used (no security officer set, sign-in down), unlock as
+`cs_owner` (§1.3, "Break-glass database access") and record it the same day:
+`update tenant set locked_at = null, lock = null where id = '<client id>';` or
+`delete from platform_lock;`.
+
 ## 2. What CI does
 
 - **`ci.yml`**: on every non-draft pull request (and by hand), runs `checks.yml`. Drafts cost nothing;
@@ -1531,6 +1637,16 @@ workflow. Then, and only the security officer:
   configs and R2 buckets (§1). Safe to re-run; it rotates `cs_worker`'s passwords only when asked.
   Waits for the `production` environment's approval, as do **Add operator** and **Remove operator**
   when their target is production.
+- **`lockdown.yml`** (Lockdown at the edge, `docs/plan.md` §1.243): by hand only, per environment;
+  `status` reads, `on` blocks every request to the app's host (`app.mezonas.com` or
+  `staging.mezonas.com`) at Cloudflare but `/api/health`, `off` lets it through again. For when
+  the Worker or the database may itself be compromised; otherwise lock clients in the app (Security
+  → Lockdown). Webhooks fail meanwhile and providers retry; email still reaches the Worker, whose
+  lockdown covers it. Production's runs wait for the `production` environment's approval. Needs the
+  environment secret `CLOUDFLARE_LOCKDOWN_TOKEN` on `staging` and `production`: a Cloudflare API
+  token for the `mezonas.com` zone only, with Zone: Read and Zone WAF: Edit. Run `status` on staging
+  once it is set; the Cloudflare API calls it makes are unchecked until then
+  (`scripts/edge-lockdown.mjs`). It uses one of the zone's custom rules (the Free plan has five).
 - **`deploy.yml`**: on push to `main` (staging) or a `v*` tag (production): `checks.yml`, then the
   deploy job, which lives in **`deploy-app.yml`** (a reusable workflow, so `deploy.yml` and the
   quick deploy below share one copy of its steps and secrets): it migrates the target's Neon branch

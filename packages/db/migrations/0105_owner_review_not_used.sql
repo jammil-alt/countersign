@@ -1,0 +1,2 @@
+ALTER TABLE "oversight_decision" DROP CONSTRAINT "oversight_decision_action_check";--> statement-breakpoint
+ALTER TABLE "oversight_decision" ADD CONSTRAINT "oversight_decision_action_check" CHECK ("oversight_decision"."action" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change', 'fix_flow', 'call', 'not_used'));

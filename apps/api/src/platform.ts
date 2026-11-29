@@ -7,13 +7,10 @@ import {
   ACCOUNT_SKILLS,
   // P-4
   CONVERSE_SKILLS,
-  DIRECTORY_SKILLS,
   DOCS_SKILLS,
   FORMS_SKILL_DEFS,
   GROUP_LIST_SKILLS,
-  INBOUND_SKILLS,
   KNOWLEDGE_SKILLS,
-  LEDGER_SKILLS,
   PLATFORM_TOOLS,
   REACH_SKILLS,
   // Reshape data (2026-11-11)
@@ -25,8 +22,6 @@ import {
   // Read table and Write table (2026-11-20)
   TABLE_SKILLS,
   ToolRegistry,
-  // P-7
-  TRANSLATE_SKILLS,
 } from "@countersign/agents";
 import {
   // §1.87
@@ -84,7 +79,7 @@ import {
   TESTKIT_SAMPLE_RECORDS,
   TestkitBackend,
 } from "@countersign/connectors";
-import { readToolWords, SkillDefinition } from "@countersign/core";
+import type { SkillDefinition } from "@countersign/core";
 import { EventTypeRegistry } from "@countersign/senses";
 // Skill model (2026-11-10): publish checks a message action against the agent's channels.
 import { offActionIds } from "./actions-off";
@@ -99,8 +94,6 @@ export interface Platform {
   catalog: SkillCatalog;
   events: EventTypeRegistry;
   // P-1: the packs it registered, with their reports, review cards and actions.
-  /** §1.88: the packs' skills replaced for new steps (id → its replacement), for the palette. */
-  superseded: Readonly<Record<string, string>>;
   packs: readonly RegisteredPack[];
   /** Step model §10f: every record type the platform and the packs declare, with its store. */
   records: RecordCatalog;
@@ -115,50 +108,6 @@ export interface PlatformOptions {
   packs?: readonly RegisteredPack[];
 }
 
-/**
- * A built-in tool-mode skill for every connector read tool (e.g. "Search records" for
- * `zoho_crm.record.search`), so a workflow can read a client's tool in a skill step without a
- * model, and the builder's library lists the reads of every registered connector.
- */
-// DECISION: read tools become skills here, generated from their specs (same id, input and output),
-// rather than each connector shipping skill definitions; writes stay action steps behind approval.
-/** `zoho_crm.record.search` → "Search record", like the builder names actions. */
-function readSkillName(toolId: string): string {
-  // S5.6: "Find purchase orders", not "Query purchaseorder".
-  const read = readToolWords(toolId);
-  if (read) return read;
-  const [entity = "", verb = ""] = toolId.split(".").slice(-2);
-  const words = `${verb} ${entity}`.replace(/[_-]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-export function connectorReadSkills(connectors: ConnectorRegistry): SkillDefinition[] {
-  return connectors.list().flatMap((c) =>
-    c.manifest.tools
-      // v0.14 W4-A: a shared read (`messages.search` from Twilio and Meta) is one skill, the first
-      // connector's; the tool it calls still goes to whichever the agent is bound to.
-      .filter((t) => t.sideEffect === "none" && connectors.providersOf(t.id)[0] === c)
-      .map((t) =>
-        SkillDefinition.parse({
-          schemaVersion: 1,
-          id: t.id,
-          name: readSkillName(t.id),
-          description: t.description,
-          category: c.manifest.name,
-          mode: "tool",
-          handler: t.id,
-          tools: [],
-          input: t.input,
-          output: t.output,
-          ...(t.summary ? { summary: t.summary } : {}),
-          // v0.14 W4-A: a shared read needs whichever of its connectors the agent is bound to
-          // (counted from its handler tool), not the first one's.
-          requiresConnectors: connectors.providersOf(t.id).length > 1 ? [] : [c.manifest.id],
-        }),
-      ),
-  );
-}
-
 export function createPlatform(options: PlatformOptions = {}): Platform {
   const connectors = new ConnectorRegistry(options.connectors ?? []);
   // P-1: each registered pack's tools join the registry (docs/plan.md §1.63).
@@ -171,26 +120,19 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
     connectors,
     packs: packs.map(packToolSource),
   });
-  // The platform's built-in skills (docs.*, knowledge.search, directory.lookup, comms.reach-out,
-  // supervisor.*) come first, then the caller's, QuickBooks' own, then a tool-mode skill
-  // per connector read tool. Connectors' and packs' event types (e.g. webhook.received,
+  // The platform's built-in skills come first, then the caller's, QuickBooks' own and the packs'.
+  // A tool is used directly as an action, never through a skill of the same name (step model R1).
+  // Connectors' and packs' event types (e.g. webhook.received,
   // materials.line.matched) join the catalogue.
   const catalog = new SkillCatalog(
     [
       ...DOCS_SKILLS,
       ...KNOWLEDGE_SKILLS,
-      ...DIRECTORY_SKILLS,
-      // B-2 (docs/plan.md §1.79): the chart of accounts, for any agent.
-      ...LEDGER_SKILLS,
       ...REACH_SKILLS,
       // P-4: conversations (comms.converse)
       ...CONVERSE_SKILLS,
       // §1.121: forms, "Request info" (forms.request, forms.draft)
       ...FORMS_SKILL_DEFS,
-      // P-9: the message that started the run, as a step's output (comms.read-message)
-      ...INBOUND_SKILLS,
-      // P-7: message translation (comms.translate)
-      ...TRANSLATE_SKILLS,
       // Reshape data (2026-11-11): data.reshape, the built-in deterministic mapping step.
       ...RESHAPE_SKILLS,
       // Filter, group and total a list (2026-11-17): data.group-list, deterministic.
@@ -207,7 +149,6 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
       ...(connectors.has(QBO_CONNECTOR_ID) ? QBO_SKILLS : []),
       // P-1: each pack's skills (a client uses them only with the pack on: requiresPacks).
       ...packs.flatMap((p) => p.manifest.skills),
-      ...connectorReadSkills(connectors),
     ],
     tools,
   );
@@ -224,7 +165,6 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
     catalog,
     events,
     packs,
-    superseded: Object.assign({}, ...packs.map((p) => p.manifest.superseded ?? {})),
     records,
     ctx: {
       tools,
@@ -233,6 +173,8 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
       actionChannels,
       actionsOff: (tx) => offActionIds(tx, { connectors }),
       recordTypes: records.types,
+      // The step model §7: what a Match step's settings and output are checked against at publish.
+      profiles: packs.flatMap((p) => p.manifest.matchProfiles),
     },
   };
 }

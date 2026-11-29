@@ -444,7 +444,6 @@ export function quietHoursEnd(hours: ReachHours, now: Date): Date {
 
 // ── Language, subject and message ───────────────────────────────────────────────────────────────
 
-export const REACH_LANGUAGES = CALL_LANGUAGES;
 export type ReachLanguage = CallLanguage;
 
 /** The contact's language, else the client's, else English (§1.18). */
@@ -497,11 +496,6 @@ export const CHANNEL_TOOLS: Record<string, Partial<Record<ReachChannel, string>>
  * when that id became the merged Email action's (`steps.MERGED_CONNECTORS`).
  */
 export const LEGACY_TOOL_IDS: Readonly<Record<string, string>> = { "email.send": "resend.send" };
-
-/** The current id of a tool a stored row names. */
-export function currentToolId(id: string): string {
-  return LEGACY_TOOL_IDS[id] ?? id;
-}
 
 /** Connectors planned to carry a channel, refused with "isn't built yet" until then. */
 export const PLANNED_CHANNEL_CONNECTORS: Record<string, ReachChannel[]> = {};
@@ -556,7 +550,6 @@ export const ReachOutInput = z
   })
   .meta({ id: "ReachOutInput" });
 export type ReachOutInput = z.infer<typeof ReachOutInput>;
-export type ReachOutInputIn = z.input<typeof ReachOutInput>;
 
 /** The fields of the step that must be its own fixed text (§1.23's rule). */
 export const REACH_OUT_FIXED_INPUTS = ["purpose"] as const;
@@ -594,3 +587,29 @@ export const ReachOutOutput = z
   })
   .meta({ id: "ReachOutOutput" });
 export type ReachOutOutput = z.infer<typeof ReachOutOutput>;
+
+// ── An email's subject (staging, 2026-11-27) ─────────────────────────────────────────────────────
+
+/** The most an email subject we make may hold. */
+export const SUBJECT_LINE_MAX = 90;
+
+/**
+ * One subject line from a text: its first sentence (or line), whitespace and line breaks folded,
+ * cut at a word under `SUBJECT_LINE_MAX` with an ellipsis. A reach-out with no subject of its own
+ * took its purpose's first 200 characters, and a conversation's purpose is its whole compiled
+ * goal, line breaks and all, which Resend refused ("invalid input").
+ */
+export function emailSubjectFrom(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const firstLine =
+    text
+      .split(/\r?\n/)
+      .find((l) => l.trim() !== "")
+      ?.trim() ?? flat;
+  const sentence = firstLine.replace(/\s+/g, " ").match(/^.*?[.!?](?=\s|$)/)?.[0] ?? firstLine;
+  const one = sentence.replace(/[.]$/, "").trim() || flat;
+  if (one.length <= SUBJECT_LINE_MAX) return one;
+  const cut = one.slice(0, SUBJECT_LINE_MAX - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,;:–-]+$/, "")}…`;
+}

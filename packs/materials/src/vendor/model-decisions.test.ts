@@ -1,6 +1,7 @@
-// A model's answer reaching the materials pack's record tools (PLATFORM_QA AI-5, AI-6). Both tools
-// are `internal` (no gate) and may be offered to the model of an agent-mode skill (`extraTools`),
-// so their input can be model output. What they record must still hold the hard rules
+// A model's answer reaching the materials pack's Register lines (PLATFORM_QA AI-5, AI-6):
+// `registerLines` and its tool, `materials.vendor_items.register`. The tool is `internal` (no gate)
+// and may be offered to the model of an agent-mode skill (`extraTools`), so its input can be model
+// output. What they record must still hold the hard rules
 // (invariant 7) and must not pass a model's words off as a person's decision (invariants 9, 10).
 
 import { agent, inboxItem, run, withTenant } from "@countersign/db";
@@ -8,10 +9,11 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseLine } from "../catalog/keys";
+import type { CheckedLine } from "../catalog/split";
 import { catalogItem, itemAlias, itemMatch } from "../schema";
-import { SPLIT_TOOLS } from "../split";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { type PackTool, packToolContext } from "../tools";
+import { registerLines } from "./pipeline";
 import { VENDOR_TOOLS } from "./tools";
 
 for (const level of ["warn", "error"] as const)
@@ -102,35 +104,40 @@ describe.skipIf(!online)("materials record tools fed by a model", () => {
     return r?.id as string;
   }
 
-  it("(PLATFORM_QA AI-5) matches.record never records a match the hard rules veto (a 1/2in line to a 3/4in item)", async () => {
+  it("(PLATFORM_QA AI-5) Register lines never records a match the hard rules veto (a 1/2in line to a 3/4in item)", async () => {
     const line = 'BALTIC BIRCH PLYWOOD 1/2" 5X5 BB/BB';
-    const [docLineId] = await A.invoice(vendorId, [
+    const { documentId, lineIds } = await A.invoiceDoc(vendorId, [
       { description: line, qty: "10", uom: "EA", unitPrice: "40.00" },
     ]);
+    const docLineId = lineIds[0];
     const parsed = parseLine(line);
-    const record = tool(SPLIT_TOOLS, "materials.matches.record");
-    // A model's answer wired (or called) straight into the record step, with no Check matches in
+    // A model's answer wired (or called) straight into the register step, with no check in
     // between: "matched", sure, nothing vetoed.
-    const input = record.input.parse({
+    const lines: CheckedLine[] = [
+      {
+        docLineId: docLineId ?? "",
+        lineNo: 1,
+        decision: "matched",
+        catalogItemId: threeQuarter,
+        confidence: 0.99,
+        method: "llm",
+        hingeAttribute: null,
+        needsReview: false,
+        vetoed: null,
+        category: parsed.category,
+        attributes: parsed.attributes,
+        candidates: [],
+      },
+    ];
+    const out = await registerLines(t.db, {
+      tenantId: A.tenantId,
+      agentVersionId: A.agentVersionId,
+      documentId,
       vendorId,
-      lines: [
-        {
-          docLineId,
-          lineNo: 1,
-          decision: "matched",
-          catalogItemId: threeQuarter,
-          confidence: 0.99,
-          method: "llm",
-          hingeAttribute: null,
-          needsReview: false,
-          vetoed: null,
-          category: parsed.category,
-          attributes: parsed.attributes,
-          candidates: [],
-        },
-      ],
+      lines,
+      testRun: false,
     });
-    await record.run(input, ctx());
+    expect(out.needsPerson.map((n) => n.lineNo)).toEqual([1]);
     const rows = await matchesOf(docLineId ?? "");
     const aliases = await withTenant(t.db, A.tenantId, (tx) =>
       tx

@@ -132,7 +132,6 @@ export const DirectorySearchInput = z.object({
   limit: z.number().int().min(1).max(DIRECTORY_LIMIT_MAX).default(10),
 });
 export type DirectorySearchInput = z.infer<typeof DirectorySearchInput>;
-export type DirectorySearchInputIn = z.input<typeof DirectorySearchInput>;
 
 /** A person as an agent reads them: who they are and how to reach them, never consent details. */
 export const DirectoryPersonHit = z.object({
@@ -271,7 +270,6 @@ export const DirectorySuggestInput = z.object({
   sources: z.array(z.string().min(1).max(100)).max(20).default([]),
 });
 export type DirectorySuggestInput = z.infer<typeof DirectorySuggestInput>;
-export type DirectorySuggestInputIn = z.input<typeof DirectorySuggestInput>;
 
 export const DirectorySuggestOutput = z.object({
   /** `suggested`: waiting for the client admin; `duplicate`: the same change is already waiting; `test_run`: nothing made. */

@@ -107,6 +107,8 @@ interface Found {
   ours: boolean;
   /** Written for a booking (this one or another): never someone else's entry. */
   marked: boolean;
+  /** The account it is on, as QuickBooks names it, when it says. */
+  account?: string;
 }
 
 /** Records of `entity` on that day whose account and total match; `ours` when they carry the mark. */
@@ -133,7 +135,13 @@ async function sameDay(
       total: dec(String(amountOf(r) ?? 0)).toFixed(4),
       ours: String(r.PrivateNote ?? "").includes(mark),
       marked: ANY_MARK.test(String(r.PrivateNote ?? "")),
+      ...accountNameOf(r),
     }));
+}
+
+function accountNameOf(r: Record<string, unknown>): { account?: string } {
+  const name = (r.AccountRef as { name?: unknown } | undefined)?.name;
+  return typeof name === "string" && name ? { account: name } : {};
 }
 
 /** What a retried write finds and does: done if ours is there, refused if someone else's is. */
@@ -151,7 +159,9 @@ function settleFound(found: Found[], expected: string, what: string, retry: bool
   const theirs = same.find((f) => !f.marked);
   if (theirs) {
     throw new QboDuplicateBankingError(
-      `${what} for the same account, day and amount is already in QuickBooks (${theirs.id}); match it instead`,
+      `${what} for the same day and amount is already in QuickBooks (${theirs.id}${
+        theirs.account ? `, ${theirs.account}` : ""
+      }); match it instead`,
     );
   }
   return null;
@@ -369,9 +379,12 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
       client,
       "Purchase",
       input.txnDate,
-      (r) =>
-        (r.AccountRef as { value?: string } | undefined)?.value === input.accountId &&
-        (r.Credit === true) === (input.credit === true),
+      // Staging, 2026-11-29 (R-a21c0d): an employee's receipt for a card charge the feed already
+      // brought in, on another account than the one they named, was booked again. Any account:
+      // our own earlier write is still told by its mark, and someone else's entry is matched.
+      // DECISION: two unrelated purchases of the same amount on one day on different accounts are
+      // rare; one refused goes to the owner and a person, never booked twice unseen.
+      (r) => (r.Credit === true) === (input.credit === true),
       (r) => r.TotalAmt,
       input.reference,
     );

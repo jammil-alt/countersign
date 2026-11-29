@@ -13,6 +13,7 @@ import { assuranceTick } from "./assurance/run";
 import { backOfficeTick } from "./backoffice/tick";
 import { bankfeedCron } from "./bankfeed/sync";
 import { billingTick } from "./billing/jobs";
+import { draftJobRoutes } from "./build/draft-job";
 import { raiseCodeAlerts } from "./codes/alerts";
 import { codesFor } from "./codes/client";
 import { clientModels } from "./compliance/models";
@@ -35,6 +36,9 @@ import {
 } from "./http";
 // v0.12 W1-A: go-live stages and client controls
 import { lifecycleTick } from "./lifecycle/cron";
+import { lockedInboundMiddleware } from "./lockdown/inbound";
+import { securityOfficers } from "./lockdown/officer";
+import { volumeTick } from "./lockdown/volume";
 import { mcpRoutes } from "./mcp/routes";
 // P-8: US texting registration
 import { a2pCronTick } from "./messaging/a2p";
@@ -118,6 +122,7 @@ import { ledgerRoutes } from "./routes/ledger";
 // R8: the Library's banks (docs/plan.md §1.86)
 import { libraryRoutes } from "./routes/library";
 import { lifecycleRoutes } from "./routes/lifecycle";
+import { lockdownRoutes } from "./routes/lockdown";
 // docs/builder-plan.md §5 (B3): the agent manual
 import { manualRouteHandlers } from "./routes/manual";
 import { matchRuleRoutes } from "./routes/match-rules";
@@ -170,12 +175,15 @@ import { requestRouteHandlers } from "./routes/requests";
 import { resendHookRoutes } from "./routes/resend-hooks";
 import { runAuditRouteHandlers } from "./routes/run-audit";
 import { runControlRoutes } from "./routes/run-controls";
+import { sampleCompanyRoutesFor } from "./routes/sample-company";
 import { sandboxRoutesFor } from "./routes/sandbox";
 import {
   claudeConnectionRoutes,
   secondFactorRoutes,
   setupLinkRoutes,
 } from "./routes/second-factor";
+// 2026-11-28: the connector self-test on the Sandbox client's live connections.
+import { selftestRouteHandlers } from "./routes/selftest";
 import { sessionRoutes } from "./routes/session";
 import { signInApprovalRoutes } from "./routes/sign-in-approvals";
 import { opsSkillSampleRoutes } from "./routes/skill-sample";
@@ -231,6 +239,7 @@ import { runSubjectBackfillTick } from "./runs/subject-log";
 // M45: Search Console and Bing, nightly (docs/plan.md §1.75).
 import { searchSyncTick } from "./search-sync";
 import { securityHeaders } from "./security-headers";
+import { selftestDepsFrom, selftestTick } from "./selftest/runner";
 import { sopCheckTick } from "./sop/revisions";
 import {
   TRANSLATION_SWEEP_MINUTE,
@@ -280,6 +289,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
     });
   });
   // Readiness reaches the database through the request's client, so it comes after requestState.
+  // §1.243: a provider's call for a locked client is answered as usual and counted, not refused.
+  lockedInboundMiddleware(app);
   readyRoutes(app);
   sessionRoutes(app);
   // §1.100
@@ -393,6 +404,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   ledgerRoutes(app);
   // docs/plan.md §1.216: books health
   booksHealthRoutes(app);
+  // The connector self-test (staging and local only; the Sandbox client only).
+  selftestRouteHandlers(app);
   reachRoutes(app);
   messagingSetupRoutes(app);
   twilioHookRoutes(app);
@@ -417,6 +430,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   gettingStartedRoutes(app);
   // docs/plan.md §1.243: a client's sandbox
   sandboxRoutesFor(app);
+  // Owner, 2026-11-27: the Sandbox's sample company
+  sampleCompanyRoutesFor(app);
   exportRoutes(app);
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   notifyRouteHandlers(app);
@@ -482,8 +497,12 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   portalIssueRouteHandlers(app);
   todoRoutes(app);
   autopilotRoutes(app);
+  // §1.243: lockdown
+  lockdownRoutes(app);
   // The back office's MCP server (/mcp and its .well-known metadata), after every route it reads.
   mcpRoutes(app, deps);
+  // A build's draft written in the background, reached only from this Worker (./build/draft-job.ts).
+  draftJobRoutes(app, deps);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
   // An error no route handled (routes answer their own through errorResponse): reported to
   // Sentry there, and answered here in the API's error shape.
@@ -565,6 +584,18 @@ export async function runCron(env: Bindings, scheduledTime: Date, deps: AppDeps 
     // docs/agent-assurance-plan.md §6: nightly, every live client agent's security checks.
     await assuranceTick(db, platform, assuranceEnv(env, deps.objects(env)), scheduledTime).catch(
       (error: unknown) => reportHandled("assurance tick failed", error, { job: "assurance" }),
+    );
+    // §1.245: every 5 minutes, a person reading far more than people do raises an alert.
+    await volumeTick(
+      {
+        db,
+        mailer: mailerFromEnv(env, deps.fetch?.(env)),
+        officers: securityOfficers(env),
+        origin: env.APP_ORIGIN,
+      },
+      scheduledTime,
+    ).catch((error: unknown) =>
+      reportHandled("unusual volume tick failed", error, { job: "audit_volume" }),
     );
     // Sloan on by default (docs/plan.md §1.47): hourly, clients without it get it turned on.
     await sloanTick(db, platform, scheduledTime).catch((error: unknown) =>
@@ -702,6 +733,15 @@ export async function runCron(env: Bindings, scheduledTime: Date, deps: AppDeps 
     await staleWritesTick(db, scheduledTime, senseEmitter(platform.events)).catch(
       (error: unknown) => reportHandled("stale writes tick failed", error, { job: "stale_writes" }),
     );
+    // Once a day on staging (and locally), the connector self-test on the Sandbox client's live
+    // connections (selftest/runner.ts): reads and parses only; a failed check is reported by the
+    // health pass at 13:12. Never in production.
+    const selftest = selftestDepsFrom(env, { db, platform, deps });
+    if (selftest) {
+      await selftestTick(selftest, scheduledTime).catch((error: unknown) =>
+        reportHandled("self-test tick failed", error, { job: "selftest" }),
+      );
+    }
     // Last, after every other pass, so their slower work never holds the others up:
     // every 10 minutes, runs that never started are started or failed, runs whose instance ended
     // without finishing them are failed (runs/reconcile.ts);

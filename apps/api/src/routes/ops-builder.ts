@@ -60,7 +60,6 @@ import {
   closestBundles,
   connectorTitle,
   diffBundles,
-  isToolWrapper,
   newStepSkillReason,
   parseCommand,
   parseSkillRef,
@@ -108,7 +107,15 @@ import {
   updateSession,
 } from "../builder/sessions";
 import { clientModels } from "../compliance/models";
-import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
+import {
+  type AppEnv,
+  ensureClient,
+  type HandlerCtx,
+  HttpError,
+  mount,
+  notFound,
+  type Services,
+} from "../http";
 import { meteredLlm, tokensMeta } from "../metering";
 import { reportHandled } from "../observability/report";
 import { agentSummary, versionSummary } from "./mappers";
@@ -146,8 +153,9 @@ type Draft = StepAgentBundle;
 // DECISION (step model, build item 9): the Builder's saves pin as the workflow builder's do, so a
 // draft it made runs (a test, the POC) without a save by hand first; its older pins for this agent
 // are replaced by these.
-async function pinWrittenSteps<B extends Draft>(
-  ctx: Pick<Ctx, "tx" | "services">,
+export async function pinWrittenSteps<B extends Draft>(
+  // v0.26 (§10.26): the platform only, so the area owner's draft fix pins outside a request.
+  ctx: Pick<Ctx, "tx"> & { services: Pick<Services, "platform"> },
   agent: { id: string; tenantId: string | null },
   bundle: B,
   authorId: string | null,
@@ -204,7 +212,8 @@ async function agentInScope(ctx: Pick<Ctx, "tx" | "tenantIds">, id: string): Pro
 // tool the splits replaced or account handler (`stepTools`' rule), each kept where the version
 // being revised already uses it, so a revision keeps its stored steps.
 export async function builderContext(
-  ctx: Pick<Ctx, "tx" | "tenantIds" | "services">,
+  // v0.26 (§10.26): the platform only, so the area owner's draft fix builds it outside a request.
+  ctx: Pick<Ctx, "tx" | "tenantIds"> & { services: Pick<Services, "platform"> },
   clientId: string | null,
   self?: AgentRow,
   source?: AgentBundle | null,
@@ -364,9 +373,7 @@ export function platformBuilderContext(
   // outside its step: it couldn't send a form and wait for it.
   const stepOnly = new Set<string>(STEP_ONLY_SKILLS);
   const offered = (def: SkillDefinition) =>
-    usedSkills.has(def.id) ||
-    stepOnly.has(def.id) ||
-    (!isToolWrapper(def) && newStepSkillReason(def, lookup, platform.superseded) === null);
+    usedSkills.has(def.id) || stepOnly.has(def.id) || newStepSkillReason(def, lookup) === null;
   const skills: BuilderSkill[] = platform.catalog
     .list()
     .filter(offered)
@@ -736,7 +743,10 @@ async function sessionAgent(
  * Review: what a draft saved as a child of `parentId` is checked against as already there
  * (`existingBundle`); with no parent, a first version (`"none"`: every step new).
  */
-async function existingUnder(tx: Ctx["tx"], parentId: string | null): Promise<ExistingSteps> {
+export async function existingUnder(
+  tx: Ctx["tx"],
+  parentId: string | null,
+): Promise<ExistingSteps> {
   if (!parentId) return "none";
   const parent = await getVersion(tx, parentId);
   return existingBundle(tx, {
@@ -871,7 +881,38 @@ function builderSessionRoutes(app: Hono<AppEnv>): void {
       )
       .orderBy(desc(builderSession.updatedAt))
       .limit(100);
-    return { sessions: rows.map((r) => sessionSummary(r.s, r.clientName ?? null)) };
+    // Owner, 2026-11-26 ("past conversations" in the Builder): each one's first message, its
+    // length and whether it is the asking operator's own.
+    const ids = rows.map((r) => r.s.id);
+    const turns = ids.length
+      ? await tx
+          .select({
+            sessionId: builderTurn.sessionId,
+            role: builderTurn.role,
+            text: builderTurn.text,
+            command: builderTurn.command,
+          })
+          .from(builderTurn)
+          .where(inArray(builderTurn.sessionId, ids))
+          .orderBy(builderTurn.sessionId, builderTurn.seq)
+      : [];
+    const title = new Map<string, string>();
+    const count = new Map<string, number>();
+    for (const t of turns) {
+      if (t.command === "/start") continue;
+      count.set(t.sessionId, (count.get(t.sessionId) ?? 0) + 1);
+      if (t.role === "operator" && !title.has(t.sessionId)) {
+        title.set(t.sessionId, t.text.replace(/\s+/g, " ").trim().slice(0, 120));
+      }
+    }
+    return {
+      sessions: rows.map((r) => ({
+        ...sessionSummary(r.s, r.clientName ?? null),
+        title: title.get(r.s.id) ?? null,
+        turns: count.get(r.s.id) ?? 0,
+        mine: r.s.createdBy === ctx.session.user.id,
+      })),
+    };
   });
 
   mount(app, routes.opsStartBuilderSession, async (ctx) => {
@@ -1496,6 +1537,35 @@ function builderSessionRoutes(app: Hono<AppEnv>): void {
       cases: casesOut,
       errors: checkErrors(errors),
     };
+  });
+
+  // Feedback, 2026-11-26: "the Builder does not keep the history of the conversation". The step
+  // builder started a new conversation whenever the chart had moved on from the conversation's
+  // draft (any edit there), and a new conversation starts with no turns. Now the same
+  // conversation picks up the version the operator saved: its draft becomes that version's, and a
+  // turn says so, so the Builder reads on with every earlier turn. Undo of an earlier change still
+  // merges against the draft as it now is (`undo_conflict` when it can't).
+  mount(app, routes.opsSyncBuilderSession, async (ctx) => {
+    const s = await lockSession(ctx, ctx.params.id);
+    refuseClosed(s);
+    if (s.kind !== "agent" || !s.agentId) {
+      throw new HttpError(
+        422,
+        "invalid_request",
+        "only an existing agent's conversation follows a saved version",
+      );
+    }
+    const v = await getVersion(ctx.tx, ctx.body.fromVersionId);
+    if (v.agentId !== s.agentId) throw notFound("version");
+    const bundle = asDraft(v.bundle);
+    await updateSession(ctx.tx, s.id, { bundle });
+    await addTurn(ctx.tx, s, {
+      role: "builder",
+      text: `You changed the draft yourself (saved as v${v.version}). I'm working from that now.`,
+      bundle,
+      savedVersionId: v.id,
+    });
+    return sessionDetail(ctx, await readSession(ctx, s.id));
   });
 
   mount(app, routes.opsCloseBuilderSession, async (ctx) => {

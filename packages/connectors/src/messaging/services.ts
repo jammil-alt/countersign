@@ -105,8 +105,21 @@ export function sendRefused(status: number | null): boolean {
   return status !== null && status >= 400 && status < 500 && status !== 408 && status !== 409;
 }
 
+/**
+ * Owner, 2026-11-29: where a send really goes. The Sandbox is sealed: a message to anyone but its
+ * own people goes to its delivery address or number instead (core `sandboxRedirect`), or is
+ * refused in words when none is set. Null: as addressed.
+ */
+export type SendDelivery = { to: string } | { refused: string };
+
 export interface MessagingServices {
   checkSend(input: SendCheckInput): Promise<SendCheck>;
+  /** Owner, 2026-11-29: where this send goes instead (the Sandbox); absent or null: as addressed. */
+  deliverTo?(input: {
+    channel: MessagingChannel;
+    to: string;
+    name: string;
+  }): Promise<SendDelivery | null>;
   /** The message already sent under this key, if any. */
   sentFor(idempotencyKey: string): Promise<SentRecord | null>;
   /**
@@ -188,7 +201,8 @@ export class SendBlockedError extends Error {
       | "no_services"
       | "outside_window"
       | "no_sender"
-      | "too_long",
+      | "too_long"
+      | "sandbox",
     message: string,
   ) {
     super(message);

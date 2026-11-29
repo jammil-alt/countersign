@@ -427,7 +427,8 @@ describe.skipIf(!h)("run oversight through the API's ports", () => {
       .select()
       .from(oversightDecision)
       .where(eq(oversightDecision.runId, params.runId));
-    expect(rows).toEqual([]);
+    // Migration 0105: the answer is kept as not used, with why; the step fails as before.
+    expect(rows.map((r) => r.action)).toEqual(["not_used"]);
   });
 
   // ── v0.13 M32: checkpoint reviews ─────────────────────────────────────────────────────────

@@ -6,13 +6,14 @@
 // withTenant() transaction: jobs act for exactly one client (ARCHITECTURE §16).
 
 import { AgentsError, createRun, type Emit, rollupUsageDays, utcDay } from "@countersign/agents";
-import { clientHolidays } from "@countersign/core";
+import { clientHolidays, TEST_PEOPLE_TRIGGER, type TestPeople } from "@countersign/core";
 import {
   agent,
   agentChange,
   agentVersion,
   type Db,
   isDatabaseDrop,
+  notLocked,
   run,
   type Tx,
   tenant,
@@ -105,7 +106,7 @@ export async function routableAgents(tx: Tx, tenantId: string): Promise<Routable
 // run's parameters from its row (`paramsOfRow`), and a range needs no column of its own.
 export async function createRunRow(
   tx: Tx,
-  request: RunRequest & { range?: RunRange },
+  request: RunRequest & { range?: RunRange; testPeople?: TestPeople },
 ): Promise<void> {
   await createRun(tx, {
     id: request.runId,
@@ -118,6 +119,10 @@ export async function createRunRow(
       ...request.trigger,
       payload: request.payload,
       ...(request.range ? { range: request.range } : {}),
+      // Owner, 2026-11-27: the test person, a test run's only (core `readTestPeople`).
+      ...(request.testPeople && request.mode === "test"
+        ? { [TEST_PEOPLE_TRIGGER]: request.testPeople }
+        : {}),
     } as Record<string, unknown>,
   });
 }
@@ -457,9 +462,13 @@ export function usageSweepDays(at: Date): string[] {
 /** Every client: the cron has no session, so it walks clients one at a time. */
 async function allClients(db: Db): Promise<{ id: string; timezone: string; settings: unknown }[]> {
   // v0.12 W2-E: settings, for the client's own holidays.
-  return db
-    .select({ id: tenant.id, timezone: tenant.timezone, settings: tenant.settings })
-    .from(tenant);
+  return (
+    db
+      .select({ id: tenant.id, timezone: tenant.timezone, settings: tenant.settings })
+      .from(tenant)
+      // §1.243: a locked client gets no pass at all (retired ones keep theirs, as before).
+      .where(notLocked())
+  );
 }
 
 /**

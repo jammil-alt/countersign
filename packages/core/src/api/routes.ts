@@ -10,6 +10,7 @@ import { DeviceSignature, ItemFingerprint } from "../mobile/mobile";
 import { DecimalString } from "../money";
 // Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
 import { OwnerCheckView } from "../oversight/check";
+import { OwnerThread } from "../oversight/thread";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
@@ -19,6 +20,7 @@ import { EntityPermissions, PermissionEntity, PermissionLevel } from "../schemas
 import { SkillBrowse, SkillDefinition, SkillMethod } from "../schemas/skill";
 import { ToolInputVariants, ToolSpec } from "../schemas/tool";
 import { ToolDisplay } from "../schemas/tool-display";
+import { MatchProfile } from "../steps/match-profile";
 import { Fields as StepFields } from "../steps/schema";
 import { IanaTimeZone } from "../timezone";
 // P-8: US texting registration
@@ -83,6 +85,7 @@ import { ledgerRoutes } from "./ledger";
 // R8: the Library's banks
 import { libraryRoutes } from "./library";
 import { GoLive, lifecycleRoutes } from "./lifecycle";
+import { lockdownRoutes } from "./lockdown";
 import { matchRuleRoutes } from "./match-rules";
 import { messagingRoutes } from "./messaging";
 // §1.116: the phone app
@@ -94,7 +97,7 @@ import { ExternalApprover, InviteBody, InviteResult, onboardingRoutes } from "./
 import { operatorRoutes } from "./operators";
 // v0.13 W2-I: run oversight
 import { OversightDecisionView, oversightRoutes } from "./oversight";
-import { ownerRoutes } from "./owners";
+import { ownerRoutes, RunOwnerView } from "./owners";
 import { packRoutes } from "./packs";
 // v0.12 W1-G: people (autonomy).
 import { peopleRoutes, voiceSampleRoutes } from "./people";
@@ -125,6 +128,7 @@ import {
   RunStatusSchema,
   RunsPerDay,
 } from "./runs-filter";
+import { sampleCompanyRoutes } from "./sample-company";
 import { sandboxRoutes } from "./sandbox";
 import { secondFactorRoutes } from "./second-factor";
 // The skill model (owner, 2026-11-10)
@@ -543,6 +547,8 @@ export const OpsInboxItem = z.object({
   resolvableByOperator: z.boolean(),
   // v0.12 W1-D: the Desk's undo window, snooze and batch.
   ...DESK_ITEM_FIELDS,
+  /** v0.25 (§10.26): the run's conversation with its owner, on each item that is part of it. */
+  ownerThread: OwnerThread.optional(),
 });
 
 /** The client agent a run or inbox item belongs to, for the back office's lists (Track B). */
@@ -793,6 +799,11 @@ export const PortalInboxItem = z.object({
   // P-6: we stepped in, on the client's behalf, with the reason (docs/plan.md §1.68). The portal
   // names no person of ours: `resolvedBy.name` is then null and the screens say "Mezonas".
   steppedIn: SteppedIn.nullable().optional(),
+  /**
+   * v0.25 (§10.26): the run's conversation with its area owner, on each item that is part of it:
+   * the items the person may see, in platform words only (never a note, prompt, model or cost).
+   */
+  ownerThread: OwnerThread.optional(),
 });
 
 export const ToolAccessSchema = z.object({
@@ -891,6 +902,28 @@ export const InboundHookResponse = z.object({
 // ── Documents, uploads and forwarding (stream D, docs/plan.md §1.6) ─────────────────────────────
 
 // DocumentSummary and DocumentExtractionView live in ./documents (shared with the records routes).
+
+/** Files sent as base64 in JSON (the MCP server can't send a multipart form). */
+// DECISION: 8 MB of bytes a file, as base64 in one JSON body: room for any invoice or receipt
+// without letting one call carry the 32 MB a document may be.
+export const SandboxUploadJsonBody = z.strictObject({
+  files: z
+    .array(
+      z.strictObject({
+        filename: z.string().trim().min(1).max(255),
+        /** The file's type; worked out from the name when left out. */
+        mimeType: z.string().trim().max(100).optional(),
+        contentBase64: z
+          .string()
+          .min(1)
+          .max(Math.ceil((8 * 1024 * 1024 * 4) / 3) + 4)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only"),
+      }),
+    )
+    .min(1)
+    .max(5),
+});
+export type SandboxUploadJsonBody = z.infer<typeof SandboxUploadJsonBody>;
 
 export const UploadResult = z.object({
   filename: z.string(),
@@ -1071,6 +1104,9 @@ export const BuilderCatalog = z.object({
   // docs/plan.md §1.164 step 3: a client agent's tool inputs typed from its client's own
   // connections (a Zoho write's `fields` per module), by tool id; absent for a template.
   toolInputs: z.record(z.string(), ToolInputVariants).optional(),
+  // Staging, 2026-11-28: what a match step can match to (the areas' match profiles). Without it
+  // the step builder flagged every match step "Nothing can be matched to …".
+  profiles: z.array(MatchProfile).optional(),
 });
 export type BuilderCatalog = z.infer<typeof BuilderCatalog>;
 
@@ -1128,6 +1164,18 @@ export type StepSuggestion = z.infer<typeof StepSuggestion>;
  * step written in itself comes back with the skill version that backs it. The saved agent version
  * pins each one in its skills; publishing that version makes them live.
  */
+/**
+ * The step builder's check of its draft (`opsWorkflowCheck`): one workflow as it stands on the
+ * page, in place of `slug` in the version it was edited from (absent: the agent's latest).
+ */
+export const WorkflowCheckRequest = z.strictObject({
+  slug: SlugSchema,
+  /** The workflow, `schemaVersion: 5`; read by the step model's schema on the server. */
+  workflow: z.unknown(),
+  parentVersionId: ApiId.optional(),
+});
+export type WorkflowCheckRequest = z.infer<typeof WorkflowCheckRequest>;
+
 export const StepSkillsStoreRequest = z.strictObject({ workflow: z.unknown() });
 export const StepSkillsStored = z.object({
   skills: z.array(
@@ -1210,14 +1258,8 @@ export const SkillListItem = z.object({
   reads: z.array(z.string()).optional(),
   /** The sites and pages an `ai` skill may browse; null when it browses none. */
   browse: SkillBrowse.nullable().optional(),
-  /**
-   * A tool-mode skill that only wraps one tool: retiring (85 of the 100), kept so stored versions
-   * still run; a process reads or writes through `wraps` instead.
-   */
-  retired: z.boolean().optional(),
-  wraps: z.string().nullable().optional(),
   // Skill model (2026-11-10): kind, its label, parameters, recommended model. Optional, so a list
-  // without them still reads. Tool-wrapper skills are no longer listed at all.
+  // without them still reads.
   kind: SkillModelFacts.shape.kind.optional(),
   kindLabel: z.string().optional(),
   modelTools: z.array(z.string()).optional(),
@@ -1526,6 +1568,17 @@ export const opsRoutes = {
       "Upload files to the Sandbox client as the portal does (multipart, field `files`): PDFs and images become documents, a CSV of purchases becomes transactions; `for=try` keeps PDFs and images quiet for a build's try (403 not_sandbox in any other client)",
     params: IdParams,
     query: z.object({ for: z.enum(["try"]).optional() }),
+    response: z.object({ results: z.array(UploadResult) }),
+  }),
+  opsSandboxUploadsJson: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/uploads/json",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Upload files to the Sandbox client with their bytes as base64 in a JSON body, for a build's try (the MCP server's sandbox_upload): stored quietly, as `for=try` does, so no agent starts on them; PDFs and images are read in the background (403 not_sandbox in any other client)",
+    params: IdParams,
+    body: SandboxUploadJsonBody,
     response: z.object({ results: z.array(UploadResult) }),
   }),
   opsSandboxAuthorizeCallback: defineRoute({
@@ -1974,6 +2027,13 @@ export const opsRoutes = {
        * sandbox on both sides, with what it would have changed and sent.
        */
       sandbox: z.literal(true).optional(),
+      /**
+       * Owner, 2026-11-27: the people in the test. `ask_me` (the Sandbox only): every message goes
+       * to the operator who started it (or the Sandbox's delivery setting), and the run waits for
+       * their answers, approvals and decisions; approved writes are still never made. `skip`
+       * (default): messages are composed and not sent, and approvals read as given.
+       */
+      people: z.enum(["ask_me", "skip"]).optional(),
     }),
     // For a template, the run belongs to its test copy: agentId and versionId name that copy.
     response: z.object({ runId: z.string(), agentId: z.string(), versionId: z.string() }),
@@ -2097,6 +2157,19 @@ export const opsRoutes = {
     body: StepSkillsStoreRequest,
     response: StepSkillsStored,
   }),
+  // One checker (staging, 2026-11-28): the step builder asks the server what would stop its draft
+  // publishing, rather than checking it in the browser with what the browser loaded. Read only.
+  opsWorkflowCheck: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/workflow-check",
+    auth: "session",
+    roles: OPS,
+    summary: "What would stop a workflow's unsaved draft publishing, as a save would say it",
+    params: IdParams,
+    body: WorkflowCheckRequest,
+    response: z.object({ errors: z.array(ValidationErrorSchema) }),
+    readOnly: true,
+  }),
   opsStepSaveAsSkill: defineRoute({
     method: "POST",
     path: "/api/ops/agents/:id/save-as-skill",
@@ -2169,6 +2242,8 @@ export const opsRoutes = {
       stepFacts: z.record(z.string(), StepModelFacts).optional(),
       // Hand off (2026-11-11): the run that handed this one off.
       handedOffFrom: RunHandoffView.optional(),
+      // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
+      owner: RunOwnerView.nullable().optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.
@@ -2720,6 +2795,8 @@ export const routes = {
   ...portalRoutes,
   ...feedbackRoutes,
   ...complianceRoutes,
+  // docs/plan.md §1.243: lockdown
+  ...lockdownRoutes,
   ...exportRoutes,
   ...onboardingRoutes,
   // docs/plan.md §1.122: the back office's Users screen
@@ -2772,6 +2849,8 @@ export const routes = {
   ...gettingStartedRoutes,
   // docs/plan.md §1.243: a client's sandbox
   ...sandboxRoutes,
+  // Owner, 2026-11-27: the Sandbox's sample company
+  ...sampleCompanyRoutes,
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   ...notifyRoutes,
   // §1.116: the phone app

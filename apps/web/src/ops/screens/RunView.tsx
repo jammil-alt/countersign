@@ -2,7 +2,9 @@
 // §10.10, §10.11): the full view of one run, titled by what it is about (its invoice or its first
 // change). When it waits, a block at the top says on whom and since when, with Approve and Reject
 // where the server lets us resolve the item, else who must approve and where. Tabs: Timeline (each
-// step with its time, cost, tokens and models, a failed step with its tool calls), Changes (now /
+// step with its time, cost, tokens and models, a failed step with its tool calls), Supervisor run
+// (each step with the area owner's verdict on it, what it did where it stepped in, and feedback
+// into the owner's notes), Changes (now /
 // after this change for each action) and Details (model calls with request and answer, the run
 // oversight's decisions, and the raw trigger, inputs, outputs and tool calls). Beside it: about
 // this run and the same error elsewhere. Retry, cancel and replay. Polls every 2 s while it goes.
@@ -81,13 +83,19 @@ import {
 import { OwnerCheckLines, RunAuditCard, RunExportCard } from "../run/RunAudit";
 import { ModelCalls, RunControls } from "../run/RunControls";
 import { OpsStepPanel } from "../run/StepPanel";
+import { SupervisionLines, stepSupervision } from "../run/Supervision";
+import {
+  type PlannedStep,
+  SupervisorRun,
+  steppedInCount,
+  supervisedSteps,
+} from "../run/SupervisorRun";
 import { type RunWait, runWaiting, waitingOn, waitingWhat } from "../run/waiting";
 import {
   actionBadge,
   NOBODY_TO_ACT_WORDS,
   OVERSIGHT_CAUSE_WORDS,
   OWNER_ACTION_WORDS,
-  ownerLine,
   plural,
   runChip,
   runErrorParts,
@@ -100,10 +108,12 @@ type Item = RunDetail["inbox"][number];
 type Decision = NonNullable<RunDetail["oversight"]>[number];
 type Wait = RunWait<Item>;
 
-const TABS = ["timeline", "changes", "details"] as const;
+const TABS = ["timeline", "supervisor", "changes", "details"] as const;
 type TabId = (typeof TABS)[number];
 /** The tabs Details took in: their old addresses open it. */
 const FOLDED_TABS = ["calls", "oversight", "raw"];
+/** The supervisor tab's first name (owner, 2026-11-28), still opened by its old address. */
+const RENAMED_TABS: Record<string, TabId> = { agent: "supervisor" };
 
 const STARTED_BY_WORDS: Record<string, string> = {
   schedule: "by schedule",
@@ -300,13 +310,27 @@ export function OpsRunScreen() {
   const asked = params.get("tab") ?? "";
   const tab: TabId = (TABS as readonly string[]).includes(asked)
     ? (asked as TabId)
-    : FOLDED_TABS.includes(asked)
-      ? "details"
-      : wait?.mine
-        ? "changes"
-        : "timeline";
+    : RENAMED_TABS[asked]
+      ? (RENAMED_TABS[asked] as TabId)
+      : FOLDED_TABS.includes(asked)
+        ? "details"
+        : wait?.mine
+          ? "changes"
+          : "timeline";
+  // Owner, 2026-11-28: the supervisor's review of each step, to audit and give feedback on; the
+  // count is the steps it stepped in on.
+  const planned: PlannedStep[] = [];
+  if (workflow) {
+    stepModel.eachStep(workflow.steps, ({ step, parents }) =>
+      planned.push({ id: step.id, name: names.get(step.id) ?? step.id, depth: parents.length }),
+    );
+  }
+  const steppedIn = steppedInCount(
+    supervisedSteps(planned, data.steps, data.ownerChecks ?? [], oversight, data.inbox).steps,
+  );
   const tabs: [TabId, string, number | null][] = [
     ["timeline", "Timeline", null],
+    ["supervisor", "Supervisor run", steppedIn],
     ["changes", "Changes", data.actions.length],
     ["details", "Details", null],
   ];
@@ -433,6 +457,23 @@ export function OpsRunScreen() {
               });
               reload();
             }}
+          />
+        ) : null}
+        {tab === "supervisor" ? (
+          <SupervisorRun
+            runId={run.id}
+            tenantId={run.tenantId}
+            owner={data.owner ?? null}
+            planned={planned}
+            steps={data.steps}
+            checks={data.ownerChecks ?? []}
+            oversight={oversight}
+            inbox={data.inbox}
+            stepName={(nodeId) =>
+              names.get(parseNodeId(nodeId).stepId) ??
+              stepNameById.get(data.steps.find((s) => s.nodeId === nodeId)?.id ?? null) ??
+              null
+            }
           />
         ) : null}
         {tab === "changes" ? <Changes data={data} onResolve={resolve} /> : null}
@@ -749,6 +790,7 @@ function Timeline({
     const decisions = s ? oversight.filter((d) => d.stepRunId === s.id) : [];
     // Wave 6: the owner's check on each attempt at this step (v4 read, skill and write steps).
     const ownerChecks = s ? (data.ownerChecks ?? []).filter((c) => c.nodeId === s.nodeId) : [];
+    const supervision = s ? stepSupervision(data, [s.id]) : null;
     const rowId = r.stepRunId ?? r.key;
     if (rowId === stepId) {
       panel = (
@@ -817,16 +859,28 @@ function Timeline({
           ) : null}
           {/* R8: what the owner did here (§10.14 "Agents and their owner"). */}
           <StepChecks checks={checks} testId={`ops-run-step-checks-${r.key}`} />
-          {decisions.map((d) => (
-            <p key={d.id} className="text-sm text-ink" data-testid={`ops-run-owner-${d.id}`}>
-              {ownerLine(d)}.
-            </p>
-          ))}
-          <OwnerCheckLines
-            checks={ownerChecks}
-            runId={run.id}
-            testId={`ops-run-owner-checks-${r.key}`}
-          />
+          {/* Owner, 2026-11-27: what the supervisor verified and decided here, in two lines;
+              each attempt's check folded under them. */}
+          {supervision ? (
+            <SupervisionLines
+              supervision={supervision}
+              run={data}
+              testId={`ops-run-supervisor-${r.key}`}
+              attempts={
+                <OwnerCheckLines
+                  checks={ownerChecks}
+                  runId={run.id}
+                  testId={`ops-run-owner-checks-${r.key}`}
+                />
+              }
+            />
+          ) : (
+            <OwnerCheckLines
+              checks={ownerChecks}
+              runId={run.id}
+              testId={`ops-run-owner-checks-${r.key}`}
+            />
+          )}
           {/* P-4: a conversation's transcript, each turn's model and cost (§1.66). */}
           {s?.conversation ? (
             <Transcript

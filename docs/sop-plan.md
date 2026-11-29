@@ -225,7 +225,7 @@ chart, which the client can read but not change. Mock-up screen 6 of `docs/desig
 - **Where the data comes from:** not the agent's bundle (invariant 11: no portal route returns
   bundles, instructions or prompts). The SOP route gains an outline: each step's id, kind, number,
   parent and paths, with nothing else. Each box's card is the SOP's own step line, found by step id.
-  The web draws both with the builder's chart (`apps/web/src/ops/flow/Chart`, already read only for
+  The web draws both with the builder's chart (`apps/web/src/ops/flow/Chart.tsx`, already read only for
   older versions in `ReadOnlyFlow`) fed from that outline. So the chart, the tooltips and the SOP
   can't disagree. A contract test holds the outline to its fields and the forbidden-field list.
   // DECISION

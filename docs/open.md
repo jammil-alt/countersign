@@ -46,7 +46,6 @@ Now:
 - [ ] **Finish production after today's deploy** [owner]: approve the Claude connection to
   production, install the platform templates, each client's Sloan, the Mezonas client, Email
   Routing for `in.mezonas.com`, then the sign-in checks and WorkOS multi-factor off (§1.1).
-- [ ] **#711 onto staging** [code]: both deploys of `bb05507a` failed the sweep (§2).
 - [ ] **Apple Developer Program** (organisation, D-U-N-S for Twelve Thirty-Four) [owner]: gates the
   iPhone build and push (M3) and the Mac app's signing (D5). Start first: approval can take days.
 - [ ] **Phone app, accounts** [owner]: an Expo account, `eas init`, `EAS_PROJECT_ID` (M2); a
@@ -126,9 +125,6 @@ Next:
 
 ## 2. The step model: follow-ups (`docs/step-model-plan.md` §13d)
 
-- **#711 isn't on staging** [code]: Deploy runs 607 and 608 of `bb05507a` failed the sweep, five
-  failures on `/ops/templates/bill-clerk/workflows/invoice-read` where navigation clicks time out,
-  probably #711's new side drawer.
 - **The pack templates, rebuilt one by one in v5** [code]: the Bookkeeper, Close, Bills to pay
   (AP), Vendor contracts and invoice review (Materials), Spreadsheet to Zoho (Sales), and the
   Marketing set. Each `templates` list is empty since #707.
@@ -139,9 +135,9 @@ Next:
 - **Coverage to rebuild on v5 agents** [code]: Bookkeeping write-once, close, reconcile, `expand`
   and the Builder suite and evals (their subjects were deleted with v4).
 - **"Test some of the steps"** refuses every workflow: it was v4 only [code].
-- **The rest of §12** [code]: the skill's `mode` (R4; v5 Loops still use it), the tool-only skills
-  (R1), duplicate settings (R5), dropped skills (R6), replaced pack actions (R7), the old "how it
-  ends" code (R8), the packs' superseded map (R9), vendor-item embeddings (R10, its own migration).
+- **The rest of §12** [code]: the skill's `mode` (R4; v5 Loops still use it), duplicate settings
+  (R5), the old "how it ends" code (R8), vendor-item embeddings (R10, its own migration). R1, R6,
+  R7 and R9 went in #729, with what it left and why (§13d).
 - **The engine taking v5 shapes directly**; today `step-model.ts` loads each as an engine step [code].
 - **v5 automations**: still version 2; no Builder chat or Try of their own; renaming an input
   doesn't rewrite the steps that read it [code].
@@ -149,7 +145,7 @@ Next:
 - **One main workflow at publish**: `oneProcessProblems` went with v4; rebuild the rule in v5 or
   drop it (Sloan keeps four workflows as the owner's exception) [decision].
 - **Lanes**: ways in drawn as lanes into the main workflow on one chart [code, if wanted].
-- **Try the v5 builder on staging** (once #711 is there): a template from Describe it, a try, Turn
+- **Try the v5 builder on staging**: a template from Describe it, a try, Turn
   on at a test client, then a client's agent customised and its template updated [check].
 - A native read of the run timeline's output wording in five languages [owner].
 
@@ -162,7 +158,7 @@ emailed and the QuickBooks purchase order is created; every write is approved on
 
 | # | Step | Kind |
 |---|---|---|
-| P1 | Email Routing for `in.staging.mezonas.com`: the subdomain, then a catch-all → Send to a Worker → `mezonas-staging`. Without it nothing reaches the agent. | owner |
+| P1 | Email Routing for `in.staging.mezonas.com`: the subdomain, then one custom address rule per staging address in use (the buyer's address, each forwarding address) → Send to a Worker → `mezonas-staging`. Without it nothing reaches the agent. | owner |
 | P2 | An email channel for RFQs and POs: Resend (`RESEND_API_KEY`, `RESEND_FALLBACK_DOMAIN`, `RESEND_FALLBACK_DOMAIN_ID`, the domain verified) or Gmail (a test user on the consent screen; its token ends after 7 days until Google's verification). Resend is the quicker. | owner |
 | P3 | Intuit sandbox keys: `QBO_CLIENT_ID`, `QBO_CLIENT_SECRET` in the staging environment, redirect URI `https://staging.mezonas.com/api/connections/qbo/callback`, webhook at staging. | owner |
 | P4 | Confirm `ANTHROPIC_API_KEY` in the staging environment (`LLM_MODE` is `live` there). | owner |
@@ -398,8 +394,8 @@ OAuth client, 528 `as unknown as`, `log/` not renamed). 5.3: count audit rows pe
 
 ### 14.1 Enterprise readiness (`docs/enterprise-readiness.md`)
 Which accounting system or ERP the pilots use [decision]. E2 a closed-period lock (nothing reads
-`BookCloseDate`); E3 a signature always on vendor bank and remit-to fields; E4 a hard kill switch
-(draft PRs #666, #668, #705, not merged); E5 a generic stale-write check (some connectors have
+`BookCloseDate`); E3 a signature always on vendor bank and remit-to fields; E4 the kill switch is built
+(lockdown, §14.5); E5 a generic stale-write check (some connectors have
 their own); E1 a lock around token refresh, only if `invalid_grant` shows [code]. E7 the security
 packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback (R8) [docs].
 
@@ -439,7 +435,19 @@ bank's transactions on a client's request; staging behind Cloudflare Access.
 - [decision]: masked names; documents read as text first; the data receipt in scope; deletion
   timing; the security page's wording.
 
-### 14.5 Registers (`docs/eol-inventory.md`)
+### 14.5 Lockdown and unusual reads (`docs/lockdown-plan.md`, `docs/plan.md` §1.243 and §1.245)
+
+A kill switch per client and for everything: it stops a client's AI calls, ends its runs in
+progress and keeps its people out until the security officer unlocks it, with a Cloudflare edge
+rule for when the app itself may be compromised (#668, #666, #705). Every 5 minutes, a person
+reading a client far past normal use raises a to-do, an email to the security officer and a
+Sentry warning; it locks nothing.
+- `SECURITY_OFFICER_EMAILS` on staging and production (`docs/operations.md` §1.4), the edge
+  rule's token `CLOUDFLARE_LOCKDOWN_TOKEN`, then `lockdown.yml` with `status` on staging [owner].
+- The phone and desktop apps' own locked page [code].
+- The read limits tuned on production's real use, and per-person baselines [code].
+
+### 14.6 Registers (`docs/eol-inventory.md`)
 Replace the *confirm* dates with checked ones [check]; record work devices (GOV-6) [owner]; the
 next quarterly review, about February 2027 [owner].
 

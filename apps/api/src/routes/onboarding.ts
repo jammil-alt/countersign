@@ -12,6 +12,7 @@ import {
   type ExternalApprover,
   type InvitableRole,
   type InviteResult,
+  isMadeUpEmail,
   isOwnPerson,
   type Member,
   type MemberAccessBody,
@@ -42,6 +43,7 @@ import type { Hono } from "hono";
 import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
 import { INTERNAL_SETTING, isInternal } from "../internal-client";
 import { mailerFromEnv } from "../notify/mailer";
+import { isSandboxClient } from "../sandbox/sandbox";
 
 type TenantRow = typeof tenant.$inferSelect;
 
@@ -314,6 +316,16 @@ export async function inviteToClient(
   const { tx } = ctx;
   const email = input.email.trim().toLowerCase();
   const name = input.name?.trim() || null;
+  // Owner, 2026-11-29: the Sandbox is run as a sample client, with client people who sign in to
+  // its portal; only at an address someone can read, never a made-up one (example.com), whose
+  // messages the Sandbox redirects to the operator.
+  if (isMadeUpEmail(email) && (await isSandboxClient(tx, tenantId))) {
+    throw new HttpError(
+      422,
+      "made_up",
+      "that address is made up: give them one you can read, like a +alias of your own",
+    );
+  }
   const [existing] = await tx.select().from(appUser).where(eq(appUser.email, email));
   if (existing) {
     const theirs = await membershipsOfUser(tx, existing.id);
@@ -723,17 +735,16 @@ export function onboardingRouteHandlers(app: Hono<AppEnv>): void {
     return opsSettings(ctx, await clientRow(tx, t.id));
   });
 
-  /** A client this operator serves that takes invites: not the Sandbox. */
+  /**
+   * A client this operator serves. Owner, 2026-11-29: the Sandbox takes invites too (it is run as
+   * a sample client); `inviteToClient` refuses a made-up address there.
+   */
   async function invitableClient(
     ctx: { tx: Tx; tenantIds: readonly string[] },
     id: string,
   ): Promise<void> {
     ensureClient(ctx, id);
-    const t = await clientRow(ctx.tx, id);
-    // The Sandbox is the operator's own test client: it has no client people (§1.5).
-    if (t.settings.sandbox === true) {
-      throw new HttpError(409, "sandbox", "the Sandbox client has no client people");
-    }
+    await clientRow(ctx.tx, id);
   }
 
   mount(app, routes.opsInvite, async (ctx) => {

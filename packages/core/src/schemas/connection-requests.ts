@@ -15,7 +15,6 @@ export const CONNECTION_CHANGE_REQUEST_STATUSES = [
   "expired",
   "withdrawn",
 ] as const;
-export type ConnectionChangeRequestStatus = (typeof CONNECTION_CHANGE_REQUEST_STATUSES)[number];
 
 /** Open requests end after this many days (§7.1). */
 export const CONNECTION_CHANGE_REQUEST_DAYS = 14;
@@ -38,7 +37,6 @@ export type ConnectionSettings = z.infer<typeof ConnectionSettings>;
  * an agent's needs call for, `any` any row and the tool's setup; both only up to Ask me first.
  */
 export const MEZONAS_MAY_CHOICES = ["needs", "any"] as const;
-export type MezonasMayChoice = (typeof MEZONAS_MAY_CHOICES)[number];
 
 /** The client admin's standing authorization on one connection; null `until` means until turned off. */
 export const MezonasMay = z

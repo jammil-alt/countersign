@@ -9,8 +9,9 @@
 // with the reason and reported once.
 
 import { closeRunApprovalsTx } from "@countersign/agents";
-import { isPlainObject } from "@countersign/core";
+import { isPlainObject, readTestPeople, TEST_PEOPLE_TRIGGER } from "@countersign/core";
 import {
+  activeClient,
   agent,
   type Db,
   reachOut,
@@ -22,7 +23,7 @@ import {
 } from "@countersign/db";
 import { emit } from "@countersign/senses";
 import type { RunRange, RunRequest } from "@countersign/workflows";
-import { and, eq, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { postCouldNotAnswer } from "../account/could-not-answer";
 import { reportHandled, reportProblem } from "../observability/report";
 import { queueFinishedRun } from "../run-audit/store";
@@ -75,7 +76,13 @@ export interface Reconciled {
 
 /** A run's start parameters, from its row: what the API or the dispatcher started it with. */
 export function paramsOfRow(r: typeof run.$inferSelect): RunParams {
-  const { payload, range, ...trigger } = (r.trigger ?? {}) as Record<string, unknown>;
+  const {
+    payload,
+    range,
+    [TEST_PEOPLE_TRIGGER]: _people,
+    ...trigger
+  } = (r.trigger ?? {}) as Record<string, unknown>;
+  const testPeople = r.mode === "test" ? readTestPeople(r.trigger) : null;
   return {
     runId: r.id,
     tenantId: r.tenantId,
@@ -88,6 +95,8 @@ export function paramsOfRow(r: typeof run.$inferSelect): RunParams {
     ...(r.retryOf ? { retryOf: r.retryOf, resumeFrom: r.resumeFrom ?? null } : {}),
     // A test of some of the steps (docs/plan.md §1.185), kept with the trigger.
     ...(isPlainObject(range) ? { range: range as RunRange } : {}),
+    // Owner, 2026-11-27: the test person, kept with the trigger too.
+    ...(testPeople ? { testPeople } : {}),
   };
 }
 
@@ -288,10 +297,7 @@ export async function reconcileClientRuns(
 export async function reconcileRuns(deps: ReconcileDeps, at: Date): Promise<Reconciled> {
   const out: Reconciled = { started: 0, failed: 0, quiet: 0 };
   if (at.getUTCMinutes() % RECONCILE_EVERY_MINUTES !== RECONCILE_MINUTE) return out;
-  const clients = await deps.db
-    .select({ id: tenant.id })
-    .from(tenant)
-    .where(isNull(tenant.retiredAt));
+  const clients = await deps.db.select({ id: tenant.id }).from(tenant).where(activeClient());
   for (const client of clients) {
     try {
       const done = await reconcileClientRuns(deps, client.id, at);

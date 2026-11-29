@@ -7,6 +7,22 @@ the QBO v3 API before. The tests run against a fake QuickBooks (`fake.ts`) shape
 and the sandbox company (realm `9341458640918607`) before the shop's production QuickBooks is
 connected.
 
+**The self-test (2026-11-28, `apps/api/src/selftest/`, docs/operations.md).** Once a day on staging
+the Sandbox's connection to the sandbox company runs these reads against the real API, so each one
+below is checked every day and a failure is an `ops_health` finding with Intuit's words: `Account`
+by `AccountType in ('Expense', 'Cost of Goods Sold')` (in words, ingredients item 3);
+`DisplayName like '%…%'` on Vendor; `VendorRef = '…'` on Bill and the in-code payee filter on
+Purchase, each with and without `TxnDate >=` (item 8); `VendorRef` and `POStatus` on PurchaseOrder;
+`AttachableRef.EntityRef.Type` / `.value` on Attachable; `Balance > '0'` on Invoice; the
+AgedReceivableDetail report's shape as read; `TxnDate = '…'` on Purchase (B-4 item 1, banking.find);
+the GeneralLedger register's shape for a bank account (R-1 item 1); `select * from Vendor where
+Active in (true, false) orderby Id` (vendor.create's duplicate read); `Item … Id in (…) and Active in
+(true, false)` with a purchase order's item line (sandbox walk 9, its first part); the `DocNumber =`
+reads of bill.create and purchaseorder.create; and the before reads of the memo, purchase cost and
+invoice note writes (`GET /bill/{id}`, `/purchase/{id}`, `/item/{id}`, `/invoice/{id}`). It writes
+nothing, so every write's own behaviour (sparse updates, `requestid`, created records) is still
+unchecked below.
+
 ## What we built on
 
 | Fact | Where in the code |
@@ -70,7 +86,8 @@ Against the docs:
    second sort key we know of). A file that fails to download is tried by later syncs (one failure
    counted in ten minutes, never a 429); after three its attachment is stored without the file,
    reported ("qbo attachment stored without its file") and tried again once a day;
-   `VendorRef = '…'` on Bill, `EntityRef = '…'` on Purchase, `Id in (…)`,
+   `VendorRef = '…'` on Bill (a Purchase's `EntityRef` is not queryable, checked on staging
+   2026-11-27: its payee is filtered in code), `Id in (…)`,
    `DocNumber`, `TxnDate` ranges, `DisplayName like '%…%'`, `Name like '%…%'`, and
    `AttachableRef.EntityRef.Type` / `.value` on Attachable. Also that `select * from Vendor` returns
    active vendors only.
@@ -297,3 +314,43 @@ the fake; to check in the sandbox:
 4. UNCHECKED: the `requestid` makes a resent create return the first entry.
 5. Journal entries aren't synced (`QBO_SYNCED_ENTITIES`); the close reads what it wrote from its
    own `close_entry` rows.
+
+## Customers, items and invoices, and the sample company (owner, 2026-11-29)
+
+`sales.ts` adds three writes, each an external action behind approval: `qbo.customer.create`
+(`POST /customer`, a job with `Job: true`, `ParentRef` and `BillWithParent: false`),
+`qbo.item.create` (`POST /item`, `Type` `NonInventory` or `Service`, `IncomeAccountRef`, and
+`PurchaseCost`, `PurchaseDesc` and `ExpenseAccountRef` for something bought) and
+`qbo.invoice.create` (`POST /invoice`, `SalesItemLineDetail` lines with `ItemRef`, `Qty` and
+`UnitPrice`, `CustomerMemo`, `PrivateNote` with the mark `[Mezonas <reference>]`, `EmailStatus:
+"NotSet"`). The Sandbox's "Put it in QuickBooks" (apps/api `sandbox/sample-quickbooks.ts`) is their
+first user. Built against the fake; nothing has been called live. To check in the sandbox company:
+
+1. UNCHECKED: 6240 ("Duplicate Name Exists") is the answer for a customer's display name already
+   used by a customer, vendor or employee, and for an item's name already used by an item.
+2. UNCHECKED: a job made with `Job: true` and `ParentRef` shows under its parent as a sub-customer
+   (not one of QuickBooks' newer "Projects", which the API doesn't create), with
+   `FullyQualifiedName` "Parent:Job". A job's display name must be unique on its own, not only
+   under its parent: we compare it with every customer's.
+3. UNCHECKED: a `NonInventory` or `Service` item needs `IncomeAccountRef` (we always send one and
+   the fake refuses one without), and an item with a `PurchaseCost` needs `ExpenseAccountRef`
+   (we refuse one without). Names are at most 100 characters and can't hold a colon; whether a
+   double quote is taken (the sample's item names carry none).
+4. UNCHECKED: `PurchaseCost` and `UnitPrice` take 4 decimals (we refuse more).
+5. UNCHECKED: `select * from Invoice where DocNumber = '…'` matches exactly; we compare the number
+   on letters and digits after. Whether a company without custom transaction numbers keeps the
+   `DocNumber` we send or numbers the invoice itself (we'd then not find it by number: the mark in
+   its private note still names it to the retry, but the sample's second run would make another).
+   The sample's preview reads invoices by `select * from Invoice where TxnDate >= '…'` (three
+   years, paged by `orderby Id`), as it reads bills and purchases: unchecked on Invoice.
+6. UNCHECKED: `EmailStatus: "NotSet"` on a new invoice sends nothing to the customer, and a
+   customer's email on the invoice (`BillEmail`, which we don't send) isn't filled in and sent
+   from the customer record by itself.
+7. UNCHECKED: whether automated sales tax adds tax to an invoice made this way (lines with no
+   `TaxCodeRef`). If it does, the total no longer matches and the write fails as `TOTAL_CHANGED`
+   for a person to look at, after QuickBooks made the invoice.
+8. UNCHECKED: an account's `AcctNum` is kept when the company has account numbers off (the
+   sample's accounts carry numbers), and a sub-account named like a top-level account ("Fuel"
+   under "Automobile" in Intuit's sample company) doesn't make a top-level "Fuel" a duplicate.
+9. There is no `qbo.payment.create` yet, so the sample's "partly paid" invoice is left open in
+   full and the preview says so.

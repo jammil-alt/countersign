@@ -123,7 +123,6 @@ export const Question = z
   .union([TextQuestion, NumberQuestion, ChoiceQuestion, YesNoQuestion, FilesQuestion, RowsQuestion])
   .meta({ id: "FormQuestion" });
 export type Question = z.infer<typeof Question>;
-export type QuestionIn = z.input<typeof Question>;
 
 /** A form: a title, a short intro and its questions in order. */
 // DECISION: one list of questions in v1 (no sections or conditions); a long form is two requests.
@@ -174,7 +173,6 @@ export const FormRequestInput = z
   })
   .meta({ id: "FormRequestInput" });
 export type FormRequestInput = z.infer<typeof FormRequestInput>;
-export type FormRequestInputIn = z.input<typeof FormRequestInput>;
 
 /** The fields of the step that must be its own text: the operator's, never a model's. */
 export const FORMS_REQUEST_FIXED_INPUTS = ["purpose", "ask"] as const;
@@ -596,9 +594,6 @@ export function formPagePath(token: string): string {
   return `/f/${token}`;
 }
 
-/** How long a link keeps working after the due date: late answers are still welcome. */
-export const FORM_LINK_GRACE_MS = 7 * 24 * 3600_000;
-
 /**
  * A request's id, from its run and step: a retried step (or one that stopped between sending and
  * keeping its row) finds the same request, so the link already sent still opens it.
@@ -620,4 +615,3 @@ export const FORM_REQUEST_STATUSES = [
   "cancelled",
   "not_sent",
 ] as const;
-export type FormRequestStatus = (typeof FORM_REQUEST_STATUSES)[number];

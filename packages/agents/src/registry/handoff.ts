@@ -20,7 +20,7 @@ import type { RegistryContext } from "./agents";
  * Retired agents are left out; an agent without a live version is listed with no steps.
  */
 // DECISION: the first enabled workflow of the live version is the one a hand-off starts (an agent
-// owns one process; a stored v3 agent may hold more), here and in the router alike.
+// may hold more than one), here and in the router alike.
 export async function handoffAgents(
   tx: Tx,
   tenantId: string,

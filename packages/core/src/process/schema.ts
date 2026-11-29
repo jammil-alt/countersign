@@ -7,8 +7,7 @@
 // R1 (docs/plan.md §1.86, §9): the process schema, workflow `schemaVersion: 4`.
 // Six kinds of work (read, skill, write, person, conversation, notify) plus logic (if, for_each,
 // wait, stop, process), and checks on any step (confer, approval, notify) with conditions and one
-// deadline shape. Stored v3 workflows keep parsing as `Workflow`; `fromWorkflowV3` reads them as
-// this shape (invariant 3: nothing stored is rewritten).
+// deadline shape.
 
 import { z } from "zod";
 import { Duration } from "../duration";
@@ -21,6 +20,7 @@ import {
   AutomationRef,
   ClientVisibility,
   PersonChoice,
+  PersonField,
   StepPurpose,
   Trigger,
   WorkflowHandoff,
@@ -260,6 +260,8 @@ export const PersonStep = z.object({
   channel: z.enum(["inbox", "email"]).default("inbox"),
   onReject: z.enum(["stop", "continue"]).default("stop"),
   choices: z.array(PersonChoice).min(1).max(6).optional(),
+  /** What the person is asked for, each handed on by its name (the step model's output fields). */
+  fields: z.array(PersonField).min(1).max(10).optional(),
 });
 
 /** A two-way exchange with a contact until a goal is met (docs/plan.md §1.86). */
@@ -273,6 +275,12 @@ export const ConversationStep = z.object({
   /** What it must find out: field name to record type, `?` for optional. */
   find: z.record(z.string(), z.string()).default({}),
   maxTurns: z.number().int().min(1).max(20).default(4),
+  /**
+   * Staging, 2026-11-28: what earlier steps prepared for it (a v5 Contact step's input: the
+   * questions to ask, what is missing), templates resolved when it starts. Data the conversation
+   * reads, never its instructions (invariant 9).
+   */
+  context: z.record(z.string(), z.unknown()).optional(),
   messages: z
     .strictObject({
       first: ApprovalRequirement.default("required"),

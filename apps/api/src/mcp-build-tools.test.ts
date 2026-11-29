@@ -4,13 +4,31 @@
 // here: the client test, QA or going live, turning an approval off, or a first publish.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { appUser, auditEvent } from "@countersign/db";
+import {
+  agentVersion,
+  appUser,
+  auditEvent,
+  build,
+  document,
+  skill,
+  skillVersion,
+  tenant,
+} from "@countersign/db";
 import { FakeModel, type LlmRequest } from "@countersign/llm";
 import { and, eq, like } from "drizzle-orm";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type ApiHarness, admin, createApiHarness, OPERATOR, testBundle } from "./api.test-helper";
+import {
+  type ApiHarness,
+  admin,
+  createApiHarness,
+  OPERATOR,
+  testBundle,
+  v5Workflow,
+} from "./api.test-helper";
+import { type DraftJobAnswer, draftJobRequest, MemoryDraftJobs } from "./build/draft-job";
 import { memoryRateLimiter } from "./mcp/limits";
+import type { McpDeps } from "./mcp/routes";
 
 for (const level of process.env.SHOW_LOGS ? [] : (["warn", "error"] as const)) {
   vi.spyOn(console, level).mockImplementation(() => {});
@@ -32,6 +50,26 @@ const keys = createLocalJWKSet({
 const clock = new Date("2026-11-24T12:00:00Z");
 const model = new FakeModel();
 
+// Mutable: a test switches on drafts in the background (`draftJobs`) and off again.
+const mcpDeps: McpDeps = {
+  authorizationServer: () => ({
+    async discover() {
+      return {
+        metadata: {
+          issuer: ISSUER,
+          jwks_uri: `${ISSUER}/oauth2/jwks`,
+          authorization_endpoint: `${ISSUER}/oauth2/authorize`,
+          registration_endpoint: `${ISSUER}/oauth2/register`,
+        },
+        keys,
+      };
+    },
+  }),
+  audit: () => ({ async record() {} }),
+  rateLimiter: () => memoryRateLimiter(10_000),
+  now: () => clock,
+};
+
 const h = await createApiHarness({
   llm: model,
   env: {
@@ -42,24 +80,7 @@ const h = await createApiHarness({
     APP_ORIGIN: ORIGIN,
     WORKOS_AUTHKIT_DOMAIN: ISSUER,
   },
-  mcp: {
-    authorizationServer: () => ({
-      async discover() {
-        return {
-          metadata: {
-            issuer: ISSUER,
-            jwks_uri: `${ISSUER}/oauth2/jwks`,
-            authorization_endpoint: `${ISSUER}/oauth2/authorize`,
-            registration_endpoint: `${ISSUER}/oauth2/register`,
-          },
-          keys,
-        };
-      },
-    }),
-    audit: () => ({ async record() {} }),
-    rateLimiter: () => memoryRateLimiter(10_000),
-    now: () => clock,
-  },
+  mcp: mcpDeps,
 });
 afterAll(() => h?.close());
 
@@ -281,7 +302,11 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       },
       H.env,
     );
-    const tools = j(await res.json()).result.tools as { name: string; inputSchema: unknown }[];
+    const tools = j(await res.json()).result.tools as {
+      name: string;
+      description?: string;
+      inputSchema: unknown;
+    }[];
     const names = tools.map((t) => t.name);
     for (const n of [
       "builds_list",
@@ -292,6 +317,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "build_draft_now",
       "build_tests",
       "build_try",
+      "sandbox_upload",
       "build_stop",
       "agents_list",
       "agent_steps",
@@ -303,11 +329,55 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(names.filter((n) => /client_test|qa|go_live|activate|release|rollback/.test(n))).toEqual(
       [],
     );
+    // Owner (2026-11-27): a build moves only to its draft here; from there it is published.
     const move = tools.find((t) => t.name === "build_move");
     expect(JSON.stringify(move?.inputSchema)).not.toContain("client_test");
-    expect(await tool("build_move", { id: clientAgent, to: "client_test" })).toMatchObject({
-      isError: true,
+    expect(move?.description).not.toMatch(/POC/i);
+    expect(JSON.stringify(move?.inputSchema)).toContain('"enum":["draft"]');
+    for (const to of ["poc", "client_test", "qa", "fitgap"]) {
+      expect(await tool("build_move", { id: clientAgent, to })).toMatchObject({ isError: true });
+    }
+  });
+
+  // Owner, 2026-11-28: a test invoice made outside Mezonas goes into the Sandbox from here, quietly
+  // (as Try it's upload), then build_try runs it; no other client takes a file this way.
+  it("uploads a test file to the Sandbox, quietly, and to no other client", async () => {
+    await H.t.db
+      .update(tenant)
+      .set({
+        settings: { connectors_offered: ["testkit"], approvals: { undoSeconds: 0 }, sandbox: true },
+      })
+      .where(eq(tenant.id, H.B.tenantId));
+    const pdf = btoa("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
+    const files = [{ filename: "northfork-nf-45102.pdf", contentBase64: pdf }];
+    const up = await ok("sandbox_upload", { client: H.B.tenantId, files });
+    const results = up.data().results as {
+      kind: string;
+      created: boolean;
+      document: { id: string } | null;
+    }[];
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ kind: "document", created: true });
+    const id = results[0]?.document?.id as string;
+    const [row] = await H.t.db.select().from(document).where(eq(document.id, id));
+    expect(row).toMatchObject({ tenantId: H.B.tenantId, mimeType: "application/pdf" });
+    expect(row?.meta).toMatchObject({ via: "try" });
+    // The same bytes again: the first document back.
+    const again = (await ok("sandbox_upload", { client: H.B.tenantId, files })).data().results as {
+      created: boolean;
+      document: { id: string };
+    }[];
+    expect(again[0]).toMatchObject({ created: false, document: { id } });
+    // A real client is refused, as the back office's upload is.
+    const real = await tool("sandbox_upload", { client: H.A.tenantId, files });
+    expect(real.isError).toBe(true);
+    expect(real.text).toContain("not_sandbox");
+    // Base64 only.
+    const bad = await tool("sandbox_upload", {
+      client: H.B.tenantId,
+      files: [{ filename: "x.pdf", contentBase64: "not base64!" }],
     });
+    expect(bad.isError).toBe(true);
   });
 
   it("builds an agent with the Builder: start, draft, a proposal agreed, its steps read", async () => {
@@ -372,6 +442,91 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect((await ok("build_get", { id })).data().build.status).toBe("open");
     r = await ok("build_stop", { id, reason: "Testing the MCP", confirm_token: token(r.text) });
     expect(r.data().build.status).toBe("stopped");
+  });
+
+  // Staging, 2026-11-28: drafting took the Builder longer than the MCP client waits; the call was
+  // dropped mid-draft and the build was left in its draft with no agent, refusing every retry.
+  it("drafts in the background where it can, and the draft lands after the call has answered", async () => {
+    const jobs = new MemoryDraftJobs();
+    mcpDeps.draftJobs = () => jobs;
+    try {
+      let r = await ok("build_start", { kind: "agent", title: "Record fixer, in the background" });
+      const id = r.data().build.id as string;
+      r = await ok("build_draft_now", { id, description: DESCRIPTION });
+      expect(r.text).toContain("Drafting in the background");
+      expect(r.data().build.phase).toBe("intake");
+      expect(jobs.started).toHaveLength(1);
+      expect(jobs.started[0]).toMatchObject({ buildId: id, description: DESCRIPTION });
+
+      // A request from outside never reaches the job's route, whatever it sends.
+      const outside = await H.app.request(
+        "/internal/build-draft",
+        { method: "POST", body: JSON.stringify(jobs.started[0]) },
+        H.env,
+      );
+      expect(outside.status).toBe(404);
+      // A job for someone who isn't an operator here drafts nothing.
+      const stranger = await H.app.request(
+        draftJobRequest({ buildId: id, userId: "00000000-0000-4000-8000-0000000000ff" }),
+        undefined,
+        H.env,
+      );
+      expect(((await stranger.json()) as DraftJobAnswer & { code?: string }).code).toBe(
+        "unknown_user",
+      );
+      expect((await ok("build_get", { id })).data().build.phase).toBe("intake");
+
+      // The job's own request drafts it, as the operator who asked.
+      model.push(draftAnswer());
+      const ran = await H.app.request(
+        draftJobRequest(jobs.started[0] as NonNullable<(typeof jobs.started)[0]>),
+        undefined,
+        H.env,
+      );
+      expect((await ran.json()) as DraftJobAnswer).toEqual({ ok: true });
+      const b = (await ok("build_get", { id })).data();
+      expect(b.build.phase).toBe("draft");
+      expect(b.draft.agentId).toBeTruthy();
+
+      // Once it has its draft, a second is refused before anything is started.
+      const again = await tool("build_draft_now", { id });
+      expect(again.isError).toBe(true);
+      expect(again.text).toContain("already has its draft");
+      expect(jobs.started).toHaveLength(1);
+    } finally {
+      delete mcpDeps.draftJobs;
+    }
+  });
+
+  // Staging, 2026-11-28: a draft took the Builder 6 minutes; a retry meanwhile was told "already
+  // has its draft", and the conversation's Builder claimed to be drafting.
+  it("says a draft is still being written, drafts again one abandoned, and says when an edit had nothing to edit", async () => {
+    let r = await ok("build_start", { kind: "agent", title: "Record fixer, stuck" });
+    const id = r.data().build.id as string;
+    // A draft being written: in its draft, with no agent yet.
+    await H.t.db.update(build).set({ phase: "draft" }).where(eq(build.id, id));
+    const writing = await tool("build_draft_now", { id, description: DESCRIPTION });
+    expect(writing.isError).toBe(true);
+    expect(writing.text).toContain("still being written");
+
+    // The Builder offers an edit to a draft that isn't there: its words aren't left to stand.
+    model.push(editProposal("20.00"));
+    r = await ok("build_say", { id, text: "Please draft the agent now." });
+    const last = r.data().messages.at(-1) as { role: string; text: string; proposal?: unknown };
+    expect(last.role).toBe("builder");
+    expect(last.text).toContain("That change wasn't made: there is no draft yet to change.");
+    expect(last.proposal).toBeUndefined();
+
+    // Abandoned: nothing written to the build for longer than a draft takes.
+    await H.t.db
+      .update(build)
+      .set({ updatedAt: new Date(Date.now() - 21 * 60_000) })
+      .where(eq(build.id, id));
+    model.push(draftAnswer());
+    r = await ok("build_draft_now", { id, description: DESCRIPTION });
+    const b = r.data();
+    expect(b.build.phase).toBe("draft");
+    expect(b.draft.agentId).toBeTruthy();
   });
 
   it("reads a client agent's steps, changes one as a draft, and publishes it with a confirm", async () => {
@@ -440,6 +595,76 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
           )
       ).length,
     ).toBe(1);
+  });
+
+  // Staging, 2026-11-27: a step's AI text changed here was saved without being stored behind the
+  // step, so the version still pinned the old text (or none). It is stored and pinned now, as the
+  // workflow builder's save does.
+  it("stores AI written in a step it changes, and pins that version in the draft", async () => {
+    const workflow = v5Workflow([
+      {
+        id: "s_check",
+        kind: "do",
+        name: "Check the receipt",
+        doneBy: "ai",
+        input: {},
+        ai: { text: "Say whether the receipt is complete." },
+        output: [{ name: "complete", type: "yes_no", required: true }],
+      },
+    ]);
+    const bundle = testBundle("MCP receipt checker");
+    bundle.workflows = [
+      {
+        ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+        slug: "check",
+        name: "Check",
+        workflow,
+      },
+    ];
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-receipt-checker",
+      bundle,
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).agent.id as string;
+    const pinsOf = async (versionId: string) => {
+      const [row] = await H.t.db
+        .select({ bundle: agentVersion.bundle })
+        .from(agentVersion)
+        .where(eq(agentVersion.id, versionId));
+      if (!row) throw new Error(`no version ${versionId}`);
+      return (row.bundle as { definition: { skills: { skill: string }[] } }).definition.skills
+        .map((s) => s.skill)
+        .filter((s) => s.startsWith("custom:step-"));
+    };
+    const textOf = async (pin: string) => {
+      const [ref, version] = pin.replace("custom:", "").split("@") as [string, string];
+      const [row] = await H.t.db
+        .select({ definition: skillVersion.definition })
+        .from(skillVersion)
+        .innerJoin(skill, eq(skill.id, skillVersion.skillId))
+        .where(and(eq(skill.slug, ref), eq(skillVersion.version, Number(version))));
+      return JSON.stringify(row?.definition ?? null);
+    };
+
+    let r = await ok("agent_step_update", {
+      agent: id,
+      step: "s_check",
+      set: { "ai.text": "Say whether the receipt has a date and a total." },
+    });
+    const first = await pinsOf(r.data().version.id);
+    expect(first).toHaveLength(1);
+    expect(await textOf(first[0] as string)).toContain("has a date and a total");
+
+    r = await ok("agent_step_update", {
+      agent: id,
+      step: "s_check",
+      set: { "ai.text": "Say whether the receipt has a merchant." },
+    });
+    const second = await pinsOf(r.data().version.id);
+    expect(second).toHaveLength(1);
+    expect(second[0]).not.toBe(first[0]);
+    expect(await textOf(second[0] as string)).toContain("has a merchant");
   });
 
   it("refuses a token for an older draft, and a draft from the back office that turns approval off", async () => {

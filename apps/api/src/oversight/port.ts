@@ -14,6 +14,7 @@ import {
   type OversightSettings,
   OWNER_MEMORY_IN_REVIEW,
   type OwnerArea,
+  type OwnerCallable,
 } from "@countersign/core";
 import { type Db, withTenant } from "@countersign/db";
 import type { ChoicePort, OversightPort, RunInfo } from "@countersign/workflows";
@@ -34,11 +35,18 @@ export function oversightPort(
   run: RunInfo,
   settings: OversightSettings | undefined,
   owner?: RunAreaOwner,
+  /**
+   * v0.25 (§10.26, build stage 4): the processes this run's owner may call (`ownerCallables`),
+   * read when a review is offered calls. Absent: none.
+   */
+  callables?: () => Promise<OwnerCallable[]>,
 ): OversightPort {
   const store = dbOversightStore(db);
   return {
-    review: async (req) =>
-      overseeStep(runtime, store, {
+    review: async (req) => {
+      // Only when the executor offers calls; with none to call, the review is asked as before.
+      const processes = req.calls && callables ? await callables() : [];
+      return overseeStep(runtime, store, {
         // v0.19: the area owner, with its memory read now (inside the review's durable step).
         ...(owner
           ? {
@@ -74,8 +82,18 @@ export function oversightPort(
         automation: req.automation,
         // R6: the cheap watch's signals that asked for this review, as data.
         ...(req.signals?.length ? { signals: req.signals } : {}),
+        // v0.25 (§10.26): what it asked about this step and what the person answered.
+        ...(req.conversation?.length ? { conversation: req.conversation } : {}),
+        ...(req.allowed ? { allowed: req.allowed } : {}),
+        ...(req.changes ? { changes: req.changes } : {}),
+        // v0.26 (§10.26, build stage 3): a draft fix to the flow, where the executor offers one.
+        ...(req.flowFix ? { flowFix: req.flowFix } : {}),
+        ...(req.calls && processes.length > 0
+          ? { calls: { left: req.calls.left, processes } }
+          : {}),
         settings,
-      }),
+      });
+    },
   };
 }
 
