@@ -7,10 +7,16 @@ import { createQboConnector, generateEncryptionKey } from "@countersign/connecto
 import { FAKE_QBO_CLIENT, FAKE_QBO_REALM, fakeQbo } from "@countersign/connectors/testing";
 import { agent, sopRevision } from "@countersign/db";
 import { and, desc, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type ApiHarness, admin, createApiHarness, OPERATOR, testBundle } from "./api.test-helper";
+import { reportProblem } from "./observability/report";
 import { MemoryQboSyncInstances } from "./qbo/instances";
 import { SOP_CHECK_MINUTE, sopCheckTick } from "./sop/revisions";
+
+vi.mock("./observability/report", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./observability/report")>()),
+  reportProblem: vi.fn(),
+}));
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 const j = (v: unknown) => v as any;
@@ -136,5 +142,48 @@ describe.skipIf(!h)("an SOP's revisions when its connection changes", () => {
     expect(resume.status, JSON.stringify(resume.json)).toBe(200);
     await hourlyCheck();
     expect(await revisions()).toHaveLength(before);
+  });
+
+  // Sentry MEZONAS-API-F: a new agent's first revision is not a change a site missed, so the
+  // hourly check records it without a report; a real miss is reported with what changed.
+  it("records a new agent's first revision quietly, and names what changed in a real miss", async () => {
+    const tpl = await H.call(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "sop-first",
+      bundle: testBundle("Bills out"),
+    });
+    const tid = j(tpl.json).agent.id as string;
+    await H.call(
+      OPERATOR,
+      "POST",
+      `/api/ops/agents/${tid}/versions/${j(tpl.json).version.id}/publish`,
+    );
+    const fork = await H.call(OPERATOR, "POST", `/api/ops/templates/${tid}/fork`, {
+      clientId: H.A.tenantId,
+      serviceName: "Bills out",
+    });
+    expect(fork.status, JSON.stringify(fork.json)).toBe(200);
+    const newId = j(fork.json).agent.id as string;
+    await H.t.db
+      .update(agent)
+      .set({ runStatus: "active", stage: "live" })
+      .where(eq(agent.id, newId));
+    const hourly = "sop revisions made by the hourly check";
+    const reports = () => vi.mocked(reportProblem).mock.calls.filter(([what]) => what === hourly);
+
+    vi.mocked(reportProblem).mockClear();
+    await hourlyCheck();
+    const first = await H.t.db.select().from(sopRevision).where(eq(sopRevision.agentId, newId));
+    expect(first.map((r) => r.source)).toEqual(["first"]);
+    expect(reports()).toEqual([]);
+
+    // A change no route recorded: the stage moved under it.
+    await H.t.db.update(agent).set({ stage: "trial" }).where(eq(agent.id, newId));
+    await hourlyCheck();
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0]?.[1]).toMatchObject({
+      client: H.A.tenantId,
+      agents: `1: ${newId}`,
+      sections: expect.stringContaining("header"),
+    });
   });
 });

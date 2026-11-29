@@ -22,6 +22,7 @@ import {
   globalFetch,
   RESEND_CONNECTOR_ID,
   ResendConfig,
+  ResendError,
   replyBaseFor,
   verifyDomain,
 } from "@countersign/connectors";
@@ -145,6 +146,27 @@ async function emailSetup(
   };
 }
 
+/**
+ * A call to Resend with Mezonas' own key, its refusal in words the operator can act on (Sentry
+ * MEZONAS-API-Q: a sending-only `RESEND_API_KEY` read "something went wrong"). Setting up a
+ * client's email makes a domain and a key at Resend, which only a full-access key may do.
+ */
+async function atResend<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (!(error instanceof ResendError)) throw error;
+    if (error.status === 401 || error.status === 403) {
+      throw new HttpError(
+        409,
+        "resend_key_restricted",
+        "Our Resend key can only send email. Setting up a client's email needs a full-access key in RESEND_API_KEY.",
+      );
+    }
+    throw new HttpError(502, "resend_failed", `Resend refused the change: ${error.message}`);
+  }
+}
+
 export function reachRoutes(app: Hono<AppEnv>): void {
   // ── People (operator) ──
   mount(app, routes.opsAgentPeople, async (ctx) => {
@@ -238,7 +260,7 @@ export function reachRoutes(app: Hono<AppEnv>): void {
     let records = before?.records ?? [];
     let domainStatus = before?.domainStatus ?? null;
     if (ctx.body.domain && ctx.body.domain !== domain) {
-      const d = await createDomain(fetch, mainKey, ctx.body.domain);
+      const d = await atResend(() => createDomain(fetch, mainKey, ctx.body.domain as string));
       domain = d.name;
       domainId = d.id;
       records = d.records as Record<string, unknown>[];
@@ -270,11 +292,13 @@ export function reachRoutes(app: Hono<AppEnv>): void {
         ).address ?? null,
       checkedAt: new Date().toISOString(),
     };
-    const sendingKey = await createSendingKey(fetch, mainKey, {
-      name: `mezonas-${tenantId}`,
-      domainId:
-        sendingDomain === fallback ? (env.RESEND_FALLBACK_DOMAIN_ID?.trim() ?? null) : domainId,
-    });
+    const sendingKey = await atResend(() =>
+      createSendingKey(fetch, mainKey, {
+        name: `mezonas-${tenantId}`,
+        domainId:
+          sendingDomain === fallback ? (env.RESEND_FALLBACK_DOMAIN_ID?.trim() ?? null) : domainId,
+      }),
+    );
     let connectionId: string;
     if (existing) {
       connectionId = existing.id;
@@ -327,8 +351,9 @@ export function reachRoutes(app: Hono<AppEnv>): void {
       throw new HttpError(409, "no_domain", "add the client's domain first");
     }
     const fetch: FetchLike = ctx.services.deps.fetch?.(env) ?? globalFetch();
-    await verifyDomain(fetch, mainKey, config.domainId);
-    const d = await getDomain(fetch, mainKey, config.domainId);
+    const domainId = config.domainId;
+    await atResend(() => verifyDomain(fetch, mainKey, domainId));
+    const d = await atResend(() => getDomain(fetch, mainKey, domainId));
     const verified = d.status === "verified";
     const next: ResendConfig = {
       ...config,
@@ -352,10 +377,9 @@ export function reachRoutes(app: Hono<AppEnv>): void {
     });
     if (verified && config.sendingDomain !== d.name) {
       // Now sending from the client's domain: a key for that domain replaces ours.
-      const key = await createSendingKey(fetch, mainKey, {
-        name: `mezonas-${tenantId}`,
-        domainId: config.domainId,
-      });
+      const key = await atResend(() =>
+        createSendingKey(fetch, mainKey, { name: `mezonas-${tenantId}`, domainId }),
+      );
       await (await connectionCredentials(ctx.tx, env, row)).set({ apiKey: key });
     }
     return { setup: await emailSetup(ctx.tx, tenantId, env) };

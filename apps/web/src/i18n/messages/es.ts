@@ -1425,7 +1425,8 @@ export const es: Messages = {
   "contacts.status.no-answer": "no contestó",
   "contacts.add": "Añadir un contacto",
   "contacts.name": "Nombre",
-  "contacts.phoneHint": "Con el código de país, p. ej. +34 600 000 000.",
+  "contacts.phoneHint":
+    "10 dígitos para un número de EE. UU., p. ej. 512 555 0177; otro con el código de país, p. ej. +34 600 000 000.",
   "contacts.whatsappHint": "Déjelo vacío si no usa WhatsApp.",
   "contacts.agreedToHear": "Aceptó que usted le contacte en estos números y esta dirección",
   "contacts.addContact": "Añadir contacto",
@@ -1626,7 +1627,8 @@ export const es: Messages = {
   "directory.person.added": "Agregada.",
   "directory.person.needsAddress":
     "Indique un correo o un teléfono para que sus agentes puedan contactarla.",
-  "directory.person.phoneHint": "En formato internacional, p. ej. +15551234567.",
+  "directory.person.phoneHint":
+    "10 dígitos para un número de EE. UU., p. ej. 512 555 0177; otro con el código de país, p. ej. +34 600 000 000.",
   "directory.person.addressNote":
     "Una dirección nueva necesita su consentimiento otra vez: el de la anterior no se traslada.",
   "directory.edit": "Editar",

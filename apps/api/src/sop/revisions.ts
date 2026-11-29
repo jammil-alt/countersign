@@ -84,9 +84,17 @@ export async function sopSettings(tx: Tx, platform: Platform, tenantId: string, 
   }));
 }
 
+/** A revision just recorded: whose, from where, and which parts of the SOP changed. */
+export interface SopRevisionMade {
+  agentId: string;
+  source: SopRevisionSource;
+  sections: SopChange["section"][];
+}
+
 /**
  * Records a new revision of each agent's SOP whose content changed. Client agents only (a
- * template has no SOP; its copies do), never a test copy. Returns the agents given a revision.
+ * template has no SOP; its copies do), never a test copy. Returns the revisions made, less those
+ * for a new way of writing SOPs (no change a site missed).
  */
 export async function recordSopRevision(
   tx: Tx,
@@ -97,8 +105,8 @@ export async function recordSopRevision(
     by: SopChangeBy;
     source: SopRevisionSource;
   },
-): Promise<string[]> {
-  const made: string[] = [];
+): Promise<SopRevisionMade[]> {
+  const made: SopRevisionMade[] = [];
   for (const agentId of [...new Set(input.agentIds)]) {
     // One writer per agent at a time, so two changes never take the same number.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`sop:${agentId}`}, 0))`);
@@ -151,7 +159,9 @@ export async function recordSopRevision(
       source,
     });
     // A new way of writing SOPs is not a change a site missed.
-    if (source !== "format") made.push(a.id);
+    if (source !== "format") {
+      made.push({ agentId: a.id, source, sections: [...new Set(changes.map((c) => c.section))] });
+    }
   }
   return made;
 }
@@ -270,10 +280,16 @@ export async function sopCheckTick(db: Db, platform: Platform, scheduledTime: Da
           source: "check",
         }),
       );
-      if (made.length > 0)
+      // DECISION (Sentry MEZONAS-API-F): an agent's first revision is not a change a site missed
+      // (a new agent's SOP has nothing to compare with), so only later ones are reported, with
+      // the agents and the parts of the SOP that changed, so the report names the site to fix.
+      const missed = made.filter((m) => m.source !== "first");
+      if (missed.length > 0)
         reportProblem("sop revisions made by the hourly check", {
           client: c.id,
-          agents: String(made.length),
+          // A Sentry tag holds 200 characters: the count, then as many ids as fit.
+          agents: `${missed.length}: ${missed.map((m) => m.agentId).join(",")}`.slice(0, 200),
+          sections: [...new Set(missed.flatMap((m) => m.sections))].sort().join(","),
         });
     } catch (error) {
       reportHandled(`sop check for client ${c.id} failed`, error, {

@@ -3,6 +3,7 @@ import { ConnectorManifest } from "../schemas/connector";
 import {
   consentBlock,
   DEFAULT_QUIET_HOURS,
+  formatPhone,
   inQuietHours,
   inWhatsAppWindow,
   isNanpNumber,
@@ -20,6 +21,12 @@ describe("messaging rules", () => {
     expect(normalizePhone("+0123456789")).toBeNull();
     expect(isNanpNumber("+15555550100")).toBe(true);
     expect(isNanpNumber("+447700900123")).toBe(false);
+  });
+
+  it("shows a US or Canadian number as (###) ###-####, any other as stored", () => {
+    expect(formatPhone("+15125550177")).toBe("(512) 555-0177");
+    expect(formatPhone("+447700900123")).toBe("+447700900123");
+    expect(formatPhone("")).toBe("");
   });
 
   it("reads STOP, START and HELP on the whole message only", () => {

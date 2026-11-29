@@ -24,6 +24,8 @@ export interface ActionEntry {
   groupId: string;
   groupType: "connector" | "area";
   groupName: string;
+  /** The connector whose feed fills what it reads (the bank feed: Plaid), for its mark. */
+  feed?: { id: string; name: string } | undefined;
 }
 
 export interface ActionIndex {
@@ -53,6 +55,7 @@ export function indexCatalog(
         groupId: g.id,
         groupType: g.type,
         groupName: g.name,
+        ...(a.feed ? { feed: a.feed } : {}),
       });
     }
   }
