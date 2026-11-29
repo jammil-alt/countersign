@@ -8,6 +8,7 @@ import {
   type DealActivityView,
   type DealDetail,
   type DealStage,
+  formatPhone,
   opsIntakeRoutes,
   SALES_PIPELINES,
   SALES_WORDS,
@@ -886,7 +887,7 @@ function People({ detail, onChanged }: { detail: DealDetail; onChanged(): void }
               ) : null}
             </span>
             <span className="text-xs text-ink-muted">
-              {[p.role, p.email, p.phone].filter(Boolean).join(" · ")}
+              {[p.role, p.email, p.phone ? formatPhone(p.phone) : null].filter(Boolean).join(" · ")}
             </span>
           </li>
         ))}

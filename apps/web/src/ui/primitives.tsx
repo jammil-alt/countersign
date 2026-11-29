@@ -123,7 +123,14 @@ export function buttonClass(
   className?: string,
   size?: "sm",
 ): string {
-  return cx("ds-btn", `ds-btn--${variant}`, size === "sm" && "ds-btn--sm", className);
+  // A link has no size: `ds-btn--sm` would give it a button's padding and push it in from the
+  // text it sits under (staging, 2026-11-29: the Directory's "Runs").
+  return cx(
+    "ds-btn",
+    `ds-btn--${variant}`,
+    size === "sm" && variant !== "link" && "ds-btn--sm",
+    className,
+  );
 }
 
 /**

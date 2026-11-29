@@ -1388,7 +1388,8 @@ export const en = {
   "contacts.status.no-answer": "no answer",
   "contacts.add": "Add a contact",
   "contacts.name": "Name",
-  "contacts.phoneHint": "With the country code, e.g. +1 555 555 0100.",
+  "contacts.phoneHint":
+    "10 digits for a US number, e.g. 512 555 0177; another with its country code.",
   "contacts.whatsappHint": "Leave empty if they don't use WhatsApp.",
   "contacts.agreedToHear": "They agreed to hear from you on these numbers and this address",
   "contacts.addContact": "Add contact",
@@ -1581,7 +1582,8 @@ export const en = {
   "directory.person.add": "Add a person",
   "directory.person.added": "Added.",
   "directory.person.needsAddress": "Give an email or a phone, so your agents can reach them.",
-  "directory.person.phoneHint": "In international form, e.g. +15551234567.",
+  "directory.person.phoneHint":
+    "10 digits for a US number, e.g. 512 555 0177; another with its country code, e.g. +44 20 7946 0958.",
   "directory.person.addressNote":
     "A new address needs their consent again: consent for the old one doesn't carry over.",
   "directory.edit": "Edit",
