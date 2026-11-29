@@ -1997,30 +1997,13 @@ class Executor {
     // v0.13 W2-I: run oversight (ARCHITECTURE §10.11; docs/plan.md §1.54). Without a port, or when
     // this step's failures aren't reviewed, the first attempt is the only one, exactly as before.
     if (this.oversees(opts)) {
-      const done = await this.overseen(step, name, frame, approval, opts);
-      if (done.kind === "thrown") {
-        if (done.diagnosis === undefined) throw done.error;
-        const reason = message(done.error);
-        await this.recordFailure(step as unknown as processes.Step, name, reason);
-        throw new RunEnd({
-          status: "failed",
-          reason,
-          nodeId: name,
-          errorKey: ownerErrorKey(opts.watched, reason),
-          diagnosis: done.diagnosis,
-        });
-      }
-      if (done.kind === "skipped") return { ran: false, output: null, why: "skipped" };
-      // v0.13 M32: stopped at a checkpoint, before the write it feeds.
-      if (done.kind === "cancelled") {
-        throw new RunEnd({
-          status: "cancelled",
-          reason: done.reason,
-          nodeId: name,
-          ...withDiagnosis(done.diagnosis),
-        });
-      }
-      return this.finishWork(name, approval, done.attempt, done.diagnosis);
+      return this.settleOverseen(
+        step,
+        name,
+        approval,
+        await this.overseen(step, name, frame, approval, opts),
+        opts,
+      );
     }
     // Wave 6: the owner doesn't watch this step (it is off, or the step's review is): recorded too.
     const unwatched = (attemptOutcome: OwnerCheckAttempt) =>
@@ -2045,6 +2028,39 @@ class Executor {
     }
     await unwatched(attemptOutcomeOf(only));
     return this.finishWork(name, approval, only);
+  }
+
+  /** What the owner's loop came to, as the step's end (`work`'s rules). */
+  async settleOverseen(
+    step: SkillStep | ActionStep,
+    name: string,
+    approval: Approval,
+    done: Awaited<ReturnType<Executor["overseen"]>>,
+    opts: WorkOptions,
+  ): Promise<WorkDone> {
+    if (done.kind === "thrown") {
+      if (done.diagnosis === undefined) throw done.error;
+      const reason = message(done.error);
+      await this.recordFailure(step as unknown as processes.Step, name, reason);
+      throw new RunEnd({
+        status: "failed",
+        reason,
+        nodeId: name,
+        errorKey: ownerErrorKey(opts.watched, reason),
+        diagnosis: done.diagnosis,
+      });
+    }
+    if (done.kind === "skipped") return { ran: false, output: null, why: "skipped" };
+    // v0.13 M32: stopped at a checkpoint, before the write it feeds.
+    if (done.kind === "cancelled") {
+      throw new RunEnd({
+        status: "cancelled",
+        reason: done.reason,
+        nodeId: name,
+        ...withDiagnosis(done.diagnosis),
+      });
+    }
+    return this.finishWork(name, approval, done.attempt, done.diagnosis);
   }
 
   /**
@@ -3157,18 +3173,48 @@ class Executor {
     const input = { ...base, help };
     // DECISION: the re-run has its own durable name and its own idempotency keys (`${name}:h1`):
     // its input changed, so any write it proposes is decided afresh.
-    const again = this.finishWork(
-      name,
-      approval,
-      await this.attempt(
-        view,
+    const rerun = { seq: 1, input, keyNode: `${name}:h1`, at: `${b}:run` };
+    let again: WorkDone;
+    if (!this.oversees(opts)) {
+      again = this.finishWork(
         name,
-        frame,
         approval,
-        { seq: 1, input, keyNode: `${name}:h1`, at: `${b}:run` },
-        opts,
-      ),
-    );
+        await this.attempt(view, name, frame, approval, rerun, opts),
+      );
+    } else {
+      // Staging, 2026-11-29 (R-5b57fd): the person's answer asked for something the step can't do
+      // (create an account); its re-run came back with nothing done and the run took the path to a
+      // person unwatched. A re-run that fails or is about to end short goes to the owner, with the
+      // question and the answer, so it can make the change, retry, ask or stop (§10.26).
+      const attempt = await this.tryAttempt(view, name, frame, approval, rerun, opts);
+      if (!this.stillShort(view, name, attempt, opts)) {
+        if ("thrown" in attempt) throw attempt.thrown;
+        again = this.finishWork(name, approval, attempt);
+      } else {
+        const said = typeof help === "string" ? help : JSON.stringify(help);
+        again = await this.settleOverseen(
+          view,
+          name,
+          approval,
+          await this.overseen(view, name, frame, approval, opts, {
+            attempt,
+            conversation: [
+              {
+                question: `The step asked: ${need.question}`.slice(0, 1000),
+                answer: `The person answered: ${said}`.slice(0, 2000),
+              },
+            ],
+            // DECISION: its reviews go on from 11 (`${name}:oversee:11`…): the step's first
+            // loop used the low numbers, and a decision is keyed by run, node and seq.
+            seq: 11,
+            attempts: 1,
+            input,
+            keyNode: `${name}:h1`,
+          }),
+          opts,
+        );
+      }
+    }
     if (!again.ran) {
       return {
         output: again.output,
@@ -4889,6 +4935,17 @@ class Executor {
     frame: Frame,
     approval: Approval,
     opts: WorkOptions,
+    // Staging, 2026-11-29 (R-5b57fd): the loop taken up again after a step's question was
+    // answered and its re-run still came back short: that attempt, what was asked and answered,
+    // and where its reviews, retries and keys go on from (their own durable names and keys).
+    from?: {
+      attempt: Attempt | { thrown: unknown };
+      conversation: OwnerExchange[];
+      seq: number;
+      attempts: number;
+      input: unknown;
+      keyNode: string;
+    },
   ): Promise<
     | { kind: "attempt"; attempt: Attempt; diagnosis?: string }
     | { kind: "thrown"; error: unknown; diagnosis?: string }
@@ -4906,16 +4963,19 @@ class Executor {
     // approver present, as the step's own approval does.
     const reviewed = opts.plan ? presentFirst(opts.watched, opts.plan) : watched;
     const nodeType = opts.nodeType;
-    let current = await this.tryAttempt(step, name, frame, approval, undefined, opts);
-    let input: unknown;
-    let keyNode = name;
+    let current = from
+      ? from.attempt
+      : await this.tryAttempt(step, name, frame, approval, undefined, opts);
+    let input: unknown = from?.input;
+    let keyNode = from?.keyNode ?? name;
+    const firstSeq = from?.seq ?? 1;
     let diagnosis: string | undefined;
     // v0.25 (§10.26): the owner's conversation about this step. An ask answered in words is
     // reviewed again with the answer (the same attempt, no run of the step in between), so the
     // owner can look things up, ask a follow-up, or retry with an instruction.
-    const conversation: OwnerExchange[] = [];
+    const conversation: OwnerExchange[] = from ? [...from.conversation] : [];
     let rereview = false;
-    let attemptNo = 0;
+    let attemptNo = from?.attempts ?? 0;
     let after: ReturnType<typeof this.afterSuccess> | null = null;
     let attemptOutcome = attemptOutcomeOf(current);
     let seen: readonly AnomalySignal[] = [];
@@ -4932,7 +4992,7 @@ class Executor {
     // when it is a checkpoint under `checkpoints`, under `all`, or with `review: 'always'`; R6:
     // or when the owner's watch sees a signal (a v4 read's or skill's confer runs first, so a
     // "no" from it is one).
-    for (let seq = 1; ; seq++) {
+    for (let seq = firstSeq; ; seq++) {
       const failing = failedAttempt(current);
       if (!rereview) attemptNo += 1;
       if (!rereview && !failing && opts.afterRun && !("thrown" in current) && !current.rejected) {
@@ -4996,14 +5056,14 @@ class Executor {
       // v0.25: each question the person answered in words buys one more review of the step.
       const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
       if (
-        seq > OVERSIGHT_MAX_PER_STEP + answered ||
+        seq - firstSeq + 1 > OVERSIGHT_MAX_PER_STEP + answered ||
         (!steppedIn && this.interventions >= maxPerRun) ||
         this.ownerMoves >= OWNER_MOVES_PER_RUN
       ) {
         await flag("limit");
         break;
       }
-      if (seq === 1) {
+      if (seq === firstSeq && !from) {
         try {
           input = this.stepInput(step, frame, opts);
         } catch {

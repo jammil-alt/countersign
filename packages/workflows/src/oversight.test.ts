@@ -319,6 +319,90 @@ describe("a step that asks how to handle a case", () => {
   });
 });
 
+// Staging, 2026-11-29 (R-5b57fd): the person's answer asked for what the step can't do (create an
+// account); the re-run came back short, and the owner takes it up with the question and answer.
+describe("a step's re-run after a person's answer that still comes back short", () => {
+  it("goes to the owner with what was asked and answered, who can make the change", async () => {
+    const h = new Harness();
+    let made = false;
+    h.handlers.code = (req) => {
+      const help = (req.input as { help?: string }).help;
+      if (!help) {
+        return { kind: "done", output: { needsHelp: { question: "Which account?", tried: [] } } };
+      }
+      return { kind: "done", output: { count: made ? 2 : 0 } };
+    };
+    h.handlers["code:owner:11:change"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: true, by: "u-lead" }) },
+    });
+    h.resumeHandler = (req) => {
+      made = req.resolution.approved === true;
+      return { kind: "done", output: { id: "acc-9" } };
+    };
+    const o = port(
+      { action: "continue", note: "Only the bookkeeper knows." },
+      {
+        action: "change",
+        tool: WRITE_TOOL.id,
+        input: { name: "Dana Whitfield personal card" },
+        note: "The person asked for a new card account.",
+      },
+      {
+        action: "retry_with",
+        input: { paidWith: "own card", help: "Use account acc-9." },
+        note: "Made it; book to it.",
+      },
+    );
+    const runner = new FakeStepRunner({ onWait: "block" });
+    runner.onWaitStarted = (_name, type) =>
+      runner.deliver(type, {
+        approved: true,
+        answer: { keep: "once", answer: "Create a credit card account for her and use it." },
+      });
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: { paidWith: "{{trigger.paid}}" } }),
+        {
+          id: "book",
+          kind: "if",
+          name: "Anything to book?",
+          paths: [
+            {
+              id: "none",
+              name: "Nothing could be coded",
+              when: {
+                match: "all",
+                rules: [{ field: "{{steps.code.output.count}}", op: "=", value: 0 }],
+              },
+              steps: [{ id: "needs", kind: "stop", name: "Needs a person", status: "failed" }],
+            },
+          ],
+          otherwise: { id: "booked", steps: [] },
+        },
+      ]),
+      { paid: "own card" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // The step's question first (passed on), then the re-run, reviewed with what was said.
+    expect(o.requests[1]).toMatchObject({
+      nodeId: "code",
+      seq: 11,
+      cause: "checkpoint",
+      conversation: [
+        {
+          question: "The step asked: Which account?",
+          answer: "The person answered: Create a credit card account for her and use it.",
+        },
+      ],
+    });
+    expect(h.agentCalls.find((c) => c.nodeId === "code:owner:11:change")).toBeDefined();
+    expect(h.agentCalls.at(-1)).toMatchObject({ input: { help: "Use account acc-9." } });
+  });
+});
+
 describe("run oversight on failures", () => {
   it("changes nothing without a port, or with review off", async () => {
     for (const ctx of [{}, { oversight: { ...port(), settings: settings({ review: "off" }) } }]) {
