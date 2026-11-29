@@ -262,7 +262,7 @@ describe("AgentScreen", () => {
     expect(await screen.findByTestId("agent-how-it-works")).toBeInTheDocument();
     expect(screen.getByTestId("agent-settings-about")).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("agent-settings-parts")).toHaveTextContent(
-      "ReadAboutManualSecurityApplies at once",
+      "ReadAboutSOPManualSecurityApplies at once",
     );
 
     await user.click(screen.getByTestId("agent-settings-access"));
@@ -283,6 +283,21 @@ describe("AgentScreen", () => {
     expect(await within(definition).findByTestId("agent-editor")).toBeInTheDocument();
     expect(screen.queryByTestId("agent-settings-access-part")).toBeNull();
     expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/definition`);
+  });
+
+  it("shows a client agent's SOP as its client reads it, and none for a template", async () => {
+    setup(`${BASE}/sop`, {
+      [`GET /api/ops/agents/${ID}/sop`]: () => new Promise(() => {}),
+    });
+    expect(await screen.findByTestId("agent-sop")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/sop`);
+    cleanup();
+    setup(
+      "/ops/templates/material-costs/settings",
+      { [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent: TEMPLATE }) },
+      "/ops/templates/material-costs",
+    );
+    expect(await screen.findByTestId("agent-settings-parts")).not.toHaveTextContent("SOP");
   });
 
   it("sends the old Overview, Manual, Security and Build addresses to their new homes", async () => {

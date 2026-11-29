@@ -78,6 +78,8 @@ const OpsManualTab = lazy(() => import("./ManualTab").then((m) => ({ default: m.
 // R4 (docs/plan.md §1.214): a client agent's report, its own chunk with its route's schema.
 const ReportTab = lazy(() => import("./ReportTab").then((m) => ({ default: m.ReportTab })));
 const SecurityTab = lazy(() => import("./SecurityTab").then((m) => ({ default: m.SecurityTab })));
+// docs/sop-plan.md §2: a client agent's SOP, as its client reads it; its own chunk.
+const SopTab = lazy(() => import("./SopTab").then((m) => ({ default: m.SopTab })));
 
 /** The page's tabs; the Workflow tab opens the builder on `workflow` (its first workflow). */
 function AgentTabs({
@@ -549,6 +551,7 @@ export function AgentScreen({
           />
           <Route path="security" element={<Navigate to={`${base}/settings/security`} replace />} />
           <Route path="people" element={<Navigate to={`${base}/settings/people`} replace />} />
+          <Route path="sop" element={<Navigate to={`${base}/settings/sop`} replace />} />
           {/* R4 (docs/plan.md §1.214): a client agent's full report, linked from Runs. */}
           <Route
             path="report"
@@ -1003,13 +1006,22 @@ function WorkflowTab({
   );
 }
 
-type SettingsPart = "about" | "manual" | "security" | "access" | "people" | "price" | "definition";
+type SettingsPart =
+  | "about"
+  | "sop"
+  | "manual"
+  | "security"
+  | "access"
+  | "people"
+  | "price"
+  | "definition";
 
 /**
  * Settings in three groups, picked from a menu at its side (owner, 2026-11-29): to read (About, the
- * old Overview; the Manual; Security's checks), what applies at once and is logged (a client agent's
- * Access and People and channels, and the Price), and Definition, which makes a new draft version.
- * A template has no access, people or security of its own.
+ * old Overview; a client agent's SOP, as its client reads it; the Manual; Security's checks), what
+ * applies at once and is logged (a client agent's Access and People and channels, and the Price),
+ * and Definition, which makes a new draft version. A template has no SOP, access, people or
+ * security of its own.
  */
 function SettingsTab({
   agent,
@@ -1047,6 +1059,8 @@ function SettingsTab({
         label: "Read",
         parts: [
           { id: "about", label: "About" },
+          // Owner, 2026-11-29: the client's SOP, only on an agent in a client's account.
+          ...(isClient ? [{ id: "sop" as const, label: "SOP" }] : []),
           { id: "manual", label: "Manual" },
           ...(isClient ? [{ id: "security" as const, label: "Security" }] : []),
         ],
@@ -1129,6 +1143,10 @@ function SettingsTab({
               known={detail.names}
             />
           ) : null))
+        ) : part === "sop" ? (
+          <Suspense fallback={<Loading />}>
+            <SopTab agentId={agent.id} />
+          </Suspense>
         ) : part === "manual" ? (
           <Suspense fallback={<Loading />}>
             <OpsManualTab agentId={agent.id} version={shownVersion} />
