@@ -6385,6 +6385,49 @@ action, not just mark it... if it is an issue, just because I say it is closed d
 | Not built | The client as an owner: no step yet sends an item to the client and closes it by their answer (the requirements request asks the intake form's fields, not an item). Until there is one, "Client" is only set by the fit-gap's preconditions. |
 | Checked | `apps/api/src/build-settled-by-step.test.ts` (done by hand refused, a drop, a note done, the Builder's close left out; a put-off gap given to engineering then the Builder, closed by its change and opened by its undo; a test closed by a full passing run and not by a failing or partial one), `apps/web/src/ops/builds/closeout.test.tsx` and `builds.test.tsx` (no selects; Put off, Drop it, Reopen; Take it up on a put-off gap). The skill build's go-live closing has no test of its own. |
 
+### 1.249 Reconcile: match and tie out two or more lists, kept by the area that owns them (owner, 2026-11-28; migration 0107; #722, #725, #727, #728)
+
+| Topic | Decision |
+|---|---|
+| Reconcile | `reconcile.compare` (`packages/agents/src/tools/reconcile.ts`), a platform Get (`sideEffect: none`): two or more lists from Read table, a statement's lines, records found or a step's items, matched pair by pair by the core matching engine under a named configuration (`bank_to_ledger`, `invoice_two_systems`, `bill_to_po`) with the client's saved rules. Left out, every side is compared with the first. The tie-out moves from the Bookkeeping pack to core (`reconcilePair`); Bookkeeping's results are unchanged. // DECISION |
+| Status | `balanced`, `explained`, `unexplained` or `incomplete`; the result takes its worst pair's, so one Fork routes a run. A list with no balance closes at the total of what is in play. A running balance is checked only when the step names its field. The input may only narrow the window and tolerance; the fuzzy tier's pairs are proposals for a person. 2,000 rows a side. // DECISION |
+| Read a statement and Read table | `docs.read-statement`, a platform AI skill, reads any statement into Reconcile's lines; Bookkeeping's own reader is unchanged. Read table finds a header past title rows and over two rows (`header_row: 0`), skips repeated headers, and reads `;`, tab and `\|` CSVs and Windows-1252. // DECISION |
+| Ownership (migration 0107) | `reconciliation`, `reconciliation_item` and `reconciliation_match` are the platform's shared records (§12.0), each reconciliation with its `area` (default `bookkeeping`); only that area's tools save or read it. `reconciliation_match.method` adds `counterparty`, `partial` and `similar` (always proposed). Additive: the previous Worker keeps working. // DECISION |
+| Saving | `reconcile.keep`, a Save to our records with no client approval, runs Reconcile again in code from the step's lists and never takes a result. `bank_to_ledger` goes to bookkeeping, `bill_to_po` to purchasing, `invoice_two_systems` to the area the step names (refused when none). It supersedes an open reconciliation for the same pair and day, and carries in the leftovers of the pair's last settled one in the same area. An `incomplete` pair and a test run save nothing. // DECISION |
+| The card | One card for every area, `reconcile.reconciliation`, opened by a person step after Reconcile and save (`{ review, reconciliationId, area? }`). Its rules live in `packages/db` beside the save: a match adds up within the tolerance, only an open reconciliation changes, the residual is worked out again after each decision, sign-off needs it at 0. Bookkeeping's card uses the same functions, held to its area. The review routes look at the platform's cards before the packs'. // DECISION |
+
+### 1.248 Staging fixes, 28 and 29 Nov (no migration; #724, #733, #739)
+
+| Topic | Decision |
+|---|---|
+| The SOP check | It reports only real misses: an agent's first revision is recorded without a report, and a miss names the agents and the SOP sections that changed (Sentry MEZONAS-API-F). #724. |
+| Resend's key | A sending-only `RESEND_API_KEY` refused by Resend answers 409 `resend_key_restricted`, saying to put a full-access key there; other refusals answer 502 with Resend's words, and nothing is set up (MEZONAS-API-Q, MEZONAS-WEB-C). #724. |
+| Check the steps | Building it shows its wait (the Drafting loop, a clock and a line), like Describe's, through one `WaitNotice`. #724. |
+| Phone numbers (owner, 2026-11-27) | A shared `PhoneInput` takes a US number's 10 digits in any form and shows (512) 555-0177; another country's is typed with its code. It sends E.164, so the API's check stays strict. Stored numbers show as (###) ###-####. #733 (#724's own version went, as a duplicate). // DECISION |
+| The Directory and the agent page | Every Directory card pads its body; a WhatsApp number that is the phone shows once, a different one is labelled WhatsApp; a client agent's Settings shows its SOP, read only; back goes to the list of agents; triggers scroll with the chart; a step on the bank feed shows Plaid's mark. #733. |
+| `phaseLabel` | #729 removed it as unused on its base while #731 started using it; #739 put it back. A cleanup that removes exports is checked against `main` at merge, not only its base. |
+
+### 1.247 Builds: an agent's draft written in the background over MCP (owner, 2026-11-28; no migration; #719)
+
+| Topic | Decision |
+|---|---|
+| Why | A draft took the Builder 6 minutes on staging; the MCP call gave up at 60 seconds while the draft went on, and the build said nothing about it. |
+| In the background | `build_draft_now` checks the build can be drafted, starts a `BuildDraftWorkflow` and answers at once; the Workflow's one step sends this Worker an in-process request to `/internal/build-draft`, run as the operator who asked, with their session built from their account at run time. Only a request made by `draftJobRequest` in that isolate is served (a `WeakMap` keyed by the `Request`); any other gets 404. No retries. The back office page, skill builds and setups without the binding draft in the call. // DECISION |
+| Still being written | For 20 minutes (`DRAFT_ABANDONED_MS`), a build in its draft with no agent is refused as `drafting`; after that the draft counts as abandoned and can be drafted again. // DECISION |
+| A dropped change | When the platform drops the Builder's change, its reply says so and why; it is still reported to Sentry. |
+| Config | `BUILD_DRAFT_WORKFLOW` in `wrangler.jsonc` for local, staging and production; `wrangler deploy` creates it. |
+
+### 1.246 The step model's release cleanup (owner, 2026-11-29; no migration; #729)
+
+`docs/step-model-plan.md` §12 R1, R6, R7 and R9, with the dead code the reshape left. What it left
+and why is in that plan's §13d; R4, R5, R8 and R10 are open (`docs/open.md` §2).
+
+| Topic | Decision |
+|---|---|
+| Skills | 165 built-in skills become 31. R1: the 114 that only stood for one tool, with `connectorReadSkills` and `isToolWrapper`; a step uses the tool directly. Reach out, Converse and Request info stay, hidden by name (`STEP_ONLY_SKILLS`). R6: §10a's dropped and twin skills; the quote and statement readers that get the document attached stay. |
+| Tools | R7: 12 of Purchasing's 13 replaced matching and price actions, `docs.extract`, Sales' matcher and key refresh, and the packs' `retiredTools`. R9: the packs' superseded map. |
+| Dead code | The 2026-11-10 step patterns, Materials' split store, about 170 unused exports and 150 unused UI strings in six languages. |
+
 ### 1.245 Unusual read volume: an alert on mass downloads (owner, 2026-11-25; no migration)
 
 The owner asked whether anything guards against mass downloading. Every read is audited (§1.35),
