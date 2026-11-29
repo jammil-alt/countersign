@@ -14,6 +14,7 @@ import { useState } from "react";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
 import { Field, TextInput } from "../../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../../ui/PhoneInput";
 import { Badge, Button, Card, ErrorNotice, type Tone } from "../../ui/primitives";
 import { plural } from "../../usage/format";
 
@@ -61,7 +62,7 @@ export function SampleCompanySetup({
         ? {
             name: name.trim(),
             ...(email.trim() ? { email: email.trim() } : {}),
-            ...(phone.trim() ? { phone: phone.trim() } : {}),
+            ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           }
         : undefined;
       const res = await api.call(apiRoutes.opsSandboxSampleCompany, {
@@ -113,14 +114,8 @@ export function SampleCompanySetup({
             data-testid="ops-sample-company-email"
           />
         </Field>
-        <Field label="Your phone" hint="+15551234567, or a 10-digit US number">
-          <TextInput
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            autoComplete="tel"
-            data-testid="ops-sample-company-phone"
-          />
+        <Field label="Your phone" hint="10 digits for a US number; another with its country code">
+          <PhoneInput value={phone} onChange={setPhone} data-testid="ops-sample-company-phone" />
         </Field>
       </div>
       <div className="mt-4">
@@ -158,7 +153,7 @@ export function SampleCompanySetup({
                 {p.you ? " (you)" : p.title ? `, ${p.title}` : ""}
                 <span className="text-ink-muted figures">
                   {[p.email, p.phone].filter(Boolean).length > 0
-                    ? ` · ${[p.email, p.phone].filter(Boolean).join(" · ")}`
+                    ? ` · ${[p.email, p.phone ? phoneForField(p.phone) : null].filter(Boolean).join(" · ")}`
                     : ""}
                 </span>
               </li>
@@ -366,7 +361,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
   const shownEmail = email ?? data?.email ?? "";
-  const shownPhone = phone ?? data?.phone ?? "";
+  const shownPhone = phone ?? phoneForField(data?.phone);
 
   async function save() {
     setBusy(true);
@@ -375,7 +370,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
     try {
       await api.call(apiRoutes.opsSetSandboxDelivery, {
         params: { id: clientId },
-        body: { email: shownEmail.trim() || null, phone: shownPhone.trim() || null },
+        body: { email: shownEmail.trim() || null, phone: phoneForApi(shownPhone) || null },
       });
       setEmail(undefined);
       setPhone(undefined);
@@ -419,15 +414,16 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
             data-testid="ops-sandbox-delivery-email"
           />
         </Field>
-        <Field label="Texts and calls to" hint="+15551234567, or a 10-digit US number">
-          <TextInput
-            type="tel"
+        <Field
+          label="Texts and calls to"
+          hint="10 digits for a US number; another with its country code"
+        >
+          <PhoneInput
             value={shownPhone}
-            onChange={(e) => {
-              setPhone(e.target.value);
+            onChange={(v) => {
+              setPhone(v);
               setSaved(false);
             }}
-            autoComplete="tel"
             data-testid="ops-sandbox-delivery-phone"
           />
         </Field>

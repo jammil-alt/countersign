@@ -8,7 +8,8 @@ import { isApiError } from "../../api/client";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
 import { EN } from "../../i18n/i18n";
-import { Field, TextInput } from "../../ui/forms";
+import { Field } from "../../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../../ui/PhoneInput";
 import {
   Badge,
   Button,
@@ -66,14 +67,14 @@ export function CallsPanel({ clientId }: { clientId: string }) {
   if (res.error && !data) return <ErrorNotice error={res.error} onRetry={res.reload} />;
   if (!data) return null;
   const { setup, calls } = data;
-  const forwardValue = forward ?? setup.forwardTo ?? "";
+  const forwardValue = forward ?? phoneForField(setup.forwardTo);
 
   function saveForward(e: FormEvent) {
     e.preventDefault();
     void act(() =>
       api.call(apiRoutes.opsCallsSettings, {
         params,
-        body: { enabled: true, forwardTo: forwardValue.trim() || null },
+        body: { enabled: true, forwardTo: phoneForApi(forwardValue) || null },
       }),
     );
   }
@@ -186,12 +187,12 @@ export function CallsPanel({ clientId }: { clientId: string }) {
           <form className="flex flex-wrap items-end gap-3" onSubmit={saveForward}>
             <Field
               label="Forward unanswered calls to"
-              hint="In international form. Empty: callers can leave a voicemail."
+              hint="10 digits for a US number; another with its country code. Empty: callers can leave a voicemail."
             >
-              <TextInput
+              <PhoneInput
                 value={forwardValue}
-                placeholder="+15551234567"
-                onChange={(e) => setForward(e.target.value)}
+                placeholder="(512) 555-0177"
+                onChange={setForward}
                 data-testid="ops-calls-forward"
               />
             </Field>
