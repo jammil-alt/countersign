@@ -45,7 +45,8 @@ line.
 `docs/builder-plan.md` (superseded by the step model), `docs/setup-plan.md`,
 `docs/connectors-plan.md`, `docs/reporting-plan.md`, `docs/ui-plan.md`, `docs/work-plan.md`,
 `docs/merge-backlog.md`, `docs/audit-plan-run.md`, `docs/speed-run/`, and the root checklists
-`STAGING_QA.md`, `PLATFORM_QA.md` and `BUILDER_QA.md`.
+`STAGING_QA.md`, `PLATFORM_QA.md` and `BUILDER_QA.md`. The 21–23 Nov QA notes and the overnight plan
+(`docs/qa/`, §1.237).
 
 ## Not started
 
