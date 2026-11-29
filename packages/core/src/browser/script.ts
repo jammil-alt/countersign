@@ -69,7 +69,6 @@ export const ScriptStep = z.discriminatedUnion("op", [
   }),
 ]);
 export type ScriptStep = z.infer<typeof ScriptStep>;
-export type ScriptStepInput = z.input<typeof ScriptStep>;
 
 export const ScriptInputType = z.enum(["text", "decimal", "integer", "date"]);
 export type ScriptInputType = z.infer<typeof ScriptInputType>;

@@ -4,6 +4,7 @@
 // needs-help loop, urgent notifications, process and if steps, and the router's v4 triggers.
 import { processes, type SkillDefinition, type steps } from "@countersign/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { helpAnswer } from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN, SKILL, WRITE_TOOL } from "./fakes.test-helper";
 import type {
@@ -955,14 +956,59 @@ describe("needs help", () => {
     });
     expect(memory[0]).toMatchObject({ note: expect.stringContaining("Under Reports") });
     expect(h.agentCalls.at(-1)).toMatchObject({
-      input: { site: "x", help: "Under Reports" },
+      input: { site: "x", help: { from: "person", answer: "Under Reports" } },
       keyNode: "find:h1",
     });
     expect(h.row("find")?.output).toEqual({
       found: true,
-      input: { site: "x", help: "Under Reports" },
+      input: { site: "x", help: { from: "person", answer: "Under Reports" } },
     });
     expect(runner.names()).toContain("find:help:run");
+  });
+
+  // Owner, 2026-11-28: the person says whether the answer is for next time or just this once.
+  it("asks whether to remember the answer, and keeps it only when told to", async () => {
+    for (const keep of ["remember", "once"] as const) {
+      const h = new Harness();
+      let runs = 0;
+      h.handlers.find = (req) =>
+        ++runs === 1
+          ? { kind: "done", output: { needsHelp: { question: "Which account?" } } }
+          : { kind: "done", output: { input: req.input } };
+      const memory: unknown[] = [];
+      const original = h.agent.runAction;
+      h.agent.runAction = async (req) => {
+        if (req.step.tool === "memory.write") {
+          memory.push(req.input);
+          return { kind: "done", output: { memoryNoteId: "m-1" } };
+        }
+        return original(req);
+      };
+      const runner = new FakeStepRunner({ onWait: "block" });
+      runner.onWaitStarted = (_name, type) =>
+        runner.deliver(type, { approved: true, answer: { keep, answer: "Bill the employee." } });
+      const result = await executeProcess(
+        runner,
+        h.context(),
+        proc([{ id: "find", kind: "skill", name: "Code it", skill: "custom:code", input: {} }]),
+        {},
+      );
+      expect(result.status).toBe("succeeded");
+      const asked = [...h.items.values()].find((v) => v.item?.nodeId === "find:help")?.item;
+      expect(asked?.step).toMatchObject({
+        choices: [
+          { value: "remember", label: "Remember for next time" },
+          { value: "once", label: "Just this once" },
+        ],
+        fields: [{ name: "keep" }, { name: "answer" }],
+      });
+      // The step runs again with the words either way; they are kept only when remembered.
+      expect(h.agentCalls.at(-1)).toMatchObject({
+        input: { help: { from: "person", answer: "Bill the employee." } },
+      });
+      expect(memory).toHaveLength(keep === "remember" ? 1 : 0);
+    }
+    expect(helpAnswer("Plain words.")).toEqual({ text: "Plain words.", remember: true });
   });
 
   it("stops the run when the lead doesn't answer in a business day", async () => {

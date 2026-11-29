@@ -313,6 +313,125 @@ describe("The Inbox: batches, not now, questions, edits", () => {
     expect(await within(card).findByTestId("desk-outcome")).toHaveTextContent("Answered by you");
   });
 
+  // v0.25 (ARCHITECTURE §10.26): a run's questions from its area owner read as one conversation.
+  it("shows a run's conversation with its owner as one entry, the history above the question", async () => {
+    const RUN = "00000000-0000-4000-8000-0000000e0000";
+    const first = "00000000-0000-4000-8000-0000000e0001";
+    const change = "00000000-0000-4000-8000-0000000e0002";
+    const next = "00000000-0000-4000-8000-0000000e0003";
+    const at = (m: number) => new Date(Date.now() - (60 - m) * 60_000).toISOString();
+    const thread = {
+      runId: RUN,
+      owner: "Pia",
+      latestItemId: next,
+      itemIds: [first, change, next],
+      lines: [
+        {
+          kind: "looked_up",
+          at: at(0),
+          itemId: first,
+          entity: "Accounts",
+          source: "QuickBooks Online",
+          count: 3,
+        },
+        {
+          kind: "asked",
+          at: at(0),
+          itemId: first,
+          from: "owner",
+          question: "Which account do we book her card to?",
+          step: "Code the receipts",
+        },
+        {
+          kind: "answered",
+          at: at(5),
+          itemId: first,
+          approved: true,
+          answer: "A company liability account",
+          by: "Demo admin",
+        },
+        {
+          kind: "change",
+          at: at(10),
+          itemId: change,
+          what: "Create an account in QuickBooks",
+          status: "made",
+          by: "Demo admin",
+        },
+        {
+          kind: "asked",
+          at: at(20),
+          itemId: next,
+          from: "owner",
+          question: "What should the new account be called?",
+          step: "Code the receipts",
+        },
+      ],
+    };
+    const ask = (id: string, question: string, createdAt: string, open: boolean) => ({
+      ...ITEM,
+      id,
+      kind: "approval",
+      runId: RUN,
+      title: `Before we try "Code the receipts" again: ${question}`,
+      payload: {
+        mode: "approve",
+        question,
+        step: "Code the receipts",
+        oversight: { nodeId: "code", seq: 1 },
+      },
+      display: null,
+      status: open ? "open" : "resolved",
+      createdAt,
+      resolvedAt: open ? null : at(5),
+      ownerThread: thread,
+    });
+    const waiting = ask(next, "What should the new account be called?", at(20), true);
+    const answered = ask(first, "Which account do we book her card to?", at(0), false);
+    const answers: unknown[] = [];
+    const api = fakeApi({
+      ...base,
+      "GET /api/overview": () => overview(1),
+      "GET /api/inbox": inbox(() => ({ open: [waiting], resolved: [answered] })),
+      [`POST /api/inbox/${next}/resolve`]: ({ init }) => {
+        answers.push(JSON.parse(String(init.body)));
+        return { item: { ...waiting, status: "resolved", resolvedAt: new Date().toISOString() } };
+      },
+    });
+    // A link to the first question opens the conversation at its newest item.
+    renderAt(`/inbox?item=${first}`, api);
+    const entry = await screen.findByTestId(`desk-entry-${next}`);
+    expect(entry).toHaveTextContent("Follow-up");
+    const card = await screen.findByTestId("desk-detail");
+    const history = within(card).getByTestId("desk-owner-thread");
+    expect(history).toHaveTextContent("Your conversation with Pia about this run");
+    expect(
+      within(history)
+        .getAllByTestId("desk-owner-thread-line")
+        .map((l) => l.textContent),
+    ).toEqual([
+      expect.stringContaining("Pia looked up your accounts in QuickBooks Online: 3 found"),
+      expect.stringContaining("Pia asked you: Which account do we book her card to?"),
+      expect.stringContaining("Demo admin answered: A company liability account"),
+      expect.stringContaining(
+        "Pia made a change after Demo admin approved it: Create an account in QuickBooks",
+      ),
+    ]);
+    // The newest question takes an answer in words.
+    await userEvent.type(within(card).getByTestId("desk-answer-input"), "Card payable, Ana");
+    await userEvent.click(within(card).getByTestId("desk-answer-send"));
+    expect(answers).toEqual([
+      { decision: "approve", answer: "Card payable, Ana", fingerprint: await seen(waiting) },
+    ]);
+    // Done: the answered question says the conversation went on in a newer item.
+    await userEvent.click(screen.getByTestId("desk-view-done"));
+    await userEvent.click(await screen.findByTestId(`desk-entry-${first}`));
+    const done = await screen.findByTestId("desk-detail");
+    expect(await within(done).findByTestId("desk-owner-thread-continued")).toHaveTextContent(
+      "This conversation went on in a newer item.",
+    );
+  });
+
   it("edits a change's editable fields before approving", async () => {
     const mail = {
       ...ITEM,

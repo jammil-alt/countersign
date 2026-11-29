@@ -349,11 +349,6 @@ export function linkId(v: OdooValueType | undefined): number | null {
   return v && typeof v === "object" && !Array.isArray(v) ? v.id : null;
 }
 
-/** Odoo's datetime text (UTC, `YYYY-MM-DD HH:MM:SS`) for an instant. */
-export function odooDatetime(at: Date): string {
-  return at.toISOString().slice(0, 19).replace("T", " ");
-}
-
 /**
  * HTML from Odoo's chatter as plain text, to compare a note with the one we'd write. Only ever
  * compared, never shown or sent as HTML. Tags are stripped until none are left, so a nested one

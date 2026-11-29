@@ -8,7 +8,6 @@
 // Outlook grant carry Excel's file access. Unchecked facts about Microsoft: ../outlook/NOTES.md and
 // each connector's own NOTES.md.
 
-import type { JsonObject } from "@countersign/core";
 import { z } from "zod";
 import type { ConnectionContext } from "../connector";
 import {
@@ -501,9 +500,4 @@ export function microsoftSignIn(
         );
     },
   };
-}
-
-/** The credentials as a JSON object for the vault. */
-export function credentialsJson(c: MicrosoftCredentials): JsonObject {
-  return c as unknown as JsonObject;
 }

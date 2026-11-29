@@ -104,9 +104,6 @@ export const READ_TABLE_PARAMETERS: readonly SkillParameter[] = [
   },
 ];
 
-export const WRITE_TABLE_FORMATS = ["csv", "xlsx"] as const;
-export type WriteTableFormat = (typeof WRITE_TABLE_FORMATS)[number];
-
 /** Write table's parameters. */
 export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
   {
@@ -143,11 +140,6 @@ export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
 /** Whether a step is a Read table step. */
 export function isReadTableStep(step: Step): boolean {
   return step.kind === "skill" && parseSkillRef(step.skill).id === READ_TABLE_SKILL;
-}
-
-/** Whether a step is a Write table step. */
-export function isWriteTableStep(step: Step): boolean {
-  return step.kind === "skill" && parseSkillRef(step.skill).id === WRITE_TABLE_SKILL;
 }
 
 /**

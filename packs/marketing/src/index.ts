@@ -5,15 +5,8 @@
 // that manifest.ts adds up; a builder exports new things from its area, not from here.
 // apps/api registers it. May import core, db and llm; never agents or workflows.
 
-// Skill model (2026-11-10): the AI skills that replace the agent-mode ones, and their step
-// patterns, for the template stream.
-export {
-  forumReplySteps,
-  MARKETING_SPLIT_SKILLS,
-  MARKETING_SPLIT_WRITES,
-  socialPostSteps,
-  weeklyReportSteps,
-} from "./agents/splits";
+// Skill model (2026-11-10): the AI skills that replace the agent-mode ones.
+export { MARKETING_SPLIT_SKILLS } from "./agents/splits";
 export {
   MARKETING_ACTIONS,
   MARKETING_AREAS,
@@ -46,7 +39,7 @@ export {
   sweep,
 } from "./measure/rollup";
 export * from "./pack";
-export { type Overview, overview, overviewCsv, PERIOD_DAYS, SMALL_SAMPLE } from "./reports";
+export { type Overview, overview, overviewCsv, SMALL_SAMPLE } from "./reports";
 export * from "./schema";
 export {
   AddSiteInput,

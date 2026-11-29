@@ -1,11 +1,5 @@
 // Builds (docs/plan.md §1.108): the words and tones the build screens share.
-import {
-  type BuildItemKind,
-  type BuildItemState,
-  type BuildPhase,
-  type FitVerdict,
-  PHASE_WORDS,
-} from "@countersign/core";
+import type { BuildItemKind, BuildItemState, FitVerdict } from "@countersign/core";
 import type { Tone } from "../../ui/primitives";
 
 export const BUILDS_PATH = "/ops/builds";
@@ -24,8 +18,6 @@ export function buildHref(b: {
   if (b.flow !== "describe") return buildPath(b.id);
   return b.agentId ? `/ops/agents/${b.agentId}/steps` : `/ops/lab/check/${b.id}`;
 }
-
-export const phaseLabel = (p: BuildPhase) => PHASE_WORDS[p].label;
 
 export const VERDICT_TONE: Record<FitVerdict, Tone> = {
   native: "positive",

@@ -1,7 +1,7 @@
 // R8: the Library (docs/plan.md §1.86; ARCHITECTURE §10.14 "The Library and the client's
 // settings"): the index counts each bank and the sidebar opens it; the Processes bank lists
 // templates with their workflows read as v4 and links into the builder; Skills say their method,
-// reads and browsing, with tool wrappers on a Retired tab; Tools group by connector with their
+// reads and browsing; Tools group by connector with their
 // undo; Triggers show the six kinds and the events with the templates using them; Record types
 // and Condition sets read and search; the connectors catalog and website logins live inside it.
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -104,9 +104,9 @@ const COLLECTOR = {
 };
 
 const skill = (over: Record<string, unknown>) => ({
-  id: "docs.extract",
-  ref: "docs.extract",
-  name: "Read a document",
+  id: "docs.read-document",
+  ref: "docs.read-document",
+  name: "Read document",
   description: "Reads an invoice or a receipt.",
   category: "documents",
   // main's list rows carry the skill's mode (its Clone needs it).
@@ -128,7 +128,7 @@ const skill = (over: Record<string, unknown>) => ({
 
 const SKILLS = {
   skills: [
-    skill({ method: "ai", reads: ["docs.get"], browse: null, retired: false, wraps: null }),
+    skill({ method: "ai", reads: ["docs.get"], browse: null }),
     skill({
       id: "materials.match",
       ref: "materials.match",
@@ -138,20 +138,6 @@ const SKILLS = {
       method: "rules_then_ai",
       reads: [],
       browse: { sites: ["supplier-portal"], pages: ["/orders/*", "/invoices/*"] },
-      retired: false,
-      wraps: null,
-    }),
-    skill({
-      id: "qbo.bill.query",
-      ref: "qbo.bill.query",
-      name: "Query bill",
-      description: "Finds bills.",
-      category: "QuickBooks Online",
-      method: "rules",
-      reads: [],
-      browse: null,
-      retired: true,
-      wraps: "qbo.bill.query",
     }),
     // Skill model (2026-11-10): the API says the kind; the aging skill is rule rows.
     skill({
@@ -165,8 +151,6 @@ const SKILLS = {
       kindLabel: "Deterministic",
       reads: [],
       browse: null,
-      retired: false,
-      wraps: null,
     }),
   ],
   tools: [],
@@ -185,7 +169,6 @@ const tool = (over: Record<string, unknown>) => ({
   undo: null,
   undoDeclared: false,
   alwaysSigned: false,
-  wrappedBy: ["qbo.bill.query"],
   ...over,
 });
 
@@ -199,7 +182,6 @@ const TOOLS = {
       verb: "update",
       undo: { kind: "restore" },
       undoDeclared: true,
-      wrappedBy: [],
     }),
     tool({
       id: "website.page.publish",
@@ -213,7 +195,6 @@ const TOOLS = {
       undo: { kind: "none" },
       undoDeclared: true,
       alwaysSigned: true,
-      wrappedBy: [],
     }),
     tool({
       id: "alerts.raise",
@@ -224,7 +205,6 @@ const TOOLS = {
       sideEffect: "internal",
       verb: "create",
       entities: [],
-      wrappedBy: [],
     }),
   ],
 };
@@ -325,13 +305,13 @@ describe("the Library", () => {
     const { user } = renderAt("/ops", {
       "GET /api/ops/library": () => ({
         banks: [
-          { bank: "processes", count: 3, retired: 0 },
-          { bank: "skills", count: 15, retired: 85 },
-          { bank: "tools", count: 188, retired: 0 },
-          { bank: "connectors", count: 24, retired: 0 },
-          { bank: "triggers", count: 40, retired: 0 },
-          { bank: "record_types", count: 61, retired: 0 },
-          { bank: "conditions", count: 1, retired: 0 },
+          { bank: "processes", count: 3 },
+          { bank: "skills", count: 15 },
+          { bank: "tools", count: 188 },
+          { bank: "connectors", count: 24 },
+          { bank: "triggers", count: 40 },
+          { bank: "record_types", count: 61 },
+          { bank: "conditions", count: 1 },
         ],
       }),
     });
@@ -340,9 +320,7 @@ describe("the Library", () => {
     expect(await screen.findByTestId("library-bank-processes-count")).toHaveTextContent(
       "3 workflows",
     );
-    expect(screen.getByTestId("library-bank-skills-count")).toHaveTextContent(
-      "15 skills · 85 tool wrappers retiring",
-    );
+    expect(screen.getByTestId("library-bank-skills-count")).toHaveTextContent("15 skills");
     expect(screen.getByTestId("library-bank-triggers-count")).toHaveTextContent(
       "6 kinds · 40 events",
     );
@@ -434,13 +412,12 @@ describe("the Library", () => {
     expect(row).not.toHaveTextContent("Stored as a v3 workflow");
   });
 
-  // Skill model (2026-11-10): two kinds only, each card labelled, the list filtered by kind;
-  // tool wrappers are not listed at all.
-  it("says each skill's kind, reads and browsing, filters by kind, and lists no tool wrapper", async () => {
+  // Skill model (2026-11-10): two kinds only, each card labelled, the list filtered by kind.
+  it("says each skill's kind, reads and browsing, and filters by kind", async () => {
     const { user } = renderAt("/ops/library/skills", { "GET /api/ops/skills": () => SKILLS });
-    const ai = await screen.findByTestId("skills-card-docs.extract");
-    expect(within(ai).getByTestId("skills-card-docs.extract-kind")).toHaveTextContent("AI");
-    expect(within(ai).getByTestId("skills-card-docs.extract-reach")).toHaveTextContent(
+    const ai = await screen.findByTestId("skills-card-docs.read-document");
+    expect(within(ai).getByTestId("skills-card-docs.read-document-kind")).toHaveTextContent("AI");
+    expect(within(ai).getByTestId("skills-card-docs.read-document-reach")).toHaveTextContent(
       /Reads\s*docs\.get/,
     );
     const match = screen.getByTestId("skills-card-materials.match");
@@ -449,22 +426,19 @@ describe("the Library", () => {
     expect(within(match).getByTestId("skills-card-materials.match-reach")).toHaveTextContent(
       /Browses\s*supplier-portal · 2 pages/,
     );
-    // The wrapper is gone: a process reads through the tool directly.
-    expect(screen.queryByTestId("skills-card-qbo.bill.query")).toBeNull();
-    expect(screen.queryByTestId("skills-tab-retired")).toBeNull();
     // The kind filter: AI only, then deterministic only.
     await user.click(screen.getByTestId("skills-kind-ai"));
-    expect(screen.getByTestId("skills-card-docs.extract")).toBeInTheDocument();
+    expect(screen.getByTestId("skills-card-docs.read-document")).toBeInTheDocument();
     expect(screen.queryByTestId("skills-card-age.receivables")).toBeNull();
     await user.click(screen.getByTestId("skills-kind-deterministic"));
-    expect(screen.queryByTestId("skills-card-docs.extract")).toBeNull();
+    expect(screen.queryByTestId("skills-card-docs.read-document")).toBeNull();
     expect(
       within(screen.getByTestId("skills-card-age.receivables")).getByTestId(
         "skills-card-age.receivables-kind",
       ),
     ).toHaveTextContent("Deterministic");
     await user.click(screen.getByTestId("skills-kind-all"));
-    expect(screen.getByTestId("skills-card-docs.extract")).toBeInTheDocument();
+    expect(screen.getByTestId("skills-card-docs.read-document")).toBeInTheDocument();
     expect(screen.getByTestId("skills-card-age.receivables")).toBeInTheDocument();
   });
 
@@ -497,7 +471,6 @@ describe("the Library", () => {
     await user.click(within(qbo).getByTestId("tool-qbo.bill.query-open"));
     const sheet = screen.getByTestId("tool-sheet");
     expect(within(sheet).getByRole("heading", { name: "Find bills" })).toBeInTheDocument();
-    expect(within(sheet).getByTestId("tool-qbo.bill.query-wrapped")).toHaveTextContent("retiring");
     expect(sheet).toHaveTextContent("qbo.bill.query");
     await user.click(screen.getByTestId("tool-sheet-close"));
     expect(screen.queryByTestId("tool-sheet")).toBeNull();

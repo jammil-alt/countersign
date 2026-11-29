@@ -14,11 +14,11 @@ import {
   publishSkill,
   rollbackSkill,
   SHARED_COPY_PREFIX,
+  STEP_ONLY_SKILLS,
   schemaFields,
 } from "@countersign/agents";
 import {
   ApiId,
-  isToolWrapper,
   newStepSkillReason,
   parseSkillRef,
   routes,
@@ -49,6 +49,9 @@ import { assertLoopTestsPass, assertSkillTestsPass, isLoopSkill } from "../testb
 type Scope = Pick<HandlerCtx<never>, "tx" | "tenantIds">;
 type SkillRow = typeof skill.$inferSelect;
 type SkillVersionRow = typeof skillVersion.$inferSelect;
+
+/** The skills that run only as a step of their own (Reach out, Converse, Request info). */
+const STEP_ONLY: ReadonlySet<string> = new Set(STEP_ONLY_SKILLS);
 
 export function skillVersionView(v: SkillVersionRow) {
   return {
@@ -222,8 +225,6 @@ function listItem(
     method: skillMethod(def),
     reads: def.reads ?? [],
     browse: def.browse ?? null,
-    retired: isToolWrapper(def),
-    wraps: isToolWrapper(def) ? (def.handler ?? null) : null,
     // Skill model (2026-11-10): deterministic or AI (a code skill whose tool calls a model is
     // AI), its parameters and its recommended model.
     ...skillModelFacts(def, toolLookup(platform.tools.specs())),
@@ -349,9 +350,9 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
     const shadowed = await shadowingClients(ctx);
     const items: SkillListItem[] = [];
     for (const def of platform.catalog.list()) {
-      // Skill model (2026-11-10): a skill that is only a tool by another name leaves the Library;
-      // a process uses the tool as a read or write step (stored references still resolve).
-      if (isToolWrapper(def)) continue;
+      // The skills that run only as a step of their own are the engines behind a person's or a
+      // contact's step, not the Library's.
+      if (STEP_ONLY.has(def.id)) continue;
       items.push(
         listItem(
           {

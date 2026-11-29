@@ -5,7 +5,7 @@
 // switches it on.
 
 import { SUPERVISOR_SLUG } from "@countersign/core";
-import { agent, type Db, type Tx, tenant, withOperator } from "@countersign/db";
+import { agent, type Db, membership, type Tx, tenant, withOperator } from "@countersign/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { SYSTEM_ACTOR } from "../lifecycle/stages";
 import { reportHandled } from "../observability/report";
@@ -24,12 +24,33 @@ export function withSloan(settings: Record<string, unknown>, on: boolean): Recor
 }
 
 /**
- * Whether a client should have Sloan on by default: not the Sandbox (it has no client people, and
- * Sloan answers only them) and not one the operator created without it.
+ * Whether a client should have Sloan on by default: not one the operator created without it, and
+ * the Sandbox only once it has client people (Sloan answers only them).
  */
-export function sloanByDefault(settings: unknown): boolean {
+// Owner, 2026-11-29: the Sandbox is run as a sample client, with client people who sign in to its
+// portal, so it gets Sloan as any client does once someone is there to talk to it.
+export function sloanByDefault(
+  settings: unknown,
+  options: { clientPeople?: boolean } = {},
+): boolean {
   const s = (settings ?? {}) as Record<string, unknown>;
-  return s.sandbox !== true && s[SLOAN_SETTING] !== "off";
+  if (s[SLOAN_SETTING] === "off") return false;
+  return s.sandbox !== true || options.clientPeople === true;
+}
+
+/** The clients among `ids` with at least one client person (a client admin or user). */
+async function withClientPeople(tx: Tx, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await tx
+    .selectDistinct({ tenantId: membership.tenantId })
+    .from(membership)
+    .where(
+      and(
+        inArray(membership.tenantId, [...ids]),
+        inArray(membership.role, ["client_admin", "client_user"]),
+      ),
+    );
+  return new Set(rows.map((r) => r.tenantId));
 }
 
 /**
@@ -87,7 +108,15 @@ export async function sloanTick(db: Db, platform: Platform, scheduledTime: Date)
   const clients = await db
     .select({ id: tenant.id, settings: tenant.settings, retiredAt: tenant.retiredAt })
     .from(tenant);
-  const ids = clients.filter((c) => c.retiredAt === null && sloanByDefault(c.settings));
+  const open = clients.filter((c) => c.retiredAt === null);
+  const sandboxes = open
+    .filter((c) => (c.settings as { sandbox?: unknown } | null)?.sandbox === true)
+    .map((c) => c.id);
+  const peopled =
+    sandboxes.length > 0
+      ? await withOperator(db, sandboxes, (tx) => withClientPeople(tx, sandboxes))
+      : new Set<string>();
+  const ids = open.filter((c) => sloanByDefault(c.settings, { clientPeople: peopled.has(c.id) }));
   if (ids.length === 0) return;
   const off = await withOperator(
     db,

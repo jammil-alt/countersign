@@ -5,41 +5,19 @@
 // §1.104 (owner, 2026-11-15): one template, "Vendor contracts and invoice review", which the owner
 // asked for; since the step model's purge it ships none until it is built again.
 
-import {
-  lazy,
-  lazyObjects,
-  lazyParse,
-  PackManifest,
-  type SkillDefinition,
-} from "@countersign/core";
+import { lazyObjects, lazyParse, PackManifest, type SkillDefinition } from "@countersign/core";
 import { MATERIALS_REPORTS } from "./api";
-import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
 import { CONTRACT_SKILLS } from "./contracts/skills";
 import { CONTRACT_TOOLS } from "./contracts/tools";
 import { MATERIALS_EVENTS } from "./events";
 import { PACK_ID } from "./ids";
 import { PURCHASING_INTAKE_SECTION } from "./intake";
-import { PRICE_DEFAULTS } from "./pricing/rules";
 import { PURCHASING_SKILLS } from "./purchasing/skills";
 import { PURCHASING_TOOLS } from "./purchasing/tools";
 import { MATERIALS_RECORD_TYPES } from "./records";
 import { REPLACEMENT_SKILLS, SPLIT_SKILLS, SPLIT_TOOLS } from "./split";
-import {
-  catalogDuplicates,
-  MATERIALS_TOOLS,
-  matchLinesTool,
-  type PackTool,
-  pricesCheck,
-  pricesCompareVendors,
-  pricesDigest,
-  pricesRecord,
-} from "./tools";
-import { MATERIALS_MATCHERS, MATERIALS_RETIRED_TOOLS } from "./vendor/matchers";
-import {
-  SUPERSEDED_BY_LIBRARY_SKILLS,
-  VENDOR_LIBRARY_SKILLS,
-  VENDOR_SKILLS,
-} from "./vendor/skills";
+import { MATERIALS_TOOLS, type PackTool } from "./tools";
+import { MATERIALS_MATCHERS } from "./vendor/matchers";
 import { VENDOR_TOOLS } from "./vendor/tools";
 
 export { PACK_ID };
@@ -56,195 +34,13 @@ const ALL_TOOLS: readonly PackTool[] = [
   ...CONTRACT_TOOLS,
 ];
 
-// Worker startup (2026-11-11): a tool's schema is read on first use (core `lazy`); the list below
-// goes through `lazyObjects`.
-const schema = (tool: PackTool, key: "input" | "output") =>
-  lazy(() => tool.spec[key] as Record<string, unknown>);
-
 export const MATERIALS_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  {
-    schemaVersion: 1,
-    id: "materials.match-lines",
-    name: "Match lines to the catalog",
-    description:
-      "Matches each line of an invoice to the client's catalog: known vendor names first, then the attribute rules, then a model check. Lines it isn't sure of are left for review.",
-    category: "Materials",
-    mode: "tool",
-    handler: matchLinesTool.spec.id,
-    tools: [],
-    input: schema(matchLinesTool, "input"),
-    output: schema(matchLinesTool, "output"),
-    settings: [
-      {
-        key: "match_confidence_auto",
-        label: "Match automatically at or above this confidence",
-        type: "number",
-        default: MATCH_CONFIDENCE_AUTO,
-        clientSpecific: false,
-      },
-    ],
-    summary: "Matched {{matched}} of {{total}} lines; {{needsReview}} to review",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "materials.review-merge",
-    name: "Find duplicate catalog items",
-    description:
-      "Looks for catalog items that are probably the same thing and asks the operator to merge them. Never merges by itself.",
-    category: "Materials",
-    mode: "agent",
-    // DECISION: the agent proposes, a person merges (back office); a merge moves price history,
-    // so it is never an agent's call.
-    instructions: [
-      "List likely duplicates with materials.catalog.duplicates.",
-      "For each pair that is truly one item (same material, size, thickness, grade or model; one of them just states less), create one review item for the operator with inbox.create: title 'Merge catalog items', payload { fromId, intoId, reason }, keeping the item that states more.",
-      "Skip pairs that could be different items. Never merge yourself.",
-      "Finish with the proposals you made and their item ids as sources.",
-    ].join("\n"),
-    tools: [catalogDuplicates.spec.id, "materials.catalog.search", "inbox.create"],
-    input: { type: "object", properties: { category: { type: "string" } } },
-    output: {
-      type: "object",
-      properties: {
-        proposals: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              fromId: { type: "string" },
-              intoId: { type: "string" },
-              reason: { type: "string" },
-            },
-            required: ["fromId", "intoId", "reason"],
-          },
-        },
-        sources: { type: "array", items: { type: "string" } },
-      },
-      required: ["proposals", "sources"],
-    },
-    settings: [],
-    summary: "Proposed merging {{proposals.length}} pairs of catalog items",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "materials.record-prices",
-    name: "Record prices",
-    description:
-      "Records what each matched line of an invoice cost, per sheet, board foot, linear foot, each or gallon, so prices compare across vendors. Freight and surcharges are kept apart.",
-    category: "Materials",
-    mode: "tool",
-    handler: pricesRecord.spec.id,
-    tools: [],
-    input: schema(pricesRecord, "input"),
-    output: schema(pricesRecord, "output"),
-    settings: [],
-    summary: "Recorded {{recorded}} prices from {{total}} lines",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "materials.price-check",
-    name: "Check prices",
-    description:
-      "Compares an invoice's prices with what the client paid before and what other vendors charge, and raises an alert, with the invoices behind it and the dollars at stake, when a price jumps, creeps, beats its average, another vendor is cheaper, a new fee appears or a purchase is unusual. When the vendor has a contract, also when a price is above the agreed one, an item isn't on the contract, the contract doesn't hold on the invoice's date, or the payment terms or freight differ from it.",
-    category: "Materials",
-    // DECISION: the six rules are code with thresholds (ARCHITECTURE §12.4), so the skill runs them
-    // as a tool (deterministic first); a model would add cost and nothing the rules don't decide.
-    mode: "tool",
-    handler: pricesCheck.spec.id,
-    tools: [],
-    input: schema(pricesCheck, "input"),
-    output: schema(pricesCheck, "output"),
-    settings: [
-      {
-        key: "price_change_pct",
-        label: "Alert when a price goes up more than this percent",
-        type: "number",
-        default: PRICE_DEFAULTS.price_change_pct,
-        clientSpecific: false,
-      },
-      {
-        key: "vendor_spread_pct",
-        label: "Alert when another vendor is cheaper by more than this percent",
-        type: "number",
-        default: PRICE_DEFAULTS.vendor_spread_pct,
-        clientSpecific: false,
-      },
-      {
-        key: "creep_pct",
-        label: "Alert when small increases add up to more than this percent in 90 days",
-        type: "number",
-        default: PRICE_DEFAULTS.creep_pct,
-        clientSpecific: false,
-      },
-      {
-        key: "ignore_vendors",
-        label: "Vendors not to alert on (names, comma-separated)",
-        type: "string",
-        default: "",
-        clientSpecific: true,
-      },
-    ],
-    summary: "Checked {{checked}} prices; raised {{raised}} alerts",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: true,
-  },
-  {
-    schemaVersion: 1,
-    id: "materials.vendor-compare",
-    name: "Compare vendors",
-    description:
-      "Shows what each vendor charged for one item over the last 90 days: last and average price and how much was bought, cheapest first.",
-    category: "Materials",
-    mode: "tool",
-    handler: pricesCompareVendors.spec.id,
-    tools: [],
-    input: schema(pricesCompareVendors, "input"),
-    output: schema(pricesCompareVendors, "output"),
-    settings: [],
-    summary: "Compared {{vendors.length}} vendors",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "materials.weekly-digest",
-    name: "Weekly price digest",
-    description:
-      "Sums up the week in prices: what went up or down, the alerts raised and the dollars at stake, as a short message for the client.",
-    category: "Materials",
-    mode: "tool",
-    handler: pricesDigest.spec.id,
-    tools: [],
-    input: schema(pricesDigest, "input"),
-    output: schema(pricesDigest, "output"),
-    settings: [],
-    summary: "{{prices}} prices this week; {{alerts.length}} alerts",
-    requiresConnectors: [],
-    requiresPacks: [PACK_ID],
-    producesAlerts: false,
-  },
   // P-5: the Purchasing area's skills (docs/plan.md §1.67).
   ...PURCHASING_SKILLS,
-  // Skill model (2026-11-10): Look up existing, Match the unmatched, Check matches, Compare to
-  // historicals.
+  // Skill model (2026-11-10): Compare to historicals.
   ...SPLIT_SKILLS,
-  // Read a vendor's quote and Choose items to merge: AI skills that write nothing.
+  // Choose items to merge: an AI skill that writes nothing.
   ...REPLACEMENT_SKILLS,
-  // §1.88: the vendor-first matching skills built in (Match vendor and Match by SKU (vendor); the
-  // AI ones built before the Library's, kept for stored steps); Check matches is reused after each
-  // AI one.
-  ...VENDOR_SKILLS,
   // §1.104: Read a vendor contract (AI) and Review notes for AP.
   ...CONTRACT_SKILLS,
 ]);
@@ -288,14 +84,8 @@ export const materialsManifest: PackManifest = lazyParse(PackManifest, () => ({
   // No agent template until Vendor contracts and invoice review is built again in the step model
   // (docs/step-model-plan.md §12 R0: templates are built again one by one, later).
   templates: [],
-  // §1.88 (the owner's rule of 2026-11-11): the vendor-first AI skills ship as shared Library
-  // skills the operator edits (installed once when the pack is first switched on); the built-ins
-  // built before stay registered for stored steps, and new steps take the Library ones.
-  librarySkills: VENDOR_LIBRARY_SKILLS,
-  superseded: SUPERSEDED_BY_LIBRARY_SKILLS,
-  // Step model §7, §10d (stream D): the area's match profiles, and the actions they replace.
+  // Step model §7, §10d (stream D): the area's match profiles.
   matchProfiles: MATERIALS_MATCHERS.map((m) => m.profile),
-  retiredTools: MATERIALS_RETIRED_TOOLS,
   // Step model §10f (stream N): the area's record types; their stores are MATERIALS_RECORD_STORES.
   recordTypes: [...MATERIALS_RECORD_TYPES],
   // §1.149.2: the area's questions for a client's intake (Getting started's card).

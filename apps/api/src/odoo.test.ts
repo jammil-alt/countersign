@@ -150,8 +150,8 @@ describe.skipIf(!h)("Odoo through the API", () => {
         kind: "functional",
         model: { id: "claude-opus-5-5", maxTokens: 1024 },
         instructions: "Only do what the workflow says.",
-        skills: [{ skill: ODOO_TOOLS.get, settings: {} }],
-        extraTools: [ODOO_TOOLS.confirmOrder],
+        skills: [],
+        extraTools: [ODOO_TOOLS.get, ODOO_TOOLS.confirmOrder],
         canCommand: [],
         // Even in act mode, a new step's write waits for approval.
         permissions: { mode: "act" },

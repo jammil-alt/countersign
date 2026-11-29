@@ -66,9 +66,10 @@ export function inviteProblem(
       return t("people.problem.notInvitable");
     case "no_email":
       return t("people.fromDirectory.addEmail");
-    case "sandbox":
-      // Back office only, so English.
-      return "The Sandbox is our own test client: it has no client people.";
+    case "made_up":
+      // Back office only, so English. Owner, 2026-11-29: the Sandbox takes client people, at an
+      // address someone can read.
+      return "That address is made up: give them one you can read, like a +alias of your own.";
     default:
       return t("people.problem.failed");
   }

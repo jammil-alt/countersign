@@ -8,7 +8,6 @@
 // written.
 
 import type { SetupField } from "../build/build";
-import type { OwnerArea } from "../owners/areas";
 import {
   type GuideFieldSourceInput,
   GuideSectionSource,
@@ -225,6 +224,3 @@ export function areaSection(
 ): GuideSectionSource {
   return packSections.find((s) => s.kind === "area" && s.area === area) ?? genericAreaSection(area);
 }
-
-/** Whether an owner area has a card of its own in an intake (every one but general). */
-export const isIntakeArea = (a: OwnerArea): a is IntakeArea => a !== "general";

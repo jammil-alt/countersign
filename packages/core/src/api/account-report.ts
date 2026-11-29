@@ -21,8 +21,6 @@ const CLIENT = ["client_admin", "client_user"] as const;
 
 /** Something waiting longer than this needs us (the owner's answer 3: "more than a day"). */
 export const ACCOUNT_WAIT_OVERDUE_HOURS = 24;
-/** An allowance used past this share needs us (the owner's answer 3: "over 80%"). */
-export const ACCOUNT_ALLOWANCE_SHARE = 0.8;
 
 /**
  * Why a client needs us, in the order "Needs us" lists them: one per kind of Home's Needs us

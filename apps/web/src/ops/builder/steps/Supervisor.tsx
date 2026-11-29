@@ -160,21 +160,6 @@ function kindOfFrom(uses: UsesContext) {
   return (action: string) => uses.actions.get(action)?.kind;
 }
 
-/** The mark: a small icon in ink, its words on hover and for a screen reader. */
-export function SupervisorMark({ words, testId }: { words: string; testId?: string }) {
-  return (
-    <span
-      className="inline-flex shrink-0 items-center text-ink-muted"
-      title={words}
-      role="img"
-      aria-label={words}
-      data-testid={testId}
-    >
-      <Icon name="search" size={14} />
-    </span>
-  );
-}
-
 // ── The step's own setting ──
 
 const STEP_CHOICES: readonly { value: StepReview; label: string }[] = [

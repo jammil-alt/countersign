@@ -5,16 +5,7 @@
 // a tool so that a step, an agent's call and the background job share the client's model, daily
 // limit, HIPAA guard and storage. The translation is the sender's words: data, never instructions.
 
-import {
-  isPayloadPath,
-  Locale,
-  lazy,
-  lazyObject,
-  type SkillDefinition,
-  TRANSLATE_SKILL,
-  TranslationLanguage,
-  TranslationStatus,
-} from "@countersign/core";
+import { isPayloadPath, Locale, TranslationLanguage, TranslationStatus } from "@countersign/core";
 import type { LlmCallRecord, LlmExchange } from "@countersign/llm";
 import { z } from "zod";
 import { defineInternalTool, type ToolInvocation } from "./types";
@@ -92,31 +83,3 @@ export const translateTool = defineInternalTool({
     });
   },
 });
-
-// Worker startup (2026-11-11): made on first read (core `lazy`); the skills below are lazyObjects.
-const json = (schema: z.ZodType) =>
-  lazy(
-    () =>
-      z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>,
-  );
-
-export const TRANSLATE_SKILL_DEF: SkillDefinition = lazyObject({
-  schemaVersion: 1,
-  id: TRANSLATE_SKILL,
-  name: "Translate a message",
-  description:
-    "Translates a stored message (a text, a WhatsApp message, an email reply, a field of a webhook delivery or a thread message) into the client's working language or another of the six, on the client's translation model, and keeps the translation beside the original.",
-  category: "people",
-  mode: "tool",
-  handler: TRANSLATE_TOOL,
-  tools: [],
-  input: json(TranslateToolInput),
-  output: json(TranslateToolOutput),
-  settings: [],
-  summary: "Translated a message into {{to}}",
-  requiresConnectors: [],
-  requiresPacks: [],
-  producesAlerts: false,
-});
-
-export const TRANSLATE_SKILLS: readonly SkillDefinition[] = [TRANSLATE_SKILL_DEF];
