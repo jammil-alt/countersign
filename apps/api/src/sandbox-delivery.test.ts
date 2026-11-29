@@ -375,9 +375,11 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
   });
 
   it("is sealed: only its own people are reached as addressed (owner, 2026-11-29)", async () => {
+    const deliver = (tenantId: string, input: Parameters<typeof sandboxDeliverTo>[2]) =>
+      H.t.db.transaction((tx) => sandboxDeliverTo(tx, tenantId, input));
     // A real address that came with the data (Intuit's sample company in QuickBooks).
     expect(
-      await sandboxDeliverTo(H.t.db, sandbox, {
+      await deliver(sandbox, {
         channel: "email",
         to: "Cool_Cars@intuit.com",
         name: "Cool Cars",
@@ -385,17 +387,15 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
     ).toEqual({ to: ME });
     // One of its own people (here its operator), and its delivery address itself: as addressed.
     for (const to of ["Operator@Example.com", ME]) {
-      expect(
-        await sandboxDeliverTo(H.t.db, sandbox, { channel: "email", to, name: "Us" }),
-      ).toBeNull();
+      expect(await deliver(sandbox, { channel: "email", to, name: "Us" })).toBeNull();
     }
     // A text to anyone else goes to the delivery phone.
-    expect(
-      await sandboxDeliverTo(H.t.db, sandbox, { channel: "sms", to: "+14155550000", name: "X" }),
-    ).toEqual({ to: MY_PHONE });
+    expect(await deliver(sandbox, { channel: "sms", to: "+14155550000", name: "X" })).toEqual({
+      to: MY_PHONE,
+    });
     // Any other client: as addressed.
     expect(
-      await sandboxDeliverTo(H.t.db, H.A.tenantId, {
+      await deliver(H.A.tenantId, {
         channel: "email",
         to: "Cool_Cars@intuit.com",
         name: "Cool Cars",
