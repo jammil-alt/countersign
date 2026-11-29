@@ -14,8 +14,10 @@ const builtins = platform.catalog.list();
 
 // What the catalog holds since the step model's release (docs/step-model-plan.md §10a, §12 R1 and
 // R6): pinned, so a skill added or removed changes it on purpose. No skill stands for one tool (an action is used directly), only the skills that do a job,
-// and the three engines behind a person's or a contact's step (Reach out, Converse, Request info).
-const BUILTINS = 29;
+// and the three engines behind a person's or a contact's step (Reach out, Converse, Request info):
+// 165 before, less R1's 114 and R6's 20 built-ins (its two `custom:` Library skills were never
+// built in).
+const BUILTINS = 31;
 
 describe("built-in skills under the R2 skill schema", () => {
   it("registers the platform's and the packs' skills, once each", () => {

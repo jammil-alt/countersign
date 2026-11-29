@@ -1,7 +1,7 @@
 // The skill model (owner, 2026-11-10; docs/plan.md §1.86 "Skill model"). Without a database: every
 // built-in's kind is derived (never stored), and a pack tool is handed the model only when it
-// declares `usesModel`. With one: the builder's catalog leaves the tool wrappers out and lists the
-// tools a step may call instead, and "what moves if this step goes to v2" answers the breaks and
+// declares `usesModel`. With one: the builder's catalog lists the tools a step may call, and
+// "what moves if this step goes to v2" answers the breaks and
 // every reference downstream to remap.
 
 import { TESTKIT_QUERY_TOOL } from "@countersign/connectors";
@@ -25,13 +25,12 @@ describe("kinds of the built-in skills", () => {
       .filter((d) => d.mode === "tool" && skillKind(d, lookup) === "ai")
       .map((d) => d.id)
       .sort();
-    // The hidden AI: code skills whose tool calls a model inside. Each is labelled AI.
-    expect(ai).toEqual(
-      expect.arrayContaining(["comms.converse", "comms.translate", "docs.extract", "docs.read"]),
-    );
+    // The hidden AI: code skills whose tool calls a model inside. Each is labelled AI. Since the
+    // step model's release (R1) no skill stands for one tool, so Converse is the only one left.
+    expect(ai).toEqual(["comms.converse"]);
     for (const id of ai) expect(platform.catalog.get(id)).not.toHaveProperty("kind");
-    // Code that calls no model stays deterministic (a connector read, the testkit's query).
-    const plain = platform.catalog.get(TESTKIT_QUERY_TOOL);
+    // Code that calls no model stays deterministic (Filter, group and total a list).
+    const plain = platform.catalog.get("data.group-list");
     expect(plain && skillKind(plain, lookup)).toBe("deterministic");
   });
 
@@ -48,21 +47,13 @@ describe("kinds of the built-in skills", () => {
         expect(given).toBe(transport);
       } else expect(given, t.spec.id).toBeNull();
     }
-    // DECISION: Materials' create-item (reading a name its rules can't parse) and line matching
-    // (the attribute fallback and the close-match adjudication) are the packs' hidden AI.
-    // Splits (2026-11-10): `match_lines` matches each line as `match_line` does, so it says so too.
-    // §1.88: the vendor catalog's searches by meaning, the embedding write and the upsert (which
-    // embeds a vendor item when it is saved) embed text; step model §10d: Register lines embeds
-    // the master items it makes.
+    // DECISION: Materials' create-item (reading a name its rules can't parse) is the packs' hidden
+    // AI. §1.88: the upsert (which embeds a vendor item when it is saved) embeds text; step model
+    // §10d: Register lines embeds the master items it makes.
     expect(declared.sort()).toEqual([
       "materials.catalog.create_item",
-      "materials.embeddings.write",
-      "materials.master_items.candidates",
-      "materials.match_line",
-      "materials.match_lines",
       "materials.vendor_item.upsert",
       "materials.vendor_items.register",
-      "materials.vendor_items.similar",
     ]);
   });
 });
@@ -79,7 +70,7 @@ describe("what the run views say of a step (wave A)", () => {
           name: "Read",
           kind: "do",
           doneBy: "rules",
-          uses: { type: "skill", skill: "docs.extract" },
+          uses: { type: "skill", skill: "docs.read-document" },
           input: {},
         },
         {
@@ -87,7 +78,7 @@ describe("what the run views say of a step (wave A)", () => {
           name: "Look",
           kind: "do",
           doneBy: "rules",
-          uses: { type: "skill", skill: TESTKIT_QUERY_TOOL },
+          uses: { type: "skill", skill: "data.group-list" },
           input: {},
         },
         {
@@ -225,20 +216,16 @@ describe.skipIf(!h)("the builder and the skill model", () => {
       expect(typeof s.palette).toBe("boolean");
     }
     // Review: a skill whose own tools write (Read quote and Read statement call `docs.read`) is
-    // never offered for a new step; the splits' replacements are.
+    // never offered for a new step; Read document is.
     const palette = (id: string) =>
       body.skills.find((s: { ref: string }) => s.ref === id)?.palette as boolean | undefined;
     expect(palette("materials.read-quote")).toBe(false);
     expect(palette("bookkeeping.read-statement")).toBe(false);
-    expect(palette("materials.read-quote-document")).toBe(true);
-    expect(palette("bookkeeping.read-statement-document")).toBe(true);
+    expect(palette("docs.read-document")).toBe(true);
     // Review: the hidden AI the splits replaced, and the account agent's handlers, are no step
     // tools; web search stays, and its spec says it calls a model (the builder labels it AI).
     for (const id of [
-      "docs.extract",
       "docs.read",
-      "materials.match_line",
-      "materials.match_lines",
       "materials.catalog.create_item",
       "account.pause_agent",
       "account.draft_change",

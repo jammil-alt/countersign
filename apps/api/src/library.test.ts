@@ -169,7 +169,7 @@ describe.skipIf(!h)("the Library", () => {
     expect(after).toEqual(before);
   });
 
-  it("lists tools with side effect, record type and undo, and the skills that only wrap them", async () => {
+  it("lists tools with side effect, record type and undo", async () => {
     const res = await H.call(OPERATOR, "GET", "/api/ops/library/tools");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const tools = j(res.json).tools as { id: string }[];
@@ -187,8 +187,6 @@ describe.skipIf(!h)("the Library", () => {
       sideEffect: "none",
       verb: "read",
       undo: null,
-      // Every connector read is a generated tool-mode skill: retiring.
-      wrappedBy: [TESTKIT_QUERY_TOOL],
     });
   });
 
@@ -239,15 +237,12 @@ describe.skipIf(!h)("the Library", () => {
     expect(theirs.uses.map((u: { processKind: string }) => u.processKind)).toEqual(["template"]);
   });
 
-  // Skill model (2026-11-10): a skill that only wraps a tool leaves the list (a process uses the
-  // tool directly); every skill says its kind, label, parameters and recommended model.
-  it("gives the skills list each skill's method, kind, reads, browsing and parameters, wrappers left out", async () => {
+  // Skill model (2026-11-10): every skill says its kind, label, parameters and recommended model.
+  it("gives the skills list each skill's method, kind, reads, browsing and parameters", async () => {
     const res = await H.call(OPERATOR, "GET", "/api/ops/skills");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const skills = j(res.json).skills as {
       ref: string;
-      retired: boolean;
-      wraps: string | null;
       method: string;
       kind: string;
       kindLabel: string;
@@ -255,11 +250,8 @@ describe.skipIf(!h)("the Library", () => {
       recommendedModel: unknown;
       modelTools: string[];
     }[];
-    expect(skills.find((s) => s.ref === TESTKIT_QUERY_TOOL)).toBeUndefined();
     expect(skills.length).toBeGreaterThan(0);
     for (const s of skills) {
-      expect(s.retired, s.ref).toBe(false);
-      expect(s.wraps).toBeNull();
       expect(["rules", "ai", "rules_then_ai"]).toContain(s.method);
       expect({ kind: s.kind, label: s.kindLabel }).toEqual(
         s.kind === "ai"
@@ -278,7 +270,7 @@ describe.skipIf(!h)("the Library", () => {
     const res = await H.call(OPERATOR, "GET", "/api/ops/library");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const banks = Object.fromEntries(
-      j(res.json).banks.map((b: { bank: string; count: number; retired: number }) => [b.bank, b]),
+      j(res.json).banks.map((b: { bank: string; count: number }) => [b.bank, b]),
     );
     expect(Object.keys(banks)).toEqual([
       "processes",
@@ -291,7 +283,6 @@ describe.skipIf(!h)("the Library", () => {
     ]);
     // One template and A's automation.
     expect(banks.processes.count).toBe(2);
-    expect(banks.skills.retired).toBeGreaterThan(0);
     expect(banks.tools.count).toBe(H.platform.tools.list().length);
     expect(banks.connectors.count).toBe(H.platform.connectors.list().length);
     expect(banks.conditions.count).toBe(2);

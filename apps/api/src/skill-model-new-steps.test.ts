@@ -212,7 +212,7 @@ describe.skipIf(!h)("new steps in a first version", () => {
       toolUse: {
         name: "submit_draft",
         input: {
-          summary: "It reads a vendor's quote and extracts the document.",
+          summary: "It reads a vendor's quote and checks the document's totals.",
           gaps: [],
           slug: "builder-reader",
           startFromTemplate: null,
@@ -220,11 +220,11 @@ describe.skipIf(!h)("new steps in a first version", () => {
             [
               READ_QUOTE_STEP,
               {
-                id: "extract",
-                name: "Extract the quote document",
+                id: "totals",
+                name: "Check the quote's totals",
                 kind: "do",
                 doneBy: "rules",
-                uses: { type: "action", action: "docs.extract" },
+                uses: { type: "action", action: "docs.totals.check" },
                 input: { documentId: "{{trigger.documentId}}" },
               },
             ],
@@ -241,13 +241,12 @@ describe.skipIf(!h)("new steps in a first version", () => {
     const catalog = catalogOf(model.requests[0]);
     const skills = catalog.skills.map((s) => s.id);
     const tools = catalog.tools.map((t) => t.id);
-    expect(skills).toContain("materials.read-quote-document");
     expect(skills).not.toContain("materials.read-quote");
     expect(skills).not.toContain("bookkeeping.read-statement");
     // No tool wrapper: the tool it wrapped is a step of its own.
     expect(skills).not.toContain("materials.open-request");
     expect(tools).toContain("docs.reading.record");
-    for (const id of ["docs.extract", "docs.read", "materials.match_line"]) {
+    for (const id of ["docs.read", "materials.catalog.create_item"]) {
       expect(tools).not.toContain(id);
     }
     expect(tools.some((t) => t.startsWith("account."))).toBe(false);
@@ -257,12 +256,13 @@ describe.skipIf(!h)("new steps in a first version", () => {
       uses?: { type: string; skill?: string; action?: string };
     }[];
     expect(steps.some((s) => s.uses?.skill === "materials.read-quote")).toBe(false);
-    expect(steps.some((s) => s.uses?.action === "docs.extract")).toBe(false);
+    // An action the pickers don't offer (superseded by another one) is held the same way.
+    expect(steps.some((s) => s.uses?.action === "docs.totals.check")).toBe(false);
     // v0.18: each is held as a missing step in its place ("Not built yet"), saying what was asked
     // for.
     const holes = JSON.stringify(steps.filter((s) => s.uses?.type === "missing"));
     expect(holes).toContain("materials.read-quote");
-    expect(holes).toContain("docs.extract");
+    expect(holes).toContain("docs.totals.check");
   });
 });
 
