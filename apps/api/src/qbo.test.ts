@@ -324,7 +324,10 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
       entities: expect.objectContaining({
         bill: expect.objectContaining({ create: "off", update: "off" }),
         vendor: expect.objectContaining({ create: "off" }),
-        invoice: { scope: { update: "notes_only" } },
+        // Owner, 2026-11-29: invoices, customers and items gain create, off at the start.
+        invoice: { create: "off", scope: { update: "notes_only" } },
+        customer: { create: "off" },
+        item: expect.objectContaining({ create: "off" }),
       }),
     });
     expect(row?.permissions.entities?.attachment?.create).not.toBe("off");

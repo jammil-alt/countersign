@@ -90,6 +90,10 @@ const TOOLS: Record<string, string> = {
   // P-2: QuickBooks ingredients (docs/plan.md §1.64).
   "qbo.vendor.create": "Add a vendor",
   "qbo.purchaseorder.create": "Create a purchase order",
+  // Owner, 2026-11-29: the sales writes.
+  "qbo.customer.create": "Add a customer",
+  "qbo.item.create": "Add a product or service",
+  "qbo.invoice.create": "Create an invoice",
   "webhook.event.send": "Send to the client's webhook",
   "zoho_crm.record.create": "Create a record",
   "zoho_crm.record.update": "Update a record",

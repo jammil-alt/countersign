@@ -51,6 +51,7 @@ export * from "./ledger-writes";
 export * from "./purchase-order";
 export * from "./records";
 export * from "./register";
+export * from "./sales";
 export * from "./skills";
 export * from "./sync";
 export * from "./tools";
@@ -116,13 +117,14 @@ export function createQboConnector(options: QboOptions = {}): QboConnector {
       { id: "bill", label: "Bills", verbs: ["read", "create", "update"] },
       // B-4: purchases gain create (`qbo.purchase.create`, a booked bank transaction).
       { id: "purchase", label: "Purchases", verbs: ["read", "create", "update"] },
-      { id: "item", label: "Items", verbs: ["read", "update"] },
+      // Owner, 2026-11-29: items, invoices and customers gain create (./sales.ts).
+      { id: "item", label: "Items", verbs: ["read", "create", "update"] },
       // P-2: vendors gain create (`qbo.vendor.create`).
       { id: "vendor", label: "Vendors", verbs: ["read", "create"] },
       {
         id: "invoice",
         label: "Invoices",
-        verbs: ["read", "update"],
+        verbs: ["read", "create", "update"],
         scopes: [
           {
             id: "notes_only",
@@ -132,7 +134,7 @@ export function createQboConnector(options: QboOptions = {}): QboConnector {
           },
         ],
       },
-      { id: "customer", label: "Customers", verbs: ["read"] },
+      { id: "customer", label: "Customers", verbs: ["read", "create"] },
       { id: "payment", label: "Payments", verbs: ["read"] },
       { id: "attachment", label: "Attachments", verbs: ["read", "create"] },
       // P-2: QuickBooks ingredients (docs/plan.md §1.64).
