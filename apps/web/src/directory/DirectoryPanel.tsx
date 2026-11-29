@@ -423,7 +423,17 @@ function People({
                         t("directory.person.noOrganization")}
                     </span>
                     <span className="block text-sm text-ink-muted">
-                      {[p.email, p.phone, p.whatsapp].filter(Boolean).join(" · ")}
+                      {/* Staging, 2026-11-27 ("2 numbers?"): a WhatsApp number that is the
+                          phone number shows once; one of its own says so. */}
+                      {[
+                        p.email,
+                        p.phone,
+                        p.whatsapp && p.whatsapp !== p.phone
+                          ? `${t("directory.field.whatsapp")} ${p.whatsapp}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     {p.languageUsed ? (
                       <span

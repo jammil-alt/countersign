@@ -503,12 +503,10 @@ describe("AgentScreen", () => {
     );
     // Not live yet: how far it is, the build first.
     expect(screen.getByTestId("agent-getting-live-0")).toHaveAttribute("data-state", "now");
-    // While it is being built, back goes to its build, not to the list of agents.
-    expect(screen.queryByTestId("agent-back")).toBeNull();
-    expect(screen.getByTestId("agent-back-build")).toHaveTextContent(
-      "Back to the build: Material costs",
-    );
-    expect(screen.getByTestId("agent-back-build")).toHaveAttribute("href", `/ops/builds/${BUILD}`);
+    // Back goes to the list of agents even while it is being built (staging, 2026-11-29): the
+    // banner is the way to the build.
+    expect(screen.queryByTestId("agent-back-build")).toBeNull();
+    expect(screen.getByTestId("agent-back")).toHaveTextContent("All Harbor Millwork agents");
   });
 
   it("shows the page's frame while the agent loads", async () => {
