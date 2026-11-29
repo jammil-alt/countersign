@@ -393,4 +393,3 @@ export const bookingLine = pgTable(
 // row owned by its `area`. The pack's names for the two match lists stay, for its code.
 export const MATCH_METHODS = RECONCILIATION_MATCH_METHODS;
 export const MATCH_STATUSES = RECONCILIATION_MATCH_STATUSES;
-
