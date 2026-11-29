@@ -2,16 +2,8 @@
 // Create bill action. Code compares the model's bill with the invoice as read and the lists the
 // process read, in decimals; any difference vetoes the write.
 
-import { isToolWrapper, skillKind, toolLookup } from "@countersign/core";
 import { describe, expect, it } from "vitest";
-import {
-  BillCheckIn,
-  CHECK_BILL_SKILL,
-  checkPreparedBill,
-  DOCS_SPLIT_SKILLS,
-  DOCS_SPLIT_TOOLS,
-  docsBillCheck,
-} from "./docs-split";
+import { BillCheckIn, checkPreparedBill, docsBillCheck } from "./docs-split";
 
 const invoice = {
   id: "ext-1",
@@ -117,13 +109,7 @@ describe("Check bill", () => {
     ]);
   });
 
-  it("is a deterministic built-in that writes nothing, kept in the Library", () => {
-    const def = DOCS_SPLIT_SKILLS.find((s) => s.id === CHECK_BILL_SKILL);
-    expect(def).toBeDefined();
-    if (!def) return;
-    const lookup = toolLookup(DOCS_SPLIT_TOOLS.map((t) => t.spec));
-    expect(skillKind(def, lookup)).toBe("deterministic");
-    expect(isToolWrapper(def)).toBe(false);
+  it("is an action that writes nothing", () => {
     expect(docsBillCheck.spec.sideEffect).toBe("none");
   });
 });

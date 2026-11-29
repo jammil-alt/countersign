@@ -65,7 +65,7 @@ export type AreaConnection = z.infer<typeof AreaConnection>;
  *  - `reports`: the names of the reports it registers (`/api/reports/<id>/<name>`); `apps/api`
  *    holds them equal to the handlers it registers.
  *  - `matchProfiles`: the kinds of record the area's records are matched as (step model §7).
- *  - `intakeSection`, `librarySkills`, `superseded`, `retiredTools`: optional, as their comments say.
+ *  - `intakeSection`, `librarySkills`: optional, as their comments say.
  */
 export const PackManifest = z
   .object({
@@ -118,11 +118,6 @@ export const PackManifest = z
     // skill) carries its test set: hand-written replays, by skill id. CI runs them and the pack
     // can't be installed without them: a Loop is never published untested.
     loopTests: LoopTests.optional(),
-    // §1.88: the pack's skills another skill replaces for new steps (skill id → its replacement's
-    // id, one of the pack's skills or Library skills). Stored steps keep running the old one
-    // (invariant 3); the palette and the Builder offer the replacement instead (core's
-    // `newStepSkillReason`).
-    superseded: z.record(z.string(), z.string()).optional(),
     // Step model §7 (stream D): the match profiles the area declares, one per kind of record a Match
     // step matches to ("Match to: Vendors"). The pack's code gives each one's store (how a key is
     // looked up, the shortlist, the never-the-same rules); core's Match engine runs them all.
@@ -131,12 +126,6 @@ export const PackManifest = z
     // links and operations. The platform offers Find, Get by id, Create and Update on each (core
     // `recordActionSpecs`); the pack's code gives each one's store (apps/api registers it).
     recordTypes: z.array(RecordType).default([]),
-    // Step model §10d, §10e (stream D): the pack's tools a match profile (or another action) does
-    // for new steps: tool id → what does it now, in words. Stored v4 steps keep running them until
-    // they are deleted with v4 (wave 4); the Uses picker leaves them out.
-    // DECISION: data on the manifest, not a field on the tool's spec, so the frozen action catalog
-    // stays as it is and the picker's route filters by this list.
-    retiredTools: z.record(z.string(), z.string().min(1).max(200)).optional(),
     // docs/plan.md §1.149.2 (cases-plan §4.2 step 2): the questions an intake asks about the
     // pack's business area, as data (kind `area`, its area named). The platform reads them from
     // the manifest; an area without a pack gets core's generic questions.
@@ -180,22 +169,6 @@ export const PackManifest = z
           code: "custom",
           message: `loopTests names ${id}, which isn't one of the pack's Loops`,
           path: ["loopTests", id],
-        });
-      }
-    }
-    for (const [from, to] of Object.entries(p.superseded ?? {})) {
-      if (!p.skills.some((s) => s.id === from)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `superseded names ${from}, which isn't one of the pack's skills`,
-          path: ["superseded", from],
-        });
-      }
-      if (!p.skills.some((s) => s.id === to) && !library.some((s) => s.id === to)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `superseded names ${to}, which isn't one of the pack's skills or Library skills`,
-          path: ["superseded", from],
         });
       }
     }
@@ -245,15 +218,6 @@ export const PackManifest = z
         });
       }
     });
-    for (const id of Object.keys(p.retiredTools ?? {})) {
-      if (!p.tools.some((t) => t.id === id)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `retiredTools names ${id}, which isn't one of the pack's tools`,
-          path: ["retiredTools", id],
-        });
-      }
-    }
     p.events.forEach((e, i) => {
       if (!e.type.startsWith(`${p.id}.`)) {
         ctx.addIssue({

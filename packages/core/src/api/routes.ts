@@ -85,6 +85,7 @@ import { ledgerRoutes } from "./ledger";
 // R8: the Library's banks
 import { libraryRoutes } from "./library";
 import { GoLive, lifecycleRoutes } from "./lifecycle";
+import { lockdownRoutes } from "./lockdown";
 import { matchRuleRoutes } from "./match-rules";
 import { messagingRoutes } from "./messaging";
 // §1.116: the phone app
@@ -1259,14 +1260,8 @@ export const SkillListItem = z.object({
   reads: z.array(z.string()).optional(),
   /** The sites and pages an `ai` skill may browse; null when it browses none. */
   browse: SkillBrowse.nullable().optional(),
-  /**
-   * A tool-mode skill that only wraps one tool: retiring (85 of the 100), kept so stored versions
-   * still run; a process reads or writes through `wraps` instead.
-   */
-  retired: z.boolean().optional(),
-  wraps: z.string().nullable().optional(),
   // Skill model (2026-11-10): kind, its label, parameters, recommended model. Optional, so a list
-  // without them still reads. Tool-wrapper skills are no longer listed at all.
+  // without them still reads.
   kind: SkillModelFacts.shape.kind.optional(),
   kindLabel: z.string().optional(),
   modelTools: z.array(z.string()).optional(),
@@ -2802,6 +2797,8 @@ export const routes = {
   ...portalRoutes,
   ...feedbackRoutes,
   ...complianceRoutes,
+  // docs/plan.md §1.243: lockdown
+  ...lockdownRoutes,
   ...exportRoutes,
   ...onboardingRoutes,
   // docs/plan.md §1.122: the back office's Users screen

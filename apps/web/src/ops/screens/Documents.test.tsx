@@ -231,7 +231,7 @@ describe("back-office documents", () => {
       });
     });
     const area = await screen.findByTestId("ops-sandbox-upload", {}, { timeout: 10_000 });
-    expect(area).toHaveTextContent("you upload its invoices here");
+    expect(area).toHaveTextContent("Upload the Sandbox's invoices here");
     expect(screen.getByText("No documents yet. Upload an invoice above.")).toBeInTheDocument();
     await userEvent
       .setup()

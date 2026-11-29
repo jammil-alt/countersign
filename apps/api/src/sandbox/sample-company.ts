@@ -60,6 +60,11 @@ import { switchOnPacks } from "../routes/packs";
 /** The namespace of the sample company's ids (with the Sandbox's id in every name). */
 const SAMPLE_NAMESPACE = "3a1ee939-a9bd-49a3-b7fc-5d2b1779678e";
 
+/** The fixed id a seeded record of the sample company has in this client ("vendor:northfork"). */
+export function sampleRecordId(tenantId: string, name: string): Promise<string> {
+  return uuidv5(`sample-company:${tenantId}:${name}`, SAMPLE_NAMESPACE);
+}
+
 export const SAMPLE_COMPANY = {
   name: "Ridgeline Builders",
   domain: "ridgeline.example.com",
@@ -71,7 +76,7 @@ const CONSENT_SOURCE = "Sample company";
 
 // ── The records ──────────────────────────────────────────────────────────────────────────────────
 
-interface VendorSpec {
+export interface VendorSpec {
   key: string;
   name: string;
   aliases: string[];
@@ -82,7 +87,7 @@ interface VendorSpec {
   rep: { name: string; title: string; email: string; phone: string };
 }
 
-const VENDORS: VendorSpec[] = [
+export const VENDORS: VendorSpec[] = [
   {
     key: "northfork",
     name: "Northfork Lumber Co.",
@@ -165,7 +170,7 @@ const VENDORS: VendorSpec[] = [
   },
 ];
 
-interface PersonSpec {
+export interface PersonSpec {
   key: string;
   name: string;
   title: string;
@@ -209,14 +214,14 @@ const EMPLOYEES: PersonSpec[] = [
   },
 ];
 
-interface CustomerSpec {
+export interface CustomerSpec {
   key: string;
   name: string;
   project: string;
   person: Omit<PersonSpec, "key" | "roles">;
 }
 
-const CUSTOMERS: CustomerSpec[] = [
+export const CUSTOMERS: CustomerSpec[] = [
   {
     key: "hollis",
     name: "Hollis Family",
@@ -252,7 +257,7 @@ const CUSTOMERS: CustomerSpec[] = [
   },
 ];
 
-interface AccountSpec {
+export interface AccountSpec {
   id: string;
   number: string;
   name: string;
@@ -264,7 +269,7 @@ interface AccountSpec {
 }
 
 /** The chart of accounts, as QuickBooks would hold it (its types and sub-types). */
-const ACCOUNTS: AccountSpec[] = [
+export const ACCOUNTS: AccountSpec[] = [
   {
     id: "9201",
     number: "1000",
@@ -471,7 +476,7 @@ const ACCOUNTS: AccountSpec[] = [
 ];
 
 /** Master items, as the catalog's parsers read them. */
-const ITEMS: Record<string, string> = {
+export const ITEMS: Record<string, string> = {
   bb34: '3/4" BB/BB BALTIC BIRCH 5X5',
   bb12: '1/2" BB/BB BALTIC BIRCH 5X5',
   mdf34: '3/4" MDF 4X8',
@@ -489,7 +494,7 @@ const ITEMS: Record<string, string> = {
   glue: "TITEBOND III WOOD GLUE 1 GAL",
 };
 
-interface VendorItemSpec {
+export interface VendorItemSpec {
   vendor: string;
   item: keyof typeof ITEMS;
   sku: string;
@@ -502,7 +507,7 @@ interface VendorItemSpec {
   pack?: string;
 }
 
-const VENDOR_ITEMS: VendorItemSpec[] = [
+export const VENDOR_ITEMS: VendorItemSpec[] = [
   // Northfork Lumber: hardwood and Baltic birch.
   {
     vendor: "northfork",
@@ -695,11 +700,11 @@ const VENDOR_ITEMS: VendorItemSpec[] = [
 ];
 
 /** A line of a bill or purchase: a vendor item and how many, or an amount on an account. */
-type LineSpec =
+export type LineSpec =
   | { sku: string; qty: string; account: string }
   | { text: string; amount: string; account: string };
 
-interface TxnSpec {
+export interface TxnSpec {
   id: string;
   kind: "bill" | "purchase";
   vendor: string;
@@ -711,7 +716,7 @@ interface TxnSpec {
   lines: LineSpec[];
 }
 
-const TRANSACTIONS: TxnSpec[] = [
+export const TRANSACTIONS: TxnSpec[] = [
   {
     id: "9301",
     kind: "bill",
@@ -953,7 +958,7 @@ export async function seedSampleCompany(
   const { tenantId, userId } = input;
   const now = input.now ?? new Date();
   const today = now.toISOString().slice(0, 10);
-  const id = (name: string) => uuidv5(`sample-company:${tenantId}:${name}`, SAMPLE_NAMESPACE);
+  const id = (name: string) => sampleRecordId(tenantId, name);
   const added = zero();
   const ids: Record<Kind, string[]> = Object.fromEntries(KINDS.map((k) => [k, []])) as never;
   const add = (kind: Kind, rows: readonly string[]) => {

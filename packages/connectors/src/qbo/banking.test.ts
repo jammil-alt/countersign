@@ -164,6 +164,24 @@ describe("qbo.purchase.create", () => {
     ).toContain("(77)");
   });
 
+  it("refuses a purchase already entered on another account for the same day and amount (staging, R-a21c0d)", async () => {
+    const s = await setup();
+    s.qbo.put("Purchase", {
+      Id: "79",
+      SyncToken: "0",
+      AccountRef: { value: CHECKING, name: "Checking" },
+      PaymentType: "Check",
+      TxnDate: "2026-11-03",
+      TotalAmt: 48.1,
+      Line: [],
+    });
+    const why = await refusal(
+      captureBefore(s.connector, BANKING_TOOLS.purchaseCreate, charge, s.propose()),
+    );
+    expect(why).toContain("(79, Checking)");
+    expect(why).toContain("match it instead");
+  });
+
   it("books a second charge of the same card, day and amount when the first is another booking's", async () => {
     const s = await setup();
     s.qbo.put("Purchase", {

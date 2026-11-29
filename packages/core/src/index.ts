@@ -97,6 +97,7 @@ export * from "./api/ledger";
 export * from "./api/library";
 // v0.12 W1-A: go-live stages and client controls
 export * from "./api/lifecycle";
+export * from "./api/lockdown";
 export * from "./api/manual";
 export * from "./api/match-rules";
 export * from "./api/messaging";
@@ -218,7 +219,6 @@ export {
   unflattenBundle,
 } from "./bundle/flatten";
 export * from "./bundle/merge";
-// R8: the builder reads stored v3 workflows as v4 processes (ids kept).
 export * from "./bundle/normalize";
 export * from "./bundle/select";
 // v0.12 W3-A: closest templates
@@ -325,6 +325,8 @@ export * from "./notify/notify";
 export * from "./notify/render";
 // docs/plan.md §1.149: onboarding v1 (the client file, starts, the guide, the intake).
 export * from "./onboarding";
+// ARCHITECTURE §10.26 (build stage 4): the owner calls another of the client's processes
+export * from "./oversight/call";
 // ARCHITECTURE §10.26 (v0.26): the charter check on a draft fix to a run
 export * from "./oversight/charter";
 // Wave 6: the owner's check on every step, and which runs go to a person's audit

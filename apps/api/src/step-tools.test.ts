@@ -12,8 +12,8 @@ describe("the builder's palette of tools", () => {
   it("leaves out an engine's handler and the hidden AI, and offers it where already used", () => {
     const fresh = new Set(stepTools(platform));
     expect(fresh.has("comms.converse")).toBe(false);
-    expect(fresh.has("docs.extract")).toBe(false);
+    expect(fresh.has("docs.read")).toBe(false);
     expect(fresh.has("account.pause_agent")).toBe(false);
-    expect(stepTools(platform, new Set(["docs.extract"]))).toContain("docs.extract");
+    expect(stepTools(platform, new Set(["docs.read"]))).toContain("docs.read");
   });
 });

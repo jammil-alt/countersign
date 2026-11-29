@@ -38,7 +38,6 @@ export type Architecture = z.infer<typeof Architecture>;
 
 /** "not_checked": no stored result yet (a new agent, or an attack check before A3). */
 export const VIEW_RESULTS = ["verified", "in_review", "not_checked", "not_applicable"] as const;
-export type ViewResult = (typeof VIEW_RESULTS)[number];
 
 export const AssuranceCheckRow = z.object({
   id: z.string(),

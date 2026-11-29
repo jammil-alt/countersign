@@ -6,8 +6,11 @@ import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN } from "./fakes.test-helper";
 import type { HandoffPort, HandoffRequest } from "./ports";
 import {
+  acceptsOwnerCall,
   type HandoffAsk,
   handoffRunRequest,
+  type OwnerCallAsk,
+  ownerCallRunRequest,
   type RoutableAgent,
   type SelfHandoffAsk,
   selfHandoffRunRequest,
@@ -242,6 +245,134 @@ describe("handoffRunRequest", () => {
       refused: "unknown_agent",
     });
     expect(await handoffRunRequest(ask({}, "gone"), target())).toEqual({ refused: "unknown_step" });
+  });
+});
+
+// ── The owner's call (ARCHITECTURE §10.26, build stage 4) ──────────────────────────────────────
+
+describe("ownerCallRunRequest", () => {
+  const TENANT = RUN.tenantId;
+  const accepting = (from: Record<string, unknown>) =>
+    ({
+      schemaVersion: 4,
+      triggers: [MANUAL, { id: "trg-call", on: { type: "handoff", from } }],
+      steps: [skill("make")],
+    }) as unknown as processes.Process;
+  const bundle = {
+    workflows: [
+      {
+        slug: "create-account",
+        name: "Create an account",
+        enabled: true,
+        workflow: accepting({ agent: "receipts" }),
+      },
+      {
+        slug: "only-booking",
+        name: "Only booking",
+        enabled: true,
+        workflow: accepting({ agent: "receipts", workflow: "book" }),
+      },
+      { slug: "off", name: "Off", enabled: false, workflow: accepting({ agent: "receipts" }) },
+      { slug: "plain", name: "Plain", enabled: true, workflow: priceChecker },
+    ],
+  } as unknown as AgentBundle;
+  const target = (over: Partial<RoutableAgent> = {}): RoutableAgent & { slug: string } => ({
+    id: "agent-ledger",
+    slug: "ledger",
+    tenantId: TENANT,
+    kind: "client",
+    status: "active",
+    runStatus: "active",
+    liveVersionId: "version-ledger",
+    liveBundle: bundle,
+    ...over,
+  });
+  const ask = (
+    over: Partial<OwnerCallAsk["from"]> = {},
+    workflow = "create-account",
+    chain: OwnerCallAsk["chain"] = [],
+  ): OwnerCallAsk => ({
+    tenantId: TENANT,
+    from: {
+      runId: "run-a",
+      agentId: "agent-a",
+      agentSlug: "receipts",
+      workflowSlug: "code",
+      nodeId: "code:owner:1:call",
+      depth: 0,
+      ...over,
+    },
+    chain,
+    to: { workflow },
+    input: { name: "Employee reimbursements" },
+  });
+
+  it("accepts a call only through a hand-off trigger from the calling agent (and its workflow)", () => {
+    const [create, only, off, plain] = bundle.workflows;
+    if (!create || !only || !off || !plain) throw new Error("no workflows");
+    expect(acceptsOwnerCall(create, { agentSlug: "receipts", workflowSlug: "code" })).toMatchObject(
+      { id: "trg-call" },
+    );
+    expect(acceptsOwnerCall(create, { agentSlug: "sales", workflowSlug: "code" })).toBeUndefined();
+    expect(acceptsOwnerCall(only, { agentSlug: "receipts", workflowSlug: "code" })).toBeUndefined();
+    expect(acceptsOwnerCall(only, { agentSlug: "receipts", workflowSlug: "book" })).toBeDefined();
+    expect(acceptsOwnerCall(off, { agentSlug: "receipts", workflowSlug: "code" })).toBeUndefined();
+    expect(
+      acceptsOwnerCall(plain, { agentSlug: "receipts", workflowSlug: "code" }),
+    ).toBeUndefined();
+  });
+
+  it("asks for a live run from the top, its input as the hand-off's output, marked as a call", async () => {
+    const r = await ownerCallRunRequest(ask(), target());
+    if (!("run" in r)) throw new Error(r.refused);
+    expect(r.run).toMatchObject({
+      tenantId: TENANT,
+      agentId: "agent-ledger",
+      agentVersionId: "version-ledger",
+      workflowSlug: "create-account",
+      mode: "live",
+      trigger: {
+        triggerId: "trg-call",
+        type: "handoff",
+        fromRunId: "run-a",
+        depth: 1,
+        fromAgentId: "agent-a",
+        fromStep: "code:owner:1:call",
+        ownerCallOf: { runId: "run-a", nodeId: "code:owner:1:call" },
+      },
+      payload: {
+        from: { agentId: "agent-a", agentSlug: "receipts", workflowSlug: "code", runId: "run-a" },
+        output: { name: "Employee reimbursements" },
+        depth: 1,
+      },
+    });
+    expect(r.run.trigger).not.toHaveProperty("at");
+    const again = await ownerCallRunRequest(ask(), target());
+    expect("run" in again && again.run.runId).toBe(r.run.runId);
+  });
+
+  it("holds the rules: another agent, three deep, started, same client, accepting, no circle", async () => {
+    expect(await ownerCallRunRequest(ask({ agentId: "agent-ledger" }), target())).toEqual({
+      refused: "same_agent",
+    });
+    expect(await ownerCallRunRequest(ask({ depth: 3 }), target())).toEqual({ refused: "too_deep" });
+    expect("run" in (await ownerCallRunRequest(ask({ depth: 2 }), target()))).toBe(true);
+    expect(await ownerCallRunRequest(ask(), target({ runStatus: "paused" }))).toEqual({
+      refused: "not_started",
+    });
+    expect(await ownerCallRunRequest(ask(), target({ tenantId: "other" }))).toEqual({
+      refused: "unknown_agent",
+    });
+    expect(await ownerCallRunRequest(ask(), null)).toEqual({ refused: "unknown_agent" });
+    for (const wf of ["plain", "off", "only-booking", "gone"]) {
+      expect(await ownerCallRunRequest(ask({}, wf), target())).toEqual({ refused: "not_callable" });
+    }
+    expect(
+      await ownerCallRunRequest(
+        ask({}, "create-account", [{ agentId: "agent-ledger", workflowSlug: "create-account" }]),
+        target(),
+      ),
+    ).toEqual({ refused: "circle" });
   });
 });
 

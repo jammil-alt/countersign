@@ -5,9 +5,8 @@
 // stores named ones yet. Every handler runs inside withOperator (the clients served), and only
 // operators reach /api/ops (invariant 11).
 
-import { listTemplates, SHARED_COPY_PREFIX } from "@countersign/agents";
+import { listTemplates, SHARED_COPY_PREFIX, STEP_ONLY_SKILLS } from "@countersign/agents";
 import {
-  isToolWrapper,
   type LibraryConditionSet,
   type LibraryConditionUse,
   type LibraryProcess,
@@ -283,11 +282,6 @@ function sourceNames(platform: Platform): Map<string, string> {
 
 export function libraryTools(platform: Platform): LibraryTool[] {
   const names = sourceNames(platform);
-  const wrappers = new Map<string, string[]>();
-  for (const def of platform.catalog.list()) {
-    if (!isToolWrapper(def) || !def.handler) continue;
-    wrappers.set(def.handler, [...(wrappers.get(def.handler) ?? []), def.id]);
-  }
   return platform.tools
     .list()
     .map(({ spec }) => {
@@ -308,7 +302,6 @@ export function libraryTools(platform: Platform): LibraryTool[] {
         undo: external ? (spec.undo ?? { kind: "none" as const }) : null,
         undoDeclared: spec.undo !== undefined,
         alwaysSigned: spec.approval === "always",
-        wrappedBy: wrappers.get(spec.id) ?? [],
       };
     })
     .sort((a, b) => a.sourceName.localeCompare(b.sourceName) || a.id.localeCompare(b.id));
@@ -376,26 +369,26 @@ export function libraryRoutes(app: Hono<AppEnv>): void {
     const { platform } = ctx.services;
     const templates = await templateProcesses(ctx);
     const automations = await automationProcesses(ctx);
-    const builtins = platform.catalog.list();
-    const retired = builtins.filter((d) => isToolWrapper(d)).length;
+    // The skills that run only as a step of their own (Reach out, Converse, Request info) aren't
+    // the Library's: they are the engines behind a person's or a contact's step.
+    const stepOnly = new Set(STEP_ONLY_SKILLS);
+    const builtins = platform.catalog.list().filter((d) => !stepOnly.has(d.id));
     const sets = await conditionSets([...templates.read, ...automations]);
     return {
       banks: [
         {
           bank: "processes" as const,
           count: templates.items.length + (await automationRows(ctx)).length,
-          retired: 0,
         },
         {
           bank: "skills" as const,
-          count: builtins.length - retired + (await operatorSkillCount(ctx)),
-          retired,
+          count: builtins.length + (await operatorSkillCount(ctx)),
         },
-        { bank: "tools" as const, count: platform.tools.list().length, retired: 0 },
-        { bank: "connectors" as const, count: platform.connectors.list().length, retired: 0 },
-        { bank: "triggers" as const, count: platform.events.list().length, retired: 0 },
-        { bank: "record_types" as const, count: libraryRecordTypes(platform).length, retired: 0 },
-        { bank: "conditions" as const, count: sets.length, retired: 0 },
+        { bank: "tools" as const, count: platform.tools.list().length },
+        { bank: "connectors" as const, count: platform.connectors.list().length },
+        { bank: "triggers" as const, count: platform.events.list().length },
+        { bank: "record_types" as const, count: libraryRecordTypes(platform).length },
+        { bank: "conditions" as const, count: sets.length },
       ],
     };
   });

@@ -3,6 +3,10 @@
 // only (403 `not_sandbox` anywhere else); `mount()` writes the audit row.
 // Owner, 2026-11-27: where the Sandbox's messages to its made-up people go instead (core
 // `sandboxRedirect`), read and set here (422 `not_sandbox` anywhere else).
+// Owner, 2026-11-29: the sample company put into the Sandbox's QuickBooks, an Intuit sandbox
+// company (../sandbox/sample-quickbooks.ts): a preview, then Apply, each record one external action
+// the operator signs; no transaction is held across the writes (`mountLong`, which writes the
+// audit row).
 import {
   isMadeUpEmail,
   isMadeUpPhone,
@@ -14,9 +18,11 @@ import {
 import { contact, type Tx, tenant } from "@countersign/db";
 import { and, eq, or } from "drizzle-orm";
 import type { Hono } from "hono";
-import { type AppEnv, ensureClient, HttpError, mount, notFound } from "../http";
+import { type AppEnv, ensureClient, HttpError, mount, mountLong, notFound } from "../http";
 import { SAMPLE_COMPANY, seedSampleCompany } from "../sandbox/sample-company";
+import { sampleQuickBooks } from "../sandbox/sample-quickbooks";
 import { isSandbox, sandboxClient } from "./ops-clients";
+import { qboSyncFor, startQboSync } from "./qbo";
 
 export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
   mount(app, routes.opsSandboxSampleCompany, async (ctx) => {
@@ -34,6 +40,29 @@ export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
       company: { name: SAMPLE_COMPANY.name, domain: SAMPLE_COMPANY.domain },
       ...seeded,
     };
+  });
+
+  mountLong(app, routes.opsSandboxSampleQuickBooks, async (ctx) => {
+    const { params, body, services, session } = ctx;
+    ensureClient(ctx, params.id);
+    const result = await sampleQuickBooks(services, ctx.inTx, {
+      tenantId: params.id,
+      userId: session.user.id,
+      apply: body.apply,
+      confirm: body.confirm,
+      requestId: body.requestId,
+    });
+    // What was made reaches Mezonas' records on a sync of the connection, as the ledger's changes do.
+    if (result.counts.created > 0) {
+      ctx.defer(() =>
+        startQboSync(services.db, qboSyncFor(services.deps, services.env), {
+          tenantId: params.id,
+          connectionId: result.connection.id,
+          reason: "operator",
+        }),
+      );
+    }
+    return result;
   });
 
   mount(app, routes.opsSandboxDelivery, async (ctx) => {

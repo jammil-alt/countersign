@@ -2,76 +2,14 @@
 // skills for a month's close, its report screen, and its configuration.
 // It extends the Bookkeeping area (`extends: "bookkeeping"`): the same business area, its own pack.
 
-import {
-  lazy,
-  lazyObject,
-  lazyObjects,
-  lazyParse,
-  PackManifest,
-  type SkillDefinition,
-} from "@countersign/core";
+import { lazyObjects, lazyParse, PackManifest, type SkillDefinition } from "@countersign/core";
 import type { PackTool } from "../pack";
 import { CLOSE_REPORTS } from "./api";
 import { CLOSE_CONFIG_FIELDS } from "./config";
 import { CLOSE_PACK_ID } from "./ids";
-import { CLOSE_TOOLS, checkTool, proposeTool, readyTool, writtenTool } from "./tools";
+import { CLOSE_TOOLS } from "./tools";
 
-const schema = (tool: PackTool, key: "input" | "output") =>
-  lazy(() => tool.spec[key] as Record<string, unknown>);
-
-function toolSkill(
-  tool: PackTool,
-  def: { id: string; name: string; description: string; summary: string },
-): SkillDefinition {
-  return lazyObject({
-    schemaVersion: 1,
-    id: def.id,
-    name: def.name,
-    description: def.description,
-    category: "Bookkeeping",
-    mode: "tool",
-    handler: tool.spec.id,
-    tools: [],
-    input: schema(tool, "input"),
-    output: schema(tool, "output"),
-    settings: [],
-    summary: def.summary,
-    requiresConnectors: [],
-    requiresPacks: [CLOSE_PACK_ID],
-    producesAlerts: false,
-  });
-}
-
-export const CLOSE_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  toolSkill(checkTool, {
-    id: "close.check-month",
-    name: "Check the month's close",
-    description:
-      "Opens last month's close and checks each line: accounts reconciled, nothing uncategorized or entered twice, bank transactions booked, journal entries decided. Proposes reversals, recurring journals and accruals.",
-    summary: "{{summary}}",
-  }),
-  toolSkill(readyTool, {
-    id: "close.entries-to-record",
-    name: "Journal entries to record",
-    description:
-      "The month's proposed journal entries, each as the entry in the accounting system it becomes.",
-    summary: "{{count}} journal entries to record",
-  }),
-  toolSkill(writtenTool, {
-    id: "close.record-written",
-    name: "Record a written entry",
-    description:
-      "Records the journal entry an entry became in the accounting system, or what a person decided.",
-    summary: "Recorded the entry as {{status}}",
-  }),
-  toolSkill(proposeTool, {
-    id: "close.propose-entry",
-    name: "Propose a journal entry",
-    description:
-      "Proposes an accrual or a recurring journal for the month, balanced, with the records it rests on. A person signs its write.",
-    summary: "Proposed a journal entry: {{memo}}",
-  }),
-]);
+export const CLOSE_SKILLS: readonly SkillDefinition[] = lazyObjects([]);
 
 export const closeManifest: PackManifest = lazyParse(PackManifest, () => ({
   id: CLOSE_PACK_ID,

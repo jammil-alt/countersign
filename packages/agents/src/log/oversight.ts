@@ -5,7 +5,12 @@
 // made once per fingerprint while open) and a stop the operator must check (a write that reached
 // the client's tool). Every read and write is scoped to the run's own client (invariant 1).
 
-import { OWNER_ASK_SUBJECT, OWNER_LOOKUPS_KEPT_MAX, OWNER_LOOKUPS_KEY } from "@countersign/core";
+import {
+  OWNER_ASK_SUBJECT,
+  OWNER_LOOKUPS_KEPT_MAX,
+  OWNER_LOOKUPS_KEY,
+  OWNER_REVIEW_NOT_USED,
+} from "@countersign/core";
 import {
   agent,
   CHOICE_CAUSES,
@@ -48,7 +53,9 @@ type Row = typeof oversightDecision.$inferSelect;
 // failed.
 const isReviewAction = (action: string): action is RecordedDecision["action"] =>
   (OVERSIGHT_ACTIONS as readonly string[]).includes(action) ||
-  (OWNER_LOOP_ACTIONS as readonly string[]).includes(action);
+  (OWNER_LOOP_ACTIONS as readonly string[]).includes(action) ||
+  // Migration 0105: a review whose decision couldn't be used.
+  action === OWNER_REVIEW_NOT_USED;
 
 /** A review's decision (v0.17: the table also keeps the agent's choices, read elsewhere). */
 function recorded(row: Row): RecordedDecision {
@@ -187,7 +194,8 @@ export function dbOversightStore(db: Db): OversightStore & ChoiceStore {
             // v0.13 M32: a `continue` changes nothing, so it is not an intervention (its cost
             // still counts).
             // v0.17: the agent's choices count in the cost, never as interventions.
-            count: sql<number>`(count(*) filter (where ${oversightDecision.action} <> 'continue' and ${inArray(oversightDecision.cause, [...OVERSIGHT_CAUSES])}))::int`,
+            // Migration 0105: a decision that couldn't be used changed nothing either.
+            count: sql<number>`(count(*) filter (where ${oversightDecision.action} not in ('continue', ${OWNER_REVIEW_NOT_USED}) and ${inArray(oversightDecision.cause, [...OVERSIGHT_CAUSES])}))::int`,
             costUsd: sql<string>`coalesce(sum(${oversightDecision.costUsd}), 0)::text`,
           })
           .from(oversightDecision)

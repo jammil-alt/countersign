@@ -42,7 +42,6 @@ export {
   masterNeverSame,
 } from "./catalog/profile";
 export * from "./catalog/split";
-export { lookupDocument, recordMatches } from "./catalog/split-store";
 // §1.104: vendor contracts and invoices without an accounting tool.
 export * from "./contracts/skills";
 export * from "./contracts/store";
@@ -50,7 +49,6 @@ export * from "./contracts/tools";
 export { seedDemoPrices } from "./demo";
 export { MATERIALS_EVENTS, materialsEventRegistry } from "./events";
 export { MATERIALS_HANDLERS, MATERIALS_SKILLS, materialsManifest, PACK_ID } from "./manifest";
-export * from "./patterns";
 export { checkPrices } from "./pricing/check";
 export * from "./pricing/contract";
 export { PricingError, recordPrices } from "./pricing/record";
@@ -88,8 +86,7 @@ export {
   specsText,
   stripTerms,
 } from "./vendor/embedding-text";
-export { MATERIALS_MATCHERS, MATERIALS_RETIRED_TOOLS } from "./vendor/matchers";
-export * from "./vendor/patterns";
+export { MATERIALS_MATCHERS } from "./vendor/matchers";
 export {
   type LoadedDocument,
   lineEmbeddingText,
@@ -103,13 +100,6 @@ export {
   vendorItemText,
 } from "./vendor/pipeline";
 export * from "./vendor/profiles";
-export {
-  MASTER_ITEM_MANAGER,
-  SEMANTIC_MATCH_VENDOR,
-  SUPERSEDED_BY_LIBRARY_SKILLS,
-  VENDOR_LIBRARY_SKILLS,
-  VENDOR_SKILLS,
-} from "./vendor/skills";
 export {
   cleanSku,
   discontinue,

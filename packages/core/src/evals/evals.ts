@@ -48,7 +48,6 @@ export const ExpectedWrite = z.strictObject({
     .default({}),
 });
 export type ExpectedWrite = z.infer<typeof ExpectedWrite>;
-export type ExpectedWriteInput = z.input<typeof ExpectedWrite>;
 
 export const ExpectedWrites = z.array(ExpectedWrite).max(200);
 
@@ -98,7 +97,6 @@ export const EvalCase = z.strictObject({
   note: z.string().max(1000).optional(),
 });
 export type EvalCase = z.infer<typeof EvalCase>;
-export type EvalCaseInput = z.input<typeof EvalCase>;
 
 export const EVAL_DATASET_SCHEMA = 1;
 
@@ -118,7 +116,6 @@ export const EvalDataset = z
     path: ["cases"],
   });
 export type EvalDataset = z.infer<typeof EvalDataset>;
-export type EvalDatasetInput = z.input<typeof EvalDataset>;
 
 /**
  * Replaces each string `@name` (whole string; a name may hold spaces, `@account:Bank Fees`), and

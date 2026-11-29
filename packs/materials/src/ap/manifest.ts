@@ -5,7 +5,6 @@
 // payment: nothing in it pays or schedules one.
 
 import {
-  lazy,
   lazyObject,
   lazyObjects,
   lazyParse,
@@ -16,78 +15,11 @@ import type { PackTool } from "../tools";
 import { AP_REPORTS } from "./api";
 import { AP_CONFIG_FIELDS } from "./config";
 import { AP_PACK_ID } from "./ids";
-import {
-  AP_TOOLS,
-  getTool,
-  payListGetTool,
-  payListTool,
-  prepareTool,
-  proposeCodingTool,
-  receiptTool,
-} from "./tools";
+import { AP_TOOLS, getTool, proposeCodingTool } from "./tools";
 
 export const SUGGEST_ACCOUNTS_SKILL = "ap.suggest-accounts";
 
-const schema = (tool: PackTool, key: "input" | "output") =>
-  lazy(() => tool.spec[key] as Record<string, unknown>);
-
-function toolSkill(
-  tool: PackTool,
-  def: { id: string; name: string; description: string; summary: string },
-): SkillDefinition {
-  return lazyObject({
-    schemaVersion: 1,
-    id: def.id,
-    name: def.name,
-    description: def.description,
-    category: "Accounts payable",
-    mode: "tool",
-    handler: tool.spec.id,
-    tools: [],
-    input: schema(tool, "input"),
-    output: schema(tool, "output"),
-    settings: [],
-    summary: def.summary,
-    requiresConnectors: [],
-    requiresPacks: [AP_PACK_ID],
-    producesAlerts: false,
-  });
-}
-
 export const AP_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  toolSkill(prepareTool, {
-    id: "ap.prepare-bill",
-    name: "Prepare a bill",
-    description:
-      "Prepares an invoice's bill for the week's list: its purchase order (matched by reference, vendor and amount), each line's account from the vendor's history, and its flags: a duplicate, a price above the order, more billed than ordered or received, no order, lines to code.",
-    summary: "{{summary}}",
-  }),
-  toolSkill(getTool, {
-    id: "ap.bill",
-    name: "Look up a bill",
-    description: "One bill with its order, flags, and each line with its account or suggestion.",
-    summary: "Read a bill",
-  }),
-  toolSkill(receiptTool, {
-    id: "ap.record-receipt",
-    name: "Record goods received",
-    description:
-      "Records what arrived against a purchase order, by line or the whole order, so bills are checked against it.",
-    summary: "Recorded goods received",
-  }),
-  toolSkill(payListTool, {
-    id: "ap.build-pay-list",
-    name: "Make the week's approve-to-pay list",
-    description:
-      "Puts the bills due by the week's pay day on its approve-to-pay list for a person to approve. Pays nothing.",
-    summary: "{{summary}}",
-  }),
-  toolSkill(payListGetTool, {
-    id: "ap.pay-list",
-    name: "Read a week's approve-to-pay list",
-    description: "A week's list as it stands: each bill, its status and flags, and the totals.",
-    summary: "Read the week's list",
-  }),
   lazyObject({
     schemaVersion: 1,
     id: SUGGEST_ACCOUNTS_SKILL,

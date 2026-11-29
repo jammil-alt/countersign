@@ -124,7 +124,6 @@ export const en = {
   "shell.noClient": "No client",
   "shell.search": "Search",
   "shell.searchPlaceholder": "Search your agents, runs, records and people",
-  "shell.desk": "Inbox",
   "shell.menu": "Menu",
   "shell.closeMenu": "Close the menu",
   "shell.collapse": "Collapse",
@@ -148,14 +147,8 @@ export const en = {
     one: "{count} run about {name}",
     other: "{count} runs about {name}",
   },
-  "nav.table": "The Table",
-  "nav.desk": "Your Desk",
-  "nav.yourAgents": "Your agents",
-  "nav.yourBusiness": "Your business",
   "nav.connectors": "Connectors",
-  "nav.more": "More",
   "nav.lead": "Your Mezonas lead",
-  "nav.noAgents": "No agents yet.",
   "ui.step.done": "Done",
   "ui.step.current": "In progress",
   "ui.step.waiting": "Waiting on you",
@@ -178,44 +171,11 @@ export const en = {
   "nav.reports": "Reports",
   "nav.requests": "Requests",
   "nav.settings": "Settings",
-  "nav.knowledge": "Knowledge",
   "nav.contacts": "Contacts",
-  // v0.14 capture
-  "nav.conversations": "Conversations",
-  "nav.people": "People",
-  "nav.access": "Access",
-  "nav.directory": "Directory",
-  "nav.records": "Records",
-  "page.service": "Agent",
 
   // ── Overview ──
-  "overview.title": "Overview",
-  "overview.subtitleWithClient": "{client}: your agents, what they did, and what needs you.",
-  "overview.subtitle": "Your agents, what they did, and what needs you.",
-  "overview.services": "Your agents",
   "overview.noServices": "No agents yet. We set them up with you, and they show here.",
-  "overview.openInbox": "Open inbox",
-  "overview.needsYou": "Needs you",
   "overview.inboxItems": { one: "item in your inbox", other: "items in your inbox" },
-  "overview.changesWait": "Changes to your tools wait for your approval",
-  "overview.questionsWait": "Questions wait for your answer",
-  "overview.health": "Account check",
-  "overview.healthGood": "All good",
-  "overview.healthAttention": "Needs a look",
-  "overview.healthChecked": "Checked {time}",
-  "overview.healthRuns": {
-    one: "{count} run in the last day",
-    other: "{count} runs in the last day",
-  },
-  "overview.healthFailed": { one: "{count} did not finish", other: "{count} did not finish" },
-  "overview.healthConnections": {
-    one: "{count} account needs you",
-    other: "{count} accounts need you",
-  },
-  "overview.healthWaiting": {
-    one: "{count} item waits for you",
-    other: "{count} items wait for you",
-  },
   "overview.findings": "What needs you now",
   "overview.findingReminder": "Reminder",
   // ── The Table and the agent page (UI-1a) ──
@@ -225,31 +185,14 @@ export const en = {
   "table.hello.morning": "Good morning",
   "table.hello.afternoon": "Good afternoon",
   "table.hello.evening": "Good evening",
-  "table.waitLine": { one: "{count} thing waits on you.", other: "{count} things wait on you." },
-  "table.waitNone": "Nothing waits on you.",
-  "table.view.today": "Today",
   "table.askSloan": "Ask Sloan",
-  "table.workingNow": "Working now",
-  "table.meta.running": { one: "{count} running", other: "{count} running" },
   "table.meta.waiting": { one: "{count} waiting on you", other: "{count} waiting on you" },
-  "table.meta.setup": { one: "{count} setting up", other: "{count} setting up" },
-  "table.meta.paused": { one: "{count} paused", other: "{count} paused" },
-  "table.now": "Now",
   "table.lastRun": "Last run",
   "table.noRunsYet": "No runs yet.",
   "table.stepOf": "Step {index} of {total}",
   "table.started": "started {time}",
-  "table.waitingSince": "waiting since {time}",
-  "table.finished": "finished {time}",
-  "table.thisWeek": "This week",
-  "table.stat.runs": "Runs done",
-  "table.stat.changes": "Updates to your tools",
-  "table.stat.onYourDesk": "On your Desk",
   "table.latest": "Latest from your agents",
   "table.seeAllRuns": "See all runs",
-  "table.noLatest": "Nothing yet this week. What your agents do shows here.",
-  "table.moreOnDesk": { one: "{count} more on your Desk", other: "{count} more on your Desk" },
-  "table.openDesk": "Open your Desk",
   "table.dueToday": "Due today",
   "table.due": "Due {time}",
   "table.reviewSign": "Review and approve",
@@ -268,8 +211,6 @@ export const en = {
   "state.agent.paused": "Paused",
   "state.agent.settingUp": "Setting up",
   "runs.waitedOnYou": "Waited {duration} on you",
-  "table.week.finished": { one: "{count} finished", other: "{count} finished" },
-  "table.weekRuns": "Runs started this week: {counts}.",
   "runsPage.perDay.day": "{day}: {parts}",
   "agent.stage.trial": "In trial",
   "agent.stage.signoff": "Waiting for your approval to go live",
@@ -309,13 +250,7 @@ export const en = {
   "agent.runStarted": "{name} started.",
 
   // ── Inbox ──
-  "inbox.title": "Inbox",
-  "inbox.subtitle":
-    "Changes your agents want to make, and questions they need answered. Nothing changes in your tools until someone here says yes.",
   "inbox.emptyOpen": "Nothing needs you right now.",
-  "inbox.emptyResolved": "Nothing here yet.",
-  "inbox.filter.open": "Open",
-  "inbox.filter.resolved": "Resolved",
   "inbox.kind.external_action": "Change",
   "inbox.kind.approval": "Approval",
   "inbox.kind.request": "Question",
@@ -369,12 +304,10 @@ export const en = {
   // B3: a change that rests on a decision nobody has discussed
   "inbox.undiscussed": "Based on a decision nobody has discussed yet: {what}",
   // ── Your Desk (UI-1b) ──
-  "desk.title": "Inbox",
   "desk.subtitle": "What your agents need from you, and what they've done.",
   "desk.filter.agent": "Agent",
   "desk.filter.allAgents": "All agents",
   "desk.view.label": "Inbox view",
-  "desk.view.questions": "Questions",
   "desk.view.later": "Not now",
   "desk.view.done": "Done",
   "desk.empty.waiting": "Nothing waits on you right now.",
@@ -459,7 +392,6 @@ export const en = {
   "change.after": "After this change",
   "change.createsIt": "Not there yet: this change creates it.",
   "change.nothingRecorded": "Nothing recorded.",
-  "change.noFields": "No fields.",
   "change.field": "Field",
   "change.value": "Value",
   "change.noneYet": "None.",
@@ -477,7 +409,6 @@ export const en = {
 
   // ── Runs ──
   "runs.title": "Runs",
-  "runs.subtitle": "Each time one of your agents did its work.",
   "runs.empty": "No runs yet.",
   "runs.col.service": "Agent",
   "runs.col.status": "Status",
@@ -532,7 +463,6 @@ export const en = {
   "run.noChanges": "No changes to your tools in this run.",
   "run.approvals": "Approvals",
   "run.noApprovals": "No approvals in this run.",
-  "run.openInbox": "Open your inbox",
   // Step panel (docs/plan.md §1.95): a run step's details, beside the run.
   "stepPanel.tab.step": "Step",
   "stepPanel.tab.data": "Data",
@@ -553,14 +483,12 @@ export const en = {
   "stepPanel.raw.hide": "Hide raw data",
   "stepPanel.more": { one: "and {count} more", other: "and {count} more" },
   "stepPanel.checks": "Checks and approvals",
-  "stepPanel.oversight": "What we did",
   "stepPanel.changes": "Changes to your tools",
   "stepPanel.data.records": "Records",
   "stepPanel.data.documents": "Documents",
   "stepPanel.data.changes": "Changes",
   "stepPanel.data.empty": "This step made, changed or cited no records, documents or changes.",
   "stepPanel.data.document": "Document {tail}",
-  "stepPanel.missing": "This step isn't in this run.",
   // R8: what a step's checks did, on the run's timeline (§1.86)
   "run.confer.person": "Checked with {who}: {verdict}",
   "run.confer.second": "A second check: {verdict}",
@@ -634,22 +562,9 @@ export const en = {
   "action.status.expired": "Not made: no answer in time",
 
   // ── Connections ──
-  "connections.title": "Accounts",
-  "connections.subtitle":
-    "Connect each tool once. Your agents use these accounts, within the permissions shown here.",
-  "connections.connected": "Connected · {count}",
-  "connections.connectBelow": "Connect one below.",
-  "connections.matrixNote": "Approval means the change waits in your inbox until someone says yes.",
-  "connections.available": "Available",
   "connections.synced": "synced {time}",
   "connections.live": "live",
-  "connections.usedByServices": {
-    one: "Used by {count} agent",
-    other: "Used by {count} agents",
-  },
   "connections.actions": { one: "{count} action", other: "{count} actions" },
-  "connections.usedByNames": "Used by {names}",
-  "connections.permissions": "Permissions",
   "connections.disconnect": "Disconnect",
   "connections.disconnectWarning": "Agents stop using {tool} until you connect it again.",
   "connections.keepIt": "Keep it",
@@ -677,10 +592,6 @@ export const en = {
   "connection.status.pending": "Not connected",
   "connection.status.disconnected": "Disconnected",
   "connection.status.error": "Needs reconnecting",
-  "access.runs": "Runs",
-  "access.asks_first": "Asks first",
-  "access.steps_may_skip_approval": "May run without asking",
-  "access.not_allowed": "Not allowed",
   "matrix.title": "What agents may do in each tool",
   "matrix.tool": "Tool",
   "matrix.scope": "Scope",
@@ -709,15 +620,9 @@ export const en = {
     "This bank sign-in started in another tab or window. Start again from Connectors.",
 
   // ── Access (the vault and agents' access) ──
-  "vault.title": "Access",
-  "vault.subtitle":
-    "Every way into your tools, whether its secret is stored, and which agents can use it.",
   "vault.setupTitle": "Set up",
   "vault.setupHint":
     "Enter the login for each tool. We store it encrypted with your own key. Nobody can read it back, us included.",
-  "vault.itemsTitle": "Your vault · {count}",
-  "vault.none": "Nothing in your vault yet.",
-  "vault.connectionsLink": "Connect a tool",
   "vault.kind.oauth": "Signed in to your account",
   "vault.kind.api_key": "API key",
   "vault.kind.browser": "Website login",
@@ -889,7 +794,6 @@ export const en = {
   "webhook.noOutbound": "No outbound URL yet: agents can't send events.",
 
   // ── Upload and forwarding ──
-  "forwarding.section": "Forwarding",
   "upload.title": "Upload",
   "upload.help":
     "Invoices and receipts (PDF or image), or a CSV of purchases with date, vendor and amount.",
@@ -905,7 +809,6 @@ export const en = {
   "upload.duplicateOf": "Same invoice as {filename}: we won't process it again.",
   "upload.sameFile": "Same file as the one received at {time}. We keep one copy.",
   "forwarding.title": "Forward invoices by email",
-  "forwarding.uploadInRecords": "Upload files yourself in Records",
   "forwarding.off": "Forwarding isn't switched on yet. Your private address will appear here.",
   "forwarding.help":
     "Add a forwarding rule in your email (for example from your accounts payable inbox) to this private address. We keep the attachments, never the message text.",
@@ -937,7 +840,6 @@ export const en = {
   "documents.col.received": "Received",
   "documents.duplicate": "Duplicate",
   "documents.invoiceNumber": "Invoice {number}",
-  "documents.sameInvoice": "Same invoice as the one received at {time}",
   "document.status.stored": "Received",
   "document.status.extracting": "Reading",
   "document.status.extracted": "Read",
@@ -1158,14 +1060,7 @@ export const en = {
   // ── Service page ──
   "service.thisMonth": "This month",
   "service.nothingRan": "Nothing ran yet this month",
-  "service.allRuns": "All runs",
-  "service.recentRuns": "Recent runs",
   "service.noRuns": "No runs yet. Each run this agent makes shows here.",
-  "service.activityHelp": {
-    one: "{count} run this month, by how it ended, with the documents read and the changes made.",
-    other:
-      "{count} runs this month, by how they ended, with the documents read and the changes made.",
-  },
 
   // ── Record pages ──
   "record.kind.purchase": "Purchase",
@@ -1380,9 +1275,6 @@ export const en = {
 
   // ── Contacts and consent (plan §1.22, §1.25) ──
   "contacts.title": "Contacts",
-  "contacts.subtitle":
-    "The people we may email, text, message on WhatsApp or call for you. We only reach those who agreed, and never in quiet hours.",
-  "contacts.adminOnly": "Your admin keeps the contacts list.",
   // v0.14 capture: WhatsApp conversations (docs/plan.md §1.55); five languages need a fluent review.
   "conversations.title": "Conversations",
   "conversations.subtitle":
@@ -1503,10 +1395,6 @@ export const en = {
   "contacts.addContact": "Add contact",
 
   // ── People: who each service reaches (plan §1.25) ──
-  "reach.title": "People",
-  "reach.subtitle":
-    "Who each of your agents reaches, and when. We only reach people who agreed, on the channels they agreed to.",
-  "reach.adminOnly": "Your admin chooses who your agents reach.",
   "reach.none": "None of your agents reach people yet.",
   "reach.noRoles": "This reaches nobody: it has no roles.",
   "reach.channel.email": "Email",
@@ -1650,10 +1538,6 @@ export const en = {
   "release.code.sent": "We sent a new code.",
 
   // ── Directory (plan §1.27) ──
-  "directory.title": "Directory",
-  "directory.subtitle":
-    "The people and organizations your agents work with. All your agents share this one directory.",
-  "directory.readOnly": "Your admin keeps the directory. You can look people up here.",
   "directory.tab.people": "People",
   "directory.tab.organizations": "Organizations",
   "directory.tab.import": "Import",
@@ -1863,15 +1747,6 @@ export const en = {
   "whatsappMeta.signup.notSetUp":
     "Connecting your own WhatsApp number isn't set up here yet. We'll tell you when it is.",
   // ── UI-1c: Accounts and vault, People ──
-  "accounts.stat.connected": "Connected",
-  "accounts.stat.allWorking": "All working",
-  "accounts.stat.stopped": { one: "{count} stopped working", other: "{count} stopped working" },
-  "accounts.stat.logins": "Logins in your vault",
-  "accounts.stat.loginsOk": "Locked with your company's key",
-  "accounts.stat.loginsNeed": { one: "{count} needs a login", other: "{count} need a login" },
-  "accounts.stat.waiting": "Waiting on you",
-  "accounts.stat.fixBelow": "Fix it below",
-  "accounts.stat.nothingWaits": "Nothing waits on you",
   "accounts.vault.title": "Your vault",
   "accounts.vault.subtitle": "Website logins and keys your agents use",
   "accounts.vault.note":
@@ -1887,18 +1762,11 @@ export const en = {
   "accounts.vault.agentLogin": "Agent login · {email}",
   "accounts.vault.details": "Details",
   "accounts.vault.hideDetails": "Hide details",
-  "peoplePage.title": "People",
   "peoplePage.subtitle":
     "Everyone your agents may contact, who they are to you, and how they want to be reached.",
   "peoplePage.add": "Add a person",
   "peoplePage.import": "Import people",
-  "peoplePage.adminOnly": "Your admin keeps this part of People.",
-  "peoplePage.tab.people": "People",
   "peoplePage.tab.organizations": "Organizations",
-  "peoplePage.tab.consent": "Consent and messages",
-  "peoplePage.tab.reach": "Who agents reach",
-  "peoplePage.tab.voice": "Voice samples",
-  "peoplePage.tab.import": "Import and suggestions",
   "peoplePage.channel.email": "Email",
   "peoplePage.channel.sms": "Text",
   "peoplePage.channel.whatsapp": "WhatsApp",
@@ -1934,7 +1802,6 @@ export const en = {
   "peoplePage.cannot.optedOut": "Opted out",
   "peoplePage.cannot.noConsent": "No consent yet",
   "peoplePage.addTitle": "Add a person",
-  "peoplePage.pick": "Choose someone to see their details.",
   "peoplePage.know": "What agents should know",
   "peoplePage.knowNone": "Nothing yet.",
   "peoplePage.howReach": "How agents may reach them",
@@ -1959,10 +1826,7 @@ export const en = {
   "peoplePage.voice.sampleTitle": "Title",
   "peoplePage.voice.text": "Their words",
   "peoplePage.voice.textHint": "Paste an email or message they wrote. Quoted replies are cut.",
-  // UI-1d: Runs, a run's page, the Weekly Table, Settings and Sloan (docs/ui-plan.md C6–C10).
-  "nav.weekly": "Weekly Table",
   "nav.sloan": "Sloan",
-  "nav.sloanLine": "Your account agent. Ask it anything.",
   "shell.askSloan": "Ask Sloan, your account agent: {q}",
   "runsPage.subtitle":
     "Every time an agent worked for you: when it started, each step, what changed and who approved.",
@@ -1971,7 +1835,6 @@ export const en = {
   "runsPage.tab.waiting": "Needs you",
   "runsPage.tab.done": "Done",
   "runsPage.tab.notFinished": "Didn't finish",
-  "runsPage.status.failed": "Didn't finish",
   "runsPage.startedBy.schedule": "Schedule",
   "runsPage.startedBy.event": "Something happened",
   "runsPage.startedBy.webhook": "Another system",
@@ -2082,13 +1945,8 @@ export const en = {
     "How we reach you, the language you read in, and who approves what.",
   "settingsPage.billing": "Billing",
   "settingsPage.team": "Team",
-  "settingsPage.notifications": "Notifications",
   "settingsPage.language": "Language",
   "settingsPage.languageBody": "Each choice saves at once.",
-  "settingsPage.plan": "This month",
-  "settingsPage.statements": "Statements and usage",
-  "settingsPage.creditsThisMonth": "Credits this month",
-  "settingsPage.creditsUsed": "{used} used of {included} included so far",
   "settingsPage.creditsIncludedHelp":
     "Each agent adds its included credits day by day, so the included number grows through the month.",
   "settingsPage.creditsOut": "If credits run out",
@@ -2113,7 +1971,6 @@ export const en = {
   "sloan.past": "Past conversations",
   "sloan.pastItem": "Started {date}",
   "sloan.new": "New",
-  "sloan.openPage": "Open the full page",
   "sloan.empty":
     "Ask why something waits, pause an agent, add an approver, or pass an idea to your lead.",
   "sloan.answering": "Sloan is answering…",
@@ -2192,14 +2049,10 @@ export const en = {
   "exports.problem.missing": "Choose both days.",
   "exports.problem.order": "The first day must come before the last.",
   "exports.problem.long": "A period is at most {days} days.",
-  "settingsPage.teamLink": "Team",
-  "settingsPage.exportsLink": "Exports",
-  "settingsPage.exportsLinkHelp": "The accountant export and your audit log.",
   "knowledge.adminOnly": "Only your admin can see and change what agents know about your business.",
   "sloan.requests": "Your requests to us",
   "sloan.mode.change": "Ask for a change",
   "signin.needAccess": "Need access? Ask your admin or your Mezonas lead.",
-  "nav.upload": "Upload",
   // UI cleanup (run pages and changes): approval words and new strings.
   "run.subject.invoice": "Invoice {number}",
   "runDetail.waitingSince": "Waiting on you since {time}",
@@ -2629,33 +2482,11 @@ export const en = {
   "flow.does.handoff": "Hands the work to another agent, which runs on its own.",
   "flow.does.missing": "Holds the place of a step nobody has built yet.",
   "flow.does.collect": "Waits for reports from their owners, follows up and checks each one.",
-  "manual.whatItDoes": "What it does",
-  "manual.howItWorks": "How it works",
-  "manual.decisions": "Decisions",
-  "manual.decisionPoints": "Where a person decides",
-  "manual.knownRisks": "Known risks",
-  "manual.setup": "What we set up with you",
-  "manual.learned": "What it learned",
-  "manual.reads": "What it reads",
-  "manual.notWritten":
-    "We haven't written this agent's manual yet. How it works is read from its steps.",
   "manual.nothingYet": "Nothing yet.",
-  "manual.notAnswered": "Not answered yet",
-  "manual.highRisk": "High risk",
-  "manual.learnedHidden": "What it learned is for your admin to see.",
   "manual.ask": "Ask about this",
-  "manual.askText": "About {agent}'s manual: “{line}” ",
-  "manual.startsAt": "Starts at {value}",
-  "manual.onStep": "Step: {step}",
-  "manual.who": "Who: {who}",
-  "manual.byWhen": "Within {when}",
   "manual.kind.assumption": "Assumption",
   "manual.kind.decision_point": "Decision point",
   "manual.kind.client_setup": "Set up with you",
-  "manual.status.never_discussed": "Never discussed",
-  "manual.status.discussed": "Discussed",
-  "manual.status.confirmed": "Confirmed",
-  "manual.status.changed": "Changed",
   // B5 (docs/builder-plan.md §7): changes on the agent's settings, and feedback on the manual.
   "manual.changedBy": "Changed by {who} on {date}",
   "manual.changedByUs": "Changed by us on {date}",
@@ -3302,7 +3133,6 @@ export const en = {
   "bookkeeping.review.done": "Done",
   "bookkeeping.review.left": "{left} of {count} left",
   "bookkeeping.review.allDone": "All decided",
-  "bookkeeping.review.decided": "Decided",
   "bookkeeping.questions.loading": "Loading the accounts…",
   "bookkeeping.questions.ask": "What do you use {account} for?",
   "bookkeeping.questions.examples": "Booked here before: {payees}",
@@ -3526,7 +3356,6 @@ export const en = {
   "secondStep.lost":
     "Lost your phone and your recovery codes? Ask your admin or your Mezonas lead to reset your sign-in.",
   "secondStep.signOut": "Sign out",
-  "secondStep.failed": "That didn't work. Try again.",
   "setupLink.title": "Set up your sign-in",
   "setupLink.intro": "Add a way to get sign-in codes for {email}. You can add both.",
   "setupLink.setUp": "Set up",
@@ -3604,7 +3433,6 @@ export const en = {
   "requests.confirm": "Confirm it's fixed",
   "requests.stillHappening": "It's still happening",
   "requests.back": "All requests",
-  "requests.lead": "Your Mezonas lead",
   "requests.you": "You",
   "requests.number": "Request #{n}",
   "requirements.title": "Questions for your new agent",
@@ -3629,7 +3457,6 @@ export const en = {
   "access.seesNone": "Works on no agents yet.",
   "access.save": "Save",
   "access.cancel": "Cancel",
-  "access.saved": "Saved. It reaches them within 5 minutes.",
   "access.problem": "We couldn't save that. Try again.",
   "access.problem.lastAdmin": "Your business needs at least one admin.",
   "access.limitedHelp":
@@ -3960,8 +3787,6 @@ export const en = {
   "setup.frame.eyebrow": "Chapter {n} of 5",
   "setup.frame.back": "Back to Getting started",
   "setup.frame.next": "Next: {chapter}",
-  "setup.notBuilt": "This chapter is on its way",
-  "setup.notBuiltBody": "Your lead will walk you through it for now.",
   "setup.people.intro":
     "We filled in what you told us; check each one. Approvals stay on: this decides who signs, not whether.",
   "setup.people.kind.signs": "Signs",
@@ -4311,4 +4136,26 @@ export const en = {
   "sandbox.sent.at": "Sent {when} ({to}).",
   "error.sandbox_running": "This agent is running in the sandbox. Wait for it to finish.",
   "error.sandbox_limit": "You've used today's sandbox runs. Try again tomorrow.",
+  // §1.243: lockdown, the locked page and locking your own account.
+  "error.client_locked":
+    "This account is locked while we look into a security concern. We'll be in touch.",
+  "lockdown.title": "Your account is locked",
+  "lockdown.ours":
+    "We've locked your account while we look into a security concern. Your agents are stopped, and nothing reads or changes your tools until it's unlocked. We'll contact you within 24 hours.",
+  "lockdown.yours":
+    "Your team locked this account on {when}. Your agents are stopped, and nothing reads or changes your tools until it's unlocked.",
+  "lockdown.reason": "Reason: {reason}",
+  "lockdown.contact": "Questions? Reply to our email, or ask your Mezonas lead.",
+  "lockdown.noteLabel": "What happened (we see this)",
+  "lockdown.unlock": "Unlock our account",
+  "lockdown.unlocking": "Unlocking…",
+  "lockdown.unlockFailed": "We couldn't unlock it. Try again.",
+  "lockdown.resume": "Nothing restarts by itself. Once it's unlocked, start again what you need.",
+  "lockdown.settingsTitle": "Lock our account",
+  "lockdown.settingsBody":
+    "If you think someone has your sign-in or a tool's access, lock your account. Your agents stop at once, nothing reads or changes your tools, and your team sees a locked page until you or we unlock it.",
+  "lockdown.reasonLabel": "What happened",
+  "lockdown.lock": "Lock our account",
+  "lockdown.locking": "Locking…",
+  "lockdown.lockFailed": "We couldn't lock it. Try again.",
 } as const;

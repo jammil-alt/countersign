@@ -9,10 +9,17 @@
 // migration, each viewer gets only the items they may see, the owner reads by its current name (a
 // client may rename it), and a change's outcome is the one its external action has now. Each
 // question keeps its own item and resolution, which the executor waits on.
+//
+// Build stage 4: a process the owner called is a line of the conversation too ("Pia started Create
+// an account on Ledger: done"), read from the call's own step run (core `OwnerCallRecord`). It is
+// no inbox item, so it is never one of the thread's items: only its line is shown.
 
 import {
   entityWords,
   isPlainObject,
+  OWNER_CALL_NODE_TYPE,
+  OwnerCallRecord,
+  type OwnerCallStatus,
   type OwnerChangeStatus,
   type OwnerThread,
   type OwnerThreadItem,
@@ -28,6 +35,7 @@ import {
   externalAction,
   inboxItem,
   run,
+  stepRun,
   type Tx,
 } from "@countersign/db";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
@@ -83,7 +91,7 @@ export async function ownerThreads(
       ? [row.payload.actionId]
       : [],
   );
-  const [actions, names, owners] = await Promise.all([
+  const [actions, names, owners, calls] = await Promise.all([
     actionIds.length === 0
       ? Promise.resolve([])
       : tx
@@ -112,6 +120,24 @@ export async function ownerThreads(
         and(eq(areaOwner.id, areaOwnerVersion.ownerId), eq(areaOwner.tenantId, run.tenantId)),
       )
       .where(and(inArray(run.tenantId, tenantIds), inArray(run.id, runIds))),
+    // Build stage 4: the processes the owner called in those runs.
+    tx
+      .select({
+        id: stepRun.id,
+        runId: stepRun.runId,
+        status: stepRun.status,
+        output: stepRun.output,
+        startedAt: stepRun.startedAt,
+        finishedAt: stepRun.finishedAt,
+      })
+      .from(stepRun)
+      .where(
+        and(
+          inArray(stepRun.tenantId, tenantIds),
+          inArray(stepRun.runId, runIds),
+          eq(stepRun.nodeType, OWNER_CALL_NODE_TYPE),
+        ),
+      ),
   ]);
   const actionStatus = new Map(actions.map((a) => [a.id, a.status]));
   const ownerOf = new Map(owners.map((o) => [o.runId, o.name]));
@@ -149,14 +175,39 @@ export async function ownerThreads(
     else byRun.set(runId, [item]);
   }
 
+  // A call reads as a line of a conversation the run has; it makes none of its own.
+  for (const c of calls) {
+    const list = byRun.get(c.runId);
+    const record = OwnerCallRecord.safeParse(c.output);
+    if (!list || !record.success || !c.startedAt) continue;
+    list.push({
+      id: c.id,
+      part: "owner_call",
+      status: "resolved",
+      title: record.data.workflowName,
+      createdAt: c.startedAt,
+      resolvedAt: c.finishedAt,
+      resolution: null,
+      payload: null,
+      resolvedByName: null,
+      call: {
+        process: record.data.workflowName,
+        agent: record.data.agentName,
+        status: callStatus(c.status, record.data),
+      },
+    });
+  }
+
   const threads = new Map<string, OwnerThread>();
-  for (const [runId, items] of byRun) {
+  for (const [runId, all] of byRun) {
+    // The items the viewer may read and go on to: never a call's line.
+    const items = all.filter((i) => i.part !== "owner_call");
     threads.set(runId, {
       runId,
       owner: ownerOf.get(runId) ?? null,
       latestItemId: (items.at(-1) as OwnerThreadItem).id,
       itemIds: items.map((i) => i.id),
-      lines: ownerThreadLines(items),
+      lines: ownerThreadLines(all),
     });
   }
   for (const r of listed) {
@@ -165,6 +216,12 @@ export async function ownerThreads(
     if (thread?.itemIds.includes(r.id)) out.set(r.id, thread);
   }
   return out;
+}
+
+/** How a called run stands, as its call's row keeps it: waiting until the run that called it read its end. */
+function callStatus(rowStatus: string, record: OwnerCallRecord): OwnerCallStatus | "waiting" {
+  if (record.outcome) return record.outcome.status;
+  return rowStatus === "waiting" ? "waiting" : record.test ? "test" : "waiting";
 }
 
 /** An item as a list sends it, with its run's conversation when it is part of one. */

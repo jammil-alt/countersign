@@ -54,11 +54,6 @@ export const TableColumns = z
   });
 export type TableColumns = z.infer<typeof TableColumns>;
 
-/** The header a written file gives a column: its first header name, else its field name. */
-export function columnLabel(c: Pick<TableColumn, "field" | "headers">): string {
-  return c.headers[0] ?? c.field;
-}
-
 /** A header as it is compared: lower case, letters and digits only ("Vendor Name:" → vendorname). */
 export function headerKey(text: string): string {
   return text

@@ -31,6 +31,7 @@ const ClientWorkStatement = lazy(() =>
   import("./ClientWorkStatement").then((m) => ({ default: m.ClientWorkStatement })),
 );
 
+import { ClientLockSetting } from "../security/Lockdown";
 import { ClientComplianceSetting, ClientRetireSetting } from "./ClientComplianceSetting";
 import { ClientCustomFieldsSection } from "./ClientCustomFields";
 import { ClientFeedbackSetting } from "./ClientFeedbackSetting";
@@ -60,6 +61,8 @@ export const SETTINGS_SECTIONS = [
   // Step model §10f: fields added to this client's records (or every client's).
   ["fields", "Custom fields"],
   ["exports", "Exports"],
+  // §1.243: stop everything for the client while we look into a security concern.
+  ["lockdown", "Lockdown"],
   ["retire", "Retire client"],
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number][0];
@@ -141,6 +144,16 @@ function SectionBody({ clientId, section }: { clientId: string; section: Setting
       return <ClientCustomFieldsSection clientId={clientId} />;
     case "exports":
       return <ClientExportsSection clientId={clientId} />;
+    case "lockdown":
+      return (
+        <Titled title="Lockdown">
+          {client.data ? (
+            <ClientLockSetting clientId={clientId} clientName={client.data.client.name} />
+          ) : (
+            <Loading />
+          )}
+        </Titled>
+      );
     case "retire":
       return (
         <Titled title="Retire client">
@@ -498,7 +511,9 @@ function People({
       <div>
         {settings.client.sandbox ? (
           <p className="mb-3 text-sm text-ink-muted">
-            The Sandbox is our own test client: it has no client people.
+            The Sandbox is our sample client. Its people sign in at addresses you can read, like a
+            +alias of your own; its made-up people stay in the directory and their messages come to
+            you.
           </p>
         ) : null}
         <MemberList

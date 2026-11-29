@@ -352,6 +352,10 @@ export const QBO_TOOLS = {
   vendorCreate: "qbo.vendor.create",
   purchaseOrderCreate: "qbo.purchaseorder.create",
   purchaseOrderQuery: "qbo.purchaseorder.query",
+  // The sales writes (owner, 2026-11-29: the sample company in QuickBooks).
+  customerCreate: "qbo.customer.create",
+  itemCreate: "qbo.item.create",
+  invoiceCreate: "qbo.invoice.create",
 } as const;
 
 /**

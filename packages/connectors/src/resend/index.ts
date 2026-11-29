@@ -12,13 +12,19 @@
 // input. Until 2026-11-25 this tool was itself called `email.send`; rows written then keep that id
 // (`LEGACY_TOOL_IDS` in packages/core `reach/rules.ts`). Facts about Resend we couldn't check are in NOTES.md.
 
-import { AttachmentSummary, EMAIL_SENDABLE_TYPES, OutboundAttachments } from "@countersign/core";
+import {
+  AttachmentSummary,
+  EMAIL_SENDABLE_TYPES,
+  OutboundAttachments,
+  redirectedSubject,
+} from "@countersign/core";
 import { z } from "zod";
 // P-3: attachments both ways
 import { type AttachmentLimits, describeOutbound, loadOutbound, summaries } from "../attachments";
 import { type Connector, defineConnector, defineWriteTool, type ToolContext } from "../connector";
 import { requireCredentials } from "../credentials-accessor";
 import { type FetchLike, globalFetch, timeoutSignal } from "../http";
+import type { SendDelivery } from "../messaging/services";
 import { toBase64 } from "../runtime";
 import { reachReplyTo } from "../upload/forwarding";
 
@@ -282,6 +288,8 @@ export function refusalReason(error: unknown): string {
 export interface EmailServices {
   /** The contact with this address, with email consent, not opted out. */
   checkSend(input: { to: string; now: Date }): Promise<EmailSendCheck>;
+  /** Owner, 2026-11-29: where this send goes instead (the Sandbox); absent or null: as addressed. */
+  deliverTo?(input: { to: string; name: string }): Promise<SendDelivery | null>;
   /** Records that a send is starting, before the provider is called; the first per key stands. */
   startAttempt?(attempt: EmailSendAttempt): Promise<void>;
   /** The newest send started under this key, if any, with `attempt` and `refused`. */
@@ -408,6 +416,15 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
+          // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
+          // to its delivery address instead, its subject naming who it was for.
+          const delivery =
+            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+          if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
+          const deliverTo = delivery ? delivery.to : input.to;
+          const subject = delivery
+            ? redirectedSubject(input.subject, check.contact.name)
+            : input.subject;
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
@@ -425,8 +442,8 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
               "/emails",
               {
                 from: from.header,
-                to: [input.to],
-                subject: input.subject,
+                to: [deliverTo],
+                subject,
                 text: input.text,
                 ...(replyTo ? { reply_to: replyTo } : {}),
                 headers: { "Message-ID": messageId },

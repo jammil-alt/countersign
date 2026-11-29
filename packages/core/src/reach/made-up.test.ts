@@ -122,9 +122,25 @@ describe("the Sandbox's delivery", () => {
     expect(sandboxRedirect({ ...dana, settings, channel: "sms", address: "+15125550102" })).toEqual(
       { kind: "redirect", to: "+15125551234" },
     );
-    // A real person, or any client but the Sandbox: as addressed.
+    // Owner, 2026-11-29: sealed. A real address that came with the data is redirected too; only
+    // the Sandbox's own people (and its delivery address) are reached as addressed.
     expect(
-      sandboxRedirect({ ...dana, settings, channel: "email", address: "dana@ridgeline.com" }),
+      sandboxRedirect({ ...dana, settings, channel: "email", address: "Cool_Cars@intuit.com" }),
+    ).toEqual({ kind: "redirect", to: "me@real.co" });
+    expect(
+      sandboxRedirect({
+        ...dana,
+        settings,
+        channel: "email",
+        address: "Jammil+Dana@Real.co",
+        own: ["jammil+dana@real.co"],
+      }),
+    ).toEqual({ kind: "as_is" });
+    expect(sandboxRedirect({ ...dana, settings, channel: "email", address: "me@real.co" })).toEqual(
+      { kind: "as_is" },
+    );
+    expect(
+      sandboxRedirect({ ...dana, settings, channel: "sms", address: "+1 (512) 555-1234" }),
     ).toEqual({ kind: "as_is" });
     expect(
       sandboxRedirect({
@@ -153,6 +169,9 @@ describe("the Sandbox's delivery", () => {
         address: "+15125550102",
       }),
     ).toMatchObject({ kind: "refused", reason: expect.stringMatching(/'s number is made up/) });
+    expect(
+      sandboxRedirect({ ...dana, settings: {}, channel: "email", address: "a@intuit.com" }),
+    ).toMatchObject({ kind: "refused", reason: expect.stringMatching(/sends nothing outside it/) });
   });
 
   it("names the person it was for", () => {

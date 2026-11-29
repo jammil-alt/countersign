@@ -5,6 +5,8 @@
 // inert. Pattern from Plenary Labs' apps/api/src/worker.ts.
 
 import * as Sentry from "@sentry/cloudflare";
+// A build's draft, written in the background
+import { BuildDraftWorkflow as BuildDraft } from "./build/draft-workflow";
 // v0.14 capture: WhatsApp attachments
 import { CaptureWorkflow as Capture } from "./conversations/workflow";
 import { ExportWorkflow as Export } from "./exports/workflow";
@@ -21,5 +23,7 @@ export const ExportWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions,
 export const TestSuiteWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions, TestSuite);
 // v0.14 capture
 export const CaptureWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions, Capture);
+// A build's draft, written in the background (./build/draft-job.ts).
+export const BuildDraftWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions, BuildDraft);
 
 export default Sentry.withSentry(sentryOptions, api);
