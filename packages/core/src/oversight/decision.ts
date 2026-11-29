@@ -248,6 +248,26 @@ const common = {
   remember: z.array(OwnerRemember).max(OWNER_REMEMBER_MAX).optional(),
 };
 
+/** The most the owner's question to a person may say. */
+export const OVERSIGHT_QUESTION_MAX = 500;
+
+/**
+ * Staging, 2026-11-29 (R-bc155c): a question over the limit (570 characters) threw the whole
+ * decision away and the run went on unreviewed. It is cut at a word, as a person would read it.
+ */
+// DECISION: cut, not refused: the question is shown to a person, not acted on, and the finish
+// schema stays as it is so recorded reviews keep their hashes.
+function clipQuestion(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const q = (raw as { question?: unknown }).question;
+  if (typeof q !== "string" || q.trim().length <= OVERSIGHT_QUESTION_MAX) return raw;
+  const text = q.trim();
+  const room = text.slice(0, OVERSIGHT_QUESTION_MAX - 1);
+  const space = room.lastIndexOf(" ");
+  const cut = (space > OVERSIGHT_QUESTION_MAX / 2 ? room.slice(0, space) : room).trimEnd();
+  return { ...raw, question: `${cut}…` };
+}
+
 /** The most an instruction to a step may say. */
 export const OVERSIGHT_INSTRUCTION_MAX = 1000;
 
@@ -275,7 +295,7 @@ export const OversightDecision = z
     }),
     z.strictObject({
       action: z.literal("ask"),
-      question: z.string().trim().min(1).max(500),
+      question: z.string().trim().min(1).max(OVERSIGHT_QUESTION_MAX),
       ...common,
     }),
     z.strictObject({
@@ -339,7 +359,7 @@ export function parseOversightDecision(
   // v0.13 M32: narrower, for a step that can't run again (its write reached the client's tool).
   allowed: readonly OversightActionName[] = oversightDefaults(cause),
 ): ParsedDecision {
-  const r = OversightDecision.safeParse(raw);
+  const r = OversightDecision.safeParse(clipQuestion(raw));
   if (!r.success) return { ok: false, reason: `invalid decision: ${z.prettifyError(r.error)}` };
   const decision = r.data;
   if (!OVERSIGHT_ALLOWED[cause].includes(decision.action)) {

@@ -417,3 +417,29 @@ describe("the owner's call of another process", () => {
     }
   });
 });
+
+describe("an owner's question over the limit (staging, R-bc155c)", () => {
+  it("is cut at a word instead of throwing the decision away", () => {
+    const question = `${"Should Dana's receipts be booked to a reimbursement account ".repeat(10)}or not?`;
+    expect(question.length).toBeGreaterThan(500);
+    const parsed = parseOversightDecision(
+      { action: "ask", question, note: "Unclear how to book it." },
+      "checkpoint",
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok || parsed.decision.action !== "ask") return;
+    expect(parsed.decision.question.length).toBeLessThanOrEqual(500);
+    expect(parsed.decision.question.endsWith("…")).toBe(true);
+    expect(question.startsWith(parsed.decision.question.slice(0, -1))).toBe(true);
+  });
+
+  it("leaves a question within the limit as it is", () => {
+    const parsed = parseOversightDecision(
+      { action: "ask", question: "  Which card?  ", note: "n" },
+      "checkpoint",
+    );
+    expect(parsed.ok && parsed.decision.action === "ask" && parsed.decision.question).toBe(
+      "Which card?",
+    );
+  });
+});

@@ -340,14 +340,16 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     );
     expect(verdict).toEqual({ action: "none", reason: "the run's interventions are used up" });
     expect(limited.requests).toHaveLength(0);
-    // maxCostUsd: spent.
+    // maxCostUsd: spent. A first review of another step: a second review of a step is in the
+    // owner's loop, which has the loop's budget.
     const broke = new FakeModel([finish({ action: "retry", note: "n", sources: [] })]);
     expect(
       await overseeStep(
         h.deps(broke),
         store(),
         request(READ_STEP, ids, {
-          seq: 2,
+          seq: 1,
+          nodeId: `${READ_STEP.id}-next`,
           settings: OversightSettings.parse({ review: "failures", maxCostUsd: "0.0000" }),
         }),
       ),
