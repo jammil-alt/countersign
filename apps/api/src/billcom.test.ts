@@ -171,8 +171,8 @@ describe.skipIf(!h)("BILL through the API", () => {
         kind: "functional",
         model: { id: "claude-opus-5-5", maxTokens: 1024 },
         instructions: "Only do what the workflow says.",
-        skills: [{ skill: BILLCOM_TOOLS.vendorGet, settings: {} }],
-        extraTools: [BILLCOM_TOOLS.billCreate],
+        skills: [],
+        extraTools: [BILLCOM_TOOLS.vendorGet, BILLCOM_TOOLS.billCreate],
         canCommand: [],
         // Even in act mode, a new step's write waits for approval.
         permissions: { mode: "act" },

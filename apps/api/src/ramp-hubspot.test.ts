@@ -213,7 +213,7 @@ describe.skipIf(!h)("Ramp and HubSpot through the API", () => {
       }
     });
 
-    it("reads a deal in a skill step, then adds a note once after the client approves", async () => {
+    it("reads a deal in an action step, then adds a note once after the client approves", async () => {
       const bundle = AgentBundle.parse({
         schemaVersion: 1,
         definition: {
@@ -222,8 +222,8 @@ describe.skipIf(!h)("Ramp and HubSpot through the API", () => {
           kind: "functional",
           model: { id: "claude-opus-5-5", maxTokens: 1024 },
           instructions: "Only do what the workflow says.",
-          skills: [{ skill: HUBSPOT_TOOLS.get, settings: {} }],
-          extraTools: [HUBSPOT_TOOLS.note],
+          skills: [],
+          extraTools: [HUBSPOT_TOOLS.get, HUBSPOT_TOOLS.note],
           canCommand: [],
           // Even in act mode, a new step's write waits for approval.
           permissions: { mode: "act" },
