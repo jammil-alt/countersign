@@ -466,6 +466,7 @@ interface SampleIds {
   otherAccount: string;
   bank: string;
   card: string;
+  income: string;
   vendor: string;
   bill: Txn | undefined;
   purchase: Txn | undefined;
@@ -487,6 +488,7 @@ function qboSampleIds(s: {
     otherAccount: s.accounts.find((a) => a.id !== account)?.id ?? "2",
     bank: byType("Bank") ?? "1",
     card: byType("Credit Card") ?? byType("Bank") ?? "1",
+    income: byType("Income") ?? "1",
     vendor: s.vendors[0]?.id ?? "1",
     bill: s.bill,
     purchase: s.purchase,
@@ -572,6 +574,29 @@ function qboSampleInput(tool: string, ids: SampleIds, today: string): unknown {
           { accountId: ids.account, posting: "debit", amount: "25.00" },
           { accountId: ids.otherAccount, posting: "credit", amount: "25.00" },
         ],
+      };
+    // Owner, 2026-11-29: the sales writes.
+    case QBO_TOOLS.customerCreate:
+      return { displayName: "Mezonas self-test", email: "selftest@example.com" };
+    case QBO_TOOLS.itemCreate:
+      return {
+        name: "Mezonas self-test",
+        type: "NonInventory",
+        sku: "MZST-1",
+        incomeAccountId: ids.income,
+        purchaseCost: "1.25",
+        expenseAccountId: ids.account,
+      };
+    case QBO_TOOLS.invoiceCreate:
+      return {
+        customerId: "1",
+        docNumber: "MZST-1",
+        txnDate: today,
+        dueDate: today,
+        currency: "USD",
+        expectedTotal: "10.00",
+        reference,
+        lines: [{ itemId: ids.item, qty: "2", unitPrice: "5.00", amount: "10.00" }],
       };
     default:
       return undefined;
