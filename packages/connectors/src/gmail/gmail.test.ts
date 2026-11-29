@@ -49,6 +49,10 @@ function services(opts: { agreed?: boolean; forwarding?: string | null } = {}) {
   const attempts = new Map<string, EmailSendAttempt>();
   const sent = new Map<string, Awaited<ReturnType<EmailServices["sentFor"]>>>();
   const s: Required<EmailServices> = {
+    // Owner, 2026-11-29: as addressed (only the Sandbox redirects).
+    async deliverTo() {
+      return null;
+    },
     async checkSend({ to }) {
       if (to !== "maria@proveedor.example") return { ok: false, message: "not a contact" };
       return opts.agreed === false

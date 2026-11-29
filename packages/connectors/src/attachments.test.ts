@@ -115,6 +115,10 @@ function emailServices() {
   const sent = new Map<string, Awaited<ReturnType<EmailServices["sentFor"]>>>();
   const recorded: Parameters<EmailServices["recordOutbound"]>[0][] = [];
   const s: Required<EmailServices> = {
+    // Owner, 2026-11-29: as addressed (only the Sandbox redirects).
+    async deliverTo() {
+      return null;
+    },
     async checkSend({ to }) {
       return to === "maria@proveedor.example"
         ? { ok: true, contact: { id: "c1", name: "María Núñez" } }

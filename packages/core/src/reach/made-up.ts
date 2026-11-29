@@ -74,26 +74,46 @@ export type SandboxRedirect =
   | { kind: "redirect"; to: string }
   | { kind: "refused"; reason: string };
 
+/** An address as compared with the Sandbox's own: an email lowercased, a number's digits. */
+export function sandboxAddressKey(channel: ReachChannel, address: string): string {
+  const a = address.trim().replace(/^whatsapp:/i, "");
+  return channel === "email" ? a.toLowerCase() : a.replace(/\D/g, "");
+}
+
 /**
- * Where a message goes: as addressed outside the Sandbox or to a real address; to the Sandbox's
- * delivery address or number when the person is made up; refused in words when none is set.
+ * Where a message goes: as addressed outside the Sandbox; in the Sandbox, as addressed only to
+ * its own people (`own`: its client people, its operators, its delivery address and number), and
+ * to anyone else (made up, or a real address that came with the data, such as a QuickBooks test
+ * company's customers) at the Sandbox's delivery address or number instead; refused in words when
+ * none is set.
  */
-// DECISION: texts, WhatsApp messages and calls to a made-up number all go to the delivery phone.
+// DECISION: texts, WhatsApp messages and calls all go to the delivery phone.
+// Owner, 2026-11-29: the Sandbox is sealed. It is run as a sample client on data that may hold real
+// addresses (Intuit's sample company in QuickBooks), so nothing it sends reaches anyone outside it.
 export function sandboxRedirect(input: {
   sandbox: boolean;
   settings: unknown;
   channel: ReachChannel;
   address: string;
   name: string;
+  /** The Sandbox's own addresses on this channel (any form; compared by `sandboxAddressKey`). */
+  own?: readonly string[];
 }): SandboxRedirect {
-  if (!input.sandbox || !isMadeUpAddress(input.channel, input.address)) return { kind: "as_is" };
+  if (!input.sandbox) return { kind: "as_is" };
   const target = readSandboxDelivery(input.settings);
   const to = input.channel === "email" ? target.email : target.phone;
+  const key = sandboxAddressKey(input.channel, input.address);
+  const own = [...(input.own ?? []), ...(to ? [to] : [])].map((a) =>
+    sandboxAddressKey(input.channel, a),
+  );
+  if (key !== "" && own.includes(key)) return { kind: "as_is" };
   if (to) return { kind: "redirect", to };
   const what = input.channel === "email" ? "address" : "number";
   return {
     kind: "refused",
-    reason: `${input.name}'s ${what} is made up: set where the Sandbox's messages to made-up people go`,
+    reason: isMadeUpAddress(input.channel, input.address)
+      ? `${input.name}'s ${what} is made up: set where the Sandbox's messages to made-up people go`
+      : `the Sandbox sends nothing outside it: set where its messages to ${input.name} and everyone else go`,
   };
 }
 
