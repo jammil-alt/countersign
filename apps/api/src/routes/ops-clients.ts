@@ -25,9 +25,11 @@ import {
   trialProgress,
 } from "@countersign/core";
 import {
+  admitTenant,
   agent,
   agentVersion,
   appUser,
+  ClientLockedError,
   connection,
   connectionChange,
   externalAction,
@@ -63,7 +65,9 @@ import { isInternal } from "../internal-client";
 import { bundleWritesWith, stageOf, writesContext } from "../lifecycle/stages";
 // §1.149: every account is in Sales
 import { logAccountInSales } from "../onboarding/account-deal";
+import { isFlowFixItem, makeFlowFixPermanent } from "../oversight/flow-fix";
 // v0.13 W2-I
+import { ownerThreads, withOwnerThread } from "../oversight/thread";
 import { runOversight } from "../oversight/views";
 import { runAuditState, runOwnerChecks } from "../run-audit/store";
 import { aboutNames, aboutRefs } from "../runs/about";
@@ -763,10 +767,10 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
     if (!row) throw new Error("tenant insert returned nothing");
     // DECISION: the operator who creates a client serves it. The new client is added to this
     // transaction's scope so its first membership passes row-level security in the same commit;
-    // the id is the one just inserted, never taken from the request.
-    await tx.execute(
-      sql`select set_config('app.tenant_ids', ${`{${[...tenantIds, row.id].join(",")}}`}, true)`,
-    );
+    // the id is the one just inserted, never taken from the request. Added through the lockdown
+    // check (§1.243): the scope this transaction was given stays as the check left it, and while
+    // everything is locked no client is admitted, so none is made.
+    if (!(await admitTenant(tx, row.id))) throw new ClientLockedError([row.id]);
     await tx
       .insert(membership)
       .values({ tenantId: row.id, userId: session.user.id, role: "operator" });
@@ -1163,8 +1167,15 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       ctx.session.user.id,
       rows.map((i) => i.tenantId),
     );
+    // v0.25 (§10.26): each item of a run's conversation with its owner carries all of it.
+    const threads = await ownerThreads(tx, rows, {
+      platform: ctx.services.platform,
+      surface: "ops",
+    });
     return {
-      items: rows.map((i) => opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform)),
+      items: rows.map((i) =>
+        withOwnerThread(opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform), threads),
+      ),
       sourceNames: await sourceNames(
         tx,
         [...new Set(rows.map((i) => i.tenantId))],
@@ -1186,7 +1197,13 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
     if (!body.fingerprint) throw fingerprintRequired();
     const { fingerprint } = body;
     const [item] = await tx
-      .select({ tenantId: inboxItem.tenantId })
+      .select({
+        tenantId: inboxItem.tenantId,
+        kind: inboxItem.kind,
+        subjectType: inboxItem.subjectType,
+        status: inboxItem.status,
+        payload: inboxItem.payload,
+      })
       .from(inboxItem)
       .where(and(eq(inboxItem.id, params.id), inArray(inboxItem.tenantId, [...ctx.tenantIds])));
     if (!item) throw notFound("inbox item");
@@ -1207,6 +1224,16 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       // Compared under the item's lock with the item as the back office shows it now.
       seen: { fingerprint, of: (row: InboxRow) => opsShownFingerprint(row, by, services.platform) },
     });
+    // v0.26 (§10.26, build stage 3): making an area owner's draft fix permanent publishes it as
+    // the agent's next version, in this transaction (a publish refused leaves the item open);
+    // declining leaves the draft a draft and the published version as it was.
+    if (isFlowFixItem(item) && item.status === "open" && body.decision === "approve") {
+      await makeFlowFixPermanent(tx, {
+        payload: item.payload,
+        actorId: session.user.id,
+        platform: services.platform,
+      });
+    }
     // R7: and a conversation's own event beside it, for a v4 conversation step.
     if (outcome.resume || outcome.conversation) {
       ctx.afterCommit(() => sendResolution(services.instances, outcome));

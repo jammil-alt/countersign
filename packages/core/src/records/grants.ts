@@ -99,14 +99,6 @@ export function recordGrantAllows(
   return effectiveRecordGrants(data).get(recordType)?.[access] === true;
 }
 
-/** The record types an agent can read, for the pickers: what it is granted, nothing more. */
-export function grantedRecordTypes(data: AgentData | undefined, access: RecordAccess): string[] {
-  return [...effectiveRecordGrants(data)]
-    .filter(([, a]) => a[access])
-    .map(([t]) => t)
-    .sort();
-}
-
 /**
  * What a grant asks that the record types can't give, in plain words (empty: none): a record type
  * nobody declares, or a write the record type doesn't allow.

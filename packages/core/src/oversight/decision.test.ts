@@ -15,6 +15,7 @@ import {
   inventedIds,
   NEW_AGENT_OVERSIGHT,
   OversightSettings,
+  oversightDefaults,
   oversightFingerprint,
   oversightFinishSchema,
   parseOversightDecision,
@@ -281,5 +282,164 @@ describe("the portal never carries a decision", () => {
     expect(problems).toEqual([]);
     // The timeline's oversight lines are plain strings.
     expect(routes.portalRun.response.shape.steps.element.shape.oversight).toBeDefined();
+  });
+});
+
+// v0.25 (§10.26): `change` only where a review is given the writes it may propose.
+describe("the owner's change", () => {
+  const raw = {
+    action: "change",
+    tool: "qbo.account.create",
+    input: { name: "Mastercard" },
+    note: "The step books to an account that doesn't exist.",
+    sources: [],
+  };
+
+  it("is refused unless offered, and parsed when it is", () => {
+    expect(parseOversightDecision(raw, "failed")).toMatchObject({ ok: false });
+    expect(
+      parseOversightDecision(raw, "failed", [...oversightDefaults("failed"), "change"]),
+    ).toMatchObject({ ok: true, decision: { action: "change", tool: "qbo.account.create" } });
+  });
+
+  it("puts `tool` in the finish tool only where change is offered", () => {
+    const plain = oversightFinishSchema("failed") as { properties: Record<string, unknown> };
+    expect(plain.properties.tool).toBeUndefined();
+    expect((plain.properties.action as { enum: string[] }).enum).not.toContain("change");
+    const offered = oversightFinishSchema("failed", [...oversightDefaults("failed"), "change"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect(offered.properties.tool).toBeDefined();
+  });
+});
+
+// v0.26 (§10.26, build stage 3): `fix_flow` only where the executor offers a draft fix.
+describe("the owner's draft fix to the flow", () => {
+  const raw = {
+    action: "fix_flow",
+    fix: "Add a step that makes the missing account before the step that books to it.",
+    note: "The plan has no path for a card account that doesn't exist yet.",
+    sources: ["run-1"],
+  };
+
+  it("is refused unless offered, and parsed when it is, at a failure or a checkpoint", () => {
+    expect(parseOversightDecision(raw, "failed")).toMatchObject({ ok: false });
+    for (const cause of ["failed", "checkpoint"] as const) {
+      expect(
+        parseOversightDecision(raw, cause, [...oversightDefaults(cause), "fix_flow"]),
+      ).toMatchObject({ ok: true, decision: { action: "fix_flow", fix: raw.fix } });
+    }
+    // Words are needed: an empty fix is no fix.
+    expect(
+      parseOversightDecision({ ...raw, fix: " " }, "failed", [
+        ...oversightDefaults("failed"),
+        "fix_flow",
+      ]),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("puts `fix` in the finish tool only where fix_flow is offered", () => {
+    const plain = oversightFinishSchema("failed") as { properties: Record<string, unknown> };
+    expect(plain.properties.fix).toBeUndefined();
+    expect((plain.properties.action as { enum: string[] }).enum).not.toContain("fix_flow");
+    const offered = oversightFinishSchema("checkpoint", [
+      ...oversightDefaults("checkpoint"),
+      "fix_flow",
+    ]) as { properties: Record<string, unknown> };
+    expect(offered.properties.fix).toBeDefined();
+    expect((offered.properties.action as { enum: string[] }).enum).toContain("fix_flow");
+  });
+
+  it("has the platform's words in every language", () => {
+    for (const locale of LOCALES) {
+      expect(oversightLine(locale, { action: "fix_flow" })).toBe(
+        OVERSIGHT_WORDS[locale].draftedFix,
+      );
+      expect(OVERSIGHT_WORDS[locale].draftedFix).toMatch(/Mezonas/);
+    }
+  });
+});
+
+// v0.25 (§10.26, build stage 4): `call` only where the executor offers processes to call.
+describe("the owner's call of another process", () => {
+  const raw = {
+    action: "call",
+    process: "ledger/create-account",
+    input: { name: "Employee reimbursements", type: "liability" },
+    note: "The receipt books to a liability account nobody made; Ledger's process makes accounts.",
+    sources: ["run-1"],
+  };
+
+  it("is refused unless offered, and parsed when it is, at a failure or a checkpoint", () => {
+    expect(parseOversightDecision(raw, "failed")).toMatchObject({ ok: false });
+    expect(oversightDefaults("failed")).not.toContain("call");
+    for (const cause of ["failed", "checkpoint"] as const) {
+      expect(
+        parseOversightDecision(raw, cause, [...oversightDefaults(cause), "call"]),
+      ).toMatchObject({ ok: true, decision: { action: "call", process: raw.process } });
+    }
+    const offered = [...oversightDefaults("failed"), "call"] as const;
+    // A process is named, and its input is an object.
+    expect(parseOversightDecision({ ...raw, process: " " }, "failed", offered)).toMatchObject({
+      ok: false,
+    });
+    expect(parseOversightDecision({ ...raw, input: "x" }, "failed", offered)).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it("puts `process` in the finish tool only where call is offered, other reviews unchanged", () => {
+    const plain = oversightFinishSchema("failed") as { properties: Record<string, unknown> };
+    expect(plain.properties.process).toBeUndefined();
+    expect((plain.properties.input as { description: string }).description).toBe(
+      "retry_with only: the whole corrected input for the step.",
+    );
+    const offered = oversightFinishSchema("failed", [...oversightDefaults("failed"), "call"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect(offered.properties.process).toBeDefined();
+    expect((offered.properties.action as { enum: string[] }).enum).toContain("call");
+    expect((offered.properties.input as { description: string }).description).toBe(
+      "retry_with: the whole corrected input for the step; call: what the process is given.",
+    );
+    // With a change offered, its words are as they were before calls.
+    const change = oversightFinishSchema("failed", [...oversightDefaults("failed"), "change"]) as {
+      properties: Record<string, unknown>;
+    };
+    expect((change.properties.input as { description: string }).description).toBe(
+      "retry_with: the whole corrected input for the step; change: the whole input for the tool.",
+    );
+  });
+
+  it("has the platform's words in every language", () => {
+    for (const locale of LOCALES) {
+      expect(oversightLine(locale, { action: "call" })).toBe(OVERSIGHT_WORDS[locale].calledProcess);
+    }
+  });
+});
+
+describe("an owner's question over the limit (staging, R-bc155c)", () => {
+  it("is cut at a word instead of throwing the decision away", () => {
+    const question = `${"Should Dana's receipts be booked to a reimbursement account ".repeat(10)}or not?`;
+    expect(question.length).toBeGreaterThan(500);
+    const parsed = parseOversightDecision(
+      { action: "ask", question, note: "Unclear how to book it." },
+      "checkpoint",
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok || parsed.decision.action !== "ask") return;
+    expect(parsed.decision.question.length).toBeLessThanOrEqual(500);
+    expect(parsed.decision.question.endsWith("…")).toBe(true);
+    expect(question.startsWith(parsed.decision.question.slice(0, -1))).toBe(true);
+  });
+
+  it("leaves a question within the limit as it is", () => {
+    const parsed = parseOversightDecision(
+      { action: "ask", question: "  Which card?  ", note: "n" },
+      "checkpoint",
+    );
+    expect(parsed.ok && parsed.decision.action === "ask" && parsed.decision.question).toBe(
+      "Which card?",
+    );
   });
 });

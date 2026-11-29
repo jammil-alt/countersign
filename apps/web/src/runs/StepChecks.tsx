@@ -69,11 +69,6 @@ export function routeWords({ t }: Pick<I18n, "t">, route: RouteView): string {
   return t("run.route.because", { path: route.path, reasons });
 }
 
-/** A confer's tone: a person's answer is copper; a disagreement a person must look at is signal. */
-export function conferTone(c: NonNullable<TimelineChecks["confer"]>): "person" | "ink" {
-  return c.reviewer === "person" ? "person" : "ink";
-}
-
 export function StepChecks({
   checks,
   testId = "run-step-checks",

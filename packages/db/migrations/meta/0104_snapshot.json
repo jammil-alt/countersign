@@ -1,5 +1,5 @@
 {
-  "id": "d8f275ba-a78c-4372-ad1d-1a9076b54e32",
+  "id": "80c1c33a-79bb-41aa-a7ea-85a5e517acd5",
   "prevId": "5effbc4f-0e22-40af-9d9f-5bf84758d097",
   "version": "7",
   "dialect": "postgresql",
@@ -17034,7 +17034,7 @@
         },
         "oversight_decision_action_check": {
           "name": "oversight_decision_action_check",
-          "value": "\"oversight_decision\".\"action\" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change')"
+          "value": "\"oversight_decision\".\"action\" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change', 'fix_flow', 'call')"
         },
         "oversight_decision_choice_check": {
           "name": "oversight_decision_choice_check",
@@ -31584,13 +31584,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "area": {
-          "name": "area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'bookkeeping'"
-        },
         "pair_key": {
           "name": "pair_key",
           "type": "text",
@@ -31763,33 +31756,6 @@
           "method": "btree",
           "with": {}
         },
-        "reconciliation_area_idx": {
-          "name": "reconciliation_area_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "area",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "as_of",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "reconciliation_open_key": {
           "name": "reconciliation_open_key",
           "columns": [
@@ -31903,10 +31869,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "reconciliation_area_check": {
-          "name": "reconciliation_area_check",
-          "value": "\"reconciliation\".\"area\" ~ '^[a-z][a-z0-9_]{0,39}$'"
-        },
         "reconciliation_status_check": {
           "name": "reconciliation_status_check",
           "value": "\"reconciliation\".\"status\" in ('open', 'signed_off', 'superseded')"
@@ -32290,7 +32252,7 @@
       "checkConstraints": {
         "reconciliation_match_method_check": {
           "name": "reconciliation_match_method_check",
-          "value": "\"reconciliation_match\".\"method\" in ('exact', 'amount_date', 'group', 'model', 'person', 'counterparty', 'partial', 'similar')"
+          "value": "\"reconciliation_match\".\"method\" in ('exact', 'amount_date', 'group', 'model', 'person')"
         },
         "reconciliation_match_status_check": {
           "name": "reconciliation_match_status_check",

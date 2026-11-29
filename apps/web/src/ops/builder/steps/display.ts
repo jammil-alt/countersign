@@ -6,7 +6,8 @@
 //
 // DECISION: a display adapter, not a port of the chart. The step ids, names, paths and nesting are
 // the workflow's own, so a click on a box finds its v5 step by id and nothing is converted back.
-// Wave 4 deletes v4 and moves `layout` and `Chart` onto `steps.Step`; then this file goes.
+// When the engine takes the v5 shapes (docs/step-model-plan.md §13d), `layout` and `Chart` move
+// onto `steps.Step` and this file goes.
 
 import type { processes, steps } from "@countersign/core";
 import { actionPath, type UsesContext, usesLabel } from "./options";

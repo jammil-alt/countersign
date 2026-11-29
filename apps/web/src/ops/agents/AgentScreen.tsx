@@ -1,14 +1,17 @@
-// One agent page for templates and client agents (docs/ui-plan.md "Agent page (back office)", in
-// the style of the prototype's `#O6-Builder` agent bar): the agent's bar with its versions, which
-// agent it is (a template, or whose copy of which template), Test run and Publish, then five tabs
-// (the owner's review): Overview, Workflow (its triggers first, then the builder), Runs, Versions
-// (a client agent's run status and go-live stage, its history, and the test bench: test before you
-// publish) and Settings, split into Access (applies at once, logged) and Definition (a new draft
-// version). The old Triggers and Tests addresses open their new homes. `/revise` asks the Builder
+// One agent page for templates and client agents (docs/ui-plan.md "Agent page (back office)"). The
+// owner's redesign (2026-11-29, staging feedback: "the build and the overview are not all that
+// relevant… the runs are"), agreed as a mockup before it was built: the agent's bar with its actions
+// on one line (Try it, Edit workflow, Publish, and the rest under More), then five tabs for a client
+// agent: Runs (where it opens: its figures, what needs someone, its working parts and its runs),
+// Workflow (its triggers first, then the builder, with Try it as it was), Tests, Versions (its
+// go-live stage and history) and Settings (About, Manual and Security to read; Access, People and
+// channels and Price that apply at once; Definition, a new draft version). A template has no runs:
+// it opens on Workflow. The old Build, Overview, Manual, Security, Report and Runs addresses open
+// their new homes (the full report stays at /report, linked from Runs). `/revise` asks the Builder
 // for a new draft. `?version=N` shows an older version on the bundle tabs.
 import type { AgentBundle } from "@countersign/core";
 import type { ReactNode } from "react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -42,7 +45,6 @@ import { RequestAction } from "../../ui/RequestAction";
 import { Skeleton, SkeletonBlock, SkeletonCard, SkeletonLine } from "../../ui/skeleton";
 import { StatusChip } from "../../ui/status";
 import type { Member } from "../builder/Inspector";
-import { BuildView } from "../builds/BuildView";
 import { StepsBuildBar } from "../builds/PublishBar";
 import { labPath } from "../lab/back";
 import { AssignToClient, TurnOnInSandbox } from "../lab/TemplateParts";
@@ -50,14 +52,16 @@ import { OPS_PATHS } from "../paths";
 import { TriggersPanel } from "../triggers/TriggersScreen";
 import { liveAndDraft, parseBundle, versionBadges } from "../versions";
 import { stepCountWords, workflowStats } from "../workflow/describe";
+import { AreaPart } from "./AreaPart";
 import { ReviseTab } from "./BuilderParts";
 import { DefinitionEditor, type SaveResult } from "./DefinitionEditor";
 import { canDiscard, DiscardButton, DiscardedNotice } from "./DiscardDraft";
 import { AgentLineage, agentKindBadge } from "./Lineage";
 import { OperationPanel, ServicePanel } from "./OperationPanel";
-import { LatestRuns, OverviewTab } from "./OverviewTab";
+import { OverviewTab } from "./OverviewTab";
 import { PricePanel } from "./PricePanel";
 import { type Prefetch, prefetchWorkflowTab, useIntent } from "./prefetch";
+import { RunsTab } from "./RunsTab";
 import { TestsTab } from "./TestsTab";
 import { detailMessages, errorText, Notice, notifyAgentsChanged, plural, useAction } from "./ui";
 import { VersionsTab } from "./VersionsTab";
@@ -84,7 +88,6 @@ function AgentTabs({
   versions,
   workflowActive,
   stepsActive = false,
-  build = false,
   agentId,
   isClient = false,
 }: {
@@ -95,8 +98,6 @@ function AgentTabs({
   workflowActive: boolean;
   /** docs/plan.md §1.108: the Steps tab is open (the builder's list view). */
   stepsActive?: boolean;
-  /** The agent has an open build: its Build tab comes first. */
-  build?: boolean;
   /** Known: hovering or focusing a tab fetches that tab's own data (1.5, 1.6). */
   agentId?: string | undefined;
   /** A client agent; a template's Runs and Versions tabs prefetch nothing. */
@@ -109,8 +110,8 @@ function AgentTabs({
     if (!agentId || !(target instanceof Element)) return null;
     const href = target.closest("a")?.getAttribute("href") ?? "";
     const tab = href.slice(base.length).split(/[/?]/)[1] ?? "";
-    // A template has no runs, activation or go-live stage: its Runs and Versions tabs ask none.
-    if (!isClient && (tab === "runs" || tab === "versions")) return null;
+    // A template has no runs, activation or go-live stage: it has no Runs tab, and Versions asks none.
+    if (!isClient && (tab === "" || tab === "versions")) return null;
     const run = TAB_PREFETCH[tab];
     return run ? intent(`${agentId}:${tab}`, (p) => run(p, agentId)) : null;
   };
@@ -122,8 +123,10 @@ function AgentTabs({
     >
       <Tabs
         items={[
-          ...(build ? [{ to: `${base}/build`, label: "Build" }] : []),
-          { to: `${base}${keep}`, label: "Overview", end: true },
+          // Owner, 2026-11-29: a client agent opens on its runs; a template, which never runs for a
+          // client, on its workflow. The Build tab became a banner on Runs, Overview became
+          // Settings' About, Manual and Security moved into Settings, and Report's figures lead Runs.
+          ...(isClient ? [{ to: `${base}${keep}`, label: "Runs", end: true }] : []),
           {
             to: workflow ? `${base}/workflows/${workflow}` : `${base}/workflow`,
             label: "Workflow",
@@ -133,13 +136,7 @@ function AgentTabs({
           // below… let's get rid of this up here"): no Steps tab. The builder's own Chart and List
           // switch shows the steps as a list; `/steps/:workflow` still opens it that way, with the
           // Workflow tab lit.
-          // docs/builder-plan.md §5 (B3): the agent's manual.
-          { to: `${base}/manual${keep}`, label: "Manual" },
-          { to: `${base}/runs${keep}`, label: "Runs" },
-          // R4: a client agent's report.
-          ...(isClient ? [{ to: `${base}/report`, label: "Report" }] : []),
-          // docs/agent-assurance-plan.md §5: a client agent's architecture and security checks.
-          ...(isClient ? [{ to: `${base}/security${keep}`, label: "Security" }] : []),
+          { to: `${base}/tests${keep}`, label: "Tests" },
           {
             to: `${base}/versions${keep}`,
             label: "Versions",
@@ -154,9 +151,10 @@ function AgentTabs({
 
 /** Each tab's own first calls, fetched on hover or focus of the tab (1.5). */
 const TAB_PREFETCH: Record<string, (p: Prefetch, id: string) => void> = {
+  // Runs, the page's own address.
+  "": (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
   workflow: prefetchWorkflowTab,
   workflows: prefetchWorkflowTab,
-  runs: (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
   versions: (p, id) => {
     p(apiRoutes.opsActivation, { params: { id } });
     p(apiRoutes.opsAgentGoLive, { params: { id } });
@@ -196,7 +194,8 @@ export function AgentFrameSkeleton({
       versions={null}
       workflowActive={workflowActive}
       agentId={summary?.id}
-      isClient={summary?.kind === "client"}
+      // Before the agent's row is here, its address says whose it is.
+      isClient={summary ? summary.kind === "client" : base.startsWith("/ops/clients/")}
     />
   ) : (
     <div className="h-4" />
@@ -291,8 +290,15 @@ export function AgentScreen({
   const stepsTab = useMatch(`${base}/steps/:workflow`);
   const builder = canvas ?? stepsTab;
   const workflowTab = useMatch(`${base}/workflow`);
+  const settingsPart = useMatch(`${base}/settings/:part`);
+  const settingsTab = useMatch(`${base}/settings`);
+  // The parts that read a version: an older one's workflow, About and the Manual.
+  const readsVersion =
+    workflowTab !== null ||
+    settingsTab !== null ||
+    ["about", "manual"].includes(settingsPart?.params.part ?? "");
   const agent = useApi(apiRoutes.opsAgent, { params: { id: agentId } });
-  // The agent's open build, if it has one: the Build tab shows it.
+  // The agent's open build, if it has one: the Runs tab's banner shows it.
   // §1.124: every build of this agent, from a template or new.
   const builds = useApi(apiRoutes.opsBuilds, {
     query: { agent: agentId, status: "open", path: "all" },
@@ -378,7 +384,6 @@ export function AgentScreen({
       versions={versions.length}
       workflowActive={canvas !== null || workflowTab !== null}
       stepsActive={stepsTab !== null}
-      build={openBuild !== null}
       agentId={view.id}
       isClient={view.kind === "client"}
     />
@@ -495,7 +500,8 @@ export function AgentScreen({
       </AgentBar>
       {view.status === "disabled" ? <DiscardedNotice agent={view} onRestored={reload} /> : null}
       <div>
-        {shown && shown.id !== live?.id ? (
+        {/* Only the parts that read a version say which one they show. */}
+        {readsVersion && shown && shown.id !== live?.id ? (
           <p className="mb-4 text-sm text-ink-muted" data-testid="agent-shown-version">
             Showing v{shown.version} ({shown.status}).
           </p>
@@ -504,16 +510,20 @@ export function AgentScreen({
           <Route
             index
             element={
-              blocked ??
-              (bundle ? (
-                <OverviewTab
+              isClient ? (
+                <RunsTab
                   agent={view}
-                  bundle={bundle}
+                  detail={data}
+                  bundle={liveBundle ?? latestAny}
                   base={base}
-                  skills={skills}
-                  known={data.names}
+                  build={openBuild}
+                  connections={connections}
+                  workflow={builderStart}
                 />
-              ) : null)
+              ) : (
+                // A template never runs for a client: it opens on its workflow.
+                <Navigate to={`${base}/workflows/${builderStart}`} replace />
+              )
             }
           />
           <Route
@@ -528,50 +538,32 @@ export function AgentScreen({
               ))
             }
           />
-          {/* docs/plan.md §1.108: the Steps tab opens on the first workflow; the Build tab shows the
-              agent's open build. */}
+          {/* docs/plan.md §1.108: the Steps tab opens on the first workflow. */}
           <Route path="steps" element={<Navigate to={`${base}/steps/${builderStart}`} replace />} />
-          <Route
-            path="build"
-            element={
-              openBuild ? (
-                <BuildView id={openBuild.id} embedded />
-              ) : builds.loading ? (
-                <Loading />
-              ) : (
-                <EmptyState>
-                  This agent has no open build.{" "}
-                  <Link to="/ops/lab?tab=drafts">See every build in the Agent lab</Link>.
-                </EmptyState>
-              )
-            }
-          />
-          {/* docs/builder-plan.md §5 (B3): the manual of the version shown, with its notes. */}
+          {/* The tabs that moved (owner, 2026-11-29): their old addresses open their new homes. */}
+          <Route path="build" element={<Navigate to={`${base}${keep}`} replace />} />
+          <Route path="runs" element={<Navigate to={`${base}${keep}`} replace />} />
+          <Route path="overview" element={<Navigate to={`${base}/settings/about`} replace />} />
           <Route
             path="manual"
-            element={
-              <Suspense fallback={<Loading />}>
-                <OpsManualTab agentId={view.id} version={shown?.version ?? null} />
-              </Suspense>
-            }
+            element={<Navigate to={`${base}/settings/manual${keep}`} replace />}
           />
-          {/* docs/agent-assurance-plan.md §5: the architecture and every check, with its evidence. */}
-          <Route
-            path="security"
-            element={
-              <Suspense fallback={<Loading />}>
-                <SecurityTab agentId={view.id} />
-              </Suspense>
-            }
-          />
-          {/* R4 (docs/plan.md §1.214): a client agent's report. */}
+          <Route path="security" element={<Navigate to={`${base}/settings/security`} replace />} />
+          <Route path="people" element={<Navigate to={`${base}/settings/people`} replace />} />
+          {/* R4 (docs/plan.md §1.214): a client agent's full report, linked from Runs. */}
           <Route
             path="report"
             element={
               isClient ? (
-                <Suspense fallback={<Loading />}>
-                  <ReportTab agentId={view.id} />
-                </Suspense>
+                <div className="flex flex-col gap-4">
+                  <Link to={`${base}`} className="ui-back" data-testid="agent-report-back">
+                    <Icon name="arrow" size={14} className="rotate-180" />
+                    Back to Runs
+                  </Link>
+                  <Suspense fallback={<Loading />}>
+                    <ReportTab agentId={view.id} />
+                  </Suspense>
+                </div>
               ) : (
                 <EmptyState>Templates don't run for clients, so they have no report.</EmptyState>
               )
@@ -594,25 +586,23 @@ export function AgentScreen({
             }
           />
           <Route
-            path="runs"
+            path="tests"
             element={
-              isClient ? (
-                <LatestRuns agentId={view.id} limit={50} />
-              ) : (
-                <EmptyState>
-                  Templates don't run for clients. Their test runs belong to their test copy in the
-                  Sandbox client.
-                </EmptyState>
-              )
+              <TestsTab
+                agent={view}
+                detail={data}
+                base={base}
+                tryIt={`${base}/workflows/${builderStart}#try`}
+              />
             }
           />
-          {/* People moved into Settings; the old tab's address still opens it. */}
-          <Route path="people" element={<Navigate to={`${base}/settings`} replace />} />
           <Route
             path="versions"
             element={
               <div className="flex flex-col gap-6">
                 {isClient ? (
+                  // DECISION (owner, 2026-11-29): Try it stays as it is, and the live version's
+                  // test run that going live asks for stays here, beside the go-live stage.
                   <OperationPanel
                     agent={view}
                     live={live}
@@ -628,15 +618,10 @@ export function AgentScreen({
                   update={data.update}
                   template={templateId ? template : null}
                   onChanged={reload}
-                  tests={
-                    <TestsTab agent={view} detail={data} liveBundle={liveBundle} base={base} />
-                  }
                 />
               </div>
             }
           />
-          {/* Tests moved into Versions (test before you publish); the old address opens it. */}
-          <Route path="tests" element={<Navigate to={`${base}/versions${keep}`} replace />} />
           {["settings", "settings/:part"].map((path) => (
             <Route
               key={path}
@@ -646,6 +631,9 @@ export function AgentScreen({
                   agent={view}
                   base={base}
                   detail={data}
+                  bundle={bundle}
+                  blocked={blocked}
+                  shownVersion={shown?.version ?? null}
                   skills={skills}
                   connections={connections}
                   onChanged={reload}
@@ -801,7 +789,13 @@ function AgentBar({
   );
 }
 
-/** Discard, revise with the Builder, Test run and Publish the newest draft. */
+/**
+ * The agent's actions on one line (owner, 2026-11-29: "put these buttons in one line"): Try it and
+ * Edit workflow (the builder, Try it open for the first), Assign to a client on a live template, and
+ * Publish the newest draft; the rest under More (Turn on in the Sandbox, Revise with the Builder,
+ * Request an action, Discard draft). The old Test run went: Try it is the one way to test, and the
+ * live version's test run for going live is on the Versions tab.
+ */
 function AgentActions({
   view,
   base,
@@ -815,7 +809,7 @@ function AgentActions({
   base: string;
   detail: AgentDetail;
   canRevise: boolean;
-  /** The workflow the step builder opens first (the Turn on sheet's Try it goes there). */
+  /** The workflow the step builder opens first. */
   workflow: string;
   onChanged(): void;
   onDiscarded(): void;
@@ -823,6 +817,8 @@ function AgentActions({
   const action = useAction();
   const [published, setPublished] = useState<number | null>(null);
   const { live, draft } = liveAndDraft(view, detail.versions);
+  const active = view.status === "active";
+  const liveTemplate = view.kind === "template" && live !== null && active;
 
   async function publish() {
     if (!draft) return;
@@ -836,34 +832,54 @@ function AgentActions({
     }
   }
 
+  const more: ReactNode[] = [
+    liveTemplate ? (
+      <TurnOnInSandbox key="sandbox" templateId={view.id} base={base} workflow={workflow} />
+    ) : null,
+    canRevise && !view.testCopy && active ? (
+      <Link
+        key="revise"
+        to={`${base}/revise`}
+        className={buttonClass("ghost", undefined, "sm")}
+        data-testid="agent-revise"
+      >
+        Revise with the Builder
+      </Link>
+    ) : null,
+    <RequestAction
+      key="request"
+      as="operator"
+      // A template has no client; its request carries only the words.
+      {...(view.kind === "client" && view.tenantId
+        ? { agentId: view.id, clientId: view.tenantId }
+        : {})}
+      testId="agent-request-action"
+    />,
+    canDiscard(view) ? (
+      <DiscardButton key="discard" agent={view} onDiscarded={onDiscarded} />
+    ) : null,
+  ].filter(Boolean);
+
   return (
     <div className="flex flex-col items-end gap-2">
-      <span className="flex flex-wrap items-center justify-end gap-2">
-        {canDiscard(view) ? <DiscardButton agent={view} onDiscarded={onDiscarded} /> : null}
-        {canRevise && !view.testCopy && view.status === "active" ? (
-          <Link
-            to={`${base}/revise`}
-            className={buttonClass("ghost", undefined, "sm")}
-            data-testid="agent-revise"
-          >
-            Revise with the Builder
-          </Link>
-        ) : null}
+      <span className="flex flex-wrap items-center justify-end gap-2" data-testid="agent-actions">
         <Link
-          to={`${base}/versions#tests`}
+          to={`${base}/workflows/${workflow}#try`}
           className={buttonClass("secondary", undefined, "sm")}
-          data-testid="agent-test-run"
+          data-testid="agent-try"
         >
-          Test run
+          Try it
         </Link>
-        {view.kind === "template" && live && view.status === "active" ? (
-          <>
-            <TurnOnInSandbox templateId={view.id} base={base} workflow={workflow} />
-            <AssignToClient templateId={view.id} version={live.version} />
-          </>
-        ) : null}
+        <Link
+          to={`${base}/workflows/${workflow}`}
+          className={buttonClass("secondary", undefined, "sm")}
+          data-testid="agent-edit-workflow"
+        >
+          Edit workflow
+        </Link>
+        {liveTemplate ? <AssignToClient templateId={view.id} version={live.version} /> : null}
         {/* Only a draft newer than the live version publishes; a live version says Live. */}
-        {draft && draft.id !== live?.id && view.status === "active" ? (
+        {draft && draft.id !== live?.id && active ? (
           <Button
             variant="primary"
             size="sm"
@@ -874,17 +890,8 @@ function AgentActions({
             {action.busy ? "Publishing…" : `Publish v${draft.version}`}
           </Button>
         ) : null}
+        <MoreActions>{more}</MoreActions>
       </span>
-      <div className="w-full max-w-md text-left">
-        <RequestAction
-          as="operator"
-          // A template has no client; its request carries only the words.
-          {...(view.kind === "client" && view.tenantId
-            ? { agentId: view.id, clientId: view.tenantId }
-            : {})}
-          testId="agent-request-action"
-        />
-      </div>
       {published !== null ? (
         <Notice tone="positive" testId="agent-publish-done">
           v{published} is live.
@@ -902,6 +909,56 @@ function AgentActions({
             </ul>
           ) : null}
         </Notice>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * More: a button that opens a small panel of the agent's other actions. Each keeps its own way of
+ * working (a form opens in place, a sheet over the page), so the panel closes on Escape, on a click
+ * outside it, or on the button, never on a click inside.
+ */
+function MoreActions({ children }: { children: ReactNode[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (root.current && e.target instanceof Node && !root.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  if (children.length === 0) return null;
+  return (
+    <div className="relative" ref={root}>
+      <Button
+        variant="secondary"
+        size="sm"
+        aria-label="More actions"
+        aria-expanded={open}
+        data-testid="agent-more"
+        onClick={() => setOpen((x) => !x)}
+      >
+        <Icon name="more" size={16} />
+      </Button>
+      {open ? (
+        <div
+          className="elevation-pop absolute right-0 z-30 mt-2 flex w-80 max-w-[calc(100vw-32px)] flex-col items-start gap-2 rounded-md border border-line bg-surface p-3"
+          data-testid="agent-more-panel"
+        >
+          {children}
+        </div>
       ) : null}
     </div>
   );
@@ -947,18 +1004,29 @@ function WorkflowTab({
   );
 }
 
-type SettingsPart = "access" | "definition";
+type SettingsPart =
+  | "about"
+  | "manual"
+  | "security"
+  | "access"
+  | "people"
+  | "area"
+  | "price"
+  | "definition";
 
 /**
- * Settings in two clearly different parts (the owner's review): Access applies at once and is
- * logged (a client agent's service, connections, grants, human release, people and channels, and
- * its price); Definition makes a new draft version (identity, instructions, skills, permissions,
- * budgets). A template has no access of its own: its part is its price.
+ * Settings in three groups, picked from a menu at its side (owner, 2026-11-29): to read (About, the
+ * old Overview; the Manual; Security's checks), what applies at once and is logged (a client agent's
+ * Access and People and channels, and the Price), and Definition, which makes a new draft version.
+ * A template has no access, people or security of its own.
  */
 function SettingsTab({
   agent,
   base,
   detail,
+  bundle,
+  blocked,
+  shownVersion,
   skills,
   connections,
   onChanged,
@@ -966,57 +1034,136 @@ function SettingsTab({
   agent: AgentSummary;
   base: string;
   detail: AgentDetail;
+  /** The version shown's bundle, for About. */
+  bundle: AgentBundle | null;
+  /** What About shows when there is no bundle to read. */
+  blocked: ReactNode;
+  /** The version shown, for the Manual. */
+  shownVersion: number | null;
   skills: ApiState<ResponseOf<typeof apiRoutes.opsAgentSkills>>;
   connections: readonly Connection[];
   onChanged(): void;
 }) {
-  const navigate = useNavigate();
   const { part: param } = useParams();
+  const [search] = useSearchParams();
+  const keep = search.toString() ? `?${search.toString()}` : "";
   const isClient = agent.kind === "client";
   const showPrice = !agent.testCopy && agent.status === "active";
-  const hasAccess = isClient || showPrice;
-  const part: SettingsPart =
-    param === "definition" || !hasAccess
-      ? "definition"
-      : param === "access"
-        ? "access"
-        : isClient
-          ? "access"
-          : "definition";
-  const parts: { id: SettingsPart; label: string }[] = hasAccess
-    ? [
-        { id: "access", label: isClient ? "Access" : "Price" },
-        { id: "definition", label: "Definition" },
-      ]
-    : [];
+  type Part = { id: SettingsPart; label: string; hint?: string };
+  const groups: { label: string; parts: Part[] }[] = (
+    [
+      {
+        label: "Read",
+        parts: [
+          { id: "about", label: "About" },
+          { id: "manual", label: "Manual" },
+          ...(isClient ? [{ id: "security" as const, label: "Security" }] : []),
+        ],
+      },
+      {
+        label: "Applies at once",
+        parts: [
+          ...(isClient
+            ? [
+                {
+                  id: "access" as const,
+                  label: "Access",
+                  hint: "Connections, grants, human release",
+                },
+                { id: "people" as const, label: "People and channels" },
+                { id: "area" as const, label: "Business area", hint: "Whose owner watches it" },
+              ]
+            : []),
+          ...(showPrice ? [{ id: "price" as const, label: "Price" }] : []),
+        ],
+      },
+      {
+        label: "Makes a new draft",
+        parts: [
+          {
+            id: "definition",
+            label: "Definition",
+            hint: "Identity, instructions, skills, budgets",
+          },
+        ],
+      },
+    ] as { label: string; parts: Part[] }[]
+  ).filter((g) => g.parts.length > 0);
+  const known = groups.flatMap((g) => g.parts.map((p) => p.id));
+  const part: SettingsPart = known.includes(param as SettingsPart)
+    ? (param as SettingsPart)
+    : "about";
+  // The version shown travels with the parts that read one.
+  const reads = (id: SettingsPart) => id === "about" || id === "manual";
 
   return (
-    <div className="flex flex-col gap-5">
-      {parts.length > 1 ? (
-        <div className="ds-seg self-start" data-testid="agent-settings-parts">
-          {parts.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              aria-pressed={part === p.id}
-              data-testid={`agent-settings-${p.id}`}
-              onClick={() => navigate(`${base}/settings/${p.id}`)}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {part === "access" ? (
-        <AccessPart
-          agent={agent}
-          connections={connections}
-          showPrice={showPrice}
-          onChanged={onChanged}
-        />
-      ) : (
-        <DefinitionPart agent={agent} detail={detail} skills={skills} onChanged={onChanged} />
-      )}
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start" data-testid="agent-settings">
+      <nav
+        className="flex shrink-0 flex-col gap-0.5 lg:w-60"
+        aria-label="Settings"
+        data-testid="agent-settings-parts"
+      >
+        {groups.map((g, i) => (
+          <div key={g.label} className="flex flex-col gap-0.5">
+            <span className={`eyebrow px-3 pb-1.5 text-ink-muted ${i === 0 ? "pt-1" : "pt-4"}`}>
+              {g.label}
+            </span>
+            {g.parts.map((p) => (
+              <Link
+                key={p.id}
+                to={`${base}/settings/${p.id}${reads(p.id) ? keep : ""}`}
+                aria-current={part === p.id ? "page" : undefined}
+                data-testid={`agent-settings-${p.id}`}
+                className={`rounded-sm px-3 py-2 text-sm font-medium ${
+                  part === p.id ? "bg-slate-tint text-slate" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {p.label}
+                {p.hint ? (
+                  <span className="block text-xs font-normal text-ink-muted">{p.hint}</span>
+                ) : null}
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="flex min-w-0 flex-1 flex-col gap-6">
+        {part === "about" ? (
+          (blocked ??
+          (bundle ? (
+            <OverviewTab
+              agent={agent}
+              bundle={bundle}
+              base={base}
+              skills={skills}
+              known={detail.names}
+            />
+          ) : null))
+        ) : part === "manual" ? (
+          <Suspense fallback={<Loading />}>
+            <OpsManualTab agentId={agent.id} version={shownVersion} />
+          </Suspense>
+        ) : part === "security" ? (
+          <Suspense fallback={<Loading />}>
+            <SecurityTab agentId={agent.id} />
+          </Suspense>
+        ) : part === "access" ? (
+          <AccessPart agent={agent} connections={connections} onChanged={onChanged} />
+        ) : part === "people" ? (
+          <PeoplePart agent={agent} />
+        ) : part === "area" ? (
+          <AreaPart agent={agent} />
+        ) : part === "price" ? (
+          <div className="flex flex-col gap-6" data-testid="agent-settings-price-part">
+            <PartHeader title="Price">
+              Applies at once, with no new version. Every change is logged.
+            </PartHeader>
+            <PricePanel agent={agent} />
+          </div>
+        ) : (
+          <DefinitionPart agent={agent} detail={detail} skills={skills} onChanged={onChanged} />
+        )}
+      </div>
     </div>
   );
 }
@@ -1033,38 +1180,35 @@ function PartHeader({ title, children }: { title: string; children: ReactNode })
 function AccessPart({
   agent,
   connections,
-  showPrice,
   onChanged,
 }: {
   agent: AgentSummary;
   connections: readonly Connection[];
-  showPrice: boolean;
   onChanged(): void;
 }) {
-  const isClient = agent.kind === "client";
   return (
     <div className="flex flex-col gap-6" data-testid="agent-settings-access-part">
-      <PartHeader title={isClient ? "Access" : "Price"}>
+      <PartHeader title="Access">
         Applies at once, with no new version. Every change is logged.
       </PartHeader>
-      {isClient ? (
-        <ServicePanel agent={agent} connections={connections} onChanged={onChanged} />
-      ) : null}
+      <ServicePanel agent={agent} connections={connections} onChanged={onChanged} />
+    </div>
+  );
+}
 
-      {isClient ? (
-        <Card title="People and channels" testId="agent-people" pad>
-          <p className="mb-4 text-sm text-ink-muted">
-            Who this agent reaches for each of its roles, and how. The client's admin can change
-            these too; consent and opt-outs stay with each contact.
-          </p>
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
-            <OpsPeopleSection agentId={agent.id} />
-            <OpsChannelsSection agentId={agent.id} />
-          </div>
-        </Card>
-      ) : null}
-
-      {showPrice ? <PricePanel agent={agent} /> : null}
+function PeoplePart({ agent }: { agent: AgentSummary }) {
+  return (
+    <div className="flex flex-col gap-6" data-testid="agent-settings-people-part">
+      <PartHeader title="People and channels">
+        Who this agent reaches for each of its roles, and how. Applies at once. The client's admin
+        can change these too; consent and opt-outs stay with each contact.
+      </PartHeader>
+      <Card testId="agent-people" pad>
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
+          <OpsPeopleSection agentId={agent.id} />
+          <OpsChannelsSection agentId={agent.id} />
+        </div>
+      </Card>
     </div>
   );
 }

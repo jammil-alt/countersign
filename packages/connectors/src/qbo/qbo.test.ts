@@ -140,7 +140,7 @@ describe("qbo connector: manifest and sign-in", () => {
     const creates = connector.manifest.tools.filter(
       (t) => t.verb === "create" && t.id !== QBO_TOOLS.attachableUpload,
     );
-    expect(creates.length).toBe(10);
+    expect(creates.length).toBe(13);
     for (const t of creates) {
       const handler = connector.tools[t.id];
       expect(handler?.kind === "write" && handler.testOutput, t.id).toBeTruthy();
@@ -177,7 +177,7 @@ describe("qbo connector: manifest and sign-in", () => {
     expect(qbo.requests).toHaveLength(0);
   });
 
-  it("declares fourteen reads and twenty approval-gated writes, no delete", () => {
+  it("declares fourteen reads and twenty-three approval-gated writes, no delete", () => {
     const { connector } = setup();
     new ConnectorRegistry([connector]);
     expect(connector.manifest.auth).toBe("oauth2");
@@ -223,6 +223,10 @@ describe("qbo connector: manifest and sign-in", () => {
       [QBO_REGISTER_TOOL, "none", "read"],
       // §1.232: the Close pack's journal entries.
       [JOURNAL_TOOLS.create, "external", "create"],
+      // Owner, 2026-11-29: customers, products and services, invoices.
+      [QBO_TOOLS.customerCreate, "external", "create"],
+      [QBO_TOOLS.itemCreate, "external", "create"],
+      [QBO_TOOLS.invoiceCreate, "external", "create"],
     ]);
     for (const id of Object.values(LEDGER_WRITE_TOOLS)) {
       expect(connector.manifest.tools.find((t) => t.id === id)?.approval, id).toBe("always");
@@ -260,6 +264,7 @@ describe("qbo connector: manifest and sign-in", () => {
         t.id === QBO_TOOLS.billCreate ||
         t.id === QBO_TOOLS.purchaseOrderCreate ||
         t.id === JOURNAL_TOOLS.create ||
+        t.id === QBO_TOOLS.invoiceCreate ||
         (Object.values(BANKING_TOOLS) as string[]).includes(t.id)
           ? /syncToken|\.id\b|Ids?\b/
           : /syncToken|expectedTotal|\.id\b|Ids?\b/;

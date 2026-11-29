@@ -1,8 +1,7 @@
 // R8: the Library's Tools bank (`/ops/library/tools`; ARCHITECTURE §10.14 "Six definitions"): one
 // fixed action that reads or writes, never deciding. Grouped by connector (and the platform's and
 // packs' own), each with what it does, its verb, the record type it touches and how a write is
-// taken back. Writes wait for approval by default (invariant 8); some a person always signs. A
-// built-in skill that only wraps a tool is retiring: the tool says so, and a step uses it directly.
+// taken back. Writes wait for approval by default (invariant 8); some a person always signs.
 //
 // Plain words (2026-11-12): each row reads by a title and one line (./plain.ts); the tool's whole
 // description, the record types it touches and the rest open in a side sheet from the row.
@@ -254,13 +253,6 @@ function ToolSheet({ tool: t, onClose }: { tool: LibraryTool; onClose: () => voi
       <SheetSection label="Undo">
         <p className="text-sm text-ink">{undoText(t)}</p>
       </SheetSection>
-      {t.wrappedBy.length > 0 ? (
-        <SheetSection label="Retiring">
-          <p className="text-sm text-ink-muted" data-testid={`tool-${t.id}-wrapped`}>
-            Was a skill too ({t.wrappedBy.join(", ")}): retiring, use a step on this tool.
-          </p>
-        </SheetSection>
-      ) : null}
       <SheetSection label="Id">
         <span className="reference text-ink-muted">{t.id}</span>
       </SheetSection>

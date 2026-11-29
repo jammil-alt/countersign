@@ -87,7 +87,6 @@ export const CollectItem = z.strictObject({
   followUp: CollectFollowUp,
 });
 export type CollectItem = z.infer<typeof CollectItem>;
-export type CollectItemInput = z.input<typeof CollectItem>;
 
 /** What the person escalated to may answer. */
 export const COLLECT_ESCALATION_CHOICES = ["keep_asking", "go_on", "stop"] as const;

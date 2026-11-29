@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { skills } from "../testing/fixtures";
-import { isToolWrapper, SkillDefinition, skillMethod } from "./skill";
+import { SkillDefinition, skillMethod } from "./skill";
 
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties });
 
@@ -45,14 +45,6 @@ describe("skill method", () => {
     const extract = skills["docs.extract"] as SkillDefinition;
     expect(SkillDefinition.safeParse({ ...extract, method: "rules" }).success).toBe(true);
     expect(SkillDefinition.safeParse({ ...extract, method: "ai" }).success).toBe(false);
-  });
-
-  it("tells a tool wrapper from a skill that computes", () => {
-    expect(isToolWrapper(skills["docs.extract"] as SkillDefinition)).toBe(true);
-    expect(isToolWrapper(skills["test.itemize"] as SkillDefinition)).toBe(false);
-    expect(
-      isToolWrapper({ mode: "tool", handler: "docs.extract", tools: ["qbo.bill.query"] }),
-    ).toBe(false);
   });
 });
 

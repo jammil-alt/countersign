@@ -1,7 +1,9 @@
-// `knowledge.search` through the agent runtime: a client agent's built-in skill finds the client's
-// FAQs and its own memory notes with their sources, never another client's knowledge; the tool's
-// input and output are checked by its Zod schemas.
+// `knowledge.search` through the agent runtime: a client agent's step (a test-local tool skill over
+// the tool, as a step calls it) finds the client's FAQs and its own memory notes with their
+// sources, never another client's knowledge; the tool's input and output are checked by its Zod
+// schemas.
 
+import type { SkillDefinition } from "@countersign/core";
 import { agent, withTenant } from "@countersign/db";
 import { createKnowledgeEntry } from "@countersign/documents";
 import { withRecording } from "@countersign/llm";
@@ -11,12 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTemplate, fork, publish } from "../registry/agents";
 import { SkillCatalog } from "../registry/skills";
 import { runAgent } from "../runtime/run-agent";
-import {
-  KNOWLEDGE_SKILLS,
-  KnowledgeSearchInput,
-  KnowledgeSearchOutput,
-  knowledgeSearch,
-} from "../tools/knowledge";
+import { KnowledgeSearchInput, KnowledgeSearchOutput, knowledgeSearch } from "../tools/knowledge";
 import { createHarness, type Harness, makeBundle } from "./harness.test-helper";
 import { createDbPorts } from "./ports";
 import { createRun } from "./run-log";
@@ -43,12 +40,32 @@ describe("knowledge.search schemas", () => {
   });
 });
 
+/** The search as a step calls it: a tool-mode skill over `knowledge.search`. */
+const SEARCH_SKILL = "test.knowledge-search";
+const searchSkill: SkillDefinition = {
+  schemaVersion: 1,
+  id: SEARCH_SKILL,
+  name: "Search what we know",
+  description: "A test skill over knowledge.search.",
+  category: "knowledge",
+  mode: "tool",
+  handler: knowledgeSearch.spec.id,
+  tools: [],
+  input: knowledgeSearch.spec.input as Record<string, unknown>,
+  output: knowledgeSearch.spec.output as Record<string, unknown>,
+  settings: [],
+  summary: knowledgeSearch.spec.summary ?? "",
+  requiresConnectors: [],
+  requiresPacks: [],
+  producesAlerts: false,
+};
+
 const harness = await createHarness();
 afterAll(() => harness?.close());
 
 describe.skipIf(!harness)("knowledge.search in the runtime", () => {
   const h = harness as Harness;
-  const catalog = new SkillCatalog(KNOWLEDGE_SKILLS, h.tools);
+  const catalog = new SkillCatalog([searchSkill], h.tools);
   const ports = createDbPorts(h.db);
   const transport = withRecording(null, { mode: "replay", store: fileFixtureStore() });
   const deps = () => ({ ports, tools: h.tools, catalog, transport });
@@ -58,7 +75,7 @@ describe.skipIf(!harness)("knowledge.search in the runtime", () => {
 
   beforeAll(async () => {
     const bundle = makeBundle({
-      skills: [{ skill: "knowledge.search", settings: {} }],
+      skills: [{ skill: SEARCH_SKILL, settings: {} }],
       workflows: [],
     });
     const ctx = { tools: h.tools, catalog };
@@ -109,7 +126,7 @@ describe.skipIf(!harness)("knowledge.search in the runtime", () => {
     return runAgent(deps(), {
       tenantId: h.A.tenantId,
       agentVersionId: versionId,
-      skill: "knowledge.search",
+      skill: SEARCH_SKILL,
       input,
       runId: r.id,
       stepId: "step-search",

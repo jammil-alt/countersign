@@ -32,6 +32,7 @@ import {
   type ThreadMessageBody,
 } from "../messaging/contacts";
 import { meter } from "../metering";
+import { sandboxDeliverTo } from "./sandbox-delivery";
 
 export const EMAIL_MESSAGE_ENTITY = "EmailMessage";
 /** A send started and not yet known to be done (Gmail takes no idempotency key). */
@@ -53,6 +54,12 @@ const BLOCK_WORDS = {
 export function dbEmailServices(db: Db, connection: ConnectionRef): EmailServices {
   const tenantId = connection.tenantId;
   return {
+    // Owner, 2026-11-29: the Sandbox is sealed (`sandboxDeliverTo`).
+    deliverTo({ to, name }) {
+      return withTenant(db, tenantId, (tx) =>
+        sandboxDeliverTo(tx, tenantId, { channel: "email", to, name }),
+      );
+    },
     checkSend({ to }) {
       return withTenant(db, tenantId, async (tx) => {
         const [c] = await tx

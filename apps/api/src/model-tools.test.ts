@@ -23,22 +23,15 @@ const MODEL_CALL =
  * declared without code here: its turns are written by the runtime's conversation engine.
  */
 const INVENTORY: Record<string, readonly string[]> = {
-  "packages/agents/src/tools/docs.ts": ["docs.extract", "docs.read"],
+  "packages/agents/src/tools/docs.ts": ["docs.read"],
   "packages/agents/src/tools/translate.ts": ["comms.translate"],
   "packages/agents/src/tools/web.ts": ["web.search", "web.fetch"],
-  "packs/materials/src/catalog/match.ts": ["materials.match_line", "materials.match_lines"],
-  "packs/materials/src/catalog/model.ts": ["materials.catalog.create_item", "materials.match_line"],
-  "packs/materials/src/tools.ts": [
-    "materials.catalog.create_item",
-    "materials.match_line",
-    "materials.match_lines",
-  ],
-  // §1.88: the vendor catalog's searches by meaning, the embedding write, and the upsert, which
-  // embeds a vendor item when it is saved (OpenAI embeddings).
+  // Step model R7: the line matcher (`matchLine`) still reaches a model, but no tool calls it.
+  "packs/materials/src/catalog/match.ts": [],
+  "packs/materials/src/catalog/model.ts": ["materials.catalog.create_item"],
+  "packs/materials/src/tools.ts": ["materials.catalog.create_item"],
+  // §1.88: the upsert embeds a vendor item when it is saved (OpenAI embeddings).
   "packs/materials/src/vendor/tools.ts": [
-    "materials.vendor_items.similar",
-    "materials.master_items.candidates",
-    "materials.embeddings.write",
     "materials.vendor_item.upsert",
     // Step model §10d: Register lines embeds the master items it makes (never vendor items).
     "materials.vendor_items.register",
@@ -50,11 +43,10 @@ const INVENTORY: Record<string, readonly string[]> = {
   "packs/materials/src/catalog/profile.ts": [],
   "packs/sales/src/match/profile.ts": [],
   // §1.164: the Sales area's match (embeddings of rows and records, the model's choice among
-  // candidates) and the record keys' refresh (their embeddings).
-  "packs/sales/src/match/match.ts": ["sales.match_records"],
-  "packs/sales/src/match/model.ts": ["sales.match_records"],
-  "packs/sales/src/store.ts": ["sales.match_records", "sales.keys.refresh"],
-  "packs/sales/src/tools.ts": ["sales.match_records", "sales.keys.refresh"],
+  // candidates) and the record keys' embeddings; step model R7 removed their tools.
+  "packs/sales/src/match/match.ts": [],
+  "packs/sales/src/match/model.ts": [],
+  "packs/sales/src/store.ts": [],
 };
 const DECLARED_WITHOUT_CODE = ["comms.converse"];
 

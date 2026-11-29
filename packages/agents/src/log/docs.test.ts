@@ -1,10 +1,12 @@
-// The documents capability through the agent runtime (plan M3): a client agent's `docs.extract`
-// skill reads a golden invoice in replay mode, writes the extraction with its agent version, and
-// logs the model's cost on the step and the run. `docs.find-support` then links it.
+// The documents capability through the agent runtime (plan M3): a client agent's step reads a
+// golden invoice with `docs.read` in replay mode, writes the extraction with its agent version, and
+// logs the model's cost on the step and the run. `docs.find_support` then links it. The steps are
+// test-local tool skills over the tools, so the test can call them as a step would.
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ContentStore, ensureUploadConnection, MemoryObjectStore } from "@countersign/connectors";
+import type { SkillDefinition } from "@countersign/core";
 import {
   agent,
   docExtraction,
@@ -22,7 +24,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTemplate, fork, publish } from "../registry/agents";
 import { SkillCatalog } from "../registry/skills";
 import { runAgent } from "../runtime/run-agent";
-import { DOCS_SKILLS } from "../tools/docs";
+import { docsFindSupport, docsRead } from "../tools/docs";
+import type { InternalTool } from "../tools/types";
 import {
   createHarness,
   type Harness,
@@ -38,10 +41,34 @@ afterAll(() => harness?.close());
 
 const INVOICE = resolve(DEFAULT_FIXTURE_DIR, "../invoices/northline-20418.pdf");
 
+/** A tool-mode skill over one docs tool, so a test can call it as a step would. */
+function toolSkill(id: string, tool: InternalTool): SkillDefinition {
+  return {
+    schemaVersion: 1,
+    id,
+    name: id,
+    description: "A test skill over one docs tool.",
+    category: "documents",
+    mode: "tool",
+    tools: [],
+    settings: [],
+    requiresConnectors: [],
+    requiresPacks: [],
+    producesAlerts: false,
+    handler: tool.spec.id,
+    input: tool.spec.input as Record<string, unknown>,
+    output: tool.spec.output as Record<string, unknown>,
+    summary: tool.spec.summary ?? "",
+  };
+}
+
 describe.skipIf(!harness)("docs tools in the runtime", () => {
   const h = harness as Harness;
   const content = new ContentStore(new MemoryObjectStore());
-  const catalog = new SkillCatalog(DOCS_SKILLS, h.tools);
+  const catalog = new SkillCatalog(
+    [toolSkill("test.docs-read", docsRead), toolSkill("test.docs-find-support", docsFindSupport)],
+    h.tools,
+  );
   const transport = withRecording(null, { mode: "replay", store: fileFixtureStore() });
   const bodies = new MemoryObjectStore();
   const ports = createDbPorts(h.db, {
@@ -63,8 +90,8 @@ describe.skipIf(!harness)("docs tools in the runtime", () => {
   beforeAll(async () => {
     const bundle = makeBundle({
       skills: [
-        { skill: "docs.extract", settings: {} },
-        { skill: "docs.find-support", settings: {} },
+        { skill: "test.docs-read", settings: {} },
+        { skill: "test.docs-find-support", settings: {} },
       ],
       workflows: [],
     });
@@ -95,26 +122,29 @@ describe.skipIf(!harness)("docs tools in the runtime", () => {
     });
   });
 
-  it("docs.extract reads the invoice, records the agent version, and logs cost on the step", async () => {
+  it("docs.read reads the invoice, records the agent version, and logs cost on the step", async () => {
     const r = await h.client(h.A, (tx) =>
       createRun(tx, { tenantId: h.A.tenantId, agentId, workflowSlug: "manual", mode: "live" }),
     );
     const result = await runAgent(deps(), {
       tenantId: h.A.tenantId,
       agentVersionId: versionId,
-      skill: "docs.extract",
-      input: { documentId },
+      skill: "test.docs-read",
+      input: { documentId, as: "invoice" },
       runId: r.id,
       stepId: "step-extract",
     });
     expect(result.status).toBe("succeeded");
     if (result.status !== "succeeded") return;
     expect(result.output).toMatchObject({
-      lineCount: 6,
-      vendorName: "Northline Panel Supply",
+      readNow: true,
       status: "extracted",
+      extraction: { header: { vendorName: "Northline Panel Supply" } },
     });
-    expect(result.summary).toBe("Read 6 lines from Northline Panel Supply invoice 20418");
+    expect((result.output as { extraction: { lines: unknown[] } }).extraction.lines).toHaveLength(
+      6,
+    );
+    expect(result.summary).toBe("Read northline-20418.pdf");
     expect(result.sources).toContain(documentId);
     const [x] = await h.client(h.A, (tx) =>
       tx.select().from(docExtraction).where(eq(docExtraction.documentId, documentId)),
@@ -150,7 +180,7 @@ describe.skipIf(!harness)("docs tools in the runtime", () => {
     expect(body).toContain("Northline");
   });
 
-  it("docs.find-support links the extracted invoice to its transaction", async () => {
+  it("docs.find_support links the extracted invoice to its transaction", async () => {
     const txn = await h.client(h.A, async (tx) => {
       const [v] = await tx
         .insert(vendor)
@@ -180,7 +210,7 @@ describe.skipIf(!harness)("docs tools in the runtime", () => {
     const result = await runAgent(deps(), {
       tenantId: h.A.tenantId,
       agentVersionId: versionId,
-      skill: "docs.find-support",
+      skill: "test.docs-find-support",
       input: { transactionId: txn?.id },
       runId: r.id,
       stepId: "step-support",

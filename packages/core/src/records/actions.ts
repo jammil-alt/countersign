@@ -267,11 +267,3 @@ export function recordActionSpecs(
   }
   return specs;
 }
-
-/** The built-in fields and custom fields a Create or Update may set, by name. */
-export function writableFieldNames(
-  type: Pick<RecordType, "writable">,
-  custom: readonly CustomFieldDef[],
-): Set<string> {
-  return new Set([...type.writable, ...custom.map((c) => c.name)]);
-}

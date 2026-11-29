@@ -194,4 +194,50 @@ describe.skipIf(!h)("owners' suggestions", () => {
     const next = new Date(at.getTime() + 86_400_000);
     expect(await ownerSuggestions({ db: H.db, catalog }, H.A.tenantId, next)).toBe(0);
   });
+
+  // v0.25 (§10.26, "After the loop"): a recovery the plan should have had, three times in 14 days.
+  it("counts the loop's recoveries of one step (a change made, a result corrected)", async () => {
+    for (const [i, action] of (["change", "change", "correct"] as const).entries()) {
+      const [r] = await H.t.db
+        .insert(run)
+        .values({
+          tenantId: H.A.tenantId,
+          agentId,
+          agentVersionId: versionId,
+          workflowSlug: "bills",
+        })
+        .returning({ id: run.id });
+      const [s] = await H.t.db
+        .insert(stepRun)
+        .values({
+          tenantId: H.A.tenantId,
+          runId: r?.id as string,
+          nodeId: "book",
+          nodeType: "write",
+        })
+        .returning({ id: stepRun.id });
+      await H.t.db.insert(oversightDecision).values({
+        tenantId: H.A.tenantId,
+        runId: r?.id as string,
+        stepRunId: s?.id as string,
+        nodeId: "book",
+        seq: i + 1,
+        cause: "failed",
+        action,
+        ...(action === "correct"
+          ? { inputBefore: { account: null }, inputAfter: { account: "41" } }
+          : {}),
+        note: "The account it books to didn't exist",
+        model: "claude-sonnet-5-5",
+        costUsd: "0.0010",
+        agentVersionId: versionId,
+      });
+    }
+    const signals = await ownerSignals(H.db, H.A.tenantId, new Date());
+    expect(signals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "recovered", agentId, stepId: "book", count: 3 }),
+      ]),
+    );
+  });
 });

@@ -4,7 +4,6 @@
 
 import { describe, expect, it } from "vitest";
 import { docsRead } from "./docs";
-import { INBOUND_SKILLS, inboundGet } from "./inbound";
 import type { DocumentForTool, DocumentsPort, ToolInvocation } from "./types";
 
 const DOC = "0190a1b2-0000-7000-8000-0000000000d1";
@@ -86,13 +85,5 @@ describe("docs.read", () => {
     };
     expect(out.readNow).toBe(false);
     expect(calls).toEqual([]);
-  });
-});
-
-describe("comms.read-message", () => {
-  it("is a tool-mode skill over inbound.get, with its input and output", () => {
-    const [skill] = INBOUND_SKILLS;
-    expect(skill).toMatchObject({ id: "comms.read-message", mode: "tool", handler: "inbound.get" });
-    expect(skill?.output).toEqual(inboundGet.spec.output);
   });
 });

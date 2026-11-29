@@ -26,7 +26,7 @@ import {
   tenantPack,
   withTenant,
 } from "@countersign/db";
-import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { PACK_ID } from "../ids";
 import {
   SEARCH_PROVIDERS,
@@ -379,12 +379,4 @@ export async function searchNightly(
     }
   }
   return result;
-}
-
-/** How many query rows are kept for a site (for tests and the sources report). */
-export async function searchRowCounts(tx: Tx, tenantId: string, siteId: string) {
-  const [row] = await tx.execute<{ queries: number; pages: number }>(sql`
-    select (select count(*)::int from search_query_daily where tenant_id = ${tenantId} and site_id = ${siteId}) as queries,
-           (select count(*)::int from search_page_daily where tenant_id = ${tenantId} and site_id = ${siteId}) as pages`);
-  return { queries: Number(row?.queries ?? 0), pages: Number(row?.pages ?? 0) };
 }

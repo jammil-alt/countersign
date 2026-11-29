@@ -7,7 +7,7 @@
 
 import type { JsonObject } from "@countersign/core";
 // P-3: attachments both ways
-import { AttachmentSummary, EMAIL_SENDABLE_TYPES } from "@countersign/core";
+import { AttachmentSummary, EMAIL_SENDABLE_TYPES, redirectedSubject } from "@countersign/core";
 import { z } from "zod";
 import { type AttachmentLimits, describeOutbound, loadOutbound, summaries } from "../attachments";
 import {
@@ -568,6 +568,11 @@ export function createGmailConnector(options: GmailOptions = {}): GmailConnector
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
+          // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
+          // to its delivery address instead, its subject naming who it was for.
+          const delivery =
+            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+          if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
           const from = await senderOf(ctx);
           const replyTo = await replyToFor(services, input.replyTag);
           const messageId = messageIdFor(ctx.idempotencyKey, from);
@@ -575,9 +580,11 @@ export function createGmailConnector(options: GmailOptions = {}): GmailConnector
           const files = await loadOutbound(ctx, input.attachments, GMAIL_ATTACHMENT_LIMITS);
           const mime = buildPlainMessage({
             from: { address: from },
-            to: input.to,
+            to: delivery ? delivery.to : input.to,
             replyTo,
-            subject: input.subject,
+            subject: delivery
+              ? redirectedSubject(input.subject, check.contact.name)
+              : input.subject,
             text: input.text,
             messageId,
             date: ctx.now(),

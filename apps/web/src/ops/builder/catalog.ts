@@ -7,12 +7,13 @@ import {
   type BuilderCatalog, // P-4
   CONVERSE_SKILL,
   type EventTypeSpec,
-  isToolWrapper,
+  FORMS_REQUEST_SKILL,
   lookupSkill,
   type OpsConnection,
   type PermissionMatrix,
   parseSkillRef,
   processes,
+  REACH_OUT_SKILL,
   type SkillDefinition,
   type SkillKind,
   skillKind,
@@ -334,14 +335,16 @@ export function paletteConnectors(input: {
 // them: those are built to run as a step on their own. Tools a skill calls inside its own work,
 // and the handlers of step-only skills (a conversation, a reach-out), are not steps.
 function wrappedTools(data: BuilderData): Set<string> {
-  // Skill model (2026-11-10): the server lists them (`stepTools`), now the wrappers are gone.
-  if (data.catalog.stepTools) return new Set(data.catalog.stepTools);
-  const out = new Set<string>();
-  for (const s of data.catalog.skills) {
-    if (isToolWrapper(s.definition) && s.definition.handler) out.add(s.definition.handler);
-  }
-  return out;
+  // Skill model (2026-11-10): the server lists them (`stepTools`).
+  return new Set(data.catalog.stepTools ?? []);
 }
+
+/** The skills that run only as a step of their own (a conversation, a reach-out, a form). */
+const STEP_ONLY: ReadonlySet<string> = new Set([
+  CONVERSE_SKILL,
+  REACH_OUT_SKILL,
+  FORMS_REQUEST_SKILL,
+]);
 
 /**
  * The "Add a step" palette (ARCHITECTURE §10.5, §10.14; UI cleanup): triggers folded into a few
@@ -406,9 +409,8 @@ export function paletteSections(
   for (const s of data.catalog.skills) {
     // A pinned reference is offered only when the agent already uses it.
     if (s.source === "pinned" && !bundle.definition.skills.some((x) => x.skill === s.ref)) continue;
-    // R2: a skill that only wraps a tool is offered as that tool's read or write step; a
-    // conversation is its own step kind (R7).
-    if (isToolWrapper(s.definition) || parseSkillRef(s.ref).id === CONVERSE_SKILL) continue;
+    // The skills that run only as a step of their own are offered as their own step kinds.
+    if (STEP_ONLY.has(parseSkillRef(s.ref).id)) continue;
     // Skill model (2026-11-10): a retired kind (agent mode, rules then AI) is listed only so the
     // steps already using it type; it is never offered for a new step.
     if (s.palette === false) continue;

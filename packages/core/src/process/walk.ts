@@ -173,16 +173,3 @@ export function replaceSteps(
     return [step];
   });
 }
-
-/** Skill model (2026-11-10): the tools the processes' read and write steps call, each once. */
-export function processTools(processes: readonly Walkable[]): string[] {
-  const out = new Set<string>();
-  for (const p of processes) {
-    walkSteps(p, ({ step }) => {
-      if ((step.kind === "read" || step.kind === "write") && step.tool !== undefined) {
-        out.add(step.tool);
-      }
-    });
-  }
-  return [...out];
-}

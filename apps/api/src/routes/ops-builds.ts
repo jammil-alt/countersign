@@ -608,6 +608,11 @@ async function turn(
       // way is said so in the message, not reported: nothing is wrong. Anything else is reported
       // with why, so the next one says which rule it broke.
       const already = fit && "why" in fit && fit.why === "already_settled" ? fit.said : null;
+      // Staging, 2026-11-28 (MEZONAS-API-9 again): asked to draft a build that had no draft, the
+      // Builder answered "I'm drafting the agent now" with an edit to the draft; the edit was
+      // dropped as not fitting and the operator was told it was under way. A change dropped is
+      // said so under the Builder's words, as well as reported.
+      let dropped: string | null = null;
       if (answer.proposal && fit && "why" in fit && fit.why !== "already_settled") {
         reportProblem("the Builder proposed a change that doesn't fit the build", {
           kind: "build",
@@ -615,13 +620,14 @@ async function turn(
           why: fit.why,
           build: id,
         });
+        dropped = droppedProposal(answer.proposal.action.do, fit.why, prep.detail);
       }
       // BUILDER_QA AI-5: the change lines say what was stored, not what the answer sent.
       const kept =
         fresh.phase === row.phase ? readFitGap(set.fitgap ?? fresh.fitgap).decisions : [];
       await addMessage(scoped.tx, fresh, {
         role: "builder",
-        text: already ? `${answer.text}\n\n${already}` : answer.text,
+        text: [answer.text, already, dropped].filter((t): t is string => !!t).join("\n\n"),
         meta: {
           chips: answer.chips,
           changes: [
@@ -1007,6 +1013,34 @@ type ProposalFit =
   | { proposal: BuildProposal }
   | { why: Exclude<ProposalMiss, "already_settled"> }
   | { why: "already_settled"; said: string };
+
+/**
+ * What the Builder's reply says under its words when the change it proposed was dropped: that it
+ * wasn't made, why, and what to do instead, so its words never stand for a change that didn't
+ * happen.
+ */
+export function droppedProposal(
+  action: BuildProposal["action"]["do"],
+  why: Exclude<ProposalMiss, "already_settled">,
+  d: Pick<BuildDetail, "draft" | "build">,
+): string {
+  const head = "That change wasn't made:";
+  if (action === "edit_draft" && why === "wrong_phase" && !d.draft) {
+    return d.build.phase === "draft"
+      ? `${head} there is no draft yet to change. One may still be being written (it can take several minutes); it shows here when it lands.`
+      : `${head} there is no draft yet to change. Draft it now (or move the build on to its draft) first.`;
+  }
+  const reason: Record<Exclude<ProposalMiss, "already_settled">, string> = {
+    not_an_open_item: "the item it names isn't open on this build.",
+    not_a_closed_item: "the item it names isn't closed.",
+    not_a_failed_check: "that check isn't failing in QA.",
+    not_an_earlier_phase: "the build can only go back to an earlier phase.",
+    wrong_phase: `it can't be made while the build is in its ${d.build.phase}.`,
+    unknown_step: "the step it names isn't in the draft.",
+    unknown_request: "the Dev queue request it names isn't open under that number.",
+  };
+  return `${head} ${reason[why]}`;
+}
 
 /**
  * The Builder's proposal if it fits the build: an item it names is this build's and in the state
@@ -1922,7 +1956,10 @@ export async function draftSkillNow(
       kind: "phase",
       from,
       to: "draft",
-      reason: "Drafted at once from the description, without the questions or the fit-gap.",
+      reason:
+        from === "draft"
+          ? "Drafted again: the first draft was abandoned without landing."
+          : "Drafted at once from the description, without the questions or the fit-gap.",
       userId,
     });
     await addMessage(scoped.tx, r, {
@@ -1934,6 +1971,13 @@ export async function draftSkillNow(
   });
 }
 
+/**
+ * How long a build may sit in its draft with no agent before its draft counts as abandoned and can
+ * be drafted again. DECISION (2026-11-28): 20 minutes, over three times the longest draft seen
+ * (6 minutes on staging) and longer than a BuildDraftWorkflow's step may run (15).
+ */
+export const DRAFT_ABANDONED_MS = 20 * 60_000;
+
 export async function draftNow(ctx: LongCtx, id: string, given: string | null): Promise<void> {
   const userId = ctx.session.user.id;
   // 1. The build is an open agent build with no draft yet, and there is something to draft from.
@@ -1944,7 +1988,20 @@ export async function draftNow(ctx: LongCtx, id: string, given: string | null): 
     if (r.kind !== "agent") {
       throw new HttpError(422, "not_an_agent", "a skill is drafted in its own conversation");
     }
-    if (r.phase !== "intake" && r.phase !== "fitgap") {
+    // Staging, 2026-11-28: the move into the draft is claimed before the Builder writes it, which
+    // took 6 minutes there, and a retry meanwhile was told "already has its draft" with no draft
+    // to see. A draft still being written says so; one that never landed (the Worker stopped
+    // mid-draft: no agent, nothing written for DRAFT_ABANDONED_MS) is drafted again. Two at once
+    // are still one: whichever lands second finds the agent there and its own is discarded.
+    const writing = r.phase === "draft" && !r.agentId;
+    if (writing && Date.now() - r.updatedAt.getTime() < DRAFT_ABANDONED_MS) {
+      throw new HttpError(
+        409,
+        "drafting",
+        "this build's draft is still being written: look again in a few minutes",
+      );
+    }
+    if (r.phase !== "intake" && r.phase !== "fitgap" && !writing) {
       throw new HttpError(409, "same_phase", "this build already has its draft");
     }
     if (r.agentId) {

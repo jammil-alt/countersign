@@ -956,12 +956,12 @@ describe("needs help", () => {
     });
     expect(memory[0]).toMatchObject({ note: expect.stringContaining("Under Reports") });
     expect(h.agentCalls.at(-1)).toMatchObject({
-      input: { site: "x", help: "Under Reports" },
+      input: { site: "x", help: { from: "person", answer: "Under Reports" } },
       keyNode: "find:h1",
     });
     expect(h.row("find")?.output).toEqual({
       found: true,
-      input: { site: "x", help: "Under Reports" },
+      input: { site: "x", help: { from: "person", answer: "Under Reports" } },
     });
     expect(runner.names()).toContain("find:help:run");
   });
@@ -1003,7 +1003,9 @@ describe("needs help", () => {
         fields: [{ name: "keep" }, { name: "answer" }],
       });
       // The step runs again with the words either way; they are kept only when remembered.
-      expect(h.agentCalls.at(-1)).toMatchObject({ input: { help: "Bill the employee." } });
+      expect(h.agentCalls.at(-1)).toMatchObject({
+        input: { help: { from: "person", answer: "Bill the employee." } },
+      });
       expect(memory).toHaveLength(keep === "remember" ? 1 : 0);
     }
     expect(helpAnswer("Plain words.")).toEqual({ text: "Plain words.", remember: true });

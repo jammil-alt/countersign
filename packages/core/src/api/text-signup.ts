@@ -60,7 +60,6 @@ export const TextSignupLink = z.object({ url: z.string() });
 export const TextInvitations = z.strictObject({
   contactIds: z.array(Id).min(1).max(TEXT_INVITE_BATCH_MAX),
 });
-export type TextInvitationsInput = z.input<typeof TextInvitations>;
 
 export const TEXT_INVITE_SKIPS = [
   "not_found",

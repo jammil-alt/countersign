@@ -9,12 +9,6 @@ export const METHOD_LABEL: Record<Method, string> = {
   rules_then_ai: "Rules then AI",
 };
 
-export const METHOD_LINE: Record<Method, string> = {
-  rules: "Code over plain rules, no model",
-  ai: "A model call with typed input and output",
-  rules_then_ai: "Rules first; the model only for what they leave open",
-};
-
 /** Skill model (2026-11-10): what each kind of skill is, in a line (a card's hover). */
 export const KIND_LINE: Record<SkillKind, string> = {
   deterministic: "Rules or built-in code: the same answer every time, no model",

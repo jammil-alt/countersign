@@ -142,6 +142,11 @@ export const NotificationCounts = z.strictObject({
   // v0.12 W2-G: the credits beyond the included ones that block stands for, when the client's
   // block (`tenant.settings.billing.creditBlock`) is not 2,500.
   credits: z.number().int().min(0).optional(),
+  /**
+   * v0.25 (§10.26): items waiting: how many continue a run's conversation with its area owner
+   * (a question after one the person already had a part in).
+   */
+  followUps: z.number().int().min(0).optional(),
 });
 export type NotificationCounts = z.infer<typeof NotificationCounts>;
 

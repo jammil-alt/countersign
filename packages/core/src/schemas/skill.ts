@@ -330,22 +330,13 @@ export function ruleParameterProblem(def: {
 
 /**
  * The skill's method: its own, else derived from `mode` (stored rows): `tool` is code, so `rules`;
- * `task` and `agent` run a model, so `ai`. A `tool` skill that only wraps one tool is `rules` too,
- * but it is retiring (`isToolWrapper`): a process reads or writes through the tool directly.
+ * `task` and `agent` run a model, so `ai`.
  */
 export function skillMethod(def: {
   method?: SkillMethod | undefined;
   mode: SkillMode;
 }): SkillMethod {
   return def.method ?? (def.mode === "tool" ? "rules" : "ai");
-}
-
-/**
- * A skill that is only a tool by another name: `tool` mode, a handler and no other tools. These
- * retire (docs/plan.md §9 R2): a v4 process uses the tool as a `read` or `write` step instead.
- */
-export function isToolWrapper(def: Pick<SkillDefinition, "mode" | "handler" | "tools">): boolean {
-  return def.mode === "tool" && def.handler !== undefined && def.tools.length === 0;
 }
 
 /** Every tool a skill may call: its handler plus its listed tools. */

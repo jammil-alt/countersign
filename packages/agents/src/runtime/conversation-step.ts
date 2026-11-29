@@ -17,7 +17,6 @@ import {
   ConverseInput as ConverseInputSchema,
   type ConverseLine,
   type ConverseOutcome,
-  type ConverseTo,
   processes,
 } from "@countersign/core";
 import type { RuntimeDeps } from "./context";
@@ -377,9 +376,4 @@ async function endedResult(
 /** The executor's `conversation` port over an engine. */
 export function conversationRunner(deps: ConversationRunnerDeps): ConversationPort {
   return { conversation: (input) => runConversationStep(deps, input) };
-}
-
-/** Who the conversation is with, as the engine reads it (for adapters and views). */
-export function talkTo(talk: ConversationTalk): ConverseTo {
-  return talk.kind === "call" ? talk.brief.to : talk.input.to;
 }

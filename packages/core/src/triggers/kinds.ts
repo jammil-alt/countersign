@@ -289,8 +289,3 @@ export function passToAgentEvent(input: z.input<typeof AccountRequestPassedPaylo
     payload,
   };
 }
-
-/** `reply.confirm` and the polite reply go out on the channel the message came in on. */
-export function repliesOn(channel: MessageChannel): channel is InboundChannel {
-  return (INBOUND_CHANNELS as readonly string[]).includes(channel);
-}

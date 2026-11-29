@@ -6,7 +6,7 @@
 // builder words it (and warns when the client lacks something); nothing here is a gate.
 
 import { skillTools } from "../schemas/skill";
-import { SHARED_AREA, type ToolSpec } from "../schemas/tool";
+import type { ToolSpec } from "../schemas/tool";
 import { lookupSkill, type TypingContext } from "../template/typer";
 import { ACTION_SPECS } from "./actions";
 import type { Process, Step } from "./schema";
@@ -132,11 +132,6 @@ export function stepDataUse(step: Step, ctx: DataUseContext): StepDataUse {
 /** True when the step keeps nothing: it only reads, or uses no tool (kept in this run only). */
 export function keepsNothing(use: StepDataUse): boolean {
   return use.applies && use.unknown === undefined && use.touches.every((t) => t.verb === "reads");
-}
-
-/** Whether a touch is on the shared business records (§5.2). */
-export function isSharedRecord(t: Pick<DataTouch, "area">): boolean {
-  return t.area === SHARED_AREA;
 }
 
 /** Every step of a process with what it does with data, in run order. */

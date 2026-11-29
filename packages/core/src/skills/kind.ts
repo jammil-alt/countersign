@@ -110,8 +110,7 @@ export function skillIsWriter(
 
 /**
  * Why a skill isn't offered for a new step, in plain words; null when it is: a retired kind
- * (`retiredSkillReason`), or a skill that writes (`skillIsWriter`). A tool wrapper is not covered
- * here (`isToolWrapper`): its tool is offered as a step instead.
+ * (`retiredSkillReason`), or a skill that writes (`skillIsWriter`).
  */
 export function newStepSkillReason(
   def: Pick<SkillDefinition, "mode" | "method" | "handler" | "tools" | "reads"> & {
@@ -119,17 +118,11 @@ export function newStepSkillReason(
     loop?: SkillDefinition["loop"];
   },
   tools?: SkillToolLookup,
-  /** §1.88: skills replaced for new steps (a pack's `superseded`), id → the replacement's id. */
-  superseded?: Readonly<Record<string, string>>,
 ): string | null {
   const retired = retiredSkillReason(def);
   if (retired) return retired;
   // A Loop skill is a Loop step's, not a Do step's (§8): the Loop form picks it.
   if (def.loop !== undefined) return "A Loop skill is used in a Loop step.";
-  const by = def.id !== undefined ? superseded?.[def.id] : undefined;
-  if (by) {
-    return `Replaced for new steps by ${by}: steps that already use this skill keep running it.`;
-  }
   const writes = skillWriteTools(def, tools);
   if (writes.length > 0) {
     return `Skills never write: this one changes something through "${writes[0]}". Use the skill that only reads, then a write step.`;

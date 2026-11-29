@@ -62,6 +62,7 @@ function numbers(counts: NotificationCounts, locale: Locale, weekStart?: string)
     changes: fmt.format(counts.changes ?? 0),
     // v0.12 W2-G: the count the billing pass gives, else the block × 2,500.
     credits: fmt.format(counts.credits ?? (counts.block ?? 0) * CREDITS_BLOCK),
+    followUps: fmt.format(counts.followUps ?? 0),
     week,
   };
 }
@@ -75,12 +76,19 @@ function sentences(input: RenderInput): { headline: string; line: string | null;
     // you", as its direct sends did: the kind's fixed sentence and a count, never the notice's
     // own words (§11.3), and no new sentence to translate.
     case "items_waiting":
-    case "urgent":
+    case "urgent": {
+      // v0.25 (§10.26): a follow-up in a run's conversation with its owner says so, as a count.
+      const items = input.counts.items ?? 0;
+      const follow = input.kind === "items_waiting" ? (input.counts.followUps ?? 0) : 0;
       return {
-        headline: w.itemsWaiting.subject(input.counts.items ?? 0, x),
-        line: null,
+        headline:
+          items === 1 && follow === 1
+            ? w.itemsWaiting.followUp.only
+            : w.itemsWaiting.subject(items, x),
+        line: follow > 0 && items > 1 ? w.itemsWaiting.followUp.line(follow, x) : null,
         action: w.itemsWaiting.action,
       };
+    }
     case "weekly_table":
       return {
         headline: w.weeklyTable.subject(x),

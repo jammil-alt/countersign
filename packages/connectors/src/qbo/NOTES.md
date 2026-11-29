@@ -314,3 +314,43 @@ the fake; to check in the sandbox:
 4. UNCHECKED: the `requestid` makes a resent create return the first entry.
 5. Journal entries aren't synced (`QBO_SYNCED_ENTITIES`); the close reads what it wrote from its
    own `close_entry` rows.
+
+## Customers, items and invoices, and the sample company (owner, 2026-11-29)
+
+`sales.ts` adds three writes, each an external action behind approval: `qbo.customer.create`
+(`POST /customer`, a job with `Job: true`, `ParentRef` and `BillWithParent: false`),
+`qbo.item.create` (`POST /item`, `Type` `NonInventory` or `Service`, `IncomeAccountRef`, and
+`PurchaseCost`, `PurchaseDesc` and `ExpenseAccountRef` for something bought) and
+`qbo.invoice.create` (`POST /invoice`, `SalesItemLineDetail` lines with `ItemRef`, `Qty` and
+`UnitPrice`, `CustomerMemo`, `PrivateNote` with the mark `[Mezonas <reference>]`, `EmailStatus:
+"NotSet"`). The Sandbox's "Put it in QuickBooks" (apps/api `sandbox/sample-quickbooks.ts`) is their
+first user. Built against the fake; nothing has been called live. To check in the sandbox company:
+
+1. UNCHECKED: 6240 ("Duplicate Name Exists") is the answer for a customer's display name already
+   used by a customer, vendor or employee, and for an item's name already used by an item.
+2. UNCHECKED: a job made with `Job: true` and `ParentRef` shows under its parent as a sub-customer
+   (not one of QuickBooks' newer "Projects", which the API doesn't create), with
+   `FullyQualifiedName` "Parent:Job". A job's display name must be unique on its own, not only
+   under its parent: we compare it with every customer's.
+3. UNCHECKED: a `NonInventory` or `Service` item needs `IncomeAccountRef` (we always send one and
+   the fake refuses one without), and an item with a `PurchaseCost` needs `ExpenseAccountRef`
+   (we refuse one without). Names are at most 100 characters and can't hold a colon; whether a
+   double quote is taken (the sample's item names carry none).
+4. UNCHECKED: `PurchaseCost` and `UnitPrice` take 4 decimals (we refuse more).
+5. UNCHECKED: `select * from Invoice where DocNumber = '…'` matches exactly; we compare the number
+   on letters and digits after. Whether a company without custom transaction numbers keeps the
+   `DocNumber` we send or numbers the invoice itself (we'd then not find it by number: the mark in
+   its private note still names it to the retry, but the sample's second run would make another).
+   The sample's preview reads invoices by `select * from Invoice where TxnDate >= '…'` (three
+   years, paged by `orderby Id`), as it reads bills and purchases: unchecked on Invoice.
+6. UNCHECKED: `EmailStatus: "NotSet"` on a new invoice sends nothing to the customer, and a
+   customer's email on the invoice (`BillEmail`, which we don't send) isn't filled in and sent
+   from the customer record by itself.
+7. UNCHECKED: whether automated sales tax adds tax to an invoice made this way (lines with no
+   `TaxCodeRef`). If it does, the total no longer matches and the write fails as `TOTAL_CHANGED`
+   for a person to look at, after QuickBooks made the invoice.
+8. UNCHECKED: an account's `AcctNum` is kept when the company has account numbers off (the
+   sample's accounts carry numbers), and a sub-account named like a top-level account ("Fuel"
+   under "Automobile" in Intuit's sample company) doesn't make a top-level "Fuel" a duplicate.
+9. There is no `qbo.payment.create` yet, so the sample's "partly paid" invoice is left open in
+   full and the preview says so.

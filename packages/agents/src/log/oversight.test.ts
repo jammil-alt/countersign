@@ -4,7 +4,7 @@
 // a recorded decision make no model call; the step's data stays in a tool result.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { OversightSettings, processes } from "@countersign/core";
+import { OversightSettings, ownerThreadPart, processes } from "@countersign/core";
 import {
   agent,
   externalAction,
@@ -245,7 +245,13 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
         request(READ_STEP, ids),
       );
       expect(verdict.action, JSON.stringify(answer)).toBe("none");
-      expect(await decisions(ids.runId)).toEqual([]);
+      // Migration 0105: kept as not used, with why and its cost, and no intervention.
+      const kept = await decisions(ids.runId);
+      expect(kept.map((d) => d.action)).toEqual(["not_used"]);
+      expect(kept[0]?.note).toContain("Not used: ");
+      const totals = await store().runTotals(h.A.tenantId, ids.runId);
+      expect(totals.count).toBe(0);
+      expect(Number(totals.costUsd)).toBeGreaterThan(0);
     }
   });
 
@@ -340,14 +346,16 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     );
     expect(verdict).toEqual({ action: "none", reason: "the run's interventions are used up" });
     expect(limited.requests).toHaveLength(0);
-    // maxCostUsd: spent.
+    // maxCostUsd: spent. A first review of another step: a second review of a step is in the
+    // owner's loop, which has the loop's budget.
     const broke = new FakeModel([finish({ action: "retry", note: "n", sources: [] })]);
     expect(
       await overseeStep(
         h.deps(broke),
         store(),
         request(READ_STEP, ids, {
-          seq: 2,
+          seq: 1,
+          nodeId: `${READ_STEP.id}-next`,
           settings: OversightSettings.parse({ review: "failures", maxCostUsd: "0.0000" }),
         }),
       ),
@@ -432,6 +440,51 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     expect(item?.assigneeRole).toBe("client_admin");
   });
 
+  // v0.25 (§10.26): the question keeps the lookups made before it, for the run's conversation.
+  it("keeps the lookups made before a question on its item, which a conversation reads", async () => {
+    const ids = await failedStep(READ_STEP, { note: "x" });
+    const recorded = await store().record(h.A.tenantId, {
+      runId: ids.runId,
+      stepRunId: ids.stepRunId,
+      nodeId: READ_STEP.id,
+      seq: 1,
+      cause: "failed",
+      action: "ask",
+      inputBefore: null,
+      inputAfter: null,
+      note: "Three liability accounts fit.",
+      sources: [],
+      proposal: null,
+      model: "fake",
+      costUsd: "0",
+      tokensIn: 0,
+      tokensOut: 0,
+      agentId,
+      agentVersionId: versionId,
+      ask: {
+        title: "Before we try again: which account?",
+        question: "Which account?",
+        stepLabel: "Read the note",
+        dueAt: new Date(Date.now() + 3_600_000),
+        test: false,
+        lookups: [{ tool: "qbo.account.query", count: 3 }],
+      },
+    });
+    const [item] = await h.client(h.A, (tx) =>
+      tx
+        .select()
+        .from(inboxItem)
+        .where(eq(inboxItem.id, recorded.inboxItemId ?? "")),
+    );
+    expect(item?.payload).toMatchObject({
+      question: "Which account?",
+      ownerLookups: [{ tool: "qbo.account.query", count: 3 }],
+    });
+    expect(ownerThreadPart({ ...(item as NonNullable<typeof item>) })).toBe("owner_ask");
+    // The note stays the operator's.
+    expect(JSON.stringify(item?.payload)).not.toContain("liability");
+  });
+
   // ── v0.13 M32: checkpoints ─────────────────────────────────────────────────────────────────
 
   it("reviews a checkpoint with its output in the tool result; continue is no intervention", async () => {
@@ -505,7 +558,8 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     const verdict = await overseeStep(h.deps(model), store(), request(WRITE_STEP, ids, checkpoint));
     expect(verdict).toEqual({ action: "none", reason: "retry_with is not allowed for this step" });
     expect(model.requests[0]?.system).toContain("can't run again");
-    expect(await decisions(ids.runId)).toEqual([]);
+    // Migration 0105: kept as not used, never as the retry it asked for.
+    expect((await decisions(ids.runId)).map((d) => d.action)).toEqual(["not_used"]);
   });
 
   it("titles a checkpoint's ask for going on, not trying again", async () => {

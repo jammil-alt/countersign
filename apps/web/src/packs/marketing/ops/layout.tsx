@@ -71,30 +71,6 @@ export function MarketingLayout({
   );
 }
 
-/** A screen whose milestone hasn't come yet: its heading, and when it comes. */
-export function ComingScreen({
-  title,
-  milestone,
-  line,
-  testId,
-}: {
-  title: string;
-  /** e.g. "M44". */
-  milestone: string;
-  /** What the screen will show, in one plain line. */
-  line: string;
-  testId: string;
-}) {
-  return (
-    <MarketingLayout title={title} testId={testId}>
-      <div className="ds-empty" data-testid={`${testId}-coming`}>
-        <p className="font-medium text-ink">Coming in {milestone}</p>
-        <p className="text-ink-muted">{line}</p>
-      </div>
-    </MarketingLayout>
-  );
-}
-
 // ── M44: what the read screens share (docs/plan.md §1.74) ──────────────────────────────────────
 // The site and period picker (kept in the address, so a link or a reload keeps them), the line that
 // says which days a report covers and how far they are counted, and the words for its figures.
