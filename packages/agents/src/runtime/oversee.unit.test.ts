@@ -181,6 +181,7 @@ describe("the owner reviews v4 steps", () => {
     const sent = model.requests[0];
     expect(String(sent?.system)).toContain(OVERSIGHT_PREAMBLE);
     expect(String(sent?.system)).toContain(`calls the tool ${TESTKIT_UPDATE_TOOL}`);
+    expect(String(sent?.system)).not.toContain("## Already in the client's tool");
     expect(finishEnum(sent)).toEqual(["retry", "retry_with", "ask", "stop"]);
     expect(records[0]).toMatchObject({
       action: "retry_with",
@@ -492,6 +493,8 @@ describe("the owner reviews v4 steps", () => {
     expect(String(sent?.system)).toContain(CHECKPOINT_PREAMBLE);
     expect(String(sent?.system)).not.toContain(WATCH_PREAMBLE);
     expect(readStep(sent)).not.toHaveProperty("signals");
+    // Staging, R-a21c0d: before the write, it checks what it would add isn't there already.
+    expect(String(sent?.system)).toContain("## Already in the client's tool");
   });
 });
 

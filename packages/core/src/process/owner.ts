@@ -182,11 +182,16 @@ export function processCheckpoints(
 ): string[] {
   const own = (p: Pick<Process, "steps">): Set<string> => {
     const fed = new Set<string>();
-    walkSteps(p, ({ step }) => {
+    walkSteps(p, ({ step, loops }) => {
       if (!writesForCheckpoints(step, ctx)) return;
-      for (const r of collectRefs(inputsOf(step)).refs) {
-        const [root, id] = r.path;
-        if (root === "steps" && id !== undefined) fed.add(id);
+      // Staging, 2026-11-29 (R-a21c0d): a write inside a for-each reads its item, not the step
+      // whose list the loop goes over, so that step was never checked before the writes it fed.
+      // The list a loop of writes goes over feeds them as much as their own inputs do.
+      for (const source of [inputsOf(step), ...loops.map((l) => l.over)]) {
+        for (const r of collectRefs(source).refs) {
+          const [root, id] = r.path;
+          if (root === "steps" && id !== undefined) fed.add(id);
+        }
       }
     });
     const out = new Set<string>();

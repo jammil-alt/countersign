@@ -320,6 +320,15 @@ const LOOP_LINES = [
   "When an AI step should run again knowing something it didn't (what the person said, what you found), give that in `instruction` with `retry` or `retry_with`. It never changes the step's tools, approvals or permissions.",
 ];
 
+// Staging, 2026-11-29 (R-a21c0d): a receipt already in QuickBooks (the card feed brought it in
+// first) was laid out and proposed again, and nothing looked. Before a write, the owner checks
+// the client's tool for what it would add, and leaves out what is there.
+const ALREADY_THERE_LINES = [
+  "## Already in the client's tool",
+  "Before a write that adds records (an expense, a bill, an invoice, a payment), check that what it would add isn't there already: look it up with the read tools offered, by its number, or by its date (a few days either side, on any account) and its amount. A record is already there when its number matches, or when its amount and date (within a few days) agree and nothing about the payee or account contradicts it.",
+  "If one is, `correct` the result to leave it out (every field kept, that record removed and any count or total that included it brought down), and name the record already there in your note with its id in `sources`. Without `correct`, `stop`. Leave in what isn't there. When you can't tell whether it is the same, `ask`.",
+].join("\n");
+
 // P-4: what a conversation's failed turn may decide (docs/plan.md §1.66); R6: the owner's rule for
 // every conversation (core `OWNER_CONVERSATION_ALLOWED`).
 const CONVERSE_FAILED_ACTIONS = OWNER_CONVERSATION_ALLOWED.failed;
@@ -773,6 +782,8 @@ export async function overseeStep(
     ...(changeTools.length > 0 ? [changeSection(deps, changeTools, req.changes?.left ?? 0)] : []),
     ...(callable.length > 0 ? [callSection(callable, req.calls?.left ?? 0)] : []),
     ...(fixesFlow ? [FIX_FLOW_LINES.join("\n")] : []),
+    // A checkpoint is a step whose output a later step writes from.
+    ...(checkpoint ? [ALREADY_THERE_LINES] : []),
     ...(language ? [language] : []),
   ].join("\n\n");
   const data = {
