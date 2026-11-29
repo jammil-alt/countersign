@@ -2,8 +2,8 @@
 // badges, each version's readable diff against its parent, publish a draft, roll back to an older
 // version. On a client agent: "Based on template vN", update available, and its customizations
 // against the template; on a template: "Used by", with versions behind and open conflicts. The
-// test bench sits with them (the owner's review: test before you publish, beside the versions).
-import { type ReactNode, useState } from "react";
+// test bench has its own Tests tab (owner, 2026-11-29).
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { ResponseOf } from "../../api/client";
 import { type AgentSummary, apiRoutes, type VersionSummary } from "../../api/routes";
@@ -58,7 +58,6 @@ export function VersionsTab({
   base,
   update,
   template,
-  tests,
   onChanged,
 }: {
   agent: AgentSummary;
@@ -71,8 +70,6 @@ export function VersionsTab({
    * it already; left out, the tab fetches it itself.
    */
   template?: ApiState<AgentDetail> | null;
-  /** The test bench, shown with the versions. */
-  tests?: ReactNode;
   onChanged(): void;
 }) {
   const sorted = [...versions].sort((a, b) => b.version - a.version);
@@ -267,18 +264,6 @@ export function VersionsTab({
           <VersionDiff agentId={agent.id} versionId={selected} versions={versions} />
         ) : null}
       </div>
-
-      {tests ? (
-        <section className="flex flex-col gap-4" id="tests" data-testid="agent-versions-tests">
-          <div>
-            <h2 className="type-subheading text-ink">Test before you publish</h2>
-            <p className="text-sm text-ink-muted">
-              Run the cases against a version. Test runs never write to a client's tools.
-            </p>
-          </div>
-          {tests}
-        </section>
-      ) : null}
 
       {agent.kind === "client" && agent.templateId ? (
         <CustomizationsCard key={liveId ?? "none"} agentId={agent.id} />
