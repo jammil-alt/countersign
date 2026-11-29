@@ -19,7 +19,6 @@ import {
   shortlistCatalogBlock,
 } from "@countersign/agents";
 import {
-  isToolWrapper,
   newStepSkillReason,
   PLATFORM_EVENT_TYPES,
   processes,
@@ -116,9 +115,7 @@ describe("what the Builder knows", async () => {
     const lookup = toolLookup(platform.tools.specs());
     for (const def of platform.catalog.list()) {
       if (offered.has(def.id)) continue;
-      const why = isToolWrapper(def)
-        ? "wraps one tool"
-        : newStepSkillReason(def, lookup, platform.superseded);
+      const why = newStepSkillReason(def, lookup);
       expect(why, `${def.id} is held back with no reason`).toBeTruthy();
     }
   });

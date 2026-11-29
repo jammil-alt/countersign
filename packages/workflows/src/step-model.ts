@@ -418,6 +418,9 @@ function loadDo(
         maxTurns: c.maxTurns,
         messages: c.messages,
         deadline: c.deadline,
+        // Staging, 2026-11-28: the step's input (the questions an earlier step prepared) was
+        // dropped here, so the conversation asked its own. It goes in as data.
+        ...(Object.keys(input).length > 0 ? { context: input } : {}),
       } as processes.Step;
     }
     case "automation":

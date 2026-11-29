@@ -50,15 +50,6 @@ export function defineRoute<
 }
 
 export type RouteResponse<T extends RouteSpec> = z.infer<T["response"]>;
-export type RouteBody<T extends RouteSpec> = T["body"] extends z.ZodType
-  ? z.input<T["body"]>
-  : never;
-export type RouteQuery<T extends RouteSpec> = T["query"] extends z.ZodType
-  ? z.input<T["query"]>
-  : never;
-export type RouteParams<T extends RouteSpec> = T["params"] extends z.ZodType
-  ? z.input<T["params"]>
-  : never;
 
 /** `/api/ops/*` is the back office; everything else under /api is the portal or shared. */
 export function routeFamily(route: Pick<RouteSpec, "path">): "ops" | "portal" {

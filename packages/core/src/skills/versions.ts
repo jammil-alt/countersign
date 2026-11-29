@@ -13,7 +13,6 @@ import {
 } from "../process/validate";
 import { allSteps } from "../process/walk";
 import type { JsonSchema } from "../schemas/common";
-import { parseSkillRef } from "../schemas/common";
 import type { SkillDefinition } from "../schemas/skill";
 import { collectRefs } from "../template/template";
 import { lookupSkill, schemaTypes, typesCompatible } from "../template/typer";
@@ -344,9 +343,4 @@ export function withStepSkill(process: Process, stepId: string, toRef: string): 
       return s;
     });
   return { ...process, steps: swap(process.steps) };
-}
-
-/** The version a reference pins, or null when it follows the live one. */
-export function pinnedVersion(ref: string): number | null {
-  return parseSkillRef(ref).version;
 }

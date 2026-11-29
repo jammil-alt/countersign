@@ -21,8 +21,6 @@ export const EXAMPLES_PER_ACCOUNT = 5;
 /** At most this many accounts on one account-questions card. */
 export const QUESTIONS_MAX = 10;
 
-export type AccountNoteView = LedgerAccountView["notes"][number];
-
 /** An account as the platform's ledger lists it, with the payees most often booked there. */
 export interface AccountView extends LedgerAccountView {
   /** Payees most often booked here (approved or posted bookings), most first. */

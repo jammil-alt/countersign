@@ -73,7 +73,6 @@ import {
   skill,
   skillVersion,
   stepRun,
-  tenant,
   tenantChange,
   tenantKey,
   tenantPack,
@@ -171,7 +170,10 @@ let counter = 0;
 
 export async function insertClient(db: Db, name: string): Promise<ClientFixture> {
   const n = ++counter;
-  const [t] = await db.insert(tenant).values({ name }).returning();
+  // Named columns only, as membership below: 0106's `locked_at` and `lock` are missing on a
+  // database stopped at an earlier migration.
+  const [t] = await db.$client<{ id: string }[]>`
+    insert into tenant (name) values (${name}) returning id`;
   if (!t) throw new Error("no tenant");
   const tenantId = t.id;
   const [u] = await db
@@ -1030,7 +1032,7 @@ export async function insertClient(db: Db, name: string): Promise<ClientFixture>
       bValue: "amazon",
       createdBy: u.id,
     });
-  // 0104: a reconciliation, the platform's since then, with an item and a match.
+  // 0107: a reconciliation, the platform's since then, with an item and a match.
   const [recArea] = await db.$client<{ present: boolean }[]>`
     select exists (select 1 from information_schema.columns
       where table_name = 'reconciliation' and column_name = 'area') as present`;

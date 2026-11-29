@@ -1,8 +1,7 @@
 // The skills library and the Builder through the API (ARCHITECTURE §9.2, §9.6, §14): operator
 // skills are created, versioned, published, rolled back and assigned, shared or for one client;
 // the Builder drafts and revises with FakeModel answers that break its rules, and its drafts are
-// saved as drafts that keep approvals on. Wave 3b: the Builder drafts and revises v4 processes; a
-// v3 version it revises is read through the converter, every id kept (docs/plan.md §1.86).
+// saved as drafts that keep approvals on.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
 import { type AgentBundle, steps } from "@countersign/core";

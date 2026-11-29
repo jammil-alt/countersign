@@ -4,8 +4,7 @@
 // otherwise (`otherwise:<id>`), or a for-each's or repeat's block (`loop:<step id>`). New step and
 // path ids are generated once and never regenerated, so merges can line them up (invariant 3).
 //
-// DECISION: a parallel tree to `../model`, not a rewrite of it: v3 and v4 are read until wave 4
-// deletes them, so the v4 builder keeps working and nothing here depends on it.
+// DECISION: a parallel tree to `../model`, not a rewrite of it: nothing here depends on it.
 
 import { steps, uuidv7 } from "@countersign/core";
 
@@ -295,8 +294,6 @@ export function endSteps(workflow: Pick<Workflow, "steps">): EndStep[] {
     .map((l) => l.step)
     .filter((s): s is EndStep => s.kind === "end");
 }
-
-export const NOTHING_TO_DO_DEFAULT = "";
 
 /** What an End delivers: outputs by id, or nothing to do with its reason (never both, §9). */
 export function setEndOutputs(

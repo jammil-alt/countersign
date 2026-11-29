@@ -121,9 +121,3 @@ export async function readPrivateKey(prompt: string): Promise<string | null> {
     return null;
   }
 }
-
-export async function hasPrivateKey(): Promise<boolean> {
-  if (FIXTURES) return memory.has(KEY.signing);
-  // Asking whether it exists must not prompt: the device id stands for it (both are set together).
-  return (await get(KEY.device)) !== null;
-}

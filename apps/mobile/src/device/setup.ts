@@ -69,8 +69,3 @@ export async function registerPhone(api: ApiClient, pushToken: string | null): P
   await saveDeviceId(device.id);
   return device.id;
 }
-
-/** A new push token for a registered phone (tokens change after a reinstall or a restore). */
-export async function updatePushToken(api: ApiClient, deviceId: string, token: string | null) {
-  await api.call(routes.updateDevice, { params: { id: deviceId }, body: { pushToken: token } });
-}

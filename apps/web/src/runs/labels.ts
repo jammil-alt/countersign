@@ -90,6 +90,10 @@ const TOOLS: Record<string, string> = {
   // P-2: QuickBooks ingredients (docs/plan.md §1.64).
   "qbo.vendor.create": "Add a vendor",
   "qbo.purchaseorder.create": "Create a purchase order",
+  // Owner, 2026-11-29: the sales writes.
+  "qbo.customer.create": "Add a customer",
+  "qbo.item.create": "Add a product or service",
+  "qbo.invoice.create": "Create an invoice",
   "webhook.event.send": "Send to the client's webhook",
   "zoho_crm.record.create": "Create a record",
   "zoho_crm.record.update": "Update a record",
@@ -161,10 +165,6 @@ const TOOLS: Record<string, string> = {
   "testkit.record.query": "Find records",
   // §1.88: the vendor catalog's reads and Save to records steps. Register item is the matching
   // pipeline's step 5, as the owner names it.
-  "materials.vendor.match": "Find the vendor",
-  "materials.vendor_items.lookup": "Look up the vendor's items",
-  "materials.vendor_items.similar": "Find the vendor's closest items",
-  "materials.master_items.candidates": "Find master items it could be",
   "materials.vendor_items.list": "Read a vendor's catalog",
   "materials.vendor_items.for_item": "Read a master item's vendors",
   "materials.vendor_items.register": "Register item",
@@ -172,7 +172,6 @@ const TOOLS: Record<string, string> = {
   "materials.vendor_items.import": "Import a vendor's price list",
   "materials.vendor_item.set_preferred": "Mark the preferred vendor",
   "materials.vendor_item.discontinue": "Discontinue a vendor item",
-  "materials.embeddings.write": "Embed new items for search",
 };
 
 /** "qbo.bill.update_lines" → "Itemize a bill"; an unknown id → "Update lines bill". */

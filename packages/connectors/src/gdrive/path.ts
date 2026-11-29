@@ -9,7 +9,6 @@
 
 /** The date parts a template may use. */
 export const PATH_TOKENS = ["yyyy", "yy", "MM", "dd"] as const;
-export type PathToken = (typeof PATH_TOKENS)[number];
 
 export const MAX_TEMPLATE_LENGTH = 300;
 export const MAX_SEGMENTS = 8;

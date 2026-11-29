@@ -14,7 +14,6 @@ export const StepAgentBundle = AgentBundle.extend({
   workflows: z.array(BundleWorkflow.extend({ workflow: steps.Workflow })),
 }).meta({ id: "StepAgentBundle" });
 export type StepAgentBundle = z.infer<typeof StepAgentBundle>;
-export type StepAgentBundleInput = z.input<typeof StepAgentBundle>;
 
 const Summary = z
   .string()

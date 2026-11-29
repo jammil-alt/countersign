@@ -165,7 +165,8 @@ describe.skipIf(!h)("onboarding", () => {
         role: "client_admin",
       });
       expect([op.status, code(op.json)]).toEqual([409, "is_operator"]);
-      // The Sandbox is the operator's own: it has no client people.
+      // Owner, 2026-11-29: the Sandbox is run as a sample client: it takes client people, at an
+      // address someone can read, never a made-up one.
       const [sandbox] = await H.t.db
         .insert(tenant)
         .values({ name: "Sandbox", settings: { sandbox: true } })
@@ -173,11 +174,20 @@ describe.skipIf(!h)("onboarding", () => {
       await H.t.db
         .insert(membership)
         .values({ tenantId: sandbox?.id as string, userId: H.operator, role: "operator" });
-      const inSandbox = await H.call(OPERATOR, "POST", `/api/ops/clients/${sandbox?.id}/invites`, {
+      const sandboxPath = `/api/ops/clients/${sandbox?.id}/invites`;
+      const madeUp = await H.call(OPERATOR, "POST", sandboxPath, {
         email: "tester@sandbox.example.com",
         role: "client_admin",
       });
-      expect([inSandbox.status, code(inSandbox.json)]).toEqual([409, "sandbox"]);
+      expect([madeUp.status, code(madeUp.json)]).toEqual([422, "made_up"]);
+      const real = await H.call(OPERATOR, "POST", sandboxPath, {
+        email: "sandbox.admin@ridgeline-test.dev",
+        role: "client_admin",
+      });
+      expect(real.status, JSON.stringify(real.json)).toBe(200);
+      expect(await membershipsOf(H, "sandbox.admin@ridgeline-test.dev")).toEqual([
+        { tenantId: sandbox?.id, role: "client_admin" },
+      ]);
       expect(await membershipsOf(H, user("b"))).toEqual([
         { tenantId: H.B.tenantId, role: "client_user" },
       ]);

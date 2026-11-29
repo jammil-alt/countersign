@@ -36,29 +36,18 @@ import {
 import { lineArithmetic } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import {
-  type ParsedLine,
-  parseLine,
-  parseNormalized,
-  scorePair,
-  withCompleteness,
-} from "../catalog/keys";
+import { parseLine, parseNormalized, scorePair } from "../catalog/keys";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import type { Attributes } from "../catalog/parsers";
 import {
-  type CandidateItem,
   type CheckedLine,
-  decideByRules,
   type LookedUpLine,
-  type OpenLine,
-  openLines,
   VETOED_CONFIDENCE,
   withModelReading,
 } from "../catalog/split";
 import {
   type CatalogItemRow,
   createItem,
-  findCandidates,
   identifyingSku,
   latestMatch,
   learnAlias,
@@ -83,8 +72,6 @@ import {
   recordedWord,
   recordLastPrice,
   resolveVendorItem,
-  similarMasterItems,
-  similarVendorItems,
   updateVendorItem,
   type VendorItemRow,
   vendorAlias,
@@ -501,28 +488,6 @@ export async function lookupBySku(
 
 // ── 3. Semantic match (vendor): the candidates ───────────────────────────────────────────────────
 
-/** An open line as Semantic match (vendor) reads it: this vendor's items it could be. */
-export interface VendorOpenLine {
-  lineNo: number;
-  description: string;
-  category: Category;
-  attributes: Attributes;
-  missing: string[];
-  candidates: {
-    vendorItemId: string;
-    catalogItemId: string;
-    /** As the vendor writes it. */
-    name: string;
-    sku: string | null;
-    /** The master item's (vendor-neutral) name and attributes. */
-    masterName: string;
-    attributes: Attributes;
-  }[];
-}
-
-/** How many of this vendor's items an open line is compared with. */
-export const VENDOR_CANDIDATES = 5;
-
 /**
  * The words a new master item made from a vendor's line may fall back on for its name (a category
  * with no generic name, `canonicalName`): the line's text without the vendor's SKU, pack count,
@@ -569,219 +534,7 @@ export function openLineEmbeddingText(
   return lineEmbeddingText(raw, parseNormalized(lineText(raw, abbreviations)));
 }
 
-export interface SimilarInput {
-  vendorId: string;
-  lines: readonly LookedUpLine[];
-  /** One vector per open line, in order; null where none was made (no model configured). */
-  vectors: readonly (readonly number[] | null)[];
-  abbreviations: Record<string, string>;
-  limit?: number | undefined;
-}
-
-export interface SimilarResult {
-  lines: LookedUpLine[];
-  open: VendorOpenLine[];
-  openCount: number;
-  /** Lines the rules settled here: one equal item of this vendor's, or new to this vendor. */
-  settled: { lineNo: number; decision: "matched" | "new_item" }[];
-}
-
-/**
- * Step 3's read: for each open line, this vendor's closest active items (one per master item, by
- * embedding and name), scored by the key attributes. One candidate with every key attribute
- * equal settles it (matched, by the rules); none that could be it, with every required attribute
- * stated, makes it new to this vendor; anything else stays open for the model.
- */
-export async function similarForOpenLines(
-  tx: Tx,
-  tenantId: string,
-  input: SimilarInput,
-): Promise<SimilarResult> {
-  const open = input.lines.filter((l) => l.decision === "open");
-  const vendorItems = new Map<string, Map<string, VendorItemRow>>();
-  const out: LookedUpLine[] = [];
-  const settled: SimilarResult["settled"] = [];
-  for (const line of input.lines) {
-    if (line.decision !== "open") {
-      out.push(line);
-      continue;
-    }
-    const vector = input.vectors[open.indexOf(line)] ?? null;
-    const text = lineText(line.description, input.abbreviations);
-    const parsed = parseNormalized(text);
-    const found = await similarVendorItems(
-      tx,
-      tenantId,
-      input.vendorId,
-      { vector, text: text.toLowerCase() },
-      input.limit ?? VENDOR_CANDIDATES,
-    );
-    const byMaster = new Map<string, VendorItemRow>();
-    const items: CandidateItem[] = [];
-    for (const f of found) {
-      const master = await liveItem(tx, tenantId, f.item.catalogItemId);
-      if (!master || byMaster.has(master.id)) continue;
-      byMaster.set(master.id, f.item);
-      items.push({
-        catalogItemId: master.id,
-        name: f.item.name,
-        category: master.category,
-        attributes: master.attributes as Attributes,
-        standardUom: master.standardUom,
-        similarity: f.similarity ?? f.nameSimilarity,
-      });
-    }
-    vendorItems.set(line.docLineId, byMaster);
-    const decided = decideByRules(line, parsed, items, input.limit ?? VENDOR_CANDIDATES);
-    if (decided.decision !== "open")
-      settled.push({ lineNo: line.lineNo, decision: decided.decision });
-    out.push(decided);
-  }
-  const masters = new Map<string, CatalogItemRow>();
-  const openOut: VendorOpenLine[] = [];
-  for (const o of openLines(out, { withoutVetoed: true })) {
-    const line = out.find((l) => l.lineNo === o.lineNo);
-    const byMaster = line ? vendorItems.get(line.docLineId) : undefined;
-    const candidates: VendorOpenLine["candidates"] = [];
-    for (const c of o.candidates) {
-      const vi = byMaster?.get(c.catalogItemId);
-      if (!vi) continue;
-      let master = masters.get(c.catalogItemId);
-      if (!master) {
-        master = (await liveItem(tx, tenantId, c.catalogItemId)) ?? undefined;
-        if (master) masters.set(c.catalogItemId, master);
-      }
-      candidates.push({
-        vendorItemId: vi.id,
-        catalogItemId: c.catalogItemId,
-        name: vi.name,
-        sku: vi.sku,
-        masterName: master?.canonicalName ?? c.name,
-        attributes: c.attributes,
-      });
-    }
-    openOut.push({ ...o, candidates });
-  }
-  return { lines: out, open: openOut, openCount: openOut.length, settled };
-}
-
 // ── 4. Master item manager: the candidates ──────────────────────────────────────────────────────
-
-/** How many of the client's master items a line new to its vendor is compared with. */
-export const MASTER_CANDIDATES = 5;
-
-export interface NewToVendorLine {
-  checked: CheckedLine;
-  description: string;
-  /** Normalized: what names are compared by. */
-  text: string;
-  /** What the line is embedded as (the one template). */
-  embedText: string;
-}
-
-/** The lines Check matches found new to this vendor, with their text (from the document). */
-export async function newToVendorLines(
-  tx: Tx,
-  tenantId: string,
-  lines: readonly CheckedLine[],
-  abbreviations: Record<string, string>,
-): Promise<NewToVendorLine[]> {
-  const fresh = lines.filter((l) => l.decision === "new_item");
-  if (fresh.length === 0) return [];
-  const rows = await tx
-    .select({ id: docLine.id, raw: docLine.rawDescription })
-    .from(docLine)
-    .where(
-      and(
-        eq(docLine.tenantId, tenantId),
-        inArray(
-          docLine.id,
-          fresh.map((l) => l.docLineId),
-        ),
-      ),
-    );
-  const raw = new Map(rows.map((r) => [r.id, r.raw]));
-  return fresh.flatMap((checked) => {
-    const description = raw.get(checked.docLineId);
-    if (description === undefined) return [];
-    return [
-      {
-        checked,
-        description,
-        text: lineText(description, abbreviations),
-        embedText: lineEmbeddingText(description, checked),
-      },
-    ];
-  });
-}
-
-export interface MasterCandidates {
-  lines: LookedUpLine[];
-  open: OpenLine[];
-  openCount: number;
-}
-
-/**
- * Step 4's read: for each line new to its vendor, the client's live master items it could be:
- * equal key attributes, close names (trigrams), then close embeddings, in its category, scored by
- * the key attributes. One equal item links it (by the rules); none that could be it, with every
- * required attribute stated, makes a new master item; anything else is for the model.
- */
-export async function masterCandidates(
-  tx: Tx,
-  tenantId: string,
-  lines: readonly NewToVendorLine[],
-  vectors: readonly (readonly number[] | null)[],
-  limit = MASTER_CANDIDATES,
-): Promise<MasterCandidates> {
-  const out: LookedUpLine[] = [];
-  for (const [i, l] of lines.entries()) {
-    const parsed: ParsedLine = withCompleteness(
-      l.text,
-      l.checked.category,
-      l.checked.attributes,
-      "rules",
-    );
-    const items = new Map<string, CandidateItem>();
-    for (const c of await findCandidates(tx, tenantId, parsed, { trigramLimit: limit })) {
-      items.set(c.item.id, {
-        catalogItemId: c.item.id,
-        name: c.item.canonicalName,
-        category: c.item.category,
-        attributes: c.item.attributes as Attributes,
-        standardUom: c.item.standardUom,
-        similarity: c.similarity,
-      });
-    }
-    const vector = vectors[i] ?? null;
-    if (vector) {
-      for (const s of await similarMasterItems(tx, tenantId, vector, {
-        category: parsed.category,
-        limit,
-      })) {
-        if (items.has(s.item.id)) continue;
-        items.set(s.item.id, {
-          catalogItemId: s.item.id,
-          name: s.item.canonicalName,
-          category: s.item.category,
-          attributes: s.item.attributes as Attributes,
-          standardUom: s.item.standardUom,
-          similarity: s.similarity,
-        });
-      }
-    }
-    out.push(
-      decideByRules(
-        { docLineId: l.checked.docLineId, lineNo: l.checked.lineNo, description: l.description },
-        parsed,
-        [...items.values()],
-        limit,
-      ),
-    );
-  }
-  const open = openLines(out, { withoutVetoed: true });
-  return { lines: out, open, openCount: open.length };
-}
 
 // ── 5. Register item, and 6. a person's answer ──────────────────────────────────────────────────
 

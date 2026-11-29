@@ -11,7 +11,7 @@ import { apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { DeskDetail } from "../../desk/DeskDetail";
 import { DeskList } from "../../desk/DeskList";
-import { type DeskEntry, entriesOf, leadOf } from "../../desk/model";
+import { type DeskEntry, entriesOf, entryHolds, leadOf } from "../../desk/model";
 import { useI18n } from "../../i18n/i18n";
 import { usePoll } from "../../runs/usePoll";
 import { useSession } from "../../session/session";
@@ -115,7 +115,8 @@ export function PortalInboxScreen() {
     if (selected) return;
     const all = [...waitingEntries, ...laterEntries, ...doneEntries];
     const loaded = !!(waiting.data && later.data && done.data);
-    const found = wanted ? all.find((e) => e.items.some((i) => i.id === wanted)) : undefined;
+    // v0.25 (§10.26): an earlier item of a run's conversation opens the conversation's entry.
+    const found = wanted ? all.find((e) => entryHolds(e, wanted)) : undefined;
     const pick = found ?? (!wanted || loaded ? (shown[0] ?? shownLater[0]) : undefined);
     if (pick) setPicked({ view, agent: agentFilter, entry: pick });
   }, [

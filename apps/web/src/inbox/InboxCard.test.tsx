@@ -313,3 +313,87 @@ describe("InboxCard: a save to our records", () => {
     expect(recordSaveFacts({}, { t: (k: string) => k } as never)).toBeNull();
   });
 });
+
+// v0.25 (ARCHITECTURE §10.26): the area owner's question in the back office: the run's
+// conversation so far above it, and an answer in words.
+describe("InboxCard: the area owner's question", () => {
+  const RUN = "00000000-0000-4000-8000-0000000f0010";
+  const FIRST = "00000000-0000-4000-8000-0000000f0011";
+  const NEXT = "00000000-0000-4000-8000-0000000f0012";
+  const QUESTION: InboxCardItem = {
+    id: NEXT,
+    kind: "approval",
+    title: 'Before we try "Code the receipts" again: What name?',
+    payload: {
+      mode: "approve",
+      question: "What should the new account be called?",
+      step: "Code the receipts",
+      oversight: { nodeId: "code", seq: 2 },
+      ownerLookups: [{ tool: "qbo.account.query", count: 3 }],
+    },
+    status: "open",
+    runId: RUN,
+    dueAt: null,
+    createdAt: "2026-11-28T10:20:00.000Z",
+    resolvedAt: null,
+    ownerThread: {
+      runId: RUN,
+      owner: "Pia",
+      latestItemId: NEXT,
+      itemIds: [FIRST, NEXT],
+      lines: [
+        {
+          kind: "asked",
+          at: "2026-11-28T10:00:00.000Z",
+          itemId: FIRST,
+          from: "owner",
+          question: "Which account?",
+          step: "Code the receipts",
+        },
+        {
+          kind: "unanswered",
+          at: "2026-11-28T10:10:00.000Z",
+          itemId: FIRST,
+        },
+        {
+          kind: "asked",
+          at: "2026-11-28T10:20:00.000Z",
+          itemId: NEXT,
+          from: "owner",
+          question: "What should the new account be called?",
+          step: "Code the receipts",
+        },
+      ],
+    },
+  };
+
+  it("shows the history above it and takes an answer in words", async () => {
+    const onResolve = vi.fn(async () => {});
+    renderCard({ item: QUESTION, onResolve, surface: "ops" });
+    const card = screen.getByTestId(`inbox-item-${NEXT}`);
+    const lines = within(card).getAllByTestId("inbox-item-owner-thread-line");
+    expect(lines.map((l) => l.dataset.kind)).toEqual(["asked", "unanswered"]);
+    expect(lines[0]).toHaveTextContent("Pia asked you: Which account?");
+    // Its review and lookups are the conversation's, never facts of the card.
+    expect(card).not.toHaveTextContent("Owner lookups");
+    expect(card).not.toHaveTextContent("Oversight");
+    await userEvent.type(within(card).getByTestId("inbox-item-answer-input"), "Card payable");
+    await userEvent.click(within(card).getByTestId("inbox-item-answer-send"));
+    expect(onResolve).toHaveBeenCalledWith({ decision: "approve", answer: "Card payable" });
+  });
+
+  it("shows nothing above the first question of a conversation", () => {
+    renderCard({
+      item: {
+        ...QUESTION,
+        id: FIRST,
+        ownerThread: {
+          ...(QUESTION.ownerThread as NonNullable<InboxCardItem["ownerThread"]>),
+          latestItemId: FIRST,
+          itemIds: [FIRST],
+        },
+      },
+    });
+    expect(screen.queryByTestId("inbox-item-owner-thread")).toBeNull();
+  });
+});

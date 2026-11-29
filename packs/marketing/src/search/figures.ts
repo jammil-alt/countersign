@@ -25,8 +25,6 @@ import { NO_PAGE } from "./normalise";
 export const SEARCH_SMALL_SAMPLE = 20;
 /** The default period: the last 28 days the data covers. */
 export const SEARCH_PERIOD_DAYS = 28;
-/** Positions on the first page of results, and the "close to page one" band after it. */
-export const SEARCH_PAGE_ONE = 10;
 export const SEARCH_NEAR_PAGE_ONE: readonly [number, number] = [8, 20];
 /** The most queries a period reads (by impressions): enough for any list it shows. */
 const QUERY_ROWS_MAX = 2000;

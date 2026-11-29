@@ -53,8 +53,6 @@ export const DEFAULT_MODELS = {
   assist: MODELS.sonnet,
 } as const;
 
-export type ModelPurpose = keyof typeof DEFAULT_MODELS;
-
 export const DEFAULT_MODEL: ModelId = DEFAULT_MODELS.reasoning;
 
 /**

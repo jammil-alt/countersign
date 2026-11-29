@@ -50,8 +50,6 @@ export function ruleValueText(value: unknown): string {
   return JSON.stringify(value);
 }
 
-export const NO_RULES: Rules = { match: "all", rules: [] };
-
 /**
  * Wave 5: the values in words of a rule's field when it has a closed set (`PickPath.values`: how
  * an earlier step ended, its approval, a quick answer), compared with = or ≠; else null.

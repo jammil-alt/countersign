@@ -2,7 +2,7 @@
 // them. What a document says reaches a model only inside these tools' results (invariant 9), as
 // data; instructions never quote it.
 
-import { DecimalString, lazy, lazyObjects, type SkillDefinition } from "@countersign/core";
+import { DecimalString, lazyObjects, type SkillDefinition } from "@countersign/core";
 import { billLines, type InvoiceForBill, planBill, type ToolBill } from "@countersign/documents";
 import { z } from "zod";
 import { DOCS_SPLIT_SKILLS, DOCS_SPLIT_TOOLS } from "./docs-split";
@@ -87,45 +87,6 @@ export const docsGet = defineInternalTool({
       ...doc,
       sources: [doc.id, ...(doc.extraction ? [doc.extraction.id] : [])],
     };
-  },
-});
-
-const ExtractOut = z.object({
-  documentId: z.string(),
-  extractionId: z.string(),
-  status: z.enum(["extracted", "needs_review"]),
-  totalsMatch: z.boolean(),
-  problems: z.array(z.string()),
-  lineCount: z.number(),
-  vendorName: z.string(),
-  invoiceNumber: z.string(),
-  invoiceDate: z.string(),
-  total: z.string(),
-  inboxItemId: z.string().nullable(),
-  sources: z.array(z.string()),
-});
-
-export const docsExtract = defineInternalTool({
-  id: "docs.extract",
-  usesModel: "reads the document with a model (document extraction)",
-  description:
-    "Read a document (invoice or receipt) and record its header, lines and totals. Every call makes a new extraction; totals that don't add up go to a person for review.",
-  sideEffect: "internal",
-  entity: "document",
-  area: "shared",
-  verb: "create",
-  summary: "Read {{lineCount}} lines from {{vendorName}} invoice {{invoiceNumber}}",
-  input: z.object({ documentId: Uuid }),
-  output: ExtractOut,
-  async run(input, ctx) {
-    const r = await port(ctx).extract(ctx.tenantId, {
-      documentId: input.documentId,
-      agentVersionId: ctx.agentVersionId,
-      testRun: ctx.mode === "test",
-      recordUsage: ctx.recordUsage,
-      recordModelCall: ctx.recordModelCall,
-    });
-    return { ...r, sources: [r.documentId, r.extractionId] };
   },
 });
 
@@ -520,7 +481,6 @@ export const DOCS_TOOLS: readonly InternalTool[] = [
   docsGet,
   // P-9
   docsRead,
-  docsExtract,
   docsFindSupport,
   docsQboBills,
   docsMatchBill,
@@ -532,121 +492,8 @@ export const DOCS_TOOLS: readonly InternalTool[] = [
   ...DOCS_SPLIT_TOOLS,
 ];
 
-// Worker startup (2026-11-11): skills read their tools' schemas on first use (core `lazy`).
-const schema = (tool: InternalTool, key: "input" | "output") =>
-  lazy(() => tool.spec[key] as Record<string, unknown>);
-
 /** Built-in skills over the docs tools: deterministic (tool mode), so no model reasons over them. */
 export const DOCS_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  {
-    schemaVersion: 1,
-    id: "docs.extract",
-    name: "Read a document",
-    description:
-      "Reads an invoice or receipt into header, lines and totals, and checks the totals.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.extract",
-    tools: [],
-    input: schema(docsExtract, "input"),
-    output: schema(docsExtract, "output"),
-    settings: [],
-    summary: "Read {{lineCount}} lines from {{vendorName}} invoice {{invoiceNumber}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  // P-9: a document's reading, made now if there is none yet (docs/plan.md §1.71).
-  {
-    schemaVersion: 1,
-    id: "docs.read",
-    name: "Read a document once",
-    description:
-      "Answers a document's reading, reading it first if nobody has yet (a vendor's quote PDF that came back by email, before the background got to it). Quotes raise no invoice review.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.read",
-    tools: [],
-    input: schema(docsRead, "input"),
-    output: schema(docsRead, "output"),
-    settings: [],
-    summary: "Read {{filename}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "docs.find-support",
-    name: "Find the document for a transaction",
-    description:
-      "Finds and links the invoice or receipt behind a transaction from forwarded and uploaded documents.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.find_support",
-    tools: [],
-    input: schema(docsFindSupport, "input"),
-    output: schema(docsFindSupport, "output"),
-    settings: [],
-    summary: "Looked for the document behind a transaction: {{status}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "docs.match-bill",
-    name: "Find the bill for an invoice",
-    description:
-      "Finds the one bill an invoice belongs to among the bills synced from a connected tool: the same vendor, total to the cent, date and document number.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.match_bill",
-    tools: [],
-    input: schema(docsMatchBill, "input"),
-    output: schema(docsMatchBill, "output"),
-    settings: [],
-    summary: "Looked for the bill behind invoice {{invoice.number}}: {{status}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "docs.plan-bill",
-    name: "Check a bill against its invoice",
-    description:
-      "Says whether a bill's lines can be itemized from its invoice with the total unchanged, whether the invoice still needs attaching, and the memo for a bill without one.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.plan_bill",
-    tools: [],
-    input: schema(docsPlanBill, "input"),
-    output: schema(docsPlanBill, "output"),
-    settings: [],
-    summary: "Checked bill {{billNumber}} against invoice {{invoiceNumber}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "docs.bill-lines",
-    name: "Lay out a bill's lines from its invoice",
-    description:
-      "Builds a bill's itemized lines from its invoice and one chosen item or account per line, with the invoice's own amounts.",
-    category: "documents",
-    mode: "tool",
-    handler: "docs.bill_lines",
-    tools: [],
-    input: schema(docsBillLines, "input"),
-    output: schema(docsBillLines, "output"),
-    settings: [],
-    summary: "Laid out {{lines.length}} lines for the bill",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
   // Skill model (2026-11-10): Read document (AI) and Check totals (deterministic).
   ...DOCS_SPLIT_SKILLS,
 ]);

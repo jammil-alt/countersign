@@ -8,6 +8,7 @@ import {
   agentVersion,
   appUser,
   auditEvent,
+  build,
   document,
   skill,
   skillVersion,
@@ -25,7 +26,9 @@ import {
   testBundle,
   v5Workflow,
 } from "./api.test-helper";
+import { type DraftJobAnswer, draftJobRequest, MemoryDraftJobs } from "./build/draft-job";
 import { memoryRateLimiter } from "./mcp/limits";
+import type { McpDeps } from "./mcp/routes";
 
 for (const level of process.env.SHOW_LOGS ? [] : (["warn", "error"] as const)) {
   vi.spyOn(console, level).mockImplementation(() => {});
@@ -47,6 +50,26 @@ const keys = createLocalJWKSet({
 const clock = new Date("2026-11-24T12:00:00Z");
 const model = new FakeModel();
 
+// Mutable: a test switches on drafts in the background (`draftJobs`) and off again.
+const mcpDeps: McpDeps = {
+  authorizationServer: () => ({
+    async discover() {
+      return {
+        metadata: {
+          issuer: ISSUER,
+          jwks_uri: `${ISSUER}/oauth2/jwks`,
+          authorization_endpoint: `${ISSUER}/oauth2/authorize`,
+          registration_endpoint: `${ISSUER}/oauth2/register`,
+        },
+        keys,
+      };
+    },
+  }),
+  audit: () => ({ async record() {} }),
+  rateLimiter: () => memoryRateLimiter(10_000),
+  now: () => clock,
+};
+
 const h = await createApiHarness({
   llm: model,
   env: {
@@ -57,24 +80,7 @@ const h = await createApiHarness({
     APP_ORIGIN: ORIGIN,
     WORKOS_AUTHKIT_DOMAIN: ISSUER,
   },
-  mcp: {
-    authorizationServer: () => ({
-      async discover() {
-        return {
-          metadata: {
-            issuer: ISSUER,
-            jwks_uri: `${ISSUER}/oauth2/jwks`,
-            authorization_endpoint: `${ISSUER}/oauth2/authorize`,
-            registration_endpoint: `${ISSUER}/oauth2/register`,
-          },
-          keys,
-        };
-      },
-    }),
-    audit: () => ({ async record() {} }),
-    rateLimiter: () => memoryRateLimiter(10_000),
-    now: () => clock,
-  },
+  mcp: mcpDeps,
 });
 afterAll(() => h?.close());
 
@@ -436,6 +442,91 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect((await ok("build_get", { id })).data().build.status).toBe("open");
     r = await ok("build_stop", { id, reason: "Testing the MCP", confirm_token: token(r.text) });
     expect(r.data().build.status).toBe("stopped");
+  });
+
+  // Staging, 2026-11-28: drafting took the Builder longer than the MCP client waits; the call was
+  // dropped mid-draft and the build was left in its draft with no agent, refusing every retry.
+  it("drafts in the background where it can, and the draft lands after the call has answered", async () => {
+    const jobs = new MemoryDraftJobs();
+    mcpDeps.draftJobs = () => jobs;
+    try {
+      let r = await ok("build_start", { kind: "agent", title: "Record fixer, in the background" });
+      const id = r.data().build.id as string;
+      r = await ok("build_draft_now", { id, description: DESCRIPTION });
+      expect(r.text).toContain("Drafting in the background");
+      expect(r.data().build.phase).toBe("intake");
+      expect(jobs.started).toHaveLength(1);
+      expect(jobs.started[0]).toMatchObject({ buildId: id, description: DESCRIPTION });
+
+      // A request from outside never reaches the job's route, whatever it sends.
+      const outside = await H.app.request(
+        "/internal/build-draft",
+        { method: "POST", body: JSON.stringify(jobs.started[0]) },
+        H.env,
+      );
+      expect(outside.status).toBe(404);
+      // A job for someone who isn't an operator here drafts nothing.
+      const stranger = await H.app.request(
+        draftJobRequest({ buildId: id, userId: "00000000-0000-4000-8000-0000000000ff" }),
+        undefined,
+        H.env,
+      );
+      expect(((await stranger.json()) as DraftJobAnswer & { code?: string }).code).toBe(
+        "unknown_user",
+      );
+      expect((await ok("build_get", { id })).data().build.phase).toBe("intake");
+
+      // The job's own request drafts it, as the operator who asked.
+      model.push(draftAnswer());
+      const ran = await H.app.request(
+        draftJobRequest(jobs.started[0] as NonNullable<(typeof jobs.started)[0]>),
+        undefined,
+        H.env,
+      );
+      expect((await ran.json()) as DraftJobAnswer).toEqual({ ok: true });
+      const b = (await ok("build_get", { id })).data();
+      expect(b.build.phase).toBe("draft");
+      expect(b.draft.agentId).toBeTruthy();
+
+      // Once it has its draft, a second is refused before anything is started.
+      const again = await tool("build_draft_now", { id });
+      expect(again.isError).toBe(true);
+      expect(again.text).toContain("already has its draft");
+      expect(jobs.started).toHaveLength(1);
+    } finally {
+      delete mcpDeps.draftJobs;
+    }
+  });
+
+  // Staging, 2026-11-28: a draft took the Builder 6 minutes; a retry meanwhile was told "already
+  // has its draft", and the conversation's Builder claimed to be drafting.
+  it("says a draft is still being written, drafts again one abandoned, and says when an edit had nothing to edit", async () => {
+    let r = await ok("build_start", { kind: "agent", title: "Record fixer, stuck" });
+    const id = r.data().build.id as string;
+    // A draft being written: in its draft, with no agent yet.
+    await H.t.db.update(build).set({ phase: "draft" }).where(eq(build.id, id));
+    const writing = await tool("build_draft_now", { id, description: DESCRIPTION });
+    expect(writing.isError).toBe(true);
+    expect(writing.text).toContain("still being written");
+
+    // The Builder offers an edit to a draft that isn't there: its words aren't left to stand.
+    model.push(editProposal("20.00"));
+    r = await ok("build_say", { id, text: "Please draft the agent now." });
+    const last = r.data().messages.at(-1) as { role: string; text: string; proposal?: unknown };
+    expect(last.role).toBe("builder");
+    expect(last.text).toContain("That change wasn't made: there is no draft yet to change.");
+    expect(last.proposal).toBeUndefined();
+
+    // Abandoned: nothing written to the build for longer than a draft takes.
+    await H.t.db
+      .update(build)
+      .set({ updatedAt: new Date(Date.now() - 21 * 60_000) })
+      .where(eq(build.id, id));
+    model.push(draftAnswer());
+    r = await ok("build_draft_now", { id, description: DESCRIPTION });
+    const b = r.data();
+    expect(b.build.phase).toBe("draft");
+    expect(b.draft.agentId).toBeTruthy();
   });
 
   it("reads a client agent's steps, changes one as a draft, and publishes it with a confirm", async () => {

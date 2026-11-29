@@ -533,42 +533,6 @@ export const SUPERVISOR_SKILLS: readonly SkillDefinition[] = lazyObjects([
     requiresPacks: [],
     producesAlerts: false,
   },
-  {
-    schemaVersion: 1,
-    id: "supervisor.report",
-    name: "Report a finding",
-    description:
-      "Tells the client admin what to do in plain steps and the operator the details, once per open issue, with a reminder if it stays open.",
-    category: "supervisor",
-    mode: "tool",
-    handler: SUPERVISOR_REPORT_TOOL,
-    tools: [],
-    input: lazy(() => supervisorReport.spec.input as Record<string, unknown>),
-    output: lazy(() => supervisorReport.spec.output as Record<string, unknown>),
-    settings: [],
-    summary: "Reported what needs a person",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-  {
-    schemaVersion: 1,
-    id: "supervisor.daily-check",
-    name: "Daily health check",
-    description:
-      "Reads the account's runs, connections, waiting items and agents, reports what needs a person, and writes the summary on the client's overview.",
-    category: "supervisor",
-    mode: "tool",
-    handler: SUPERVISOR_CHECK_TOOL,
-    tools: [],
-    input: lazy(() => supervisorCheck.spec.input as Record<string, unknown>),
-    output: lazy(() => supervisorCheck.spec.output as Record<string, unknown>),
-    settings: [],
-    summary: "Checked the account",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
   // Skill model (2026-11-10; docs/plan.md §1.86 "Skill model"): `supervisor.triage` without the
   // agent's loop, for Sloan's new version. The same reading, as an AI skill whose reads are the
   // health tools and asking the agent involved (`agents.ask`, which changes nothing); the note is

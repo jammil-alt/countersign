@@ -65,6 +65,12 @@
       "name": "mezonas-local-capture",
       "binding": "CAPTURE_WORKFLOW",
       "class_name": "CaptureWorkflow"
+    },
+    // A build's draft written in the background (src/build/draft-job.ts).
+    {
+      "name": "mezonas-local-build-draft",
+      "binding": "BUILD_DRAFT_WORKFLOW",
+      "class_name": "BuildDraftWorkflow"
     }
   ],
 
@@ -132,6 +138,12 @@
           "name": "mezonas-staging-capture",
           "binding": "CAPTURE_WORKFLOW",
           "class_name": "CaptureWorkflow"
+        },
+        // A build's draft written in the background (src/build/draft-job.ts).
+        {
+          "name": "mezonas-staging-build-draft",
+          "binding": "BUILD_DRAFT_WORKFLOW",
+          "class_name": "BuildDraftWorkflow"
         }
       ],
       // The code service (apps/mfa) and the browser service (apps/browser, one browser per
@@ -211,6 +223,12 @@
           "name": "mezonas-capture",
           "binding": "CAPTURE_WORKFLOW",
           "class_name": "CaptureWorkflow"
+        },
+        // A build's draft written in the background (src/build/draft-job.ts).
+        {
+          "name": "mezonas-build-draft",
+          "binding": "BUILD_DRAFT_WORKFLOW",
+          "class_name": "BuildDraftWorkflow"
         }
       ],
       "services": [

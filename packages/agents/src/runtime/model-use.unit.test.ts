@@ -115,14 +115,13 @@ describe("a tool that calls a model says so", () => {
     expect(declaredIds).toEqual([
       "comms.converse",
       "comms.translate",
-      "docs.extract",
       "docs.read",
       "web.fetch",
       "web.search",
     ]);
     const lookup = toolLookup(PLATFORM_TOOLS.map((t) => t.spec));
     const wrapper = (handler: string) => ({ mode: "tool" as const, handler, tools: [] });
-    expect(skillKind(wrapper("docs.extract"), lookup)).toBe("ai");
+    expect(skillKind(wrapper("docs.read"), lookup)).toBe("ai");
     expect(skillKind(wrapper("docs.get"), lookup)).toBe("deterministic");
   });
 });

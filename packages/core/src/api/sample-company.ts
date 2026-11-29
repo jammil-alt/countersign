@@ -85,6 +85,78 @@ export const SandboxDeliveryBody = z.strictObject({
 });
 export type SandboxDeliveryBody = z.infer<typeof SandboxDeliveryBody>;
 
+// Owner, 2026-11-29: the sample company in the Sandbox's QuickBooks (an Intuit sandbox company).
+/** What a record of the sample company is in QuickBooks, in the order they are made. */
+export const SAMPLE_QBO_KINDS = [
+  "account",
+  "vendor",
+  "customer",
+  "job",
+  "item",
+  "bill",
+  "purchase",
+  "invoice",
+  "payment",
+] as const;
+export const SampleQboKind = z.enum(SAMPLE_QBO_KINDS);
+export type SampleQboKind = z.infer<typeof SampleQboKind>;
+
+/** One record: what the preview found, and after Apply what happened. */
+export const SampleQboRow = z.object({
+  kind: SampleQboKind,
+  /** The sample's own key for it ("vendor:northfork"). */
+  key: z.string(),
+  name: z.string(),
+  /** To make; already in QuickBooks (found by name or number); or left out, with why. */
+  status: z.enum(["create", "there", "skip"]),
+  /** Its id in QuickBooks, when it is there (or once made). */
+  qboId: z.string().nullable(),
+  note: z.string().nullable(),
+  /** After Apply: made, already there, left out, or failed (with why). Null in a preview. */
+  outcome: z.enum(["created", "there", "skipped", "failed"]).nullable(),
+  error: z.string().nullable(),
+});
+export type SampleQboRow = z.infer<typeof SampleQboRow>;
+
+export const SampleQboBody = z
+  .strictObject({
+    /** False (the default) previews; true makes what the preview named. */
+    apply: z.boolean().default(false),
+    /** The preview's `token`: Apply is the operator's sign-off on exactly that preview. */
+    confirm: z.string().trim().min(1).max(128).optional(),
+    /** One per preview shown, so a double click makes nothing twice. */
+    requestId: z.uuid().optional(),
+  })
+  .refine((b) => !b.apply || (b.confirm !== undefined && b.requestId !== undefined), {
+    message: "Apply needs the preview's token and a request id",
+  });
+export type SampleQboBody = z.infer<typeof SampleQboBody>;
+
+export const SampleQboResult = z.object({
+  /** The QuickBooks connection, and the company it is to. */
+  connection: z.object({ id: Id, accountName: z.string().nullable() }),
+  applied: z.boolean(),
+  /** What Apply sends back as `confirm`; it changes when the preview would. */
+  token: z.string(),
+  rows: z.array(SampleQboRow),
+  counts: z.object({
+    create: z.number().int(),
+    there: z.number().int(),
+    skip: z.number().int(),
+    created: z.number().int(),
+    failed: z.number().int(),
+  }),
+  /** Mezonas' sample records tied to their QuickBooks ids by this call. */
+  linked: z.object({
+    vendors: z.number().int(),
+    organizations: z.number().int(),
+    transactions: z.number().int(),
+  }),
+  /** What the operator should know: what is left out and why. */
+  notes: z.array(z.string()),
+});
+export type SampleQboResult = z.infer<typeof SampleQboResult>;
+
 export const sampleCompanyRoutes = {
   opsSandboxSampleCompany: defineRoute({
     method: "POST",
@@ -96,6 +168,17 @@ export const sampleCompanyRoutes = {
     params: z.object({ id: Id }),
     body: SampleCompanyBody,
     response: SampleCompanyResult,
+  }),
+  opsSandboxSampleQuickBooks: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/sample-company/quickbooks",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Put the sample company in the Sandbox's QuickBooks (an Intuit sandbox company only): a preview of what it would make and what is already there, or, with the preview's token, Apply, each record one external action the operator signs; a second run makes nothing (403 not_sandbox in any other client, 409 not_intuit_sandbox for a real company, 409 no_quickbooks without a connection, 409 preview_changed when QuickBooks moved since the preview)",
+    params: z.object({ id: Id }),
+    body: SampleQboBody,
+    response: SampleQboResult,
   }),
   opsSandboxDelivery: defineRoute({
     method: "GET",

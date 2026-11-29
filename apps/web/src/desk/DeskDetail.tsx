@@ -3,6 +3,7 @@
 // Edit, Sign (or the answer, the code, "Done"). A batch (one step's changes) is signed together or
 // in part. After a signature the card stays, with Undo while the undo window lasts. Every decision
 // goes through the API's own routes; the screen never signs by itself (invariant 8).
+
 import {
   DECIMAL_RE,
   type DeskItemState,
@@ -35,6 +36,7 @@ import {
   suggestionFacts,
 } from "../inbox/InboxCard";
 import { LateAnswer } from "../inbox/LateAnswer";
+import { OwnerThreadHistory } from "../inbox/OwnerThread";
 import { itemTitle } from "../inbox/titles";
 import { UndiscussedLines } from "../inbox/Undiscussed";
 import { packReviewCard } from "../packs/reviews";
@@ -88,6 +90,9 @@ const DESK_PLUMBING = new Set([
   // Round 4 D (§1.211): the second check and the threshold, shown in the evidence panel.
   "verification",
   "threshold",
+  // v0.25 (§10.26): the owner's question's review and lookups, shown as its conversation.
+  "oversight",
+  "ownerLookups",
 ]);
 
 export function DeskDetail({
@@ -324,6 +329,15 @@ export function DeskDetail({
               <p className="text-sm text-ink-muted">{agent}</p>
             </div>
           </div>
+
+          {/* v0.25 (§10.26): the run's conversation with its owner so far, above this item. */}
+          {batch ? null : (
+            <OwnerThreadHistory
+              thread={lead.ownerThread}
+              itemId={lead.id}
+              testId="desk-owner-thread"
+            />
+          )}
 
           {batch ? (
             <BatchList

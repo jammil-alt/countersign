@@ -12,9 +12,6 @@ import {
   DirectorySearchOutput,
   DirectorySuggestInput,
   DirectorySuggestOutput,
-  lazy,
-  lazyObjects,
-  type SkillDefinition,
   suggestionChangesAddress,
 } from "@countersign/core";
 import { defineInternalTool, type InternalTool, type ToolInvocation } from "./types";
@@ -94,26 +91,3 @@ export const DIRECTORY_TOOLS: readonly InternalTool[] = [
   directoryGet,
   directorySuggest,
 ];
-
-/** The built-in skill: deterministic (tool mode), so any workflow or agent can look people up. */
-// Worker startup (2026-11-11): the tool's schemas are read on first use (core `lazy`).
-export const DIRECTORY_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  {
-    schemaVersion: 1,
-    id: "directory.lookup",
-    name: "Look up the directory",
-    description:
-      "Finds people and organizations in the client's directory by name, email, phone, organization, relationship or role, with their ids for reach out and the language to use for each person. Write to each person in their `language`: theirs, else their organization's, else the client's.",
-    category: "directory",
-    mode: "tool",
-    handler: "directory.search",
-    tools: [],
-    input: lazy(() => directorySearch.spec.input as Record<string, unknown>),
-    output: lazy(() => directorySearch.spec.output as Record<string, unknown>),
-    settings: [],
-    summary: "Found {{count}} in the directory",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
-]);

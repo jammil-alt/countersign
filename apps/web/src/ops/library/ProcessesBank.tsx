@@ -1,8 +1,8 @@
 // R8: the Library's Processes bank (`/ops/library/processes`; ARCHITECTURE §10.14): the templates
 // a client's agent is forked from, each with its versions and its workflows read as v4 processes
 // (triggers, steps by kind, the checks they carry), opening in the builder; then the processes
-// used inside others (today's automations, the Skills screen's card). A stored v3 version is read,
-// never rewritten (invariant 3): saving in the builder makes a new version.
+// used inside others (today's automations, the Skills screen's card). Saving in the builder makes a
+// new version (invariant 3).
 import type { LibraryProcess, LibraryProcessWorkflow, steps } from "@countersign/core";
 import { useState } from "react";
 import { Link } from "react-router-dom";

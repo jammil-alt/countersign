@@ -90,8 +90,3 @@ export const STANDARD_POLICIES: readonly StandardPolicy[] = [
     ),
   },
 ];
-
-/** A standard policy by id. */
-export function standardPolicy(id: string): StandardPolicy | undefined {
-  return STANDARD_POLICIES.find((p) => p.id === id);
-}

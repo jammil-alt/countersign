@@ -68,13 +68,3 @@ export const GROUP_KEY: Record<ConnectorGroup, PlainKey> = {
 export function connectorGroup(connector: string): ConnectorGroup {
   return GROUP_OF[connector] ?? "other";
 }
-
-/** Items in the groups' order, each group's items as given; empty groups are left out. */
-export function groupByConnector<T extends { connector: string }>(
-  items: readonly T[],
-): { group: ConnectorGroup; items: T[] }[] {
-  return CONNECTOR_GROUPS.map((group) => ({
-    group,
-    items: items.filter((i) => connectorGroup(i.connector) === group),
-  })).filter((g) => g.items.length > 0);
-}

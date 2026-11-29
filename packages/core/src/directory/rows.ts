@@ -21,8 +21,6 @@ export interface ParsedImportRow<T> {
   problems: string[];
 }
 
-export type PersonRowDraft = Record<string, unknown>;
-
 /** Zod's issues as short sentences, by field. */
 function problemsOf(error: z.ZodError): string[] {
   return error.issues.map((i) => {

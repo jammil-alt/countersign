@@ -275,4 +275,238 @@ describe("the Supervisor run tab", () => {
     await user.click(screen.getByTestId("ops-run-supervisor-close-all"));
     expect(screen.getByTestId("ops-run-supervisor-step-book")).toHaveAttribute("data-folded");
   });
+
+  // v0.26 (§10.26, build stage 3): a draft fix to the flow, with its charter check, its test run on
+  // the run's inputs, the run that finished on it, and the operator's "make it permanent" item.
+  it("shows a draft fix with its checks, its test run and the run that finished on it", () => {
+    const FIX = "00000000-0000-4000-8000-00000000d002";
+    const TEST = "00000000-0000-4000-8000-0000000f1002";
+    const CONT = "00000000-0000-4000-8000-0000000f1003";
+    const fix: OversightDecisionView = {
+      ...decision,
+      id: FIX,
+      seq: 2,
+      action: "fix_flow",
+      inputBefore: null,
+      inputAfter: null,
+      note: "The plan has no path for a card account that doesn't exist yet.",
+      proposal: { summary: "Draft fix to the flow", change: "Add a step that makes the account." },
+    };
+    const charter = { ok: true, problems: [] };
+    const confer = { verdict: "agree" as const, note: "Still books receipts." };
+    const record = {
+      fingerprint: "flow_fix|a1|wf|book|x",
+      fix: "Add a step that makes the account.",
+      drafted: true,
+      charter,
+      confer,
+      versionId: "v2",
+      version: 2,
+      testRunId: TEST,
+      from: "book",
+      tested: { status: "succeeded" as const },
+      continuationRunId: CONT,
+      itemId: "i9",
+    };
+    const fixStep = {
+      id: "s9",
+      nodeId: "book:owner:2:fix",
+      status: "succeeded",
+      startedAt: "2026-11-28T10:02:40.000Z",
+      output: record,
+    };
+    const permanent = item({
+      id: "00000000-0000-4000-8000-00000000e009",
+      kind: "review",
+      title: 'Make Pia\'s fix to "Book the receipt" permanent?',
+      subjectType: "flow_fix",
+      status: "open",
+      payload: {
+        fingerprint: record.fingerprint,
+        fix: record.fix,
+        agentId: "a1",
+        workflowSlug: "wf",
+        nodeId: "book",
+        seq: 2,
+        stepName: "Book the receipt",
+        by: "Pia",
+        fromVersionId: "v1",
+        versionId: "v2",
+        version: 2,
+        charter,
+        confer,
+        changes: ['Added the step "Make the account"'],
+        testRunId: TEST,
+        tested: { status: "succeeded" },
+        runId: RUN,
+        continuationRunId: CONT,
+      },
+    });
+    // The draft's own row shows inside the step's decisions, never as a run of the step.
+    const { steps: list } = supervisedSteps(
+      planned,
+      [...steps, fixStep],
+      checks,
+      [decision, fix],
+      [permanent],
+    );
+    expect(list.filter((s) => s.nodeId.startsWith("book")).map((s) => s.nodeId)).toEqual(["book"]);
+    expect(stepVerdict([], [{ action: "fix_flow" }], 0)).toBe("stepped_in");
+
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={{ id: OWNER, name: "Pia", area: "bookkeeping" }}
+            planned={planned}
+            steps={[...steps, fixStep]}
+            checks={checks}
+            oversight={[decision, fix]}
+            inbox={[permanent]}
+            stepName={(n) => names[n] ?? null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const block = screen.getByTestId(`ops-run-supervisor-fix-${FIX}`);
+    expect(block).toHaveTextContent("Add a step that makes the account.");
+    expect(screen.getByTestId(`ops-run-supervisor-fix-${FIX}-charter`)).toHaveTextContent(
+      "Passed: inside what the agent is for",
+    );
+    expect(block).toHaveTextContent("agreed it is the same job: Still books receipts.");
+    expect(screen.getByTestId(`ops-run-supervisor-fix-${FIX}-test`)).toHaveTextContent(
+      "Draft v2: its test run passed",
+    );
+    expect(screen.getByRole("link", { name: "its test run" })).toHaveAttribute(
+      "href",
+      `/ops/runs/${TEST}`,
+    );
+    expect(screen.getByRole("link", { name: "the run that finished it" })).toHaveAttribute(
+      "href",
+      `/ops/runs/${CONT}`,
+    );
+    expect(block).toHaveTextContent('Added the step "Make the account"');
+    expect(screen.getByTestId(`ops-run-supervisor-fix-${FIX}-item`)).toHaveTextContent(
+      "Waiting for you: make it permanent?",
+    );
+  });
+
+  it("shows why a draft fix wasn't used", () => {
+    const FIX = "00000000-0000-4000-8000-00000000d003";
+    const fix: OversightDecisionView = {
+      ...decision,
+      id: FIX,
+      seq: 2,
+      action: "fix_flow",
+      inputBefore: null,
+      inputAfter: null,
+      proposal: { summary: "Draft fix to the flow", change: "Add a trigger." },
+    };
+    const fixStep = {
+      id: "s9",
+      nodeId: "book:owner:2:fix",
+      status: "failed",
+      startedAt: "2026-11-28T10:02:40.000Z",
+      output: {
+        fingerprint: "f",
+        fix: "Add a trigger.",
+        drafted: true,
+        refused: 'it goes outside the agent\'s charter: The draft adds a trigger, "more".',
+        charter: {
+          ok: false,
+          problems: [{ code: "triggers_changed", words: 'The draft adds a trigger, "more".' }],
+        },
+      },
+    };
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={null}
+            planned={planned}
+            steps={[...steps, fixStep]}
+            checks={checks}
+            oversight={[fix]}
+            inbox={[]}
+            stepName={(n) => names[n] ?? null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId(`ops-run-supervisor-fix-${FIX}-charter`)).toHaveTextContent(
+      'The draft adds a trigger, "more".',
+    );
+    expect(screen.getByTestId(`ops-run-supervisor-fix-${FIX}-refused`)).toHaveTextContent(
+      "Not used: it goes outside the agent's charter",
+    );
+  });
+
+  // Build stage 4 (§10.26): the owner's call of another of the client's processes.
+  it("shows a call with what it was given, a link to the run it started and what came of it", () => {
+    const CALL = "00000000-0000-4000-8000-00000000d004";
+    const CALLED = "00000000-0000-4000-8000-0000000f1002";
+    const called: OversightDecisionView = {
+      ...decision,
+      id: CALL,
+      seq: 1,
+      action: "call",
+      inputBefore: null,
+      inputAfter: null,
+      proposal: null,
+      note: "Ledger makes accounts.\n\nCalled: Create an account on Ledger (ledger/create-account)",
+    };
+    const callStep = {
+      id: "s8",
+      nodeId: "book:owner:1:call",
+      status: "succeeded",
+      startedAt: "2026-11-28T10:02:35.000Z",
+      output: {
+        process: "ledger/create-account",
+        agentId: "a2",
+        agentName: "Ledger",
+        workflowName: "Create an account",
+        input: { name: "Employee reimbursements" },
+        test: false,
+        calledRunId: CALLED,
+        outcome: { status: "succeeded", output: { accountId: "92" } },
+      },
+    };
+    const cleanBook = checks.filter((c) => c.nodeId !== "book");
+    render(
+      <MemoryRouter>
+        <ApiProvider client={fakeApi({}).client}>
+          <SupervisorRun
+            runId={RUN}
+            tenantId={TENANT}
+            owner={null}
+            planned={planned}
+            steps={[...steps, callStep]}
+            checks={cleanBook}
+            oversight={[called]}
+            inbox={[]}
+            stepName={(n) => names[n] ?? null}
+          />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    // A call is stepping in; its own row is no step of the run.
+    expect(screen.getByTestId("ops-run-supervisor-step-book-verdict")).toHaveTextContent(
+      "Stepped in",
+    );
+    expect(screen.queryByTestId("ops-run-supervisor-step-book:owner:1:call")).toBeNull();
+    const block = screen.getByTestId(`ops-run-supervisor-call-${CALL}`);
+    expect(block).toHaveTextContent("Create an account on Ledger");
+    expect(block).toHaveTextContent("Employee reimbursements");
+    expect(block).toHaveTextContent('"accountId": "92"');
+    expect(screen.getByTestId(`ops-run-supervisor-call-${CALL}-outcome`)).toHaveTextContent("Done");
+    expect(screen.getByTestId(`ops-run-supervisor-call-${CALL}-run`)).toHaveAttribute(
+      "href",
+      `/ops/runs/${CALLED}`,
+    );
+    expect(stepVerdict([], [{ action: "call" }], 0)).toBe("stepped_in");
+  });
 });

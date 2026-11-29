@@ -1,7 +1,7 @@
 // The Materials pack through the platform: registered tools, skills and events, and a client
-// agent's workflow running `materials.match-lines` on its own invoice lines, with the step's
-// skill settings (the threshold) reaching the tool and the agent version recorded on each
-// decision. The pack's own tests cover matching in depth (packs/materials).
+// agent's workflow registering its own invoice's decided lines with Register lines
+// (`materials.vendor_items.register`, step model §10d), the agent version recorded on each
+// decision. The pack's own tests cover matching and registering in depth (packs/materials).
 
 import { createHash, randomBytes } from "node:crypto";
 import { AgentBundle, type AgentBundleInput } from "@countersign/core";
@@ -35,17 +35,45 @@ const j = (v: unknown) => v as any;
 const h = await createApiHarness();
 afterAll(() => h?.close());
 
-function matcherBundle(documentId: string, threshold: number): AgentBundle {
+interface Invoice {
+  documentId: string;
+  vendorId: string;
+  lineIds: string[];
+}
+
+/** A line decided before Register lines, as a Match step's checked answer hands it on. */
+function decided(
+  invoice: Invoice,
+  lineNo: number,
+  catalogItemId: string | null,
+): Record<string, unknown> {
+  return {
+    docLineId: invoice.lineIds[lineNo - 1],
+    lineNo,
+    decision: catalogItemId ? "matched" : "new_item",
+    catalogItemId,
+    confidence: 1,
+    method: "rules",
+    hingeAttribute: null,
+    needsReview: false,
+    vetoed: null,
+    category: "sheet_goods",
+    attributes: {},
+    candidates: [],
+  };
+}
+
+function registerBundle(invoice: Invoice, lines: Record<string, unknown>[]): AgentBundle {
   return AgentBundle.parse({
     schemaVersion: 1,
     definition: {
       schemaVersion: 2,
-      identity: { name: "Line matcher", role: "matches lines", mission: "know what we buy" },
+      identity: { name: "Line clerk", role: "registers lines", mission: "know what we buy" },
       kind: "functional",
       model: { id: "test-model", maxTokens: 1024 },
-      instructions: "Match invoice lines to the catalog.",
-      skills: [{ skill: "materials.match-lines", settings: { match_confidence_auto: threshold } }],
-      extraTools: [],
+      instructions: "Register the invoice's lines in the catalog.",
+      skills: [],
+      extraTools: ["materials.vendor_items.register"],
       canCommand: [],
       permissions: { mode: "suggest_only" },
       budgets: { maxSteps: 4, maxCostUsd: "0.10" },
@@ -61,13 +89,13 @@ function matcherBundle(documentId: string, threshold: number): AgentBundle {
           outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
           steps: [
             {
-              id: "match",
-              name: "Match the lines",
-              client: { visible: true, label: "Matched the invoice lines" },
+              id: "register",
+              name: "Register the lines",
+              client: { visible: true, label: "Registered the invoice lines" },
               kind: "do",
               doneBy: "rules",
-              uses: { type: "action", action: "materials.match_lines" },
-              input: { documentId: documentId },
+              uses: { type: "action", action: "materials.vendor_items.register" },
+              input: { documentId: invoice.documentId, vendorId: invoice.vendorId, lines },
             },
             { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
           ],
@@ -80,7 +108,7 @@ function matcherBundle(documentId: string, threshold: number): AgentBundle {
 describe.skipIf(!h)("the Materials pack on the platform", () => {
   const H = h as ApiHarness;
 
-  async function invoice(tenantId: string, vendorName: string, lines: string[]) {
+  async function invoice(tenantId: string, vendorName: string, lines: string[]): Promise<Invoice> {
     const [v] = await H.t.db
       .insert(vendor)
       .values({ tenantId, name: vendorName, normalizedName: vendorName.toLowerCase() })
@@ -135,24 +163,31 @@ describe.skipIf(!h)("the Materials pack on the platform", () => {
         totalsMatch: true,
       })
       .returning();
-    await H.t.db.insert(docLine).values(
-      lines.map((rawDescription, i) => ({
-        tenantId,
-        extractionId: ex?.id as string,
-        lineNo: i + 1,
-        rawDescription,
-        qty: "1",
-        unitPrice: "50",
-        extPrice: "50",
-      })),
-    );
-    return d?.id as string;
+    const rows = await H.t.db
+      .insert(docLine)
+      .values(
+        lines.map((rawDescription, i) => ({
+          tenantId,
+          extractionId: ex?.id as string,
+          lineNo: i + 1,
+          rawDescription,
+          qty: "1",
+          unitPrice: "50",
+          extPrice: "50",
+        })),
+      )
+      .returning();
+    return {
+      documentId: d?.id as string,
+      vendorId: vendorId as string,
+      lineIds: rows.sort((a, b) => a.lineNo - b.lineNo).map((r) => r.id),
+    };
   }
 
-  async function runMatcher(slug: string, documentId: string, threshold: number) {
+  async function runRegister(slug: string, inv: Invoice, lines: Record<string, unknown>[]) {
     const created = await H.call(OPERATOR, "POST", `/api/ops/clients/${H.A.tenantId}/agents`, {
       slug,
-      bundle: matcherBundle(documentId, threshold),
+      bundle: registerBundle(inv, lines),
     });
     expect(created.status, JSON.stringify(created.json)).toBe(200);
     expect(j(created.json).errors ?? []).toEqual([]);
@@ -178,7 +213,7 @@ describe.skipIf(!h)("the Materials pack on the platform", () => {
     const [step] = await H.t.db
       .select()
       .from(stepRun)
-      .where(and(eq(stepRun.runId, params.runId), eq(stepRun.nodeId, "match")));
+      .where(and(eq(stepRun.runId, params.runId), eq(stepRun.nodeId, "register")));
     return { output: j(step?.output), summary: step?.summary, versionId };
   }
 
@@ -186,19 +221,19 @@ describe.skipIf(!h)("the Materials pack on the platform", () => {
     for (const tool of [
       "materials.catalog.search",
       "materials.catalog.create_item",
-      "materials.match_line",
-      "materials.match_lines",
       "materials.catalog.duplicates",
+      "materials.vendor_items.register",
+      "materials.prices.check",
     ]) {
       expect(H.platform.tools.get(tool)?.spec.source, tool).toBe("materials");
     }
-    expect(H.platform.catalog.get("materials.match-lines")?.requiresPacks).toEqual(["materials"]);
+    expect(H.platform.catalog.get("materials.choose-merges")?.requiresPacks).toEqual(["materials"]);
     const types = (packs: string[]) => H.platform.events.list(packs).map((e) => e.type);
     expect(types(["materials"])).toContain("materials.line.matched");
     expect(types([])).not.toContain("materials.line.matched");
   });
 
-  it("runs a client agent's match-lines step on its invoice, recording its version", async () => {
+  it("runs a client agent's Register lines step on its invoice, recording its version", async () => {
     await H.t.db
       .insert(tenantPack)
       .values({ tenantId: H.A.tenantId, pack: "materials", version: "0.1.0" });
@@ -206,16 +241,24 @@ describe.skipIf(!h)("the Materials pack on the platform", () => {
       "3/4 BB/BB BALTIC BIRCH 5X5",
       "1/2 BB/BB BALTIC BIRCH 5X5",
     ]);
-    const run1 = await runMatcher("line-matcher", first, 0.9);
-    expect(run1.output).toMatchObject({ total: 2, newItems: 2, needsReview: 0 });
-    expect(run1.summary).toBe("Matched 0 of 2 lines; 0 to review");
+    const run1 = await runRegister("line-clerk", first, [
+      decided(first, 1, null),
+      decided(first, 2, null),
+    ]);
+    expect(run1.output).toMatchObject({ registered: 2, newMasterItems: 2, needsPersonCount: 0 });
+    expect(run1.summary).toBe("Registered 2 lines; 0 for a person");
+    const threeQuarter = run1.output.lines[0].catalogItemId as string;
 
     const second = await invoice(H.A.tenantId, "Keystone Lumber", [
       "BALTIC BIRCH PLYWOOD 18MM BB/BB 60X60",
     ]);
-    const run2 = await runMatcher("line-matcher-2", second, 0.9);
-    expect(run2.output).toMatchObject({ total: 1, matched: 1, needsReview: 0 });
-    expect(run2.output.lines[0].method).toBe("rules");
+    // Another vendor's wording for the same sheet, decided as that item: no new master item.
+    const run2 = await runRegister("line-clerk-2", second, [decided(second, 1, threeQuarter)]);
+    expect(run2.output).toMatchObject({ registered: 1, newMasterItems: 0, needsPersonCount: 0 });
+    expect(run2.output.lines[0]).toMatchObject({
+      decision: "matched",
+      catalogItemId: threeQuarter,
+    });
 
     const items = await H.t.db
       .select()

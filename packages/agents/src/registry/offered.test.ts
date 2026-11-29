@@ -4,7 +4,6 @@ import { offeredSpecs, SUPERSEDED_ACTIONS } from "./offered";
 describe("offered actions", () => {
   const specs = [
     "docs.read",
-    "docs.extract",
     "docs.reading.record",
     "docs.totals.check",
     "docs.bill.check",
