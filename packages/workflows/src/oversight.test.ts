@@ -143,6 +143,35 @@ describe("a run about to end short of its goal", () => {
     });
   });
 
+  // Staging, 2026-11-29 (R-638fc7): the owner's instruction was refused by the step's own rules;
+  // the next review hears so, instead of deciding again as if nothing had been tried.
+  it("tells the next review its instruction didn't get the step to finish", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+    const o = port(
+      {
+        action: "retry_with",
+        input: { paidWith: "own card", help: "Use account 33 as the paid-from account." },
+        note: "Use A/P.",
+      },
+      { action: "continue", note: "Let the bookkeeper have it." },
+    );
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      { paid: "own card" },
+    );
+    expect(o.requests).toHaveLength(2);
+    expect(o.requests[0]).not.toHaveProperty("conversation");
+    expect(o.requests[1]?.conversation).toEqual([
+      expect.objectContaining({
+        question: "You told the step: Use account 33 as the paid-from account.",
+        answer: expect.stringContaining("still couldn't finish"),
+      }),
+    ]);
+  });
+
   it("can correct the result instead, and the run goes on with it", async () => {
     const h = new Harness();
     let runs = 0;

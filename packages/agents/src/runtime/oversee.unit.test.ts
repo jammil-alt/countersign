@@ -939,3 +939,29 @@ describe("the owner calls another process", () => {
     }
   });
 });
+
+// Staging, 2026-11-29 (R-638fc7): a step's second review in the run has the loop's budget.
+describe("the loop's budget", () => {
+  it("lets a second review of a step spend up to the loop's limit", async () => {
+    const spent = (s: OversightStore) => {
+      s.runTotals = async () => ({ count: 1, costUsd: "0.23" });
+      return s;
+    };
+    const first = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    const one = await overseeStep(deps(first), spent(store().s), request(fix, { seq: 1 }));
+    // Past the owner's own $0.25 only with the next review: $0.23 is under it, so both review.
+    expect(one).toMatchObject({ action: "stop" });
+    const over = (s: OversightStore) => {
+      s.runTotals = async () => ({ count: 1, costUsd: "0.30" });
+      return s;
+    };
+    const firstOver = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    expect(
+      await overseeStep(deps(firstOver), over(store().s), request(fix, { seq: 1 })),
+    ).toMatchObject({ action: "none" });
+    const second = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    expect(
+      await overseeStep(deps(second), over(store().s), request(fix, { seq: 2 })),
+    ).toMatchObject({ action: "stop" });
+  });
+});

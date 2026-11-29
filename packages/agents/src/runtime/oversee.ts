@@ -604,9 +604,12 @@ export async function overseeStep(
   // loop's budget for the run; a first review keeps the owner's own limit.
   // DECISION: the higher of the two, so an operator's larger limit still holds in a loop.
   const ownLimit = new Decimal(req.settings?.maxCostUsd ?? OVERSIGHT_DEFAULT_MAX_COST_USD);
-  const maxCost = req.conversation?.length
-    ? Decimal.max(ownLimit, new Decimal(OWNER_LOOP_MAX_COST_USD))
-    : ownLimit;
+  // Staging, 2026-11-29 (R-638fc7): a step reviewed a second time in the run (its retry came back
+  // short) is in the loop too; with the first review's limit alone it went unreviewed.
+  const maxCost =
+    req.conversation?.length || req.seq > 1
+      ? Decimal.max(ownLimit, new Decimal(OWNER_LOOP_MAX_COST_USD))
+      : ownLimit;
   const totals = await store.runTotals(tenantId, req.runId);
   if (totals.count >= maxPerRun) return none("the run's interventions are used up");
   if (new Decimal(totals.costUsd).gte(maxCost)) return none("the run's oversight budget is spent");

@@ -4764,6 +4764,17 @@ class Executor {
     });
   }
 
+  /** Whether an attempt still needs the owner: it failed, or the watch sees it ending short. */
+  stillShort(
+    step: SkillStep | ActionStep,
+    name: string,
+    attempt: Attempt | { thrown: unknown },
+    opts: WorkOptions,
+  ): boolean {
+    if (failedAttempt(attempt)) return true;
+    return this.afterSuccess(step, name, attempt, opts).signals.length > 0;
+  }
+
   /**
    * Wave 6 (docs/plan.md §1.86 "Run audit (wave 6)"): the owner's check on one attempt at a
    * step, recorded in a durable step of its own (`${name}:owner:${attempt}`), so a replay reuses
@@ -5216,6 +5227,16 @@ class Executor {
       }
       current = await this.tryAttempt(step, name, frame, approval, { seq, input, keyNode }, opts);
       rereview = false;
+      // Staging, 2026-11-29 (R-638fc7): the owner told the step what to do, the step ran again and
+      // still came back short (it refused an instruction its own rules don't allow). The next
+      // review is told so, in the conversation, so it doesn't repeat itself and asks instead.
+      const told = instructionOf(verdict);
+      if (told !== null && this.stillShort(step, name, current, opts)) {
+        conversation.push({
+          question: `You told the step: ${told}`,
+          answer: `The step ran again with your instruction and still couldn't finish. ${shortOf(current)} Don't give it the same instruction again: if there is more than one reasonable way to handle this, ask the person.`,
+        });
+      }
     }
     return result();
   }
@@ -6146,6 +6167,21 @@ function itemText(item: unknown): string {
       : [item];
   const text = values.map(String).join(", ").slice(0, 120);
   return text ? `"${text}"` : "this item";
+}
+
+/** The instruction a retry carried to the step (`help` beside its input), else null. */
+function instructionOf(verdict: OversightVerdict): string | null {
+  if (verdict.action !== "retry_with" || !isPlainObject(verdict.input)) return null;
+  const help = verdict.input.help;
+  return typeof help === "string" && help.trim() !== "" ? help.trim().slice(0, 500) : null;
+}
+
+/** How an attempt came back short, in a line for the owner. */
+function shortOf(attempt: Attempt | { thrown: unknown }): string {
+  if ("thrown" in attempt) return `It failed: ${message(attempt.thrown).slice(0, 300)}`;
+  if (attempt.outcome.kind === "failed") return `It failed: ${attempt.outcome.error.slice(0, 300)}`;
+  if (attempt.outcome.kind !== "done") return "It didn't finish.";
+  return `What it gave: ${JSON.stringify(attempt.outcome.output ?? null).slice(0, 500)}`;
 }
 
 /** v0.25 (§10.26): the deadline of the owner's question when the step gives none. */
