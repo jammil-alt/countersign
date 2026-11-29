@@ -315,7 +315,9 @@ describe("a step that asks how to handle a case", () => {
     );
     expect(result).toEqual({ status: "succeeded" });
     expect(o.requests).toHaveLength(1);
-    expect(h.agentCalls.at(-1)).toMatchObject({ input: { help: "Checking." } });
+    expect(h.agentCalls.at(-1)).toMatchObject({
+      input: { help: { from: "person", answer: "Checking." } },
+    });
   });
 });
 

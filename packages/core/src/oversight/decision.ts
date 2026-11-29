@@ -719,3 +719,31 @@ function isDigits(s: string): boolean {
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
+
+/**
+ * Staging, 2026-11-29 (R-96be18): a person's answer to a step's question, as the step's re-run is
+ * handed it (`help`), so the step knows a person said it. The owner's instruction and a
+ * continuation's words stay plain text.
+ */
+export interface PersonAnswer {
+  from: "person";
+  answer: unknown;
+}
+
+export function personAnswer(answer: unknown): PersonAnswer {
+  return { from: "person", answer };
+}
+
+export function isPersonAnswer(help: unknown): help is PersonAnswer {
+  return (
+    typeof help === "object" &&
+    help !== null &&
+    !Array.isArray(help) &&
+    (help as { from?: unknown }).from === "person" &&
+    Object.hasOwn(help, "answer")
+  );
+}
+
+/** How the step is told a person answered it. */
+export const PERSON_ANSWERED =
+  "A person answered your question. Their answer is the client's decision for this case: follow it as far as your tools allow, and say what you couldn't do.";

@@ -58,6 +58,7 @@ import {
   ownerCallEventType,
   ownerStepApproval,
   parseDuration,
+  personAnswer,
   processes,
   type Rules,
   type RunContext,
@@ -3170,7 +3171,9 @@ class Executor {
         return null;
       });
     }
-    const input = { ...base, help };
+    // Staging, 2026-11-29 (R-96be18): an AI step's is marked as a person's answer, so it knows who
+    // said it; a tool's (a native read's script) stays as it was given.
+    const input = { ...base, help: view.kind === "skill" ? personAnswer(help) : help };
     // DECISION: the re-run has its own durable name and its own idempotency keys (`${name}:h1`):
     // its input changed, so any write it proposes is decided afresh.
     const rerun = { seq: 1, input, keyNode: `${name}:h1`, at: `${b}:run` };
