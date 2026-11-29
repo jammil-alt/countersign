@@ -116,6 +116,30 @@ export function FlowStepper({ at }: { at: 1 | 2 | 3 }) {
 // Drafting loop, how long it has been, and what the call does in a sentence, never a bar or a
 // list of stages that would only be guessed from the clock.
 function Drafting() {
+  return (
+    <WaitNotice
+      title="Reading it and drafting the steps"
+      testId="flow-describe-drafting"
+      clockTestId="flow-describe-clock"
+    >
+      It lists the steps in your order, picks a skill or a tool for each, and checks they fit
+      together. This usually takes a minute or two; you can leave the page open.
+    </WaitNotice>
+  );
+}
+
+/** A wait on one call: the Drafting loop, what it does, and how long it has been. */
+export function WaitNotice({
+  title,
+  children,
+  testId,
+  clockTestId,
+}: {
+  title: string;
+  children: ReactNode;
+  testId: string;
+  clockTestId?: string;
+}) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setSeconds((n) => n + 1), 1000);
@@ -126,24 +150,17 @@ function Drafting() {
     <div
       className="flex w-full items-start gap-3 rounded-md border border-line bg-surface-subtle px-3.5 py-3"
       role="status"
-      data-testid="flow-describe-drafting"
+      data-testid={testId}
     >
       <Thinking state="drafting" className="mt-0.5 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
         <span className="flex items-baseline justify-between gap-3">
-          <span className="font-medium text-ink">Reading it and drafting the steps</span>
-          <span
-            className="text-ink-muted tabular-nums"
-            aria-hidden
-            data-testid="flow-describe-clock"
-          >
+          <span className="font-medium text-ink">{title}</span>
+          <span className="text-ink-muted tabular-nums" aria-hidden data-testid={clockTestId}>
             {clock}
           </span>
         </span>
-        <span className="text-ink-muted">
-          It lists the steps in your order, picks a skill or a tool for each, and checks they fit
-          together. This usually takes a minute or two; you can leave the page open.
-        </span>
+        <span className="text-ink-muted">{children}</span>
       </div>
     </div>
   );

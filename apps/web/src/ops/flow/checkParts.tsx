@@ -31,7 +31,12 @@ import {
   TRIGGERS_MAX,
   toggleStart,
 } from "./checkModel";
-import { type DescribeAgainState, type DescribeKind, FlowStepper } from "./DescribeScreen";
+import {
+  type DescribeAgainState,
+  type DescribeKind,
+  FlowStepper,
+  WaitNotice,
+} from "./DescribeScreen";
 
 // ── Views ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -673,9 +678,15 @@ export function CheckFoot({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {busy ? (
-        <span className="text-sm text-ink-muted" role="status" data-testid="flow-check-building">
-          {busy === "fill" ? "Filling the steps you added" : "Building it"}
-        </span>
+        // Staging feedback (2026-11-24): the wait shows the Builder working, as Describe's does.
+        <WaitNotice
+          title={busy === "fill" ? "Filling the steps you added" : "Building it"}
+          testId="flow-check-building"
+        >
+          {busy === "fill"
+            ? "It picks a skill or a tool for each step you added and checks they fit together."
+            : "It drafts the agent from these steps, picks a skill or a tool for each, and checks they fit together. This can take a minute or two; you can leave the page open."}
+        </WaitNotice>
       ) : (
         <>
           <Button
