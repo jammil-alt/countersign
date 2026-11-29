@@ -7,6 +7,7 @@
 // The lines other than English are drafts for the owner's fluent speakers to review.
 
 import type { OversightActionName } from "../oversight/decision";
+import { OWNER_REVIEW_NOT_USED } from "../oversight/flow-fix";
 import type { Locale } from "./locale";
 
 export interface OversightWords {
@@ -37,6 +38,8 @@ export interface OversightWords {
    * the step could finish; that process ran under its own rules.
    */
   calledProcess: string;
+  /** Migration 0105: a review whose decision couldn't be used (operator views only). */
+  notUsed: string;
   /** An ask's inbox title, before the agent's question: `Before we try "Find the vendor" again`. */
   askTitle(step: string): string;
   /** v0.13 M32: a checkpoint's ask, before the agent's question: `Before we go on from "Read…"`. */
@@ -56,6 +59,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Proposed a change for your approval",
     draftedFix: "Drafted a fix so the run can finish; Mezonas will review it",
     calledProcess: "Started another of your processes so the step could finish",
+    notUsed: "Reviewed the step, but its decision couldn't be used",
     askTitle: (s) => `Before we try "${s}" again`,
     askCheckTitle: (s) => `Before we go on from "${s}"`,
   },
@@ -71,6 +75,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Propusimos un cambio para su aprobación",
     draftedFix: "Preparamos una corrección para que la ejecución termine; Mezonas la revisará",
     calledProcess: "Iniciamos otro de sus procesos para que el paso pudiera terminar",
+    notUsed: "Revisamos el paso, pero su decisión no se pudo usar",
     askTitle: (s) => `Antes de volver a intentar «${s}»`,
     askCheckTitle: (s) => `Antes de continuar después de «${s}»`,
   },
@@ -86,6 +91,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Modification proposée pour votre accord",
     draftedFix: "Correctif préparé pour que l'exécution se termine ; Mezonas l'examinera",
     calledProcess: "Lancé un autre de vos processus pour que l'étape puisse se terminer",
+    notUsed: "Étape examinée, mais sa décision n'a pas pu être utilisée",
     askTitle: (s) => `Avant de réessayer « ${s} »`,
     askCheckTitle: (s) => `Avant de continuer après « ${s} »`,
   },
@@ -101,6 +107,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Propusemos uma alteração para sua aprovação",
     draftedFix: "Preparamos uma correção para a execução terminar; a Mezonas vai revisá-la",
     calledProcess: "Iniciamos outro dos seus processos para a etapa poder terminar",
+    notUsed: "Revisamos a etapa, mas a decisão não pôde ser usada",
     askTitle: (s) => `Antes de tentar "${s}" de novo`,
     askCheckTitle: (s) => `Antes de seguir depois de "${s}"`,
   },
@@ -116,6 +123,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Proposta una modifica da approvare",
     draftedFix: "Preparata una correzione per finire l'esecuzione; Mezonas la esaminerà",
     calledProcess: "Avviato un altro dei vostri processi perché il passaggio potesse finire",
+    notUsed: "Passaggio esaminato, ma la sua decisione non si è potuta usare",
     askTitle: (s) => `Prima di riprovare «${s}»`,
     askCheckTitle: (s) => `Prima di proseguire dopo «${s}»`,
   },
@@ -131,6 +139,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
     proposedChange: "Änderung zur Freigabe vorgeschlagen",
     draftedFix: "Korrektur entworfen, damit der Lauf fertig wird; Mezonas prüft sie",
     calledProcess: "Einen anderen Ihrer Prozesse gestartet, damit der Schritt fertig wird",
+    notUsed: "Schritt geprüft, aber die Entscheidung war nicht verwendbar",
     askTitle: (s) => `Bevor wir „${s}“ erneut versuchen`,
     askCheckTitle: (s) => `Bevor wir nach „${s}“ weitermachen`,
   },
@@ -140,7 +149,7 @@ export const OVERSIGHT_WORDS: Record<Locale, OversightWords> = {
 export function oversightLine(
   locale: Locale,
   decision: {
-    action: OversightActionName;
+    action: OversightActionName | typeof OWNER_REVIEW_NOT_USED;
     /** `retry_with`: the label of the one field it changed, else null. */
     field?: string | null;
     /** `ask`: the person asked, else null (a role). */
@@ -167,5 +176,7 @@ export function oversightLine(
       return w.draftedFix;
     case "call":
       return w.calledProcess;
+    case OWNER_REVIEW_NOT_USED:
+      return w.notUsed;
   }
 }

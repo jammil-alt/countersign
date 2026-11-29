@@ -212,7 +212,10 @@ describe("the owner reviews v4 steps", () => {
     expect((verdict as { reason: string }).reason).toContain(
       "names an id the run's data doesn't hold: 8f3a1c2e-7b4d-4a96-b5e0-c1d2a7f94b31",
     );
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
     expect(String(model.requests[0]?.system)).toContain("Never reshape an id");
   });
 
@@ -358,7 +361,10 @@ describe("the owner reviews v4 steps", () => {
     );
     expect(finishEnum(model.requests[0])).toEqual(["continue", "retry_with", "stop"]);
     expect(verdict).toMatchObject({ action: "none" });
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
   });
 
   // v0.26: `correct`, checked against what the step declares it gives.
@@ -400,7 +406,10 @@ describe("the owner reviews v4 steps", () => {
     const verdict = await overseeStep(deps(model), s, request(fix));
     expect(verdict).toMatchObject({ action: "none" });
     expect((verdict as { reason: string }).reason).toMatch(/cut off at max_tokens/);
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
   });
 
   it("records its model call on the step as oversight (§1.115)", async () => {
@@ -440,7 +449,10 @@ describe("the owner reviews v4 steps", () => {
     expect(verdict.action).toBe("none");
     expect(finishEnum(model.requests[0])).toEqual(["retry", "ask", "stop"]);
     expect(String(model.requests[0]?.system)).toContain("holds a conversation by email");
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
   });
 
   it("asks a v4 step's first approver, on that approver's deadline", async () => {
@@ -938,7 +950,10 @@ describe("the owner calls another process", () => {
       );
       expect(verdict).toMatchObject({ action: "none" });
       expect((verdict as { reason: string }).reason).toContain(reason);
-      expect(records).toHaveLength(0);
+      // Migration 0105: kept as not used, with why, and nothing else.
+      expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+        ["not_used", true],
+      ]);
     }
   });
 });

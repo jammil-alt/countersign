@@ -322,6 +322,7 @@ export const OVERSIGHT_ACTION_WORDS: Record<OversightDecisionView["action"], str
   change: "Proposed a change for a person to approve",
   fix_flow: "Drafted a fix to the flow",
   call: "Called another of the client's processes",
+  not_used: "Reviewed, but its decision couldn't be used",
 };
 
 export const OVERSIGHT_CAUSE_WORDS: Record<OversightDecisionView["cause"], string> = {
@@ -346,6 +347,7 @@ export const OWNER_ACTION_WORDS: Record<OversightDecisionView["action"], string>
   change: "Proposed a change in the client's tool, for a person to approve",
   fix_flow: "Drafted a fix to the flow to finish the run on, for us to make permanent",
   call: "Called another of the client's processes, which ran under its own rules",
+  not_used: "Reviewed the step, but its decision couldn't be used (why is below)",
 };
 
 /** "The owner corrected the input and tried again after a failed step". */

@@ -107,16 +107,18 @@ export function stepVerdict(
   decisions: readonly Pick<OversightDecisionView, "action">[],
   helps: number,
 ): StepVerdict {
-  if (decisions.some((d) => d.action === "stop")) return "stopped";
-  if (helps > 0 || decisions.some((d) => d.action === "ask")) return "asked";
+  // Migration 0105: a decision that couldn't be used changed nothing.
+  const used = decisions.filter((d) => d.action !== "not_used");
+  if (used.some((d) => d.action === "stop")) return "stopped";
+  if (helps > 0 || used.some((d) => d.action === "ask")) return "asked";
   if (
-    decisions.some((d) =>
+    used.some((d) =>
       ["retry", "retry_with", "correct", "change", "fix_flow", "call"].includes(d.action),
     )
   ) {
     return "stepped_in";
   }
-  if (decisions.length > 0) return "approved";
+  if (used.length > 0) return "approved";
   if (checks.some((c) => c.result === "flagged")) return "flagged";
   if (checks.some((c) => c.result === "clean" || c.result === "reviewed")) return "passed";
   return "not_watched";

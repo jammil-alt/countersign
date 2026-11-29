@@ -4996,7 +4996,9 @@ export const oversightDecision = pgTable(
     nodeId: text("node_id").notNull(),
     seq: integer("seq").notNull(),
     cause: text("cause").$type<(typeof DECISION_CAUSES)[number]>().notNull(),
-    action: text("action").$type<OversightAction | ChoiceAction | OwnerLoopAction>().notNull(),
+    action: text("action")
+      .$type<OversightAction | ChoiceAction | OwnerLoopAction | typeof NOT_USED_ACTION>()
+      .notNull(),
     /** v0.17: `choose` only: the path id the agent picked. */
     choice: text("choice"),
     /** `retry_with` only: the step's input before and after the correction. */

@@ -31,6 +31,7 @@ import {
   type Duration,
   historyTotals,
   inventedIds,
+  isPlainObject,
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
@@ -42,13 +43,13 @@ import {
   OVERSIGHT_WORDS,
   type OversightActionName,
   type OversightCause,
-  type OversightDecision,
   type OversightSettings,
   // R6
   OWNER_CALLABLE_MAX,
   OWNER_CONVERSATION_ALLOWED,
   OWNER_HISTORY_MAX,
   OWNER_LOOP_MAX_COST_USD,
+  OWNER_REVIEW_NOT_USED,
   type OwnerCallable,
   type OwnerLookupRecord,
   type OwnerWatchedStep,
@@ -199,7 +200,7 @@ export type OverseeVerdict = (
 /** A decision as stored. */
 export interface RecordedDecision {
   id: string;
-  action: OversightDecision["action"];
+  action: StoredOversightAction;
   note: string;
   inputAfter: unknown;
   inboxItemId: string | null;
@@ -468,6 +469,8 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
       return { action: "stop", note: row.note };
     case "continue":
       return { action: "continue", note: row.note };
+    case OWNER_REVIEW_NOT_USED:
+      return none(row.note);
   }
 }
 
@@ -979,18 +982,45 @@ export async function overseeStep(
     messages.push({ role: "assistant", content: content as never });
     messages.push({ role: "user", content: results });
   }
+  // Staging, 2026-11-29 (R-bc155c): a review whose decision can't be used is kept as `not_used`,
+  // its reason (and the agent's own note, when it gave one) and its cost on the row, so the run
+  // shows why nothing came of it and the run's oversight budget counts it. No intervention.
+  let given: unknown;
+  const unused = async (reason: string): Promise<OverseeVerdict> => {
+    const own = isPlainObject(given) && typeof given.note === "string" ? given.note.trim() : "";
+    await store.record(tenantId, {
+      ...base,
+      action: OWNER_REVIEW_NOT_USED,
+      inputBefore: null,
+      inputAfter: null,
+      note: (own ? `${own}\n\nNot used: ${reason}` : `Not used: ${reason}`).slice(
+        0,
+        OVERSIGHT_NOTE_MAX,
+      ),
+      sources: [],
+      proposal: null,
+      model: model.id,
+      costUsd: cost.toFixed(4),
+      tokensIn,
+      tokensOut,
+    });
+    return none(reason);
+  };
   let use: { input: unknown };
   try {
     use = answerToolCall(result, OVERSEE_FINISH_TOOL);
   } catch (error) {
     if (!(error instanceof LlmToolError)) throw error;
     // A cut-off decision is never acted on: its input may be incomplete.
-    return error.code === "max_tokens"
-      ? none(`the review failed: ${error.message}`)
-      : none("the agent gave no decision");
+    return unused(
+      error.code === "max_tokens"
+        ? `the review failed: ${error.message}`
+        : "the agent gave no decision",
+    );
   }
+  given = use.input;
   const parsed = parseOversightDecision(use.input, req.cause, decides);
-  if (!parsed.ok) return none(parsed.reason);
+  if (!parsed.ok) return unused(parsed.reason);
   let decision = parsed.decision;
   // v0.25 (§10.26): an instruction goes to an AI step beside its input (`help`, data: the
   // runtime's exceptions), so a retry that carries one is a retry with that input: its own keys,
@@ -1014,10 +1044,10 @@ export async function overseeStep(
   let inputAfter: unknown = null;
   if (decision.action === "retry_with") {
     const checked = checkAgainst(described.inputSchema, decision.input);
-    if (!checked.ok) return none(`the corrected input is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the corrected input is not valid: ${checked.message}`);
     const changed = changedFields(req.input, checked.value);
     if (described.fixed.some((f) => changed.includes(f))) {
-      return none("the corrected input changes an input the step must write itself");
+      return unused("the corrected input changes an input the step must write itself");
     }
     // An id the review made up (a reformatted one included) names another record or none.
     const invented = inventedIds(
@@ -1027,7 +1057,7 @@ export async function overseeStep(
       [seen, ...lookedUp].join("\n"),
     );
     if (invented.length > 0) {
-      return none(
+      return unused(
         `the corrected input names an id the run's data doesn't hold: ${invented.join(", ")}`,
       );
     }
@@ -1042,7 +1072,7 @@ export async function overseeStep(
   let outputBefore: unknown = null;
   if (decision.action === "correct") {
     const checked = checkAgainst(described.outputSchema, decision.output);
-    if (!checked.ok) return none(`the corrected result is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the corrected result is not valid: ${checked.message}`);
     const invented = inventedIds(
       req.output,
       checked.value,
@@ -1050,7 +1080,7 @@ export async function overseeStep(
       [seen, ...lookedUp].join("\n"),
     );
     if (invented.length > 0) {
-      return none(
+      return unused(
         `the corrected result names an id the run's data doesn't hold: ${invented.join(", ")}`,
       );
     }
@@ -1063,14 +1093,14 @@ export async function overseeStep(
   let change: { tool: string; input: unknown } | undefined;
   if (decision.action === "change") {
     if (!changeTools.includes(decision.tool)) {
-      return none(`${decision.tool} is not a change this review may propose`);
+      return unused(`${decision.tool} is not a change this review may propose`);
     }
     const schema = deps.tools.get(decision.tool)?.spec.input as JsonSchema | undefined;
     const checked = checkAgainst(schema, decision.input);
-    if (!checked.ok) return none(`the change's input is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the change's input is not valid: ${checked.message}`);
     const invented = inventedIds({}, checked.value, schema, [seen, ...lookedUp].join("\n"));
     if (invented.length > 0) {
-      return none(`the change names an id the run's data doesn't hold: ${invented.join(", ")}`);
+      return unused(`the change names an id the run's data doesn't hold: ${invented.join(", ")}`);
     }
     change = { tool: decision.tool, input: checked.value };
   }
@@ -1080,10 +1110,10 @@ export async function overseeStep(
   let call: { process: OwnerCallable; input: Record<string, unknown> } | undefined;
   if (decision.action === "call") {
     const process = callable.find((p) => p.id === decision.process);
-    if (!process) return none(`${decision.process} is not a process this review may call`);
+    if (!process) return unused(`${decision.process} is not a process this review may call`);
     const invented = inventedIds({}, decision.input, undefined, [seen, ...lookedUp].join("\n"));
     if (invented.length > 0) {
-      return none(`the call names an id the run's data doesn't hold: ${invented.join(", ")}`);
+      return unused(`the call names an id the run's data doesn't hold: ${invented.join(", ")}`);
     }
     call = { process, input: decision.input };
   }
