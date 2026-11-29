@@ -43,6 +43,7 @@ import { PORTAL_PATHS } from "../portal/paths";
 import { RecordRuns } from "../records/RecordRuns";
 import { useAnswered, useDebounced } from "../runs/useDebounced";
 import { Field, Select, TextArea, TextInput } from "../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../ui/PhoneInput";
 import { Loaded } from "../ui/page";
 import {
   Badge,
@@ -427,9 +428,9 @@ function People({
                           phone number shows once; one of its own says so. */}
                       {[
                         p.email,
-                        p.phone,
+                        p.phone ? phoneForField(p.phone) : null,
                         p.whatsapp && p.whatsapp !== p.phone
-                          ? `${t("directory.field.whatsapp")} ${p.whatsapp}`
+                          ? `${t("directory.field.whatsapp")} ${phoneForField(p.whatsapp)}`
                           : null,
                       ]
                         .filter(Boolean)
@@ -528,7 +529,7 @@ export function PersonForm({
   const [where, setWhere] = useState("");
   const [name, setName] = useState(person?.name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
-  const [phone, setPhone] = useState(person?.phone ?? "");
+  const [phone, setPhone] = useState(phoneForField(person?.phone));
   const [title, setTitle] = useState(person?.title ?? "");
   const [relationship, setRelationship] = useState<Relationship | "">(person?.relationship ?? "");
   const [organizationId, setOrganizationId] = useState(person?.organization?.id ?? "");
@@ -557,7 +558,7 @@ export function PersonForm({
       ? {
           name: name.trim(),
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: phoneForApi(phone) || null,
           title: title.trim() || null,
           relationship: relationship || null,
           organizationId: organizationId || null,
@@ -566,7 +567,7 @@ export function PersonForm({
       : {
           name: name.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
-          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(relationship ? { relationship } : {}),
           ...(organizationId ? { organizationId } : {}),
@@ -615,11 +616,7 @@ export function PersonForm({
         />
       </Field>
       <Field label={t("directory.field.phone")} hint={t("directory.person.phoneHint")}>
-        <TextInput
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          data-testid={`${prefix}-phone`}
-        />
+        <PhoneInput value={phone} onChange={setPhone} data-testid={`${prefix}-phone`} />
       </Field>
       <Field label={t("directory.field.title")}>
         <TextInput
@@ -787,7 +784,9 @@ function Organizations({
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
                     <span className="block text-sm text-ink-muted">
-                      {[o.website, o.email, o.phone].filter(Boolean).join(" · ")}
+                      {[o.website, o.email, o.phone ? phoneForField(o.phone) : null]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                     <span className="block text-sm text-ink-muted">
                       {t("directory.org.people", { count: o.people })}
@@ -893,7 +892,7 @@ function OrganizationForm({
   const [kinds, setKinds] = useState<OrganizationKind[]>(organization?.kinds ?? []);
   const [website, setWebsite] = useState(organization?.website ?? "");
   const [email, setEmail] = useState(organization?.email ?? "");
-  const [phone, setPhone] = useState(organization?.phone ?? "");
+  const [phone, setPhone] = useState(phoneForField(organization?.phone));
   const [notes, setNotes] = useState(organization?.notes ?? "");
   const [language, setLanguage] = useState<Locale | "">(
     (organization?.language as Locale | null) ?? "",
@@ -912,7 +911,7 @@ function OrganizationForm({
           kinds,
           website: website.trim() || null,
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: phoneForApi(phone) || null,
           notes: notes.trim() || null,
           language: language || null,
         }
@@ -921,7 +920,7 @@ function OrganizationForm({
           kinds,
           ...(website.trim() ? { website: website.trim() } : {}),
           ...(email.trim() ? { email: email.trim() } : {}),
-          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           ...(language ? { language } : {}),
         };
@@ -983,7 +982,7 @@ function OrganizationForm({
         <TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
       <Field label={t("directory.field.phone")}>
-        <TextInput value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <PhoneInput value={phone} onChange={setPhone} />
       </Field>
       <Field label={t("directory.field.language")} hint={t("directory.language.orgHint")}>
         <Select

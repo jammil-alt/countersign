@@ -70,4 +70,34 @@ describe("how the chart draws a step-model workflow", () => {
     });
     expect(boxWords(newStep("end", id), ctx).detail).toBe("Not filled in yet");
   });
+
+  it("marks an area's action that reads what a feed saved with the feed's connector (Plaid)", () => {
+    const feedCtx: UsesContext = {
+      ...NO_USES_CONTEXT,
+      actions: indexCatalog([
+        {
+          type: "area",
+          id: "shared",
+          name: "Bookkeeping",
+          actions: [
+            {
+              id: "bookkeeping.transactions.import",
+              label: "Import transactions",
+              description: "",
+              kind: "save",
+              input: [],
+              output: [],
+              feed: { id: "bankfeed", name: "Bank feed" },
+            },
+          ],
+        },
+      ]),
+    };
+    const step = chooseUses(
+      chooseDoneBy(newStep("do", id) as DoStep, "rules"),
+      { type: "action", action: "bookkeeping.transactions.import" },
+      feedCtx,
+    );
+    expect(boxWords(step, feedCtx).connector).toEqual({ id: "bankfeed", name: "Bank feed" });
+  });
 });

@@ -1127,6 +1127,8 @@ export const ActionCatalog = z.object({
           kind: z.enum(["get", "save", "change", "send"]),
           input: StepFields,
           output: StepFields,
+          /** The connector whose feed fills what it reads (the bank feed), for its mark only. */
+          feed: z.object({ id: z.string(), name: z.string() }).optional(),
         }),
       ),
     }),

@@ -179,7 +179,14 @@ export function boxWords(
         detail: doLine(step, ctx),
         ...(step.doneBy === "ai" ? { skillKind: "AI" } : {}),
         ...(step.ai?.model ? { model: step.ai.model.id } : {}),
-        ...(a ? { connector: { id: a.groupId, name: a.groupName }, does: actionPath(a) } : {}),
+        // An area's action that reads what a feed saved carries the feed's mark (staging feedback,
+        // 2026-11-21: "This is Plaid integration, have we not added the icon for Plaid?").
+        ...(a
+          ? {
+              connector: a.feed ?? { id: a.groupId, name: a.groupName },
+              does: actionPath(a),
+            }
+          : {}),
         ...purpose,
       };
     }

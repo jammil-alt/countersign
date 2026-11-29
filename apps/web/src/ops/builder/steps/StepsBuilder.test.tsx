@@ -205,6 +205,7 @@ function setup(w: unknown, more: Parameters<typeof fakeApi>[0] = {}, oversight?:
         workflow={slug}
         base={BASE}
         tabs={<nav aria-label="Sections" />}
+        above={<section data-testid="builder-above">Starts when</section>}
         members={[]}
         onChanged={() => {}}
       />
@@ -237,6 +238,10 @@ describe("the step-model builder", () => {
       "Rules · QuickBooks Online › Create a bill",
     );
     expect(screen.getByTestId("flow-cap-end").textContent).toBe("Not filled in yet");
+    // The triggers sit at the top of the chart and scroll with it (staging, 2026-11-25).
+    expect(
+      within(screen.getByTestId("flow-chart-header")).getByTestId("builder-above"),
+    ).toBeInTheDocument();
   });
 
   // Staging, 2026-11-28: opening "Invoice price review" worked out a step's input, dropped it,
