@@ -403,6 +403,8 @@ export const ptBR: Messages = {
   "desk.chip.request": "Pedido",
   "desk.chip.done": "Concluído",
   "desk.chip.back": "Volta {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Acompanhamento",
   "desk.batch.count": { one: "{count} alteração", other: "{count} alterações" },
   "desk.batch.title": { one: "{count} alteração em {what}", other: "{count} alterações em {what}" },
   "desk.batch.lead": {

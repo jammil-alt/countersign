@@ -1,6 +1,7 @@
 // The Desk's list (docs/design/prototype.html `#C3-Desk`, left column): entries by day ("Today",
 // "Yesterday", a date), each with its agent, what kind of ask it is, when, and a chip that says in
 // a word what it needs: Sign and Enter code in gold (waiting on you), Answer neutral, Done green.
+import { isFollowUp } from "@countersign/core";
 import type { ReactNode } from "react";
 import type { PlainKey } from "../i18n/catalog";
 import { type I18n, useI18n } from "../i18n/i18n";
@@ -131,9 +132,12 @@ export function DeskList({
                 agent,
                 isBatch(e)
                   ? t("desk.batch.count", { count: e.items.length })
-                  : kind
-                    ? t(kind)
-                    : null,
+                  : // v0.25 (§10.26): a question that continues a run's conversation says so.
+                    lead.ownerThread && isFollowUp(lead.ownerThread, lead.id)
+                    ? t("desk.followUp")
+                    : kind
+                      ? t(kind)
+                      : null,
                 fmt.time(timeOf(lead)),
               ].filter(Boolean);
               const on = selected === e.key;

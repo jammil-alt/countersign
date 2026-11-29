@@ -1118,6 +1118,33 @@ describe("loading a v5 workflow", () => {
     }
   });
 
+  // Staging, 2026-11-28: the questions an earlier step prepared were dropped, so the email asked
+  // its own. A Contact step's input reaches its conversation as data.
+  it("hands a Contact step's input to its conversation as data", () => {
+    const contact = {
+      id: "s_ask",
+      kind: "do",
+      name: "Ask the employee",
+      doneBy: "contact",
+      input: { questions: "{{steps.s_prep.output.questions}}" },
+      contact: {
+        with: "{{trigger.contactId}}",
+        channel: "email",
+        goal: "Get the employee's answers to the questions given in the input.",
+        maxTurns: 4,
+        mayShare: [],
+        messages: { first: "required", later: "required" },
+        deadline: { after: "2 days", hours: "business", ifNoAnswer: "stop" },
+      },
+      output: [{ name: "answers", type: "text", required: true }],
+    };
+    const loaded = loadStepModel(wf([contact, end()]), () => undefined);
+    expect(loaded.process.steps[0]).toMatchObject({
+      kind: "conversation",
+      context: { questions: "{{steps.s_prep.output.questions}}" },
+    });
+  });
+
   it("keeps every id, so durable names and hand-offs are a v4 step's", () => {
     const loaded = loadStepModel(wf([read, end()]), () => "get");
     expect(loaded.process.steps.map((s) => [s.id, s.kind])).toEqual([

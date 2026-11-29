@@ -1,5 +1,5 @@
 {
-  "id": "2558e980-d263-4fe0-b791-5f4291219bf1",
+  "id": "5effbc4f-0e22-40af-9d9f-5bf84758d097",
   "prevId": "7ccdc129-d582-44fc-ac75-c2eec18b901b",
   "version": "7",
   "dialect": "postgresql",
@@ -17034,7 +17034,7 @@
         },
         "oversight_decision_action_check": {
           "name": "oversight_decision_action_check",
-          "value": "\"oversight_decision\".\"action\" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again')"
+          "value": "\"oversight_decision\".\"action\" in ('continue', 'retry', 'retry_with', 'ask', 'stop', 'choose', 'unsure', 'done', 'again', 'correct', 'change')"
         },
         "oversight_decision_choice_check": {
           "name": "oversight_decision_choice_check",
@@ -17046,7 +17046,7 @@
         },
         "oversight_decision_input_check": {
           "name": "oversight_decision_input_check",
-          "value": "(\"oversight_decision\".\"action\" = 'retry_with') = (\"oversight_decision\".\"input_after\" is not null) and (\"oversight_decision\".\"input_before\" is null or \"oversight_decision\".\"action\" = 'retry_with')"
+          "value": "(\"oversight_decision\".\"action\" in ('retry_with', 'correct')) = (\"oversight_decision\".\"input_after\" is not null) and (\"oversight_decision\".\"input_before\" is null or \"oversight_decision\".\"action\" in ('retry_with', 'correct'))"
         },
         "oversight_decision_note_check": {
           "name": "oversight_decision_note_check",
@@ -17433,68 +17433,6 @@
         "person_device_revoked_check": {
           "name": "person_device_revoked_check",
           "value": "\"person_device\".\"revoked_at\" is null or (\"person_device\".\"push_token\" is null and \"person_device\".\"public_key\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.platform_lock": {
-      "name": "platform_lock",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "boolean",
-          "primaryKey": true,
-          "notNull": true,
-          "default": true
-        },
-        "locked_by": {
-          "name": "locked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "locked_at": {
-          "name": "locked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "platform_lock_locked_by_app_user_id_fk": {
-          "name": "platform_lock_locked_by_app_user_id_fk",
-          "tableFrom": "platform_lock",
-          "tableTo": "app_user",
-          "columnsFrom": [
-            "locked_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "platform_lock_one_row_check": {
-          "name": "platform_lock_one_row_check",
-          "value": "\"platform_lock\".\"id\""
-        },
-        "platform_lock_reason_check": {
-          "name": "platform_lock_reason_check",
-          "value": "length(\"platform_lock\".\"reason\") between 1 and 500"
         }
       },
       "isRLSEnabled": false
@@ -21668,18 +21606,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "locked_at": {
-          "name": "locked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lock": {
-          "name": "lock",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
@@ -21695,16 +21621,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "tenant_lock_check": {
-          "name": "tenant_lock_check",
-          "value": "(\"tenant\".\"locked_at\" is null) = (\"tenant\".\"lock\" is null)"
-        },
-        "tenant_lock_object_check": {
-          "name": "tenant_lock_object_check",
-          "value": "\"tenant\".\"lock\" is null or jsonb_typeof(\"tenant\".\"lock\") = 'object'"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.tenant_change": {

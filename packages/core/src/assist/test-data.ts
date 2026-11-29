@@ -92,10 +92,42 @@ export function wantsMessage(schema: JsonSchema | undefined): boolean {
 /** The most the operator's line about the data may hold. */
 export const TEST_DATA_NOTES_MAX = 1000;
 
-/** The trigger's data is a stored document (its `documentId`): a document is made up, not JSON. */
+/**
+ * The trigger's data is a stored document (its `documentId`, or a `documents` list of ids that is
+ * not a message's): a document is made up, not JSON.
+ */
 export function wantsDocument(schema: JsonSchema | undefined): boolean {
-  const props = (schema as { properties?: Record<string, unknown> } | undefined)?.properties;
-  return !!props && "documentId" in props;
+  return documentField(schema) !== null;
+}
+
+/**
+ * Which field of the trigger's data names the stored document: `documentId`, or a `documents` list
+ * of ids. Staging, 2026-11-28: a manual trigger taking `documents: [id]` was made up as JSON, so
+ * the model invented an id ("doc_8f3a…") that no document has, and "Read the invoice" failed.
+ */
+export function documentField(schema: JsonSchema | undefined): "documentId" | "documents" | null {
+  const props = (schema as { properties?: Record<string, { type?: unknown }> } | undefined)
+    ?.properties;
+  if (!props) return null;
+  if ("documentId" in props) return "documentId";
+  if (wantsMessage(schema)) return null;
+  return props.documents?.type === "array" ? "documents" : null;
+}
+
+/** A stored document as the trigger's data, in the field the trigger names it by. */
+export function documentTrigger(
+  schema: JsonSchema | undefined,
+  doc: { id: string; source: string; filename: string; mimeType: string; sha256?: string },
+): Record<string, unknown> {
+  if (documentField(schema) === "documents") return { documents: [doc.id] };
+  // The payload `document.received` carries, as a try's upload sends it.
+  return {
+    documentId: doc.id,
+    source: doc.source,
+    filename: doc.filename,
+    mimeType: doc.mimeType,
+    ...(doc.sha256 ? { sha256: doc.sha256 } : {}),
+  };
 }
 
 /** What the steps read of the trigger: `trigger.total`, `trigger.vendor.name`. */

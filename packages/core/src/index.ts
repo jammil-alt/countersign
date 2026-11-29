@@ -132,6 +132,8 @@ export * from "./api/routes";
 export * from "./api/run-audit";
 // R8: what a run's rows say about a step's checks (docs/plan.md §1.86).
 export * from "./api/run-checks";
+// §10.26 (v0.26): a run that continues another, as its trigger records it.
+export * from "./api/run-continuation";
 // v0.12 W1-E
 export * from "./api/run-controls";
 // UI cleanup (stream A)
@@ -280,6 +282,8 @@ export * from "./i18n/notify";
 export * from "./i18n/onboarding";
 // v0.13 W2-I
 export * from "./i18n/oversight";
+// v0.25 (§10.26): the owner's conversation per run, in words
+export * from "./i18n/owner-thread";
 // v0.19: area owners (ARCHITECTURE §10.15)
 export * from "./i18n/owners";
 export * from "./i18n/release";
@@ -322,12 +326,21 @@ export * from "./notify/notify";
 export * from "./notify/render";
 // docs/plan.md §1.149: onboarding v1 (the client file, starts, the guide, the intake).
 export * from "./onboarding";
+// ARCHITECTURE §10.26 (build stage 4): the owner calls another of the client's processes
+export * from "./oversight/call";
+// ARCHITECTURE §10.26 (v0.26): the charter check on a draft fix to a run
+export * from "./oversight/charter";
 // Wave 6: the owner's check on every step, and which runs go to a person's audit
 export * from "./oversight/check";
 // v0.13 W2-I: run oversight
 export * from "./oversight/decision";
+// ARCHITECTURE §10.26 (v0.26): a draft fix to the flow, and the run finished on it
+export * from "./oversight/flow-fix";
+// v0.25 (§10.26): one conversation per run for the owner's questions
+export * from "./oversight/thread";
 export * from "./owners/areas";
 export * from "./owners/definition";
+export * from "./owners/feedback";
 export * from "./owners/names";
 // Connectors C4 (docs/connectors-plan.md §5.4, §7): a change's rows and direction, who may set it.
 export * from "./permissions/change";

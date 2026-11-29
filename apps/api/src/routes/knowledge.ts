@@ -11,6 +11,11 @@
 // client admin confirms it, and agents read only its latest confirmed version. What the client
 // admin writes in the portal is confirmed as they save it; what we write waits for them.
 
+import {
+  EXCEPTION_NOTE_SCOPE,
+  EXCEPTION_TEST_NOTE_SCOPE,
+  exceptionInstructions,
+} from "@countersign/agents";
 import type {
   KnowledgeDocument,
   KnowledgeEntry,
@@ -178,9 +183,11 @@ async function newMeta(
 async function memoryNotes(tx: Tx, tenantId: string) {
   // Live notes only: a test run's notes are tagged with the run and stay out (ARCHITECTURE §10.4).
   // An agent's own notes: an area owner's (ARCHITECTURE v0.19 §10.15) are on the owner's page.
+  // Owner, 2026-11-28: and the instructions people gave for cases a workflow didn't cover, kept by
+  // the platform in their own scopes (packages/agents' exceptions); a test run's say so.
   const where = and(
     eq(memoryNote.tenantId, tenantId),
-    eq(memoryNote.scope, "agent"),
+    inArray(memoryNote.scope, ["agent", EXCEPTION_NOTE_SCOPE, EXCEPTION_TEST_NOTE_SCOPE]),
     isNotNull(memoryNote.agentId),
   );
   const [total] = await tx.select({ n: count() }).from(memoryNote).where(where);
@@ -188,6 +195,7 @@ async function memoryNotes(tx: Tx, tenantId: string) {
     .select({
       id: memoryNote.id,
       note: memoryNote.note,
+      scope: memoryNote.scope,
       createdAt: memoryNote.createdAt,
       agentId: agent.id,
       agentName: agent.name,
@@ -204,10 +212,19 @@ async function memoryNotes(tx: Tx, tenantId: string) {
   const recent: KnowledgeMemoryNote[] = rows.map((r) => ({
     id: r.id,
     agent: { id: r.agentId, name: r.serviceName ?? r.agentName },
-    note: r.note,
+    note: memoryNoteText(r.scope, r.note),
     createdAt: r.createdAt.toISOString(),
   }));
   return { count: Number(total?.n ?? 0), recent };
+}
+
+/** A note as the operator reads it: a kept instruction without its tag, saying what it is. */
+export function memoryNoteText(scope: string, note: string): string {
+  if (scope !== EXCEPTION_NOTE_SCOPE && scope !== EXCEPTION_TEST_NOTE_SCOPE) return note;
+  const [kept] = exceptionInstructions(note.slice(0, note.indexOf("]") + 1), [note]);
+  if (!kept) return note;
+  const where = scope === EXCEPTION_TEST_NOTE_SCOPE ? " (from a test run: test runs only)" : "";
+  return `Instruction for a case the workflow didn't cover${where}. Case: ${kept.case} Instruction: ${kept.instruction}`;
 }
 
 function versionsOut(

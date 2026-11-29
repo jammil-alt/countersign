@@ -427,6 +427,8 @@ export const de: Messages = {
   "desk.chip.request": "Anfrage",
   "desk.chip.done": "Erledigt",
   "desk.chip.back": "Zurück {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Rückfrage",
   "desk.batch.count": { one: "{count} Änderung", other: "{count} Änderungen" },
   "desk.batch.title": { one: "{count} Änderung in {what}", other: "{count} Änderungen in {what}" },
   "desk.batch.lead": {

@@ -241,6 +241,17 @@ describe.skipIf(!h)("threads tools", () => {
     ).rejects.toThrow(/not found/);
   });
 
+  // Staging, 2026-11-28: a run with no thread has nothing to read, which isn't a failure.
+  it("reads nothing, without failing, in a run with no thread", async () => {
+    expect(await threadsRead.run({ limit: 10 }, ctx(clerk))).toEqual({
+      threadId: null,
+      subjectType: null,
+      count: 0,
+      messages: [],
+      sources: [],
+    });
+  });
+
   it("never reaches another client's thread", async () => {
     const other = await H.client(H.B, (tx) => startAccountThread(tx, H.B.tenantId, H.B.userId));
     await expect(threadsRead.run({ threadId: other.id, limit: 10 }, ctx(clerk))).rejects.toThrow(

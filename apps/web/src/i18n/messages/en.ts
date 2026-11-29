@@ -392,6 +392,8 @@ export const en = {
   "desk.chip.request": "Request",
   "desk.chip.done": "Done",
   "desk.chip.back": "Back {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Follow-up",
   "desk.batch.count": { one: "{count} change", other: "{count} changes" },
   "desk.batch.title": { one: "{count} change in {what}", other: "{count} changes in {what}" },
   "desk.batch.lead": {

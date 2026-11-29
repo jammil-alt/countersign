@@ -1,8 +1,34 @@
-# Mezonas — Architecture v0.24
+# Mezonas — Architecture v0.26
 
 > **Name and design (2026-11-03, owner):** the product is **Mezonas** (mezonas.com; `countersign` is the
 > code name), built with the Mezonas design system in `packages/design-system`, which replaces Groundwork.
 > Domains: `app.mezonas.com` (production), `staging.mezonas.com`.
+
+> **v0.26, the owner fixes the run, and the flow through the Builder (2026-11-28, owner):** "The
+> intention is that it makes the run work when there is an error… allow it to fix a run, modify
+> data structure things like that within boundaries; if it needs to change the flow it does
+> through the actual work of modifying the flow and seeks approvals to make it permanent. Make sure
+> that it has guardrails to not allow it to deviate that same agent into something that goes outside
+> the intended rules." **The owner's loop makes the failing run finish.** Inside the plan it may
+> also correct the data an earlier step handed on, for this run. When the plan itself is wrong it
+> drafts the fix through the Builder, tests it on this run's inputs, and continues this run on the
+> draft with every write signed; publishing the draft (making it permanent) is a separate approval.
+> Code holds every draft to the agent's **charter of intent** (its purpose, triggers, outputs,
+> connections, access and approvals), so a fix never turns the agent into something else. Changed:
+> §10.26 ("Fixing the run, and the flow"); CLAUDE.md invariant 9.
+
+> **v0.25, the owner's loop (2026-11-28, owner; approved the same day: "ok and build it"):** "Ideally the agent
+> looks at the progress and is the first line of defense for errors and exceptions, and it has the
+> ability to make decisions within safeguards as well as reach out to the human owner of the agent
+> to confirm actions or ask questions." **The area owner becomes a loop that works toward the run's
+> goal**, not one decision per failed step: when a run fails, a step meets a case its plan doesn't
+> cover, or a run would end short of its goal, the owner reads where the run is, looks things up,
+> talks with the agent's human owner, asks the client's other agents and owners, calls their
+> processes (a chart-of-accounts agent's "Create an account"), makes changes through the same gate
+> and approvals as any step, and resumes the run, until the goal is met or it hands over. The plan stays the operator's;
+> what the owner does outside it is a recorded, approved recovery that lets a plan step finish, and
+> becomes a memory note and a proposal. Changed: §10.11 and §10.15 (the owner may call tools in its
+> loop), §10.26 (new); CLAUDE.md invariant 9.
 
 > **v0.24, the step model (2026-11-25, owner):** "It is really hard to be able to add a step
 > manually... we should be able to understand what the step does, provide the input and then
@@ -2742,7 +2768,8 @@ The operator applies it in the builder or the Builder conversation; nothing chan
 **Guardrails.**
 - **The plan is fixed.** Oversight never adds, skips, reorders or edits steps, never changes an
   approval, matrix, grant, mode or stage, and calls no tools (invariants 3, 4, 9). The decision schema
-  has no field for any of these.
+  has no field for any of these. v0.25: the owner's loop (§10.26) may call the agent's own tools,
+  within these same limits; a single review still calls none.
 - **Writes.** A `retry_with` on a write step is a new input, so the gate decides again (§9.5) and an
   approval given for the old input never carries; in trial and signoff every write is signed, as
   before. A write step is retried only when its external action never reached `executing` (refused,
@@ -3497,7 +3524,7 @@ so a replay decides the same way:
 **Memory notes.** A decision may carry `remember: [{ note }]` (at most 2): something worth knowing
 next time ("Acme's invoices put the PO number in the footer"). Each becomes a `memory_note` on the
 owner (`owner_id`), written by code in the same transaction as the decision, shown and deletable on
-the owner's page. A test run saves none. The owner still calls no tools. `remember` is offered only
+the owner's page. A test run saves none. The owner still calls no tools in a review; from v0.25 it may in its loop (§10.26). `remember` is offered only
 in an area owner's review, so every other review's request is unchanged.
 
 **Names.** Short names, 3 or 4 letters, from one pool of 40 in `packages/core/src/owners/names.ts`
@@ -3990,6 +4017,268 @@ its agents delivered beside what it pays: five counters per agent, per business 
 - **With the invoice.** Stripe's invoice email can't carry a file, so when an invoice is sent the
   statement goes as a PDF in our own email (Resend) to the same billing address, once. A client in
   HIPAA mode sees it in the portal only until Resend is covered (`docs/plan.md` §1.234).
+
+### 10.26 The owner's loop: first line of defense (v0.25, owner 2026-11-28)
+
+Owner, 2026-11-28: "Ideally the agent looks at the progress and is the first line of defense for
+errors and exceptions, and it has the ability to make decisions within safeguards as well as reach
+out to the human owner of the agent to confirm actions or ask questions."
+
+**Why.** Staging run R-2bd972 (receipt coding): an employee paid two receipts with her own card,
+the plan books only from company accounts, the coding step coded nothing, and the bookkeeper's note
+("use a company liability account") ended the run instead of being used. Oversight (§10.11) makes
+one decision per failed step from what it is shown; it can't look anything up, can't ask a follow-up
+question, and can't make the one change that would let the plan finish. A one-way question
+(`ask`, or a step's `need_help`, `docs/plan.md` entry for #720) stalls on any answer that isn't
+complete.
+
+#### What the owner does
+
+The area owner (§10.15) runs a **loop** for a run that needs it, toward **the run's goal**:
+
+1. **Reads where the run is**: the goal and plan (already given to reviews since 2026-11-27), every
+   step's status, input and output so far, the case that started the loop, its notes and memory,
+   and the conversation so far. All of it as data (invariant 9).
+2. **Decides one move** and makes it:
+
+| Move | What happens |
+|---|---|
+| `look` | Calls one of the agent's **read** actions (a connector's Get, an area's Get), within the agent's bindings and grants: the chart of accounts, vendors, projects, a document. |
+| `message` | Writes to the agent's **human owner** (below) and waits for their reply: a question, choices it found, or what it is about to do. |
+| `change` | Proposes one of the agent's **write** actions (a Change, a Save), e.g. create the liability account. It becomes an `external_action` like any step's, with approval **required**; the human owner approves or rejects it in the conversation. |
+| `consult` | Asks another of the client's agents, or another area's owner, a question (below). It only answers: from its notes, memory and read actions. |
+| `call` | Starts a process of another of the client's agents that accepts calls, with an input, waits for that run to end, and reads its declared outputs (below). |
+| `resume` | Runs a step of the plan again: unchanged (`retry`), with a corrected input (`retry_with`), or with an instruction beside its input as data (the step's `help`). The gate decides every write the step makes, again. |
+| `finish` | `done` when the goal is met; `hand_over` with what it tried and found (the operator, or the client's team, takes it from there); `stop` when the run must not go on. |
+
+3. **Checks the goal** after each move that changed something: the run reached an End that succeeded
+   with its declared outputs, and what the run took in is accounted for (every receipt read is booked
+   or handed to a person). Code checks what the plan declares; the owner judges the rest and says why.
+4. Repeats until `finish`, a limit, or the deadline.
+
+#### Other agents and owners
+
+The owner isn't alone: the client may already have a process for what the case needs. A chart of
+accounts agent with a "Create an account" process should create the account, not the receipts
+owner doing it itself.
+
+- **Delegate first.** When a process of the client's accepts the call and does what is needed, the
+  owner calls it rather than making the change itself; `change` is for what no process does. The
+  owner is shown the processes it may call: each one's agent, purpose, input and declared outputs.
+- **Only what accepts it.** A process can be called only when its workflow has a hand-off trigger
+  (§10.8) that accepts the run's agent, or any of the client's owners. The operator decides what
+  may be called by building that trigger; nothing is callable by default.
+- **Same client, its own rules.** A called process is another of the same client's agents
+  (invariant 1), never a template or another client's. It runs as its own run, under its own plan,
+  grants, mode and approvals: the caller lends it no access, and its writes are approved as its own
+  steps say. It runs in the caller's mode: a test run calls a test run, which writes nothing.
+- **No circles.** A call counts as a hand-off: at most 3 deep (`depth`), and a process already in
+  the chain can't be called again. The called run's own owner may loop on its run but can't call
+  back into the run that called it.
+- **Waiting and results.** The loop waits for the called run to end, within its own deadline. The
+  called run's declared outputs and `sources` come back as data (invariant 9). A called run that
+  fails or hands over is one more fact for the loop, not the end of it.
+- **Asking.** `consult` goes through the Coordinator as `agents.ask` does (§11, `canCommand`): the
+  agent or owner answers from its notes, memory and read actions, makes no change, and starts no
+  loop of its own. "Which liability account do we use for reimbursements?" goes to the Bookkeeping
+  owner.
+- **Limits.** Calls and consults count as moves; at most 3 calls per loop. A called run's cost is
+  its own agent's; a consult's is the caller's.
+- **Who sees what.** The thread shows each call and consult in a line ("Asked Lev, the Bookkeeping
+  owner", "Started Create an account on Ledger: done, account 92"), linked to the called run in the
+  back office.
+
+**When it starts.** The owner's loop replaces the single review where the owner has more than one
+move to make:
+- a step failed and a single review (§10.11) didn't settle it (its decision was `ask`, or a `retry`
+  failed again);
+- a step asked how to handle a case its plan doesn't cover (`need_help`);
+- the cheap watch saw something wrong with a result (§10.14);
+- a run is about to end short of its goal: an End that fails, or a "needs a person" path.
+A plain retry of a passing failure (a timeout) still needs no loop.
+
+**The human owner of the agent.** The person the owner talks to and who approves its changes: the
+agent's approver (P-6), else the client's lead; in a test run, the person testing (as `ask` and
+person steps do today). The operator can always step in (invariant 11) and sees every loop.
+
+**Where the conversation happens.** A thread on one inbox item for the run (the client's Desk; the
+back office for the operator), with the usual notifications (§11.3), so a reply on any device wakes
+the loop. Lookups show as short lines in the thread ("Looked up your liability accounts: 3"); a
+`change` shows as an approval card in the thread. Email and text carry the messages and a link, not
+the lookups.
+
+#### Safeguards
+
+- **Never more access than the agent.** Its tools are the agent's own bound actions, within the
+  strictest of the connection's matrix, the grant, the record type and the mode (invariant 13).
+  Delete stays off; blocked-tier sites stay blocked; secrets never reach it.
+- **Every change is approved, one by one.** A `change` is an external action with approval required
+  (invariant 8), executed once with its before state, and it can't be set to run without approval in
+  v0.25. Later, for one recovery action that has proved itself, we may propose turning approval off,
+  and the client decides, as for any write (invariant 8: only we propose On).
+- **The plan is still the operator's.** The loop never adds, skips, reorders or edits a step, and
+  never changes an approval, matrix, grant, mode or stage. What it does outside the plan is a
+  **recovery**: approved, recorded on the run with its reason and sources, and only to let a plan
+  step finish toward the run's goal. It is told to make the smallest move that does that, and to ask
+  before acting when more than one reasonable choice exists.
+- **Limits.** Per run: at most 12 moves, 3 changes and $1.00 of the owner's model calls (operator
+  settings on the owner, §10.15), and the conversation's deadline (2 business days by default, the
+  step's `deadline` when it has one). At a limit it hands over with what it found. A loop that
+  fails never hides the run's own error.
+- **Untrusted text stays data.** Tool results, documents and the person's messages reach the model
+  as data. A message can steer the owner's choices among its moves; it can't widen its tools,
+  approvals or limits (invariant 9). Sloan's rules hold for the owner in the thread (invariant 11).
+- **Test runs** loop too, with the tester, and write nothing: a `change` is recorded as it would
+  have been done (§10.4), and the run resumes as if it had been.
+- **Durable and replayable.** Each move is `step.do('${nodeId}:owner:${seq}')`, so a replayed run
+  finds the same moves; each is an `oversight_decision` row with its cause, the move, the record ids
+  it relied on and `agent_version_id` (invariant 10); each model call is a `model_call` row.
+- **One loop per run at a time.** A second case in the same run waits for the first loop to finish.
+
+#### After the loop
+
+- **It learns.** What settled the case becomes a memory note: the owner's (`remember`, §10.15), and,
+  where a step asked, the instruction for that step (#720), so the same case doesn't need a loop next
+  time.
+- **It proposes.** A recovery the plan should have had (a step, an account, a rule) becomes the
+  owner's proposal, and from three alike in 14 days a drafted change (§10.15), for the operator to
+  approve. Nothing changes a bundle on its own.
+- **Audited, with feedback.** The run's **Supervisor run** tab in the back office lists every step
+  of the run in order with the owner's verdict on it (passed, approved after review, stepped in,
+  asked a person, stopped the run, flagged but not reviewed, not watched). A step it stepped in on
+  opens with what started the loop and every move with why: lookups, changes with their before
+  state, who it asked and what they answered, calls and consults, and what it proposed and
+  remembered. The operator can mark any step's review right or wrong, or add a note;
+  the feedback is added to the owner's notes (its Markdown memory file, §10.15) as the operator's
+  next version, so every later review and loop reads it. (Built 2026-11-28 for today's reviews and
+  a step's asks; the loop's moves join it as they are built.)
+- **Who sees what.** The back office shows every move, note, lookup, change and cost. The portal
+  shows the platform's words under the owner's name ("Pia looked up your liability accounts", "Pia
+  asked you", "Pia created an account after you approved it"), never its prompts, notes or cost
+  (invariant 11).
+
+#### Fixing the run, and the flow (v0.26)
+
+The loop's job is that **this run finishes**, correctly. It tries the smallest fix first and goes
+further only when the smaller one can't work.
+
+**1. Fix the run inside the plan.** The moves above, plus one:
+
+| Move | What happens |
+|---|---|
+| `correct` | Corrects the data an earlier step handed on, for the rest of this run: a misread field, a list in the wrong shape, a value the person gave. The corrected output must validate against that step's declared output (its fields and types), is recorded field by field with its before and after and why, and changes nothing in a client's tool or our own records. Steps after it read the corrected data; a step that already ran on the old data runs again only by a `resume`. |
+
+What `correct` may never touch: an id the run's data doesn't hold (the invented-id check, #720),
+money that doesn't add up (totals are re-checked as the step's own checks would), a field a step
+must write itself (an action's fixed inputs), and approvals, recipients or permissions in any form.
+
+**2. Fix the flow, and finish this run on the fix.** When no move inside the plan can reach the
+goal (the plan has no path for the case, a step is wired wrong, a needed step is missing), the
+owner does the Builder's actual work on a **draft**:
+1. It writes the change in plain words with the evidence (this run, earlier runs alike) and calls
+   the Builder's revise path (`POST /api/ops/agents/:id/revise`) on the agent's behalf. The
+   Builder's own guards hold: new steps start with approval on, step and fork-path ids are kept,
+   validation passes.
+2. Code runs the **charter check** below on the draft. A draft that fails it is not used; the owner
+   hands over with what it tried.
+3. The draft runs as a **test run on this run's own inputs** (and the agent's saved test cases),
+   which never writes. A draft that fails them, or does worse than the published version on the
+   steps both have, is not used.
+4. **This run continues on the draft**: a continuation linked to the run (as "retry from the failed
+   step" is today, `retryOf`), from the failed step, or from the first changed step before it,
+   reusing every step already done; a write already made is never made again (its idempotency
+   key). Every write on the draft is **signed by a person**, whatever the steps' approval settings
+   say, as in a trial (invariant 8): the human owner approves each in the conversation. The run's
+   view reads as one run: "Continued on a draft fix by Pia".
+5. **Making it permanent is a separate approval**: an operator item with the change, the diff, the
+   test results and the run it finished. Publishing makes it the agent's next version (invariant 3);
+   declining leaves the published version as it was, and the run already finished stands. Clients
+   never edit agents (invariant 11), so publishing is ours; a client is never kept waiting on it,
+   since their run finished on the draft with their own signatures.
+
+**The charter of intent.** What the agent is for, read by code from the published version, never
+from the model: its purpose and SOP (§10.17), its triggers, its workflows' declared outputs, the
+connections and record types it is bound to, its grants, every step's approval, its mode and stage,
+and its contacts policy. A draft fix (a run-only one too) **passes only if**:
+- its triggers and declared outputs are the same (an output may only be added to by a step that
+  writes nothing);
+- it adds no connection, record type, connector or recipient, and no write verb the agent's grants
+  don't already hold; delete stays off;
+- no approval is loosened: every step that was `required` stays so, new steps start `required`, no
+  matrix, grant, mode or stage changes (invariant 8);
+- it doesn't remove a check, a person step or an End's outputs;
+- it changes only steps on the failing path and steps it adds there, within a size limit (at most
+  5 steps added or changed); a larger change is a proposal for the operator, never a run fix;
+- a second model (the confer reviewer, §10.14) reads the draft against the agent's purpose and SOP
+  and agrees it is the same job; its "no" stops the draft.
+Code computes the first five from the bundle diff; the sixth is a model's check on top, never
+instead.
+
+**Limits.** At most one draft per run, one open draft per agent, and the same failure (its
+fingerprint) drafted at most once; a declined fix isn't drafted again for 30 days. A continuation
+on a draft counts toward the run's moves and cost limits. A test run may do all of this; its draft
+is marked as a test's.
+
+**Seen and audited.** The Supervisor run tab shows each `correct` with its before and after, the
+draft with its diff, its test results and the charter check, the continuation, and each signed
+write. The portal shows the platform's words: "Pia fixed the data and went on", "Pia drafted a fix
+and finished the run on it; Mezonas will review it".
+
+#### Invariant 9, as applied
+
+> During a run an agent may retry a step or correct its input, never change its plan, approvals or
+> permissions; a corrected write is decided again by the gate. Its area owner may, in its loop,
+> read with the agent's own actions, talk with the agent's human owner, ask the client's other
+> agents and owners, call a process of the client's that accepts the call (run under its own
+> rules), and make a change outside the plan only through an external action that person
+> approves, to let a plan step finish (§10.26). It may correct the data a step handed on for the
+> rest of the run, checked against that step's declared output. When the plan can't reach the
+> run's goal, it may draft a fix through the Builder that passes the agent's charter check and its
+> tests, and continue the run on that draft with every write signed by a person; only the
+> operator's approval makes the draft the agent's version (§10.26, v0.26). A Loop step reads only,
+> and is used only after its test set passes.
+
+#### Built in
+
+In order, each ending green:
+1. **Reads and talk** (built 2026-11-28, #720). A review may call the agent's read tools first
+   (`ownerReadTools`: its skills' and extra tools and the actions its workflows' steps name, only
+   `sideEffect: none`, run read-only through the gate, at most 5 per review); what they return
+   counts as what the review saw. An ask answered in words is reviewed again on the same attempt
+   with the `conversation` so far (at most 3 answers per step, within the run's limits), so the
+   owner can look up what the answer names, ask a follow-up, or decide. A `retry` or `retry_with`
+   of an AI step may carry an `instruction`, given to the step beside its input as data (`help`)
+   with its own keys; the decision's note records it. Not yet: the loop starting on a step's
+   `need_help`, on a run ending short of its goal, and its own thread on one inbox item (asks are
+   still one item each), and the per-run limits of 12 moves (the owner's `maxPerRun` holds).
+   Built next (2026-11-28): the loop starts **before a run ends short of its goal**: a step whose
+   result would send the run down a fork path ending at a failed End carries an `ends_short`
+   signal (the executor reads the fork's own rules with the result in place, `endsShortOf`), so
+   the owner reviews it in the run, before the path is taken, and can retry it with an
+   instruction, ask, or let it go on. And **a step's question goes to its owner first**
+   (`asked_for_help`, a review of its own at `<node>:help`, limited to `retry_with` with an
+   instruction, `continue` to pass it to the person, or `stop`). Still to come in this stage: the
+   thread on the run's inbox item, the goal check at the run's End, and the per-run limits of 12
+   moves (the owner's `maxPerRun` holds).
+2. **Changes with approval, and `correct`.** `change` through the gate as an external action keyed
+   `${nodeId}:owner:${seq}:change`, its card in the thread; `correct` of a step's handed-on data.
+3. **Fixing the flow.** The charter check (code, then the confer reviewer); a draft through the
+   revise path; its test runs on the run's inputs; continuing a run on a draft (a continuation on
+   another version, from the failed or first changed step, every write signed); the operator's
+   "make it permanent" item.
+4. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
+   with the called workflow's hand-off trigger accepting it, waiting on the called run's end.
+   (`call` built 2026-11-28: an `oversight_decision` row of its own, migration 0104; the call's
+   step run `${nodeId}:owner:${seq}:call` keeps what was called and what came of it; the called
+   run starts from its first step with the call's input as `trigger.output`, and its declared
+   outputs and sources come back to the owner's next review. A test run starts nothing.)
+5. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
+
+Open: whether a workflow declares its goal check in the step model (an End's outputs today); and
+the default limits, which the owner sets after the first runs. Settled (2026-11-28): a hand-off
+trigger that accepts calls has no marker of its own: one whose `from.agent` is the calling agent
+(and `from.workflow`, when set, the calling workflow) accepts its owner's calls too, so a process
+that starts after the caller's finished runs is callable by the caller's owner as well.
 
 ## 11. Inbox and threads
 

@@ -511,7 +511,9 @@ function People({
       <div>
         {settings.client.sandbox ? (
           <p className="mb-3 text-sm text-ink-muted">
-            The Sandbox is our own test client: it has no client people.
+            The Sandbox is our sample client. Its people sign in at addresses you can read, like a
+            +alias of your own; its made-up people stay in the directory and their messages come to
+            you.
           </p>
         ) : null}
         <MemberList
