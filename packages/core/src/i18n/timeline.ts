@@ -1,4 +1,5 @@
 // The platform's own words on the client timeline (docs/plan.md §1.18), in each language.
+import type { OwnerCallStatus } from "../oversight/call";
 import type { Locale } from "./locale";
 
 /**
@@ -11,6 +12,22 @@ export interface TimelineWords {
   failed: string;
   approved: string;
   notApproved: string;
+  /** v0.25 (§10.26): the area owner's change, made so a step could finish. */
+  ownerChange: string;
+  /** v0.26 (§10.26): a draft fix to the flow, being tested on the run's inputs. */
+  flowFixTesting: string;
+  /** v0.26: a draft fix that passed its test: the run goes on on it. */
+  flowFixPassed: string;
+  /** v0.26: a draft fix that wasn't used (refused, or its test didn't pass). */
+  flowFixNotUsed: string;
+  /**
+   * v0.25 (§10.26, build stage 4): the owner's call of another process, by that process's name
+   * ("Create an account on Ledger"): started and waited on, then what came of it; a test run's
+   * starts nothing.
+   */
+  ownerCall(name: string, status: OwnerCallStatus | "waiting"): string;
+  /** A process of another agent, by both names: "Create an account on Ledger". */
+  processOn(process: string, agent: string): string;
   answered: string;
   declined: string;
   waitingForApproval: string;
@@ -93,6 +110,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "failed",
     approved: "approved",
     notApproved: "not approved",
+    ownerChange: "a change so it can finish",
+    flowFixTesting: "Testing a draft fix on this run's inputs",
+    flowFixPassed: "A draft fix passed its test; the run goes on on it",
+    flowFixNotUsed: "A draft fix wasn't used",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `Started ${n}; waiting for it to finish`,
+        succeeded: `Started ${n}: done`,
+        failed: `Started ${n}: failed`,
+        cancelled: `Started ${n}: stopped`,
+        running: `Started ${n}: still running`,
+        not_started: `Couldn't start ${n}`,
+        test: `Would start ${n} (test run, nothing started)`,
+      })[s],
+    processOn: (p, a) => `${p} on ${a}`,
     answered: "answered",
     declined: "declined",
     waitingForApproval: "waiting for approval",
@@ -131,6 +163,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falló",
     approved: "aprobado",
     notApproved: "no aprobado",
+    ownerChange: "un cambio para poder terminar",
+    flowFixTesting: "Probando una corrección con los datos de esta ejecución",
+    flowFixPassed: "Una corrección pasó su prueba; la ejecución sigue con ella",
+    flowFixNotUsed: "No se usó una corrección",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `Se inició ${n}; esperando a que termine`,
+        succeeded: `Se inició ${n}: hecho`,
+        failed: `Se inició ${n}: falló`,
+        cancelled: `Se inició ${n}: detenido`,
+        running: `Se inició ${n}: sigue en curso`,
+        not_started: `No se pudo iniciar ${n}`,
+        test: `Se iniciaría ${n} (ejecución de prueba, no se inició nada)`,
+      })[s],
+    processOn: (p, a) => `${p} en ${a}`,
     answered: "respondido",
     declined: "rechazado",
     waitingForApproval: "esperando aprobación",
@@ -169,6 +216,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "échec",
     approved: "approuvé",
     notApproved: "non approuvé",
+    ownerChange: "une modification pour pouvoir terminer",
+    flowFixTesting: "Test d'un correctif sur les données de cette exécution",
+    flowFixPassed: "Un correctif a passé son test ; l'exécution continue avec lui",
+    flowFixNotUsed: "Un correctif n'a pas été utilisé",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `${n} lancé ; en attente de la fin`,
+        succeeded: `${n} lancé : terminé`,
+        failed: `${n} lancé : échec`,
+        cancelled: `${n} lancé : arrêté`,
+        running: `${n} lancé : toujours en cours`,
+        not_started: `Impossible de lancer ${n}`,
+        test: `Lancerait ${n} (exécution de test, rien n'a été lancé)`,
+      })[s],
+    processOn: (p, a) => `${p} dans ${a}`,
     answered: "répondu",
     declined: "refusé",
     waitingForApproval: "en attente d'approbation",
@@ -207,6 +269,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "falhou",
     approved: "aprovado",
     notApproved: "não aprovado",
+    ownerChange: "uma alteração para poder concluir",
+    flowFixTesting: "Testando uma correção com os dados desta execução",
+    flowFixPassed: "Uma correção passou no teste; a execução segue com ela",
+    flowFixNotUsed: "Uma correção não foi usada",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `${n} iniciado; aguardando terminar`,
+        succeeded: `${n} iniciado: concluído`,
+        failed: `${n} iniciado: falhou`,
+        cancelled: `${n} iniciado: interrompido`,
+        running: `${n} iniciado: ainda em andamento`,
+        not_started: `Não foi possível iniciar ${n}`,
+        test: `Iniciaria ${n} (execução de teste, nada foi iniciado)`,
+      })[s],
+    processOn: (p, a) => `${p} em ${a}`,
     answered: "respondido",
     declined: "recusado",
     waitingForApproval: "aguardando aprovação",
@@ -245,6 +322,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "non riuscito",
     approved: "approvato",
     notApproved: "non approvato",
+    ownerChange: "una modifica per poter finire",
+    flowFixTesting: "Prova di una correzione sui dati di questa esecuzione",
+    flowFixPassed: "Una correzione ha superato la prova; l'esecuzione prosegue con essa",
+    flowFixNotUsed: "Una correzione non è stata usata",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `Avviato ${n}; in attesa che finisca`,
+        succeeded: `Avviato ${n}: fatto`,
+        failed: `Avviato ${n}: non riuscito`,
+        cancelled: `Avviato ${n}: interrotto`,
+        running: `Avviato ${n}: ancora in corso`,
+        not_started: `Impossibile avviare ${n}`,
+        test: `Avvierebbe ${n} (esecuzione di prova, niente avviato)`,
+      })[s],
+    processOn: (p, a) => `${p} in ${a}`,
     answered: "risposto",
     declined: "rifiutato",
     waitingForApproval: "in attesa di approvazione",
@@ -283,6 +375,21 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     failed: "fehlgeschlagen",
     approved: "freigegeben",
     notApproved: "nicht freigegeben",
+    ownerChange: "eine Änderung, damit es weitergeht",
+    flowFixTesting: "Eine Korrektur wird mit den Daten dieses Laufs getestet",
+    flowFixPassed: "Eine Korrektur hat ihren Test bestanden; der Lauf geht damit weiter",
+    flowFixNotUsed: "Eine Korrektur wurde nicht verwendet",
+    ownerCall: (n, s) =>
+      ({
+        waiting: `${n} gestartet; wartet auf das Ende`,
+        succeeded: `${n} gestartet: erledigt`,
+        failed: `${n} gestartet: fehlgeschlagen`,
+        cancelled: `${n} gestartet: gestoppt`,
+        running: `${n} gestartet: läuft noch`,
+        not_started: `${n} konnte nicht gestartet werden`,
+        test: `Würde ${n} starten (Testlauf, nichts gestartet)`,
+      })[s],
+    processOn: (p, a) => `${p} bei ${a}`,
     answered: "beantwortet",
     declined: "abgelehnt",
     waitingForApproval: "wartet auf Freigabe",

@@ -3,9 +3,14 @@
 // now" times and the undo window. The API decides everything; this only arranges what it sent.
 import {
   DESK_WORDS,
+  isOwnerQuestion,
   isPlainObject,
   type Locale,
   type LocalizedText,
+  ownerThreadHeading,
+  ownerThreadHistory,
+  ownerThreadLineKeys,
+  ownerThreadText,
   type PortalInboxItem,
   pickLocalized,
   readWhyApproval,
@@ -21,13 +26,47 @@ export function needOf(item: Pick<DeskItem, "kind" | "payload">): DeskNeed {
   if (isPlainObject(item.payload.accessRelease)) return "code";
   if (item.kind === "change_request") return "request";
   if (item.kind === "request") return "answer";
+  // v0.25 (§10.26): the area owner's question takes an answer in words, as on the web.
+  if (isOwnerQuestion(item)) return "answer";
   if (item.kind === "review" && typeof item.payload.fingerprint === "string") return "done";
   return "sign";
 }
 
 /** The item is a change to a client's tool, signed with the phone's key. */
-export const isChange = (item: Pick<DeskItem, "kind">) =>
-  item.kind === "external_action" || item.kind === "approval";
+export const isChange = (item: Pick<DeskItem, "kind"> & { payload?: unknown }) =>
+  item.kind === "external_action" ||
+  (item.kind === "approval" && !isOwnerQuestion({ kind: item.kind, payload: item.payload }));
+
+/**
+ * v0.25 (§10.26): what came before the item in its run's conversation with its area owner, in
+ * core's platform words under the owner's name; null when the item opens its conversation.
+ */
+export function conversationOf(
+  item: Pick<DeskItem, "id" | "ownerThread">,
+  locale: Locale,
+): { heading: string; lines: { key: string; text: string }[] } | null {
+  const thread = item.ownerThread;
+  if (!thread) return null;
+  const history = ownerThreadHistory(thread, item.id);
+  const keys = ownerThreadLineKeys(history);
+  const lines = history.map((l, i) => ({
+    key: keys[i] as string,
+    text: ownerThreadText(l, thread.owner, locale),
+  }));
+  return lines.length > 0 ? { heading: ownerThreadHeading(thread.owner, locale), lines } : null;
+}
+
+/** One item per run's conversation, its newest (the list comes newest first), as on the web. */
+export function foldConversations(items: readonly DeskItem[]): DeskItem[] {
+  const seen = new Set<string>();
+  return items.filter((i) => {
+    const runId = i.ownerThread?.runId;
+    if (!runId) return true;
+    if (seen.has(runId)) return false;
+    seen.add(runId);
+    return true;
+  });
+}
 
 /** A question's one-tap answers (`payload.choices`), or null when it takes free text. */
 export function quickAnswers(

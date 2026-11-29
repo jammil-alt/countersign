@@ -82,17 +82,22 @@ export function ownerAfterSuccess(
     output: unknown;
     /** The verdicts of the step's confer check, when it had one. */
     confer?: readonly processes.ConferVerdict[] | undefined;
+    /** v0.26: signals the executor saw itself (`ends_short`), whether the cheap watch is on or not. */
+    extra?: readonly AnomalySignal[] | undefined;
   },
 ): AfterSuccess {
   if (!ownerWatches(step)) return { review: false, signals: [], found: [] };
-  const signals = owner?.watch
-    ? anomalySignals({
-        kind: step.kind,
-        output: at.output,
-        history: lookup(owner.watch.history, stepPathOf(at.name)),
-        confer: at.confer,
-      })
-    : [];
+  const signals = [
+    ...(owner?.watch
+      ? anomalySignals({
+          kind: step.kind,
+          output: at.output,
+          history: lookup(owner.watch.history, stepPathOf(at.name)),
+          confer: at.confer,
+        })
+      : []),
+    ...(at.extra ?? []),
+  ];
   const review = ownerReviewsSuccess(owner?.settings, step, at.checkpoint, signals);
   const why = review ? successReviewDue(owner?.settings, step, at.checkpoint) : null;
   return { review, signals: review ? signals : [], found: signals, ...(why ? { why } : {}) };

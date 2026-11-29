@@ -1,25 +1,20 @@
-// The agent Overview tab (design screen 7, without pack KPIs): how it works as step chips from the
-// version shown, its mission, the tools it works in, the skills it uses, and its latest runs.
+// The agent's About (Settings, owner 2026-11-29; it was the Overview tab): how it works as step
+// chips from the version shown, its mission, the tools it works in and the skills it uses.
 // Connections, tools and skills read by their names, never their ids; empty parts are left out.
 import { type AgentBundle, allTriggers, type SkillOption, steps } from "@countersign/core";
 import { Link } from "react-router-dom";
-import { type AgentSummary, apiRoutes } from "../../api/routes";
-import { type ApiState, useApi } from "../../api/useApi";
-import { shortTime } from "../../runs/format";
+import type { AgentSummary } from "../../api/routes";
+import type { ApiState } from "../../api/useApi";
 import { Icon } from "../../ui/icons";
 import { Card, ErrorNotice, SectionLabel, StepKindTag, Tag } from "../../ui/primitives";
 import { Skeleton, SkeletonLine } from "../../ui/skeleton";
-import { StatusChip } from "../../ui/status";
 import { toolTitle } from "../builder/model";
 import { NeedsPanel } from "../connectors/AgentPanels";
 import { ClientViewCard, WhereItRuns } from "../lab/TemplateParts";
-import { runChip } from "../run/words";
-import type { RunLinkState } from "../screens/RunView";
 import { KIND_LABEL, stepCountWords, triggerTitle, workflowStats } from "../workflow/describe";
 import { optionFor } from "./definition-form";
 import { stepModelKindWord } from "./NewAgentParts";
 import { useConnectorNames } from "./OperationPanel";
-import { prefetchRun, useIntent } from "./prefetch";
 import { plural } from "./ui";
 
 export function OverviewTab({
@@ -46,7 +41,6 @@ export function OverviewTab({
   );
   const worksIn = agent.kind === "client" ? Object.keys(agent.bindings).map(names) : [];
   const skillNames = skillNamesOf(bundle, known?.skills, skills.data?.skills);
-  const workflowNames = new Map(bundle.workflows.map((w) => [w.slug, w.name] as const));
   const mission = bundle.definition.identity.mission.trim();
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_340px]">
@@ -76,9 +70,8 @@ export function OverviewTab({
         ) : null}
         {/* Connectors C6: per connector, the record types and verbs it reads and changes. */}
         {agent.testCopy ? null : <NeedsPanel agentId={agent.id} />}
-        {agent.kind === "client" ? (
-          <LatestRuns agentId={agent.id} workflowNames={workflowNames} />
-        ) : (
+        {/* Its runs are on the Runs tab (owner, 2026-11-29). */}
+        {agent.kind === "client" ? null : (
           <>
             {/* A template's own panels (they lived in the lab before it became a gallery). */}
             <WhereItRuns templateId={agent.id} />
@@ -211,71 +204,6 @@ function Chips({ items, empty, testId }: { items: string[]; empty: string; testI
         <Tag key={i}>{i}</Tag>
       ))}
     </div>
-  );
-}
-
-/**
- * The agent's runs, newest first (live and test), each with its state as the runs list shows it: a
- * run waiting on a person is "Waiting for approval" and says on whom (UI cleanup, stream A).
- */
-export function LatestRuns({
-  agentId,
-  limit = 5,
-  workflowNames,
-}: {
-  agentId: string;
-  limit?: number;
-  /** Workflow names by slug: a run reads by its workflow's name, not its slug. */
-  workflowNames?: ReadonlyMap<string, string>;
-}) {
-  const runs = useApi(apiRoutes.opsRuns, { query: { agent: agentId, limit } });
-  const intent = useIntent();
-  return (
-    <Card testId="agent-latest-runs" title={limit > 5 ? "Runs" : "Latest runs"} pad>
-      {runs.error ? <ErrorNotice error={runs.error} onRetry={runs.reload} /> : null}
-      {!runs.data && !runs.error ? (
-        <Skeleton>
-          {Array.from({ length: Math.min(limit, 5) }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows have no identity.
-            <span key={i} className="flex items-center gap-3 py-2.5">
-              <SkeletonLine width={112} />
-              <SkeletonLine width="half" />
-            </span>
-          ))}
-        </Skeleton>
-      ) : null}
-      {runs.data && runs.data.runs.length === 0 ? (
-        <p className="text-sm text-ink-muted">No runs yet.</p>
-      ) : null}
-      {runs.data && runs.data.runs.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-line">
-          {runs.data.runs.map((r) => (
-            <li key={r.id} className="flex items-center justify-between gap-3 py-2.5">
-              <span className="flex min-w-0 items-center gap-3">
-                <span className="w-28 shrink-0 text-sm text-ink-muted figures">
-                  {shortTime(r.startedAt ?? r.createdAt)}
-                </span>
-                <Link
-                  to={`/ops/runs/${r.id}`}
-                  // The row travels with the link: the run page draws its title and state at once.
-                  state={{ run: r } satisfies RunLinkState}
-                  className="truncate text-ink hover:underline"
-                  {...intent(r.id, (p) => prefetchRun(p, r.id))}
-                >
-                  {r.workflowName ??
-                    workflowNames?.get(r.workflowSlug) ??
-                    r.workflowSlug.replace(/[-_]+/g, " ")}
-                </Link>
-                {r.mode === "test" ? <Tag>Test</Tag> : null}
-              </span>
-              <StatusChip state={runChip(r).state} testId={`agent-run-${r.id}-status`}>
-                {runChip(r).words}
-              </StatusChip>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </Card>
   );
 }
 

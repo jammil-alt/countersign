@@ -409,6 +409,8 @@ export const it: Messages = {
   "desk.chip.request": "Richiesta",
   "desk.chip.done": "Fatto",
   "desk.chip.back": "Torna {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Seguito",
   "desk.batch.count": { one: "{count} modifica", other: "{count} modifiche" },
   "desk.batch.title": { one: "{count} modifica in {what}", other: "{count} modifiche in {what}" },
   "desk.batch.lead": {

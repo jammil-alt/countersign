@@ -137,17 +137,11 @@ describe("app", () => {
       within(tabs)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual([
-      "Overview",
-      "Workflow",
-      "Manual",
-      "Runs",
-      "Report",
-      "Security",
-      "Versions2",
-      "Settings",
-    ]);
-    expect(screen.getByText(/How it works · 5 steps, 1 fork$/)).toBeInTheDocument();
+    ).toEqual(["Runs", "Workflow", "Tests", "Versions2", "Settings"]);
+    // It opens on its runs (owner, 2026-11-29); how it works is Settings' About.
+    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    await user.click(within(tabs).getByRole("link", { name: "Settings" }));
+    expect(await screen.findByText(/How it works · 5 steps, 1 fork$/)).toBeInTheDocument();
 
     await user.click(within(tabs).getByRole("link", { name: /^Versions/ }));
     const versions = await screen.findByTestId("agent-versions");

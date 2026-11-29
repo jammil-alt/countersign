@@ -11,6 +11,8 @@
 // receipt, an invoice), kept in the Sandbox as a PDF, and the input names it.
 import {
   assistRoutes,
+  documentTrigger,
+  type JsonSchema,
   steps as stepModel,
   TEST_DATA_NOTES_MAX,
   TEST_DATA_VARIATIONS,
@@ -206,6 +208,8 @@ export interface TryPanelProps {
    * one of yours), or a stored message and its attachments (an email made up, with PDFs or yours).
    */
   triggerKind: "json" | "document" | "message";
+  /** The trigger's data's JSON Schema: which field names a document (`documentId` or `documents`). */
+  triggerSchema?: JsonSchema | undefined;
   /** Saves unsaved changes as a draft; answers the version to run, or null when saving failed. */
   prepare(): Promise<string | null>;
   /** Each step's result, for the chart and the list; [] clears them. */
@@ -345,14 +349,8 @@ export function TryPanel(props: TryPanelProps) {
         const d = docs[0];
         if (!d) return;
         setMine([{ id: d.id, filename: d.filename }]);
-        // The payload `document.received` carries, as a try's upload sends it.
-        setText(
-          JSON.stringify(
-            { documentId: d.id, source: d.source, filename: d.filename, mimeType: d.mimeType },
-            null,
-            2,
-          ),
-        );
+        // The document in the field the trigger names it by (`documentId` or `documents`).
+        setText(JSON.stringify(documentTrigger(props.triggerSchema, d), null, 2));
         setMade(null);
       } else {
         setMine((was) =>

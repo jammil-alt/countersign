@@ -16,6 +16,7 @@ import {
   clientLanguage,
   complianceOf,
   DRAFT_ASSIST_FEATURE,
+  documentTrigger,
   FIT_WORDS,
   fitToLength,
   INBOUND_MESSAGE_ENTITY,
@@ -691,14 +692,8 @@ export function assistDraftRoutes(app: Hono<AppEnv>): void {
         ctx.defer(() => extractInBackground(services, stored.sandbox, [stored.doc.id]));
       }
       return {
-        // The payload `document.received` carries, as a try's upload sends it.
-        trigger: {
-          documentId: stored.doc.id,
-          source: stored.doc.source,
-          filename: stored.doc.filename,
-          mimeType: stored.doc.mimeType,
-          sha256: stored.doc.sha256,
-        },
+        // The document in the field the trigger names it by (`documentId` or `documents`).
+        trigger: documentTrigger(schema, stored.doc),
         missing: false,
         document: { id: stored.doc.id, filename: stored.doc.filename, clientId: stored.sandbox },
       };
