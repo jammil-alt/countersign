@@ -414,7 +414,7 @@ function People({
         <ul className="flex flex-col gap-3" data-testid="directory-people">
           {people.map((p) => (
             <li key={p.id}>
-              <Card testId={`directory-person-${p.id}`}>
+              <Card pad testId={`directory-person-${p.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{p.name}</span>
@@ -484,7 +484,7 @@ function People({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.person.add")}</SectionLabel>
-          <Card>
+          <Card pad>
             <PersonForm
               person={null}
               organizations={organizations}
@@ -772,7 +772,7 @@ function Organizations({
         <ul className="flex flex-col gap-3" data-testid="directory-organizations">
           {organizations.map((o) => (
             <li key={o.id}>
-              <Card testId={`directory-org-${o.id}`}>
+              <Card pad testId={`directory-org-${o.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
@@ -855,7 +855,7 @@ function Organizations({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.org.add")}</SectionLabel>
-          <Card>
+          <Card pad>
             <OrganizationForm
               organization={null}
               onSubmit={async (body) => {
@@ -1113,7 +1113,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
   return (
     <div className="flex flex-col gap-6" data-testid="directory-import">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card>
+        <Card pad>
           <Field label={t("directory.import.kind")}>
             <Select
               value={kind}
@@ -1129,7 +1129,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           </Field>
           <p className="mt-3 text-sm text-ink-muted">{t("directory.import.note")}</p>
         </Card>
-        <Card>
+        <Card pad>
           <Field label={t("directory.import.csv")} hint={t("directory.import.csvHint")}>
             <input
               type="file"
@@ -1141,7 +1141,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
             />
           </Field>
         </Card>
-        <Card>
+        <Card pad>
           <SectionLabel>{t("directory.import.fromTool")}</SectionLabel>
           {sources.data && sources.data.sources.length === 0 ? (
             <p className="text-sm text-ink-muted">{t("directory.import.noTools")}</p>
@@ -1217,67 +1217,69 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           {pending.preview.more ? (
             <p className="mb-2 text-sm text-ink-muted">{t("directory.import.more")}</p>
           ) : null}
-          <div className="dt dt-ana">
-            <table>
-              <thead>
-                <tr className="dt-cols">
-                  <th />
-                  <th>{t("directory.import.row")}</th>
-                  <th>{t("directory.field.name")}</th>
-                  <th>{t("directory.import.what")}</th>
-                  <th>{t("directory.import.details")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pending.preview.rows.map((r) => (
-                  <tr key={r.row} data-testid={`directory-import-row-${r.row}`}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={t("directory.import.choose", { row: r.row })}
-                        disabled={r.action === "error" || r.action === "same"}
-                        checked={chosen.has(r.row)}
-                        onChange={(e) => {
-                          const next = new Set(chosen);
-                          if (e.target.checked) next.add(r.row);
-                          else next.delete(r.row);
-                          setChosen(next);
-                        }}
-                      />
-                    </td>
-                    <td className="figures">{r.row}</td>
-                    <td className="text-ink">{r.data?.name ?? "—"}</td>
-                    <td>
-                      <Badge tone={ACTION_TONE[r.action]}>{t(ACTION_KEY[r.action])}</Badge>
-                    </td>
-                    <td className="text-sm">
-                      {r.match ? (
-                        <span className="block text-ink-muted">
-                          {t("directory.import.matches", { name: r.match.name })}
-                        </span>
-                      ) : null}
-                      {r.changes.length > 0 ? (
-                        <span className="block text-ink">
-                          {r.changes
-                            .map(
-                              (c) =>
-                                `${directoryFieldName(c.field, i18n)}: ${directoryValue(c.after, i18n)}`,
-                            )
-                            .join("; ")}
-                        </span>
-                      ) : null}
-                      {r.changesAddress ? (
-                        <Badge tone="warning">{t("directory.import.changesAddress")}</Badge>
-                      ) : null}
-                      {r.problems.length > 0 ? (
-                        <span className="block text-risk">{r.problems.join("; ")}</span>
-                      ) : null}
-                    </td>
+          <Card>
+            <div className="dt dt-ana overflow-x-auto">
+              <table>
+                <thead>
+                  <tr className="dt-cols">
+                    <th />
+                    <th>{t("directory.import.row")}</th>
+                    <th>{t("directory.field.name")}</th>
+                    <th>{t("directory.import.what")}</th>
+                    <th>{t("directory.import.details")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {pending.preview.rows.map((r) => (
+                    <tr key={r.row} data-testid={`directory-import-row-${r.row}`}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={t("directory.import.choose", { row: r.row })}
+                          disabled={r.action === "error" || r.action === "same"}
+                          checked={chosen.has(r.row)}
+                          onChange={(e) => {
+                            const next = new Set(chosen);
+                            if (e.target.checked) next.add(r.row);
+                            else next.delete(r.row);
+                            setChosen(next);
+                          }}
+                        />
+                      </td>
+                      <td className="figures">{r.row}</td>
+                      <td className="text-ink">{r.data?.name ?? "—"}</td>
+                      <td>
+                        <Badge tone={ACTION_TONE[r.action]}>{t(ACTION_KEY[r.action])}</Badge>
+                      </td>
+                      <td className="text-sm">
+                        {r.match ? (
+                          <span className="block text-ink-muted">
+                            {t("directory.import.matches", { name: r.match.name })}
+                          </span>
+                        ) : null}
+                        {r.changes.length > 0 ? (
+                          <span className="block text-ink">
+                            {r.changes
+                              .map(
+                                (c) =>
+                                  `${directoryFieldName(c.field, i18n)}: ${directoryValue(c.after, i18n)}`,
+                              )
+                              .join("; ")}
+                          </span>
+                        ) : null}
+                        {r.changesAddress ? (
+                          <Badge tone="warning">{t("directory.import.changesAddress")}</Badge>
+                        ) : null}
+                        {r.problems.length > 0 ? (
+                          <span className="block text-risk">{r.problems.join("; ")}</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </section>
       ) : null}
 
@@ -1408,7 +1410,7 @@ function SuggestionList({
     <ul className="flex flex-col gap-3" data-testid="directory-suggestions">
       {items.map((s) => (
         <li key={s.id}>
-          <Card testId={`directory-suggestion-${s.id}`}>
+          <Card pad testId={`directory-suggestion-${s.id}`}>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <span className="block text-sm text-ink-muted">
