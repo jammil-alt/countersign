@@ -8,6 +8,7 @@
 
 import { z } from "zod";
 import { isPlainObject } from "../json";
+import { OWNER_CALL_STATUSES, type OwnerCallStatus } from "./call";
 
 /** The owner's question's item: kind `approval`, this subject (packages/agents' log writes it). */
 export const OWNER_ASK_SUBJECT = "oversight_ask";
@@ -55,8 +56,11 @@ export function lookupCount(output: unknown): number | null {
  * - `owner_change`: one of the agent's writes the owner proposed (`change`): an external action
  *   whose step is `${nodeId}:owner:${seq}:change` (the executor's `ownerChange`).
  * - `step_ask`: a step's own question for help (`needsHelp`), asked once the owner passed it on.
+ * - `owner_call`: another of the client's processes the owner started (`call`, build stage 4). It
+ *   is no inbox item: the call's own step run (`${nodeId}:owner:${seq}:call`) is its line, shown
+ *   in the conversation of the run's items, never an item of it.
  */
-export const OWNER_THREAD_PARTS = ["owner_ask", "owner_change", "step_ask"] as const;
+export const OWNER_THREAD_PARTS = ["owner_ask", "owner_change", "step_ask", "owner_call"] as const;
 export type OwnerThreadPart = (typeof OWNER_THREAD_PARTS)[number];
 
 // The old form (`:owner:<seq>`, before 2026-11-28's rename) is read too.
@@ -164,6 +168,19 @@ export const OwnerThreadLine = z.discriminatedUnion("kind", [
     status: z.enum(OWNER_CHANGE_STATUSES),
     by: z.string().nullable(),
   }),
+  /**
+   * Build stage 4: a process the owner started and what came of it: "Pia started Create an
+   * account on Ledger: done". `itemId` is the call's step run, never an inbox item.
+   */
+  z.object({
+    kind: z.literal("called"),
+    at: At,
+    itemId: z.string(),
+    /** The process ("Create an account") and its agent as the client knows it ("Ledger"). */
+    process: z.string(),
+    agent: z.string(),
+    status: z.enum([...OWNER_CALL_STATUSES, "waiting"]),
+  }),
 ]);
 export type OwnerThreadLine = z.infer<typeof OwnerThreadLine>;
 
@@ -202,6 +219,8 @@ export interface OwnerThreadItem {
   lookups?: { entity: string | null; source: string | null; count: number | null }[];
   /** `owner_change`: the change as its card names it, and what came of it. */
   change?: { what: string; status: OwnerChangeStatus };
+  /** `owner_call`: the process it started, by its names, and how that run stands. */
+  call?: { process: string; agent: string; status: OwnerCallStatus | "waiting" };
 }
 
 const iso = (d: Date | string) => (typeof d === "string" ? d : d.toISOString());
@@ -248,6 +267,17 @@ export function ownerThreadLines(items: readonly OwnerThreadItem[]): OwnerThread
   for (const item of ordered) {
     const at = iso(item.createdAt);
     const doneAt = iso(item.resolvedAt ?? item.createdAt);
+    if (item.part === "owner_call") {
+      lines.push({
+        kind: "called",
+        at,
+        itemId: item.id,
+        process: item.call?.process ?? item.title,
+        agent: item.call?.agent ?? "",
+        status: item.call?.status ?? "waiting",
+      });
+      continue;
+    }
     if (item.part === "owner_change") {
       lines.push({
         kind: "change",

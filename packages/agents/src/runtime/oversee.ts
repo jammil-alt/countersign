@@ -31,6 +31,7 @@ import {
   type Duration,
   historyTotals,
   inventedIds,
+  isPlainObject,
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
   type Locale,
@@ -42,12 +43,14 @@ import {
   OVERSIGHT_WORDS,
   type OversightActionName,
   type OversightCause,
-  type OversightDecision,
   type OversightSettings,
   // R6
+  OWNER_CALLABLE_MAX,
   OWNER_CONVERSATION_ALLOWED,
   OWNER_HISTORY_MAX,
   OWNER_LOOP_MAX_COST_USD,
+  OWNER_REVIEW_NOT_USED,
+  type OwnerCallable,
   type OwnerLookupRecord,
   type OwnerWatchedStep,
   oversightActionToStore,
@@ -55,6 +58,7 @@ import {
   oversightFingerprint,
   oversightFinishSchema,
   ownerAllowedActions,
+  ownerCallName,
   ownerStepApproval,
   ownerStepLabel,
   parseDuration,
@@ -142,6 +146,14 @@ export interface OverseeRequest {
    * (`ends_short`). Absent, or none left: `fix_flow` isn't offered.
    */
   flowFix?: { left: number } | undefined;
+  /**
+   * v0.25 (§10.26, build stage 4): the owner may call another of the client's processes
+   * (`call`): how many it may still call in this run, and the processes it may call (apps/api:
+   * another agent of this client whose workflow's hand-off trigger accepts this agent, within the
+   * hand-off depth, none already in the chain). Absent, none left or none to call: `call` isn't
+   * offered.
+   */
+  calls?: { left: number; processes: readonly OwnerCallable[] } | undefined;
 }
 
 /** The area owner in a review: who it is, its notes (operator text) and its memory (data). */
@@ -170,6 +182,16 @@ export type OverseeVerdict = (
   | { action: "change"; tool: string; input: unknown; note: string }
   /** v0.26: a fix to the flow in words, for the Builder to draft; nothing is changed by it alone. */
   | { action: "fix_flow"; fix: string; note: string; sources: string[] }
+  /** v0.25 (build stage 4): one of the processes it was shown, with what it is given. */
+  | {
+      action: "call";
+      process: string;
+      agentId: string;
+      agentName: string;
+      workflowName: string;
+      input: unknown;
+      note: string;
+    }
 ) & {
   /** v0.25 (§10.26): the lookups the review made first (each one of the run's moves). */
   lookups?: number;
@@ -178,7 +200,7 @@ export type OverseeVerdict = (
 /** A decision as stored. */
 export interface RecordedDecision {
   id: string;
-  action: OversightDecision["action"];
+  action: StoredOversightAction;
   note: string;
   inputAfter: unknown;
   inboxItemId: string | null;
@@ -281,6 +303,11 @@ const CHANGE_LINES = [
   "- `change` with a `tool` and its whole `input` when the step can only finish once something exists or is set in the client's tool that nothing in the plan makes (an account the step must book to, a vendor it must name). Only one of the writes listed under \"Changes you may propose\", only to let this step finish, never to do the step's own work instead of it. A person approves it before anything is written; you then review the step again with what came of it, and `retry` it once the change is made. Take every value from the run's data or what you looked up; never invent an id.",
 ];
 
+/** v0.25 (§10.26, build stage 4): what a review that may call another process is told. */
+const CALL_LINES = [
+  "- `call` with a `process` and its `input` when the step can only finish once another of this client's processes has done its part (an account made by the chart of accounts agent, a vendor set up by the vendors agent). Prefer it to `change` when one of the processes below does what is needed: delegate first. Only one of the processes listed below, only to let this step finish. It runs as its own run under its own rules and approvals; you lend it nothing. Give in `input` what it reads, taking every value from the run's data or what you looked up; never invent an id. You review the step again once that run has ended, with what came of it, and `retry` the step when it did what was needed.",
+];
+
 /** v0.26 (§10.26, build stage 3): what a review that may draft a fix to the flow is told. */
 const FIX_FLOW_LINES = [
   "## When the plan itself can't reach the goal",
@@ -293,6 +320,15 @@ const LOOP_LINES = [
   "If you asked a person about this step and they answered, the `conversation` in the `read_step` result has it: use it. Decide with it, look up what it names, or `ask` a short follow-up if it is still unclear.",
   "When an AI step should run again knowing something it didn't (what the person said, what you found), give that in `instruction` with `retry` or `retry_with`. It never changes the step's tools, approvals or permissions.",
 ];
+
+// Staging, 2026-11-29 (R-a21c0d): a receipt already in QuickBooks (the card feed brought it in
+// first) was laid out and proposed again, and nothing looked. Before a write, the owner checks
+// the client's tool for what it would add, and leaves out what is there.
+const ALREADY_THERE_LINES = [
+  "## Already in the client's tool",
+  "Before a write that adds records (an expense, a bill, an invoice, a payment), check that what it would add isn't there already: look it up with the read tools offered, by its number, or by its date (a few days either side, on any account) and its amount. A record is already there when its number matches, or when its amount and date (within a few days) agree and nothing about the payee or account contradicts it.",
+  "If one is, `correct` the result to leave it out (every field kept, that record removed and any count or total that included it brought down), and name the record already there in your note with its id in `sources`. Without `correct`, `stop`. Leave in what isn't there. When you can't tell whether it is the same, `ask`.",
+].join("\n");
 
 // P-4: what a conversation's failed turn may decide (docs/plan.md §1.66); R6: the owner's rule for
 // every conversation (core `OWNER_CONVERSATION_ALLOWED`).
@@ -421,6 +457,10 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
     case "change":
     case "fix_flow":
       return none("the change's details were not kept");
+    // DECISION: likewise a call: what it called is kept on its own step run, which the executor's
+    // durable step reads in every replay; found again after its result was lost, it calls nothing.
+    case "call":
+      return none("the call's details were not kept");
     case "ask":
       return row.inboxItemId
         ? { action: "ask", inboxItemId: row.inboxItemId, note: row.note }
@@ -429,6 +469,8 @@ function verdictOf(row: RecordedDecision): OverseeVerdict {
       return { action: "stop", note: row.note };
     case "continue":
       return { action: "continue", note: row.note };
+    case OWNER_REVIEW_NOT_USED:
+      return none(row.note);
   }
 }
 
@@ -574,9 +616,12 @@ export async function overseeStep(
   // loop's budget for the run; a first review keeps the owner's own limit.
   // DECISION: the higher of the two, so an operator's larger limit still holds in a loop.
   const ownLimit = new Decimal(req.settings?.maxCostUsd ?? OVERSIGHT_DEFAULT_MAX_COST_USD);
-  const maxCost = req.conversation?.length
-    ? Decimal.max(ownLimit, new Decimal(OWNER_LOOP_MAX_COST_USD))
-    : ownLimit;
+  // Staging, 2026-11-29 (R-638fc7): a step reviewed a second time in the run (its retry came back
+  // short) is in the loop too; with the first review's limit alone it went unreviewed.
+  const maxCost =
+    req.conversation?.length || req.seq > 1
+      ? Decimal.max(ownLimit, new Decimal(OWNER_LOOP_MAX_COST_USD))
+      : ownLimit;
   const totals = await store.runTotals(tenantId, req.runId);
   if (totals.count >= maxPerRun) return none("the run's interventions are used up");
   if (new Decimal(totals.costUsd).gte(maxCost)) return none("the run's oversight budget is spent");
@@ -690,6 +735,19 @@ export async function overseeStep(
   if (fixesFlow) {
     decides = [...(decides ?? oversightDefaults(req.cause)), "fix_flow"];
   }
+  // v0.25 (§10.26, build stage 4): the processes it may call, when the executor offers calls and
+  // apps/api found some. Not on a conversation, nor once a step's write reached the client's tool,
+  // nor where the executor narrowed the review to other decisions.
+  const callable =
+    (req.calls?.left ?? 0) > 0 &&
+    step.kind !== "conversation" &&
+    allowed === undefined &&
+    (req.allowed === undefined || req.allowed.includes("call"))
+      ? (req.calls?.processes ?? []).slice(0, OWNER_CALLABLE_MAX)
+      : [];
+  if (callable.length > 0) {
+    decides = [...(decides ?? oversightDefaults(req.cause)), "call"];
+  }
   const context = await store.context(tenantId, {
     runId: req.runId,
     agentId: req.agentId,
@@ -725,7 +783,10 @@ export async function overseeStep(
     ...(plan ? [`## The run's goal and plan\n${plan}`] : []),
     `## The step\n${described.text}${purposeOf(agent.bundle, req.workflowSlug, step.id)}`,
     ...(changeTools.length > 0 ? [changeSection(deps, changeTools, req.changes?.left ?? 0)] : []),
+    ...(callable.length > 0 ? [callSection(callable, req.calls?.left ?? 0)] : []),
     ...(fixesFlow ? [FIX_FLOW_LINES.join("\n")] : []),
+    // A checkpoint is a step whose output a later step writes from.
+    ...(checkpoint ? [ALREADY_THERE_LINES] : []),
     ...(language ? [language] : []),
   ].join("\n\n");
   const data = {
@@ -921,18 +982,45 @@ export async function overseeStep(
     messages.push({ role: "assistant", content: content as never });
     messages.push({ role: "user", content: results });
   }
+  // Staging, 2026-11-29 (R-bc155c): a review whose decision can't be used is kept as `not_used`,
+  // its reason (and the agent's own note, when it gave one) and its cost on the row, so the run
+  // shows why nothing came of it and the run's oversight budget counts it. No intervention.
+  let given: unknown;
+  const unused = async (reason: string): Promise<OverseeVerdict> => {
+    const own = isPlainObject(given) && typeof given.note === "string" ? given.note.trim() : "";
+    await store.record(tenantId, {
+      ...base,
+      action: OWNER_REVIEW_NOT_USED,
+      inputBefore: null,
+      inputAfter: null,
+      note: (own ? `${own}\n\nNot used: ${reason}` : `Not used: ${reason}`).slice(
+        0,
+        OVERSIGHT_NOTE_MAX,
+      ),
+      sources: [],
+      proposal: null,
+      model: model.id,
+      costUsd: cost.toFixed(4),
+      tokensIn,
+      tokensOut,
+    });
+    return none(reason);
+  };
   let use: { input: unknown };
   try {
     use = answerToolCall(result, OVERSEE_FINISH_TOOL);
   } catch (error) {
     if (!(error instanceof LlmToolError)) throw error;
     // A cut-off decision is never acted on: its input may be incomplete.
-    return error.code === "max_tokens"
-      ? none(`the review failed: ${error.message}`)
-      : none("the agent gave no decision");
+    return unused(
+      error.code === "max_tokens"
+        ? `the review failed: ${error.message}`
+        : "the agent gave no decision",
+    );
   }
+  given = use.input;
   const parsed = parseOversightDecision(use.input, req.cause, decides);
-  if (!parsed.ok) return none(parsed.reason);
+  if (!parsed.ok) return unused(parsed.reason);
   let decision = parsed.decision;
   // v0.25 (§10.26): an instruction goes to an AI step beside its input (`help`, data: the
   // runtime's exceptions), so a retry that carries one is a retry with that input: its own keys,
@@ -956,10 +1044,10 @@ export async function overseeStep(
   let inputAfter: unknown = null;
   if (decision.action === "retry_with") {
     const checked = checkAgainst(described.inputSchema, decision.input);
-    if (!checked.ok) return none(`the corrected input is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the corrected input is not valid: ${checked.message}`);
     const changed = changedFields(req.input, checked.value);
     if (described.fixed.some((f) => changed.includes(f))) {
-      return none("the corrected input changes an input the step must write itself");
+      return unused("the corrected input changes an input the step must write itself");
     }
     // An id the review made up (a reformatted one included) names another record or none.
     const invented = inventedIds(
@@ -969,7 +1057,7 @@ export async function overseeStep(
       [seen, ...lookedUp].join("\n"),
     );
     if (invented.length > 0) {
-      return none(
+      return unused(
         `the corrected input names an id the run's data doesn't hold: ${invented.join(", ")}`,
       );
     }
@@ -984,7 +1072,7 @@ export async function overseeStep(
   let outputBefore: unknown = null;
   if (decision.action === "correct") {
     const checked = checkAgainst(described.outputSchema, decision.output);
-    if (!checked.ok) return none(`the corrected result is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the corrected result is not valid: ${checked.message}`);
     const invented = inventedIds(
       req.output,
       checked.value,
@@ -992,7 +1080,7 @@ export async function overseeStep(
       [seen, ...lookedUp].join("\n"),
     );
     if (invented.length > 0) {
-      return none(
+      return unused(
         `the corrected result names an id the run's data doesn't hold: ${invented.join(", ")}`,
       );
     }
@@ -1005,16 +1093,29 @@ export async function overseeStep(
   let change: { tool: string; input: unknown } | undefined;
   if (decision.action === "change") {
     if (!changeTools.includes(decision.tool)) {
-      return none(`${decision.tool} is not a change this review may propose`);
+      return unused(`${decision.tool} is not a change this review may propose`);
     }
     const schema = deps.tools.get(decision.tool)?.spec.input as JsonSchema | undefined;
     const checked = checkAgainst(schema, decision.input);
-    if (!checked.ok) return none(`the change's input is not valid: ${checked.message}`);
+    if (!checked.ok) return unused(`the change's input is not valid: ${checked.message}`);
     const invented = inventedIds({}, checked.value, schema, [seen, ...lookedUp].join("\n"));
     if (invented.length > 0) {
-      return none(`the change names an id the run's data doesn't hold: ${invented.join(", ")}`);
+      return unused(`the change names an id the run's data doesn't hold: ${invented.join(", ")}`);
     }
     change = { tool: decision.tool, input: checked.value };
+  }
+
+  // v0.25 (build stage 4): a call must be one of the processes shown, naming no id the run's
+  // data doesn't hold. Where it may go is checked again when it starts (apps/api's hand-off path).
+  let call: { process: OwnerCallable; input: Record<string, unknown> } | undefined;
+  if (decision.action === "call") {
+    const process = callable.find((p) => p.id === decision.process);
+    if (!process) return unused(`${decision.process} is not a process this review may call`);
+    const invented = inventedIds({}, decision.input, undefined, [seen, ...lookedUp].join("\n"));
+    if (invented.length > 0) {
+      return unused(`the call names an id the run's data doesn't hold: ${invented.join(", ")}`);
+    }
+    call = { process, input: decision.input };
   }
 
   const label = ownerStepLabel(step);
@@ -1041,9 +1142,14 @@ export async function overseeStep(
       ? `${decision.note}\n\nInstruction to the step: ${instruction}`
       : change
         ? `${decision.note}\n\nProposed change: ${change.tool} ${String(clip(JSON.stringify(change.input))).slice(0, 1000)}`
-        : fixWords
-          ? `${decision.note}\n\nDraft fix to the flow: ${fixWords}`.slice(0, OVERSIGHT_NOTE_MAX)
-          : decision.note,
+        : call
+          ? `${decision.note}\n\nCalled: ${ownerCallName(call.process)} (${call.process.id}) ${JSON.stringify(call.input)}`.slice(
+              0,
+              OVERSIGHT_NOTE_MAX,
+            )
+          : fixWords
+            ? `${decision.note}\n\nDraft fix to the flow: ${fixWords}`.slice(0, OVERSIGHT_NOTE_MAX)
+            : decision.note,
     sources: decision.sources,
     proposal,
     // v0.19: an area owner's notes for next time. A test run teaches nothing.
@@ -1129,6 +1235,18 @@ export async function overseeStep(
         return change
           ? { action: "change", tool: change.tool, input: change.input, note: decision.note }
           : none("the change was not checked");
+      case "call":
+        return call
+          ? {
+              action: "call",
+              process: call.process.id,
+              agentId: call.process.agentId,
+              agentName: call.process.agentName,
+              workflowName: call.process.workflowName,
+              input: call.input,
+              note: decision.note,
+            }
+          : none("the call was not checked");
       case "fix_flow":
         return {
           action: "fix_flow",
@@ -1255,6 +1373,27 @@ function changeSection(deps: RuntimeDeps, tools: readonly string[], left: number
     "## Changes you may propose",
     ...CHANGE_LINES,
     `You may propose at most ${left} more in this run.`,
+    ...lines,
+  ].join("\n");
+}
+
+/**
+ * The instructions' section on calls: the rule, then each process with its agent, what it is for,
+ * what it reads of its input and what it gives. The called agents' operator-written words.
+ */
+function callSection(processes: readonly OwnerCallable[], left: number): string {
+  const lines = processes.map((p) =>
+    [
+      `- ${p.id}: "${oneLine(p.workflowName, 120)}" on ${oneLine(p.agentName, 120)}.`,
+      p.purpose ? ` What it is for: ${oneLine(p.purpose, 300)}.` : "",
+      p.reads.length > 0 ? ` It reads from its input: ${p.reads.join(", ")}.` : "",
+      p.outputs.length > 0 ? ` It gives: ${p.outputs.map((o) => oneLine(o)).join("; ")}.` : "",
+    ].join(""),
+  );
+  return [
+    "## Processes you may call",
+    ...CALL_LINES,
+    `You may call at most ${left} more in this run.`,
     ...lines,
   ].join("\n");
 }

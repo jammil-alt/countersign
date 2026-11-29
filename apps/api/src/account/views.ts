@@ -25,7 +25,7 @@ import {
   run,
   thread,
 } from "@countersign/db";
-import { and, desc, eq, gte, inArray, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, ne, type SQL, sql } from "drizzle-orm";
 import { HttpError, notFound } from "../http";
 import { controllableAgents, pauseAgent, resumeAgent, serviceControl } from "../lifecycle/pause";
 import { processesOf } from "../owners/store";
@@ -275,6 +275,8 @@ export function accountViews(platform: Platform): AccountViews {
                 eq(run.mode, "live"),
                 // Its reviews only, not an agent's path choices (v0.17 §10.14).
                 inArray(oversightDecision.cause, [...OVERSIGHT_CAUSES]),
+                // Migration 0105: a decision that couldn't be used did nothing for the client.
+                ne(oversightDecision.action, "not_used"),
                 gte(oversightDecision.createdAt, since),
               ),
             )

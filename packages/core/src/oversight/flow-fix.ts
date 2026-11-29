@@ -159,8 +159,14 @@ export type FlowFixItemPayload = z.infer<typeof FlowFixItemPayload>;
 // summary; `storedDecisionAction` still reads such a row as `fix_flow`.
 export const FLOW_FIX_PROPOSAL_SUMMARY = "Draft fix to the flow";
 
-/** The actions an `oversight_decision` row is written with (migration 0104's list). */
-export type StoredOversightAction = OversightActionName;
+/**
+ * Staging, 2026-11-29 (R-bc155c; migration 0105): a review whose decision couldn't be used, kept
+ * with why and what it cost. No intervention.
+ */
+export const OWNER_REVIEW_NOT_USED = "not_used";
+
+/** The actions an `oversight_decision` row is written with (migrations 0104 and 0105). */
+export type StoredOversightAction = OversightActionName | typeof OWNER_REVIEW_NOT_USED;
 
 /** The action an `oversight_decision` row is written with: its own (migration 0104). */
 export function oversightActionToStore(action: OversightActionName): StoredOversightAction {

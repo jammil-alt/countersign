@@ -247,8 +247,8 @@ describe("the steps the owner watches", () => {
     expect(ownerAllowedActions(conversation, "failed")).toEqual(["retry", "ask", "stop"]);
     expect(ownerAllowedActions(conversation, "checkpoint")).toEqual(["continue", "ask", "stop"]);
     // v0.25: `change` only where a review is given the writes it may propose; v0.26: `fix_flow`
-    // only where the executor offers a draft fix.
-    const offeredOnly = (a: string) => a !== "change" && a !== "fix_flow";
+    // only where the executor offers a draft fix; `call` only where it offers processes to call.
+    const offeredOnly = (a: string) => a !== "change" && a !== "fix_flow" && a !== "call";
     expect(ownerAllowedActions(write, "failed")).toEqual(
       OVERSIGHT_ALLOWED.failed.filter(offeredOnly),
     );

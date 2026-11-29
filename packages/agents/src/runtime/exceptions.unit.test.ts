@@ -2,7 +2,7 @@
 // workflow's AI step may ask how to handle a case its plan doesn't cover, runs again with the
 // answer as data, and is shown the instructions kept from earlier answers for its skill.
 
-import type { SkillDefinition } from "@countersign/core";
+import { PERSON_ANSWERED, personAnswer, type SkillDefinition } from "@countersign/core";
 import { FakeModel, type FakeTurn, type LlmRequest } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
 import { SkillCatalog } from "../registry/skills";
@@ -219,6 +219,29 @@ describe("exceptions handled by instruction", () => {
     expect(taskData(model.requests[0])).toMatchObject({
       input: { paidWith: "own card" },
       instructions: { answerToYourQuestion: "Book it as a bill to the employee." },
+    });
+  });
+
+  it("says a person's answer came from a person (staging, R-96be18)", async () => {
+    const { deps } = setUp();
+    const model = new FakeModel([call("finish", { count: 2 })]);
+    await runAgent(deps(model), {
+      tenantId: TENANT,
+      agentVersionId: "v1",
+      skill: CODE.id,
+      input: { paidWith: "own card", help: personAnswer("Book it as a bill to the employee.") },
+      runId: "r1",
+      stepId: "code",
+      exceptions: true,
+    });
+    expect(taskData(model.requests[0])).toMatchObject({
+      input: { paidWith: "own card" },
+      instructions: {
+        answerToYourQuestion: {
+          from: PERSON_ANSWERED,
+          answer: "Book it as a bill to the employee.",
+        },
+      },
     });
   });
 
