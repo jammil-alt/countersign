@@ -140,7 +140,7 @@ function buyer(): AgentBundle {
       skills: [
         { skill: "materials.read-request", settings: {} },
         { skill: "comms.reach-out", settings: {} },
-        { skill: "materials.read-quote", settings: {} },
+        { skill: "materials.read-quote-document", settings: {} },
       ],
       extraTools: [QBO_TOOLS.vendorQuery, QBO_TOOLS.vendorCreate, QBO_TOOLS.purchaseOrderCreate],
       canCommand: [],
@@ -345,14 +345,24 @@ function buyer(): AgentBundle {
                       },
                       steps: [
                         {
+                          id: "asked",
+                          name: "The lines asked for",
+                          client: { visible: false },
+                          kind: "do",
+                          doneBy: "rules",
+                          uses: { type: "action", action: "materials.quote.get" },
+                          input: { quoteRequestId: "{{item.id}}" },
+                        },
+                        {
                           id: "readq",
                           name: "Read the quote",
                           client: { visible: false },
                           kind: "do",
                           doneBy: "ai",
-                          uses: { type: "skill", skill: "materials.read-quote" },
+                          uses: { type: "skill", skill: "materials.read-quote-document" },
                           input: {
                             quoteRequestId: "{{item.id}}",
+                            quote: "{{steps.asked.output}}",
                             text: "{{steps.sent.output.reply.text}}",
                             documentId: "{{steps.sent.output.reply.documentId}}",
                             sourceId: "{{steps.sent.output.reply.rawRecordId}}",
@@ -710,15 +720,8 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
         },
       };
     }
+    // Read a vendor's quote: the lines asked for are in its input, the document attached.
     const input = taskInput(r);
-    if (!called("materials__quote__get")) {
-      return {
-        toolUse: { name: "materials__quote__get", input: { quoteRequestId: input.quoteRequestId } },
-      };
-    }
-    if (input.documentId && !called("docs__read")) {
-      return { toolUse: { name: "docs__read", input: { documentId: input.documentId } } };
-    }
     const [bb, oak] = seen.lineIds;
     // Keystone's PDF, or Northline's words.
     const lines = input.documentId

@@ -39,7 +39,7 @@ export {
   sweep,
 } from "./measure/rollup";
 export * from "./pack";
-export { type Overview, overview, overviewCsv, PERIOD_DAYS, SMALL_SAMPLE } from "./reports";
+export { type Overview, overview, overviewCsv, SMALL_SAMPLE } from "./reports";
 export * from "./schema";
 export {
   AddSiteInput,

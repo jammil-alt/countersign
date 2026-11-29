@@ -141,7 +141,7 @@ Sorted by severity. Within each severity, tools, connectors, skills and the runt
 
 Built by the tools lens from the real registry, `createPlatform({connectors: deploymentConnectors(nonProdEnv, false)})`, the same build as `platformFor`. It holds **263 tool rows and 142 skills**.
 
-**Since 2026-11-29** (step model release, `docs/step-model-plan.md` §12 R1, R6, R7): the tool-mode skills below that only stood for one tool, the connector read skills, the agent-mode and "with the document" twins, Purchasing's dropped matchers and Check totals and Check bill as skills are gone, and so are 12 of Purchasing's 13 replaced matching and price actions (`materials.catalog.match-text` stays: Read a request to buy uses it), `docs.extract`, and Sales' matcher and key refresh. Their rows are kept as the audit found them.
+**Since 2026-11-29** (step model release, `docs/step-model-plan.md` §12 R1, R6, R7): the tool-mode skills below that only stood for one tool, the connector read skills, the agent-mode twins, the quote and statement readers that called `docs.read` (their copies with the document attached stay), Purchasing's dropped matchers and Check totals and Check bill as skills are gone, and so are 12 of Purchasing's 13 replaced matching and price actions (`materials.catalog.match-text` stays: Read a request to buy uses it), `docs.extract`, and Sales' matcher and key refresh. Their rows are kept as the audit found them.
 
 Results:
 - Every tool passes Zod in and out.

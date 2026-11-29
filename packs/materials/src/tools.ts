@@ -17,11 +17,10 @@ import {
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { compareKeys, parseNormalized } from "./catalog/keys";
-import { type MatchLineResult, matchLine } from "./catalog/match";
 import { modelParse } from "./catalog/model";
 import { normalize } from "./catalog/normalize";
 import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
-import { createItem, itemView, latestMatch, liveItem, searchCatalog } from "./catalog/store";
+import { createItem, itemView, searchCatalog } from "./catalog/store";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
 import { priceSettingsFrom } from "./pricing/rules";
@@ -269,51 +268,6 @@ export const catalogCreateItem = defineTool({
     return { item: itemView(made.item), created: made.created, sources: [made.item.id] };
   },
 });
-
-/**
- * A line already decided (matched or new item) is answered from its latest decision, so a retried
- * step or a re-run adds nothing; an unsure line is matched again (aliases may have been learned).
- */
-// DECISION: re-matching is skipped for decided lines, kept for unsure ones.
-async function _matchOrRecall(
-  ctx: PackToolContext,
-  input: { docLineId: string; vendorId?: string | undefined },
-): Promise<MatchLineResult> {
-  const prior = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
-    const m = await latestMatch(tx, ctx.tenantId, input.docLineId);
-    if (!m || m.decision === "unsure" || !m.catalogItemId) return null;
-    const item = await liveItem(tx, ctx.tenantId, m.catalogItemId);
-    return item ? { m, item } : null;
-  });
-  if (prior) {
-    return {
-      docLineId: input.docLineId,
-      matchId: prior.m.id,
-      decision: prior.m.decision,
-      catalogItemId: prior.item.id,
-      catalogItemName: prior.item.canonicalName,
-      createdItem: false,
-      confidence: Number(prior.m.confidence),
-      method: prior.m.method,
-      hingeAttribute: prior.m.hingeAttribute,
-      needsReview: false,
-      candidates: [],
-      category: prior.item.category,
-      attributes: prior.item.attributes as Record<string, string>,
-    };
-  }
-  return matchLine(
-    { db: ctx.db, llm: ctx.llm },
-    {
-      tenantId: ctx.tenantId,
-      docLineId: input.docLineId,
-      vendorId: input.vendorId,
-      agentVersionId: ctx.agentVersionId,
-      threshold: thresholdFrom(ctx.settings),
-      testRun: ctx.mode === "test",
-    },
-  );
-}
 
 // DECISION: likely duplicates are pairs of live items in one category that no key attribute
 // tells apart (some stated on one side only), compared in code over at most 500 items a category.

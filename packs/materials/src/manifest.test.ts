@@ -112,7 +112,7 @@ describe("the Purchasing area's tools and skills", () => {
   });
 
   it("reads text with two task skills on the small model; its tools are used as actions", () => {
-    for (const id of ["materials.read-request", "materials.read-quote"]) {
+    for (const id of ["materials.read-request", "materials.read-quote-document"]) {
       const skill = MATERIALS_SKILLS.find((s) => s.id === id);
       expect(skill?.mode, id).toBe("task");
       expect(skill?.model?.id, id).toBe(DEFAULT_MODELS.classification);
@@ -123,10 +123,7 @@ describe("the Purchasing area's tools and skills", () => {
     }
     // The step model (R1): no skill stands for one tool; a step uses the tool as an action.
     const purchasing = MATERIALS_SKILLS.filter((s) => s.category === "Purchasing");
-    expect(purchasing.map((s) => s.id).sort()).toEqual([
-      "materials.read-quote",
-      "materials.read-request",
-    ]);
+    expect(purchasing.map((s) => s.id)).toEqual(["materials.read-request"]);
     expect(splitSavingFrom({})).toBe(5);
     expect(splitSavingFrom({ split_min_saving_pct: 10 })).toBe(10);
     expect(splitSavingFrom({ split_min_saving_pct: "lots" })).toBe(5);

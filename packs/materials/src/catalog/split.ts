@@ -1,18 +1,9 @@
-// Skill model (2026-11-10; ARCHITECTURE §10.14, §12.3): item matching split into its parts.
-// `materials.match_line` did all of it in one tool, the model inside (hidden AI) and writes after.
-// Here it is three skills and a write:
-//
-//   Look up existing (deterministic): normalize, the vendor's aliases, the category parsers,
-//     candidates equal on key attributes (then trigram names); a line the rules settle is decided.
-//   Match the unmatched (AI): the open lines and their candidates → matched / new item / unsure,
-//     with a confidence (and the attributes it read, for a line the parsers couldn't finish).
-//   Check matches (deterministic): the hard rules veto the model. Never a match when a key
-//     attribute differs, never a candidate the lookup didn't offer, never a new item when an
-//     equal item exists or a required attribute is missing; below the threshold a person decides.
-//   Save to records: record the matches (item_match rows, new items, aliases, events).
-//
-// This file is the pure part (no database, no model): the rules' decision for a line and its
-// candidates, and the check. The lookup's reads and the recording are in ./split-store.ts.
+// Skill model (2026-11-10; ARCHITECTURE §10.14, §12.3): item matching's rules, pure (no database,
+// no model): the rules' decision for a line and its candidates, and the check that vetoes a model's
+// answer. Never a match when a key attribute differs, never a candidate the lookup didn't offer,
+// never a new item when an equal item exists or a required attribute is missing; below the
+// threshold a person decides. The vendor pipeline (Register lines and the match profiles, step
+// model §10d) runs them.
 
 import type { Category } from "../schema";
 import { type ParsedLine, RULE_CONFIDENCE, scorePair, withCompleteness } from "./keys";
@@ -239,12 +230,6 @@ export function withModelReading(
     attributes,
     added ? "model" : "rules",
   );
-}
-
-/** The threshold from a step's settings (`match_confidence_auto`), else the default. */
-export function thresholdOf(value: unknown): number {
-  const v = Number(value);
-  return Number.isFinite(v) && v > 0 && v <= 1 ? v : MATCH_CONFIDENCE_AUTO;
 }
 
 /**

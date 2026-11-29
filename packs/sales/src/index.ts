@@ -106,7 +106,6 @@ export {
   ConfirmedUpdate,
   confirmedMatchesTool,
   LookupRecordOut,
-  MatchRecordsOutput,
   recordsLookupTool,
   SALES_TOOLS,
 } from "./tools";

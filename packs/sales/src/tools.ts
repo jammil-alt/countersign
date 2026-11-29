@@ -8,64 +8,8 @@ import { z } from "zod";
 import { MATCH_ROWS_MAX } from "./match/match";
 import { defineTool, type PackTool } from "./pack";
 import { confirmedMatches } from "./review";
-import { CRM_MATCH_DECISIONS, CRM_MATCH_METHODS } from "./schema";
+import { CRM_MATCH_METHODS } from "./schema";
 import { LOOKUP_MAX, lookupRecords } from "./store";
-
-const Values = z.record(z.string(), z.string());
-const Keys = z.object({
-  email: z.string().optional(),
-  phone: z.string().optional(),
-  domain: z.string().optional(),
-  company: z.string().optional(),
-  name: z.string().optional(),
-  deal: z.string().optional(),
-});
-const RecordRef = z.object({
-  recordKeyId: z.string(),
-  connectionId: z.string(),
-  module: z.string(),
-  externalId: z.string(),
-  values: Values,
-});
-const Candidate = RecordRef.extend({
-  score: z.number(),
-  foundBy: z.array(z.enum(["key", "alias", "text", "meaning"])),
-  key: z.enum(["email", "phone", "domain"]).nullable(),
-  vetoed: z.enum(["email", "phone"]).nullable(),
-  textSimilarity: z.number().nullable(),
-  meaningSimilarity: z.number().nullable(),
-});
-const EmbedOut = z.object({ embedded: z.number(), left: z.number(), refused: z.boolean() });
-
-export const MatchRecordsOutput = z.object({
-  batchId: z.string(),
-  rows: z.array(
-    z.object({
-      index: z.number().int(),
-      decision: z.enum(CRM_MATCH_DECISIONS),
-      method: z.enum(CRM_MATCH_METHODS),
-      score: z.number(),
-      record: RecordRef.nullable(),
-      suggestion: Candidate.nullable(),
-      candidates: z.array(Candidate),
-      keys: Keys,
-      values: Values,
-      needsReview: z.boolean(),
-      reason: z.string().nullable(),
-      sources: z.array(z.string()),
-      matchId: z.string().nullable(),
-    }),
-  ),
-  counts: z.object({ matched: z.number(), none: z.number(), unsure: z.number() }),
-  anyNeedsReview: z.boolean(),
-  threshold: z.number(),
-  modules: z.array(z.string()),
-  sheet: z.array(Values),
-  keys: z.object({ built: z.number(), embedded: EmbedOut.nullable() }),
-  meaning: z.enum(["searched", "refused"]).nullable(),
-  testRun: z.boolean(),
-  sources: z.array(z.string()),
-});
 
 // 2026-11-24 (owner: poll Zoho once a day, and again when an agent needs the records): the tools
 // that read the synced CRM records name Zoho as their feed, so the run brings them up to date first.

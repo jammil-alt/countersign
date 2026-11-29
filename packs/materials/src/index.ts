@@ -42,7 +42,6 @@ export {
   masterNeverSame,
 } from "./catalog/profile";
 export * from "./catalog/split";
-export { lookupDocument, recordMatches } from "./catalog/split-store";
 // §1.104: vendor contracts and invoices without an accounting tool.
 export * from "./contracts/skills";
 export * from "./contracts/store";

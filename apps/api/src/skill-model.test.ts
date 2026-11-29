@@ -215,13 +215,18 @@ describe.skipIf(!h)("the builder and the skill model", () => {
       expect(["deterministic", "ai"]).toContain(s.kind);
       expect(typeof s.palette).toBe("boolean");
     }
-    // Review: a skill whose own tools write (Read quote and Read statement call `docs.read`) is
-    // never offered for a new step; Read document is.
+    // Review: a skill whose own tools write (Suggest accounts saves its proposal) is never offered
+    // for a new step; the readers that get the document attached are.
     const palette = (id: string) =>
       body.skills.find((s: { ref: string }) => s.ref === id)?.palette as boolean | undefined;
-    expect(palette("materials.read-quote")).toBe(false);
-    expect(palette("bookkeeping.read-statement")).toBe(false);
-    expect(palette("docs.read-document")).toBe(true);
+    expect(palette("ap.suggest-accounts")).toBe(false);
+    for (const id of [
+      "docs.read-document",
+      "materials.read-quote-document",
+      "bookkeeping.read-statement-document",
+    ]) {
+      expect(palette(id), id).toBe(true);
+    }
     // Review: the hidden AI the splits replaced, and the account agent's handlers, are no step
     // tools; web search stays, and its spec says it calls a model (the builder labels it AI).
     for (const id of [
