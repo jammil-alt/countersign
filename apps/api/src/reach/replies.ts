@@ -51,6 +51,7 @@ import type { RunInstances } from "../runs/instances";
 // P-3: attachments both ways
 import { replyAttachments } from "./reply-media";
 import { redirectedEmailSender, redirectedOpenFor, testPersonReplyFrom } from "./sandbox-delivery";
+import { receiveRedirectedPlainReply } from "./sandbox-replies";
 import { endReachOut, type ReachOutRow, reachOutEventType } from "./service";
 
 interface Wake {
@@ -365,7 +366,25 @@ export async function receiveReachOutReply(
       .select()
       .from(reachOut)
       .where(and(eq(reachOut.id, reachOutId), eq(reachOut.tenantId, target.tenantId)));
-    if (!tagged) return [];
+    if (!tagged) {
+      // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; its reply
+      // from where it went is the contact's (./sandbox-replies.ts). Answers no reach-out.
+      if (target.form === "reply" && target.tag) {
+        const plain = await receiveRedirectedPlainReply(tx, {
+          tenantId: target.tenantId,
+          tag: target.tag,
+          mail,
+          parsed,
+          content: options.content,
+          now: options.now,
+        });
+        if (plain) {
+          filed.events = plain.events;
+          filed.fresh = plain.fresh;
+        }
+      }
+      return [];
+    }
     // The reply address's tag must be the one this reach-out sent (its id alone is not enough).
     if (target.form === "reply") {
       const sent = (tagged.plan as { replyTag?: unknown } | null)?.replyTag;

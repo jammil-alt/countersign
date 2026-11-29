@@ -979,6 +979,8 @@ async function send(
     segments: created.num_segments == null ? null : Number(created.num_segments) || null,
     idempotencyKey: ctx.idempotencyKey,
     sentAt: startedAt,
+    // Owner, 2026-11-29: where the Sandbox sent it, so a text back from there is the contact's.
+    ...(delivery ? { deliveredTo: deliverTo } : {}),
   });
   return {
     sid: created.sid,
