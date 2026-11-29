@@ -60,7 +60,6 @@ import {
   closestBundles,
   connectorTitle,
   diffBundles,
-  isToolWrapper,
   newStepSkillReason,
   parseCommand,
   parseSkillRef,
@@ -364,9 +363,7 @@ export function platformBuilderContext(
   // outside its step: it couldn't send a form and wait for it.
   const stepOnly = new Set<string>(STEP_ONLY_SKILLS);
   const offered = (def: SkillDefinition) =>
-    usedSkills.has(def.id) ||
-    stepOnly.has(def.id) ||
-    (!isToolWrapper(def) && newStepSkillReason(def, lookup, platform.superseded) === null);
+    usedSkills.has(def.id) || stepOnly.has(def.id) || newStepSkillReason(def, lookup) === null;
   const skills: BuilderSkill[] = platform.catalog
     .list()
     .filter(offered)

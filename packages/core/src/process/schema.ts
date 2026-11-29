@@ -7,8 +7,7 @@
 // R1 (docs/plan.md §1.86, §9): the process schema, workflow `schemaVersion: 4`.
 // Six kinds of work (read, skill, write, person, conversation, notify) plus logic (if, for_each,
 // wait, stop, process), and checks on any step (confer, approval, notify) with conditions and one
-// deadline shape. Stored v3 workflows keep parsing as `Workflow`; `fromWorkflowV3` reads them as
-// this shape (invariant 3: nothing stored is rewritten).
+// deadline shape.
 
 import { z } from "zod";
 import { Duration } from "../duration";

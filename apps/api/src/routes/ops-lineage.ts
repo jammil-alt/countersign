@@ -35,7 +35,6 @@ import {
   connectorTitle,
   diffBundles,
   flattenBundle,
-  isToolWrapper,
   mergeBundles,
   newStepSkillReason,
   parseSkillRef,
@@ -207,8 +206,8 @@ export async function operatorSkills(
 }
 
 /**
- * Skill model (2026-11-10): the platform's and packs' tools a process may call directly as a read
- * or write step: those a retired tool-wrapper skill wrapped, and every other platform or pack tool
+ * Skill model (2026-11-10): the tools a process may call directly as a read or write step: every
+ * connector's reads, and every platform or pack tool
  * (the splits' and the templates' reads and Save to records writes: `docs.reading.record`,
  * `bookkeeping.booking.propose`, …), less the handlers of skills that are steps of their own (a
  * conversation, a reach-out). A connector's tools are offered under the connector, as before.
@@ -226,8 +225,11 @@ export function stepTools(platform: Platform, used: ReadonlySet<string> = new Se
   );
   const connectors = new Set(platform.connectors.list().map((c) => c.manifest.id));
   const out = new Set<string>();
-  for (const def of platform.catalog.list()) {
-    if (isToolWrapper(def) && def.handler && !stepOnly.has(def.handler)) out.add(def.handler);
+  // A connector's reads are steps too: "QuickBooks › Find bills" reads the client's tool directly.
+  for (const t of Object.values(platform.tools.specs())) {
+    if (t.sideEffect === "none" && connectors.has(t.connector ?? t.source) && !stepOnly.has(t.id)) {
+      out.add(t.id);
+    }
   }
   // Reshape data (2026-11-11): its handler runs only as the Reshape step's (with its mapping).
   stepOnly.add(processes.RESHAPE_TOOL);
@@ -247,23 +249,20 @@ export function stepTools(platform: Platform, used: ReadonlySet<string> = new Se
   return [...out].sort();
 }
 
+/** The skills that run only as a step of their own (Reach out, Converse, Request info). */
+const STEP_ONLY: ReadonlySet<string> = new Set(STEP_ONLY_SKILLS);
+
 /**
- * Skill model (2026-11-10, review): tools that call a model inside (`usesModel`) and were split
- * into an AI skill, a deterministic check and a Save to records step. They stay registered for
- * the agents whose stored versions call them (invariant 3); a new step uses the split instead:
- * Read document → Check totals → record the reading (`docs.extract`, `docs.read`); Look up
- * existing → Match the unmatched → Check matches → record the matches (`materials.match_line`,
- * `materials.match_lines`, and `materials.catalog.create_item`, which reads a new item's name
- * with a model).
+ * Skill model (2026-11-10, review): tools that call a model inside (`usesModel`), offered only
+ * where a version already calls them: a new step uses the AI skill and a Save instead. `docs.read`
+ * reads a document with a model (Read document, then record the reading);
+ * `materials.catalog.create_item` reads a new item's name with one.
  */
 // DECISION (review): the list is named here, where the platform and the packs are wired together,
 // rather than as a new field on every tool spec; a tool that calls a model and has no split
 // (web search and fetch, translate) stays offered, labelled AI in the builder and the run view.
 export const SPLIT_MODEL_TOOLS: ReadonlySet<string> = new Set([
-  "docs.extract",
   "docs.read",
-  "materials.match_line",
-  "materials.match_lines",
   "materials.catalog.create_item",
 ]);
 
@@ -478,15 +477,15 @@ export async function builderCatalogFor(
       version,
       definition,
       kind: skillKind(def, lookup),
-      palette: !isToolWrapper(def) && newStepSkillReason(def, lookup, platform.superseded) === null,
+      palette: !STEP_ONLY.has(def.id) && newStepSkillReason(def, lookup) === null,
     };
   };
-  // A tool wrapper is listed only where the latest version already names it, so a stored step
-  // still types; a process uses the tool directly.
+  // A skill that runs only as a step of its own is listed only where the latest version already
+  // names it, so its stored step still types.
   const named = new Set(subject.skillRefs.map((r) => parseSkillRef(r).id));
   const skills = new Map<string, Entry>();
   for (const def of platform.catalog.list()) {
-    if (isToolWrapper(def) && !named.has(def.id)) continue;
+    if (STEP_ONLY.has(def.id) && !named.has(def.id)) continue;
     skills.set(def.id, entry(def.id, def, "builtin", null));
   }
   for (const s of await operatorSkills(ctx, subject.tenantId)) {
@@ -625,8 +624,7 @@ export function opsLineageRoutes(app: Hono<AppEnv>): void {
 
   mount(app, routes.opsAgentSkills, async (ctx) => {
     const row = await agentInScope(ctx, ctx.params.id);
-    // Skill model (2026-11-10): a skill that only wraps a tool is offered only where the agent
-    // already lists it (a process uses the tool directly as a read or write step).
+    // A skill that runs only as a step of its own is offered only where the agent already lists it.
     const latest = await latestVersion(ctx.tx, row.id);
     const listed = new Set(
       (latest ? bundleSkillRefs(latest.bundle) : []).map((r) => parseSkillRef(r).id),
@@ -634,7 +632,7 @@ export function opsLineageRoutes(app: Hono<AppEnv>): void {
     const lookup = toolLookup(ctx.services.platform.tools.specs());
     const builtins = ctx.services.platform.catalog
       .list()
-      .filter((def) => !isToolWrapper(def) || listed.has(def.id))
+      .filter((def) => !STEP_ONLY.has(def.id) || listed.has(def.id))
       .map((def) => skillOption(def, "builtin", null, lookup));
     const custom = (await operatorSkills(ctx, row.tenantId)).map((s) =>
       skillOption(s.def, s.source, s.version, lookup),

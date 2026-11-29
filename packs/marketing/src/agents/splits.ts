@@ -1,21 +1,17 @@
 // Skill model (2026-11-10; ARCHITECTURE §10.14, docs/plan.md §1.86 "Skill model"): the Marketing
-// area's agent-mode skills as AI skills that write nothing. No tool of the pack calls a model (each
-// is handed `llm: null` unless it declares `usesModel`; none does); the model worked inside the
-// five agent-mode skills, three of which write our records themselves. For new use:
+// area's AI skills, which write nothing. No tool of the pack calls a model (each is handed
+// `llm: null` unless it declares `usesModel`; none does). In a workflow:
 //
-//   marketing.weekly-report  → read figures → Write the weekly report (AI) → Save to records:
-//                              marketing.report.record (its code checks every number)
-//   marketing.titles         → read search figures → Write titles (AI) → Check titles (a read:
-//                              marketing.titles.check) → a person signs the change
-//   marketing.article-draft  → Write an article (AI, web.search and web.fetch as reads) → If a
-//                              draft: Save to records: marketing.article.draft (checks citations)
-//   marketing.forum-reply    → read the thread → Write a forum reply (AI) → Save to records:
-//                              marketing.forum.thread.mark → If a reply: Save to records:
-//                              marketing.forum.reply.draft
-//   marketing.social-post    → read the guide or report → Write a LinkedIn post (AI) → Check the
-//                              post (a read: marketing.social.check) → a person signs it
-//
-// The old skills stay registered, unchanged, for stored agents (invariant 3).
+//   read figures → Write the weekly report (AI) → Save to records: marketing.report.record (its
+//     code checks every number)
+//   read search figures → Write titles (AI) → Check titles (a read: marketing.titles.check) → a
+//     person signs the change
+//   Write an article (AI, web.search and web.fetch as reads) → If a draft: Save to records:
+//     marketing.article.draft (checks citations)
+//   read the thread → Write a forum reply (AI) → Save to records: marketing.forum.thread.mark → If
+//     a reply: Save to records: marketing.forum.reply.draft
+//   read the guide or report → Write a LinkedIn post (AI) → Check the post (a read:
+//     marketing.social.check) → a person signs it
 
 import { lazy, lazyObject, type SkillDefinition, type SkillNeed } from "@countersign/core";
 import { DEFAULT_MODELS } from "@countersign/llm";

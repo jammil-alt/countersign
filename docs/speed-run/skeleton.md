@@ -84,7 +84,7 @@ pnpm dev    # in the background; ready when `curl localhost:8787/api/auth/dev/us
 
 Chromium is at `/opt/pw-browsers/chromium`; `require('playwright')` works from any directory. Do
 not install Playwright. A `Request.cf` fetch error in the `wrangler dev` log is harmless.
-If `pnpm check` fails at `apps/api/src/browser/chromium.test.ts` with "Executable doesn't exist at
+If `pnpm check` fails at `apps/browser/src/chromium.test.ts` with "Executable doesn't exist at
 /opt/pw-browsers/chromium_headless_shell-1248/...", the container has another build: fix the
 environment, never the test (`ls /opt/pw-browsers` for the build you have):
 `mkdir -p /opt/pw-browsers/chromium_headless_shell-1248 && ln -sfn /opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64 /opt/pw-browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64`.

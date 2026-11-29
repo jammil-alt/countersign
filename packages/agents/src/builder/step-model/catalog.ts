@@ -43,7 +43,6 @@ export const STEP_ONLY_SKILLS: readonly string[] = [
  * person's or a contact's Do (Request info, Reach out, Converse: §10e).
  */
 export function doSkills(ctx: Pick<BuilderContext, "skills">): BuilderSkill[] {
-  // The API offers no skill that only wraps its tool (`isToolWrapper`): its action is offered.
   const engines = new Set(STEP_ONLY_SKILLS);
   return ctx.skills.filter(
     (s) =>

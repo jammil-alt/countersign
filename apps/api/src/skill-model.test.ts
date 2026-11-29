@@ -5,7 +5,7 @@
 // every reference downstream to remap.
 
 import { TESTKIT_QUERY_TOOL } from "@countersign/connectors";
-import { isToolWrapper, skillKind, toolLookup } from "@countersign/core";
+import { skillKind, toolLookup } from "@countersign/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ApiHarness, createApiHarness, OPERATOR, testBundle } from "./api.test-helper";
 import { packToolTransport } from "./packs";
@@ -214,12 +214,10 @@ describe.skipIf(!h)("the builder and the skill model", () => {
     expect(saved.status, JSON.stringify(saved.json)).toBe(200);
   });
 
-  it("leaves tool wrappers out of the catalog and lists the tools a step may call instead", async () => {
+  it("lists the tools a step may call", async () => {
     const res = await H.call(OPERATOR, "GET", `/api/ops/agents/${agentId}/builder-catalog`);
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const body = j(res.json);
-    const wrappers = body.skills.filter((s: { definition: never }) => isToolWrapper(s.definition));
-    expect(wrappers).toEqual([]);
     expect(body.stepTools).toContain(TESTKIT_QUERY_TOOL);
     expect(body.stepTools).not.toContain("comms.converse");
     for (const s of body.skills) {

@@ -1,7 +1,6 @@
 // The workflow builder's model (ARCHITECTURE §10.5, §10.14; docs/plan.md §1.2 "Builder", §1.86):
-// pure functions over the bundle the builder edits. Since R8 the builder edits v4 processes: a
-// stored v3 workflow is read as one (`readProcessBundle`, every id kept), and the next save writes
-// schemaVersion 4 as a new version (invariant 3: the stored one is never edited). The builder's
+// pure functions over the bundle the builder edits; each save is a new version (invariant 3: the
+// stored one is never edited). The builder's
 // state *is* the bundle, so edits copy only what they change the shape of. A step lives in a
 // container: the process's top-level list, an if path, an if's otherwise, or a for-each block.
 // New step and path ids are generated once (core's uuidv7) and never regenerated, so merges can

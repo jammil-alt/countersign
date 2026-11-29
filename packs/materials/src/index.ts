@@ -87,7 +87,7 @@ export {
   specsText,
   stripTerms,
 } from "./vendor/embedding-text";
-export { MATERIALS_MATCHERS, MATERIALS_RETIRED_TOOLS } from "./vendor/matchers";
+export { MATERIALS_MATCHERS } from "./vendor/matchers";
 export {
   type LoadedDocument,
   lineEmbeddingText,
@@ -101,13 +101,6 @@ export {
   vendorItemText,
 } from "./vendor/pipeline";
 export * from "./vendor/profiles";
-export {
-  MASTER_ITEM_MANAGER,
-  SEMANTIC_MATCH_VENDOR,
-  SUPERSEDED_BY_LIBRARY_SKILLS,
-  VENDOR_LIBRARY_SKILLS,
-  VENDOR_SKILLS,
-} from "./vendor/skills";
 export {
   cleanSku,
   discontinue,

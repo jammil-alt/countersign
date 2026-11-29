@@ -1,6 +1,5 @@
 // R8: the Library's banks through the API (docs/plan.md §1.86; ARCHITECTURE §10.14 "The Library
-// and the client's settings"). Only operators reach them (invariant 11); a template's workflows
-// read as v4 processes while the stored v3 version is left as it was (invariant 3); tools carry
+// and the client's settings"). Only operators reach them (invariant 11); tools carry
 // their side effect, record type and undo; condition sets are derived from the processes, grouped
 // where the same rules are used twice, and a client's own automation shows only to its operator.
 

@@ -113,11 +113,6 @@ export function runChip(run: string | RunStateFields): { state: ChipState; words
   return { state: STATE_CHIP[state], words };
 }
 
-/** "Waiting for approval · client admin · 39 h", with why nobody can act when that's so. */
-export function waitLine(w: RunWait, now: Date = new Date()): string {
-  return `${STATE_WORDS.waiting} · ${waitOnWords(w)} · ${age(w.since, now)}`;
-}
-
 const ERROR_REASON_WORDS: Record<string, string> = {
   timeout: "Timed out waiting",
   rejected: "Turned down",
