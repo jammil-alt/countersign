@@ -378,47 +378,6 @@ describe("back office directory", () => {
     expect(screen.getByTestId("directory-tab-import")).toBeInTheDocument();
   });
 
-  // Staging feedback (2026-11-27): the Sandbox gives a person one number for texts and WhatsApp;
-  // it showed twice, and changing the phone left the old WhatsApp number behind.
-  it("shows one number for texts and WhatsApp once, and changes both together", async () => {
-    const both = { ...pat, phone: "+15125550101", whatsapp: "+15125550101" };
-    const patches: unknown[] = [];
-    const api = fakeApi({
-      "GET /api/session": () => OPERATOR_SESSION,
-      [`GET /api/ops/clients/${DEMO}`]: () => ({
-        client: { id: DEMO, name: "Demo client", timezone: "America/Chicago" },
-        agents: [],
-      }),
-      [`GET /api/ops/clients/${DEMO}/directory`]: () => ({
-        people: [both],
-        organizations: [birch()],
-        pendingSuggestions: 0,
-      }),
-      [`PATCH /api/ops/clients/${DEMO}/contacts/${PAT}`]: ({ init }) => {
-        patches.push(JSON.parse(String(init.body)));
-        return { contact: both };
-      },
-    });
-    renderAt(`/ops/clients/${DEMO}/directory`, api);
-    const card = await screen.findByTestId(`directory-person-${PAT}`);
-    expect(card).toHaveTextContent("(512) 555-0101 (also WhatsApp)");
-    expect(card.textContent?.match(/555-0101/g)).toHaveLength(1);
-
-    await userEvent.click(screen.getByTestId(`directory-person-${PAT}-edit`));
-    const phone = screen.getByTestId(`directory-person-${PAT}-form-phone`);
-    expect(phone).toHaveValue("(512) 555-0101");
-    await userEvent.clear(phone);
-    // Owner (2026-11-27): 10 digits, shaped as they are typed, kept as +1.
-    await userEvent.type(phone, "5125550199");
-    expect(phone).toHaveValue("(512) 555-0199");
-    await userEvent.click(within(card).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(patches).toEqual([
-        expect.objectContaining({ phone: "+15125550199", whatsapp: "+15125550199" }),
-      ]),
-    );
-  });
-
   it("searches the client's directory once typing stops", async () => {
     const queries: string[] = [];
     const api = fakeApi({

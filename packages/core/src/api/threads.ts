@@ -45,7 +45,6 @@ export const MessageDocument = z.object({
   contentType: z.string(),
 });
 export type MessageDocument = z.infer<typeof MessageDocument>;
-export type ThreadPostInput = z.input<typeof ThreadPost>;
 
 /** An operator chooses who reads it: the client, or operators only (a note). */
 export const OpsThreadPost = ThreadPost.extend({
@@ -53,7 +52,6 @@ export const OpsThreadPost = ThreadPost.extend({
   // P-7: also store the message in the client's working language, for the client (§1.69).
   translate: z.boolean().optional(),
 });
-export type OpsThreadPostInput = z.input<typeof OpsThreadPost>;
 
 /** Older pages: messages before an instant, newest page first in time order. */
 const MessagesQuery = z.object({

@@ -2,7 +2,7 @@
 // the test, as an operator might build it in the Agent lab, runs one request from start to
 // purchase order on its client: open the request, find the vendors that sold its items, ask two
 // of them for quotes, record their answers, compare them in code and make the purchase order PDF.
-// Every step is a tool skill: no model is called, nothing is written to a client's tool, the PDF
+// Every step is an action: no model is called, nothing is written to a client's tool, the PDF
 // is the client's document, and another client sees none of it.
 
 import { ContentStore, findOrCreateVendor } from "@countersign/connectors";
@@ -42,7 +42,7 @@ const _request = "{{steps.open.output.request.id}}";
 const _line = (n: number) => `{{steps.open.output.request.lines.${n}.id}}`;
 const _quote = (n: number) => `{{steps.rfq.output.quotes.${n}.id}}`;
 
-/** A buyer with the area's skills and one workflow: a request from intake to purchase order. */
+/** A buyer with the area's reading skills and one workflow of its actions: a request from intake to purchase order. */
 const BUYER: AgentBundleInput = {
   schemaVersion: 1,
   definition: {
@@ -58,13 +58,6 @@ const BUYER: AgentBundleInput = {
     skills: [
       { skill: "materials.read-request", settings: {} },
       { skill: "materials.read-quote-document", settings: {} },
-      { skill: "materials.open-request", settings: {} },
-      { skill: "materials.find-vendors", settings: {} },
-      { skill: "materials.request-quotes", settings: {} },
-      { skill: "materials.mark-quote-sent", settings: {} },
-      { skill: "materials.record-quote", settings: {} },
-      { skill: "materials.compare-quotes", settings: { split_min_saving_pct: 5 } },
-      { skill: "materials.purchase-order", settings: {} },
     ],
     extraTools: [],
     canCommand: [],
@@ -436,7 +429,6 @@ describe.skipIf(!h)("the Purchasing area on the platform", () => {
                 client: { visible: false },
                 kind: "do",
                 doneBy: "ai",
-                // The skill that only reads (the one that called `docs.read` writes a reading).
                 uses: { type: "skill", skill: "materials.read-quote-document" },
                 input: {
                   quoteRequestId: "{{steps.rfq.output.quotes.0.id}}",

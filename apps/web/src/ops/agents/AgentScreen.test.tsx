@@ -1,7 +1,8 @@
-// The back-office agent page: its bar (which agent it is, versions, status, Test run, Publish), the
-// five tabs, the old People, Triggers and Tests addresses, Settings split into Access and
-// Definition, the triggers on the Workflow tab and the test bench on Versions (run a suite, read a
-// case's result, add a case).
+// The back-office agent page (owner's redesign, 2026-11-29): its bar (which agent it is, versions,
+// status, Try it, Edit workflow, Publish, the rest under More), the five tabs with Runs first, the old
+// Build, Overview, Manual, Security, People, Triggers and Runs addresses, Settings' parts, the
+// triggers on the Workflow tab and the test bench on Tests (run a suite, read a case's result, add
+// a case).
 
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -129,20 +130,24 @@ describe("AgentScreen", () => {
       within(within(bar).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual([
-      "Overview",
-      "Workflow",
-      "Manual",
-      "Runs",
-      "Report",
-      "Security",
-      "Versions2",
-      "Settings",
-    ]);
-    expect(within(bar).getByTestId("agent-test-run")).toHaveAttribute(
+    ).toEqual(["Runs", "Workflow", "Tests", "Versions2", "Settings"]);
+    // One line of actions: Try it opens the builder with Try it open, as it did; no Test run.
+    expect(within(bar).getByTestId("agent-try")).toHaveAttribute(
       "href",
-      `${BASE}/versions#tests`,
+      expect.stringMatching(new RegExp(`^${BASE}/workflows/[^/]+#try$`)),
     );
+    expect(within(bar).getByTestId("agent-edit-workflow")).toHaveAttribute(
+      "href",
+      expect.stringMatching(new RegExp(`^${BASE}/workflows/[^/]+$`)),
+    );
+    expect(within(bar).queryByTestId("agent-test-run")).toBeNull();
+    // The rest under More: Request an action is there, not on the bar.
+    expect(within(bar).queryByTestId("agent-request-action-open")).toBeNull();
+    await user.click(within(bar).getByTestId("agent-more"));
+    const more = within(bar).getByTestId("agent-more-panel");
+    expect(within(more).getByTestId("agent-request-action-open")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(within(bar).queryByTestId("agent-more-panel")).toBeNull();
 
     await user.click(within(bar).getByTestId("agent-publish"));
     expect(await screen.findByTestId("agent-publish-done")).toHaveTextContent("v2 is live.");
@@ -160,8 +165,8 @@ describe("AgentScreen", () => {
     };
     const routes = { [`GET /api/ops/agents/${ID}`]: () => V4_DETAIL };
 
-    it("shows the Overview's steps in the builder's words, its first trigger first", async () => {
-      setup(BASE, routes);
+    it("shows About's steps in the builder's words, its first trigger first", async () => {
+      setup(`${BASE}/settings/about`, routes);
       const chips = await screen.findByTestId("agent-chips-new-bill");
       expect(chips).toHaveTextContent("Started by hand");
       expect(chips).toHaveTextContent("Fork");
@@ -201,7 +206,7 @@ describe("AgentScreen", () => {
         "qbo.bill.get",
         "qbo.bill.update_lines",
       ]);
-      setup(BASE, {
+      setup(`${BASE}/settings/about`, {
         [`GET /api/ops/agents/${ID}`]: () => ({
           ...V4_DETAIL,
           live: { ...V4_DETAIL.live, bundle },
@@ -251,17 +256,26 @@ describe("AgentScreen", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings`);
   });
 
-  it("splits Settings into Access (at once, logged) and Definition (a new draft)", async () => {
+  it("splits Settings into parts to read, parts that apply at once, and Definition", async () => {
     const { user } = setup(`${BASE}/settings`);
+    // About (the old Overview) first.
+    expect(await screen.findByTestId("agent-how-it-works")).toBeInTheDocument();
+    expect(screen.getByTestId("agent-settings-about")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("agent-settings-parts")).toHaveTextContent(
+      "ReadAboutSOPManualSecurityApplies at once",
+    );
+
+    await user.click(screen.getByTestId("agent-settings-access"));
     const access = await screen.findByTestId("agent-settings-access-part");
     expect(access).toHaveTextContent(
       "Applies at once, with no new version. Every change is logged.",
     );
     expect(within(access).getByTestId("agent-operation")).toBeInTheDocument();
     expect(within(access).getByTestId("agent-grants")).toBeInTheDocument();
-    expect(within(access).getByTestId("agent-people")).toBeInTheDocument();
     expect(screen.queryByTestId("agent-editor")).toBeNull();
-    expect(screen.getByTestId("agent-settings-access")).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByTestId("agent-settings-people"));
+    expect(await screen.findByTestId("agent-people")).toBeInTheDocument();
 
     await user.click(screen.getByTestId("agent-settings-definition"));
     const definition = await screen.findByTestId("agent-settings-definition-part");
@@ -271,20 +285,47 @@ describe("AgentScreen", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/definition`);
   });
 
+  it("shows a client agent's SOP as its client reads it, and none for a template", async () => {
+    setup(`${BASE}/sop`, {
+      [`GET /api/ops/agents/${ID}/sop`]: () => new Promise(() => {}),
+    });
+    expect(await screen.findByTestId("agent-sop")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/sop`);
+    cleanup();
+    setup(
+      "/ops/templates/material-costs/settings",
+      { [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent: TEMPLATE }) },
+      "/ops/templates/material-costs",
+    );
+    expect(await screen.findByTestId("agent-settings-parts")).not.toHaveTextContent("SOP");
+  });
+
+  it("sends the old Overview, Manual, Security and Build addresses to their new homes", async () => {
+    setup(`${BASE}/security`);
+    await screen.findByTestId("agent-settings");
+    expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/security`);
+    cleanup();
+    setup(`${BASE}/build`);
+    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(new RegExp(`${BASE}$`));
+  });
+
   it("prefetches a tab's data on hover: a client agent's Runs, never a template's (1.6)", async () => {
-    const client = setup(BASE, { "GET /api/ops/runs": () => ({ runs: [] }) });
+    const client = setup(`${BASE}/settings`, { "GET /api/ops/runs": () => ({ runs: [] }) });
     await screen.findByTestId("agent-bar");
+    expect(client.api.calls).not.toContain("GET /api/ops/runs");
     await client.user.hover(screen.getByRole("link", { name: "Runs" }));
     await waitFor(() => expect(client.api.calls).toContain("GET /api/ops/runs"));
     cleanup();
 
+    // A template never runs for a client: it has no Runs tab.
     const template = setup(
-      "/ops/templates/material-costs",
+      "/ops/templates/material-costs/settings",
       { [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent: TEMPLATE }) },
       "/ops/templates/material-costs",
     );
     await screen.findByTestId("agent-bar");
-    await template.user.hover(screen.getByRole("link", { name: "Runs" }));
+    expect(screen.queryByRole("link", { name: "Runs" })).toBeNull();
     await template.user.hover(screen.getByRole("link", { name: /Versions/ }));
     expect(template.api.calls).not.toContain("GET /api/ops/runs");
     expect(template.api.calls).not.toContain(`GET /api/ops/agents/${ID}/activation`);
@@ -295,7 +336,7 @@ describe("AgentScreen", () => {
     // The lab's view as it was left (its tab and search), for "All agents" to go back to.
     window.sessionStorage.setItem("mezonas.lab.query", "tab=all&q=bill");
     setup(
-      "/ops/templates/material-costs",
+      "/ops/templates/material-costs/settings",
       {
         [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent: TEMPLATE }),
         [`GET /api/ops/templates/${ID}/used-by`]: () => ({
@@ -379,6 +420,18 @@ describe("AgentScreen", () => {
       [`GET /api/ops/agents/${ID}/skills`]: () => new Promise(() => {}),
       [`GET /api/ops/agents/${ID}/builder-catalog`]: () => new Promise(() => {}),
     });
+    cleanup();
+    setup(`${BASE}/settings/about`, {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        names: {
+          connectors: { qbo: "QuickBooks Online" },
+          skills: { "docs.extract": "Read a document", "docs.find-support": "Find support" },
+        },
+      }),
+      [`GET /api/ops/agents/${ID}/skills`]: () => new Promise(() => {}),
+      [`GET /api/ops/agents/${ID}/builder-catalog`]: () => new Promise(() => {}),
+    });
     expect(await screen.findByTestId("agent-works-in")).toHaveTextContent("QuickBooks Online");
     expect(screen.getByTestId("agent-works-in")).not.toHaveTextContent("Qbo");
     expect(screen.getByTestId("agent-skills")).toHaveTextContent("Read a document");
@@ -401,7 +454,7 @@ describe("AgentScreen", () => {
     expect(within(bar).queryByTestId("agent-publish")).toBeNull();
   });
 
-  it("shows its open build in a Build tab first (§1.108)", async () => {
+  it("shows its open build as a banner on Runs, where the page opens", async () => {
     const BUILD = "00000000-0000-4000-8000-0000000b0001";
     const at = "2026-11-15T10:00:00.000Z";
     const build = {
@@ -432,58 +485,28 @@ describe("AgentScreen", () => {
       statusLine: "",
       stuck: false,
     };
-    setup(`${BASE}/build`, {
+    setup(BASE, {
       "GET /api/ops/builds": () => ({ builds: [build], items: [] }),
-      [`GET /api/ops/builds/${BUILD}`]: () => ({
-        build: {
-          ...build,
-          brief: {},
-          fitgap: { rows: [], needsTrue: [], setup: [] },
-          testPlan: { datasets: [] },
-          qa: { accepted: {}, signedBy: null, signedAt: null, decision: null },
-        },
-        phases: [{ phase: "draft", label: "Draft", state: "current" }],
-        gate: { next: null, reasons: ["There is no draft yet."] },
-        messages: [],
-        items: [],
-        draft: null,
-        poc: null,
-        clientTest: null,
-        qaChecks: [],
-        events: [],
-      }),
+      "GET /api/ops/runs": () => ({ runs: [], agents: [] }),
     });
     const bar = await screen.findByTestId("agent-bar");
     expect(
       within(within(bar).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent?.replace(/\d+$/, "")),
-    ).toEqual([
-      "Build",
-      "Overview",
-      "Workflow",
-      "Manual",
-      "Runs",
-      "Report",
-      "Security",
-      "Versions",
-      "Settings",
-    ]);
-    const view = await screen.findByTestId("build-view");
-    // On the agent page the build has no header of its own: the agent's bar is it.
-    expect(within(view).queryByTestId("build-header")).toBeNull();
-    expect(within(view).getByTestId("build-phase-draft")).toHaveAttribute("aria-current", "step");
-    // Owner (2026-11-27): the Build tab's one bar, Draft and why Publish is off.
-    expect(within(view).getByTestId("build-publish-bar-state")).toHaveTextContent(
-      "Draft · There is no draft yet.",
+    ).toEqual(["Runs", "Workflow", "Tests", "Versions", "Settings"]);
+    const banner = await screen.findByTestId("agent-build-banner");
+    expect(banner).toHaveTextContent("Material costs");
+    expect(within(banner).getByTestId("agent-build-open")).toHaveAttribute(
+      "href",
+      `/ops/builds/${BUILD}`,
     );
-    expect(within(view).getByTestId("build-publish-bar-publish")).toBeDisabled();
-    // While it is being built, back goes to its build, not to the list of agents.
-    expect(screen.queryByTestId("agent-back")).toBeNull();
-    expect(screen.getByTestId("agent-back-build")).toHaveTextContent(
-      "Back to the build: Material costs",
-    );
-    expect(screen.getByTestId("agent-back-build")).toHaveAttribute("href", `/ops/builds/${BUILD}`);
+    // Not live yet: how far it is, the build first.
+    expect(screen.getByTestId("agent-getting-live-0")).toHaveAttribute("data-state", "now");
+    // Back goes to the list of agents even while it is being built (staging, 2026-11-29): the
+    // banner is the way to the build.
+    expect(screen.queryByTestId("agent-back-build")).toBeNull();
+    expect(screen.getByTestId("agent-back")).toHaveTextContent("All Harbor Millwork agents");
   });
 
   it("shows the page's frame while the agent loads", async () => {
@@ -498,15 +521,19 @@ describe("AgentScreen", () => {
       within(within(frame).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Overview", "Workflow", "Manual", "Runs", "Versions", "Settings"]);
+    ).toEqual(["Runs", "Workflow", "Tests", "Versions", "Settings"]);
     answer(AGENT_DETAIL);
     expect(await screen.findByTestId("agent-bar")).toBeInTheDocument();
   });
 
-  it("sends the old Tests tab to Versions", async () => {
+  it("has a Tests tab of its own, with Try it for a test run", async () => {
     setup(`${BASE}/tests`);
-    expect(await screen.findByTestId("agent-versions-tests")).toBeInTheDocument();
-    expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/versions`);
+    expect(await screen.findByTestId("agent-tests")).toBeInTheDocument();
+    expect(await screen.findByTestId("agent-tests-try")).toHaveAttribute(
+      "href",
+      expect.stringMatching(/#try$/),
+    );
+    expect(screen.queryByTestId("agent-test-run")).toBeNull();
   });
 
   it("lists a client agent's triggers at the top of its Workflow tab", async () => {
@@ -546,7 +573,7 @@ describe("AgentScreen", () => {
   it("runs a client agent's template cases on the template's live version, and shows each result", async () => {
     let ran: unknown = null;
     const agent = { ...AGENT_SUMMARY, templateId: TEMPLATE_ID };
-    const { user } = setup(`${BASE}/versions`, {
+    const { user } = setup(`${BASE}/tests`, {
       [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent }),
       [`GET /api/ops/agents/${TEMPLATE_ID}`]: () => ({
         ...AGENT_DETAIL,
@@ -602,7 +629,7 @@ describe("AgentScreen", () => {
   it("adds a shared case to a template, checking it first", async () => {
     let created: unknown = null;
     const { user } = setup(
-      "/ops/templates/material-costs/versions",
+      "/ops/templates/material-costs/tests",
       {
         [`GET /api/ops/agents/${ID}`]: () => ({ ...AGENT_DETAIL, agent: TEMPLATE }),
         "GET /api/ops/tests": () => ({ cases: [], runs: [], requireTests: null }),

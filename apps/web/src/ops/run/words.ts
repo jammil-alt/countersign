@@ -28,12 +28,6 @@ export function hoursWords(hours: number): string {
   return `${Math.floor(hours / 24)} days`;
 }
 
-/** Seconds as "26 h", "3 days", "under an hour". */
-export function ageSeconds(seconds: number | null): string {
-  if (seconds === null) return "";
-  return age(new Date(Date.now() - seconds * 1000).toISOString());
-}
-
 /** 0.982 → "98.2%"; null → null. */
 export function percent(share: number | null): string | null {
   if (share === null) return null;
@@ -117,11 +111,6 @@ export function runChip(run: string | RunStateFields): { state: ChipState; words
       ? `${STATE_WORDS.waiting} · ${waitOnWords(wait)}`
       : STATE_WORDS[state];
   return { state: STATE_CHIP[state], words };
-}
-
-/** "Waiting for approval · client admin · 39 h", with why nobody can act when that's so. */
-export function waitLine(w: RunWait, now: Date = new Date()): string {
-  return `${STATE_WORDS.waiting} · ${waitOnWords(w)} · ${age(w.since, now)}`;
 }
 
 const ERROR_REASON_WORDS: Record<string, string> = {
@@ -318,6 +307,11 @@ export const OVERSIGHT_ACTION_WORDS: Record<OversightDecisionView["action"], str
   retry_with: "Retried with a corrected input",
   ask: "Asked a person",
   stop: "Stopped the run",
+  correct: "Corrected the result",
+  change: "Proposed a change for a person to approve",
+  fix_flow: "Drafted a fix to the flow",
+  call: "Called another of the client's processes",
+  not_used: "Reviewed, but its decision couldn't be used",
 };
 
 export const OVERSIGHT_CAUSE_WORDS: Record<OversightDecisionView["cause"], string> = {
@@ -338,6 +332,11 @@ export const OWNER_ACTION_WORDS: Record<OversightDecisionView["action"], string>
   retry_with: "Corrected the input and tried again",
   ask: "Asked the lead",
   stop: "Stopped the run",
+  correct: "Corrected the step's result and went on",
+  change: "Proposed a change in the client's tool, for a person to approve",
+  fix_flow: "Drafted a fix to the flow to finish the run on, for us to make permanent",
+  call: "Called another of the client's processes, which ran under its own rules",
+  not_used: "Reviewed the step, but its decision couldn't be used (why is below)",
 };
 
 /** "The owner corrected the input and tried again after a failed step". */

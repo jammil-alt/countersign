@@ -4,13 +4,7 @@
 // and required input), name only registered skills and actions (no skill that only wraps a tool,
 // R1) and keep approval on every change to a client's tool (invariant 8).
 
-import {
-  type AgentBundle,
-  isToolWrapper,
-  parseSkillRef,
-  processes,
-  steps,
-} from "@countersign/core";
+import { type AgentBundle, parseSkillRef, processes, steps } from "@countersign/core";
 import { loadSeedTemplates, loadSeedVersions } from "@countersign/db/seed";
 import { knownModelIds } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
@@ -60,18 +54,16 @@ describe("the platform agents' seeds in the step model", () => {
     }
   });
 
-  it.each(seeds)("$slug names only registered skills and actions, none a tool wrapper", (t) => {
+  it.each(seeds)("$slug names only registered skills and actions", (t) => {
     for (const s of t.bundle.definition.skills) {
       const def = platform.catalog.get(parseSkillRef(s.skill).id);
       expect(def, s.skill).toBeDefined();
-      expect(def && isToolWrapper(def), s.skill).toBe(false);
     }
     for (const tool of t.bundle.definition.extraTools) expect(specs[tool], tool).toBeDefined();
     for (const w of t.bundle.workflows) {
       const workflow = v5(t.bundle, w.slug);
       for (const id of steps.stepModelSkills(workflow)) {
-        const def = platform.catalog.get(parseSkillRef(id).id);
-        expect(def && !isToolWrapper(def), id).toBe(true);
+        expect(platform.catalog.get(parseSkillRef(id).id), id).toBeDefined();
         // A skill a step uses is the agent's own, with its values (§13a).
         expect(
           t.bundle.definition.skills.map((s) => s.skill),

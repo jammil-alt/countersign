@@ -185,7 +185,6 @@ export async function deviceCookie(
   );
   return serializeCookie(DEVICE_COOKIE, sealed, { maxAgeSec: SECOND_FACTOR_REMEMBER_SEC });
 }
-export const clearDeviceCookie = () => clearCookie(DEVICE_COOKIE);
 
 // DECISION: the one automatic restart of a failed callback (plan §1.35, "Sign-in callback") is
 // marked in the `state` WorkOS echoes back, as `2.` before the nonce. The callback reads it from

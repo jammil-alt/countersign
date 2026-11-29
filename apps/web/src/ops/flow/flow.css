@@ -29,6 +29,16 @@
     position: relative;
     margin: 0 auto;
   }
+  /* The workflow's triggers, above the first box: they scroll down with the chart and stay in
+     view when it scrolls sideways. */
+  .flow-chart__header {
+    position: sticky;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: var(--space-4) var(--space-4) 0;
+    cursor: auto;
+  }
   .flow-graph {
     position: absolute;
     top: 0;

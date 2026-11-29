@@ -149,10 +149,12 @@ export default function StepsBuilder(props: StepsBuilderProps) {
       ? { params: { id: props.agent.tenantId } }
       : null,
   );
-  const frame = (child: ReactNode) => (
+  // `above` sits on the page while the builder loads; the builder itself draws it at the top of
+  // the chart (or the list), so it scrolls with the flow.
+  const frame = (child: ReactNode, withAbove = true) => (
     <div>
       <div className="overflow-x-auto">{props.tabs}</div>
-      {props.above ? <div className="pt-4">{props.above}</div> : null}
+      {withAbove && props.above ? <div className="pt-4">{props.above}</div> : null}
       <div className="pt-6">{child}</div>
     </div>
   );
@@ -194,7 +196,7 @@ function Body(
     catalog: ReturnType<typeof useStepsCatalog>;
     people: People;
     handoffAgents: readonly { slug: string; name: string }[];
-    frame(child: ReactNode): ReactNode;
+    frame(child: ReactNode, withAbove?: boolean): ReactNode;
   },
 ) {
   const { agent, from, catalog } = props;
@@ -573,12 +575,16 @@ function Body(
     [workflow, catalog.events],
   );
   // What the trigger carries: Try it makes up a document, a whole email, or JSON.
-  const triggerKind = useMemo<"json" | "document" | "message">(() => {
+  const triggerSchema = useMemo(() => {
     const on = workflow.triggers[0]?.on;
     const events = Object.fromEntries(catalog.events.map((e) => [e.type, e]));
-    const schema = on ? triggerOnSchema(on as never, { events: events as never }) : undefined;
-    return wantsDocument(schema) ? "document" : wantsMessage(schema) ? "message" : "json";
+    return on ? triggerOnSchema(on as never, { events: events as never }) : undefined;
   }, [workflow.triggers, catalog.events]);
+  const triggerKind: "json" | "document" | "message" = wantsDocument(triggerSchema)
+    ? "document"
+    : wantsMessage(triggerSchema)
+      ? "message"
+      : "json";
   const tryBlocked = canPublish(issues)
     ? null
     : `Settle what stops Publish first: a test run is checked as a publish is. ${publishSummary(issues)}`;
@@ -771,6 +777,7 @@ function Body(
           {view === "chart" ? (
             <Chart
               process={process}
+              header={props.above}
               ends={ends}
               statuses={shown}
               selected={selection}
@@ -797,6 +804,7 @@ function Body(
             />
           ) : (
             <div className="h-full overflow-auto p-4">
+              {props.above ? <div className="mb-4">{props.above}</div> : null}
               <StepTable
                 process={process}
                 statuses={shown}
@@ -931,6 +939,7 @@ function Body(
             sample={sample}
             name={workflows.find((w) => w.slug === props.workflow)?.name ?? props.workflow}
             triggerKind={triggerKind}
+            triggerSchema={triggerSchema}
             prepare={async () => {
               const v = dirty ? await save(undefined, "Saved to try it") : saved;
               return v?.id ?? null;
@@ -955,6 +964,7 @@ function Body(
         </Drawer>
       ) : null}
     </div>,
+    false,
   );
 }
 

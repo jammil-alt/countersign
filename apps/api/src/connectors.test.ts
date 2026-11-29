@@ -85,12 +85,7 @@ const h = await createApiHarness({
 });
 afterAll(() => h?.close());
 
-function bundle(
-  name: string,
-  extraTools: string[],
-  workflow: unknown,
-  skills: string[] = [],
-): AgentBundle {
+function bundle(name: string, extraTools: string[], workflow: unknown): AgentBundle {
   return AgentBundle.parse({
     schemaVersion: 1,
     definition: {
@@ -99,7 +94,7 @@ function bundle(
       kind: "functional",
       model: { id: "claude-opus-5-5", maxTokens: 1024 },
       instructions: "Only do what the workflow says.",
-      skills: skills.map((skill) => ({ skill, settings: {} })),
+      skills: [],
       extraTools,
       canCommand: [],
       permissions: { mode: "suggest_only" },
@@ -520,42 +515,37 @@ describe.skipIf(!h)("connectors through the API", () => {
       await makeAgent(
         H.B.tenantId,
         "crm-clerk",
-        bundle(
-          "CRM clerk",
-          [ZOHO_TOOLS.update],
-          {
-            schemaVersion: 5,
-            triggers: [{ id: "trg-manual", on: { type: "manual", input: {} } }],
-            outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
-            steps: [
-              {
-                id: "find",
-                name: "Find the lead",
-                client: { visible: true, label: "Found the lead" },
-                kind: "do",
-                doneBy: "rules",
-                uses: { type: "action", action: "zoho_crm.record.search" },
-                input: { module: "Leads", email: "pat@example.com" },
+        bundle("CRM clerk", [ZOHO_TOOLS.search, ZOHO_TOOLS.update], {
+          schemaVersion: 5,
+          triggers: [{ id: "trg-manual", on: { type: "manual", input: {} } }],
+          outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+          steps: [
+            {
+              id: "find",
+              name: "Find the lead",
+              client: { visible: true, label: "Found the lead" },
+              kind: "do",
+              doneBy: "rules",
+              uses: { type: "action", action: "zoho_crm.record.search" },
+              input: { module: "Leads", email: "pat@example.com" },
+            },
+            {
+              id: "mark",
+              name: "Mark contacted",
+              client: { visible: true, label: "Marked the lead contacted" },
+              checks: { approval: { required: "required" } },
+              kind: "do",
+              doneBy: "rules",
+              uses: { type: "action", action: ZOHO_TOOLS.update },
+              input: {
+                module: "Leads",
+                id: "{{steps.find.output.records.0.id}}",
+                fields: { Lead_Status: "Contacted" },
               },
-              {
-                id: "mark",
-                name: "Mark contacted",
-                client: { visible: true, label: "Marked the lead contacted" },
-                checks: { approval: { required: "required" } },
-                kind: "do",
-                doneBy: "rules",
-                uses: { type: "action", action: ZOHO_TOOLS.update },
-                input: {
-                  module: "Leads",
-                  id: "{{steps.find.output.records.0.id}}",
-                  fields: { Lead_Status: "Contacted" },
-                },
-              },
-              { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
-            ],
-          },
-          [ZOHO_TOOLS.search],
-        ),
+            },
+            { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+          ],
+        }),
         { zoho_crm: connectionId },
       );
       const agentRow = await H.t.db.select().from(agent).where(eq(agent.slug, "crm-clerk"));
@@ -1040,48 +1030,43 @@ describe.skipIf(!h)("connectors through the API", () => {
       expect(asOperator).not.toContain(PODIO_FIXTURES.tokenCode.access_token);
     });
 
-    it("reads an item in a skill step, then updates it once after approval", async () => {
+    it("reads an item in an action step, then updates it once after approval", async () => {
       const created = await H.call(
         "other-operator@example.com",
         "POST",
         `/api/ops/clients/${H.C.tenantId}/agents`,
         {
           slug: "job-clerk",
-          bundle: bundle(
-            "Job clerk",
-            ["podio.item.update"],
-            {
-              schemaVersion: 5,
-              triggers: [{ id: "trg-manual", on: { type: "manual", input: {} } }],
-              outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
-              steps: [
-                {
-                  id: "read",
-                  name: "Read the job",
-                  client: { visible: true, label: "Read the job" },
-                  kind: "do",
-                  doneBy: "rules",
-                  uses: { type: "action", action: "podio.item.get" },
-                  input: { itemId: PODIO_FIXTURES.item.item_id },
+          bundle: bundle("Job clerk", ["podio.item.get", "podio.item.update"], {
+            schemaVersion: 5,
+            triggers: [{ id: "trg-manual", on: { type: "manual", input: {} } }],
+            outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+            steps: [
+              {
+                id: "read",
+                name: "Read the job",
+                client: { visible: true, label: "Read the job" },
+                kind: "do",
+                doneBy: "rules",
+                uses: { type: "action", action: "podio.item.get" },
+                input: { itemId: PODIO_FIXTURES.item.item_id },
+              },
+              {
+                id: "move",
+                name: "Move to production",
+                client: { visible: true, label: "Moved the job to production" },
+                checks: { approval: { required: "required" } },
+                kind: "do",
+                doneBy: "rules",
+                uses: { type: "action", action: "podio.item.update" },
+                input: {
+                  itemId: "{{steps.read.output.item.itemId}}",
+                  fields: { status: "In production" },
                 },
-                {
-                  id: "move",
-                  name: "Move to production",
-                  client: { visible: true, label: "Moved the job to production" },
-                  checks: { approval: { required: "required" } },
-                  kind: "do",
-                  doneBy: "rules",
-                  uses: { type: "action", action: "podio.item.update" },
-                  input: {
-                    itemId: "{{steps.read.output.item.itemId}}",
-                    fields: { status: "In production" },
-                  },
-                },
-                { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
-              ],
-            },
-            ["podio.item.get"],
-          ),
+              },
+              { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+            ],
+          }),
         },
       );
       expect(created.status, JSON.stringify(created.json)).toBe(200);

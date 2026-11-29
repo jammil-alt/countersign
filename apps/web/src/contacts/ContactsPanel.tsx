@@ -16,7 +16,6 @@ import {
   type ContactConsentChangeInput,
   type ContactCreateInput,
   type ContactPatchInput,
-  formatPhone,
   LOCALE_NAMES,
   LOCALES,
   type Locale,
@@ -30,7 +29,8 @@ import { useApi, useApiClient } from "../api/useApi";
 import type { PlainKey } from "../i18n/catalog";
 import { errorText as apiErrorText } from "../i18n/errors";
 import { type I18n, useI18n } from "../i18n/i18n";
-import { Field, PhoneInput, Select, TextInput } from "../ui/forms";
+import { Field, Select, TextInput } from "../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../ui/PhoneInput";
 import {
   Badge,
   Button,
@@ -217,8 +217,8 @@ function ContactDetails({
   const i18n = useI18n();
   const { t } = i18n;
   const [email, setEmail] = useState(contact.email ?? "");
-  const [phone, setPhone] = useState(contact.phone ? formatPhone(contact.phone) : "");
-  const [whatsapp, setWhatsapp] = useState(contact.whatsapp ? formatPhone(contact.whatsapp) : "");
+  const [phone, setPhone] = useState(phoneForField(contact.phone));
+  const [whatsapp, setWhatsapp] = useState(phoneForField(contact.whatsapp));
   const [language, setLanguage] = useState(contact.language ?? "");
   const [preferred, setPreferred] = useState<ReachChannel[]>(contact.preferredChannels ?? []);
   const [timezone, setTimezone] = useState(contact.timezone ?? "");
@@ -255,8 +255,8 @@ function ContactDetails({
     try {
       await api.update(contact.id, {
         email: email.trim() || null,
-        phone: phone.trim() || null,
-        whatsapp: whatsapp.trim() || null,
+        phone: phoneForApi(phone) || null,
+        whatsapp: phoneForApi(whatsapp) || null,
         // Sent only when changed: a language saved before the six were enforced stays as it is.
         ...(language === (contact.language ?? "")
           ? {}
@@ -295,10 +295,10 @@ function ContactDetails({
           />
         </Field>
         <Field label={t("contacts.phone")}>
-          <PhoneInput value={phone} onValue={setPhone} />
+          <PhoneInput value={phone} onChange={setPhone} />
         </Field>
         <Field label={t("contacts.whatsapp")}>
-          <PhoneInput value={whatsapp} onValue={setWhatsapp} />
+          <PhoneInput value={whatsapp} onChange={setWhatsapp} />
         </Field>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -413,9 +413,9 @@ function ContactCard({
           <div className="font-medium text-ink">{contact.name}</div>
           <div className="mt-0.5 text-sm text-ink-muted figures">
             {[
-              contact.phone && formatPhone(contact.phone),
+              contact.phone ? phoneForField(contact.phone) : null,
               contact.whatsapp && contact.whatsapp !== contact.phone
-                ? `WhatsApp ${formatPhone(contact.whatsapp)}`
+                ? `WhatsApp ${phoneForField(contact.whatsapp)}`
                 : null,
               contact.email,
             ]
@@ -817,8 +817,8 @@ function AddContact({
     try {
       await api.create({
         name: name.trim(),
-        ...(phone.trim() ? { phone: phone.trim() } : {}),
-        ...(whatsapp.trim() ? { whatsapp: whatsapp.trim() } : {}),
+        ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
+        ...(whatsapp.trim() ? { whatsapp: phoneForApi(whatsapp) } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
         ...(agreed ? { consent: { channels, source: source.trim() } } : {}),
       });
@@ -849,10 +849,10 @@ function AddContact({
           />
         </Field>
         <Field label={t("contacts.phone")} hint={t("contacts.phoneHint")}>
-          <PhoneInput value={phone} onValue={setPhone} data-testid="contact-add-phone" />
+          <PhoneInput value={phone} onChange={setPhone} data-testid="contact-add-phone" />
         </Field>
         <Field label={t("contacts.whatsapp")} hint={t("contacts.whatsappHint")}>
-          <PhoneInput value={whatsapp} onValue={setWhatsapp} data-testid="contact-add-whatsapp" />
+          <PhoneInput value={whatsapp} onChange={setWhatsapp} data-testid="contact-add-whatsapp" />
         </Field>
         <Field label={t("contacts.email")}>
           <TextInput

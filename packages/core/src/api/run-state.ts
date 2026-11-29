@@ -68,15 +68,6 @@ export function runState(r: RunStateFields): RunState {
   }
 }
 
-/** Whether a run may still change: its screens poll. */
-export function runIsOpen(r: RunStateFields): boolean {
-  const s = runState(r);
-  return s === "queued" || s === "running" || s === "waiting";
-}
-
-/** The run statuses that may still change. */
-export const OPEN_RUN_STATUSES = ["queued", "running", "waiting"] as const;
-
 // ── Who waits, and whether anybody can act ──────────────────────────────────────────────────────
 
 /** An open item's assignee, as the inbox stores it. */

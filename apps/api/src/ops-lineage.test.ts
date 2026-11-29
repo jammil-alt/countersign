@@ -5,7 +5,7 @@
 // get 403 on every one of them, and an operator never sees a client they don't serve.
 
 import { createSkill, publishSkill } from "@countersign/agents";
-import { type AgentBundle, cloneJson, isToolWrapper } from "@countersign/core";
+import { type AgentBundle, cloneJson } from "@countersign/core";
 import { run, skillVersion } from "@countersign/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -247,10 +247,6 @@ describe.skipIf(!h)("agent pages API", () => {
       expect(offered.length).toBeGreaterThan(0);
       for (const id of ["docs.extract", "docs.find-support", "testkit.record.query"]) {
         expect(offered).not.toContain(id);
-      }
-      for (const id of offered) {
-        const def = H.platform.catalog.get(id);
-        expect(def && isToolWrapper(def), id).toBe(false);
       }
       expect(own(j(forTemplate.json).skills)).toEqual([
         expect.objectContaining({

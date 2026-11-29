@@ -109,11 +109,11 @@ describe("the Sandbox's sample company", () => {
       "Ridgeline Builders is in the Sandbox: 8 vendors · 12 organizations · 16 people",
     );
     expect(bodies).toEqual([
-      { you: { name: "Pat Operator", email: "pat@mezonas.test", phone: "(512) 555-0177" } },
+      { you: { name: "Pat Operator", email: "pat@mezonas.test", phone: "+15125550177" } },
     ]);
     const employees = within(card).getByTestId("ops-sample-company-employees");
     expect(employees).toHaveTextContent("Dana Whitfield, Owner · dana@ridgeline.example.com");
-    expect(employees).toHaveTextContent("Pat Operator (you) · pat@mezonas.test · +15125550177");
+    expect(employees).toHaveTextContent("Pat Operator (you) · pat@mezonas.test · (512) 555-0177");
     expect(within(card).getByTestId("ops-sample-company-examples")).toHaveTextContent(
       "A SKU at Northfork Lumber: NF-BB34",
     );
@@ -185,7 +185,7 @@ describe("the Sandbox's sample company", () => {
     expect(await within(card).findByRole("status")).toHaveTextContent("Saved.");
     expect(puts).toEqual([
       { email: "nobody@realmail.co", phone: null },
-      { email: "pat@mezonas.co", phone: "(512) 555-1234" },
+      { email: "pat@mezonas.co", phone: "+15125551234" },
     ]);
     await waitFor(() =>
       expect(within(card).getByTestId("ops-sandbox-delivery-phone")).toHaveValue("(512) 555-1234"),

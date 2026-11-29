@@ -3,9 +3,7 @@
 // undoes one change alone, changes a setting with /skill, drafts match-card-charge with 8 cases,
 // and saves two steps as an automation. Also: an undo that conflicts with a later change is
 // refused, the guards hold across turns, a client's examples become that client's cases, and only
-// the operators who serve the client reach its conversations. Wave 3b: drafts are v4 processes; a
-// session started from a stored v3 version reads it through the converter, one started from a v4
-// version edits it as it is, and "Save as automation" saves a v4 automation (docs/plan.md §1.86).
+// the operators who serve the client reach its conversations.
 
 import { TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
 import { type AgentBundle, steps } from "@countersign/core";
@@ -387,8 +385,6 @@ describe.skipIf(!h)("the Builder as a conversation", () => {
     expect((await H.call(OTHER_OPERATOR, "GET", target)).status).toBe(404);
   });
 
-  // Wave 3b (docs/plan.md §1.86): a stored v3 version opens read as processes, every id kept; the
-  // stored version never changes, and what the conversation saves is v4.
   // v0.18 (docs/plan.md §1.105): a turn about the step the operator has open.
   it("tells the Builder which step a turn is about, and keeps it on the turn", async () => {
     const created = await ok(OPERATOR, "POST", `/api/ops/clients/${H.B.tenantId}/agents`, {

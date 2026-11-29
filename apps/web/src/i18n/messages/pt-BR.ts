@@ -130,7 +130,6 @@ export const ptBR: Messages = {
   "shell.noClient": "Sem cliente",
   "shell.search": "Buscar",
   "shell.searchPlaceholder": "Busque seus agentes, execuções, registros e pessoas",
-  "shell.desk": "Caixa de entrada", // fluent review
   "shell.menu": "Menu",
   "shell.closeMenu": "Fechar o menu",
   "shell.collapse": "Recolher",
@@ -153,14 +152,8 @@ export const ptBR: Messages = {
     one: "{count} execução sobre {name}",
     other: "{count} execuções sobre {name}",
   },
-  "nav.table": "A Mesa",
-  "nav.desk": "Sua mesa",
-  "nav.yourAgents": "Seus agentes",
-  "nav.yourBusiness": "Seu negócio",
   "nav.connectors": "Conectores",
-  "nav.more": "Mais",
   "nav.lead": "Seu responsável na Mezonas",
-  "nav.noAgents": "Ainda não há agentes.",
   "ui.step.done": "Concluído",
   "ui.step.current": "Em andamento",
   "ui.step.waiting": "Esperando por você",
@@ -183,47 +176,14 @@ export const ptBR: Messages = {
   "nav.reports": "Relatórios",
   "nav.requests": "Solicitações",
   "nav.settings": "Configurações",
-  "nav.knowledge": "Conhecimento",
   "nav.contacts": "Contatos",
-  // v0.14 capture
-  "nav.conversations": "Conversas",
-  "nav.people": "Pessoas",
-  "nav.access": "Acessos",
-  "nav.directory": "Diretório",
-  "nav.records": "Registros",
-  "page.service": "Agente",
 
   // ── Overview ──
-  "overview.title": "Visão geral",
-  "overview.subtitleWithClient": "{client}: seus agentes, o que fizeram e o que aguarda você.",
-  "overview.subtitle": "Seus agentes, o que fizeram e o que aguarda você.",
-  "overview.services": "Seus agentes",
   "overview.noServices":
     "Ainda não há agentes. Nós os configuramos com você, e eles aparecem aqui.",
-  "overview.openInbox": "Abrir a caixa de entrada",
-  "overview.needsYou": "Aguarda você",
   "overview.inboxItems": {
     one: "item na sua caixa de entrada",
     other: "itens na sua caixa de entrada",
-  },
-  "overview.changesWait": "As mudanças nas suas ferramentas aguardam sua aprovação",
-  "overview.questionsWait": "As perguntas aguardam sua resposta",
-  "overview.health": "Verificação da conta",
-  "overview.healthGood": "Tudo certo",
-  "overview.healthAttention": "Precisa de atenção",
-  "overview.healthChecked": "Verificada {time}",
-  "overview.healthRuns": {
-    one: "{count} execução no último dia",
-    other: "{count} execuções no último dia",
-  },
-  "overview.healthFailed": { one: "{count} não terminou", other: "{count} não terminaram" },
-  "overview.healthConnections": {
-    one: "{count} conta precisa de você",
-    other: "{count} contas precisam de você",
-  },
-  "overview.healthWaiting": {
-    one: "{count} item espera por você",
-    other: "{count} itens esperam por você",
   },
   "overview.findings": "O que precisa de você agora",
   "overview.findingReminder": "Lembrete",
@@ -234,31 +194,14 @@ export const ptBR: Messages = {
   "table.hello.morning": "Bom dia",
   "table.hello.afternoon": "Boa tarde",
   "table.hello.evening": "Boa noite",
-  "table.waitLine": { one: "{count} item aguarda você.", other: "{count} itens aguardam você." },
-  "table.waitNone": "Nada aguarda você.",
-  "table.view.today": "Hoje",
   "table.askSloan": "Perguntar ao Sloan",
-  "table.workingNow": "Trabalhando agora",
-  "table.meta.running": { one: "{count} em andamento", other: "{count} em andamento" },
   "table.meta.waiting": { one: "{count} aguarda você", other: "{count} aguardam você" },
-  "table.meta.setup": { one: "{count} em configuração", other: "{count} em configuração" },
-  "table.meta.paused": { one: "{count} pausado", other: "{count} pausados" },
-  "table.now": "Agora",
   "table.lastRun": "Última execução",
   "table.noRunsYet": "Ainda não há execuções.",
   "table.stepOf": "Etapa {index} de {total}",
   "table.started": "começou {time}",
-  "table.waitingSince": "aguardando desde {time}",
-  "table.finished": "terminou {time}",
-  "table.thisWeek": "Esta semana",
-  "table.stat.runs": "Execuções feitas",
-  "table.stat.changes": "Atualizações nas suas ferramentas",
-  "table.stat.onYourDesk": "Na sua mesa",
   "table.latest": "Novidades dos seus agentes",
   "table.seeAllRuns": "Ver todas as execuções",
-  "table.noLatest": "Nada ainda esta semana. O que seus agentes fazem aparece aqui.",
-  "table.moreOnDesk": { one: "Mais {count} na sua mesa", other: "Mais {count} na sua mesa" },
-  "table.openDesk": "Abrir sua mesa",
   "table.dueToday": "Vence hoje",
   "table.due": "Vence {time}",
   "table.reviewSign": "Revisar e aprovar",
@@ -277,8 +220,6 @@ export const ptBR: Messages = {
   "state.agent.paused": "Pausado",
   "state.agent.settingUp": "Em configuração",
   "runs.waitedOnYou": "Esperou {duration} por você",
-  "table.week.finished": { one: "{count} concluída", other: "{count} concluídas" },
-  "table.weekRuns": "Execuções iniciadas esta semana: {counts}.",
   "runsPage.perDay.day": "{day}: {parts}",
   "agent.stage.trial": "Em teste",
   "agent.stage.signoff": "Aguarda sua aprovação para começar",
@@ -319,13 +260,7 @@ export const ptBR: Messages = {
   "agent.runStarted": "{name} começou.",
 
   // ── Inbox ──
-  "inbox.title": "Caixa de entrada",
-  "inbox.subtitle":
-    "Mudanças que seus agentes querem fazer e perguntas que precisam de resposta. Nada muda nas suas ferramentas até que alguém da sua equipe diga sim.",
   "inbox.emptyOpen": "Nada aguarda você agora.",
-  "inbox.emptyResolved": "Ainda não há nada aqui.",
-  "inbox.filter.open": "Abertos",
-  "inbox.filter.resolved": "Resolvidos",
   "inbox.kind.external_action": "Mudança",
   "inbox.kind.approval": "Aprovação",
   "inbox.kind.request": "Pergunta",
@@ -380,12 +315,10 @@ export const ptBR: Messages = {
   // B3: a change that rests on a decision nobody has discussed
   "inbox.undiscussed": "Baseado em uma decisão que ninguém discutiu ainda: {what}", // fluent review
   // ── Your Desk (UI-1b) ──
-  "desk.title": "Caixa de entrada", // fluent review
   "desk.subtitle": "O que seus agentes precisam de você, e o que já fizeram.", // fluent review
   "desk.filter.agent": "Agente",
   "desk.filter.allAgents": "Todos os agentes",
   "desk.view.label": "Visualização da caixa de entrada", // fluent review
-  "desk.view.questions": "Perguntas",
   "desk.view.later": "Agora não",
   "desk.view.done": "Concluído",
   "desk.empty.waiting": "Nada está esperando por você agora.",
@@ -403,6 +336,8 @@ export const ptBR: Messages = {
   "desk.chip.request": "Pedido",
   "desk.chip.done": "Concluído",
   "desk.chip.back": "Volta {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Acompanhamento",
   "desk.batch.count": { one: "{count} alteração", other: "{count} alterações" },
   "desk.batch.title": { one: "{count} alteração em {what}", other: "{count} alterações em {what}" },
   "desk.batch.lead": {
@@ -470,7 +405,6 @@ export const ptBR: Messages = {
   "change.after": "Depois da mudança",
   "change.createsIt": "Ainda não existe: esta mudança cria.",
   "change.nothingRecorded": "Nada registrado.",
-  "change.noFields": "Sem campos.",
   "change.field": "Campo",
   "change.value": "Valor",
   "change.noneYet": "Nenhum.",
@@ -488,7 +422,6 @@ export const ptBR: Messages = {
 
   // ── Runs ──
   "runs.title": "Execuções",
-  "runs.subtitle": "Cada vez que um dos seus agentes fez o trabalho.",
   "runs.empty": "Ainda não há execuções.",
   "runs.col.service": "Agente",
   "runs.col.status": "Status",
@@ -544,7 +477,6 @@ export const ptBR: Messages = {
   "run.noChanges": "Esta execução não fez mudanças nas suas ferramentas.",
   "run.approvals": "Aprovações",
   "run.noApprovals": "Esta execução não teve aprovações.",
-  "run.openInbox": "Abrir sua caixa de entrada",
   // Step panel (docs/plan.md §1.95): a run step's details, beside the run.
   "stepPanel.tab.step": "Etapa",
   "stepPanel.tab.data": "Dados",
@@ -565,7 +497,6 @@ export const ptBR: Messages = {
   "stepPanel.raw.hide": "Ocultar dados brutos",
   "stepPanel.more": { one: "e mais {count}", other: "e mais {count}" },
   "stepPanel.checks": "Verificações e aprovações",
-  "stepPanel.oversight": "O que fizemos",
   "stepPanel.changes": "Alterações nas suas ferramentas",
   "stepPanel.data.records": "Registros",
   "stepPanel.data.documents": "Documentos",
@@ -573,7 +504,6 @@ export const ptBR: Messages = {
   "stepPanel.data.empty":
     "Esta etapa não criou, alterou nem citou registros, documentos ou alterações.",
   "stepPanel.data.document": "Documento {tail}",
-  "stepPanel.missing": "Esta etapa não faz parte desta execução.",
   // R8: what a step's checks did, on the run's timeline (§1.86)
   "run.confer.person": "Verificado com {who}: {verdict}",
   "run.confer.second": "Uma segunda verificação: {verdict}",
@@ -646,23 +576,9 @@ export const ptBR: Messages = {
   "action.status.expired": "Não feito: sem resposta a tempo",
 
   // ── Connections ──
-  "connections.title": "Contas",
-  "connections.subtitle":
-    "Conecte cada ferramenta uma vez. Seus agentes usam essas contas, dentro das permissões mostradas aqui.",
-  "connections.connected": "Conectadas · {count}",
-  "connections.connectBelow": "Conecte uma abaixo.",
-  "connections.matrixNote":
-    "Aprovação significa que a mudança aguarda na sua caixa de entrada até alguém dizer sim.",
-  "connections.available": "Disponíveis",
   "connections.synced": "sincronizado {time}",
   "connections.live": "ao vivo",
-  "connections.usedByServices": {
-    one: "Usada por {count} agente",
-    other: "Usada por {count} agentes",
-  },
   "connections.actions": { one: "{count} ação", other: "{count} ações" },
-  "connections.usedByNames": "Usada por {names}",
-  "connections.permissions": "Permissões",
   "connections.disconnect": "Desconectar",
   "connections.disconnectWarning": "Os agentes param de usar {tool} até você conectar de novo.",
   "connections.keepIt": "Manter",
@@ -692,10 +608,6 @@ export const ptBR: Messages = {
   "connection.status.pending": "Não conectada",
   "connection.status.disconnected": "Desconectada",
   "connection.status.error": "Precisa reconectar",
-  "access.runs": "Executa",
-  "access.asks_first": "Pergunta antes",
-  "access.steps_may_skip_approval": "Pode executar sem perguntar",
-  "access.not_allowed": "Não permitido",
   "matrix.title": "O que os agentes podem fazer em cada ferramenta",
   "matrix.tool": "Ferramenta",
   "matrix.scope": "Escopo",
@@ -725,15 +637,9 @@ export const ptBR: Messages = {
     "Este acesso ao banco começou em outra aba ou janela. Comece de novo em Conectores.",
 
   // ── Access (the vault and agents' access) ──
-  "vault.title": "Acessos",
-  "vault.subtitle":
-    "Cada forma de entrar nas suas ferramentas, se o segredo está guardado e quais agentes podem usá-la.",
   "vault.setupTitle": "Configurar",
   "vault.setupHint":
     "Informe o acesso de cada ferramenta. Guardamos tudo criptografado com a sua própria chave. Ninguém consegue ler de novo, nem nós.",
-  "vault.itemsTitle": "Seu cofre · {count}",
-  "vault.none": "Seu cofre ainda está vazio.",
-  "vault.connectionsLink": "Conectar uma ferramenta",
   "vault.kind.oauth": "Conectado à sua conta",
   "vault.kind.api_key": "Chave de API",
   "vault.kind.browser": "Acesso a um site",
@@ -912,7 +818,6 @@ export const ptBR: Messages = {
   "webhook.noOutbound": "Ainda não há URL de saída: os agentes não podem enviar eventos.",
 
   // ── Upload and forwarding ──
-  "forwarding.section": "Encaminhamento",
   "upload.title": "Enviar",
   "upload.help":
     "Notas fiscais e recibos (PDF ou imagem), ou um CSV de compras com data, fornecedor e valor.",
@@ -932,7 +837,6 @@ export const ptBR: Messages = {
   "upload.duplicateOf": "Mesma fatura que {filename}: não vamos processá-la de novo.",
   "upload.sameFile": "O mesmo arquivo que o recebido ({time}). Guardamos uma só cópia.",
   "forwarding.title": "Encaminhar notas por e-mail",
-  "forwarding.uploadInRecords": "Envie arquivos você mesmo em Registros",
   "forwarding.off":
     "O encaminhamento ainda não está ativado. Seu endereço privado vai aparecer aqui.",
   "forwarding.help":
@@ -967,7 +871,6 @@ export const ptBR: Messages = {
   // UI cleanup (duplicates and matches): needs a fluent speaker's review.
   "documents.duplicate": "Duplicado",
   "documents.invoiceNumber": "Nota {number}",
-  "documents.sameInvoice": "A mesma nota que a recebida ({time})",
   "document.status.stored": "Recebido",
   "document.status.extracting": "Lendo",
   "document.status.extracted": "Lido",
@@ -1195,14 +1098,7 @@ export const ptBR: Messages = {
   // ── Service page ──
   "service.thisMonth": "Este mês",
   "service.nothingRan": "Nada foi executado ainda este mês",
-  "service.allRuns": "Todas as execuções",
-  "service.recentRuns": "Execuções recentes",
   "service.noRuns": "Ainda não há execuções. Cada execução deste agente aparece aqui.",
-  "service.activityHelp": {
-    one: "{count} execução este mês, por como terminou, com os documentos lidos e as mudanças feitas.",
-    other:
-      "{count} execuções este mês, por como terminaram, com os documentos lidos e as mudanças feitas.",
-  },
 
   // ── Record pages ──
   "record.kind.purchase": "Compra",
@@ -1420,9 +1316,6 @@ export const ptBR: Messages = {
 
   // ── Contacts and consent (plan §1.22, §1.25) ──
   "contacts.title": "Contatos",
-  "contacts.subtitle":
-    "As pessoas para quem podemos mandar e-mail, SMS ou WhatsApp, ou ligar, por você. Só contatamos quem concordou, e nunca em horários de silêncio.",
-  "contacts.adminOnly": "Seu administrador mantém a lista de contatos.",
   // v0.14 capture: WhatsApp conversations (docs/plan.md §1.55); five languages need a fluent review.
   "conversations.title": "Conversas",
   "conversations.subtitle":
@@ -1537,16 +1430,12 @@ export const ptBR: Messages = {
   "contacts.add": "Adicionar um contato",
   "contacts.name": "Nome",
   "contacts.phoneHint":
-    "10 dígitos para um número dos EUA; para outro país, comece com + e o código.",
+    "10 dígitos para um número dos EUA, ex.: 512 555 0177; outros com o código do país, ex.: +55 11 91234 5678.",
   "contacts.whatsappHint": "Deixe vazio se a pessoa não usa WhatsApp.",
   "contacts.agreedToHear": "Concordou em receber contato seu nestes números e neste endereço",
   "contacts.addContact": "Adicionar contato",
 
   // ── People: who each service reaches (plan §1.25) ──
-  "reach.title": "Pessoas",
-  "reach.subtitle":
-    "Quem cada um dos seus agentes contata, e quando. Só contatamos pessoas que concordaram, nos canais que aceitaram.",
-  "reach.adminOnly": "Seu administrador escolhe quem seus agentes contatam.",
   "reach.none": "Nenhum dos seus agentes contata pessoas ainda.",
   "reach.noRoles": "Não contata ninguém: não tem funções.",
   "reach.channel.email": "E-mail",
@@ -1693,10 +1582,6 @@ export const ptBR: Messages = {
   "release.code.sent": "Enviamos um código novo.",
 
   // ── Directory (plan §1.27) ──
-  "directory.title": "Diretório",
-  "directory.subtitle":
-    "As pessoas e organizações com quem seus agentes trabalham. Todos os seus agentes usam este mesmo diretório.",
-  "directory.readOnly": "Seu administrador mantém o diretório. Aqui você pode procurar pessoas.",
   "directory.tab.people": "Pessoas",
   "directory.tab.organizations": "Organizações",
   "directory.tab.import": "Importar",
@@ -1737,7 +1622,6 @@ export const ptBR: Messages = {
   "directory.people.empty": "Nenhuma pessoa corresponde. Adicione alguém ou importe um arquivo.",
   "directory.organizations.empty":
     "Nenhuma organização corresponde. Adicione uma ou importe um arquivo.",
-  "directory.person.alsoWhatsapp": "{phone} (também WhatsApp)",
   "directory.person.noOrganization": "Sem organização",
   "directory.person.notSaid": "Não informado",
   "directory.person.add": "Adicionar uma pessoa",
@@ -1745,7 +1629,7 @@ export const ptBR: Messages = {
   "directory.person.needsAddress":
     "Informe um e-mail ou um telefone para que seus agentes possam falar com ela.",
   "directory.person.phoneHint":
-    "10 dígitos para um número dos EUA; para outro país, comece com + e o código.",
+    "10 dígitos para um número dos EUA, ex.: 512 555 0177; outros com o código do país, ex.: +55 11 91234 5678.",
   "directory.person.addressNote":
     "Um endereço novo precisa de consentimento de novo: o do anterior não passa para ele.",
   "directory.edit": "Editar",
@@ -1911,21 +1795,6 @@ export const ptBR: Messages = {
   "whatsappMeta.signup.notSetUp":
     "Conectar seu próprio número do WhatsApp ainda não está disponível aqui. Avisaremos quando estiver.",
   // ── UI-1c: Accounts and vault, People ──
-  "accounts.stat.connected": "Conectadas",
-  "accounts.stat.allWorking": "Tudo funcionando",
-  "accounts.stat.stopped": {
-    one: "{count} parou de funcionar",
-    other: "{count} pararam de funcionar",
-  },
-  "accounts.stat.logins": "Acessos no seu cofre",
-  "accounts.stat.loginsOk": "Protegidos com a chave da sua empresa",
-  "accounts.stat.loginsNeed": {
-    one: "{count} precisa de um acesso",
-    other: "{count} precisam de um acesso",
-  },
-  "accounts.stat.waiting": "Esperando por você",
-  "accounts.stat.fixBelow": "Resolva abaixo",
-  "accounts.stat.nothingWaits": "Nada espera por você",
   "accounts.vault.title": "Seu cofre",
   "accounts.vault.subtitle": "Acessos a sites e chaves que seus agentes usam",
   "accounts.vault.note":
@@ -1942,18 +1811,11 @@ export const ptBR: Messages = {
   "accounts.vault.agentLogin": "Acesso do agente · {email}",
   "accounts.vault.details": "Detalhes",
   "accounts.vault.hideDetails": "Ocultar detalhes",
-  "peoplePage.title": "Pessoas",
   "peoplePage.subtitle":
     "Todas as pessoas que seus agentes podem contatar, quem são para você e como preferem ser contatadas.",
   "peoplePage.add": "Adicionar uma pessoa",
   "peoplePage.import": "Importar pessoas",
-  "peoplePage.adminOnly": "Seu administrador cuida desta parte de Pessoas.",
-  "peoplePage.tab.people": "Pessoas",
   "peoplePage.tab.organizations": "Organizações",
-  "peoplePage.tab.consent": "Consentimento e mensagens",
-  "peoplePage.tab.reach": "Quem os agentes contatam",
-  "peoplePage.tab.voice": "Exemplos de estilo",
-  "peoplePage.tab.import": "Importação e sugestões",
   "peoplePage.channel.email": "E-mail",
   "peoplePage.channel.sms": "SMS",
   "peoplePage.channel.whatsapp": "WhatsApp",
@@ -1989,7 +1851,6 @@ export const ptBR: Messages = {
   "peoplePage.cannot.optedOut": "Descadastrado",
   "peoplePage.cannot.noConsent": "Ainda sem consentimento",
   "peoplePage.addTitle": "Adicionar uma pessoa",
-  "peoplePage.pick": "Escolha alguém para ver os detalhes.",
   "peoplePage.know": "O que os agentes devem saber",
   "peoplePage.knowNone": "Nada ainda.",
   "peoplePage.howReach": "Como os agentes podem contatar",
@@ -2015,10 +1876,7 @@ export const ptBR: Messages = {
   "peoplePage.voice.text": "As palavras dela",
   "peoplePage.voice.textHint":
     "Cole um e-mail ou mensagem que a pessoa escreveu. Respostas citadas são removidas.",
-  // UI-1d: Runs, a run's page, the Weekly Table, Settings and Sloan (docs/ui-plan.md C6–C10).
-  "nav.weekly": "Mesa da semana",
   "nav.sloan": "Sloan",
-  "nav.sloanLine": "Seu agente de conta. Pergunte o que quiser.",
   "shell.askSloan": "Perguntar ao Sloan, seu agente de conta: {q}", // fluent review
   "runsPage.subtitle":
     "Cada vez que um agente trabalhou para você: quando começou, cada etapa, o que mudou e quem aprovou.",
@@ -2027,7 +1885,6 @@ export const ptBR: Messages = {
   "runsPage.tab.waiting": "Precisam de você",
   "runsPage.tab.done": "Concluídas",
   "runsPage.tab.notFinished": "Não terminaram",
-  "runsPage.status.failed": "Não terminou",
   "runsPage.startedBy.schedule": "Agenda",
   "runsPage.startedBy.event": "Algo aconteceu",
   "runsPage.startedBy.webhook": "Outro sistema",
@@ -2141,13 +1998,8 @@ export const ptBR: Messages = {
     "Como falamos com você, o idioma em que você lê e quem aprova o quê.", // fluent review
   "settingsPage.billing": "Cobrança",
   "settingsPage.team": "Equipe",
-  "settingsPage.notifications": "Notificações",
   "settingsPage.language": "Idioma",
   "settingsPage.languageBody": "Cada escolha é salva na hora.",
-  "settingsPage.plan": "Este mês",
-  "settingsPage.statements": "Faturas e uso",
-  "settingsPage.creditsThisMonth": "Créditos este mês",
-  "settingsPage.creditsUsed": "{used} usados de {included} incluídos até agora",
   "settingsPage.creditsIncludedHelp":
     "Cada agente soma os seus créditos incluídos dia a dia, então o número de incluídos cresce ao longo do mês.",
   "settingsPage.creditsOut": "Se os créditos acabarem",
@@ -2172,7 +2024,6 @@ export const ptBR: Messages = {
   "sloan.past": "Conversas anteriores",
   "sloan.pastItem": "Iniciada em {date}",
   "sloan.new": "Nova",
-  "sloan.openPage": "Abrir a página inteira",
   "sloan.empty":
     "Pergunte por que algo está esperando, pause um agente, adicione um aprovador ou passe uma ideia ao seu responsável.",
   "sloan.answering": "Sloan está respondendo…",
@@ -2250,16 +2101,12 @@ export const ptBR: Messages = {
   "exports.problem.missing": "Escolha os dois dias.",
   "exports.problem.order": "O primeiro dia deve vir antes do último.",
   "exports.problem.long": "Um período tem no máximo {days} dias.",
-  "settingsPage.teamLink": "Equipe",
-  "settingsPage.exportsLink": "Exportações",
-  "settingsPage.exportsLinkHelp": "A exportação para o contador e seu registro de auditoria.",
   "knowledge.adminOnly":
     "Só o seu administrador pode ver e mudar o que os agentes sabem da sua empresa.",
   "sloan.requests": "Seus pedidos para nós",
   "sloan.mode.change": "Pedir uma mudança",
   "signin.needAccess":
     "Precisa de acesso? Peça ao seu administrador ou ao seu responsável na Mezonas.",
-  "nav.upload": "Enviar",
   // UI cleanup (run pages and changes): new strings, and the runDetail approval words above
   // (approve, not sign). Needs a fluent speaker's review.
   "run.subject.invoice": "Fatura {number}",
@@ -2702,33 +2549,11 @@ export const ptBR: Messages = {
   "flow.does.handoff": "Passa o trabalho para outro agente, que funciona sozinho.", // fluent review
   "flow.does.missing": "Ocupa o lugar de uma etapa que ninguém construiu ainda.", // fluent review
   "flow.does.collect": "Espera os relatórios dos responsáveis, cobra e confere cada um.", // fluent review
-  "manual.whatItDoes": "O que faz", // fluent review
-  "manual.howItWorks": "Como funciona", // fluent review
-  "manual.decisions": "Decisões", // fluent review
-  "manual.decisionPoints": "Onde uma pessoa decide", // fluent review
-  "manual.knownRisks": "Riscos conhecidos", // fluent review
-  "manual.setup": "O que configuramos com você", // fluent review
-  "manual.learned": "O que aprendeu", // fluent review
-  "manual.reads": "O que lê", // fluent review
-  "manual.notWritten":
-    "Ainda não escrevemos o manual deste agente. Como funciona é lido das suas etapas.", // fluent review
   "manual.nothingYet": "Nada ainda.", // fluent review
-  "manual.notAnswered": "Ainda sem resposta", // fluent review
-  "manual.highRisk": "Risco alto", // fluent review
-  "manual.learnedHidden": "O que aprendeu é para o seu administrador ver.", // fluent review
   "manual.ask": "Perguntar sobre isto", // fluent review
-  "manual.askText": "Sobre o manual de {agent}: “{line}” ", // fluent review
-  "manual.startsAt": "Começa em {value}", // fluent review
-  "manual.onStep": "Etapa: {step}", // fluent review
-  "manual.who": "Quem: {who}", // fluent review
-  "manual.byWhen": "Em até {when}", // fluent review
   "manual.kind.assumption": "Suposição", // fluent review
   "manual.kind.decision_point": "Ponto de decisão", // fluent review
   "manual.kind.client_setup": "Configurado com você", // fluent review
-  "manual.status.never_discussed": "Nunca discutido", // fluent review
-  "manual.status.discussed": "Discutido", // fluent review
-  "manual.status.confirmed": "Confirmado", // fluent review
-  "manual.status.changed": "Alterado", // fluent review
   // B5 (docs/builder-plan.md §7): changes on the agent's settings, and feedback on the manual.
   "manual.changedBy": "Alterado por {who} em {date}", // fluent review
   "manual.changedByUs": "Alterado por nós em {date}", // fluent review
@@ -3386,7 +3211,6 @@ export const ptBR: Messages = {
   "bookkeeping.review.done": "Concluído",
   "bookkeeping.review.left": "Faltam {left} de {count}",
   "bookkeeping.review.allDone": "Tudo decidido",
-  "bookkeeping.review.decided": "Decidida",
   "bookkeeping.questions.loading": "Carregando as contas…",
   "bookkeeping.questions.ask": "Para que você usa {account}?",
   "bookkeeping.questions.examples": "Já lançado aqui: {payees}",
@@ -3614,7 +3438,6 @@ export const ptBR: Messages = {
   "secondStep.lost":
     "Perdeu o celular e os códigos de recuperação? Peça ao seu administrador ou ao seu contato na Mezonas para redefinir seu acesso.",
   "secondStep.signOut": "Sair",
-  "secondStep.failed": "Não deu certo. Tente de novo.",
   "setupLink.title": "Configure seu acesso",
   "setupLink.intro":
     "Adicione uma forma de receber códigos para {email}. Você pode adicionar as duas.",
@@ -3696,7 +3519,6 @@ export const ptBR: Messages = {
   "requests.confirm": "Confirmar que está corrigido",
   "requests.stillHappening": "Ainda está acontecendo",
   "requests.back": "Todas as solicitações",
-  "requests.lead": "Seu responsável na Mezonas",
   "requests.you": "Você",
   "requests.number": "Solicitação nº {n}",
   "requirements.title": "Perguntas para o seu novo agente",
@@ -3721,7 +3543,6 @@ export const ptBR: Messages = {
   "access.seesNone": "Ainda não trabalha com nenhum agente.",
   "access.save": "Salvar",
   "access.cancel": "Cancelar",
-  "access.saved": "Salvo. Vale em até 5 minutos.",
   "access.problem": "Não conseguimos salvar. Tente de novo.",
   "access.problem.lastAdmin": "Sua empresa precisa de pelo menos um admin.",
   "access.limitedHelp":
@@ -4061,8 +3882,6 @@ export const ptBR: Messages = {
   "setup.frame.eyebrow": "Capítulo {n} de 5",
   "setup.frame.back": "Voltar para Primeiros passos",
   "setup.frame.next": "Próximo: {chapter}",
-  "setup.notBuilt": "Este capítulo está chegando",
-  "setup.notBuiltBody": "Por enquanto, seu responsável vai guiar você.",
   "setup.people.intro":
     "Preenchemos o que você nos disse; confira cada um. As aprovações continuam ativas: isto decide quem assina, não se assina.",
   "setup.people.kind.signs": "Assina",
@@ -4421,4 +4240,26 @@ export const ptBR: Messages = {
   "error.sandbox_running":
     "Este agente está em execução no ambiente de testes. Aguarde até ele terminar.",
   "error.sandbox_limit": "Você usou as execuções de teste de hoje. Tente de novo amanhã.",
+  // §1.243: lockdown, the locked page and locking your own account.
+  "error.client_locked":
+    "Esta conta está bloqueada enquanto verificamos um problema de segurança. Entraremos em contato.",
+  "lockdown.title": "Sua conta está bloqueada",
+  "lockdown.ours":
+    "Bloqueamos sua conta enquanto verificamos um problema de segurança. Seus agentes estão parados, e nada lê nem altera suas ferramentas até que ela seja desbloqueada. Entraremos em contato em até 24 horas.",
+  "lockdown.yours":
+    "Sua equipe bloqueou esta conta em {when}. Seus agentes estão parados, e nada lê nem altera suas ferramentas até que ela seja desbloqueada.",
+  "lockdown.reason": "Motivo: {reason}",
+  "lockdown.contact": "Dúvidas? Responda ao nosso e-mail ou pergunte ao seu contato na Mezonas.",
+  "lockdown.noteLabel": "O que aconteceu (nós vemos isto)",
+  "lockdown.unlock": "Desbloquear nossa conta",
+  "lockdown.unlocking": "Desbloqueando…",
+  "lockdown.unlockFailed": "Não conseguimos desbloqueá-la. Tente de novo.",
+  "lockdown.resume": "Nada recomeça sozinho. Depois de desbloquear, inicie de novo o que precisar.",
+  "lockdown.settingsTitle": "Bloquear nossa conta",
+  "lockdown.settingsBody":
+    "Se você acha que alguém tem o seu acesso ou o de uma ferramenta, bloqueie sua conta. Seus agentes param na hora, nada lê nem altera suas ferramentas, e sua equipe vê uma página de conta bloqueada até que você ou nós a desbloqueemos.",
+  "lockdown.reasonLabel": "O que aconteceu",
+  "lockdown.lock": "Bloquear nossa conta",
+  "lockdown.locking": "Bloqueando…",
+  "lockdown.lockFailed": "Não conseguimos bloqueá-la. Tente de novo.",
 };

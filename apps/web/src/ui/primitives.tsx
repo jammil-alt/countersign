@@ -123,7 +123,14 @@ export function buttonClass(
   className?: string,
   size?: "sm",
 ): string {
-  return cx("ds-btn", `ds-btn--${variant}`, size === "sm" && "ds-btn--sm", className);
+  // A link has no size: `ds-btn--sm` would give it a button's padding and push it in from the
+  // text it sits under (staging, 2026-11-29: the Directory's "Runs").
+  return cx(
+    "ds-btn",
+    `ds-btn--${variant}`,
+    size === "sm" && variant !== "link" && "ds-btn--sm",
+    className,
+  );
 }
 
 /**
@@ -304,33 +311,6 @@ export function agentInitials(name: string): string {
       ? `${words[0]?.[0] ?? ""}${words[1]?.[0] ?? ""}`
       : (words[0] ?? "?").slice(0, 2);
   return letters.toUpperCase();
-}
-
-/**
- * An agent's avatar: round initials on a slate fill, as the brand's team roles are (Avatar). Every
- * agent looks the same; its name, not a colour, tells them apart.
- */
-export function AgentAvatar({
-  name,
-  size = "sm",
-}: {
-  name: string;
-  /** Kept for callers; agents no longer get a colour per seed. */
-  seed?: string;
-  size?: "sm" | "md" | "lg";
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cx(
-        "ds-avatar bg-slate font-medium text-on-slate",
-        size === "sm" && "ds-avatar--sm",
-        size === "lg" && "ds-avatar--lg",
-      )}
-    >
-      {agentInitials(name)}
-    </span>
-  );
 }
 
 /** Underlined tabs (Tabs) as on the agent page; each tab is a route. */

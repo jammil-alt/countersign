@@ -4,6 +4,8 @@ import { changeModel, formatMoney } from "./change";
 import {
   ago,
   clock,
+  conversationOf,
+  foldConversations,
   isChange,
   needOf,
   quickAnswers,
@@ -21,6 +23,61 @@ describe("the Desk on the phone", () => {
     expect(needOf({ kind: "change_request", payload: {} })).toBe("request");
     expect(isChange({ kind: "external_action" })).toBe(true);
     expect(isChange({ kind: "request" })).toBe(false);
+  });
+
+  // v0.25 (ARCHITECTURE §10.26): the area owner's question and its run's conversation.
+  it("answers the owner's question in words, with its conversation above it", () => {
+    const payload = { mode: "approve", question: "What name?", oversight: { nodeId: "n", seq: 2 } };
+    expect(needOf({ kind: "approval", payload })).toBe("answer");
+    expect(isChange({ kind: "approval", payload })).toBe(false);
+    expect(isChange({ kind: "approval", payload: { mode: "approve" } })).toBe(true);
+    const thread = {
+      runId: "r1",
+      owner: "Pia",
+      latestItemId: "b",
+      itemIds: ["a", "b"],
+      lines: [
+        {
+          kind: "asked" as const,
+          at: "2026-11-28T10:00:00.000Z",
+          itemId: "a",
+          from: "owner" as const,
+          question: "Which account?",
+          step: null,
+        },
+        {
+          kind: "answered" as const,
+          at: "2026-11-28T10:05:00.000Z",
+          itemId: "a",
+          approved: true,
+          answer: "A liability account",
+          by: "Ana",
+        },
+        {
+          kind: "asked" as const,
+          at: "2026-11-28T10:10:00.000Z",
+          itemId: "b",
+          from: "owner" as const,
+          question: "What name?",
+          step: null,
+        },
+      ],
+    };
+    expect(conversationOf({ id: "b", ownerThread: thread }, "en")).toEqual({
+      heading: "Your conversation with Pia about this run",
+      lines: [
+        { key: "a:asked:0", text: "Pia asked you: Which account?" },
+        { key: "a:answered:0", text: "Ana answered: A liability account" },
+      ],
+    });
+    expect(conversationOf({ id: "a", ownerThread: thread }, "en")).toBeNull();
+    expect(conversationOf({ id: "x" }, "en")).toBeNull();
+    const items = [
+      { id: "b", ownerThread: thread },
+      { id: "x" },
+      { id: "a", ownerThread: thread },
+    ] as never[];
+    expect(foldConversations(items).map((i: { id: string }) => i.id)).toEqual(["b", "x"]);
   });
 
   it("reads quick answers in the person's language", () => {

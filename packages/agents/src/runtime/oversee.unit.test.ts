@@ -11,6 +11,7 @@ import {
 import {
   type AnomalySignal,
   OversightSettings,
+  type OwnerCallable,
   type OwnerWatchedStep,
   processes,
 } from "@countersign/core";
@@ -29,6 +30,7 @@ import {
   type OversightStore,
   overseeStep,
   ownerHistory,
+  ownerReadTools,
   runPlan,
   WATCH_PREAMBLE,
 } from "./oversee";
@@ -69,11 +71,12 @@ const v4 = processes.Process.parse({
 }).steps as OwnerWatchedStep[];
 const [find, fix, talk] = v4 as [OwnerWatchedStep, OwnerWatchedStep, OwnerWatchedStep];
 
-function deps(model: FakeModel): RuntimeDeps {
+function deps(model: FakeModel, extraTools: string[] = []): RuntimeDeps {
   const definition = {
     identity: { name: "Tester", role: "checks records", mission: "Keep records right." },
     model: { id: "claude-sonnet-5-5", maxTokens: 1024 },
     instructions: "Check records carefully.",
+    extraTools,
   };
   return {
     tools,
@@ -178,11 +181,218 @@ describe("the owner reviews v4 steps", () => {
     const sent = model.requests[0];
     expect(String(sent?.system)).toContain(OVERSIGHT_PREAMBLE);
     expect(String(sent?.system)).toContain(`calls the tool ${TESTKIT_UPDATE_TOOL}`);
+    expect(String(sent?.system)).not.toContain("## Already in the client's tool");
     expect(finishEnum(sent)).toEqual(["retry", "retry_with", "ask", "stop"]);
     expect(records[0]).toMatchObject({
       action: "retry_with",
       inputAfter: { id: "rec-1", amount: "1.00" },
     });
+  });
+
+  // Staging, 2026-11-28: "doc_8f3a1c2e…" was "corrected" into the UUID "8f3a1c2e-7b4d-…".
+  it("refuses a corrected input that reshapes an id into one the data doesn't hold", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "retry_with",
+        input: { id: "8f3a1c2e-7b4d-4a96-b5e0-c1d2a7f94b31", amount: "1.00" },
+        note: "Removed the doc_ prefix and formatted it as a UUID.",
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(fix, {
+        input: { id: "doc_8f3a1c2e7b4d4a96b5e0c1d2a7f94b31", amount: "1.00" },
+        error: "id must be a UUID",
+      }),
+    );
+    expect(verdict).toMatchObject({ action: "none" });
+    expect((verdict as { reason: string }).reason).toContain(
+      "names an id the run's data doesn't hold: 8f3a1c2e-7b4d-4a96-b5e0-c1d2a7f94b31",
+    );
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
+    expect(String(model.requests[0]?.system)).toContain("Never reshape an id");
+  });
+
+  // v0.25 (§10.26): the owner's loop in a review.
+  it("may look things up with the agent's read tools before it decides", async () => {
+    const lookupName = TESTKIT_QUERY_TOOL.replaceAll(".", "__");
+    const model = new FakeModel([
+      { toolUse: { name: lookupName, input: { q: "liability accounts" } } },
+      finish({ action: "stop", note: "No account fits; a person must decide.", sources: [] }),
+    ]);
+    const { s } = store();
+    const verdict = await overseeStep(
+      deps(model, [TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL]),
+      s,
+      request(fix),
+    );
+    expect(verdict).toMatchObject({ action: "stop" });
+    const offered = (model.requests[0]?.tools ?? []).map((t) => ("name" in t ? t.name : ""));
+    // Its read tool, never its write tool.
+    expect(offered).toContain(lookupName);
+    expect(offered).not.toContain(TESTKIT_UPDATE_TOOL.replaceAll(".", "__"));
+    // The second call carries what the lookup returned (here, the error of a port the test lacks).
+    expect(model.requests).toHaveLength(2);
+    const last = model.requests[1]?.messages.at(-1);
+    expect(Array.isArray(last?.content) && last.content[0]).toMatchObject({ type: "tool_result" });
+  });
+
+  // §10.26 "Where the conversation happens": the question that follows a lookup keeps which read
+  // it was, for the run's conversation; never the lookup's input or result.
+  it("keeps its lookups on the question it then asks", async () => {
+    const lookupName = TESTKIT_QUERY_TOOL.replaceAll(".", "__");
+    const model = new FakeModel([
+      { toolUse: { name: lookupName, input: { q: "liability accounts" } } },
+      finish({ action: "ask", question: "Which account?", note: "Three fit.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model, [TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL]),
+      s,
+      request(fix),
+    );
+    expect(verdict).toMatchObject({ action: "ask", lookups: 1 });
+    // The port the test lacks makes the lookup fail: no count.
+    expect(records[0]?.ask?.lookups).toEqual([{ tool: TESTKIT_QUERY_TOOL, count: null }]);
+    expect(JSON.stringify(records[0]?.ask)).not.toContain("liability accounts");
+  });
+
+  it("keeps no lookups on a question it asks without looking anything up", async () => {
+    const model = new FakeModel([
+      finish({ action: "ask", question: "Which record?", note: "Two match.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    await overseeStep(deps(model), s, request(fix));
+    expect(records[0]?.ask).not.toHaveProperty("lookups");
+  });
+
+  it("offers every read of the connections the agent is bound to, never a write", async () => {
+    const d = deps(new FakeModel([]));
+    const agent = {
+      bundle: { definition: { extraTools: [], skills: [] }, workflows: [] },
+      bindings: { testkit: "conn-1" },
+    } as never;
+    const tools = await ownerReadTools(d, "t1", agent);
+    expect(tools).toContain(TESTKIT_QUERY_TOOL);
+    expect(tools).not.toContain(TESTKIT_UPDATE_TOOL);
+    // Not bound: nothing of that connector.
+    expect(
+      await ownerReadTools(d, "t1", { ...(agent as object), bindings: {} } as never),
+    ).not.toContain(TESTKIT_QUERY_TOOL);
+  });
+
+  it("reads its conversation about the step when it reviews after an answer", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "retry_with",
+        input: { id: "rec-1", amount: "1.00" },
+        note: "Named.",
+        sources: [],
+      }),
+    ]);
+    const { s } = store();
+    const conversation = [{ question: "Which record?", answer: "rec-1" }];
+    await overseeStep(deps(model), s, request(fix, { seq: 2, conversation }));
+    expect(readStep(model.requests[0])).toMatchObject({ conversation });
+    expect(String(model.requests[0]?.system)).toContain("`conversation`");
+  });
+
+  it("hands an AI step an instruction beside its input, as a retry with that input", async () => {
+    const [code] = processes.Process.parse({
+      schemaVersion: 4,
+      triggers: [{ id: "t", on: { type: "manual", input: {} } }],
+      steps: [
+        { id: "code", kind: "skill", name: "Code each receipt", skill: "custom:code", input: {} },
+      ],
+    }).steps as OwnerWatchedStep[];
+    const model = new FakeModel([
+      finish({
+        action: "retry",
+        instruction: "Book it as a bill to the employee.",
+        note: "She answered.",
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(code as OwnerWatchedStep, { input: { paidWith: "own card", help: "old" } }),
+    );
+    expect(verdict).toMatchObject({
+      action: "retry_with",
+      input: { paidWith: "own card", help: "Book it as a bill to the employee." },
+    });
+    expect(records[0]?.note).toContain(
+      "Instruction to the step: Book it as a bill to the employee.",
+    );
+    // A tool step takes none: a plain retry.
+    const plain = new FakeModel([
+      finish({ action: "retry", instruction: "Anything.", note: "Again.", sources: [] }),
+    ]);
+    expect(await overseeStep(deps(plain), store().s, request(find))).toMatchObject({
+      action: "retry",
+    });
+  });
+
+  // v0.26: a step's question: the owner may answer it, pass it on, or stop; never ask itself.
+  it("decides only what the executor allows for a step's question", async () => {
+    const model = new FakeModel([
+      finish({ action: "ask", question: "Which?", note: "Ask.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(find, {
+        cause: "checkpoint",
+        error: "",
+        errorKey: "",
+        output: { needsHelp: { question: "Which account?" } },
+        signals: [{ kind: "asked_for_help", question: "Which account?" }],
+        allowed: ["continue", "retry_with", "stop"],
+      }),
+    );
+    expect(finishEnum(model.requests[0])).toEqual(["continue", "retry_with", "stop"]);
+    expect(verdict).toMatchObject({ action: "none" });
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
+  });
+
+  // v0.26: `correct`, checked against what the step declares it gives.
+  it("corrects a reading step's result, checked against its output, never a write's", async () => {
+    const good = new FakeModel([
+      finish({ action: "correct", output: { records: [] }, note: "Nothing matched.", sources: [] }),
+    ]);
+    const { s, records } = store();
+    const checkpoint = { cause: "checkpoint" as const, error: "", errorKey: "", output: { x: 1 } };
+    const verdict = await overseeStep(deps(good), s, request(find, checkpoint));
+    expect(finishEnum(good.requests[0])).toContain("correct");
+    expect(verdict).toMatchObject({ action: "correct", output: { records: [] } });
+    expect(records[0]).toMatchObject({
+      action: "correct",
+      inputBefore: { x: 1 },
+      inputAfter: { records: [] },
+    });
+    // A result that isn't what the step gives is refused.
+    const bad = new FakeModel([
+      finish({ action: "correct", output: { records: "none" }, note: "x", sources: [] }),
+    ]);
+    expect(await overseeStep(deps(bad), store().s, request(find, checkpoint))).toMatchObject({
+      action: "none",
+    });
+    // Never offered on a step that writes.
+    const w = new FakeModel([finish({ action: "continue", note: "Fine.", sources: [] })]);
+    await overseeStep(deps(w), store().s, request(fix, checkpoint));
+    expect(finishEnum(w.requests[0])).not.toContain("correct");
   });
 
   it("never acts on a decision cut off at max_tokens", async () => {
@@ -196,7 +406,10 @@ describe("the owner reviews v4 steps", () => {
     const verdict = await overseeStep(deps(model), s, request(fix));
     expect(verdict).toMatchObject({ action: "none" });
     expect((verdict as { reason: string }).reason).toMatch(/cut off at max_tokens/);
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
   });
 
   it("records its model call on the step as oversight (§1.115)", async () => {
@@ -236,7 +449,10 @@ describe("the owner reviews v4 steps", () => {
     expect(verdict.action).toBe("none");
     expect(finishEnum(model.requests[0])).toEqual(["retry", "ask", "stop"]);
     expect(String(model.requests[0]?.system)).toContain("holds a conversation by email");
-    expect(records).toHaveLength(0);
+    // Migration 0105: kept as not used, with why, and nothing else.
+    expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+      ["not_used", true],
+    ]);
   });
 
   it("asks a v4 step's first approver, on that approver's deadline", async () => {
@@ -245,7 +461,12 @@ describe("the owner reviews v4 steps", () => {
     ]);
     const { s, records } = store();
     const verdict = await overseeStep(deps(model), s, request(fix));
-    expect(verdict).toEqual({ action: "ask", inboxItemId: "item-1", note: "Two match." });
+    expect(verdict).toEqual({
+      action: "ask",
+      inboxItemId: "item-1",
+      note: "Two match.",
+      question: "Which record?",
+    });
     expect(records[0]?.ask).toMatchObject({
       approver: "lead",
       stepLabel: "Fix the amount",
@@ -268,7 +489,8 @@ describe("the owner reviews v4 steps", () => {
     const sent = model.requests[0];
     expect(String(sent?.system)).toContain(WATCH_PREAMBLE);
     expect(readStep(sent)).toMatchObject({ output: [], signals });
-    expect(finishEnum(sent)).toEqual(["continue", "retry_with", "ask", "stop"]);
+    // v0.26: a step that only reads may have its result corrected.
+    expect(finishEnum(sent)).toEqual(["continue", "retry_with", "ask", "stop", "correct"]);
   });
 
   it("reviews a checkpoint without signals in its own words, with no signals in the data", async () => {
@@ -283,6 +505,8 @@ describe("the owner reviews v4 steps", () => {
     expect(String(sent?.system)).toContain(CHECKPOINT_PREAMBLE);
     expect(String(sent?.system)).not.toContain(WATCH_PREAMBLE);
     expect(readStep(sent)).not.toHaveProperty("signals");
+    // Staging, R-a21c0d: before the write, it checks what it would add isn't there already.
+    expect(String(sent?.system)).toContain("## Already in the client's tool");
   });
 });
 
@@ -383,5 +607,379 @@ describe("the watch's history", () => {
       ],
     });
     expect(asked).toEqual([{ agentId: "a1", workflowSlug: "wf", limit: 500 }]);
+  });
+});
+
+// v0.25 (ARCHITECTURE §10.26): the owner may propose one of the agent's writes, which a person
+// approves before it is made, so a step can finish.
+describe("the owner proposes a change", () => {
+  function bound(model: FakeModel): RuntimeDeps {
+    const d = deps(model);
+    const store0 = d.ports.store as unknown as { loadAgentVersion: () => Promise<unknown> };
+    const load = store0.loadAgentVersion;
+    store0.loadAgentVersion = async () => ({
+      ...((await load()) as object),
+      bindings: { testkit: "conn-1" },
+    });
+    return d;
+  }
+  const change = (input: Record<string, unknown>) =>
+    finish({
+      action: "change",
+      tool: TESTKIT_UPDATE_TOOL,
+      input,
+      note: "The record's amount must be set before the step can find it.",
+      sources: ["rec-1"],
+    });
+
+  it("offers the writes of the connections the agent is bound to, only when changes are", async () => {
+    const offered = new FakeModel([change({ id: "rec-1", amount: "2.00" })]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      bound(offered),
+      s,
+      request(find, { input: { q: "rec-1" }, error: "nothing found", changes: { left: 3 } }),
+    );
+    expect(finishEnum(offered.requests[0])).toContain("change");
+    expect(String(offered.requests[0]?.system)).toContain("## Changes you may propose");
+    expect(String(offered.requests[0]?.system)).toContain(TESTKIT_UPDATE_TOOL);
+    expect(verdict).toEqual({
+      action: "change",
+      tool: TESTKIT_UPDATE_TOOL,
+      input: { id: "rec-1", amount: "2.00" },
+      note: "The record's amount must be set before the step can find it.",
+    });
+    // Recorded as a decision, with what it proposed in its note; nothing is written here.
+    expect(records[0]).toMatchObject({ action: "change", inputAfter: null });
+    expect(records[0]?.note).toContain(`Proposed change: ${TESTKIT_UPDATE_TOOL}`);
+
+    // Without `changes` (a step's question, or the run's used up), it isn't offered at all.
+    const plain = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(bound(plain), store().s, request(find, { input: { q: "rec-1" } }));
+    expect(finishEnum(plain.requests[0])).not.toContain("change");
+    expect(String(plain.requests[0]?.system)).not.toContain("Changes you may propose");
+    const none = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(deps(none), store().s, request(find, { changes: { left: 3 } }));
+    expect(finishEnum(none.requests[0])).not.toContain("change");
+  });
+
+  it("refuses a change it wasn't offered, one its tool can't take, and an invented id", async () => {
+    const cases: [Record<string, unknown>, string][] = [
+      [{ amount: "2.00" }, "the change's input is not valid"],
+      [{ id: "rec-999", amount: "2.00" }, "names an id the run's data doesn't hold"],
+    ];
+    for (const [input, reason] of cases) {
+      const model = new FakeModel([change(input)]);
+      const verdict = await overseeStep(
+        bound(model),
+        store().s,
+        request(find, { input: { q: "rec-1" }, error: "nothing found", changes: { left: 1 } }),
+      );
+      expect(verdict).toMatchObject({ action: "none" });
+      expect((verdict as { reason: string }).reason).toContain(reason);
+    }
+    const other = new FakeModel([
+      finish({
+        action: "change",
+        tool: TESTKIT_QUERY_TOOL,
+        input: { q: "x" },
+        note: "n",
+        sources: [],
+      }),
+    ]);
+    const verdict = await overseeStep(
+      bound(other),
+      store().s,
+      request(find, { input: { q: "rec-1" }, changes: { left: 1 } }),
+    );
+    expect(verdict).toMatchObject({ action: "none" });
+  });
+});
+
+// v0.25 (§10.26): the owner may ask the agents its operator lets the agent ask (`canCommand`).
+describe("the owner consults another agent", () => {
+  const LEV = "0192f7a0-0000-7000-8000-0000000000e1";
+  function consulting(model: FakeModel, canCommand: string[]): RuntimeDeps {
+    const d = deps(model);
+    const s = d.ports.store as unknown as { loadAgentVersion: () => Promise<unknown> };
+    const load = s.loadAgentVersion;
+    s.loadAgentVersion = async () => {
+      const a = (await load()) as { bundle: { definition: object } };
+      return {
+        ...a,
+        agentId: "a1",
+        bundle: { definition: { ...a.bundle.definition, canCommand } },
+      };
+    };
+    (d.ports as { health?: unknown }).health = {
+      agents: async () =>
+        [
+          { id: LEV, slug: "bookkeeping-owner", name: "Lev" },
+          { id: "0192f7a0-0000-7000-8000-0000000000e2", slug: "sales", name: "Sal" },
+        ].map((a) => ({
+          ...a,
+          status: "active",
+          runStatus: "idle",
+          liveVersionId: null,
+          liveVersion: null,
+          lastRun: null,
+          lastTest: null,
+        })),
+    };
+    (d.ports.log as unknown as Record<string, unknown>).startToolCall = async () => "tc";
+    (d.ports.log as unknown as Record<string, unknown>).finishToolCall = async () => undefined;
+    return d;
+  }
+  const consultTool = (req: LlmRequest | undefined) =>
+    req?.tools?.find((t) => "name" in t && t.name === "consult") as
+      | { description: string; input_schema: { properties: { agentId: { enum: string[] } } } }
+      | undefined;
+
+  it("offers only the agents it may ask, and refuses any other", async () => {
+    const model = new FakeModel([
+      {
+        toolUse: {
+          name: "consult",
+          input: { agentId: "0192f7a0-0000-7000-8000-0000000000e2", question: "Which account?" },
+        },
+      },
+      finish({ action: "stop", note: "Nobody could say.", sources: [] }),
+    ]);
+    await overseeStep(consulting(model, ["bookkeeping-owner"]), store().s, request(fix));
+    const tool = consultTool(model.requests[0]);
+    expect(tool?.input_schema.properties.agentId.enum).toEqual([LEV]);
+    expect(tool?.description).toContain("Lev");
+    expect(tool?.description).not.toContain("Sal");
+    // An agent it may not ask is refused, as data, without asking it.
+    const results = JSON.stringify(model.requests[1]?.messages.at(-1));
+    expect(results).toContain("that agent isn't one you may ask");
+  });
+
+  it("offers no consult when the agent may ask nobody", async () => {
+    const model = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    await overseeStep(consulting(model, []), store().s, request(fix));
+    expect(consultTool(model.requests[0])).toBeUndefined();
+  });
+});
+
+// v0.26 (ARCHITECTURE §10.26, build stage 3): when the plan can't reach the run's goal, the owner
+// may draft a fix to the flow; offered only where the executor offers it.
+describe("the owner drafts a fix to the flow", () => {
+  const fixFlow = finish({
+    action: "fix_flow",
+    fix: "Add a step before booking that makes the card account when it doesn't exist.",
+    note: "The plan has no path for a card account that doesn't exist yet.",
+    sources: ["run-0"],
+    proposal: { summary: "Ignored", change: "The fix is the proposal." },
+  });
+  const plain = () => new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+
+  it("is offered after a failure only when asked, then parsed and kept under its own name", async () => {
+    const offered = new FakeModel([fixFlow]);
+    const { s, records } = store();
+    const verdict = await overseeStep(deps(offered), s, request(fix, { flowFix: { left: 1 } }));
+    expect(finishEnum(offered.requests[0])).toContain("fix_flow");
+    expect(String(offered.requests[0]?.system)).toContain(
+      "## When the plan itself can't reach the goal",
+    );
+    expect(verdict).toEqual({
+      action: "fix_flow",
+      fix: "Add a step before booking that makes the card account when it doesn't exist.",
+      note: "The plan has no path for a card account that doesn't exist yet.",
+      sources: ["run-0"],
+    });
+    // Kept under its own name (migration 0104) with its words in the note, and no proposal
+    // item: the operator's item comes once the draft passed.
+    expect(records[0]).toMatchObject({ action: "fix_flow", proposal: null, inputAfter: null });
+    expect(records[0]?.proposalItem).toBeUndefined();
+    expect(records[0]?.note).toContain("Draft fix to the flow: Add a step");
+  });
+
+  it("isn't offered without the executor's offer, with none left, or on a plain checkpoint", async () => {
+    for (const over of [
+      {},
+      { flowFix: { left: 0 } },
+      // A checkpoint with no signal that the run ends short.
+      { cause: "checkpoint" as const, output: { ok: true }, flowFix: { left: 1 } },
+    ]) {
+      const model = plain();
+      await overseeStep(deps(model), store().s, request(fix, over));
+      expect(finishEnum(model.requests[0])).not.toContain("fix_flow");
+      expect(String(model.requests[0]?.system)).not.toContain("the plan itself");
+      const finishTool = model.requests[0]?.tools?.find(
+        (t) => "name" in t && t.name === "finish",
+      ) as { input_schema: { properties: Record<string, unknown> } } | undefined;
+      expect(finishTool?.input_schema.properties).toBeDefined();
+      expect(finishTool?.input_schema.properties.fix).toBeUndefined();
+    }
+    // Not on a conversation.
+    const talking = plain();
+    await overseeStep(deps(talking), store().s, request(talk, { flowFix: { left: 1 } }));
+    expect(finishEnum(talking.requests[0])).not.toContain("fix_flow");
+  });
+
+  it("is offered on a result about to end the run short of its goal", async () => {
+    const ends: AnomalySignal = {
+      kind: "ends_short",
+      fork: "Anything to book?",
+      path: "Nothing could be coded",
+      end: "Needs a person",
+    };
+    const model = new FakeModel([fixFlow]);
+    const verdict = await overseeStep(
+      deps(model),
+      store().s,
+      request(find, {
+        cause: "checkpoint",
+        input: { q: "x" },
+        output: { rows: [] },
+        error: "",
+        errorKey: "",
+        signals: [ends],
+        flowFix: { left: 1 },
+      }),
+    );
+    expect(finishEnum(model.requests[0])).toContain("fix_flow");
+    expect(verdict).toMatchObject({ action: "fix_flow" });
+  });
+
+  it("refuses a fix_flow it wasn't offered", async () => {
+    const model = new FakeModel([fixFlow]);
+    const verdict = await overseeStep(deps(model), store().s, request(fix));
+    expect(verdict).toMatchObject({ action: "none" });
+  });
+});
+
+// v0.25 (ARCHITECTURE §10.26, build stage 4): the owner calls another of the client's processes
+// that accepts the call; offered only where the executor offers calls and apps/api found some.
+describe("the owner calls another process", () => {
+  const ledger: OwnerCallable = {
+    id: "ledger/create-account",
+    agentId: "0192f7a0-0000-7000-8000-0000000000f1",
+    agentSlug: "ledger",
+    agentName: "Ledger",
+    workflowSlug: "create-account",
+    workflowName: "Create an account",
+    purpose: "keeps the chart of accounts. Every account the business books to exists.",
+    reads: ["name", "type"],
+    outputs: ["The account: its id and name"],
+  };
+  const calls = { left: 3, processes: [ledger] };
+  const callIt = (over: Record<string, unknown> = {}) =>
+    finish({
+      action: "call",
+      process: ledger.id,
+      input: { name: "Employee reimbursements", type: "liability" },
+      note: "The receipt books to a liability account that doesn't exist; Ledger makes accounts.",
+      sources: ["rec-1"],
+      ...over,
+    });
+  const plain = () => new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+  const finishProps = (req: LlmRequest | undefined) =>
+    (
+      req?.tools?.find((t) => "name" in t && t.name === "finish") as
+        | { input_schema: { properties: Record<string, unknown> } }
+        | undefined
+    )?.input_schema.properties;
+
+  it("is offered only when asked, with only the processes it may call, then parsed", async () => {
+    const model = new FakeModel([callIt()]);
+    const { s, records } = store();
+    const verdict = await overseeStep(deps(model), s, request(find, { input: { q: "x" }, calls }));
+    const sent = model.requests[0];
+    expect(finishEnum(sent)).toContain("call");
+    expect(finishProps(sent)?.process).toBeDefined();
+    const system = String(sent?.system);
+    expect(system).toContain("## Processes you may call");
+    expect(system).toContain('- ledger/create-account: "Create an account" on Ledger.');
+    expect(system).toContain("It reads from its input: name, type.");
+    expect(system).toContain("You may call at most 3 more in this run.");
+    expect(verdict).toEqual({
+      action: "call",
+      process: ledger.id,
+      agentId: ledger.agentId,
+      agentName: "Ledger",
+      workflowName: "Create an account",
+      input: { name: "Employee reimbursements", type: "liability" },
+      note: "The receipt books to a liability account that doesn't exist; Ledger makes accounts.",
+    });
+    // Kept under its own name (migration 0104), what it called in the note.
+    expect(records[0]).toMatchObject({ action: "call", inputAfter: null, proposal: null });
+    expect(records[0]?.note).toContain(
+      "Called: Create an account on Ledger (ledger/create-account)",
+    );
+  });
+
+  it("asks exactly as before when not offered: no calls, none left, or none to call", async () => {
+    const before = plain();
+    await overseeStep(deps(before), store().s, request(find, { input: { q: "x" } }));
+    for (const over of [
+      { calls: { left: 0, processes: [ledger] } },
+      { calls: { left: 3, processes: [] } },
+    ]) {
+      const model = plain();
+      await overseeStep(deps(model), store().s, request(find, { input: { q: "x" }, ...over }));
+      // Byte for byte the request a review without calls sends (replay fixtures keep their hash).
+      expect(JSON.stringify(model.requests[0])).toBe(JSON.stringify(before.requests[0]));
+    }
+    expect(finishEnum(before.requests[0])).not.toContain("call");
+    expect(finishProps(before.requests[0])?.process).toBeUndefined();
+    // Not on a conversation.
+    const talking = plain();
+    await overseeStep(deps(talking), store().s, request(talk, { calls }));
+    expect(finishEnum(talking.requests[0])).not.toContain("call");
+  });
+
+  it("refuses a call it wasn't offered, a process it wasn't shown, and an invented id", async () => {
+    const unoffered = await overseeStep(
+      deps(new FakeModel([callIt()])),
+      store().s,
+      request(find, { input: { q: "x" } }),
+    );
+    expect(unoffered).toMatchObject({ action: "none" });
+    const cases: [Record<string, unknown>, string][] = [
+      [{ process: "sales/close-deal" }, "is not a process this review may call"],
+      [{ input: { accountId: "acct-777", name: "x" } }, "names an id the run's data doesn't hold"],
+    ];
+    for (const [over, reason] of cases) {
+      const { s, records } = store();
+      const verdict = await overseeStep(
+        deps(new FakeModel([callIt(over)])),
+        s,
+        request(find, { input: { q: "x" }, calls }),
+      );
+      expect(verdict).toMatchObject({ action: "none" });
+      expect((verdict as { reason: string }).reason).toContain(reason);
+      // Migration 0105: kept as not used, with why, and nothing else.
+      expect(records.map((r) => [r.action, r.note.includes("Not used: ")])).toEqual([
+        ["not_used", true],
+      ]);
+    }
+  });
+});
+
+// Staging, 2026-11-29 (R-638fc7): a step's second review in the run has the loop's budget.
+describe("the loop's budget", () => {
+  it("lets a second review of a step spend up to the loop's limit", async () => {
+    const spent = (s: OversightStore) => {
+      s.runTotals = async () => ({ count: 1, costUsd: "0.23" });
+      return s;
+    };
+    const first = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    const one = await overseeStep(deps(first), spent(store().s), request(fix, { seq: 1 }));
+    // Past the owner's own $0.25 only with the next review: $0.23 is under it, so both review.
+    expect(one).toMatchObject({ action: "stop" });
+    const over = (s: OversightStore) => {
+      s.runTotals = async () => ({ count: 1, costUsd: "0.30" });
+      return s;
+    };
+    const firstOver = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    expect(
+      await overseeStep(deps(firstOver), over(store().s), request(fix, { seq: 1 })),
+    ).toMatchObject({ action: "none" });
+    const second = new FakeModel([finish({ action: "stop", note: "No.", sources: [] })]);
+    expect(
+      await overseeStep(deps(second), over(store().s), request(fix, { seq: 2 })),
+    ).toMatchObject({ action: "stop" });
   });
 });

@@ -5,9 +5,10 @@
 // reach-out redirected to that number. A Sandbox test run with people in it (owner, 2026-11-27)
 // sends to its test person the same way, so their replies are matched alike.
 
-import type { ReachChannel } from "@countersign/core";
-import { reachOut, run, type Tx, tenant } from "@countersign/db";
-import { and, desc, eq } from "drizzle-orm";
+import type { SendDelivery } from "@countersign/connectors";
+import { type ReachChannel, sandboxAddressKey, sandboxRedirect } from "@countersign/core";
+import { appUser, contact, membership, reachOut, run, type Tx, tenant } from "@countersign/db";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { Attempt, ReachOutRow } from "./service";
 
 /** Where this reach-out's latest message on `channel` went instead, if it was redirected. */
@@ -94,4 +95,64 @@ export async function testPersonReplyFrom(
     if (redirectedTo(row, "email")?.toLowerCase() === email) return email;
   }
   return null;
+}
+
+// ── The Sandbox sealed (owner, 2026-11-29) ───────────────────────────────────────────────────────
+
+/**
+ * The Sandbox's own addresses on a channel: its people's sign-in emails (its client people and
+ * the operators who serve it) and, for a phone channel, the numbers on their directory entries.
+ * Everyone else it reaches goes to its delivery address or number instead.
+ */
+export async function sandboxOwnAddresses(
+  tx: Tx,
+  tenantId: string,
+  channel: ReachChannel,
+): Promise<string[]> {
+  const people = await tx
+    .select({ email: appUser.email })
+    .from(membership)
+    .innerJoin(appUser, eq(appUser.id, membership.userId))
+    .where(eq(membership.tenantId, tenantId));
+  const emails = [...new Set(people.map((p) => p.email.toLowerCase()))];
+  if (channel === "email") return emails;
+  if (emails.length === 0) return [];
+  const entries = await tx
+    .select({ phone: contact.phone, whatsapp: contact.whatsapp })
+    .from(contact)
+    .where(and(eq(contact.tenantId, tenantId), inArray(contact.email, emails)));
+  return entries
+    .map((e) => (channel === "whatsapp" ? (e.whatsapp ?? e.phone) : e.phone))
+    .filter((n): n is string => typeof n === "string" && n !== "");
+}
+
+/**
+ * Where a send really goes (the connectors' `deliverTo`): as addressed outside the Sandbox and to
+ * its own people; to its delivery address or number for anyone else; refused in words when none
+ * is set.
+ */
+export async function sandboxDeliverTo(
+  tx: Tx,
+  tenantId: string,
+  input: { channel: ReachChannel; to: string; name: string },
+): Promise<SendDelivery | null> {
+  const settings = await sandboxSettings(tx, tenantId);
+  if (!settings) return null;
+  const own = await sandboxOwnAddresses(tx, tenantId, input.channel);
+  const r = sandboxRedirect({
+    sandbox: true,
+    settings,
+    channel: input.channel,
+    address: input.to,
+    name: input.name,
+    own,
+  });
+  if (r.kind === "as_is") return null;
+  if (r.kind === "redirect") {
+    // Already where it would go: as addressed.
+    return sandboxAddressKey(input.channel, r.to) === sandboxAddressKey(input.channel, input.to)
+      ? null
+      : { to: r.to };
+  }
+  return { refused: r.reason };
 }

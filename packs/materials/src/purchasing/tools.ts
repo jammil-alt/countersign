@@ -39,7 +39,6 @@ import {
   createRequest,
   getRequest,
   listRequests,
-  matchRequestLines,
   type PurchasingContext,
   type RequestView,
   requestSources,
@@ -313,27 +312,6 @@ export const requestAddLines = defineTool({
   async run(input, ctx) {
     const request = await addLines(ctx.db, purchasing(ctx), input);
     return { ...withRequest(request), added: input.lines.length };
-  },
-});
-
-export const requestMatchLines = defineTool({
-  id: "materials.request.match-lines",
-  description:
-    "Matches a purchase request's unmatched lines to the catalog again (deterministic: the vendors' names for items, then the attribute rules). Lines it isn't sure of come back with candidates. `choices` records what a person said a line is; only pass a person's answer, never a guess.",
-  sideEffect: "internal",
-  entity: "purchase_request",
-  summary: "{{matched}} of {{request.lines.length}} lines matched; {{unsure}} to check",
-  input: z.object({
-    requestId: z.uuid(),
-    choices: z
-      .array(z.object({ lineId: z.uuid(), catalogItemId: z.uuid() }))
-      .max(50)
-      .optional(),
-  }),
-  output: RequestResult.extend({ matched: z.number(), unsure: z.number(), chosen: z.number() }),
-  async run(input, ctx) {
-    const r = await matchRequestLines(ctx.db, purchasing(ctx), input);
-    return { ...withRequest(r.request), matched: r.matched, unsure: r.unsure, chosen: r.chosen };
   },
 });
 
@@ -1302,7 +1280,6 @@ export const PURCHASING_TOOLS: readonly PackTool[] = [
   requestList,
   requestUpdate,
   requestAddLines,
-  requestMatchLines,
   catalogMatchText,
   vendorsForItemsTool,
   frequentItemsTool,

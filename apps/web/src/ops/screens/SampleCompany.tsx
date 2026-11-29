@@ -3,12 +3,19 @@
 // workflow's lookups and Match steps find records. The operator may add themselves as one of its
 // employees, so their own email and texts arrive as an employee's. Pressing it again adds only
 // what is missing. Shown in the Sandbox client only (the API refuses it anywhere else).
-import { formatPhone, type SampleCompanyCounts, type SampleCompanyResult } from "@countersign/core";
+import type {
+  SampleCompanyCounts,
+  SampleCompanyResult,
+  SampleQboKind,
+  SampleQboResult,
+  SampleQboRow,
+} from "@countersign/core";
 import { useState } from "react";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
-import { Field, PhoneInput, TextInput } from "../../ui/forms";
-import { Button, Card, ErrorNotice } from "../../ui/primitives";
+import { Field, TextInput } from "../../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../../ui/PhoneInput";
+import { Badge, Button, Card, ErrorNotice, type Tone } from "../../ui/primitives";
 import { plural } from "../../usage/format";
 
 const COUNT_WORDS: [keyof SampleCompanyCounts, string, string][] = [
@@ -55,7 +62,7 @@ export function SampleCompanySetup({
         ? {
             name: name.trim(),
             ...(email.trim() ? { email: email.trim() } : {}),
-            ...(phone.trim() ? { phone: phone.trim() } : {}),
+            ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           }
         : undefined;
       const res = await api.call(apiRoutes.opsSandboxSampleCompany, {
@@ -107,8 +114,8 @@ export function SampleCompanySetup({
             data-testid="ops-sample-company-email"
           />
         </Field>
-        <Field label="Your phone" hint="10 digits for a US number, or + and the country code">
-          <PhoneInput value={phone} onValue={setPhone} data-testid="ops-sample-company-phone" />
+        <Field label="Your phone" hint="10 digits for a US number; another with its country code">
+          <PhoneInput value={phone} onChange={setPhone} data-testid="ops-sample-company-phone" />
         </Field>
       </div>
       <div className="mt-4">
@@ -127,6 +134,7 @@ export function SampleCompanySetup({
           <ErrorNotice error={problem} />
         </div>
       ) : null}
+      <SampleQuickBooks clientId={clientId} />
       {result ? (
         <div className="mt-4" data-testid="ops-sample-company-result">
           <p role="status" className="text-ink figures" data-testid="ops-sample-company-counts">
@@ -145,7 +153,7 @@ export function SampleCompanySetup({
                 {p.you ? " (you)" : p.title ? `, ${p.title}` : ""}
                 <span className="text-ink-muted figures">
                   {[p.email, p.phone].filter(Boolean).length > 0
-                    ? ` · ${[p.email, p.phone].filter(Boolean).join(" · ")}`
+                    ? ` · ${[p.email, p.phone ? phoneForField(p.phone) : null].filter(Boolean).join(" · ")}`
                     : ""}
                 </span>
               </li>
@@ -172,6 +180,171 @@ export function SampleCompanySetup({
   );
 }
 
+const KIND_WORDS: Record<SampleQboKind, string> = {
+  account: "Account",
+  vendor: "Vendor",
+  customer: "Customer",
+  job: "Job",
+  item: "Product or service",
+  bill: "Bill",
+  purchase: "Card purchase",
+  invoice: "Invoice",
+  payment: "Payment",
+};
+
+/** What one record is, or what happened to it: a word, with its tone. */
+function rowState(r: SampleQboRow): { word: string; tone: Tone } {
+  switch (r.outcome) {
+    case "created":
+      return { word: "Added", tone: "positive" };
+    case "failed":
+      return { word: "Failed", tone: "risk" };
+    case "skipped":
+      return { word: "Left out", tone: "neutral" };
+    case "there":
+      return { word: "Already there", tone: "neutral" };
+    default:
+      return r.status === "create"
+        ? { word: "To add", tone: "accent" }
+        : r.status === "there"
+          ? { word: "Already there", tone: "neutral" }
+          : { word: "Left out", tone: "neutral" };
+  }
+}
+
+/**
+ * Owner, 2026-11-29: the sample company put into the Sandbox's QuickBooks (an Intuit sandbox
+ * company), so QuickBooks and Mezonas' records tell the same story. First a preview of what it
+ * would add and what is already there; Apply is the operator's sign-off on that preview, and each
+ * record goes in as a change they signed. Running it again adds nothing.
+ */
+export function SampleQuickBooks({ clientId }: { clientId: string }) {
+  const api = useApiClient();
+  const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
+  const [problem, setProblem] = useState<unknown>(null);
+  const [shown, setShown] = useState<{ result: SampleQboResult; requestId: string } | null>(null);
+
+  async function preview() {
+    setBusy("preview");
+    setProblem(null);
+    try {
+      const result = await api.call(apiRoutes.opsSandboxSampleQuickBooks, {
+        params: { id: clientId },
+        body: { apply: false },
+      });
+      // One request id per preview shown, so a second click on Apply makes nothing twice.
+      setShown({ result, requestId: crypto.randomUUID() });
+    } catch (e) {
+      setProblem(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function apply() {
+    if (!shown) return;
+    setBusy("apply");
+    setProblem(null);
+    try {
+      const result = await api.call(apiRoutes.opsSandboxSampleQuickBooks, {
+        params: { id: clientId },
+        body: { apply: true, confirm: shown.result.token, requestId: shown.requestId },
+      });
+      setShown({ result, requestId: shown.requestId });
+    } catch (e) {
+      setProblem(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const r = shown?.result;
+  return (
+    <div className="mt-6 border-t border-line pt-4" data-testid="ops-sample-qbo">
+      <h3 className="text-sm font-medium text-ink">In QuickBooks too</h3>
+      <p className="mt-1 text-sm text-ink-muted">
+        Puts Ridgeline Builders into the Sandbox's QuickBooks, an Intuit sandbox company only: its
+        accounts, vendors, customers and their jobs, products and services, bills, card purchases,
+        and six invoices, three of them more than 30 days overdue. You see what it adds first, and
+        each record goes in as a change you sign. Records already there are left as they are.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <Button
+          working={busy === "preview"}
+          disabled={busy !== null}
+          onClick={() => void preview()}
+          data-testid="ops-sample-qbo-preview"
+        >
+          Put it in QuickBooks
+        </Button>
+        {r && !r.applied && r.counts.create > 0 ? (
+          <Button
+            variant="primary"
+            working={busy === "apply"}
+            disabled={busy !== null}
+            onClick={() => void apply()}
+            data-testid="ops-sample-qbo-apply"
+          >
+            Apply
+          </Button>
+        ) : null}
+      </div>
+      {problem ? (
+        <div className="mt-3">
+          <ErrorNotice error={problem} />
+        </div>
+      ) : null}
+      {r ? (
+        <div className="mt-4" data-testid="ops-sample-qbo-result">
+          <p role="status" className="text-ink figures" data-testid="ops-sample-qbo-summary">
+            {r.applied
+              ? `Added ${r.counts.created} to ${r.connection.accountName ?? "QuickBooks"}${
+                  r.counts.failed > 0 ? `; ${r.counts.failed} failed` : ""
+                }.`
+              : r.counts.create === 0
+                ? `${r.connection.accountName ?? "QuickBooks"} already has the sample company: nothing to add.`
+                : `${r.counts.create} to add to ${r.connection.accountName ?? "QuickBooks"}, ${r.counts.there} already there, ${r.counts.skip} left out.`}
+          </p>
+          {r.notes.length > 0 ? (
+            <ul className="mt-2 flex flex-col gap-1 text-sm text-ink-muted">
+              {r.notes.map((n) => (
+                <li key={n}>{n}.</li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="dt mt-3 overflow-x-auto">
+            <table data-testid="ops-sample-qbo-rows">
+              <thead>
+                <tr className="dt-cols">
+                  <th>What</th>
+                  <th>Name</th>
+                  <th>In QuickBooks</th>
+                  <th>Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.rows.map((row) => {
+                  const state = rowState(row);
+                  return (
+                    <tr key={row.key} data-testid={`ops-sample-qbo-row-${row.key}`}>
+                      <td className="text-ink-muted">{KIND_WORDS[row.kind]}</td>
+                      <td className="text-ink figures">{row.name}</td>
+                      <td>
+                        <Badge tone={state.tone}>{state.word}</Badge>
+                      </td>
+                      <td className="text-sm text-ink-muted">{row.error ?? row.note ?? ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Owner, 2026-11-27: where the Sandbox's messages to its made-up people go instead (core
  * `sandboxRedirect`), so the operator can answer as them. Unset, those messages aren't sent.
@@ -188,7 +361,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
   const shownEmail = email ?? data?.email ?? "";
-  const shownPhone = phone ?? (data?.phone ? formatPhone(data.phone) : "");
+  const shownPhone = phone ?? phoneForField(data?.phone);
 
   async function save() {
     setBusy(true);
@@ -197,7 +370,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
     try {
       await api.call(apiRoutes.opsSetSandboxDelivery, {
         params: { id: clientId },
-        body: { email: shownEmail.trim() || null, phone: shownPhone.trim() || null },
+        body: { email: shownEmail.trim() || null, phone: phoneForApi(shownPhone) || null },
       });
       setEmail(undefined);
       setPhone(undefined);
@@ -243,11 +416,11 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
         </Field>
         <Field
           label="Texts and calls to"
-          hint="10 digits for a US number, or + and the country code"
+          hint="10 digits for a US number; another with its country code"
         >
           <PhoneInput
             value={shownPhone}
-            onValue={(v) => {
+            onChange={(v) => {
               setPhone(v);
               setSaved(false);
             }}

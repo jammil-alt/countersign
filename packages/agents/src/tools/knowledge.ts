@@ -171,24 +171,6 @@ export const KNOWLEDGE_TOOLS: readonly InternalTool[] = [knowledgeSearch, knowle
 
 /** The built-in skill over it: deterministic (tool mode), so any workflow or agent can use it. */
 export const KNOWLEDGE_SKILLS: readonly SkillDefinition[] = lazyObjects([
-  {
-    schemaVersion: 1,
-    id: "knowledge.search",
-    name: "Search what we know",
-    description:
-      "Finds the client's FAQs, policies, documents and the agent's notes that answer a question, with their sources.",
-    category: "knowledge",
-    mode: "tool",
-    handler: "knowledge.search",
-    tools: [],
-    input: lazy(() => knowledgeSearch.spec.input as Record<string, unknown>),
-    output: lazy(() => knowledgeSearch.spec.output as Record<string, unknown>),
-    settings: [],
-    summary: "Looked up {{count}} things we know about: {{query}}",
-    requiresConnectors: [],
-    requiresPacks: [],
-    producesAlerts: false,
-  },
   // v0.12 W1-G: writing in a person's voice (docs/plan.md §1.42). The draft is text for a later
   // send step, which still goes through the gate and the person's autonomy.
   {

@@ -312,8 +312,7 @@ export function TurnOnInSandbox({
           // and opens the step builder with Try it open, where a try is made.
           onTry={() => {
             setOpen(false);
-            if (base)
-              navigate(workflow ? `${base}/steps/${workflow}#try` : `${base}/versions#tests`);
+            if (base) navigate(workflow ? `${base}/steps/${workflow}#try` : `${base}/tests`);
           }}
           onStarted={(r) => {
             notifyAgentsChanged();

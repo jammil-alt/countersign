@@ -18,7 +18,6 @@ export const GOVERNANCE_TOPICS = [
   "data-handling",
   "people-and-roles",
 ] as const;
-export type GovernanceTopic = (typeof GOVERNANCE_TOPICS)[number];
 
 export const GOVERNANCE_TAGS = [...GOVERNANCE_TOPICS, ...OWNER_AREAS] as const;
 export const GovernanceTag = z.enum(GOVERNANCE_TAGS);

@@ -15,7 +15,6 @@ import {
   type DirectoryImportKind,
   type DirectoryListQuery,
   type DirectorySuggestion,
-  formatPhone,
   type ImportApplyBody,
   type ImportPreview,
   type ImportResult,
@@ -23,7 +22,6 @@ import {
   LOCALE_NAMES,
   LOCALES,
   type Locale,
-  normalizeEnteredPhone,
   ORGANIZATION_KINDS,
   type Organization,
   type OrganizationCreateInput,
@@ -44,7 +42,8 @@ import { AccessBadge, InviteContactAction } from "../people/People";
 import { PORTAL_PATHS } from "../portal/paths";
 import { RecordRuns } from "../records/RecordRuns";
 import { useAnswered, useDebounced } from "../runs/useDebounced";
-import { Field, PhoneInput, Select, TextArea, TextInput } from "../ui/forms";
+import { Field, Select, TextArea, TextInput } from "../ui/forms";
+import { PhoneInput, phoneForApi, phoneForField } from "../ui/PhoneInput";
 import { Loaded } from "../ui/page";
 import {
   Badge,
@@ -425,13 +424,14 @@ function People({
                         t("directory.person.noOrganization")}
                     </span>
                     <span className="block text-sm text-ink-muted">
-                      {/* Staging feedback (2026-11-27): one number for texts and WhatsApp is shown once. */}
+                      {/* Staging, 2026-11-27 ("2 numbers?"): a WhatsApp number that is the
+                          phone number shows once; one of its own says so. */}
                       {[
                         p.email,
-                        p.phone && p.phone === p.whatsapp
-                          ? t("directory.person.alsoWhatsapp", { phone: formatPhone(p.phone) })
-                          : p.phone && formatPhone(p.phone),
-                        p.whatsapp && p.whatsapp !== p.phone ? formatPhone(p.whatsapp) : null,
+                        p.phone ? phoneForField(p.phone) : null,
+                        p.whatsapp && p.whatsapp !== p.phone
+                          ? `${t("directory.field.whatsapp")} ${phoneForField(p.whatsapp)}`
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -529,7 +529,7 @@ export function PersonForm({
   const [where, setWhere] = useState("");
   const [name, setName] = useState(person?.name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
-  const [phone, setPhone] = useState(person?.phone ? formatPhone(person.phone) : "");
+  const [phone, setPhone] = useState(phoneForField(person?.phone));
   const [title, setTitle] = useState(person?.title ?? "");
   const [relationship, setRelationship] = useState<Relationship | "">(person?.relationship ?? "");
   const [organizationId, setOrganizationId] = useState(person?.organization?.id ?? "");
@@ -554,18 +554,11 @@ export function PersonForm({
     }
     setBusy(true);
     setMessage(null);
-    // The number as the API keeps it (+15125550177), or as typed for the API to refuse in words.
-    const typedPhone = phone.trim() ? (normalizeEnteredPhone(phone) ?? phone.trim()) : null;
     const body: ContactPatchInput & Pick<ContactCreateInput, "consent"> = person
       ? {
           name: name.trim(),
           email: email.trim() || null,
-          phone: typedPhone,
-          // Staging feedback (2026-11-27): a number that was also the WhatsApp number (the
-          // Sandbox sets both) changes as one; the form has no WhatsApp box to change it apart.
-          ...(person.whatsapp && person.whatsapp === person.phone && typedPhone !== person.phone
-            ? { whatsapp: typedPhone }
-            : {}),
+          phone: phoneForApi(phone) || null,
           title: title.trim() || null,
           relationship: relationship || null,
           organizationId: organizationId || null,
@@ -574,7 +567,7 @@ export function PersonForm({
       : {
           name: name.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
-          ...(typedPhone ? { phone: typedPhone } : {}),
+          ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(relationship ? { relationship } : {}),
           ...(organizationId ? { organizationId } : {}),
@@ -623,7 +616,7 @@ export function PersonForm({
         />
       </Field>
       <Field label={t("directory.field.phone")} hint={t("directory.person.phoneHint")}>
-        <PhoneInput value={phone} onValue={setPhone} data-testid={`${prefix}-phone`} />
+        <PhoneInput value={phone} onChange={setPhone} data-testid={`${prefix}-phone`} />
       </Field>
       <Field label={t("directory.field.title")}>
         <TextInput
@@ -791,7 +784,7 @@ function Organizations({
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
                     <span className="block text-sm text-ink-muted">
-                      {[o.website, o.email, o.phone && formatPhone(o.phone)]
+                      {[o.website, o.email, o.phone ? phoneForField(o.phone) : null]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -899,7 +892,7 @@ function OrganizationForm({
   const [kinds, setKinds] = useState<OrganizationKind[]>(organization?.kinds ?? []);
   const [website, setWebsite] = useState(organization?.website ?? "");
   const [email, setEmail] = useState(organization?.email ?? "");
-  const [phone, setPhone] = useState(organization?.phone ? formatPhone(organization.phone) : "");
+  const [phone, setPhone] = useState(phoneForField(organization?.phone));
   const [notes, setNotes] = useState(organization?.notes ?? "");
   const [language, setLanguage] = useState<Locale | "">(
     (organization?.language as Locale | null) ?? "",
@@ -918,7 +911,7 @@ function OrganizationForm({
           kinds,
           website: website.trim() || null,
           email: email.trim() || null,
-          phone: phone.trim() || null,
+          phone: phoneForApi(phone) || null,
           notes: notes.trim() || null,
           language: language || null,
         }
@@ -927,7 +920,7 @@ function OrganizationForm({
           kinds,
           ...(website.trim() ? { website: website.trim() } : {}),
           ...(email.trim() ? { email: email.trim() } : {}),
-          ...(phone.trim() ? { phone: phone.trim() } : {}),
+          ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
           ...(notes.trim() ? { notes: notes.trim() } : {}),
           ...(language ? { language } : {}),
         };
@@ -989,7 +982,7 @@ function OrganizationForm({
         <TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
       </Field>
       <Field label={t("directory.field.phone")}>
-        <PhoneInput value={phone} onValue={setPhone} />
+        <PhoneInput value={phone} onChange={setPhone} />
       </Field>
       <Field label={t("directory.field.language")} hint={t("directory.language.orgHint")}>
         <Select
@@ -1233,67 +1226,69 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           {pending.preview.more ? (
             <p className="mb-2 text-sm text-ink-muted">{t("directory.import.more")}</p>
           ) : null}
-          <div className="dt dt-ana">
-            <table>
-              <thead>
-                <tr className="dt-cols">
-                  <th />
-                  <th>{t("directory.import.row")}</th>
-                  <th>{t("directory.field.name")}</th>
-                  <th>{t("directory.import.what")}</th>
-                  <th>{t("directory.import.details")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pending.preview.rows.map((r) => (
-                  <tr key={r.row} data-testid={`directory-import-row-${r.row}`}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={t("directory.import.choose", { row: r.row })}
-                        disabled={r.action === "error" || r.action === "same"}
-                        checked={chosen.has(r.row)}
-                        onChange={(e) => {
-                          const next = new Set(chosen);
-                          if (e.target.checked) next.add(r.row);
-                          else next.delete(r.row);
-                          setChosen(next);
-                        }}
-                      />
-                    </td>
-                    <td className="figures">{r.row}</td>
-                    <td className="text-ink">{r.data?.name ?? "—"}</td>
-                    <td>
-                      <Badge tone={ACTION_TONE[r.action]}>{t(ACTION_KEY[r.action])}</Badge>
-                    </td>
-                    <td className="text-sm">
-                      {r.match ? (
-                        <span className="block text-ink-muted">
-                          {t("directory.import.matches", { name: r.match.name })}
-                        </span>
-                      ) : null}
-                      {r.changes.length > 0 ? (
-                        <span className="block text-ink">
-                          {r.changes
-                            .map(
-                              (c) =>
-                                `${directoryFieldName(c.field, i18n)}: ${directoryValue(c.after, i18n)}`,
-                            )
-                            .join("; ")}
-                        </span>
-                      ) : null}
-                      {r.changesAddress ? (
-                        <Badge tone="warning">{t("directory.import.changesAddress")}</Badge>
-                      ) : null}
-                      {r.problems.length > 0 ? (
-                        <span className="block text-risk">{r.problems.join("; ")}</span>
-                      ) : null}
-                    </td>
+          <Card>
+            <div className="dt dt-ana overflow-x-auto">
+              <table>
+                <thead>
+                  <tr className="dt-cols">
+                    <th />
+                    <th>{t("directory.import.row")}</th>
+                    <th>{t("directory.field.name")}</th>
+                    <th>{t("directory.import.what")}</th>
+                    <th>{t("directory.import.details")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {pending.preview.rows.map((r) => (
+                    <tr key={r.row} data-testid={`directory-import-row-${r.row}`}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={t("directory.import.choose", { row: r.row })}
+                          disabled={r.action === "error" || r.action === "same"}
+                          checked={chosen.has(r.row)}
+                          onChange={(e) => {
+                            const next = new Set(chosen);
+                            if (e.target.checked) next.add(r.row);
+                            else next.delete(r.row);
+                            setChosen(next);
+                          }}
+                        />
+                      </td>
+                      <td className="figures">{r.row}</td>
+                      <td className="text-ink">{r.data?.name ?? "—"}</td>
+                      <td>
+                        <Badge tone={ACTION_TONE[r.action]}>{t(ACTION_KEY[r.action])}</Badge>
+                      </td>
+                      <td className="text-sm">
+                        {r.match ? (
+                          <span className="block text-ink-muted">
+                            {t("directory.import.matches", { name: r.match.name })}
+                          </span>
+                        ) : null}
+                        {r.changes.length > 0 ? (
+                          <span className="block text-ink">
+                            {r.changes
+                              .map(
+                                (c) =>
+                                  `${directoryFieldName(c.field, i18n)}: ${directoryValue(c.after, i18n)}`,
+                              )
+                              .join("; ")}
+                          </span>
+                        ) : null}
+                        {r.changesAddress ? (
+                          <Badge tone="warning">{t("directory.import.changesAddress")}</Badge>
+                        ) : null}
+                        {r.problems.length > 0 ? (
+                          <span className="block text-risk">{r.problems.join("; ")}</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </section>
       ) : null}
 

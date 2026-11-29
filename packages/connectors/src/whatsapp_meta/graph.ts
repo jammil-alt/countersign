@@ -159,11 +159,6 @@ const FIXED_SEGMENTS: ReadonlySet<string> = new Set([
   "messages",
 ]);
 
-export interface GraphAnswer {
-  status: number;
-  body: unknown;
-}
-
 /** One Graph call. Throws MetaGraphError on an error answer; returns the parsed JSON otherwise. */
 export async function graphCall(
   fetch: FetchLike,

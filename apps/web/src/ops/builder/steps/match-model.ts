@@ -1,6 +1,5 @@
 // A Match step's settings as the form changes them (docs/step-model-plan.md §7). Pure.
 
-import { steps } from "@countersign/core";
 import type { MatchProfile, MatchSettings } from "./types";
 
 export const MATCH_TYPE_WORDS: Record<MatchSettings["type"], string> = {
@@ -8,11 +7,6 @@ export const MATCH_TYPE_WORDS: Record<MatchSettings["type"], string> = {
   semantic: "Semantic match",
   hybrid: "Hybrid: exact first, then semantic",
 };
-
-/** Fresh settings for a profile: its first allowed type, the schema's defaults for the rest. */
-export function settingsFor(profile: MatchProfile): MatchSettings {
-  return steps.MatchSettings.parse({ to: profile.id, type: profile.types[0] ?? "exact" });
-}
 
 /** Moving to another profile: the keys are the old profile's, so they reset; the type is clamped. */
 export function changeProfile(current: MatchSettings, profile: MatchProfile): MatchSettings {

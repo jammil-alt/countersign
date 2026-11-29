@@ -414,7 +414,7 @@ describe.skipIf(!h)("Loop skills (step model §8)", () => {
     it("refuses a step that names a skill that isn't a Loop", async () => {
       const res = await publishTemplate(
         "loop-not",
-        bundleWith("main", { skill: "docs.extract" }, "docs.extract"),
+        bundleWith("main", { skill: "docs.read-document" }, "docs.read-document"),
       );
       expect(res.status).toBe(422);
       expect(JSON.stringify(res.json)).toContain("isn't a Loop");

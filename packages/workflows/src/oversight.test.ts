@@ -2,8 +2,10 @@
 // executor applies the agent's verdicts on the fake runner; it never calls a model.
 
 import {
+  type FlowFixTested,
   OVERSIGHT_REVIEWS,
   OversightSettings,
+  type OwnerCallOutcome,
   type OwnerWatchedStep,
   processes,
   reviewsAfterSuccess,
@@ -12,6 +14,7 @@ import {
   successReviewDue,
 } from "@countersign/core";
 import { describe, expect, it } from "vitest";
+import { endsShortAfter, endsShortOf } from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN, SKILL, WRITE_TOOL, wf } from "./fakes.test-helper";
 // R6
@@ -22,7 +25,15 @@ import {
   ownerReviewsFailureOf,
   ownerStepInput,
 } from "./oversight";
-import type { OversightPort, OversightRequest, OversightVerdict } from "./ports";
+import type {
+  FlowFixPort,
+  FlowFixRequest,
+  OversightPort,
+  OversightRequest,
+  OversightVerdict,
+  OwnerCallPort,
+  OwnerCallRequest,
+} from "./ports";
 import { inboxEventType } from "./runner";
 
 /** A port that answers from a script, in order, and records what it was asked. */
@@ -67,6 +78,332 @@ function trims(h: Harness) {
       : { kind: "done", output: { name } };
   };
 }
+
+// v0.26 (§10.26): a result that would send the run down a path ending short of its goal is
+// reviewed before the run takes it, and the owner can make the run reach its goal in the run.
+describe("a run about to end short of its goal", () => {
+  /** Code the receipts, then a fork whose "nothing coded" path ends at a failed End. */
+  const coding = () =>
+    wf([
+      lookup({ id: "code", name: "Code each receipt", input: { paidWith: "{{trigger.paid}}" } }),
+      {
+        id: "book",
+        kind: "if",
+        name: "Anything to book?",
+        paths: [
+          {
+            id: "none",
+            name: "Nothing could be coded",
+            when: {
+              match: "all",
+              rules: [{ field: "{{steps.code.output.count}}", op: "=", value: 0 }],
+            },
+            steps: [{ id: "needs", kind: "stop", name: "Needs a person", status: "failed" }],
+          },
+        ],
+        otherwise: { id: "booked", steps: [] },
+      },
+    ]);
+
+  it("reviews the result, retries it with an instruction, and the run goes on", async () => {
+    const h = new Harness();
+    h.handlers.code = (req) => {
+      const help = (req.input as { help?: string }).help;
+      return { kind: "done", output: { count: help ? 2 : 0 } };
+    };
+    const o = port({
+      action: "retry_with",
+      input: { paidWith: "own card", help: "Book it as a bill to the employee." },
+      note: "Nothing coded; she paid personally.",
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      { paid: "own card" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toEqual([
+      expect.objectContaining({
+        nodeId: "code",
+        cause: "checkpoint",
+        output: { count: 0 },
+        signals: [
+          {
+            kind: "ends_short",
+            fork: "Anything to book?",
+            path: "Nothing could be coded",
+            end: "Needs a person",
+          },
+        ],
+      }),
+    ]);
+    expect(h.agentCalls.at(-1)).toMatchObject({
+      input: { paidWith: "own card", help: "Book it as a bill to the employee." },
+    });
+  });
+
+  // Staging, 2026-11-29 (R-638fc7): the owner's instruction was refused by the step's own rules;
+  // the next review hears so, instead of deciding again as if nothing had been tried.
+  it("tells the next review its instruction didn't get the step to finish", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+    const o = port(
+      {
+        action: "retry_with",
+        input: { paidWith: "own card", help: "Use account 33 as the paid-from account." },
+        note: "Use A/P.",
+      },
+      { action: "continue", note: "Let the bookkeeper have it." },
+    );
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      { paid: "own card" },
+    );
+    expect(o.requests).toHaveLength(2);
+    expect(o.requests[0]).not.toHaveProperty("conversation");
+    expect(o.requests[1]?.conversation).toEqual([
+      expect.objectContaining({
+        question: "You told the step: Use account 33 as the paid-from account.",
+        answer: expect.stringContaining("still couldn't finish"),
+      }),
+    ]);
+  });
+
+  it("can correct the result instead, and the run goes on with it", async () => {
+    const h = new Harness();
+    let runs = 0;
+    h.handlers.code = () => {
+      runs++;
+      return { kind: "done", output: { count: 0 } };
+    };
+    const o = port({ action: "correct", output: { count: 2 }, note: "Both receipts were coded." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      {},
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // The step didn't run again; its row and what the fork read are the corrected result.
+    expect(runs).toBe(1);
+    expect(h.row("code")?.output).toEqual({ count: 2 });
+  });
+
+  it("lets the run go on unreviewed when its result takes a path that reaches the goal", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 2 } });
+    const o = port();
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      { paid: "company card" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toEqual([]);
+  });
+
+  it("ends as the plan says when the owner lets it go on", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+    const o = port({ action: "continue", note: "Nothing to book is right here." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      coding(),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(o.requests).toHaveLength(1);
+  });
+
+  // v0.26: the goal check also looks at an End right after the step, and a fork opening a path.
+  it("reviews a result the run would end on at a failed End right after it", async () => {
+    const h = new Harness();
+    h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+    const o = port({ action: "continue", note: "Nothing to book is right." });
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: {} }),
+        { id: "needs", kind: "stop", name: "Needs a person", status: "failed" },
+      ]),
+      {},
+    );
+    expect(o.requests[0]?.signals).toEqual([{ kind: "ends_short", end: "Needs a person" }]);
+    const fork = coding().steps[1] as processes.IfStep;
+    const scope = { trigger: {}, steps: {} } as never;
+    const nested = {
+      ...fork,
+      paths: [],
+      otherwise: { id: "o", steps: [fork] },
+    } as processes.IfStep;
+    expect(endsShortAfter(nested, "code", { count: 0 }, scope)).toMatchObject({
+      kind: "ends_short",
+      end: "Needs a person",
+    });
+    expect(endsShortAfter(nested, "code", { count: 1 }, scope)).toBeNull();
+  });
+
+  it("reads which path a result would take with the fork's own rules", () => {
+    const fork = coding().steps[1] as processes.IfStep;
+    const scope = { trigger: {}, steps: {} } as never;
+    expect(endsShortOf(fork, "code", { count: 0 }, scope)).toMatchObject({ kind: "ends_short" });
+    expect(endsShortOf(fork, "code", { count: 1 }, scope)).toBeNull();
+    expect(endsShortOf({ ...fork, decide: "agent" }, "code", { count: 0 }, scope)).toBeNull();
+  });
+});
+
+// v0.26 (§10.26): a step's question goes to its owner first.
+describe("a step that asks how to handle a case", () => {
+  const asking = (h: Harness) => {
+    h.handlers.lookup = (req) => {
+      const help = (req.input as { help?: string }).help;
+      return help
+        ? { kind: "done", output: { name: help } }
+        : { kind: "done", output: { needsHelp: { question: "Which account?", tried: [] } } };
+    };
+  };
+
+  it("is answered by the owner when it can, and nobody is asked", async () => {
+    const h = new Harness();
+    asking(h);
+    const o = port({
+      action: "retry_with",
+      input: { name: "Acme", help: "Use account 92, Employee reimbursements." },
+      note: "The chart has a reimbursements account.",
+    });
+    const runner = new FakeStepRunner({ onWait: "block" });
+    const asked: string[] = [];
+    runner.onWaitStarted = (name) => asked.push(name);
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests[0]).toMatchObject({
+      nodeId: "lookup:help",
+      cause: "checkpoint",
+      signals: [{ kind: "asked_for_help", question: "Which account?" }],
+      allowed: ["continue", "retry_with", "stop"],
+    });
+    expect(asked).toEqual([]);
+    expect(h.agentCalls.at(-1)).toMatchObject({
+      input: { help: "Use account 92, Employee reimbursements." },
+      keyNode: "lookup:ho1",
+    });
+  });
+
+  it("goes to the person when the owner passes it on", async () => {
+    const h = new Harness();
+    asking(h);
+    const o = port({ action: "continue", note: "Only the bookkeeper knows." });
+    const runner = new FakeStepRunner({ onWait: "block" });
+    runner.onWaitStarted = (_name, type) =>
+      runner.deliver(type, { approved: true, answer: { keep: "once", answer: "Checking." } });
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toHaveLength(1);
+    expect(h.agentCalls.at(-1)).toMatchObject({
+      input: { help: { from: "person", answer: "Checking." } },
+    });
+  });
+});
+
+// Staging, 2026-11-29 (R-5b57fd): the person's answer asked for what the step can't do (create an
+// account); the re-run came back short, and the owner takes it up with the question and answer.
+describe("a step's re-run after a person's answer that still comes back short", () => {
+  it("goes to the owner with what was asked and answered, who can make the change", async () => {
+    const h = new Harness();
+    let made = false;
+    h.handlers.code = (req) => {
+      const help = (req.input as { help?: string }).help;
+      if (!help) {
+        return { kind: "done", output: { needsHelp: { question: "Which account?", tried: [] } } };
+      }
+      return { kind: "done", output: { count: made ? 2 : 0 } };
+    };
+    h.handlers["code:owner:11:change"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: true, by: "u-lead" }) },
+    });
+    h.resumeHandler = (req) => {
+      made = req.resolution.approved === true;
+      return { kind: "done", output: { id: "acc-9" } };
+    };
+    const o = port(
+      { action: "continue", note: "Only the bookkeeper knows." },
+      {
+        action: "change",
+        tool: WRITE_TOOL.id,
+        input: { name: "Dana Whitfield personal card" },
+        note: "The person asked for a new card account.",
+      },
+      {
+        action: "retry_with",
+        input: { paidWith: "own card", help: "Use account acc-9." },
+        note: "Made it; book to it.",
+      },
+    );
+    const runner = new FakeStepRunner({ onWait: "block" });
+    runner.onWaitStarted = (_name, type) =>
+      runner.deliver(type, {
+        approved: true,
+        answer: { keep: "once", answer: "Create a credit card account for her and use it." },
+      });
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: { paidWith: "{{trigger.paid}}" } }),
+        {
+          id: "book",
+          kind: "if",
+          name: "Anything to book?",
+          paths: [
+            {
+              id: "none",
+              name: "Nothing could be coded",
+              when: {
+                match: "all",
+                rules: [{ field: "{{steps.code.output.count}}", op: "=", value: 0 }],
+              },
+              steps: [{ id: "needs", kind: "stop", name: "Needs a person", status: "failed" }],
+            },
+          ],
+          otherwise: { id: "booked", steps: [] },
+        },
+      ]),
+      { paid: "own card" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // The step's question first (passed on), then the re-run, reviewed with what was said.
+    expect(o.requests[1]).toMatchObject({
+      nodeId: "code",
+      seq: 11,
+      cause: "checkpoint",
+      conversation: [
+        {
+          question: "The step asked: Which account?",
+          answer: "The person answered: Create a credit card account for her and use it.",
+        },
+      ],
+    });
+    expect(h.agentCalls.find((c) => c.nodeId === "code:owner:11:change")).toBeDefined();
+    expect(h.agentCalls.at(-1)).toMatchObject({ input: { help: "Use account acc-9." } });
+  });
+});
 
 describe("run oversight on failures", () => {
   it("changes nothing without a port, or with review off", async () => {
@@ -290,9 +627,54 @@ describe("run oversight on failures", () => {
     expect(runner.names()).toEqual([
       "lookup",
       "lookup:oversee:1",
+      // v0.25: with no deadline of the step's, 2 business days, worked out once.
+      "lookup:oversee:1:ask:due",
       "lookup:oversee:1:ask:check",
       "lookup:oversee:1:ask:received",
       "lookup:retry:1",
+    ]);
+  });
+
+  // v0.25 (§10.26): a two-way loop. An answer in words goes back to the owner, which reviews the
+  // same attempt again with the conversation, then decides (here: retries with a corrected input).
+  it("reviews again with a person's answer in words, then acts on it", async () => {
+    const h = new Harness();
+    trims(h);
+    const item = h.approvalItem({ approved: true, by: "u-1", answer: "It's Acme, no space." });
+    const o = port(
+      {
+        action: "ask",
+        inboxItemId: item,
+        note: "Not sure which vendor.",
+        question: "Which vendor is it?",
+      },
+      { action: "retry_with", input: { name: "Acme" }, note: "The person named it." },
+    );
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Acme " },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toHaveLength(2);
+    expect(o.requests[0]).not.toHaveProperty("conversation");
+    expect(o.requests[1]).toMatchObject({
+      seq: 2,
+      attempts: 1,
+      conversation: [{ question: "Which vendor is it?", answer: "It's Acme, no space." }],
+    });
+    // No run of the step between the answer and the second review.
+    expect(runner.names()).toEqual([
+      "lookup",
+      "lookup:oversee:1",
+      // v0.25: with no deadline of the step's, 2 business days, worked out once.
+      "lookup:oversee:1:ask:due",
+      "lookup:oversee:1:ask:check",
+      "lookup:oversee:1:ask:received",
+      "lookup:oversee:2",
+      "lookup:retry:2",
     ]);
   });
 
@@ -534,5 +916,535 @@ describe("the owner's watch", () => {
       empty,
     );
     expect(watched).toMatchObject({ errorKey: "", signals: empty });
+  });
+});
+
+// v0.25 (§10.26): the owner proposes one of the agent's writes so a step can finish; a person
+// approves it, and the owner reviews the step again with what came of it.
+describe("the owner's change", () => {
+  /** The lookup fails until the account it needs exists. */
+  function needsAccount(h: Harness) {
+    let made = false;
+    h.handlers.lookup = () =>
+      made
+        ? { kind: "done", output: { name: "Mastercard" } }
+        : { kind: "failed", error: "no account named Mastercard" };
+    h.handlers["lookup:owner:1:change"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: true, by: "u-lead" }) },
+    });
+    h.resumeHandler = (req) => {
+      made = req.resolution.approved === true;
+      return { kind: "done", output: { id: "acc-1", written: made } };
+    };
+  }
+  const change: OversightVerdict = {
+    action: "change",
+    tool: WRITE_TOOL.id,
+    input: { name: "Mastercard" },
+    note: "The account the step books to doesn't exist.",
+  };
+
+  it("makes it as an approved external action of its own, then retries the step", async () => {
+    const h = new Harness();
+    needsAccount(h);
+    const o = port(change, { action: "retry", after: "1 second", note: "Made it; try again." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Mastercard" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // Its own node, key and row, with approval required whatever the step says.
+    const made = h.agentCalls.find((c) => c.nodeId === "lookup:owner:1:change");
+    expect(made).toMatchObject({
+      step: { kind: "action", tool: WRITE_TOOL.id, input: { name: "Mastercard" } },
+      approval: { required: "required", onReject: "continue" },
+    });
+    expect(h.row("lookup:owner:1:change")).toMatchObject({
+      nodeType: "write",
+      status: "succeeded",
+    });
+    expect(h.resumeCalls).toHaveLength(1);
+    // Changes are offered while some are left; the next review reads what came of it.
+    expect(o.requests[0]?.changes).toEqual({ left: 3 });
+    expect(o.requests[1]?.changes).toEqual({ left: 2 });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toContain("approved it and it was made");
+  });
+
+  it("goes back to the owner when the person declines, and makes nothing", async () => {
+    const h = new Harness();
+    needsAccount(h);
+    h.handlers["lookup:owner:1:change"] = () => ({
+      kind: "approval",
+      pending: { inboxItemId: h.approvalItem({ approved: false, by: "u-lead" }) },
+    });
+    const o = port(change, { action: "stop", note: "They said no." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      { vendor: "Mastercard" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toContain("declined the change");
+  });
+});
+
+// v0.25 (§10.26): the loop's limits. A step counts once toward `maxPerRun` however many moves its
+// loop makes; every decision, lookup and change is one of the run's 12 moves.
+describe("the owner's loop limits", () => {
+  it("lets one step's loop go on past maxPerRun, which counts steps, not moves", async () => {
+    const h = new Harness();
+    trims(h);
+    const item = h.approvalItem({ approved: true, by: "u-1", answer: "It's Acme, no space." });
+    const o = port(
+      { action: "ask", inboxItemId: item, note: "Which vendor?", question: "Which vendor?" },
+      { action: "retry_with", input: { name: "Acme" }, note: "The person named it." },
+    );
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings({ maxPerRun: 1 }) } }),
+      wf([lookup()]),
+      { vendor: "Acme " },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    expect(o.requests).toHaveLength(2);
+  });
+
+  it("stops reviewing once the run's moves are used, counting lookups", async () => {
+    const h = new Harness();
+    h.handlers.lookup = () => ({ kind: "failed", error: "locked" });
+    const o = port({
+      action: "retry",
+      after: "1 second",
+      note: "Try again.",
+      lookups: 12,
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() } }),
+      wf([lookup()]),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    // The first review's 12 lookups and its retry used the run's moves: no second review.
+    expect(o.requests).toHaveLength(1);
+  });
+});
+
+// v0.26 (§10.26, build stage 3): when nothing inside the plan can reach the run's goal, the owner
+// drafts a fix to the flow; the run waits for the draft's test run, then ends to go on on the
+// draft, or the owner reviews again with why the draft wasn't used.
+describe("the owner's draft fix to the flow", () => {
+  const fixFlow: OversightVerdict = {
+    action: "fix_flow",
+    fix: "Add a step that makes the vendor before looking it up.",
+    note: "The plan has no path for a vendor that doesn't exist yet.",
+    sources: ["run-0"],
+  };
+  const retry: OversightVerdict = { action: "retry", after: "1 second", note: "Maybe passing." };
+
+  /** A port that drafts as scripted and reports the test run's states in turn. */
+  function fixPort(drafted: Awaited<ReturnType<FlowFixPort["draft"]>>, ...states: FlowFixTested[]) {
+    const drafts: FlowFixRequest[] = [];
+    const looks: { testRunId: string; stepRunId: string }[] = [];
+    const p: FlowFixPort = {
+      async draft(req) {
+        drafts.push(req);
+        return drafted;
+      },
+      async tested(req) {
+        looks.push({ testRunId: req.testRunId, stepRunId: req.stepRunId });
+        return states.length > 1 ? (states.shift() as FlowFixTested) : (states[0] as FlowFixTested);
+      },
+    };
+    return { port: p, drafts, looks };
+  }
+  const ok = {
+    ok: true as const,
+    versionId: "v-draft",
+    version: 4,
+    testRunId: "0192f7a0-0000-7000-8000-0000000000aa",
+    from: "lookup",
+  };
+  const failingLookup = (h: Harness) => {
+    h.handlers.lookup = () => ({ kind: "failed", error: "no vendor named Acme" });
+  };
+
+  it("drafts after a retry failed again, waits for the test, and ends to go on on the draft", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow);
+    const f = fixPort(ok, { status: "running" }, { status: "succeeded" });
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    // The run ends here, cleanly, to go on on the draft: apps/api starts the continuation.
+    expect(result).toMatchObject({
+      status: "cancelled",
+      reason: "continued_on_draft",
+      nodeId: "lookup",
+      continueOn: {
+        versionId: "v-draft",
+        from: "lookup",
+        testRunId: ok.testRunId,
+        nodeId: "lookup",
+        seq: 2,
+        stepName: "Find the vendor",
+        fix: fixFlow.action === "fix_flow" ? fixFlow.fix : "",
+        tested: { status: "succeeded" },
+      },
+    });
+    // Never on a failure's first review: the smallest fix first.
+    expect(o.requests[0]?.flowFix).toBeUndefined();
+    expect(o.requests[1]?.flowFix).toEqual({ left: 1 });
+    // The draft keeps its own row, and the port was given the evidence.
+    const row = h.row("lookup:owner:2:fix");
+    expect(row).toMatchObject({ nodeType: "flow_fix", status: "succeeded" });
+    expect(f.drafts[0]).toMatchObject({
+      nodeId: "lookup",
+      seq: 2,
+      stepRunId: row?.id,
+      cause: "failed",
+      error: "no vendor named Acme",
+      fix: "Add a step that makes the vendor before looking it up.",
+      sources: ["run-0"],
+    });
+    // Looked once, waited a round (the event never came), looked again.
+    expect(f.looks).toHaveLength(2);
+    expect(runner.names("wait")).toContain("lookup:owner:2:fix:wait:1");
+  });
+
+  it("wakes on the test run's end event", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow);
+    const f = fixPort(ok, { status: "running" }, { status: "succeeded" });
+    const runner = new FakeStepRunner({ onWait: "block" });
+    let woken = "";
+    runner.onWaitStarted = (_name, type) => {
+      woken = type;
+      runner.deliver(type, { status: "succeeded" });
+    };
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "cancelled", reason: "continued_on_draft" });
+    expect(woken).toBe("flowfix-0192f7a00000700080000000000000aa");
+  });
+
+  it("gives a refused draft back to the owner, who reviews again, and drafts once per run", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow, { action: "stop", note: "Nothing else to do." });
+    const f = fixPort({
+      ok: false,
+      reason: "the draft adds a connection the agent doesn't have",
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(o.requests[2]?.conversation?.at(-1)).toEqual({
+      question:
+        "You drafted a fix to the flow: Add a step that makes the vendor before looking it up.",
+      answer: "The draft wasn't used: the draft adds a connection the agent doesn't have",
+    });
+    // The run's one draft is used.
+    expect(o.requests[2]?.flowFix).toBeUndefined();
+    expect(h.row("lookup:owner:2:fix")).toMatchObject({ status: "failed" });
+    expect(f.looks).toHaveLength(0);
+  });
+
+  it("doesn't go on on a draft whose test run failed", async () => {
+    const h = new Harness();
+    failingLookup(h);
+    const o = port(retry, fixFlow, { action: "stop", note: "The fix didn't hold." });
+    const f = fixPort(ok, { status: "failed", reason: "the step after it failed" });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, flowFix: f.port }),
+      wf([lookup()]),
+      { vendor: "Acme" },
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(result.continueOn).toBeUndefined();
+    expect(o.requests[2]?.conversation?.at(-1)?.answer).toBe(
+      "The draft wasn't used: its test run on this run's inputs failed: the step after it failed",
+    );
+    expect(h.row("lookup:owner:2:fix")).toMatchObject({ status: "failed" });
+  });
+
+  it("is offered on a result about to end the run short, and never without a port", async () => {
+    const coding = () =>
+      wf([
+        lookup({ id: "code", name: "Code each receipt", input: {} }),
+        {
+          id: "book",
+          kind: "if",
+          name: "Anything to book?",
+          paths: [
+            {
+              id: "none",
+              name: "Nothing could be coded",
+              when: {
+                match: "all",
+                rules: [{ field: "{{steps.code.output.count}}", op: "=", value: 0 }],
+              },
+              steps: [{ id: "needs", kind: "stop", name: "Needs a person", status: "failed" }],
+            },
+          ],
+          otherwise: { id: "booked", steps: [] },
+        },
+      ]);
+    for (const withPort of [true, false]) {
+      const h = new Harness();
+      h.handlers.code = () => ({ kind: "done", output: { count: 0 } });
+      const o = port({ action: "continue", note: "It really is nothing." });
+      const f = fixPort(ok, { status: "succeeded" });
+      await executeProcess(
+        new FakeStepRunner(),
+        h.context({
+          oversight: { port: o.port, settings: settings() },
+          ...(withPort ? { flowFix: f.port } : {}),
+        }),
+        coding(),
+        {},
+      );
+      expect(o.requests[0]?.flowFix).toEqual(withPort ? { left: 1 } : undefined);
+    }
+  });
+});
+
+// v0.25 (§10.26, build stage 4): the owner calls another of the client's processes. The run waits
+// for the called run's end, and what came of it goes back to the owner, who reviews again.
+describe("the owner's call of another process", () => {
+  const CALLED = "0192f7a0-0000-7000-8000-0000000000cc";
+  const call: OversightVerdict = {
+    action: "call",
+    process: "ledger/create-account",
+    agentId: "0192f7a0-0000-7000-8000-0000000000f1",
+    agentName: "Ledger",
+    workflowName: "Create an account",
+    input: { name: "Mastercard" },
+    note: "Ledger makes accounts; the step needs one.",
+  };
+  const retry: OversightVerdict = { action: "retry", after: "1 second", note: "It exists now." };
+
+  /** A port that starts as scripted and reports the called run's states in turn. */
+  function callPort(
+    started: Awaited<ReturnType<OwnerCallPort["start"]>>,
+    ...states: OwnerCallOutcome[]
+  ) {
+    const starts: OwnerCallRequest[] = [];
+    const looks: string[] = [];
+    const p: OwnerCallPort = {
+      async start(req) {
+        starts.push(req);
+        return started;
+      },
+      async outcome(req) {
+        looks.push(req.calledRunId);
+        return states.length > 1
+          ? (states.shift() as OwnerCallOutcome)
+          : (states[0] as OwnerCallOutcome);
+      },
+    };
+    return { port: p, starts, looks };
+  }
+  /** The lookup fails until the called process has made the account. */
+  function needsAccount(h: Harness, made: () => boolean) {
+    h.handlers.lookup = () =>
+      made()
+        ? { kind: "done", output: { name: "Mastercard" } }
+        : { kind: "failed", error: "no account named Mastercard" };
+  }
+
+  it("starts it, waits for it to end, gives the owner what came of it, and retries", async () => {
+    const h = new Harness();
+    const c = callPort(
+      { ok: true, runId: CALLED },
+      { status: "running" },
+      { status: "succeeded", output: { accountId: "92" }, sources: ["rec-9"] },
+    );
+    needsAccount(h, () => c.looks.length >= 2);
+    const o = port(call, retry);
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      { vendor: "Mastercard" },
+    );
+    expect(result).toEqual({ status: "succeeded" });
+    // Offered while calls are left; started once, under the call's own durable name.
+    expect(o.requests[0]?.calls).toEqual({ left: 3 });
+    expect(o.requests[1]?.calls).toEqual({ left: 2 });
+    expect(c.starts).toEqual([
+      {
+        run: RUN,
+        nodeId: "lookup:owner:1:call",
+        process: "ledger/create-account",
+        input: { name: "Mastercard" },
+      },
+    ]);
+    // Looked once, waited a round (the event never came), looked again.
+    expect(c.looks).toEqual([CALLED, CALLED]);
+    expect(runner.names("wait")).toContain("lookup:owner:1:call:wait:1");
+    // What came of it reached the next review, as data.
+    expect(o.requests[1]?.conversation?.[0]).toEqual({
+      question:
+        'You called Create an account on Ledger (ledger/create-account) with {"name":"Mastercard"}',
+      answer:
+        'Create an account on Ledger ran and finished. What it gave: {"accountId":"92"}. Its sources: rec-9.',
+    });
+    // Its own row keeps what was called and what came of it.
+    expect(h.row("lookup:owner:1:call")).toMatchObject({
+      nodeType: "owner_call",
+      status: "succeeded",
+      output: {
+        process: "ledger/create-account",
+        agentName: "Ledger",
+        test: false,
+        calledRunId: CALLED,
+        outcome: { status: "succeeded", output: { accountId: "92" } },
+      },
+      summary: "Started Create an account on Ledger: done",
+    });
+  });
+
+  it("wakes on the called run's end event", async () => {
+    const h = new Harness();
+    const c = callPort({ ok: true, runId: CALLED }, { status: "running" }, { status: "failed" });
+    h.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    const o = port(call, { action: "stop", note: "Ledger couldn't make it." });
+    const runner = new FakeStepRunner({ onWait: "block" });
+    let woken = "";
+    runner.onWaitStarted = (_name, type) => {
+      woken = type;
+      runner.deliver(type, { status: "failed" });
+    };
+    const result = await executeProcess(
+      runner,
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(woken).toBe("ownercall-0192f7a00000700080000000000000cc");
+    // A called run that failed is one more fact for the owner, not the end of the loop.
+    expect(o.requests[1]?.conversation?.[0]?.answer).toBe(
+      "Create an account on Ledger ran and failed.",
+    );
+  });
+
+  it("in a test run starts nothing and records what it would have called", async () => {
+    const h = new Harness({ ...RUN, mode: "test" });
+    const c = callPort({ ok: true, runId: CALLED }, { status: "succeeded" });
+    h.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    const o = port(call, { action: "stop", note: "Nothing to do in a test." });
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      {},
+    );
+    expect(c.starts).toHaveLength(0);
+    expect(c.looks).toHaveLength(0);
+    expect(h.row("lookup:owner:1:call")).toMatchObject({
+      nodeType: "owner_call",
+      status: "succeeded",
+      output: { test: true, outcome: { status: "test" }, input: { name: "Mastercard" } },
+      summary: "Would start Create an account on Ledger (test run, nothing started)",
+    });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toMatch(/test run.*nothing was started/);
+  });
+
+  it("gives a refused call back to the owner, who reviews again", async () => {
+    const h = new Harness();
+    const c = callPort({ ok: false, reason: "calls go at most 3 deep, so this one didn't start" });
+    h.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    const o = port(call, { action: "stop", note: "Can't call it." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(c.looks).toHaveLength(0);
+    expect(h.row("lookup:owner:1:call")).toMatchObject({
+      status: "failed",
+      output: { outcome: { status: "not_started" } },
+      summary: "Couldn't start Create an account on Ledger",
+    });
+    expect(o.requests[1]?.conversation?.[0]?.answer).toBe(
+      "The call didn't start: calls go at most 3 deep, so this one didn't start.",
+    );
+  });
+
+  it("calls at most 3 times in the run, each one of its moves, and never without a port", async () => {
+    const h = new Harness();
+    const c = callPort({ ok: true, runId: CALLED }, { status: "failed" });
+    h.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    const o = port(call, call, call, { action: "stop", note: "Enough." });
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      {},
+    );
+    expect(c.starts.map((s) => s.nodeId)).toEqual([
+      "lookup:owner:1:call",
+      "lookup:owner:2:call",
+      "lookup:owner:3:call",
+    ]);
+    expect(o.requests.map((r) => r.calls)).toEqual([
+      { left: 3 },
+      { left: 2 },
+      { left: 1 },
+      undefined,
+    ]);
+
+    // Without a port, calls are never offered: the review is asked as before.
+    const plain = new Harness();
+    plain.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    const p = port({ action: "stop", note: "No." });
+    await executeProcess(
+      new FakeStepRunner(),
+      plain.context({ oversight: { port: p.port, settings: settings() } }),
+      wf([lookup()]),
+      {},
+    );
+    expect(p.requests[0]?.calls).toBeUndefined();
+  });
+
+  it("stops calling once the run's moves are used", async () => {
+    const h = new Harness();
+    const c = callPort({ ok: true, runId: CALLED }, { status: "failed" });
+    h.handlers.lookup = () => ({ kind: "failed", error: "no account named Mastercard" });
+    // The first review's 11 lookups and its call use the run's 12 moves: no second review.
+    const o = port({ ...call, lookups: 11 }, { action: "stop", note: "Never asked." });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: o.port, settings: settings() }, ownerCall: c.port }),
+      wf([lookup()]),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed" });
+    expect(c.starts).toHaveLength(1);
+    expect(o.requests).toHaveLength(1);
   });
 });

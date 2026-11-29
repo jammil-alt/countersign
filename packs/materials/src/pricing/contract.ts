@@ -441,9 +441,6 @@ export function termsMismatch(input: {
   return out;
 }
 
-/** The per-line contract rules, in a fixed order (beside OBSERVATION_RULES). */
-export const CONTRACT_RULES = [contractVariance, notOnContract] as const;
-
 /**
  * Every contract alert for one invoice: whether a contract holds on its date, then each priced
  * line against it, then its terms. Lines whose item has no agreed price in a contract that lists

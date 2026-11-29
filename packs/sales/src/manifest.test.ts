@@ -1,5 +1,6 @@
 // The Sales pack's manifest (docs/plan.md §1.164): it parses, its tools are the pack's and the Sales
-// area's, only the two that embed or ask a model say so, and it names the connection it needs.
+// area's reads, none calls a model (the match is the CRM records profile, run by core's Match
+// engine), and it names the connection it needs.
 
 import { PackManifest } from "@countersign/core";
 import { describe, expect, it } from "vitest";
@@ -11,8 +12,6 @@ describe("the Sales pack's manifest", () => {
     expect(m.id).toBe("sales");
     expect(m.name).toBe("Sales");
     expect(m.tools.map((t) => t.id).sort()).toEqual([
-      "sales.keys.refresh",
-      "sales.match_records",
       "sales.matches.confirmed",
       "sales.records.lookup",
     ]);
@@ -26,7 +25,7 @@ describe("the Sales pack's manifest", () => {
       expect(t.area).toBe("sales");
     }
     const usesModel = salesManifest.tools.filter((t) => t.usesModel).map((t) => t.id);
-    expect(usesModel.sort()).toEqual(["sales.keys.refresh", "sales.match_records"]);
+    expect(usesModel).toEqual([]);
     for (const id of ["sales.records.lookup", "sales.matches.confirmed"]) {
       const read = salesManifest.tools.find((t) => t.id === id);
       expect(read, id).toMatchObject({ sideEffect: "none", verb: "read" });
@@ -41,12 +40,8 @@ describe("the Sales pack's manifest", () => {
     expect(salesManifest.intakeSection).toMatchObject({ kind: "area", area: "sales" });
   });
 
-  it("gives the match its threshold and fields as the step's settings", () => {
-    const match = SALES_SKILLS.find((s) => s.id === "sales.match-records");
-    expect(match?.settings.map((s) => [s.key, s.default])).toEqual([
-      ["match_threshold", 0.9],
-      ["match_on", ""],
-    ]);
-    for (const s of SALES_SKILLS) expect(s.requiresPacks).toEqual(["sales"]);
+  it("matches with the CRM records profile, not a skill of its own", () => {
+    expect(SALES_SKILLS).toEqual([]);
+    expect(salesManifest.matchProfiles?.map((p) => p.id)).toEqual(["crm-records"]);
   });
 });

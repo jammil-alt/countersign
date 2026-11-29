@@ -721,8 +721,110 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     return response(200, { [entity]: clone(row), time: now().toISOString() });
   }
 
+  // ── The sales writes (owner, 2026-11-29) ──────────────────────────────────────────────────
+
+  let nextSalesId = 400;
+
+  /** A new customer, or a job under one (POST /customer without an Id). */
+  function createCustomer(body: Entity): HttpResponseLike {
+    if (typeof body.DisplayName !== "string" || body.DisplayName.trim() === "") {
+      throw new FakeFault(400, "2020", "Required param missing, need to supply the required value");
+    }
+    if (nameTaken(body.DisplayName))
+      throw new FakeFault(400, "6240", "Duplicate Name Exists Error");
+    const parent = body.ParentRef as { value?: string } | undefined;
+    const p = parent ? table("Customer").get(String(parent.value)) : undefined;
+    if (parent && !p) throw invalidRef();
+    const row: Entity = {
+      ...clone(body),
+      Id: String(nextSalesId++),
+      SyncToken: "0",
+      domain: "QBO",
+      sparse: false,
+      Active: true,
+      Balance: 0,
+      FullyQualifiedName: p
+        ? `${String(p.FullyQualifiedName ?? p.DisplayName)}:${body.DisplayName}`
+        : body.DisplayName,
+      ...(p ? { Job: true, Level: Number(p.Level ?? 0) + 1 } : { Job: false }),
+    };
+    touch("Customer", row, true);
+    return response(200, { Customer: clone(row), time: now().toISOString() });
+  }
+
+  /** A new product or service (POST /item without an Id): a name unique among items. */
+  function createItem(body: Entity): HttpResponseLike {
+    if (typeof body.Name !== "string" || body.Name.trim() === "" || !body.Type) {
+      throw new FakeFault(400, "2020", "Required param missing, need to supply the required value");
+    }
+    const name = body.Name.trim().toLowerCase();
+    if ([...table("Item").values()].some((r) => String(r.Name).trim().toLowerCase() === name)) {
+      throw new FakeFault(400, "6240", "Duplicate Name Exists Error");
+    }
+    // As we built it (NOTES.md): a non-inventory item or a service needs its income account.
+    if (!body.IncomeAccountRef) {
+      throw new FakeFault(400, "2020", "Required param missing, need to supply the required value");
+    }
+    const income = liveAccount(body.IncomeAccountRef);
+    const expense = body.ExpenseAccountRef ? liveAccount(body.ExpenseAccountRef) : null;
+    const row: Entity = {
+      ...clone(body),
+      Id: String(nextSalesId++),
+      SyncToken: "0",
+      domain: "QBO",
+      sparse: false,
+      Active: true,
+      FullyQualifiedName: body.Name,
+      IncomeAccountRef: { value: income.Id, name: income.Name },
+      ...(expense ? { ExpenseAccountRef: { value: expense.Id, name: expense.Name } } : {}),
+    };
+    touch("Item", row, true);
+    return response(200, { Item: clone(row), time: now().toISOString() });
+  }
+
+  /** A new invoice (POST /invoice without an Id): its total and balance from its lines. */
+  function createInvoice(body: Entity & { CustomerRef?: { value?: string } }): HttpResponseLike {
+    const customer = table("Customer").get(String(body.CustomerRef?.value ?? ""));
+    if (!customer || customer.Active === false) throw invalidRef();
+    const lines = (Array.isArray(body.Line) ? body.Line : []) as Record<string, unknown>[];
+    for (const l of lines) {
+      const d = l.SalesItemLineDetail as
+        | { ItemRef?: { value?: string }; Qty?: number; UnitPrice?: number }
+        | undefined;
+      if (!d?.ItemRef || !table("Item").has(String(d.ItemRef.value))) throw invalidRef();
+      if (d.Qty !== undefined && d.UnitPrice !== undefined) {
+        const product = dec(String(d.Qty))
+          .times(dec(String(d.UnitPrice)))
+          .toDecimalPlaces(2);
+        if (!product.equals(dec(String(l.Amount)))) {
+          throw new FakeFault(400, "6070", "Amount is not equal to UnitPrice * Qty");
+        }
+      }
+    }
+    const row: Entity = {
+      ...clone(body),
+      Id: String(nextSalesId++),
+      SyncToken: "0",
+      domain: "QBO",
+      sparse: false,
+      CustomerRef: { value: customer.Id, name: customer.DisplayName },
+      CurrencyRef: (body.CurrencyRef as object | undefined) ?? { value: "USD" },
+      Line: [
+        ...lines.map((l, i) => ({ ...l, Id: String(i + 1), LineNum: i + 1 })),
+        { Amount: Number(linesTotal({ ...body, Id: "" })), DetailType: "SubTotalLineDetail" },
+      ],
+    };
+    row.TotalAmt = Number(linesTotal({ ...body, Id: "" }));
+    row.Balance = row.TotalAmt;
+    touch("Invoice", row, true);
+    return response(200, { Invoice: clone(row), time: now().toISOString() });
+  }
+
   /** POST /<entity> without an Id: the entities the fake can create. */
   function create(first: string, body: Entity): HttpResponseLike | null {
+    if (first === "customer") return createCustomer(body);
+    if (first === "item") return createItem(body);
+    if (first === "invoice") return createInvoice(body);
     if (first === "account") return createLedger("Account", body);
     if (first === "class") return createLedger("Class", body);
     if (first === "department") return createLedger("Department", body);

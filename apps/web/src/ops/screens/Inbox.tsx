@@ -30,6 +30,7 @@ import {
   statusBadge,
 } from "../../inbox/InboxCard";
 import { OPEN_RESOLVED, StatusFilter } from "../../inbox/StatusFilter";
+import { foldOwnerThreads } from "../../inbox/threadFold";
 import { shortTime } from "../../runs/format";
 import { usePoll } from "../../runs/usePoll";
 import { useSession } from "../../session/session";
@@ -162,12 +163,16 @@ export function OpsInboxScreen() {
   );
   // The supervisor's "1 item is still waiting" is a reminder about the items listed here, not an
   // item of its own (QA, 2026-11-22): left out, as the counts leave it out.
-  const items = (data?.items ?? []).filter(
-    (i) =>
-      !recentIds.has(i.id) &&
-      !isWaitingReminder(i) &&
-      (view === "us" || i.assigneeRole !== "operator") &&
-      (!urgency || view !== "us" || itemLevel.get(i.id) === urgency),
+  // v0.25 (§10.26): one row per run's conversation with its owner, its newest item, whose card
+  // shows the conversation so far.
+  const items = foldOwnerThreads(
+    (data?.items ?? []).filter(
+      (i) =>
+        !recentIds.has(i.id) &&
+        !isWaitingReminder(i) &&
+        (view === "us" || i.assigneeRole !== "operator") &&
+        (!urgency || view !== "us" || itemLevel.get(i.id) === urgency),
+    ),
   );
   // A client's item nobody there can act on: the approval escalation that covers it.
   const stuckByItem = new Map(

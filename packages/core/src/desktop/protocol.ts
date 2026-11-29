@@ -301,8 +301,6 @@ export const DESKTOP_OUTPUTS = {
   "file.create": DesktopCreateOutput,
 } as const satisfies Record<DesktopJobKind, z.ZodType>;
 
-export type DesktopOutput<K extends DesktopJobKind> = z.infer<(typeof DESKTOP_OUTPUTS)[K]>;
-
 /** Why the computer didn't do a job. Fixed codes; the message is plain words for a person. */
 export const DesktopJobErrorCode = z.enum([
   /** The folder isn't given, or the path leaves it (a link included). */

@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { EMAIL_COLORS } from "../notify/render";
 import { a2pKeywordsOf } from "./a2p";
-import { normalizeEnteredPhone } from "./rules";
+import { normalizePhone } from "./rules";
 
 export const SMS_TERMS_URL = "https://mezonas.com/sms-terms";
 export const PRIVACY_URL = "https://mezonas.com/privacy";
@@ -67,10 +67,17 @@ export function textSignupConfirmation(client: string): string {
 
 /**
  * A number typed on the page: international form, or a 10-digit US or Canadian number as people
- * write it ("(512) 555-0177"), as everywhere a person types one (`normalizeEnteredPhone`).
+ * write it ("(512) 555-0177").
  */
+// DECISION: unlike normalizePhone, the page reads a bare 10-digit number as +1: the person is
+// typing their own number on a page for US texting (10DLC), not a business filing someone else's.
 export function normalizeSignupPhone(raw: string): string | null {
-  return normalizeEnteredPhone(raw);
+  const strict = normalizePhone(raw);
+  if (strict) return strict;
+  const digits = raw.replace(/\D/g, "");
+  if (/^[2-9]\d{9}$/.test(digits)) return `+1${digits}`;
+  if (/^1[2-9]\d{9}$/.test(digits)) return `+${digits}`;
+  return null;
 }
 
 // ── Links ───────────────────────────────────────────────────────────────────────────────────────

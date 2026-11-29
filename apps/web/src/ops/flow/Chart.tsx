@@ -339,6 +339,17 @@ export function Chart(props: ChartProps) {
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
+        {props.header ? (
+          // Not the chart's background: a press here works the header, it doesn't pan.
+          <div
+            className="flow-chart__header"
+            data-flow-hit
+            data-testid="flow-chart-header"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {props.header}
+          </div>
+        ) : null}
         <div
           className="flow-chart__stage"
           style={{ width: layout.width * zoom, height: layout.height * zoom }}

@@ -3,15 +3,12 @@
 // and gives the answers ./openai.ts translates, so this is that translation with xAI's address,
 // key and error class, and two differences (`XAI_DIALECT`). What is unchecked is in ../NOTES.md.
 
-import { MODEL_PREFIXES } from "@countersign/core";
-import type * as Anthropic from "./messages";
 import {
   fromResponsesAnswer,
   type OAResponse,
   type OAResponsesRequest,
   type ResponsesDialect,
   responsesTransport,
-  toResponsesInput,
   toResponsesRequest,
 } from "./openai";
 import {
@@ -21,13 +18,6 @@ import {
   ProviderRequestError,
 } from "./provider";
 import type { LlmMessage, LlmRequest, LlmTransport } from "./transport";
-
-/** Model ids that start with this go to xAI: `xai:grok-4.7`. */
-export const XAI_PREFIX = MODEL_PREFIXES.xai;
-
-export function isXAIModel(model: string): boolean {
-  return model.startsWith(XAI_PREFIX);
-}
 
 /** A request the translation can't express for xAI. */
 export class XAIRequestError extends ProviderRequestError {
@@ -61,10 +51,6 @@ export const XAI_DIALECT: ResponsesDialect = {
   errorClass: XAIError,
   requestError: XAIRequestError,
 };
-
-export function toXAIInput(messages: readonly Anthropic.MessageParam[]) {
-  return toResponsesInput(messages, XAI_DIALECT);
-}
 
 export function toXAIRequest(request: LlmRequest): OAResponsesRequest {
   return toResponsesRequest(request, XAI_DIALECT);

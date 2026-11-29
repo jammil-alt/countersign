@@ -9,7 +9,7 @@
 
 import type { JsonObject } from "@countersign/core";
 // P-3: attachments both ways
-import { AttachmentSummary, EMAIL_SENDABLE_TYPES } from "@countersign/core";
+import { AttachmentSummary, EMAIL_SENDABLE_TYPES, redirectedSubject } from "@countersign/core";
 import { z } from "zod";
 import {
   type AttachmentLimits,
@@ -83,9 +83,6 @@ export const OUTLOOK_REF_HEADER = "X-Mezonas-Ref";
 
 export const OutlookCredentials = MicrosoftCredentials;
 export type OutlookCredentials = MicrosoftCredentials;
-
-/** Graph refused a send (Outlook's name for the shared error). */
-export const OutlookApiError = MicrosoftApiError;
 
 /** `resend.send`'s output. Graph answers a send with 202 and no body, so `id` is our own reference. */
 // DECISION: `id` is our `X-Mezonas-Ref` (from the action's key; it is on the sent message) and
@@ -375,15 +372,22 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
+          // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
+          // to its delivery address instead, its subject naming who it was for.
+          const delivery =
+            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+          if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
           const from = await senderOf(ctx);
           const replyTo = await replyToFor(services, input.replyTag);
           const ref = await outlookRef(ctx.idempotencyKey);
           // P-3: read from storage for this one send; refused before anything is started.
           const files = await loadOutbound(ctx, input.attachments, OUTLOOK_ATTACHMENT_LIMITS);
           const body = graphMessage({
-            to: input.to,
+            to: delivery ? delivery.to : input.to,
             replyTo,
-            subject: input.subject,
+            subject: delivery
+              ? redirectedSubject(input.subject, check.contact.name)
+              : input.subject,
             text: input.text,
             ref,
             ...(files.length ? { attachments: files } : {}),

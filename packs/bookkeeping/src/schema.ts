@@ -545,17 +545,3 @@ export const reconciliationMatch = pgTable(
     ),
   ],
 );
-
-/** The pack's tables, for the migration's grants and RLS and the tests. */
-export const BOOKKEEPING_TABLES = [
-  "bank_account_link",
-  "bank_feed_cursor",
-  "bank_txn",
-  "booking_rule",
-  "booking",
-  "booking_line",
-  // R-1 (0040)
-  "reconciliation",
-  "reconciliation_item",
-  "reconciliation_match",
-] as const;

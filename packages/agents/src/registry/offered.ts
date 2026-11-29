@@ -16,8 +16,8 @@ import type { ToolSpec } from "@countersign/core";
 import type { ToolRegistry } from "./tools";
 
 /**
- * Tools the new model no longer offers because another action does their job. They stay registered,
- * unchanged, for the agents that still name them (invariant 3).
+ * Tools the pickers don't offer because another action or skill does their job; the platform's
+ * agents still call them by name (the Document clerk's totals check, the Bill clerk's bill check).
  */
 // DECISION: a list here, not a flag on the tool's spec: the spec is stored and shown in other
 // pickers too, and the list is deleted with the tools.
@@ -25,7 +25,6 @@ export const SUPERSEDED_ACTIONS: ReadonlySet<string> = new Set([
   // One "Read a document": `docs.read` reads once, records the reading and checks its totals.
   // (`docs.reading.record` stays offered: it is the Save that follows the AI skill Read document,
   // and the only way a reading another step made is recorded; no model-driven skill gets it.)
-  "docs.extract",
   "docs.totals.check",
   // The bill check is the rules of the Prepare bill skill.
   "docs.bill.check",

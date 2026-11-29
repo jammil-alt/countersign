@@ -37,6 +37,7 @@ import {
 import { handleEmail } from "./email";
 import { defaultDeps } from "./http";
 import { matchRepliesIn } from "./reach/replies";
+import { sandboxDeliverTo } from "./reach/sandbox-delivery";
 import { attemptFrom } from "./reach/service";
 import { credentialsFor, reachDepsFor } from "./runs/execute";
 
@@ -371,6 +372,35 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
     expect(woken.map((w) => w.id)).toEqual([id]);
     const row = await rowOf(id);
     expect(row).toMatchObject({ status: "ended", outcome: "replied", contactId: s?.dana });
+  });
+
+  it("is sealed: only its own people are reached as addressed (owner, 2026-11-29)", async () => {
+    const deliver = (tenantId: string, input: Parameters<typeof sandboxDeliverTo>[2]) =>
+      H.t.db.transaction((tx) => sandboxDeliverTo(tx, tenantId, input));
+    // A real address that came with the data (Intuit's sample company in QuickBooks).
+    expect(
+      await deliver(sandbox, {
+        channel: "email",
+        to: "Cool_Cars@intuit.com",
+        name: "Cool Cars",
+      }),
+    ).toEqual({ to: ME });
+    // One of its own people (here its operator), and its delivery address itself: as addressed.
+    for (const to of ["Operator@Example.com", ME]) {
+      expect(await deliver(sandbox, { channel: "email", to, name: "Us" })).toBeNull();
+    }
+    // A text to anyone else goes to the delivery phone.
+    expect(await deliver(sandbox, { channel: "sms", to: "+14155550000", name: "X" })).toEqual({
+      to: MY_PHONE,
+    });
+    // Any other client: as addressed.
+    expect(
+      await deliver(H.A.tenantId, {
+        channel: "email",
+        to: "Cool_Cars@intuit.com",
+        name: "Cool Cars",
+      }),
+    ).toBeNull();
   });
 
   it("never redirects in any other client, whatever its settings say", async () => {

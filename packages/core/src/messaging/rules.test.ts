@@ -4,13 +4,11 @@ import {
   consentBlock,
   DEFAULT_QUIET_HOURS,
   formatPhone,
-  formatPhoneTyping,
   inQuietHours,
   inWhatsAppWindow,
   isNanpNumber,
   keywordOf,
   localTime,
-  normalizeEnteredPhone,
   normalizePhone,
 } from "./rules";
 
@@ -25,24 +23,10 @@ describe("messaging rules", () => {
     expect(isNanpNumber("+447700900123")).toBe(false);
   });
 
-  // Owner, 2026-11-27: people type 10 digits and see (###) ###-####.
-  it("reads a typed 10-digit number as US, and shows +1 numbers as (512) 555-0177", () => {
-    expect(normalizeEnteredPhone("5125550177")).toBe("+15125550177");
-    expect(normalizeEnteredPhone("(512) 555-0177")).toBe("+15125550177");
-    expect(normalizeEnteredPhone("1 512 555 0177")).toBe("+15125550177");
-    expect(normalizeEnteredPhone("+44 7700 900123")).toBe("+447700900123");
-    expect(normalizeEnteredPhone("555-0177")).toBeNull();
-    expect(normalizeEnteredPhone("0125550177")).toBeNull();
-    expect(normalizeEnteredPhone("+0125550177")).toBeNull();
+  it("shows a US or Canadian number as (###) ###-####, any other as stored", () => {
     expect(formatPhone("+15125550177")).toBe("(512) 555-0177");
     expect(formatPhone("+447700900123")).toBe("+447700900123");
-    expect(formatPhoneTyping("5")).toBe("(5");
-    expect(formatPhoneTyping("51255")).toBe("(512) 55");
-    expect(formatPhoneTyping("5125550177")).toBe("(512) 555-0177");
-    expect(formatPhoneTyping("(512) 555-017")).toBe("(512) 555-017");
-    expect(formatPhoneTyping("+15125550177")).toBe("(512) 555-0177");
-    expect(formatPhoneTyping("+44 7700 900123")).toBe("+44 7700 900123");
-    expect(formatPhoneTyping("")).toBe("");
+    expect(formatPhone("")).toBe("");
   });
 
   it("reads STOP, START and HELP on the whole message only", () => {

@@ -1024,67 +1024,6 @@ export async function vendorsForItem(
   };
 }
 
-export interface SimilarVendorItem {
-  item: VendorItemRow;
-  /** Cosine similarity (1 is the same direction), when found by its embedding. */
-  similarity: number | null;
-  /** Trigram similarity of names, when found by name. */
-  nameSimilarity: number | null;
-}
-
-/**
- * This vendor's active items closest to a line: by embedding (exact cosine distance over the
- * vendor's rows, which the btree index narrows), then by name (trigrams) as a backstop for items
- * not embedded yet. Never another vendor's, never another client's.
- */
-// DECISION: no approximate (HNSW) index: a search is filtered by client and vendor (or client and
-// category), and an approximate index orders every client's rows first and filters after, which
-// can return fewer than asked (pgvector before 0.8 has no iterative scans). An exact scan over one
-// vendor's items is small; an index is for when a client's catalog passes tens of thousands.
-export async function similarVendorItems(
-  tx: Tx,
-  tenantId: string,
-  vendorId: string,
-  query: { vector: readonly number[] | null; text: string },
-  limit = 5,
-): Promise<SimilarVendorItem[]> {
-  const scope = and(
-    eq(vendorItem.tenantId, tenantId),
-    eq(vendorItem.vendorId, vendorId),
-    eq(vendorItem.status, "active"),
-  );
-  const out: SimilarVendorItem[] = [];
-  const seen = new Set<string>();
-  if (query.vector) {
-    const distance = sql<number>`(${vendorItem.embedding} <=> ${vectorLiteral(query.vector)}::vector)`;
-    const rows = await tx
-      .select({ item: vendorItem, distance })
-      .from(vendorItem)
-      .where(and(scope, isNotNull(vendorItem.embedding)))
-      .orderBy(distance, asc(vendorItem.id))
-      .limit(limit);
-    for (const r of rows) {
-      seen.add(r.item.id);
-      out.push({ item: r.item, similarity: 1 - Number(r.distance), nameSimilarity: null });
-    }
-  }
-  if (query.text.trim()) {
-    const sim = sql<number>`similarity(lower(${vendorItem.name}), ${query.text})`;
-    const rows = await tx
-      .select({ item: vendorItem, sim })
-      .from(vendorItem)
-      .where(and(scope, sql`lower(${vendorItem.name}) % ${query.text}`))
-      .orderBy(desc(sim), asc(vendorItem.id))
-      .limit(limit);
-    for (const r of rows) {
-      if (seen.has(r.item.id)) continue;
-      seen.add(r.item.id);
-      out.push({ item: r.item, similarity: null, nameSimilarity: Number(r.sim) });
-    }
-  }
-  return out;
-}
-
 /** The client's live master items closest to a line's embedding, in its category when given. */
 export async function similarMasterItems(
   tx: Tx,

@@ -136,23 +136,6 @@ export function moveLine(workflow: Workflow, id: string, index: number): Workflo
 }
 
 /**
- * Who does a step that uses this: an action, a Match and a Tell are Rules; a skill is its own kind;
- * Collect reports is people; an automation's own steps say (none). Picked in the Do form otherwise.
- */
-export function doneByFor(uses: Uses, ctx: UsesContext): DoneBy | undefined {
-  switch (uses.type) {
-    case "automation":
-      return undefined;
-    case "skill":
-      return ctx.skills.find((s) => s.ref === uses.skill)?.kind ?? "rules";
-    case "collect":
-      return "person";
-    default:
-      return "rules";
-  }
-}
-
-/**
  * A line matched: a Do done by `doneBy` that uses `uses` (none: the work is written in the step,
  * for the builder's form), its id and name kept. Through the Do form's own `chooseUses`, so what it
  * drops and what it switches on are the same; a Change or a Send starts with its approver on

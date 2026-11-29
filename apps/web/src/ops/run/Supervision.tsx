@@ -23,7 +23,7 @@ type RunData = ResponseOf<typeof apiRoutes.opsRun>;
 
 export interface StepSupervisionDecision {
   id: string;
-  action: OversightActionName;
+  action: OversightDecisionView["action"];
   /** The tag: "Continued", "Retried with a corrected input", "Asked a person", "Stopped". */
   tag: string;
   tone: Tone;
@@ -46,13 +46,19 @@ export interface StepSupervision {
   decisions: StepSupervisionDecision[];
 }
 
-const DECIDED: Record<OversightActionName, { tag: string; tone: Tone }> = {
+const DECIDED: Record<OversightActionName | "not_used", { tag: string; tone: Tone }> = {
   continue: { tag: "Continued", tone: "neutral" },
   retry: { tag: "Retried", tone: "neutral" },
   retry_with: { tag: "Retried with a corrected input", tone: "neutral" },
   // Signal gold is for what waits on a person, with its word; a stop is the run's error.
   ask: { tag: "Asked a person", tone: "warning" },
   stop: { tag: "Stopped", tone: "risk" },
+  correct: { tag: "Corrected the result", tone: "neutral" },
+  change: { tag: "Proposed a change", tone: "neutral" },
+  fix_flow: { tag: "Drafted a fix", tone: "neutral" },
+  call: { tag: "Called another process", tone: "neutral" },
+  // Migration 0105: reviewed, and nothing came of it (its reason is in the note).
+  not_used: { tag: "Decision not used", tone: "neutral" },
 };
 
 const VERIFY_CANNOT_WORDS: Record<string, string> = {

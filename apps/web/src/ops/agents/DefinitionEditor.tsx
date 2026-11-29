@@ -924,8 +924,3 @@ function SettingField({
     </Field>
   );
 }
-
-/** Loads the agent's skill options for the editor. */
-export function useSkillOptions(agentId: string) {
-  return useApi(apiRoutes.opsAgentSkills, { params: { id: agentId } });
-}

@@ -1,8 +1,8 @@
-// R3 (docs/plan.md §1.86, §9): stored v4 processes run end to end in Node, through the API with the
+// R3 (docs/plan.md §1.86, §9): workflows run end to end in Node, through the API with the
 // real agents runtime, the testkit connector and a fake WorkflowStep: an approval in mode `all`
 // with two approvers (each signs their own item for the same change), an approval nobody answers
 // that proceeds on a connection at `auto` in act mode (and refuses once the client tightened it),
-// an urgent notice that waits for its "Seen", and a converted v3 workflow running exactly as before.
+// and an urgent notice that waits for its "Seen".
 
 import type { RuntimeDeps } from "@countersign/agents";
 import { dbOversightStore } from "@countersign/agents";
