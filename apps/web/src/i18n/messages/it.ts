@@ -1437,7 +1437,8 @@ export const it: Messages = {
   "contacts.status.no-answer": "non ha risposto",
   "contacts.add": "Aggiungi un contatto",
   "contacts.name": "Nome",
-  "contacts.phoneHint": "Con il prefisso internazionale, es. +39 312 345 6789.",
+  "contacts.phoneHint":
+    "10 cifre per un numero USA, es. 512 555 0177; altri con il prefisso internazionale, es. +39 312 345 6789.",
   "contacts.whatsappHint": "Lascia vuoto se non usa WhatsApp.",
   "contacts.agreedToHear":
     "Ha accettato di essere contattato da te a questi numeri e a questo indirizzo",
@@ -1640,7 +1641,8 @@ export const it: Messages = {
   "directory.person.added": "Aggiunta.",
   "directory.person.needsAddress":
     "Indichi un'email o un telefono, così i suoi agenti possono contattarla.",
-  "directory.person.phoneHint": "In formato internazionale, ad es. +15551234567.",
+  "directory.person.phoneHint":
+    "10 cifre per un numero USA, es. 512 555 0177; altri con il prefisso internazionale, es. +39 312 345 6789.",
   "directory.person.addressNote":
     "Un nuovo indirizzo richiede di nuovo il consenso: quello del vecchio non vale.",
   "directory.edit": "Modifica",

@@ -74,11 +74,21 @@ const FORWARDING = "in.mezonas.test";
 const twilio = fakeTwilio();
 const el = fakeElevenLabs();
 const resend = fakeResend();
+/** Sentry MEZONAS-API-Q: when set, Resend refuses to make keys, as for a sending-only main key. */
+let resendKeyRestricted = false;
 const fetch: FetchLike = (url, init) =>
   url.startsWith(ELEVENLABS_API)
     ? el.fetch(url, init)
     : url.startsWith(RESEND_API)
-      ? resend.fetch(url, init)
+      ? resendKeyRestricted && url === `${RESEND_API}/api-keys`
+        ? Promise.resolve({
+            status: 401,
+            ok: false,
+            headers: { get: (n: string) => (n === "content-type" ? "application/json" : null) },
+            text: async () =>
+              JSON.stringify({ message: "This API key is restricted to only send emails" }),
+          })
+        : resend.fetch(url, init)
       : twilio.fetch(url, init);
 const PAT = "+15555550100";
 const PURPOSE = "Confirm Friday's delivery of the oak order";
@@ -1351,6 +1361,28 @@ describe.skipIf(!h)("reach out through the API", () => {
     expect(j(fwd.json).forwarding.address).toMatch(/@/);
     const again = await H.call(OPERATOR, "GET", `/api/ops/clients/${H.B.tenantId}/email`);
     expect(j(again.json).setup.replyTo).toBe(j(made.json).setup.replyTo);
+  });
+
+  // Sentry MEZONAS-API-Q: staging's Resend key could only send, and setting up a client's email
+  // read "something went wrong". It now says what to change, and nothing is set up.
+  it("says when our Resend key can only send, and sets up nothing", async () => {
+    const before = j((await H.call(OPERATOR, "GET", `/api/ops/clients/${H.B.tenantId}/email`)).json)
+      .setup.connection;
+    resendKeyRestricted = true;
+    try {
+      const made = await H.call(OPERATOR, "POST", `/api/ops/clients/${H.B.tenantId}/email`, {
+        domain: null,
+        localPart: "billing",
+      });
+      expect(made.status, JSON.stringify(made.json)).toBe(409);
+      expect(j(made.json).error).toMatchObject({ code: "resend_key_restricted" });
+      expect(j(made.json).error.message).toContain("RESEND_API_KEY");
+    } finally {
+      resendKeyRestricted = false;
+    }
+    const after = j((await H.call(OPERATOR, "GET", `/api/ops/clients/${H.B.tenantId}/email`)).json)
+      .setup.connection;
+    expect(after).toEqual(before);
   });
 
   it("keeps reach-outs per client", async () => {

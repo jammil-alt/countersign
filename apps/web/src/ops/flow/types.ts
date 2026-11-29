@@ -6,6 +6,7 @@
 //
 // The steps are today's process steps (`packages/core` processes, `../builder/model`): nothing here
 // adds a step kind. Positions are worked out from the nested steps and never stored.
+import type { ReactNode } from "react";
 import type { ContainerId, Process, Step } from "../builder/model";
 
 export type { ContainerId, Process, Step };
@@ -101,6 +102,11 @@ export interface ChartEvents {
 /** What the chart draws and how. */
 export interface ChartProps extends ChartEvents {
   process: Process;
+  /**
+   * What sits above the first box and scrolls with the chart (staging, 2026-11-25: "let's allow the
+   * triggers to scroll with the rest of the flow"): the workflow's triggers.
+   */
+  header?: ReactNode;
   ends: FlowEnds;
   statuses: StatusMap;
   selected: string | null;

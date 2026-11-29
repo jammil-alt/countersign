@@ -149,10 +149,12 @@ export default function StepsBuilder(props: StepsBuilderProps) {
       ? { params: { id: props.agent.tenantId } }
       : null,
   );
-  const frame = (child: ReactNode) => (
+  // `above` sits on the page while the builder loads; the builder itself draws it at the top of
+  // the chart (or the list), so it scrolls with the flow.
+  const frame = (child: ReactNode, withAbove = true) => (
     <div>
       <div className="overflow-x-auto">{props.tabs}</div>
-      {props.above ? <div className="pt-4">{props.above}</div> : null}
+      {withAbove && props.above ? <div className="pt-4">{props.above}</div> : null}
       <div className="pt-6">{child}</div>
     </div>
   );
@@ -194,7 +196,7 @@ function Body(
     catalog: ReturnType<typeof useStepsCatalog>;
     people: People;
     handoffAgents: readonly { slug: string; name: string }[];
-    frame(child: ReactNode): ReactNode;
+    frame(child: ReactNode, withAbove?: boolean): ReactNode;
   },
 ) {
   const { agent, from, catalog } = props;
@@ -775,6 +777,7 @@ function Body(
           {view === "chart" ? (
             <Chart
               process={process}
+              header={props.above}
               ends={ends}
               statuses={shown}
               selected={selection}
@@ -801,6 +804,7 @@ function Body(
             />
           ) : (
             <div className="h-full overflow-auto p-4">
+              {props.above ? <div className="mb-4">{props.above}</div> : null}
               <StepTable
                 process={process}
                 statuses={shown}
@@ -960,6 +964,7 @@ function Body(
         </Drawer>
       ) : null}
     </div>,
+    false,
   );
 }
 
