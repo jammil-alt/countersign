@@ -48,6 +48,7 @@ import {
   parseDuration,
   pickMessage,
   planReachOut,
+  processes,
   QuietHours,
   type ReachChannel,
   ReachConditions,
@@ -1304,7 +1305,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             subjectId: info.id,
             runId: info.id,
             ...assignee,
-            title: `Talk with ${setup.contactName} on ${channel}: ${input.goal}`.slice(0, 200),
+            // The operator's goal in a line, never our fixed lines (staging, 2026-11-28).
+            title:
+              `Talk with ${setup.contactName} on ${channel}: ${processes.conversationPurpose(input.goal)}`.slice(
+                0,
+                200,
+              ),
             payload: {
               nodeId: converseMessageNode(key, 1),
               reachOutId: row.id,

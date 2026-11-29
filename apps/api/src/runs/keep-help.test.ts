@@ -10,10 +10,16 @@ import { agentPort } from "./ports";
 function setUp() {
   const notes: { agentId: string; note: string; scope: string }[] = [];
   const calls: { stepRunId: string; tool: string; input: unknown }[] = [];
+  const items: { title: string }[] = [];
   const deps = {
     ports: {
       store: {
-        loadAgentVersion: async () => ({ agentId: "a1", agentVersionId: "v1", bindings: {} }),
+        loadAgentVersion: async () => ({
+          agentId: "a1",
+          agentVersionId: "v1",
+          bindings: {},
+          bundle: { definition: { identity: { name: "Clerk" } } },
+        }),
       },
       log: {
         startToolCall: async (_t: string, call: { stepRunId: string; tool: string }) => {
@@ -27,12 +33,16 @@ function setUp() {
           notes.push(n);
           return { id: `m${notes.length}` };
         },
+        createInboxItem: async (_t: string, item: { title: string }) => {
+          items.push(item);
+          return { id: `i${items.length}` };
+        },
       },
     },
   } as unknown as RuntimeDeps;
   const run = (mode: "live" | "test") =>
     ({ id: "r1", tenantId: "t1", agentVersionId: "v1", mode }) as unknown as RunInfo;
-  return { port: agentPort(deps), notes, calls, run };
+  return { port: agentPort(deps), notes, calls, items, run };
 }
 
 const HELP = {
@@ -64,5 +74,33 @@ describe("agentPort.keepHelp", () => {
     ).rejects.toThrow(/not a help request's tag/);
     await t.port.keepHelp?.({ run: t.run("test"), ...HELP });
     expect(t.notes).toEqual([]);
+  });
+
+  // Owner, 2026-11-28: an exception's answer is an instruction in the agent's memory, with a
+  // proposal to the operator; a test run's is kept apart, for later test runs only.
+  it("keeps an exception's answer as an instruction and proposes it", async () => {
+    for (const mode of ["live", "test"] as const) {
+      const t = setUp();
+      await t.port.keepHelp?.({
+        run: t.run(mode),
+        stepRunId: "s1",
+        nodeId: "code:help:memory",
+        remember: "[exception skill=custom:code-receipts]",
+        question: "Paid with own card?",
+        answer: "Bill the employee.",
+        stepName: "Code each receipt",
+      });
+      expect(t.notes).toEqual([
+        {
+          agentId: "a1",
+          scope: mode === "test" ? "exception-test" : "exception",
+          note: "[exception skill=custom:code-receipts] Case: Paid with own card? Instruction: Bill the employee.",
+        },
+      ]);
+      expect(t.items).toEqual([
+        expect.objectContaining({ title: expect.stringContaining('"Code each receipt"') }),
+      ]);
+      expect(t.calls.map((c) => c.tool)).toEqual(["memory.write", "inbox.create"]);
+    }
   });
 });

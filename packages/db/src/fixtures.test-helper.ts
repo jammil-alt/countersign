@@ -167,7 +167,7 @@ let counter = 0;
 
 export async function insertClient(db: Db, name: string): Promise<ClientFixture> {
   const n = ++counter;
-  // Named columns only, as membership below: 0103's `locked_at` and `lock` are missing on a
+  // Named columns only, as membership below: 0106's `locked_at` and `lock` are missing on a
   // database stopped at an earlier migration.
   const [t] = await db.$client<{ id: string }[]>`
     insert into tenant (name) values (${name}) returning id`;

@@ -318,6 +318,11 @@ export const OVERSIGHT_ACTION_WORDS: Record<OversightDecisionView["action"], str
   retry_with: "Retried with a corrected input",
   ask: "Asked a person",
   stop: "Stopped the run",
+  correct: "Corrected the result",
+  change: "Proposed a change for a person to approve",
+  fix_flow: "Drafted a fix to the flow",
+  call: "Called another of the client's processes",
+  not_used: "Reviewed, but its decision couldn't be used",
 };
 
 export const OVERSIGHT_CAUSE_WORDS: Record<OversightDecisionView["cause"], string> = {
@@ -338,6 +343,11 @@ export const OWNER_ACTION_WORDS: Record<OversightDecisionView["action"], string>
   retry_with: "Corrected the input and tried again",
   ask: "Asked the lead",
   stop: "Stopped the run",
+  correct: "Corrected the step's result and went on",
+  change: "Proposed a change in the client's tool, for a person to approve",
+  fix_flow: "Drafted a fix to the flow to finish the run on, for us to make permanent",
+  call: "Called another of the client's processes, which ran under its own rules",
+  not_used: "Reviewed the step, but its decision couldn't be used (why is below)",
 };
 
 /** "The owner corrected the input and tried again after a failed step". */

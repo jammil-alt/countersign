@@ -10,6 +10,7 @@ import { DeviceSignature, ItemFingerprint } from "../mobile/mobile";
 import { DecimalString } from "../money";
 // Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
 import { OwnerCheckView } from "../oversight/check";
+import { OwnerThread } from "../oversight/thread";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
@@ -95,7 +96,7 @@ import { ExternalApprover, InviteBody, InviteResult, onboardingRoutes } from "./
 import { operatorRoutes } from "./operators";
 // v0.13 W2-I: run oversight
 import { OversightDecisionView, oversightRoutes } from "./oversight";
-import { ownerRoutes } from "./owners";
+import { ownerRoutes, RunOwnerView } from "./owners";
 import { packRoutes } from "./packs";
 // v0.12 W1-G: people (autonomy).
 import { peopleRoutes, voiceSampleRoutes } from "./people";
@@ -545,6 +546,8 @@ export const OpsInboxItem = z.object({
   resolvableByOperator: z.boolean(),
   // v0.12 W1-D: the Desk's undo window, snooze and batch.
   ...DESK_ITEM_FIELDS,
+  /** v0.25 (§10.26): the run's conversation with its owner, on each item that is part of it. */
+  ownerThread: OwnerThread.optional(),
 });
 
 /** The client agent a run or inbox item belongs to, for the back office's lists (Track B). */
@@ -795,6 +798,11 @@ export const PortalInboxItem = z.object({
   // P-6: we stepped in, on the client's behalf, with the reason (docs/plan.md §1.68). The portal
   // names no person of ours: `resolvedBy.name` is then null and the screens say "Mezonas".
   steppedIn: SteppedIn.nullable().optional(),
+  /**
+   * v0.25 (§10.26): the run's conversation with its area owner, on each item that is part of it:
+   * the items the person may see, in platform words only (never a note, prompt, model or cost).
+   */
+  ownerThread: OwnerThread.optional(),
 });
 
 export const ToolAccessSchema = z.object({
@@ -2239,6 +2247,8 @@ export const opsRoutes = {
       stepFacts: z.record(z.string(), StepModelFacts).optional(),
       // Hand off (2026-11-11): the run that handed this one off.
       handedOffFrom: RunHandoffView.optional(),
+      // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
+      owner: RunOwnerView.nullable().optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.

@@ -143,6 +143,14 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
    correct its input, never change its plan, approvals or permissions; a corrected write is decided
    again by the gate (ARCHITECTURE §10.11). Where a step lets it, it may pick one of the paths the
    operator built or say a `repeat` is done; that is not a change to the plan (§10.14, v0.17).
+   Its area owner may, in its loop, read with the agent's own actions, talk with the agent's
+   human owner, ask the client's other agents and owners, call a process of the client's that
+   accepts the call (run under its own rules), and make a change outside the plan only through an
+   external action that person approves, to let a plan step finish (§10.26, v0.25). It may
+   correct the data a step handed on for the rest of the run, and, when the plan can't reach the
+   run's goal, draft a fix through the Builder that passes the agent's charter check, continue
+   the run on that draft with every write signed by a person, and only the operator's approval
+   makes it the agent's version (§10.26, v0.26).
    A Loop reads only, and is used only after its test set passes; what it decides is saved or sent
    by a step after it (§10.0, v0.24).
    Between runs, an area owner may draft a new version of a process it oversees; it is applied

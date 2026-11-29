@@ -23,6 +23,7 @@ import {
   type MessageChannel,
   type MessageRunPayload,
   matchesPeople,
+  OWNER_CALL_TRIGGER,
   type Rules,
   type RunSucceededPayload,
   rateWindowSeconds,
@@ -110,6 +111,11 @@ export type RunTrigger =
       /** The sending agent (its id) and its hand-off step. */
       fromAgentId?: string;
       fromStep?: string;
+      /**
+       * v0.25 (§10.26, build stage 4): a run the owner's call started: the run and the call's
+       * durable name, told when this run ends (core `OWNER_CALL_TRIGGER`, `readOwnerCall`).
+       */
+      ownerCallOf?: { runId: string; nodeId: string };
     };
 
 // v0.12 W2-E
@@ -641,6 +647,125 @@ export async function selfHandoffRunRequest(
         at: ask.to.step,
         fromAgentId: ask.from.agentId,
         fromStep: ask.from.nodeId,
+      },
+      payload,
+    },
+  };
+}
+
+// ── The owner's call (ARCHITECTURE §10.26 "Other agents and owners", build stage 4) ─────────────
+
+/** Who calls: the run's agent and workflow. */
+export interface OwnerCaller {
+  agentSlug: string;
+  workflowSlug: string;
+}
+
+/**
+ * The hand-off trigger of a workflow that accepts the owner's call from `caller`, or undefined:
+ * one whose `from.agent` is the calling agent and whose `from.workflow`, when it names one, is
+ * the calling workflow. Nothing is callable by default: the operator decides by building it.
+ */
+// DECISION (§10.26's open question): no marker of its own. A hand-off trigger from the calling
+// agent is the operator's consent that this agent's work may start the process, and it is the
+// check the router already applies to `run.succeeded`. Trade-off: a process wired to start after
+// the caller's successful runs is callable by the caller's owner too; "any of the client's
+// owners" (a call from any agent) can't be said without a marker, so it isn't offered.
+export function acceptsOwnerCall(
+  workflow: BundleWorkflow,
+  caller: OwnerCaller,
+): { id: string } | undefined {
+  if (!workflow.enabled) return undefined;
+  return triggersOfWorkflow(workflow.workflow).find(
+    (t) =>
+      t.on.type === "handoff" &&
+      t.on.from.agent === caller.agentSlug &&
+      (t.on.from.workflow === undefined || t.on.from.workflow === caller.workflowSlug),
+  );
+}
+
+/** Why the owner's call started nothing. */
+export type OwnerCallRefusal =
+  | "same_agent"
+  | "too_deep"
+  | "unknown_agent"
+  | "not_started"
+  | "not_callable"
+  | "circle";
+
+/** What the owner's call asks for, from the run it is in. */
+export interface OwnerCallAsk {
+  tenantId: string;
+  from: {
+    runId: string;
+    agentId: string;
+    agentSlug: string;
+    workflowSlug: string;
+    /** The call's durable name (`${nodeId}:owner:${seq}:call`). */
+    nodeId: string;
+    /** The calling run's own handoff depth (0 unless a handoff or a call started it). */
+    depth: number;
+  };
+  /** The processes already in the chain (this run's and those that started it), by agent. */
+  chain: readonly { agentId: string; workflowSlug: string }[];
+  to: { workflow: string };
+  input: unknown;
+}
+
+/**
+ * The run the owner's call starts: the live version of the target (another client agent of the
+ * same client, started), in its workflow `to.workflow`, which must accept the call
+ * (`acceptsOwnerCall`), from its first step, with the call's input as a hand-off's passed-on
+ * output (`trigger.output`). It counts as a hand-off: at most three deep, never the same agent,
+ * never a process already in the chain. The run id derives from the calling run and the call's
+ * durable name, so asking twice starts one run. Always a live run: a test run calls nothing.
+ */
+export async function ownerCallRunRequest(
+  ask: OwnerCallAsk,
+  target: (RoutableAgent & { slug: string }) | null,
+): Promise<{ run: RunRequest } | { refused: OwnerCallRefusal }> {
+  if (target?.id === ask.from.agentId) return { refused: "same_agent" };
+  const depth = ask.from.depth + 1;
+  if (depth > MAX_HANDOFF_DEPTH) return { refused: "too_deep" };
+  if (target?.kind !== "client" || target.tenantId !== ask.tenantId) {
+    return { refused: "unknown_agent" };
+  }
+  if (!isRunnable(target)) return { refused: "not_started" };
+  const wf = target.liveBundle.workflows.find((w) => w.slug === ask.to.workflow);
+  const trigger = wf
+    ? acceptsOwnerCall(wf, { agentSlug: ask.from.agentSlug, workflowSlug: ask.from.workflowSlug })
+    : undefined;
+  if (!wf || !trigger) return { refused: "not_callable" };
+  if (ask.chain.some((c) => c.agentId === target.id && c.workflowSlug === wf.slug)) {
+    return { refused: "circle" };
+  }
+  const payload: HandoffRunPayload = {
+    from: {
+      agentId: ask.from.agentId,
+      agentSlug: ask.from.agentSlug,
+      workflowSlug: ask.from.workflowSlug,
+      runId: ask.from.runId,
+    },
+    output: ask.input,
+    sources: [],
+    depth,
+  };
+  return {
+    run: {
+      runId: await handoffRunId({ fromRunId: ask.from.runId, nodeId: ask.from.nodeId }),
+      tenantId: target.tenantId,
+      agentId: target.id,
+      agentVersionId: target.liveVersionId,
+      workflowSlug: wf.slug,
+      mode: "live",
+      trigger: {
+        triggerId: trigger.id,
+        type: "handoff",
+        fromRunId: ask.from.runId,
+        depth,
+        fromAgentId: ask.from.agentId,
+        fromStep: ask.from.nodeId,
+        [OWNER_CALL_TRIGGER]: { runId: ask.from.runId, nodeId: ask.from.nodeId },
       },
       payload,
     },

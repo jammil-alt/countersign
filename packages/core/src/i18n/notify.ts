@@ -10,12 +10,22 @@ export interface NotifyNumbers {
   runs: string;
   changes: string;
   credits: string;
+  /** v0.25 (§10.26): how many of the items continue a conversation with an area owner. */
+  followUps: string;
   /** The week's Monday, written out for the language. */
   week: string;
 }
 
 export interface NotifyWords {
-  itemsWaiting: { subject(count: number, x: NotifyNumbers): string; action: string };
+  itemsWaiting: {
+    subject(count: number, x: NotifyNumbers): string;
+    action: string;
+    /**
+     * v0.25 (§10.26): the one item is a follow-up in a run's conversation with its owner (`only`),
+     * or some of several are (`line`, by how many).
+     */
+    followUp: { only: string; line(count: number, x: NotifyNumbers): string };
+  };
   weeklyTable: {
     subject(x: NotifyNumbers): string;
     line(x: NotifyNumbers): string;
@@ -42,6 +52,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
       subject: (c, x) =>
         c === 1 ? "1 item waits for you in Mezonas" : `${x.n} items wait for you in Mezonas`,
       action: "Open your inbox",
+      followUp: {
+        only: "A follow-up question waits for you in Mezonas",
+        line: (c, x) =>
+          c === 1
+            ? "1 of them follows up on a conversation you are already in."
+            : `${x.followUps} of them follow up on conversations you are already in.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Your weekly summary for the week of ${x.week}`,
@@ -86,6 +103,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
       subject: (c, x) =>
         c === 1 ? "1 elemento le espera en Mezonas" : `${x.n} elementos le esperan en Mezonas`,
       action: "Abrir su bandeja",
+      followUp: {
+        only: "Una pregunta de seguimiento le espera en Mezonas",
+        line: (c, x) =>
+          c === 1
+            ? "1 de ellos sigue una conversación en la que ya participa."
+            : `${x.followUps} de ellos siguen conversaciones en las que ya participa.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Su resumen de la semana del ${x.week}`,
@@ -135,6 +159,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
           ? "1 élément vous attend dans Mezonas"
           : `${x.n} éléments vous attendent dans Mezonas`,
       action: "Ouvrir votre boîte de réception",
+      followUp: {
+        only: "Une question de suivi vous attend dans Mezonas",
+        line: (c, x) =>
+          c === 1
+            ? "1 d'entre eux fait suite à une conversation à laquelle vous participez déjà."
+            : `${x.followUps} d'entre eux font suite à des conversations auxquelles vous participez déjà.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Votre bilan de la semaine du ${x.week}`,
@@ -183,6 +214,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
       subject: (c, x) =>
         c === 1 ? "1 item espera por você no Mezonas" : `${x.n} itens esperam por você no Mezonas`,
       action: "Abrir sua caixa de entrada",
+      followUp: {
+        only: "Uma pergunta de acompanhamento espera por você no Mezonas",
+        line: (c, x) =>
+          c === 1
+            ? "1 deles continua uma conversa da qual você já participa."
+            : `${x.followUps} deles continuam conversas das quais você já participa.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Seu resumo da semana de ${x.week}`,
@@ -230,6 +268,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
       subject: (c, x) =>
         c === 1 ? "1 elemento ti aspetta in Mezonas" : `${x.n} elementi ti aspettano in Mezonas`,
       action: "Apri la posta in arrivo",
+      followUp: {
+        only: "Una domanda di seguito ti aspetta in Mezonas",
+        line: (c, x) =>
+          c === 1
+            ? "1 di questi continua una conversazione a cui partecipi già."
+            : `${x.followUps} di questi continuano conversazioni a cui partecipi già.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Il tuo riepilogo della settimana del ${x.week}`,
@@ -279,6 +324,13 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
           ? "1 Eintrag wartet in Mezonas auf Sie"
           : `${x.n} Einträge warten in Mezonas auf Sie`,
       action: "Posteingang öffnen",
+      followUp: {
+        only: "Eine Rückfrage wartet in Mezonas auf Sie",
+        line: (c, x) =>
+          c === 1
+            ? "1 davon setzt ein Gespräch fort, an dem Sie schon beteiligt sind."
+            : `${x.followUps} davon setzen Gespräche fort, an denen Sie schon beteiligt sind.`,
+      },
     },
     weeklyTable: {
       subject: (x) => `Ihre Wochenübersicht für die Woche vom ${x.week}`,

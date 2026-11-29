@@ -101,6 +101,20 @@ export const OWNER_MAY = {
   /** Ask the lead (or the step's approver). */
   ask_lead: "ask",
   stop: "stop",
+  /** v0.26 (§10.26): correct a reading step's result for the rest of the run. */
+  correct_result: "correct",
+  /** v0.25 (§10.26): propose one of the agent's writes, approved by a person before it is made. */
+  propose_change: "change",
+  /**
+   * v0.26 (§10.26): draft a fix to the flow through the Builder, within the agent's charter, and
+   * finish the run on it with every write signed; only the operator makes it the agent's version.
+   */
+  draft_flow_fix: "fix_flow",
+  /**
+   * v0.25 (§10.26, build stage 4): call another of the client's processes that accepts the call;
+   * it runs under its own rules, and the step is reviewed again with what came of it.
+   */
+  call_process: "call",
 } as const satisfies Record<string, OversightActionName>;
 export type OwnerMay = keyof typeof OWNER_MAY;
 
@@ -168,11 +182,16 @@ export function processCheckpoints(
 ): string[] {
   const own = (p: Pick<Process, "steps">): Set<string> => {
     const fed = new Set<string>();
-    walkSteps(p, ({ step }) => {
+    walkSteps(p, ({ step, loops }) => {
       if (!writesForCheckpoints(step, ctx)) return;
-      for (const r of collectRefs(inputsOf(step)).refs) {
-        const [root, id] = r.path;
-        if (root === "steps" && id !== undefined) fed.add(id);
+      // Staging, 2026-11-29 (R-a21c0d): a write inside a for-each reads its item, not the step
+      // whose list the loop goes over, so that step was never checked before the writes it fed.
+      // The list a loop of writes goes over feeds them as much as their own inputs do.
+      for (const source of [inputsOf(step), ...loops.map((l) => l.over)]) {
+        for (const r of collectRefs(source).refs) {
+          const [root, id] = r.path;
+          if (root === "steps" && id !== undefined) fed.add(id);
+        }
       }
     });
     const out = new Set<string>();

@@ -4,7 +4,13 @@
 // (invariant 1). The portal's never carries the bundle, instructions, prompts or cost
 // (invariant 11).
 
-import { getAgent, getVersion, latestVersion } from "@countersign/agents";
+import {
+  EXCEPTION_NOTE_SCOPE,
+  EXCEPTION_TEST_NOTE_SCOPE,
+  getAgent,
+  getVersion,
+  latestVersion,
+} from "@countersign/agents";
 import {
   type AgentBundle,
   adjustRoutes,
@@ -15,34 +21,57 @@ import {
   riskHits,
 } from "@countersign/core";
 import { agent, agentVersion, inboxItem, memoryNote, run, type Tx } from "@countersign/db";
-import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import { ensureSeesAgent } from "../assigned";
 import { type AppEnv, mount, notFound } from "../http";
 import { adjustSetting, manualFeedback, portalAdjustable } from "../setup/adjust";
+import { memoryNoteText } from "./knowledge";
 
 /** How many of the agent's notes the manual shows, newest first. */
 const LEARNED_MAX = 50;
 
 /**
  * The agent's own live notes for its client: never a test run's (their scope is the run's), never
- * an area owner's or a person's, never another agent's or client's.
+ * an area owner's or a person's, never another agent's or client's. Owner, 2026-11-28: with the
+ * instructions people gave for cases a workflow didn't cover (packages/agents' exceptions), and,
+ * in the back office (`tests`), those a test run was given, so the operator can remove them.
  */
-export async function learnedNotes(tx: Tx, a: { id: string; tenantId: string | null }) {
+export async function learnedNotes(
+  tx: Tx,
+  a: { id: string; tenantId: string | null },
+  opts: { tests?: boolean } = {},
+) {
   if (!a.tenantId) return [];
   const rows = await tx
-    .select({ id: memoryNote.id, note: memoryNote.note, createdAt: memoryNote.createdAt })
+    .select({
+      id: memoryNote.id,
+      note: memoryNote.note,
+      scope: memoryNote.scope,
+      createdAt: memoryNote.createdAt,
+    })
     .from(memoryNote)
     .where(
       and(
         eq(memoryNote.tenantId, a.tenantId),
         eq(memoryNote.agentId, a.id),
-        eq(memoryNote.scope, "agent"),
+        inArray(memoryNote.scope, learnedScopes(opts.tests === true)),
       ),
     )
     .orderBy(desc(memoryNote.createdAt), desc(memoryNote.id))
     .limit(LEARNED_MAX);
-  return rows.map((r) => ({ id: r.id, note: r.note, at: r.createdAt.toISOString() }));
+  return rows.map((r) => ({
+    id: r.id,
+    note: memoryNoteText(r.scope, r.note),
+    at: r.createdAt.toISOString(),
+  }));
+}
+
+/** The scopes the manual shows (and may delete from): a test run's instructions in the back office. */
+function learnedScopes(tests: boolean): string[] {
+  return tests
+    ? ["agent", EXCEPTION_NOTE_SCOPE, EXCEPTION_TEST_NOTE_SCOPE]
+    : ["agent", EXCEPTION_NOTE_SCOPE];
 }
 
 /** How many of the agent's handled items the count reads, newest first. */
@@ -154,7 +183,7 @@ export function manualRouteHandlers(app: Hono<AppEnv>): void {
       agent: { id: row.id, name: row.name },
       bundle: v.bundle,
       // A template has no client, so it has learned nothing: its copies learn, each for its own.
-      learned: row.kind === "client" ? await learnedNotes(tx, row) : [],
+      learned: row.kind === "client" ? await learnedNotes(tx, row, { tests: true }) : [],
       audience: "operator",
       fallbackWhat: row.serviceDescription,
       hits: row.kind === "client" ? await knownRiskHits(tx, row, v.bundle) : undefined,
@@ -165,8 +194,9 @@ export function manualRouteHandlers(app: Hono<AppEnv>): void {
   // client's own record, read live (invariant 1), not part of the agent's version: deleting it
   // makes no version (the version history, invariant 3, holds no note) and is audited by `mount`.
   // DECISION (G5): back office only, as an area owner's notes are (opsOwnerForget); the portal's
-  // manual stays read only, and a client asks us. Only the agent's own `agent`-scope notes, the
-  // ones the manual shows; a test run's or another agent's is not found.
+  // manual stays read only, and a client asks us. Only the agent's own notes the manual shows (its
+  // `agent` notes and the instructions it was given, a test run's included); another agent's, or
+  // a test run's own working notes, are not found.
   mount(app, manualRoutes.opsAgentForgetNote, async ({ tx, tenantIds, params }) => {
     const row = await getAgent(tx, params.id);
     if (row.kind !== "client" || !row.tenantId || !tenantIds.includes(row.tenantId)) {
@@ -179,7 +209,7 @@ export function manualRouteHandlers(app: Hono<AppEnv>): void {
           eq(memoryNote.id, params.noteId),
           eq(memoryNote.tenantId, row.tenantId),
           eq(memoryNote.agentId, row.id),
-          eq(memoryNote.scope, "agent"),
+          inArray(memoryNote.scope, learnedScopes(true)),
         ),
       )
       .returning({ id: memoryNote.id });

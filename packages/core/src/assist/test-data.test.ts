@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  documentTrigger,
   readTestData,
   TestDocument,
   testDataUserMessage,
@@ -7,6 +8,7 @@ import {
   triggerReads,
   variationNotes,
   wantsDocument,
+  wantsMessage,
 } from "./test-data";
 
 describe("made-up data", () => {
@@ -18,6 +20,18 @@ describe("made-up data", () => {
       false,
     );
     expect(wantsDocument(undefined)).toBe(false);
+    // Staging, 2026-11-28: a manual trigger taking `documents: [id]` got an invented id as JSON.
+    const list = {
+      type: "object",
+      properties: { documents: { type: "array", items: { type: "string" } } },
+    } as const;
+    expect(wantsDocument(list)).toBe(true);
+    const message = {
+      type: "object",
+      properties: { rawRecordId: { type: "string" }, documents: { type: "array" } },
+    } as const;
+    expect(wantsDocument(message)).toBe(false);
+    expect(wantsMessage(message)).toBe(true);
     expect(
       triggerReads([
         {
@@ -71,5 +85,27 @@ describe("made-up data", () => {
       records: { vendors: [{ name: "Hartwell <Supply>" }], people: [], items: [], accounts: [] },
     });
     expect(text).toContain('<records>\n{"vendors":[{"name":"Hartwell ‹Supply›"}]');
+  });
+
+  it("names a made-up document in the field the trigger reads it by", () => {
+    const doc = { id: "d1", source: "upload", filename: "a.pdf", mimeType: "application/pdf" };
+    expect(
+      documentTrigger({ type: "object", properties: { documents: { type: "array" } } }, doc),
+    ).toEqual({ documents: ["d1"] });
+    expect(
+      documentTrigger(
+        { type: "object", properties: { documentId: { type: "string" } } },
+        {
+          ...doc,
+          sha256: "abc",
+        },
+      ),
+    ).toEqual({
+      documentId: "d1",
+      source: "upload",
+      filename: "a.pdf",
+      mimeType: "application/pdf",
+      sha256: "abc",
+    });
   });
 });
