@@ -12,22 +12,25 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTemplate, fork, publish } from "../registry/agents";
 import { SkillCatalog } from "../registry/skills";
 import { runAgent } from "../runtime/run-agent";
-import {
-  DIRECTORY_SKILLS,
-  directoryGet,
-  directorySearch,
-  directorySuggest,
-} from "../tools/directory";
+import { directoryGet, directorySearch, directorySuggest } from "../tools/directory";
 import { createHarness, type Harness, makeBundle } from "./harness.test-helper";
 import { createDbPorts } from "./ports";
 import { createRun } from "./run-log";
 
-/** Tool-mode skills over the other two tools, so a test can call them as a workflow step would. */
+/** Tool-mode skills over the directory's tools, so a test can call them as a step would. */
 function toolSkill(id: string, tool: typeof directoryGet): SkillDefinition {
   return {
-    ...(DIRECTORY_SKILLS[0] as SkillDefinition),
+    schemaVersion: 1,
     id,
     name: id,
+    description: "A test skill over one directory tool.",
+    category: "directory",
+    mode: "tool",
+    tools: [],
+    settings: [],
+    requiresConnectors: [],
+    requiresPacks: [],
+    producesAlerts: false,
     handler: tool.spec.id,
     input: tool.spec.input as Record<string, unknown>,
     output: tool.spec.output as Record<string, unknown>,
@@ -40,9 +43,6 @@ describe("directory tools' specs", () => {
     expect(directorySearch.spec).toMatchObject({ sideEffect: "none", verb: "read" });
     expect(directoryGet.spec).toMatchObject({ sideEffect: "none", verb: "read" });
     expect(directorySuggest.spec).toMatchObject({ sideEffect: "internal", verb: "create" });
-    expect(DIRECTORY_SKILLS.map((s) => [s.id, s.handler, s.mode])).toEqual([
-      ["directory.lookup", "directory.search", "tool"],
-    ]);
   });
 });
 
@@ -53,7 +53,7 @@ describe.skipIf(!harness)("directory tools in the runtime", () => {
   const h = harness as Harness;
   const catalog = new SkillCatalog(
     [
-      ...DIRECTORY_SKILLS,
+      toolSkill("directory.lookup", directorySearch),
       toolSkill("test.directory-get", directoryGet),
       toolSkill("test.directory-suggest", directorySuggest),
     ],

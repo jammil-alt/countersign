@@ -6,7 +6,7 @@
 
 import type { ContentStore } from "@countersign/connectors";
 import { lazy, lazyObject, type ToolAbout, type ToolSpec } from "@countersign/core";
-import { type Db, docExtraction, docLine, type Tx, withTenant } from "@countersign/db";
+import { type Db, type Tx, withTenant } from "@countersign/db";
 import {
   createLlmClient,
   type LlmCallRecord,
@@ -14,17 +14,15 @@ import {
   type LlmExchange,
   type LlmTransport,
 } from "@countersign/llm";
-import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { compareKeys, parseNormalized } from "./catalog/keys";
-import { type MatchLineResult, matchLine } from "./catalog/match";
 import { modelParse } from "./catalog/model";
 import { normalize } from "./catalog/normalize";
 import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
-import { createItem, itemView, latestMatch, liveItem, searchCatalog } from "./catalog/store";
+import { createItem, itemView, searchCatalog } from "./catalog/store";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
-import { recordPrices } from "./pricing/record";
 import { priceSettingsFrom } from "./pricing/rules";
 import { CATEGORIES, catalogItem } from "./schema";
 
@@ -271,164 +269,6 @@ export const catalogCreateItem = defineTool({
   },
 });
 
-const LineOut = z.object({
-  docLineId: z.string(),
-  matchId: z.string(),
-  decision: z.enum(["matched", "new_item", "unsure"]),
-  catalogItemId: z.string().nullable(),
-  catalogItemName: z.string().nullable(),
-  createdItem: z.boolean(),
-  confidence: z.number(),
-  method: z.enum(["alias", "rules", "llm", "human"]),
-  hingeAttribute: z.string().nullable(),
-  needsReview: z.boolean(),
-  category: z.string(),
-  attributes: Attributes,
-  candidates: z.array(
-    z.object({
-      catalogItemId: z.string(),
-      name: z.string(),
-      confidence: z.number(),
-      hinge: z.string().nullable(),
-      similarity: z.number().nullable(),
-      vetoed: z.boolean(),
-    }),
-  ),
-});
-
-/**
- * A line already decided (matched or new item) is answered from its latest decision, so a retried
- * step or a re-run adds nothing; an unsure line is matched again (aliases may have been learned).
- */
-// DECISION: re-matching is skipped for decided lines, kept for unsure ones.
-async function matchOrRecall(
-  ctx: PackToolContext,
-  input: { docLineId: string; vendorId?: string | undefined },
-): Promise<MatchLineResult> {
-  const prior = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
-    const m = await latestMatch(tx, ctx.tenantId, input.docLineId);
-    if (!m || m.decision === "unsure" || !m.catalogItemId) return null;
-    const item = await liveItem(tx, ctx.tenantId, m.catalogItemId);
-    return item ? { m, item } : null;
-  });
-  if (prior) {
-    return {
-      docLineId: input.docLineId,
-      matchId: prior.m.id,
-      decision: prior.m.decision,
-      catalogItemId: prior.item.id,
-      catalogItemName: prior.item.canonicalName,
-      createdItem: false,
-      confidence: Number(prior.m.confidence),
-      method: prior.m.method,
-      hingeAttribute: prior.m.hingeAttribute,
-      needsReview: false,
-      candidates: [],
-      category: prior.item.category,
-      attributes: prior.item.attributes as Record<string, string>,
-    };
-  }
-  return matchLine(
-    { db: ctx.db, llm: ctx.llm },
-    {
-      tenantId: ctx.tenantId,
-      docLineId: input.docLineId,
-      vendorId: input.vendorId,
-      agentVersionId: ctx.agentVersionId,
-      threshold: thresholdFrom(ctx.settings),
-      testRun: ctx.mode === "test",
-    },
-  );
-}
-
-const sourcesOf = (r: MatchLineResult) => [
-  r.docLineId,
-  r.matchId,
-  ...(r.catalogItemId ? [r.catalogItemId] : []),
-];
-
-export const matchLineTool = defineTool({
-  id: "materials.match_line",
-  usesModel:
-    "falls back to a model to read a line's attributes, and to adjudicate a close match; the hard rules veto it",
-  description:
-    "Matches one document line to the client's catalog: the vendor's alias, then the rules, then a model check of the closest candidates. Lines below the confidence threshold are left for a person (needsReview).",
-  sideEffect: "internal",
-  entity: "item_match",
-  summary: "Line matched: {{decision}}",
-  input: z.object({ docLineId: z.uuid(), vendorId: z.uuid().optional() }),
-  output: LineOut.extend({ sources: z.array(z.string()) }),
-  async run(input, ctx) {
-    const r = await matchOrRecall(ctx, input);
-    return { ...r, sources: sourcesOf(r) };
-  },
-});
-
-export const matchLinesTool = defineTool({
-  id: "materials.match_lines",
-  // Skill model (2026-11-10): it matches each line as match_line does, model included; undeclared,
-  // it was handed no model and sent every close call to review.
-  usesModel:
-    "falls back to a model to read a line's attributes, and to adjudicate a close match; the hard rules veto it",
-  description:
-    "Matches every line of a document's latest extraction to the client's catalog, and lists the lines a person needs to review.",
-  sideEffect: "internal",
-  entity: "item_match",
-  summary: "Matched {{matched}} of {{total}} lines; {{needsReview}} to review",
-  input: z.object({ documentId: z.uuid(), vendorId: z.uuid().optional() }),
-  output: z.object({
-    documentId: z.string(),
-    extractionId: z.string(),
-    total: z.number(),
-    matched: z.number(),
-    newItems: z.number(),
-    needsReview: z.number(),
-    belowThreshold: z.array(z.string()),
-    lines: z.array(LineOut.extend({ lineNo: z.number(), description: z.string() })),
-    sources: z.array(z.string()),
-  }),
-  async run(input, ctx) {
-    const found = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
-      const [extraction] = await tx
-        .select({ id: docExtraction.id })
-        .from(docExtraction)
-        .where(
-          and(
-            eq(docExtraction.tenantId, ctx.tenantId),
-            eq(docExtraction.documentId, input.documentId),
-          ),
-        )
-        .orderBy(desc(docExtraction.createdAt), desc(docExtraction.id))
-        .limit(1);
-      if (!extraction) return null;
-      const lines = await tx
-        .select({ id: docLine.id, lineNo: docLine.lineNo, description: docLine.rawDescription })
-        .from(docLine)
-        .where(and(eq(docLine.tenantId, ctx.tenantId), eq(docLine.extractionId, extraction.id)))
-        .orderBy(asc(docLine.lineNo));
-      return { extractionId: extraction.id, lines };
-    });
-    if (!found) throw new Error(`document ${input.documentId} has no extraction; read it first`);
-    const lines = [];
-    for (const line of found.lines) {
-      const r = await matchOrRecall(ctx, { docLineId: line.id, vendorId: input.vendorId });
-      lines.push({ ...r, lineNo: line.lineNo, description: line.description });
-    }
-    const review = lines.filter((l) => l.needsReview);
-    return {
-      documentId: input.documentId,
-      extractionId: found.extractionId,
-      total: lines.length,
-      matched: lines.filter((l) => l.decision === "matched").length,
-      newItems: lines.filter((l) => l.decision === "new_item").length,
-      needsReview: review.length,
-      belowThreshold: review.map((l) => l.docLineId),
-      lines,
-      sources: [input.documentId, found.extractionId, ...lines.flatMap(sourcesOf)],
-    };
-  },
-});
-
 // DECISION: likely duplicates are pairs of live items in one category that no key attribute
 // tells apart (some stated on one side only), compared in code over at most 500 items a category.
 const DUPLICATE_SCAN_LIMIT = 500;
@@ -500,42 +340,6 @@ export const pricingContext = (ctx: PackToolContext) => ({
 
 const today = () => new Date().toISOString().slice(0, 10);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}/);
-
-const LinePriceOut = z.object({
-  docLineId: z.string(),
-  lineNo: z.number(),
-  description: z.string(),
-  catalogItemId: z.string().nullable(),
-  catalogItemName: z.string().nullable(),
-  observationId: z.string().nullable(),
-  unitPriceStd: z.string().nullable(),
-  qtyStd: z.string().nullable(),
-  standardUom: z.string().nullable(),
-  landedUnitPriceStd: z.string().nullable(),
-  skipped: z.string().nullable(),
-});
-
-export const pricesRecord = defineTool({
-  id: "materials.prices.record",
-  description:
-    "Records the price of every matched line of a document's latest reading, in the catalog item's standard unit (freight and surcharges kept apart, as a landed price). Lines not matched yet, or in a unit with no conversion rule, are skipped with the reason.",
-  sideEffect: "internal",
-  entity: "price",
-  summary: "Recorded {{recorded}} prices from {{total}} lines",
-  input: z.object({ documentId: z.uuid() }),
-  output: z.object({
-    documentId: z.string(),
-    extractionId: z.string(),
-    vendorId: z.string(),
-    observedOn: z.string(),
-    total: z.number(),
-    recorded: z.number(),
-    skipped: z.number(),
-    lines: z.array(LinePriceOut),
-    sources: z.array(z.string()),
-  }),
-  run: (input, ctx) => recordPrices(ctx.db, pricingContext(ctx), input),
-});
 
 export const AlertOut = z.object({
   id: z.string().nullable(),
@@ -712,10 +516,7 @@ export const pricesDigest = defineTool({
 export const MATERIALS_TOOLS: readonly PackTool[] = [
   catalogSearch,
   catalogCreateItem,
-  matchLineTool,
-  matchLinesTool,
   catalogDuplicates,
-  pricesRecord,
   pricesCheck,
   pricesHistory,
   pricesCompareVendors,

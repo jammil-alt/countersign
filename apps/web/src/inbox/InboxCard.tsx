@@ -5,9 +5,11 @@
 import {
   type ChangeDisplayView,
   DirectorySuggestionChange,
+  isOwnerQuestion,
   isPlainObject,
   type Locale,
   type LocalizedText,
+  type OwnerThread,
   pickLocalized,
   type ResolveBody,
   type UndoChangeResult,
@@ -35,6 +37,7 @@ import { ChangeTables } from "./ChangePanel";
 import { changeHeading, connectorName, connectorOf, fieldLabel, formatValue } from "./change";
 import { LateAnswer } from "./LateAnswer";
 import { LATE_KEYS } from "./late";
+import { OwnerThreadHistory } from "./OwnerThread";
 import { itemTitle } from "./titles";
 import { UndiscussedLines } from "./Undiscussed";
 
@@ -88,6 +91,8 @@ export interface InboxCardItem {
   resolvedAt: string | null;
   /** v0.12 W1-D: approved and inside its undo window until then. */
   deliverAfter?: string | null | undefined;
+  /** v0.25 (§10.26): the run's conversation with its area owner, when the item is part of it. */
+  ownerThread?: OwnerThread | undefined;
 }
 
 /** v0.12 W1-D: a question's quick answers (`payload.choices`), or null. */
@@ -148,6 +153,9 @@ const PLUMBING = new Set([
   // What a person step asks for: shown as the card's boxes.
   "fields",
   "leadRequest",
+  // v0.25 (§10.26): the owner's question's review and lookups, shown as its conversation.
+  "oversight",
+  "ownerLookups",
   // A finding's fingerprint and its state (docs/plan.md §1.28): the steps show as a list.
   "fingerprint",
   "finding",
@@ -402,6 +410,8 @@ export function InboxCard({
   const i18n = useI18n();
   const { t } = i18n;
   const open = item.status === "open";
+  // v0.25 (§10.26): the area owner's question is answered in words, as a person's question is.
+  const asks = item.kind === "request" || isOwnerQuestion(item);
   const choices = item.kind === "request" ? quickAnswers(item.payload, i18n.locale) : null;
   // Owner, 2026-11-28: a person step's fields, each handed on by its name.
   const fields = item.kind === "request" ? askedFields(item.payload) : null;
@@ -506,6 +516,13 @@ export function InboxCard({
         ) : null}
       </div>
 
+      {/* v0.25 (§10.26): the run's conversation with its owner so far, above this item. */}
+      <OwnerThreadHistory
+        thread={item.ownerThread}
+        itemId={item.id}
+        testId="inbox-item-owner-thread"
+      />
+
       {showsChange ? (
         <>
           <ChangeTables
@@ -561,7 +578,7 @@ export function InboxCard({
           values={values}
           onChange={setValues}
         />
-      ) : item.kind === "request" && open && onResolve && !isRelease && !choices && !ReviewCard ? (
+      ) : asks && open && onResolve && !isRelease && !choices && !ReviewCard ? (
         <label className="ds-field" htmlFor={`answer-${item.id}`}>
           <span className="text-sm font-medium text-ink">{t("inbox.yourAnswer")}</span>
           <textarea
@@ -651,7 +668,7 @@ export function InboxCard({
           </div>
         ) : open && onResolve && !isRelease && !ReviewCard ? (
           <Actions
-            kind={item.kind}
+            kind={asks ? "request" : item.kind}
             finding={isFinding(item)}
             busy={busy}
             toolName={toolName}

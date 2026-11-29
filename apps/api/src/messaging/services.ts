@@ -47,6 +47,7 @@ import { dbVoiceServices } from "../calls/services";
 import { captureFactsOf } from "../conversations/capture";
 import type { Platform } from "../platform";
 import { dbEmailServices } from "../reach/email";
+import { sandboxDeliverTo } from "../reach/sandbox-delivery";
 import {
   contactLanguage,
   contactThread,
@@ -99,6 +100,12 @@ async function clientNameOf(tx: Tx, tenantId: string): Promise<string> {
 export function dbMessagingServices(db: Db, connection: ConnectionRef): MessagingServices {
   const tenantId = connection.tenantId;
   return {
+    // Owner, 2026-11-29: the Sandbox is sealed (`sandboxDeliverTo`).
+    deliverTo({ channel, to, name }) {
+      return withTenant(db, tenantId, (tx) =>
+        sandboxDeliverTo(tx, tenantId, { channel, to, name }),
+      );
+    },
     checkSend(input) {
       return withTenant(db, tenantId, async (tx) => {
         const c = await findContactByNumber(tx, tenantId, input.channel, input.to);

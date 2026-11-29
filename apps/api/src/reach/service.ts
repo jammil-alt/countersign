@@ -117,6 +117,7 @@ import {
   replyPending,
   settlePendingReply,
 } from "./reply-media";
+import { sandboxOwnAddresses } from "./sandbox-delivery";
 
 export type ReachOutRow = typeof reachOut.$inferSelect;
 
@@ -1386,6 +1387,10 @@ export async function attemptFrom(
           channel,
           address: channelAddress(reach, channel) as string,
           name: who.name,
+          // Owner, 2026-11-29: sealed: only its own people are reached as addressed.
+          own: inSandbox
+            ? await withTenant(db, tenantId, (tx) => sandboxOwnAddresses(tx, tenantId, channel))
+            : [],
         });
     if (redirect.kind === "refused") {
       await failed(redirect.reason);

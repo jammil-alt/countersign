@@ -16,7 +16,6 @@ import {
   type AgentReadinessPanel,
   allowNeeds,
   type ChangeRequestView,
-  CONNECTION_REQUEST_SUBJECT,
   type ConnectionSettings,
   type ConnectorNeed,
   clientMayAllow,
@@ -833,9 +832,4 @@ export function connectorAccessRouteHandlers(app: Hono<AppEnv>): void {
     }
     return carryOut(ctx, access, conn, { after, reason: body.reason, forAgent });
   });
-}
-
-/** Whether an inbox item is a change request (answered only by its own routes). */
-export function isConnectionRequest(item: { subjectType: string | null }): boolean {
-  return item.subjectType === CONNECTION_REQUEST_SUBJECT;
 }

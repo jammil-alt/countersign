@@ -2,7 +2,7 @@
 // link opens, with no session. The person adds a text number and/or an authenticator app, each
 // proved with one code, saves the recovery codes shown once with the first, then goes back to
 // sign in. The link signs nobody in: the sign-in page asks for a code from what was set up here.
-import { type SecondFactorKind, type SetupLinkStatus, setupLinkPagePath } from "@countersign/core";
+import type { SecondFactorKind, SetupLinkStatus } from "@countersign/core";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { apiRoutes } from "../api/routes";
@@ -367,6 +367,3 @@ function CodeStep({
     </form>
   );
 }
-
-/** The route table's path for this page (core `setupLinkPagePath`). */
-export const SETUP_LINK_ROUTE = setupLinkPagePath(":token");

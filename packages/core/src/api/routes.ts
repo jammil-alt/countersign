@@ -10,6 +10,7 @@ import { DeviceSignature, ItemFingerprint } from "../mobile/mobile";
 import { DecimalString } from "../money";
 // Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
 import { OwnerCheckView } from "../oversight/check";
+import { OwnerThread } from "../oversight/thread";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
@@ -84,6 +85,7 @@ import { ledgerRoutes } from "./ledger";
 // R8: the Library's banks
 import { libraryRoutes } from "./library";
 import { GoLive, lifecycleRoutes } from "./lifecycle";
+import { lockdownRoutes } from "./lockdown";
 import { matchRuleRoutes } from "./match-rules";
 import { messagingRoutes } from "./messaging";
 // §1.116: the phone app
@@ -545,6 +547,8 @@ export const OpsInboxItem = z.object({
   resolvableByOperator: z.boolean(),
   // v0.12 W1-D: the Desk's undo window, snooze and batch.
   ...DESK_ITEM_FIELDS,
+  /** v0.25 (§10.26): the run's conversation with its owner, on each item that is part of it. */
+  ownerThread: OwnerThread.optional(),
 });
 
 /** The client agent a run or inbox item belongs to, for the back office's lists (Track B). */
@@ -795,6 +799,11 @@ export const PortalInboxItem = z.object({
   // P-6: we stepped in, on the client's behalf, with the reason (docs/plan.md §1.68). The portal
   // names no person of ours: `resolvedBy.name` is then null and the screens say "Mezonas".
   steppedIn: SteppedIn.nullable().optional(),
+  /**
+   * v0.25 (§10.26): the run's conversation with its area owner, on each item that is part of it:
+   * the items the person may see, in platform words only (never a note, prompt, model or cost).
+   */
+  ownerThread: OwnerThread.optional(),
 });
 
 export const ToolAccessSchema = z.object({
@@ -1249,14 +1258,8 @@ export const SkillListItem = z.object({
   reads: z.array(z.string()).optional(),
   /** The sites and pages an `ai` skill may browse; null when it browses none. */
   browse: SkillBrowse.nullable().optional(),
-  /**
-   * A tool-mode skill that only wraps one tool: retiring (85 of the 100), kept so stored versions
-   * still run; a process reads or writes through `wraps` instead.
-   */
-  retired: z.boolean().optional(),
-  wraps: z.string().nullable().optional(),
   // Skill model (2026-11-10): kind, its label, parameters, recommended model. Optional, so a list
-  // without them still reads. Tool-wrapper skills are no longer listed at all.
+  // without them still reads.
   kind: SkillModelFacts.shape.kind.optional(),
   kindLabel: z.string().optional(),
   modelTools: z.array(z.string()).optional(),
@@ -2792,6 +2795,8 @@ export const routes = {
   ...portalRoutes,
   ...feedbackRoutes,
   ...complianceRoutes,
+  // docs/plan.md §1.243: lockdown
+  ...lockdownRoutes,
   ...exportRoutes,
   ...onboardingRoutes,
   // docs/plan.md §1.122: the back office's Users screen

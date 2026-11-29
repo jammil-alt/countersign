@@ -324,7 +324,10 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
       entities: expect.objectContaining({
         bill: expect.objectContaining({ create: "off", update: "off" }),
         vendor: expect.objectContaining({ create: "off" }),
-        invoice: { scope: { update: "notes_only" } },
+        // Owner, 2026-11-29: invoices, customers and items gain create, off at the start.
+        invoice: { create: "off", scope: { update: "notes_only" } },
+        customer: { create: "off" },
+        item: expect.objectContaining({ create: "off" }),
       }),
     });
     expect(row?.permissions.entities?.attachment?.create).not.toBe("off");
@@ -935,8 +938,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             input: { documentId: doc.document.id, entity: "Bill", entityId: "145" },
           },
         ],
-        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.attachableUpload],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.attachableUpload, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1013,8 +1015,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateMemo],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateMemo, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1056,8 +1057,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateLines],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateLines, QBO_TOOLS.billQuery],
       ),
     );
     const params = await start(agentId);
@@ -1091,8 +1091,7 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
             },
           },
         ],
-        [QBO_TOOLS.billUpdateMemo],
-        [QBO_TOOLS.billQuery],
+        [QBO_TOOLS.billUpdateMemo, QBO_TOOLS.billQuery],
       ),
     );
     const grant = await call(OPERATOR, "PUT", `/api/ops/agents/${agentId}/grants/${connectionId}`, {

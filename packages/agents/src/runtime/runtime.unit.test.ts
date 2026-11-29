@@ -85,7 +85,6 @@ describe("tool registry", () => {
       // Review: Check bill.
       "docs.bill.check",
       "docs.bill_lines",
-      "docs.extract",
       "docs.find_support",
       "docs.get",
       "docs.match_bill",

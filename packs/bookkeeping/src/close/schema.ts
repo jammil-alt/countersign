@@ -71,8 +71,6 @@ export const CLOSE_ENTRY_STATUSES = [
   "superseded",
 ] as const;
 export type CloseEntryStatus = (typeof CLOSE_ENTRY_STATUSES)[number];
-/** An entry that still stands: at most one per period and key. */
-export const LIVE_CLOSE_ENTRY_STATUSES = ["proposed", "posted"] as const;
 /**
  * Who proposed it: `pattern` (code, from the vendor's bills in earlier months), `repeat` (code, an
  * entry posted last period that repeats or reverses), `model` (an agent, with its sources) or
@@ -317,11 +315,3 @@ export const closeEntryLine = pgTable(
     check("close_entry_line_amount_check", sql`${t.amount} > 0`),
   ],
 );
-
-/** The pack's tables, for the migration's grants and RLS and the tests. */
-export const CLOSE_TABLES = [
-  "close_period",
-  "close_item",
-  "close_entry",
-  "close_entry_line",
-] as const;

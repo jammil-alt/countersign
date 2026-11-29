@@ -4261,18 +4261,24 @@ In order, each ending green:
    thread on the run's inbox item, the goal check at the run's End, and the per-run limits of 12
    moves (the owner's `maxPerRun` holds).
 2. **Changes with approval, and `correct`.** `change` through the gate as an external action keyed
-   `${nodeId}:owner:${seq}`, its card in the thread; `correct` of a step's handed-on data.
+   `${nodeId}:owner:${seq}:change`, its card in the thread; `correct` of a step's handed-on data.
 3. **Fixing the flow.** The charter check (code, then the confer reviewer); a draft through the
    revise path; its test runs on the run's inputs; continuing a run on a draft (a continuation on
    another version, from the failed or first changed step, every write signed); the operator's
    "make it permanent" item.
 4. **Other agents.** `consult` through the Coordinator; `call` through the Hand off step's path,
    with the called workflow's hand-off trigger accepting it, waiting on the called run's end.
+   (`call` built 2026-11-28: an `oversight_decision` row of its own, migration 0104; the call's
+   step run `${nodeId}:owner:${seq}:call` keeps what was called and what came of it; the called
+   run starts from its first step with the call's input as `trigger.output`, and its declared
+   outputs and sources come back to the owner's next review. A test run starts nothing.)
 5. **Learning.** Memory notes, proposals and drafted changes from loops; the portal's words.
 
-Open: whether a workflow declares its goal check in the step model (an End's outputs today); the
-default limits, which the owner sets after the first runs; and whether a hand-off trigger that
-accepts calls needs its own marker, apart from one that starts on another agent's finished run.
+Open: whether a workflow declares its goal check in the step model (an End's outputs today); and
+the default limits, which the owner sets after the first runs. Settled (2026-11-28): a hand-off
+trigger that accepts calls has no marker of its own: one whose `from.agent` is the calling agent
+(and `from.workflow`, when set, the calling workflow) accepts its owner's calls too, so a process
+that starts after the caller's finished runs is callable by the caller's owner as well.
 
 ## 11. Inbox and threads
 
@@ -4741,7 +4747,7 @@ Deterministic first, model second, human last.
 7. **Hard rules** (code, not model): never match when any key attribute differs; never compare prices
    across different `standard_uom` without a conversion rule.
 
-UOM conversion table in `packages/core/units`: sheet, each, box(n), board foot, linear foot, roll(n ft),
+UOM conversion table in `packages/core/src/units.ts`: sheet, each, box(n), board foot, linear foot, roll(n ft),
 gallon, quart. Pack sizes parsed from description (`BX/10`, `100PK`).
 
 Golden tests: `fixtures/matching/*.json` with line pairs labeled same/different. Target ≥ 95% precision

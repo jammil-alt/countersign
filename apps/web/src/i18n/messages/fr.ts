@@ -132,7 +132,6 @@ export const fr: Messages = {
   "shell.noClient": "Aucun client",
   "shell.search": "Rechercher",
   "shell.searchPlaceholder": "Rechercher vos agents, exécutions, enregistrements et personnes",
-  "shell.desk": "Boîte de réception", // fluent review
   "shell.menu": "Menu",
   "shell.closeMenu": "Fermer le menu",
   "shell.collapse": "Réduire",
@@ -155,14 +154,8 @@ export const fr: Messages = {
     one: "{count} exécution sur {name}",
     other: "{count} exécutions sur {name}",
   },
-  "nav.table": "La Table",
-  "nav.desk": "Votre bureau",
-  "nav.yourAgents": "Vos agents",
-  "nav.yourBusiness": "Votre entreprise",
   "nav.connectors": "Connecteurs",
-  "nav.more": "Plus",
   "nav.lead": "Votre interlocuteur Mezonas",
-  "nav.noAgents": "Pas encore d'agents.",
   "ui.step.done": "Fait",
   "ui.step.current": "En cours",
   "ui.step.waiting": "En attente de vous",
@@ -186,47 +179,14 @@ export const fr: Messages = {
   "nav.reports": "Rapports",
   "nav.requests": "Demandes",
   "nav.settings": "Paramètres",
-  "nav.knowledge": "Connaissances",
   "nav.contacts": "Contacts",
-  // v0.14 capture
-  "nav.conversations": "Conversations",
-  "nav.people": "Personnes",
-  "nav.access": "Accès",
-  "nav.directory": "Annuaire",
-  "nav.records": "Enregistrements",
-  "page.service": "Agent",
 
   // ── Overview ──
-  "overview.title": "Vue d'ensemble",
-  "overview.subtitleWithClient": "{client} : vos agents, ce qu'ils ont fait et ce qui vous attend.",
-  "overview.subtitle": "Vos agents, ce qu'ils ont fait et ce qui vous attend.",
-  "overview.services": "Vos agents",
   "overview.noServices":
     "Pas encore d'agents. Nous les mettons en place avec vous, et ils apparaissent ici.",
-  "overview.openInbox": "Ouvrir la boîte de réception",
-  "overview.needsYou": "Vous attend",
   "overview.inboxItems": {
     one: "élément dans votre boîte de réception",
     other: "éléments dans votre boîte de réception",
-  },
-  "overview.changesWait": "Les modifications de vos outils attendent votre approbation",
-  "overview.questionsWait": "Les questions attendent votre réponse",
-  "overview.health": "Contrôle du compte",
-  "overview.healthGood": "Tout va bien",
-  "overview.healthAttention": "À regarder",
-  "overview.healthChecked": "Vérifié {time}",
-  "overview.healthRuns": {
-    one: "{count} exécution sur la dernière journée",
-    other: "{count} exécutions sur la dernière journée",
-  },
-  "overview.healthFailed": { one: "{count} n'a pas abouti", other: "{count} n'ont pas abouti" },
-  "overview.healthConnections": {
-    one: "{count} compte a besoin de vous",
-    other: "{count} comptes ont besoin de vous",
-  },
-  "overview.healthWaiting": {
-    one: "{count} élément vous attend",
-    other: "{count} éléments vous attendent",
   },
   "overview.findings": "Ce qui vous attend maintenant",
   "overview.findingReminder": "Rappel",
@@ -237,34 +197,14 @@ export const fr: Messages = {
   "table.hello.morning": "Bonjour",
   "table.hello.afternoon": "Bonjour",
   "table.hello.evening": "Bonsoir",
-  "table.waitLine": { one: "{count} chose vous attend.", other: "{count} choses vous attendent." },
-  "table.waitNone": "Rien ne vous attend.",
-  "table.view.today": "Aujourd'hui",
   "table.askSloan": "Demander à Sloan",
-  "table.workingNow": "Au travail",
-  "table.meta.running": { one: "{count} en cours", other: "{count} en cours" },
   "table.meta.waiting": { one: "{count} vous attend", other: "{count} vous attendent" },
-  "table.meta.setup": { one: "{count} en préparation", other: "{count} en préparation" },
-  "table.meta.paused": { one: "{count} en pause", other: "{count} en pause" },
-  "table.now": "Maintenant",
   "table.lastRun": "Dernière exécution",
   "table.noRunsYet": "Pas encore d'exécution.",
   "table.stepOf": "Étape {index} sur {total}",
   "table.started": "commencée {time}",
-  "table.waitingSince": "en attente depuis {time}",
-  "table.finished": "terminée {time}",
-  "table.thisWeek": "Cette semaine",
-  "table.stat.runs": "Exécutions faites",
-  "table.stat.changes": "Mises à jour de vos outils",
-  "table.stat.onYourDesk": "Sur votre bureau",
   "table.latest": "Les dernières nouvelles de vos agents",
   "table.seeAllRuns": "Voir toutes les exécutions",
-  "table.noLatest": "Rien encore cette semaine. Ce que font vos agents apparaît ici.",
-  "table.moreOnDesk": {
-    one: "{count} de plus sur votre bureau",
-    other: "{count} de plus sur votre bureau",
-  },
-  "table.openDesk": "Ouvrir votre bureau",
   "table.dueToday": "À faire aujourd'hui",
   "table.due": "Échéance {time}",
   "table.reviewSign": "Vérifier et approuver",
@@ -283,8 +223,6 @@ export const fr: Messages = {
   "state.agent.paused": "En pause",
   "state.agent.settingUp": "En préparation",
   "runs.waitedOnYou": "A attendu {duration} après vous",
-  "table.week.finished": { one: "{count} terminée", other: "{count} terminées" },
-  "table.weekRuns": "Exécutions lancées cette semaine : {counts}.",
   "runsPage.perDay.day": "{day} : {parts}",
   "agent.stage.trial": "En essai",
   "agent.stage.signoff": "Attend votre approbation pour démarrer",
@@ -324,13 +262,7 @@ export const fr: Messages = {
   "agent.runStarted": "{name} a commencé.",
 
   // ── Inbox ──
-  "inbox.title": "Boîte de réception",
-  "inbox.subtitle":
-    "Les modifications que vos agents veulent faire, et les questions qui attendent une réponse. Rien ne change dans vos outils tant qu'une personne de votre équipe n'a pas dit oui.",
   "inbox.emptyOpen": "Rien ne vous attend pour le moment.",
-  "inbox.emptyResolved": "Rien ici pour l'instant.",
-  "inbox.filter.open": "Ouverts",
-  "inbox.filter.resolved": "Résolus",
   "inbox.kind.external_action": "Modification",
   "inbox.kind.approval": "Approbation",
   "inbox.kind.request": "Question",
@@ -388,12 +320,10 @@ export const fr: Messages = {
   // B3: a change that rests on a decision nobody has discussed
   "inbox.undiscussed": "Repose sur une décision dont personne n'a encore discuté : {what}", // fluent review
   // ── Your Desk (UI-1b) ──
-  "desk.title": "Boîte de réception", // fluent review
   "desk.subtitle": "Ce dont vos agents ont besoin de vous, et ce qu'ils ont fait.", // fluent review
   "desk.filter.agent": "Agent",
   "desk.filter.allAgents": "Tous les agents",
   "desk.view.label": "Vue de la boîte de réception", // fluent review
-  "desk.view.questions": "Questions",
   "desk.view.later": "Pas maintenant",
   "desk.view.done": "Fait",
   "desk.empty.waiting": "Rien ne vous attend pour l'instant.",
@@ -412,6 +342,8 @@ export const fr: Messages = {
   "desk.chip.request": "Demande",
   "desk.chip.done": "Fait",
   "desk.chip.back": "Revient {time}",
+  // v0.25 (§10.26): a question that continues a run's conversation with its owner.
+  "desk.followUp": "Suite",
   "desk.batch.count": { one: "{count} modification", other: "{count} modifications" },
   "desk.batch.title": {
     one: "{count} modification dans {what}",
@@ -485,7 +417,6 @@ export const fr: Messages = {
   "change.after": "Après la modification",
   "change.createsIt": "N'existe pas encore : cette modification le crée.",
   "change.nothingRecorded": "Rien d'enregistré.",
-  "change.noFields": "Aucun champ.",
   "change.field": "Champ",
   "change.value": "Valeur",
   "change.noneYet": "Aucun.",
@@ -503,7 +434,6 @@ export const fr: Messages = {
 
   // ── Runs ──
   "runs.title": "Exécutions",
-  "runs.subtitle": "Chaque fois qu'un de vos agents a fait son travail.",
   "runs.empty": "Pas encore d'exécutions.",
   "runs.col.service": "Agent",
   "runs.col.status": "Statut",
@@ -559,7 +489,6 @@ export const fr: Messages = {
   "run.noChanges": "Aucune modification de vos outils dans cette exécution.",
   "run.approvals": "Approbations",
   "run.noApprovals": "Aucune approbation dans cette exécution.",
-  "run.openInbox": "Ouvrir votre boîte de réception",
   // Step panel (docs/plan.md §1.95): a run step's details, beside the run.
   "stepPanel.tab.step": "Étape",
   "stepPanel.tab.data": "Données",
@@ -580,7 +509,6 @@ export const fr: Messages = {
   "stepPanel.raw.hide": "Masquer les données brutes",
   "stepPanel.more": { one: "et {count} de plus", other: "et {count} de plus" },
   "stepPanel.checks": "Vérifications et approbations",
-  "stepPanel.oversight": "Ce que nous avons fait",
   "stepPanel.changes": "Modifications dans vos outils",
   "stepPanel.data.records": "Fiches",
   "stepPanel.data.documents": "Documents",
@@ -588,7 +516,6 @@ export const fr: Messages = {
   "stepPanel.data.empty":
     "Cette étape n'a créé, modifié ni cité aucune fiche, aucun document ni aucune modification.",
   "stepPanel.data.document": "Document {tail}",
-  "stepPanel.missing": "Cette étape ne fait pas partie de cette exécution.",
   // R8: what a step's checks did, on the run's timeline (§1.86)
   "run.confer.person": "Vérifié avec {who} : {verdict}",
   "run.confer.second": "Une seconde vérification : {verdict}",
@@ -661,23 +588,9 @@ export const fr: Messages = {
   "action.status.expired": "Non fait : pas de réponse à temps",
 
   // ── Connections ──
-  "connections.title": "Comptes",
-  "connections.subtitle":
-    "Connectez chaque outil une fois. Vos agents utilisent ces comptes, dans les limites des autorisations affichées ici.",
-  "connections.connected": "Connectés · {count}",
-  "connections.connectBelow": "Connectez-en un ci-dessous.",
-  "connections.matrixNote":
-    "Approbation : la modification attend dans votre boîte de réception jusqu'à ce que quelqu'un dise oui.",
-  "connections.available": "Disponibles",
   "connections.synced": "synchronisé {time}",
   "connections.live": "en direct",
-  "connections.usedByServices": {
-    one: "Utilisé par {count} agent",
-    other: "Utilisé par {count} agents",
-  },
   "connections.actions": { one: "{count} action", other: "{count} actions" },
-  "connections.usedByNames": "Utilisé par {names}",
-  "connections.permissions": "Autorisations",
   "connections.disconnect": "Déconnecter",
   "connections.disconnectWarning":
     "Les agents cessent d'utiliser {tool} jusqu'à ce que vous le reconnectiez.",
@@ -708,10 +621,6 @@ export const fr: Messages = {
   "connection.status.pending": "Non connecté",
   "connection.status.disconnected": "Déconnecté",
   "connection.status.error": "À reconnecter",
-  "access.runs": "S'exécute",
-  "access.asks_first": "Demande d'abord",
-  "access.steps_may_skip_approval": "Peut s'exécuter sans demander",
-  "access.not_allowed": "Non autorisé",
   "matrix.title": "Ce que les agents peuvent faire dans chaque outil",
   "matrix.tool": "Outil",
   "matrix.scope": "Portée",
@@ -742,15 +651,9 @@ export const fr: Messages = {
     "Cette connexion bancaire a commencé dans un autre onglet ou une autre fenêtre. Recommencez depuis Connecteurs.",
 
   // ── Access (the vault and agents' access) ──
-  "vault.title": "Accès",
-  "vault.subtitle":
-    "Chaque accès à vos outils, si son secret est enregistré, et quels agents peuvent l'utiliser.",
   "vault.setupTitle": "Configurer",
   "vault.setupHint":
     "Saisissez les identifiants de chaque outil. Nous les chiffrons avec votre propre clé. Personne ne peut les relire, nous compris.",
-  "vault.itemsTitle": "Votre coffre · {count}",
-  "vault.none": "Votre coffre est encore vide.",
-  "vault.connectionsLink": "Connecter un outil",
   "vault.kind.oauth": "Connecté à votre compte",
   "vault.kind.api_key": "Clé d'API",
   "vault.kind.browser": "Identifiants d'un site web",
@@ -932,7 +835,6 @@ export const fr: Messages = {
     "Pas encore d'URL de sortie : les agents ne peuvent pas envoyer d'événements.",
 
   // ── Upload and forwarding ──
-  "forwarding.section": "Transfert",
   "upload.title": "Envoyer",
   "upload.help":
     "Factures et reçus (PDF ou image), ou un CSV d'achats avec date, fournisseur et montant.",
@@ -949,7 +851,6 @@ export const fr: Messages = {
   "upload.duplicateOf": "Même facture que {filename} : nous ne la traiterons pas une seconde fois.",
   "upload.sameFile": "Le même fichier que celui reçu ({time}). Nous gardons une seule copie.",
   "forwarding.title": "Transférer les factures par e-mail",
-  "forwarding.uploadInRecords": "Envoyez vous-même des fichiers depuis Enregistrements",
   "forwarding.off": "Le transfert n'est pas encore activé. Votre adresse privée apparaîtra ici.",
   "forwarding.help":
     "Ajoutez une règle de transfert dans votre messagerie (par exemple depuis la boîte de la comptabilité fournisseurs) vers cette adresse privée. Nous gardons les pièces jointes, jamais le texte du message.",
@@ -984,7 +885,6 @@ export const fr: Messages = {
   // UI cleanup (duplicates and matches): needs a fluent speaker's review.
   "documents.duplicate": "Doublon",
   "documents.invoiceNumber": "Facture {number}",
-  "documents.sameInvoice": "La même facture que celle reçue ({time})",
   "document.status.stored": "Reçu",
   "document.status.extracting": "Lecture",
   "document.status.extracted": "Lu",
@@ -1215,14 +1115,7 @@ export const fr: Messages = {
   // ── Service page ──
   "service.thisMonth": "Ce mois-ci",
   "service.nothingRan": "Rien n'a encore été exécuté ce mois-ci",
-  "service.allRuns": "Toutes les exécutions",
-  "service.recentRuns": "Exécutions récentes",
   "service.noRuns": "Pas encore d'exécutions. Chaque exécution de cet agent apparaît ici.",
-  "service.activityHelp": {
-    one: "{count} exécution ce mois-ci, selon son issue, avec les documents lus et les changements effectués.",
-    other:
-      "{count} exécutions ce mois-ci, selon leur issue, avec les documents lus et les changements effectués.",
-  },
 
   // ── Record pages ──
   "record.kind.purchase": "Achat",
@@ -1443,9 +1336,6 @@ export const fr: Messages = {
 
   // ── Contacts and consent (plan §1.22, §1.25) ──
   "contacts.title": "Contacts",
-  "contacts.subtitle":
-    "Les personnes que nous pouvons contacter pour vous par e-mail, SMS, WhatsApp ou téléphone. Nous ne contactons que celles qui ont accepté, et jamais pendant les heures de silence.",
-  "contacts.adminOnly": "Votre administrateur tient la liste des contacts.",
   // v0.14 capture: WhatsApp conversations (docs/plan.md §1.55); five languages need a fluent review.
   "conversations.title": "Conversations",
   "conversations.subtitle":
@@ -1567,10 +1457,6 @@ export const fr: Messages = {
   "contacts.addContact": "Ajouter le contact",
 
   // ── People: who each service reaches (plan §1.25) ──
-  "reach.title": "Personnes",
-  "reach.subtitle":
-    "Qui chacun de vos agents contacte, et quand. Nous ne contactons que les personnes qui ont accepté, sur les canaux qu'elles ont acceptés.",
-  "reach.adminOnly": "Votre administrateur choisit qui vos agents contactent.",
   "reach.none": "Aucun de vos agents ne contacte encore de personnes.",
   "reach.noRoles": "Ne contacte personne : aucun rôle.",
   "reach.channel.email": "E-mail",
@@ -1723,11 +1609,6 @@ export const fr: Messages = {
   "release.code.sent": "Nous avons envoyé un nouveau code.",
 
   // ── Directory (plan §1.27) ──
-  "directory.title": "Annuaire",
-  "directory.subtitle":
-    "Les personnes et organisations avec lesquelles vos agents travaillent. Tous vos agents partagent cet annuaire.",
-  "directory.readOnly":
-    "Votre administrateur tient l'annuaire. Vous pouvez y chercher des personnes.",
   "directory.tab.people": "Personnes",
   "directory.tab.organizations": "Organisations",
   "directory.tab.import": "Importer",
@@ -1946,21 +1827,6 @@ export const fr: Messages = {
   "whatsappMeta.signup.notSetUp":
     "La connexion de votre propre numéro WhatsApp n'est pas encore disponible ici. Nous vous préviendrons dès qu'elle le sera.",
   // ── UI-1c: Accounts and vault, People ──
-  "accounts.stat.connected": "Connectés",
-  "accounts.stat.allWorking": "Tout fonctionne",
-  "accounts.stat.stopped": {
-    one: "{count} ne fonctionne plus",
-    other: "{count} ne fonctionnent plus",
-  },
-  "accounts.stat.logins": "Identifiants dans votre coffre",
-  "accounts.stat.loginsOk": "Protégés par la clé de votre entreprise",
-  "accounts.stat.loginsNeed": {
-    one: "{count} a besoin d'un identifiant",
-    other: "{count} ont besoin d'un identifiant",
-  },
-  "accounts.stat.waiting": "En attente de vous",
-  "accounts.stat.fixBelow": "À régler ci-dessous",
-  "accounts.stat.nothingWaits": "Rien ne vous attend",
   "accounts.vault.title": "Votre coffre",
   "accounts.vault.subtitle": "Identifiants de sites web et clés qu'utilisent vos agents",
   "accounts.vault.note":
@@ -1977,18 +1843,11 @@ export const fr: Messages = {
   "accounts.vault.agentLogin": "Identifiant de l'agent · {email}",
   "accounts.vault.details": "Détails",
   "accounts.vault.hideDetails": "Masquer les détails",
-  "peoplePage.title": "Personnes",
   "peoplePage.subtitle":
     "Toutes les personnes que vos agents peuvent contacter, ce qu'elles sont pour vous et comment elles préfèrent être jointes.",
   "peoplePage.add": "Ajouter une personne",
   "peoplePage.import": "Importer des personnes",
-  "peoplePage.adminOnly": "Votre administrateur gère cette partie de Personnes.",
-  "peoplePage.tab.people": "Personnes",
   "peoplePage.tab.organizations": "Organisations",
-  "peoplePage.tab.consent": "Consentement et messages",
-  "peoplePage.tab.reach": "Qui les agents contactent",
-  "peoplePage.tab.voice": "Exemples de style",
-  "peoplePage.tab.import": "Import et suggestions",
   "peoplePage.channel.email": "E-mail",
   "peoplePage.channel.sms": "SMS",
   "peoplePage.channel.whatsapp": "WhatsApp",
@@ -2024,7 +1883,6 @@ export const fr: Messages = {
   "peoplePage.cannot.optedOut": "Désinscrit",
   "peoplePage.cannot.noConsent": "Pas encore de consentement",
   "peoplePage.addTitle": "Ajouter une personne",
-  "peoplePage.pick": "Choisissez quelqu'un pour voir ses détails.",
   "peoplePage.know": "Ce que les agents doivent savoir",
   "peoplePage.knowNone": "Rien pour l'instant.",
   "peoplePage.howReach": "Comment les agents peuvent la joindre",
@@ -2050,10 +1908,7 @@ export const fr: Messages = {
   "peoplePage.voice.text": "Ses mots",
   "peoplePage.voice.textHint":
     "Collez un e-mail ou un message écrit par cette personne. Les réponses citées sont retirées.",
-  // UI-1d: Runs, a run's page, the Weekly Table, Settings and Sloan (docs/ui-plan.md C6–C10).
-  "nav.weekly": "Table de la semaine",
   "nav.sloan": "Sloan",
-  "nav.sloanLine": "Votre agent de compte. Posez-lui vos questions.",
   "shell.askSloan": "Demander à Sloan, votre agent de compte : {q}", // fluent review
   "runsPage.subtitle":
     "Chaque fois qu'un agent a travaillé pour vous : quand il a commencé, chaque étape, ce qui a changé et qui a approuvé.",
@@ -2062,7 +1917,6 @@ export const fr: Messages = {
   "runsPage.tab.waiting": "Vous attendent",
   "runsPage.tab.done": "Terminées",
   "runsPage.tab.notFinished": "Non terminées",
-  "runsPage.status.failed": "Non terminée",
   "runsPage.startedBy.schedule": "Planning",
   "runsPage.startedBy.event": "Un événement",
   "runsPage.startedBy.webhook": "Un autre système",
@@ -2177,13 +2031,8 @@ export const fr: Messages = {
     "Comment nous vous joignons, la langue dans laquelle vous lisez et qui approuve quoi.", // fluent review
   "settingsPage.billing": "Facturation",
   "settingsPage.team": "Équipe",
-  "settingsPage.notifications": "Notifications",
   "settingsPage.language": "Langue",
   "settingsPage.languageBody": "Chaque choix est enregistré aussitôt.",
-  "settingsPage.plan": "Ce mois-ci",
-  "settingsPage.statements": "Relevés et consommation",
-  "settingsPage.creditsThisMonth": "Crédits ce mois-ci",
-  "settingsPage.creditsUsed": "{used} utilisés sur {included} inclus à ce jour",
   "settingsPage.creditsIncludedHelp":
     "Chaque agent ajoute ses crédits inclus jour après jour : le nombre de crédits inclus augmente au fil du mois.",
   "settingsPage.creditsOut": "Si les crédits sont épuisés",
@@ -2209,7 +2058,6 @@ export const fr: Messages = {
   "sloan.past": "Conversations précédentes",
   "sloan.pastItem": "Commencée le {date}",
   "sloan.new": "Nouvelle",
-  "sloan.openPage": "Ouvrir la page complète",
   "sloan.empty":
     "Demandez pourquoi quelque chose attend, mettez un agent en pause, ajoutez un approbateur ou transmettez une idée à votre interlocuteur.",
   "sloan.answering": "Sloan répond…",
@@ -2289,16 +2137,12 @@ export const fr: Messages = {
   "exports.problem.missing": "Choisissez les deux jours.",
   "exports.problem.order": "Le premier jour doit précéder le dernier.",
   "exports.problem.long": "Une période compte au plus {days} jours.",
-  "settingsPage.teamLink": "Équipe",
-  "settingsPage.exportsLink": "Exports",
-  "settingsPage.exportsLinkHelp": "L'export pour votre comptable et votre journal d'audit.",
   "knowledge.adminOnly":
     "Seul votre administrateur peut voir et modifier ce que les agents savent de votre entreprise.",
   "sloan.requests": "Vos demandes",
   "sloan.mode.change": "Demander un changement",
   "signin.needAccess":
     "Besoin d'un accès ? Demandez à votre administrateur ou à votre interlocuteur Mezonas.",
-  "nav.upload": "Envoyer",
   // UI cleanup (run pages and changes): new strings, and the runDetail approval words above
   // (approve, not sign). Needs a fluent speaker's review.
   "run.subject.invoice": "Facture {number}",
@@ -2742,33 +2586,11 @@ export const fr: Messages = {
   "flow.does.handoff": "Confie le travail à un autre agent, qui fonctionne seul.", // fluent review
   "flow.does.missing": "Tient la place d’une étape que personne n’a encore construite.", // fluent review
   "flow.does.collect": "Attend les rapports de leurs responsables, relance et vérifie chacun.", // fluent review
-  "manual.whatItDoes": "Ce qu'il fait", // fluent review
-  "manual.howItWorks": "Comment il fonctionne", // fluent review
-  "manual.decisions": "Décisions", // fluent review
-  "manual.decisionPoints": "Où une personne décide", // fluent review
-  "manual.knownRisks": "Risques connus", // fluent review
-  "manual.setup": "Ce que nous avons mis en place avec vous", // fluent review
-  "manual.learned": "Ce qu'il a appris", // fluent review
-  "manual.reads": "Ce qu'il lit", // fluent review
-  "manual.notWritten":
-    "Nous n'avons pas encore écrit le manuel de cet agent. Son fonctionnement est lu à partir de ses étapes.", // fluent review
   "manual.nothingYet": "Rien pour l'instant.", // fluent review
-  "manual.notAnswered": "Pas encore de réponse", // fluent review
-  "manual.highRisk": "Risque élevé", // fluent review
-  "manual.learnedHidden": "Ce qu'il a appris est réservé à votre administrateur.", // fluent review
   "manual.ask": "Poser une question à ce sujet", // fluent review
-  "manual.askText": "À propos du manuel de {agent} : « {line} » ", // fluent review
-  "manual.startsAt": "Commence à {value}", // fluent review
-  "manual.onStep": "Étape : {step}", // fluent review
-  "manual.who": "Qui : {who}", // fluent review
-  "manual.byWhen": "Sous {when}", // fluent review
   "manual.kind.assumption": "Hypothèse", // fluent review
   "manual.kind.decision_point": "Point de décision", // fluent review
   "manual.kind.client_setup": "Mis en place avec vous", // fluent review
-  "manual.status.never_discussed": "Jamais discuté", // fluent review
-  "manual.status.discussed": "Discuté", // fluent review
-  "manual.status.confirmed": "Confirmé", // fluent review
-  "manual.status.changed": "Modifié", // fluent review
   // B5 (docs/builder-plan.md §7): changes on the agent's settings, and feedback on the manual.
   "manual.changedBy": "Modifié par {who} le {date}", // fluent review
   "manual.changedByUs": "Modifié par nous le {date}", // fluent review
@@ -3435,7 +3257,6 @@ export const fr: Messages = {
   "bookkeeping.review.done": "Terminé",
   "bookkeeping.review.left": "Il en reste {left} sur {count}",
   "bookkeeping.review.allDone": "Tout est décidé",
-  "bookkeeping.review.decided": "Décidée",
   "bookkeeping.questions.loading": "Chargement des comptes…",
   "bookkeeping.questions.ask": "À quoi vous sert {account} ?",
   "bookkeeping.questions.examples": "Déjà enregistré ici : {payees}",
@@ -3667,7 +3488,6 @@ export const fr: Messages = {
   "secondStep.lost":
     "Téléphone et codes de récupération perdus ? Demandez à votre administrateur ou à votre contact Mezonas de réinitialiser votre connexion.",
   "secondStep.signOut": "Se déconnecter",
-  "secondStep.failed": "Cela n'a pas fonctionné. Réessayez.",
   "setupLink.title": "Configurez votre connexion",
   "setupLink.intro":
     "Ajoutez un moyen de recevoir des codes pour {email}. Vous pouvez ajouter les deux.",
@@ -3749,7 +3569,6 @@ export const fr: Messages = {
   "requests.confirm": "Confirmer que c'est corrigé",
   "requests.stillHappening": "Ça continue",
   "requests.back": "Toutes les demandes",
-  "requests.lead": "Votre responsable Mezonas",
   "requests.you": "Vous",
   "requests.number": "Demande n° {n}",
   "requirements.title": "Questions pour votre nouvel agent",
@@ -3775,7 +3594,6 @@ export const fr: Messages = {
   "access.seesNone": "Ne travaille encore avec aucun agent.",
   "access.save": "Enregistrer",
   "access.cancel": "Annuler",
-  "access.saved": "Enregistré. Cela s'applique d'ici 5 minutes.",
   "access.problem": "Nous n'avons pas pu l'enregistrer. Réessayez.",
   "access.problem.lastAdmin": "Votre entreprise a besoin d'au moins un admin.",
   "access.limitedHelp":
@@ -4127,8 +3945,6 @@ export const fr: Messages = {
   "setup.frame.eyebrow": "Chapitre {n} sur 5",
   "setup.frame.back": "Retour à Pour commencer",
   "setup.frame.next": "Ensuite : {chapter}",
-  "setup.notBuilt": "Ce chapitre arrive bientôt",
-  "setup.notBuiltBody": "En attendant, votre responsable vous accompagnera.",
   "setup.people.intro":
     "Nous avons rempli ce que vous nous avez dit ; vérifiez chacun. Les approbations restent actives : ceci décide qui signe, pas s'il faut signer.",
   "setup.people.kind.signs": "Signe",
@@ -4498,4 +4314,28 @@ export const fr: Messages = {
     "Cet agent est en cours dans le bac à sable. Attendez qu'il ait terminé.",
   "error.sandbox_limit":
     "Vous avez utilisé les exécutions du bac à sable d'aujourd'hui. Réessayez demain.",
+  // §1.243: lockdown, the locked page and locking your own account.
+  "error.client_locked":
+    "Ce compte est verrouillé pendant que nous examinons un problème de sécurité. Nous vous contacterons.",
+  "lockdown.title": "Votre compte est verrouillé",
+  "lockdown.ours":
+    "Nous avons verrouillé votre compte pendant que nous examinons un problème de sécurité. Vos agents sont arrêtés et rien ne lit ni ne modifie vos outils tant qu'il n'est pas déverrouillé. Nous vous contacterons sous 24 heures.",
+  "lockdown.yours":
+    "Votre équipe a verrouillé ce compte le {when}. Vos agents sont arrêtés et rien ne lit ni ne modifie vos outils tant qu'il n'est pas déverrouillé.",
+  "lockdown.reason": "Motif : {reason}",
+  "lockdown.contact":
+    "Des questions ? Répondez à notre e-mail ou demandez à votre contact Mezonas.",
+  "lockdown.noteLabel": "Ce qui s'est passé (nous le voyons)",
+  "lockdown.unlock": "Déverrouiller notre compte",
+  "lockdown.unlocking": "Déverrouillage…",
+  "lockdown.unlockFailed": "Nous n'avons pas pu le déverrouiller. Réessayez.",
+  "lockdown.resume":
+    "Rien ne redémarre seul. Une fois le compte déverrouillé, relancez ce dont vous avez besoin.",
+  "lockdown.settingsTitle": "Verrouiller notre compte",
+  "lockdown.settingsBody":
+    "Si vous pensez que quelqu'un a votre connexion ou l'accès à un outil, verrouillez votre compte. Vos agents s'arrêtent aussitôt, rien ne lit ni ne modifie vos outils, et votre équipe voit une page de compte verrouillé jusqu'à ce que vous ou nous le déverrouillions.",
+  "lockdown.reasonLabel": "Ce qui s'est passé",
+  "lockdown.lock": "Verrouiller notre compte",
+  "lockdown.locking": "Verrouillage…",
+  "lockdown.lockFailed": "Nous n'avons pas pu le verrouiller. Réessayez.",
 };

@@ -3,7 +3,9 @@
 // (§1.104, "Vendor contracts and invoice review"; other agents are built in the Agent lab, §1.63)
 // and no client agent; an agent built from the pack's skills validates against the
 // platform's registries; a client's own copy of it runs its purchase intake on an invoice the
-// client uploaded (read from the recorded fixture) to priced lines with a price_jump alert, and the client sees it in Price watch (JSON and CSV); the back
+// client uploaded (read from the recorded fixture; its lines decided by the client admin and
+// registered with their prices) to a price_jump alert, and the client sees it in Price watch (JSON
+// and CSV); the back
 // office sees the same; another client sees nothing; the match review card's decisions teach the
 // catalog; client roles never reach the back office's pack routes.
 
@@ -43,7 +45,7 @@ import {
   OPERATOR,
   user,
 } from "./api.test-helper";
-import { PURCHASING_TEST_BUNDLE } from "./purchasing.test-helper";
+import { PURCHASING_LINES_QUESTION, PURCHASING_TEST_BUNDLE } from "./purchasing.test-helper";
 import { executeRun } from "./runs/execute";
 import type { RunParams } from "./runs/instances";
 import { cloudflareStepRunner } from "./runs/step-runner";
@@ -255,6 +257,26 @@ describe.skipIf(!h)("packs on the platform", () => {
     const params = started[0]?.[1] as RunParams;
     expect(params.workflowSlug).toBe("purchase-intake");
 
+    // The client admin answers which catalog item each line is: the 3/4 Baltic birch is the item
+    // they already buy, the rest are new.
+    const lines = await H.t.db.select().from(docLine).where(eq(docLine.tenantId, H.A.tenantId));
+    expect(lines).toHaveLength(6);
+    const answer = {
+      lines: lines.map((l) =>
+        l.rawDescription.startsWith('Baltic Birch Plywood 3/4"')
+          ? { lineNo: l.lineNo, catalogItemId: history.itemId }
+          : { lineNo: l.lineNo, newItem: true },
+      ),
+    };
+    const answering = new FakeWorkflowStep(async (_name, type) => {
+      const res = await H.call(admin("a"), "GET", "/api/inbox");
+      const item = (res.json as J).items.find((i: J) => `inbox-${i.id.replace(/-/g, "")}` === type);
+      if (!item) throw new Error(`no open item for ${type}`);
+      expect(item.title).toBe(PURCHASING_LINES_QUESTION);
+      const done = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, { answer });
+      expect(done.status, JSON.stringify(done.json)).toBe(200);
+      return H.instances.events.find((e) => e.event.type === type)?.event.payload;
+    });
     const result = await executeRun(
       {
         db: H.db,
@@ -264,21 +286,21 @@ describe.skipIf(!h)("packs on the platform", () => {
         documents: { content: new ContentStore(H.objects) },
       },
       params,
-      cloudflareStepRunner(new FakeWorkflowStep()),
+      cloudflareStepRunner(answering),
     );
     expect(result, JSON.stringify(result)).toEqual(ended());
 
     const steps = await H.t.db.select().from(stepRun).where(eq(stepRun.runId, params.runId));
     const step = (id: string) => steps.find((s) => s.nodeId === id);
     expect(step("find")?.output).toMatchObject({ status: "found", documentIds: [documentId] });
-    // Every line was settled by the rules (no model call): one matched, five new items.
-    expect(step("match")?.output).toMatchObject({
-      total: 6,
-      matched: 1,
-      newItems: 5,
-      needsReview: 0,
+    // The rules (no model call) find the vendor and the one line the catalog already knows.
+    expect(step("match")?.output).toMatchObject({ matched: 1, anyUnsure: false });
+    // Register lines registers the six answered lines, five as new items, each with its price.
+    expect(step("register")?.output).toMatchObject({
+      registered: 6,
+      newMasterItems: 5,
+      needsPersonCount: 0,
     });
-    expect(step("prices")?.summary).toBe("Recorded 6 prices from 6 lines");
     expect(step("check")?.summary).toMatch(/raised [1-9]\d* alerts?$/);
 
     const prices = await H.t.db
@@ -295,7 +317,9 @@ describe.skipIf(!h)("packs on the platform", () => {
       ["2026-10-28", "68.5000"],
     ]);
     const recorded = prices.find((p) => p.observedOn === "2026-10-28");
-    expect(recorded?.agentVersionId).toBe(params.agentVersionId);
+    // The line's item is the person's decision, so its price carries no agent version (invariant
+    // 10 names the agent's own decisions); the alert the agent raised does.
+    expect(recorded?.agentVersionId).toBeNull();
 
     const [jump] = await H.t.db
       .select()
@@ -409,6 +433,13 @@ describe.skipIf(!h)("packs on the platform", () => {
       (await H.call(admin("a"), "POST", path, { docLineId: other?.id, action: "new_item" })).status,
     ).toBe(422);
 
+    // The purchase intake registered the client admin's answer for every line already.
+    const human = () =>
+      H.t.db
+        .select()
+        .from(itemMatch)
+        .where(and(eq(itemMatch.docLineId, line?.id as string), eq(itemMatch.method, "human")));
+    const before = (await human()).length;
     const decided = await H.call(admin("a"), "POST", path, {
       docLineId: line?.id,
       action: "match",
@@ -421,14 +452,11 @@ describe.skipIf(!h)("packs on the platform", () => {
       decision: "matched",
       method: "human",
     });
-    const human = await H.t.db
-      .select()
-      .from(itemMatch)
-      .where(and(eq(itemMatch.docLineId, line?.id as string), eq(itemMatch.method, "human")));
-    expect(human).toHaveLength(1);
+    expect(await human()).toHaveLength(before + 1);
     // Skip records nothing.
     const skip = await H.call(admin("a"), "POST", path, { docLineId: line?.id, action: "skip" });
     expect(skip.status).toBe(200);
+    expect(await human()).toHaveLength(before + 1);
     // The back office reads it too, but the item is the client admin's to decide.
     const ops = await H.call(OPERATOR, "GET", `/api/ops/inbox/${item?.id}/pack-review`);
     expect(ops.json).toMatchObject({ canDecide: false });

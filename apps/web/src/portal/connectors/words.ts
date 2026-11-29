@@ -57,16 +57,6 @@ export function isBroken(status: string | undefined): boolean {
   return status === "error" || status === "disconnected";
 }
 
-/**
- * The provider's id for the account, where a person knows it by that (a mailbox's address); null
- * for a company or realm id, which never shows (Review 2, decision 3).
- */
-// DECISION: an id that is an email address is the account as people know it; any other id is the
-// provider's own and stays out of sight.
-export function accountAddress(id: string | null | undefined): string | null {
-  return id && /^[^\s@]+@[^\s@]+$/.test(id) ? id : null;
-}
-
 /** "Reads 9 · changes 3, asking you first": a connection's access in one line. */
 export function accessSummary(
   access: { reads: number; changesAsk: number; changesAuto: number },

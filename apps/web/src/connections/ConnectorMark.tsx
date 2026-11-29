@@ -82,19 +82,6 @@ export function ConnectorMark({
   );
 }
 
-const ACCESS_WORDS: Record<string, PlainKey> = {
-  runs: "access.runs",
-  asks_first: "access.asks_first",
-  steps_may_skip_approval: "access.steps_may_skip_approval",
-  not_allowed: "access.not_allowed",
-};
-
-/** A tool's access on a connection, in plain words (from the API's `access`). */
-export function accessLabel(access: string, { t }: Pick<I18n, "t"> = EN): string {
-  const key = ACCESS_WORDS[access];
-  return key ? t(key) : access;
-}
-
 const STATUS_WORDS: Record<string, PlainKey> = {
   connected: "connection.status.connected",
   pending: "connection.status.pending",

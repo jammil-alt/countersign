@@ -2,6 +2,8 @@
 // learns from, turned into suggestions for the operator. Once a day per client, code (no model)
 // looks at the last 14 days of each area's processes:
 // - the same step corrected and tried again 3 or more times (the owner's own decisions);
+// - v0.25 (§10.26, "After the loop"): the same step recovered 3 or more times in the owner's loop
+//   (its result corrected, or a change made so it could finish): a recovery the plan should have;
 // - people editing the same field of the same step before signing 3 or more times.
 // Each becomes one operator item in the owner's name, with the evidence (invariant 10), and the
 // operator decides in the builder. Nothing changes a process on its own (§10.15: every change is
@@ -34,7 +36,7 @@ import {
   type Tx,
   withTenant,
 } from "@countersign/db";
-import { and, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { processesOf } from "./store";
 
@@ -44,7 +46,7 @@ export const SUGGEST_AGAIN_DAYS = 30;
 export const OWNER_SUGGESTION_SUBJECT = "owner_suggestion";
 
 export interface OwnerSignal {
-  kind: "corrected" | "edited";
+  kind: "corrected" | "recovered" | "edited";
   agentId: string;
   /** The step, by its path in the process (a loop's index left out). */
   stepId: string;
@@ -62,7 +64,12 @@ export async function ownerSignals(db: Db, tenantId: string, at: Date): Promise<
     const out: OwnerSignal[] = [];
     // The owner's own corrections, step by step.
     const corrections = await tx
-      .select({ id: oversightDecision.id, nodeId: oversightDecision.nodeId, agentId: run.agentId })
+      .select({
+        id: oversightDecision.id,
+        nodeId: oversightDecision.nodeId,
+        action: oversightDecision.action,
+        agentId: run.agentId,
+      })
       .from(oversightDecision)
       .innerJoin(
         run,
@@ -71,23 +78,28 @@ export async function ownerSignals(db: Db, tenantId: string, at: Date): Promise<
       .where(
         and(
           eq(oversightDecision.tenantId, tenantId),
-          eq(oversightDecision.action, "retry_with"),
+          inArray(oversightDecision.action, ["retry_with", "correct", "change"]),
           eq(run.mode, "live"),
           gte(oversightDecision.createdAt, since),
         ),
       );
-    const byStep = new Map<string, { agentId: string; stepId: string; ids: string[] }>();
+    type Kind = "corrected" | "recovered";
+    const byStep = new Map<
+      string,
+      { kind: Kind; agentId: string; stepId: string; ids: string[] }
+    >();
     for (const c of corrections) {
       const stepId = stepPathOf(c.nodeId) || c.nodeId;
-      const key = `${c.agentId}|${stepId}`;
-      const g = byStep.get(key) ?? { agentId: c.agentId, stepId, ids: [] };
+      const kind: Kind = c.action === "retry_with" ? "corrected" : "recovered";
+      const key = `${c.agentId}|${stepId}|${kind}`;
+      const g = byStep.get(key) ?? { kind, agentId: c.agentId, stepId, ids: [] };
       g.ids.push(c.id);
       byStep.set(key, g);
     }
     for (const g of byStep.values()) {
       if (g.ids.length >= SIGNAL_MIN) {
         out.push({
-          kind: "corrected",
+          kind: g.kind,
           agentId: g.agentId,
           stepId: g.stepId,
           field: null,
@@ -348,7 +360,9 @@ export async function ownerSuggestions(
       const what =
         s.kind === "corrected"
           ? `I corrected the input of "${s.stepId}" ${s.count} times in ${SIGNAL_DAYS} days`
-          : `people changed "${s.field}" in "${s.stepId}" before signing ${s.count} times in ${SIGNAL_DAYS} days`;
+          : s.kind === "recovered"
+            ? `I stepped in on "${s.stepId}" ${s.count} times in ${SIGNAL_DAYS} days so it could finish (a result corrected or a change made)`
+            : `people changed "${s.field}" in "${s.stepId}" before signing ${s.count} times in ${SIGNAL_DAYS} days`;
       await tx.insert(inboxItem).values({
         tenantId,
         kind: "review",

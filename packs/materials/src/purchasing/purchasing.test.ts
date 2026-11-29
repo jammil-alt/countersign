@@ -16,7 +16,7 @@ import { recordPrices } from "../pricing/record";
 import { purchaseRequest, quoteLine, vendorItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { type PackTool, packToolContext } from "../tools";
-import { listRequests } from "./requests";
+import { listRequests, matchRequestLines } from "./requests";
 import {
   catalogMatchText,
   frequentItemsTool,
@@ -30,7 +30,6 @@ import {
   requestCreate,
   requestGet,
   requestList,
-  requestMatchLines,
   requestUpdate,
   vendorsForItemsTool,
 } from "./tools";
@@ -89,6 +88,21 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
   /** Calls a tool as the runtime does: input checked by the tool, output by its schema. */
   const call = async (tool: PackTool, input: unknown, shop: ShopFixture = A): Promise<J> =>
     tool.output.parse(await tool.run(input, ctx(shop)));
+  /** A person's choice for a request's unsure lines, as the review card records it. */
+  const choose = (input: Parameters<typeof matchRequestLines>[2], shop: ShopFixture = A) =>
+    matchRequestLines(
+      db,
+      { tenantId: shop.tenantId, agentVersionId: shop.agentVersionId, runId: null, testRun: false },
+      input,
+    );
+  const choiceFails = async (input: Parameters<typeof matchRequestLines>[2]) => {
+    try {
+      await choose(input);
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+    return null;
+  };
   const fails = async (tool: PackTool, input: unknown, shop: ShopFixture = A) => {
     try {
       await tool.run(input, ctx(shop));
@@ -302,9 +316,9 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
     expect(added.added).toBe(1);
     expect(added.request.lines.map((l: J) => l.lineNo)).toEqual([1, 2, 3, 4]);
     const unsure = added.request.lines[1];
-    const chosen = await call(requestMatchLines, {
+    const chosen = await choose({
       requestId,
-      choices: [{ lineId: unsure.id, catalogItemId: items.bb }],
+      choices: [{ lineId: unsure.id, catalogItemId: items.bb as string }],
     });
     expect(chosen).toMatchObject({ chosen: 1, matched: 3, unsure: 1 });
     expect(chosen.request.lines[1]).toMatchObject({
@@ -314,15 +328,15 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       candidates: [],
     });
     expect(
-      await fails(requestMatchLines, {
+      await choiceFails({
         requestId,
-        choices: [{ lineId: unsure.id, catalogItemId: items.bBb }],
+        choices: [{ lineId: unsure.id, catalogItemId: items.bBb as string }],
       }),
     ).toMatch(/catalog item .* not found/);
     expect(
-      await fails(requestMatchLines, {
+      await choiceFails({
         requestId,
-        choices: [{ lineId: requestId, catalogItemId: items.bb }],
+        choices: [{ lineId: requestId, catalogItemId: items.bb as string }],
       }),
     ).toMatch(/not on this request/);
   });

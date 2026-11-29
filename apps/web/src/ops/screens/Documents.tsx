@@ -1,7 +1,7 @@
 // `/ops/clients/:clientId/documents` and `…/documents/:documentId`: the back office's view of a
 // client's documents (plan §1.16): the ones that arrived (uploaded, forwarded, from its tools),
 // newest first, and each document as the client sees it, with a fresh 5-minute link to the
-// original each time it is opened. In the Sandbox client, which has no client people, the operator
+// original each time it is opened. In the Sandbox client, our sample client, the operator
 // uploads its documents here with the portal's upload.
 import { Link, useParams } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
@@ -38,7 +38,7 @@ export function OpsDocumentsScreen() {
       {data?.sandbox ? (
         <section className="mb-6 max-w-xl" data-testid="ops-sandbox-upload">
           <p className="mb-2 text-sm text-ink-muted">
-            Your test client has no client people, so you upload its invoices here. Once read, each
+            Upload the Sandbox's invoices here, as its people would in the portal. Once read, each
             one can be picked as a test run's input.
           </p>
           <DropZone

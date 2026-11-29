@@ -160,6 +160,49 @@ describe("rendering", () => {
     expect(one.text).toBe("Mezonas: 1 item waits for you in Mezonas. https://x.test/inbox");
   });
 
+  // v0.25 (§10.26): a follow-up in a run's conversation with its owner names it as one.
+  it("names a follow-up as part of a conversation the person is already in", () => {
+    const one = renderNotification({
+      kind: "items_waiting",
+      channel: "sms",
+      counts: { items: 1, followUps: 1 },
+      link: "https://x.test/inbox",
+      locale: "en",
+    });
+    expect(one.text).toBe(
+      "Mezonas: A follow-up question waits for you in Mezonas. https://x.test/inbox",
+    );
+    const some = renderNotification({
+      kind: "items_waiting",
+      channel: "email",
+      counts: { items: 3, followUps: 2 },
+      link: "https://x.test/inbox",
+      locale: "en",
+    });
+    expect(some.subject).toBe("3 items wait for you in Mezonas");
+    expect(some.text).toContain("2 of them follow up on conversations you are already in.");
+    // None: as before, with no second sentence.
+    const none = renderNotification({
+      kind: "items_waiting",
+      channel: "email",
+      counts: { items: 3, followUps: 0 },
+      link: "https://x.test/inbox",
+      locale: "en",
+    });
+    expect(none.text.split("\n")[1]).toBe("");
+    for (const locale of LOCALES) {
+      const r = renderNotification({
+        kind: "items_waiting",
+        channel: "email",
+        counts: { items: 2, followUps: 1 },
+        link: "https://x.test/inbox",
+        locale,
+      });
+      expect(r.text.split("\n")[1]?.length).toBeGreaterThan(10);
+      expect(r.text).not.toContain("!");
+    }
+  });
+
   it("the weekly sentence carries runs and changes; credits the block's credits", () => {
     const w = renderNotification({
       kind: "weekly_table",

@@ -48,7 +48,6 @@ export const OwnerDefinition = z
   })
   .meta({ id: "OwnerDefinition" });
 export type OwnerDefinition = z.infer<typeof OwnerDefinition>;
-export type OwnerDefinitionInput = z.input<typeof OwnerDefinition>;
 
 /** A new owner's first version: no model of its own yet, no notes, no area defaults. */
 export function defaultOwnerDefinition(): OwnerDefinition {

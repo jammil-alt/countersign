@@ -393,13 +393,3 @@ export const bookingLine = pgTable(
 // row owned by its `area`. The pack's names for the two match lists stay, for its code.
 export const MATCH_METHODS = RECONCILIATION_MATCH_METHODS;
 export const MATCH_STATUSES = RECONCILIATION_MATCH_STATUSES;
-
-/** The pack's tables, for the migration's grants and RLS and the tests. */
-export const BOOKKEEPING_TABLES = [
-  "bank_account_link",
-  "bank_feed_cursor",
-  "bank_txn",
-  "booking_rule",
-  "booking",
-  "booking_line",
-] as const;

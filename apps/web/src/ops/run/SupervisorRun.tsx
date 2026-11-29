@@ -11,8 +11,14 @@
 // call, wrong call or a note), added to the owner's notes, its Markdown memory file.
 
 import {
+  checkKindOf,
+  FLOW_FIX_SUBJECT,
+  FlowFixItemPayload,
+  FlowFixRecord,
   type OversightDecisionView,
   OWNER_FEEDBACK_MAX,
+  type OwnerCallOutcome,
+  OwnerCallRecord,
   type OwnerCheckView,
   type OwnerFeedbackVerdict,
   type RunOwnerView,
@@ -32,7 +38,10 @@ import { OVERSIGHT_CAUSE_WORDS, OWNER_ACTION_WORDS } from "./words";
 
 type RunDetail = ResponseOf<typeof apiRoutes.opsRun>;
 type Item = RunDetail["inbox"][number];
-type Step = Pick<RunDetail["steps"][number], "id" | "nodeId" | "status" | "startedAt">;
+// v0.26: a draft fix keeps what came of it in its own row's output (core `FlowFixRecord`).
+type Step = Pick<RunDetail["steps"][number], "id" | "nodeId" | "status" | "startedAt"> & {
+  output?: unknown;
+};
 
 /** The supervisor's verdict on one step. */
 export type StepVerdict =
@@ -98,12 +107,18 @@ export function stepVerdict(
   decisions: readonly Pick<OversightDecisionView, "action">[],
   helps: number,
 ): StepVerdict {
-  if (decisions.some((d) => d.action === "stop")) return "stopped";
-  if (helps > 0 || decisions.some((d) => d.action === "ask")) return "asked";
-  if (decisions.some((d) => ["retry", "retry_with", "correct"].includes(d.action))) {
+  // Migration 0105: a decision that couldn't be used changed nothing.
+  const used = decisions.filter((d) => d.action !== "not_used");
+  if (used.some((d) => d.action === "stop")) return "stopped";
+  if (helps > 0 || used.some((d) => d.action === "ask")) return "asked";
+  if (
+    used.some((d) =>
+      ["retry", "retry_with", "correct", "change", "fix_flow", "call"].includes(d.action),
+    )
+  ) {
     return "stepped_in";
   }
-  if (decisions.length > 0) return "approved";
+  if (used.length > 0) return "approved";
   if (checks.some((c) => c.result === "flagged")) return "flagged";
   if (checks.some((c) => c.result === "clean" || c.result === "reviewed")) return "passed";
   return "not_watched";
@@ -129,6 +144,9 @@ export function supervisedSteps(
     ranOrder.push(node);
   };
   for (const s of [...steps].sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""))) {
+    // v0.26: the owner's own moves on a step (a change, a draft fix: `<node>:owner:<n>…`) show
+    // inside its decisions, never as a run of the step.
+    if (checkKindOf(s.nodeId) === "owner") continue;
     add(s.nodeId);
   }
   // A decision or question on a node no step row names (an older run) still gets its place.
@@ -255,6 +273,8 @@ export function SupervisorRun({
 }) {
   const { steps: list, otherProposals } = supervisedSteps(planned, steps, checks, oversight, inbox);
   const asked = new Map(inbox.map((i) => [i.id, i]));
+  const fixes = flowFixes(steps, inbox);
+  const calls = ownerCalls(steps);
   const who = owner ? owner.name : "The supervisor";
   const ran = list.filter((s) => s.ran);
   const watched = ran.filter((s) => s.verdict !== "not_watched");
@@ -322,6 +342,8 @@ export function SupervisorRun({
                   runId={runId}
                   owner={owner}
                   asked={asked}
+                  fixes={fixes}
+                  calls={calls}
                   open={isOpen(s)}
                   onToggle={() => setOpen((was) => ({ ...was, [s.nodeId]: !isOpen(s) }))}
                 />
@@ -363,6 +385,8 @@ function StepCard({
   runId,
   owner,
   asked,
+  fixes,
+  calls,
   open,
   onToggle,
 }: {
@@ -374,6 +398,10 @@ function StepCard({
   owner: RunOwnerView | null;
   /** The run's inbox items by id: the questions decisions asked. */
   asked: ReadonlyMap<string, Item>;
+  /** v0.26: each draft fix to the flow, by its decision's node and review (`flowFixes`). */
+  fixes: ReadonlyMap<string, FlowFixView>;
+  /** Build stage 4: each process the owner called, by its decision's node and review. */
+  calls: ReadonlyMap<string, OwnerCallView>;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -424,7 +452,14 @@ function StepCard({
             <HelpBlock key={h.id} item={h} />
           ))}
           {step.decisions.map((d) => (
-            <DecisionBlock key={d.id} decision={d} who={who} asked={asked} />
+            <DecisionBlock
+              key={d.id}
+              decision={d}
+              who={who}
+              asked={asked}
+              fix={d.action === "fix_flow" ? (fixes.get(fixKey(d.nodeId, d.seq)) ?? null) : null}
+              called={d.action === "call" ? (calls.get(fixKey(d.nodeId, d.seq)) ?? null) : null}
+            />
           ))}
           {step.proposals.map((p) => (
             <ProposalLine key={p.id} item={p} />
@@ -449,10 +484,16 @@ function DecisionBlock({
   decision: d,
   who,
   asked,
+  fix,
+  called,
 }: {
   decision: OversightDecisionView;
   who: string;
   asked: ReadonlyMap<string, Item>;
+  /** v0.26: a `fix_flow`'s draft, its checks, its test run and the run it went on as. */
+  fix: FlowFixView | null;
+  /** Build stage 4: a `call`'s process, what it was given, its run and what came of it. */
+  called: OwnerCallView | null;
 }) {
   return (
     <div
@@ -485,13 +526,279 @@ function DecisionBlock({
         />
       ) : null}
       {d.inboxItemId ? <AskedLine item={asked.get(d.inboxItemId) ?? null} /> : null}
-      {d.proposal ? (
+      {d.action === "call" ? <CallBlock decision={d} call={called} /> : null}
+      {d.action === "fix_flow" ? (
+        <FlowFixBlock decision={d} fix={fix} />
+      ) : d.proposal ? (
         <Labeled label="Proposed">
           <p className="text-ink">{d.proposal.summary}</p>
         </Labeled>
       ) : null}
       {d.sources.length > 0 ? (
         <p className="text-sm text-ink-muted">Relied on: {d.sources.join(", ")}</p>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Build stage 4 (§10.26): a process the owner called ─────────────────────────────────────
+
+/** One call, as its own row (`<node>:owner:<seq>:call`) keeps it. */
+export interface OwnerCallView {
+  record: OwnerCallRecord;
+  /** The call's row: `waiting` while the called run hadn't ended. */
+  status: string;
+}
+
+/** The run's calls, by their decision's node and review, from each call's own row. */
+export function ownerCalls(steps: readonly Step[]): Map<string, OwnerCallView> {
+  const out = new Map<string, OwnerCallView>();
+  for (const s of steps) {
+    const m = /^(.*):owner:(\d+):call$/.exec(s.nodeId);
+    if (!m?.[1] || !m[2]) continue;
+    const parsed = OwnerCallRecord.safeParse(s.output);
+    if (parsed.success)
+      out.set(fixKey(m[1], Number(m[2])), { record: parsed.data, status: s.status });
+  }
+  return out;
+}
+
+const CALL_OUTCOME_WORDS: Record<OwnerCallOutcome["status"], string> = {
+  succeeded: "Done",
+  failed: "Failed",
+  cancelled: "Stopped",
+  running: "Still running when the wait ended",
+  not_started: "Didn't start",
+  test: "Test run: recorded as it would be made, nothing started",
+};
+
+const CALL_OUTCOME_CHIP: Record<OwnerCallOutcome["status"], ChipState> = {
+  succeeded: "done",
+  failed: "failed",
+  cancelled: "failed",
+  running: "running",
+  not_started: "idle",
+  test: "idle",
+};
+
+/** A `call` decision: the process, what it was given, a link to its run and what came of it. */
+function CallBlock({
+  decision: d,
+  call,
+}: {
+  decision: OversightDecisionView;
+  call: OwnerCallView | null;
+}) {
+  const testId = `ops-run-supervisor-call-${d.id}`;
+  if (!call) {
+    return (
+      <p className="text-sm text-ink-muted" data-testid={testId}>
+        What it called wasn't kept.
+      </p>
+    );
+  }
+  const { record } = call;
+  const outcome = record.outcome;
+  return (
+    <div className="flex flex-col gap-3" data-testid={testId}>
+      <Labeled label="Called">
+        <p className="text-ink">
+          {record.workflowName} on {record.agentName}{" "}
+          <span className="text-sm text-ink-muted">({record.process})</span>
+        </p>
+      </Labeled>
+      <Labeled label="What it was given">
+        <pre className="ops-code">{JSON.stringify(record.input, null, 2)}</pre>
+      </Labeled>
+      <p className="text-sm">
+        <StatusChip
+          state={outcome ? CALL_OUTCOME_CHIP[outcome.status] : "running"}
+          testId={`${testId}-outcome`}
+        >
+          {outcome ? CALL_OUTCOME_WORDS[outcome.status] : "Waiting for it to finish"}
+        </StatusChip>{" "}
+        {record.calledRunId ? (
+          <Link
+            to={`/ops/runs/${record.calledRunId}`}
+            className="text-link underline"
+            data-testid={`${testId}-run`}
+          >
+            the run it started
+          </Link>
+        ) : null}
+      </p>
+      {outcome?.reason ? (
+        <p className="text-sm text-ink" data-testid={`${testId}-reason`}>
+          {outcome.reason}
+        </p>
+      ) : null}
+      {outcome?.status === "succeeded" && outcome.output !== undefined ? (
+        <Labeled label="What it gave">
+          <pre className="ops-code">{JSON.stringify(outcome.output, null, 2)}</pre>
+        </Labeled>
+      ) : null}
+    </div>
+  );
+}
+
+// ── v0.26 (§10.26, build stage 3): a draft fix to the flow ──────────────────────────────────
+
+/** One draft fix: what its own row kept, and the operator's "make it permanent" item. */
+export interface FlowFixView {
+  record: FlowFixRecord | null;
+  item: Item | null;
+  payload: FlowFixItemPayload | null;
+}
+
+const fixKey = (nodeId: string, seq: number) => `${nodeId}#${seq}`;
+
+/**
+ * The run's draft fixes, by their decision's node and review: each from its row
+ * (`<node>:owner:<seq>:fix`, core `FlowFixRecord`) and its item (subject `flow_fix`).
+ */
+export function flowFixes(
+  steps: readonly Step[],
+  inbox: readonly Item[],
+): Map<string, FlowFixView> {
+  const out = new Map<string, FlowFixView>();
+  for (const s of steps) {
+    const m = /^(.*):owner:(\d+):fix$/.exec(s.nodeId);
+    if (!m?.[1] || !m[2]) continue;
+    const parsed = FlowFixRecord.safeParse(s.output);
+    out.set(fixKey(m[1], Number(m[2])), {
+      record: parsed.success ? parsed.data : null,
+      item: null,
+      payload: null,
+    });
+  }
+  for (const i of inbox) {
+    if (i.subjectType !== FLOW_FIX_SUBJECT) continue;
+    const parsed = FlowFixItemPayload.safeParse(i.payload);
+    if (!parsed.success) continue;
+    const key = fixKey(parsed.data.nodeId, parsed.data.seq);
+    out.set(key, { record: out.get(key)?.record ?? null, item: i, payload: parsed.data });
+  }
+  return out;
+}
+
+const CONFER_WORDS = {
+  agree: "agreed it is the same job",
+  disagree: "said it isn't the same job",
+  unsure: "couldn't tell it is the same job",
+} as const;
+
+const TESTED_WORDS = {
+  succeeded: "passed",
+  failed: "failed",
+  cancelled: "was stopped",
+  running: "hadn't finished",
+} as const;
+
+/** Where the operator's item stands, in words, with its chip. */
+function permanence(item: Item): { state: ChipState; words: string } {
+  if (item.status === "open")
+    return { state: "waiting", words: "Waiting for you: make it permanent?" };
+  const approved = (item.resolution as { approved?: unknown } | null)?.approved;
+  return approved === true
+    ? { state: "done", words: "Made permanent: the agent's next version" }
+    : { state: "idle", words: "Declined: the published version stays as it was" };
+}
+
+/** A `fix_flow` decision: the fix, the charter check, the second reviewer, the test, the run. */
+function FlowFixBlock({
+  decision: d,
+  fix,
+}: {
+  decision: OversightDecisionView;
+  fix: FlowFixView | null;
+}) {
+  const record = fix?.record ?? null;
+  const words =
+    record?.fix ?? (typeof d.proposal?.change === "string" ? d.proposal.change : null) ?? "";
+  const charter = record?.charter ?? fix?.payload?.charter ?? null;
+  const confer = record?.confer ?? fix?.payload?.confer ?? null;
+  const tested = record?.tested ?? fix?.payload?.tested ?? null;
+  const testRunId = record?.testRunId ?? fix?.payload?.testRunId ?? null;
+  const continued = record?.continuationRunId ?? fix?.payload?.continuationRunId ?? null;
+  const version = record?.version ?? fix?.payload?.version ?? null;
+  const item = fix?.item ?? null;
+  const state = item ? permanence(item) : null;
+  return (
+    <div className="flex flex-col gap-3" data-testid={`ops-run-supervisor-fix-${d.id}`}>
+      <Labeled label="Draft fix to the flow">
+        <p className="whitespace-pre-wrap text-ink">{words}</p>
+      </Labeled>
+      {charter ? (
+        <Labeled label="Charter check">
+          {charter.ok ? (
+            <p className="text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-charter`}>
+              Passed: inside what the agent is for
+            </p>
+          ) : (
+            <ul
+              className="list-disc pl-5 text-sm text-ink"
+              data-testid={`ops-run-supervisor-fix-${d.id}-charter`}
+            >
+              {charter.problems.map((p) => (
+                <li key={`${p.code}:${p.words}`}>{p.words}</li>
+              ))}
+            </ul>
+          )}
+        </Labeled>
+      ) : null}
+      {confer ? (
+        <Labeled label="Second reviewer">
+          <p className="text-ink">
+            {CONFER_WORDS[confer.verdict]}
+            {confer.note ? `: ${confer.note}` : ""}
+          </p>
+        </Labeled>
+      ) : null}
+      {testRunId ? (
+        <Labeled label="Test on this run's inputs">
+          <p className="text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-test`}>
+            {version !== null ? `Draft v${version}: ` : ""}
+            <Link to={`/ops/runs/${testRunId}`} className="text-link underline">
+              its test run
+            </Link>{" "}
+            {tested ? TESTED_WORDS[tested.status] : "is running"}
+            {tested?.reason ? ` (${tested.reason})` : ""}
+          </p>
+        </Labeled>
+      ) : null}
+      {record?.refused ? (
+        <p className="text-sm text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-refused`}>
+          Not used: {record.refused}
+        </p>
+      ) : null}
+      {continued ? (
+        <p className="text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-continued`}>
+          The run went on on the draft, every write signed by a person:{" "}
+          <Link to={`/ops/runs/${continued}`} className="text-link underline">
+            the run that finished it
+          </Link>
+        </p>
+      ) : null}
+      {fix?.payload?.changes.length ? (
+        <Labeled label="What the draft changes">
+          <ul className="list-disc pl-5 text-sm text-ink">
+            {fix.payload.changes.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </Labeled>
+      ) : null}
+      {state && item ? (
+        <p className="text-sm">
+          <StatusChip state={state.state} testId={`ops-run-supervisor-fix-${d.id}-item`}>
+            {state.words}
+          </StatusChip>{" "}
+          {item.status === "open" ? (
+            <Link to="/ops/inbox" className="text-link underline">
+              Open in the inbox
+            </Link>
+          ) : null}
+        </p>
       ) : null}
     </div>
   );

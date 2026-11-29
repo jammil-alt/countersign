@@ -12,17 +12,17 @@ import {
   processingRefusal,
 } from "@countersign/core";
 import {
+  activeClient,
   type Db,
   issue,
   issueEvent,
   membership,
   message,
-  type Tx,
   tenant,
   withOperator,
 } from "@countersign/db";
 import { leadDisplayName, leadOf } from "@countersign/threads";
-import { and, eq, gte, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { Bindings } from "../env";
 import { meter } from "../metering";
 import type { Mailer } from "../notify/mailer";
@@ -100,20 +100,6 @@ export function backOfficeAddress(
   return { local, tag: tag || null };
 }
 
-/** Gives the issue a reply tag when it has none; returns it. */
-export async function ensureIssueTag(
-  tx: Tx,
-  row: { id: string; tenantId: string; replyTag: string | null },
-) {
-  if (row.replyTag) return row.replyTag;
-  const tag = clientItemTag(row.tenantId);
-  await tx
-    .update(issue)
-    .set({ replyTag: tag })
-    .where(and(eq(issue.id, row.id), eq(issue.tenantId, row.tenantId)));
-  return tag;
-}
-
 const subjectOf = (title: string, number: number) =>
   `Re: ${title.replace(/[\r\n]+/g, " ").slice(0, 150)} [Request #${number}]`;
 
@@ -130,7 +116,7 @@ export async function sendIssueEmails(
   covered: ReadonlySet<Processor> = new Set(),
 ): Promise<number> {
   if (!mailer.isConfigured || !domain?.trim()) return 0;
-  const clients = await db.select({ id: tenant.id }).from(tenant).where(isNull(tenant.retiredAt));
+  const clients = await db.select({ id: tenant.id }).from(tenant).where(activeClient());
   if (clients.length === 0) return 0;
   const since = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const pending = await withOperator(

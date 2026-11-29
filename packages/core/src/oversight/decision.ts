@@ -149,16 +149,73 @@ export const OVERSIGHT_ACTIONS = [
   "stop",
   // v0.26 (§10.26): the owner corrects the step's own result for the rest of the run.
   "correct",
+  // v0.25 (§10.26): the owner proposes one of the agent's writes, which a person approves, so a
+  // plan step can finish (an account the step needs and nobody made).
+  "change",
+  // v0.26 (§10.26, build stage 3): when no move inside the plan can reach the run's goal, the
+  // owner drafts a fix to the workflow through the Builder, and the run finishes on the draft.
+  "fix_flow",
+  // v0.25 (§10.26, build stage 4): the owner calls another of the client's processes that accepts
+  // the call, waits for that run to end and reviews the step again with what came of it.
+  "call",
 ] as const;
 export type OversightActionName = (typeof OVERSIGHT_ACTIONS)[number];
 
 /** Which decisions each cause allows (ARCHITECTURE §10.11's table). */
 export const OVERSIGHT_ALLOWED: Record<OversightCause, readonly OversightActionName[]> = {
-  failed: ["retry", "retry_with", "ask", "stop"],
+  failed: ["retry", "retry_with", "ask", "stop", "change", "fix_flow", "call"],
   // DECISION (v0.26): `correct` only at a checkpoint: a step that failed handed nothing on to
   // correct. The review narrows it further (never on a step that writes).
-  checkpoint: ["continue", "retry_with", "ask", "stop", "correct"],
+  checkpoint: ["continue", "retry_with", "ask", "stop", "correct", "change", "fix_flow", "call"],
 };
+
+/**
+ * The decisions a review offers only when it is given what they need: `change` needs the
+ * agent's writes it may propose (`OverseeRequest.changes`); `fix_flow` needs the executor's offer
+ * of a draft fix (`OverseeRequest.flowFix`: at most one per run, after a failure or on a result
+ * about to end the run short of its goal); `call` needs the processes it may call
+ * (`OverseeRequest.calls`: another of the client's agents whose workflow accepts the call). Left
+ * out of a review's choices by default, so every review without them is asked exactly as before.
+ */
+export const OVERSIGHT_OFFERED_ONLY: readonly OversightActionName[] = [
+  "change",
+  "fix_flow",
+  "call",
+];
+
+/** The decisions a cause allows by default: `OVERSIGHT_ALLOWED` less the ones offered only. */
+export function oversightDefaults(cause: OversightCause): readonly OversightActionName[] {
+  return OVERSIGHT_ALLOWED[cause].filter((a) => !OVERSIGHT_OFFERED_ONLY.includes(a));
+}
+
+/** The most changes the owner proposes in one run (ARCHITECTURE §10.26's limits). */
+export const OWNER_CHANGES_PER_RUN = 3;
+
+/**
+ * The most moves the owner's loop makes in one run (§10.26's limits): each decision, each
+ * lookup and each change counts one. `maxPerRun` still limits how many steps it steps into.
+ */
+export const OWNER_MOVES_PER_RUN = 12;
+
+/** What the owner's loop may spend on model calls in one run, its first reviews included. */
+export const OWNER_LOOP_MAX_COST_USD = "1.00";
+
+/** How long a person has to answer the owner's question when the step gives no deadline. */
+export const OWNER_ASK_DEADLINE = { after: "2 days", hours: "business" } as const;
+
+/**
+ * v0.25 (§10.26, build stage 4): the most processes the owner calls in its loop. Each call is one
+ * of the run's moves too (`OWNER_MOVES_PER_RUN`).
+ */
+// DECISION: counted per run, as changes are: a run has one loop at a time (§10.26), and the moves
+// that bound the loop are counted per run.
+export const OWNER_CALLS_PER_LOOP = 3;
+
+/** v0.26 (§10.26): the most draft fixes to the flow in one run. */
+export const FLOW_FIXES_PER_RUN = 1;
+
+/** v0.26: the most a draft fix's words may say (what to change in the workflow, and why). */
+export const FLOW_FIX_MAX = 2000;
 
 export const OVERSIGHT_NOTE_MAX = 2000;
 
@@ -191,6 +248,26 @@ const common = {
   remember: z.array(OwnerRemember).max(OWNER_REMEMBER_MAX).optional(),
 };
 
+/** The most the owner's question to a person may say. */
+export const OVERSIGHT_QUESTION_MAX = 500;
+
+/**
+ * Staging, 2026-11-29 (R-bc155c): a question over the limit (570 characters) threw the whole
+ * decision away and the run went on unreviewed. It is cut at a word, as a person would read it.
+ */
+// DECISION: cut, not refused: the question is shown to a person, not acted on, and the finish
+// schema stays as it is so recorded reviews keep their hashes.
+function clipQuestion(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+  const q = (raw as { question?: unknown }).question;
+  if (typeof q !== "string" || q.trim().length <= OVERSIGHT_QUESTION_MAX) return raw;
+  const text = q.trim();
+  const room = text.slice(0, OVERSIGHT_QUESTION_MAX - 1);
+  const space = room.lastIndexOf(" ");
+  const cut = (space > OVERSIGHT_QUESTION_MAX / 2 ? room.slice(0, space) : room).trimEnd();
+  return { ...raw, question: `${cut}…` };
+}
+
 /** The most an instruction to a step may say. */
 export const OVERSIGHT_INSTRUCTION_MAX = 1000;
 
@@ -218,7 +295,7 @@ export const OversightDecision = z
     }),
     z.strictObject({
       action: z.literal("ask"),
-      question: z.string().trim().min(1).max(500),
+      question: z.string().trim().min(1).max(OVERSIGHT_QUESTION_MAX),
       ...common,
     }),
     z.strictObject({
@@ -228,6 +305,39 @@ export const OversightDecision = z
        * step's declared output before the run goes on with it.
        */
       output: z.record(z.string(), z.unknown()),
+      ...common,
+    }),
+    z.strictObject({
+      action: z.literal("change"),
+      /**
+       * v0.25: one of the agent's writes (a tool it is bound to and offered), as an external
+       * action with approval required: a person approves it before anything is written.
+       */
+      tool: z.string().trim().min(1).max(200),
+      /** The tool's whole input: checked against the tool's own input schema first. */
+      input: z.record(z.string(), z.unknown()),
+      ...common,
+    }),
+    z.strictObject({
+      action: z.literal("fix_flow"),
+      /**
+       * v0.26 (§10.26): what to change in the workflow so this run can reach its goal, and why,
+       * in plain words with the evidence: the Builder's instruction. It changes nothing alone:
+       * code checks the draft against the agent's charter, a second model reviews it, it is
+       * test-run, and only the operator makes it the agent's version.
+       */
+      fix: z.string().trim().min(1).max(FLOW_FIX_MAX),
+      ...common,
+    }),
+    z.strictObject({
+      action: z.literal("call"),
+      /**
+       * v0.25 (§10.26, build stage 4): one of the processes the review was shown it may call
+       * (`<agent slug>/<workflow slug>`). It runs as its own run under its own rules.
+       */
+      process: z.string().trim().min(1).max(200),
+      /** What the called process is given: it reads it as a hand-off's `trigger.output`. */
+      input: z.record(z.string(), z.unknown()),
       ...common,
     }),
     z.strictObject({ action: z.literal("stop"), ...common }),
@@ -247,9 +357,9 @@ export function parseOversightDecision(
   raw: unknown,
   cause: OversightCause,
   // v0.13 M32: narrower, for a step that can't run again (its write reached the client's tool).
-  allowed: readonly OversightActionName[] = OVERSIGHT_ALLOWED[cause],
+  allowed: readonly OversightActionName[] = oversightDefaults(cause),
 ): ParsedDecision {
-  const r = OversightDecision.safeParse(raw);
+  const r = OversightDecision.safeParse(clipQuestion(raw));
   if (!r.success) return { ok: false, reason: `invalid decision: ${z.prettifyError(r.error)}` };
   const decision = r.data;
   if (!OVERSIGHT_ALLOWED[cause].includes(decision.action)) {
@@ -273,11 +383,42 @@ export function parseOversightDecision(
 export function oversightFinishSchema(
   cause: OversightCause,
   // v0.13 M32
-  allowed: readonly OversightActionName[] = OVERSIGHT_ALLOWED[cause],
+  allowed: readonly OversightActionName[] = oversightDefaults(cause),
   // v0.19: an area owner's review also offers `remember`. Off for every other review, so their
   // requests (and the recorded answers replayed by their hash) stay exactly as they were.
   options: { remember?: boolean } = {},
 ): Record<string, unknown> {
+  // v0.26: `fix` only where `fix_flow` is offered, so other reviews' requests stay as they were.
+  const fixFlow = allowed.includes("fix_flow")
+    ? {
+        fix: {
+          type: "string",
+          description:
+            "fix_flow only: what to change in the workflow so this run reaches its goal, and why, in plain words with the evidence. The Builder drafts it; this run finishes on the draft, every write signed by a person.",
+          maxLength: FLOW_FIX_MAX,
+        },
+      }
+    : {};
+  // v0.25 (build stage 4): `process` only where `call` is offered, likewise.
+  const call = allowed.includes("call")
+    ? {
+        process: {
+          type: "string",
+          description:
+            'call only: the process to start, one of those listed under "Processes you may call". It runs under its own rules; you review the step again once it has ended.',
+        },
+      }
+    : {};
+  // v0.25: `tool` only where `change` is offered, so other reviews' requests stay as they were.
+  const change = allowed.includes("change")
+    ? {
+        tool: {
+          type: "string",
+          description:
+            'change only: the write to propose, one of the tools listed under "Changes you may propose". A person approves it before anything is written.',
+        },
+      }
+    : {};
   return {
     type: "object",
     properties: {
@@ -313,8 +454,11 @@ export function oversightFinishSchema(
       },
       input: {
         type: "object",
-        description: "retry_with only: the whole corrected input for the step.",
+        description: inputWords(Boolean(change.tool), Boolean(call.process)),
       },
+      ...change,
+      ...call,
+      ...fixFlow,
       output: {
         type: "object",
         description:
@@ -342,6 +486,17 @@ export function oversightFinishSchema(
   };
 }
 
+/** The `input` field's words: what it is for each offered decision that takes one. */
+function inputWords(change: boolean, call: boolean): string {
+  if (!change && !call) return "retry_with only: the whole corrected input for the step.";
+  const parts = [
+    "retry_with: the whole corrected input for the step",
+    ...(change ? ["change: the whole input for the tool"] : []),
+    ...(call ? ["call: what the process is given"] : []),
+  ];
+  return `${parts.join("; ")}.`;
+}
+
 // ── R6: the owner (ARCHITECTURE §10.14 "Agents and their owner"; docs/plan.md §1.86, §9) ──────
 //
 // The owner is v0.13's oversight under its proper name: the same settings, the same decisions and
@@ -353,7 +508,6 @@ export function oversightFinishSchema(
  * notify and logic steps are a person's or the plan's, never the owner's.
  */
 export const OWNER_WATCHED_KINDS = ["skill", "action", "read", "write", "conversation"] as const;
-export type OwnerWatchedKind = (typeof OWNER_WATCHED_KINDS)[number];
 
 /** A step the owner watches. */
 export type OwnerWatchedStep = ReadStep | ProcessSkillStep | WriteStep | ConversationStep;
@@ -405,7 +559,7 @@ export function ownerAllowedActions(
 ): readonly OversightActionName[] {
   return step.kind === "conversation"
     ? OWNER_CONVERSATION_ALLOWED[cause]
-    : OVERSIGHT_ALLOWED[cause];
+    : oversightDefaults(cause);
 }
 
 /**
@@ -564,3 +718,31 @@ function isDigits(s: string): boolean {
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
+
+/**
+ * Staging, 2026-11-29 (R-96be18): a person's answer to a step's question, as the step's re-run is
+ * handed it (`help`), so the step knows a person said it. The owner's instruction and a
+ * continuation's words stay plain text.
+ */
+export interface PersonAnswer {
+  from: "person";
+  answer: unknown;
+}
+
+export function personAnswer(answer: unknown): PersonAnswer {
+  return { from: "person", answer };
+}
+
+export function isPersonAnswer(help: unknown): help is PersonAnswer {
+  return (
+    typeof help === "object" &&
+    help !== null &&
+    !Array.isArray(help) &&
+    (help as { from?: unknown }).from === "person" &&
+    Object.hasOwn(help, "answer")
+  );
+}
+
+/** How the step is told a person answered it. */
+export const PERSON_ANSWERED =
+  "A person answered your question. Their answer is the client's decision for this case: follow it as far as your tools allow, and say what you couldn't do.";

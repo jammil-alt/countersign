@@ -5,8 +5,6 @@
 import { appUser, type Db, membership, type Tx, tenant } from "@countersign/db";
 import { and, eq, sql } from "drizzle-orm";
 
-export const LEAD_SETTING = "lead";
-
 export interface Lead {
   userId: string;
   name: string | null;

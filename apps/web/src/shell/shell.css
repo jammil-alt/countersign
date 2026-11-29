@@ -191,30 +191,12 @@
 .ui-navitem:hover {
   background: var(--surface-subtle);
 }
-.ui-navagent {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-.ui-navagent[aria-current="page"] .text-ink {
-  color: var(--slate);
-}
 
-/* QA round 1: an agent row's place while the list loads (no layout shift). */
+/* QA round 1: a nav row's place while the app loads (no layout shift). */
 .ui-navskel,
 .ui-navskel:hover {
   background: transparent;
   cursor: default;
-}
-/* The shapes are the shared skeleton's (ui/page.css `.ui-skel`); only their sizes are here. */
-.ui-navskel__bar--name {
-  width: 96px;
-  height: 14px;
-  margin: 3px 0;
-}
-.ui-navskel__bar--line {
-  width: 64px;
-  height: 10px;
-  margin: 3px 0;
 }
 
 /*

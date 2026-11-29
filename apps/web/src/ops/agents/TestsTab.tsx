@@ -2,7 +2,7 @@
 // A template's cases (shared, and each served client's) run against a version and never write:
 // pass rate, precision on label fields and cost per case. A client agent shows its template's
 // cases from this client, runs them on the template's live version in this client, and lists its
-// own test runs with a form to start one. Cases, results and cost are the back office's only.
+// own test runs with Try it to make one. Cases, results and cost are the back office's only.
 import {
   type AgentBundle,
   Matcher,
@@ -18,10 +18,9 @@ import { useApi } from "../../api/useApi";
 import { runStatusLabel, runStatusTone, shortTime } from "../../runs/format";
 import { ProgressBar } from "../../ui/figures";
 import { Loaded } from "../../ui/page";
-import { Badge, Button, Card, ErrorNotice, Loading, Tag } from "../../ui/primitives";
+import { Badge, Button, buttonClass, Card, ErrorNotice, Loading, Tag } from "../../ui/primitives";
 import { type ChipState, StatusChip } from "../../ui/status";
 import { cost } from "../../usage/format";
-import { TestRun } from "./OperationPanel";
 import { JSON_INPUT_PROPS, parsePayload } from "./TestPayload";
 import { errorText, Field, Notice, plural, Select, TextArea, TextInput, useAction } from "./ui";
 
@@ -99,14 +98,14 @@ export function SuiteSummary({
 export function TestsTab({
   agent,
   detail,
-  liveBundle,
   base,
+  tryIt,
 }: {
   agent: AgentSummary;
   detail: AgentDetail;
-  /** The live version's bundle, read: what a client agent's test run runs. */
-  liveBundle: AgentBundle | null;
   base: string;
+  /** Try it in the workflow builder: where a test run is made. */
+  tryIt: string;
 }) {
   const templateId = agent.kind === "template" ? agent.id : agent.templateId;
   const clientId = agent.kind === "client" ? (agent.tenantId ?? undefined) : undefined;
@@ -129,9 +128,7 @@ export function TestsTab({
           </p>
         </Card>
       )}
-      {agent.kind === "client" ? (
-        <TestRunsCard agent={agent} detail={detail} liveBundle={liveBundle} base={base} />
-      ) : null}
+      {agent.kind === "client" ? <TestRunsCard agent={agent} base={base} tryIt={tryIt} /> : null}
     </div>
   );
 }
@@ -597,30 +594,38 @@ function NewCase({
 
 function TestRunsCard({
   agent,
-  detail,
-  liveBundle,
   base,
+  tryIt,
 }: {
   agent: AgentSummary;
-  detail: AgentDetail;
-  liveBundle: AgentBundle | null;
   base: string;
+  tryIt: string;
 }) {
   const runs = useApi(apiRoutes.opsRuns, { query: { agent: agent.id, mode: "test", limit: 20 } });
-  const live = detail.versions.find((v) => v.id === agent.liveVersionId) ?? null;
   return (
     <Card
       titleAbove
       title="Test runs"
       testId="agent-test-runs"
       meta={
-        <Link to={`${base}/runs`} className="text-sm text-link">
+        <Link to={base} className="text-sm text-link">
           All runs
         </Link>
       }
     >
-      <div className="px-6 pb-5">
-        <TestRun agent={agent} live={live} liveBundle={liveBundle} onStarted={runs.reload} />
+      {/* Owner, 2026-11-29: one way to test, Try it in the workflow builder, as it is; the live
+          version's test run for going live stays on the Versions tab. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
+        <p className="text-sm text-ink-muted">
+          Every run from Try it, and every one run live in the Sandbox. Test runs never write.
+        </p>
+        <Link
+          to={tryIt}
+          className={buttonClass("secondary", undefined, "sm")}
+          data-testid="agent-tests-try"
+        >
+          Try it
+        </Link>
       </div>
       {runs.error ? (
         <div className="px-6 pb-4">
@@ -639,8 +644,7 @@ function TestRunsCard({
                   {shortTime(r.startedAt ?? r.createdAt)}
                 </span>
                 <Link to={`/ops/runs/${r.id}`} className="truncate text-ink hover:underline">
-                  {liveBundle?.workflows.find((w) => w.slug === r.workflowSlug)?.name ??
-                    r.workflowSlug.replace(/[-_]+/g, " ")}
+                  {r.workflowName ?? r.workflowSlug.replace(/[-_]+/g, " ")}
                 </Link>
               </span>
               <Badge tone={runStatusTone(r.status)}>{runStatusLabel(r.status)}</Badge>

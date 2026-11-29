@@ -315,10 +315,3 @@ export const CRM_RECORDS_MATCHER: ProfileMatcher<CrmMatchContext> = {
   profile: CRM_RECORDS_PROFILE,
   store: crmRecordsStore,
 };
-
-/** The Sales area's tools the CRM records profile (or the sync) does for new steps (§10e). */
-// DECISION: kept registered for stored v4 steps until v4 goes (wave 4), as Materials' are.
-export const SALES_RETIRED_TOOLS: Readonly<Record<string, string>> = {
-  "sales.match_records": "Match step, CRM records profile",
-  "sales.keys.refresh": "The sync keeps every record's keys up to date",
-};

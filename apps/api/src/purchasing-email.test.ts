@@ -138,27 +138,11 @@ function buyer(): AgentBundle {
       model: { id: "test-model", maxTokens: 1024 },
       instructions: "Cite the records you used. Never invent a price.",
       skills: [
-        { skill: "comms.read-message", settings: {} },
         { skill: "materials.read-request", settings: {} },
-        { skill: "materials.open-request", settings: {} },
-        { skill: "materials.match-request", settings: {} },
-        { skill: "materials.find-vendors", settings: {} },
-        { skill: "materials.vendor-contacts", settings: {} },
-        { skill: "materials.request-quotes", settings: {} },
-        { skill: "materials.quote-document", settings: {} },
         { skill: "comms.reach-out", settings: {} },
-        { skill: "materials.mark-quote-sent", settings: {} },
-        { skill: "materials.read-quote", settings: {} },
-        { skill: "materials.record-quote", settings: {} },
-        { skill: "materials.compare-quotes", settings: { split_min_saving_pct: 5 } },
-        { skill: "materials.chosen-vendor", settings: {} },
-        { skill: "materials.purchase-order", settings: {} },
-        { skill: "materials.qbo-vendor", settings: {} },
-        { skill: "qbo.vendor.query", settings: {} },
-        { skill: "materials.qbo-order-lines", settings: { qbo_account_id: "81" } },
-        { skill: "materials.update-request", settings: {} },
+        { skill: "materials.read-quote-document", settings: {} },
       ],
-      extraTools: [QBO_TOOLS.vendorCreate, QBO_TOOLS.purchaseOrderCreate],
+      extraTools: [QBO_TOOLS.vendorQuery, QBO_TOOLS.vendorCreate, QBO_TOOLS.purchaseOrderCreate],
       canCommand: [],
       permissions: { mode: "act" },
       budgets: { maxSteps: 12, maxCostUsd: "1.00" },
@@ -263,11 +247,12 @@ function buyer(): AgentBundle {
             },
             {
               id: "lines",
-              name: "Match the lines again",
+              name: "Read the request again",
               client: { visible: false },
               kind: "do",
               doneBy: "rules",
-              uses: { type: "action", action: "materials.request.match-lines" },
+              // The person's answers on the card are on the request's lines already.
+              uses: { type: "action", action: "materials.request.get" },
               input: { requestId: "{{steps.open.output.request.id}}" },
             },
             {
@@ -360,14 +345,24 @@ function buyer(): AgentBundle {
                       },
                       steps: [
                         {
+                          id: "asked",
+                          name: "The lines asked for",
+                          client: { visible: false },
+                          kind: "do",
+                          doneBy: "rules",
+                          uses: { type: "action", action: "materials.quote.get" },
+                          input: { quoteRequestId: "{{item.id}}" },
+                        },
+                        {
                           id: "readq",
                           name: "Read the quote",
                           client: { visible: false },
                           kind: "do",
                           doneBy: "ai",
-                          uses: { type: "skill", skill: "materials.read-quote" },
+                          uses: { type: "skill", skill: "materials.read-quote-document" },
                           input: {
                             quoteRequestId: "{{item.id}}",
+                            quote: "{{steps.asked.output}}",
                             text: "{{steps.sent.output.reply.text}}",
                             documentId: "{{steps.sent.output.reply.documentId}}",
                             sourceId: "{{steps.sent.output.reply.rawRecordId}}",
@@ -725,15 +720,8 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
         },
       };
     }
+    // Read a vendor's quote: the lines asked for are in its input, the document attached.
     const input = taskInput(r);
-    if (!called("materials__quote__get")) {
-      return {
-        toolUse: { name: "materials__quote__get", input: { quoteRequestId: input.quoteRequestId } },
-      };
-    }
-    if (input.documentId && !called("docs__read")) {
-      return { toolUse: { name: "docs__read", input: { documentId: input.documentId } } };
-    }
     const [bb, oak] = seen.lineIds;
     // Keystone's PDF, or Northline's words.
     const lines = input.documentId

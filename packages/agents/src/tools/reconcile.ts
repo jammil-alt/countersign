@@ -819,7 +819,7 @@ export interface ReconciliationsPort {
   keep(tenantId: string, record: KeepRecord): Promise<string>;
 }
 
-/** An engine rule's method as §1.80's tables keep it (migration 0104 adds the last three). */
+/** An engine rule's method as §1.80's tables keep it (migration 0107 adds the last three). */
 // DECISION: a client's saved rule is `exact`, its id in the reason, as Bookkeeping keeps it.
 function methodOf(rule: string): KeepMethod {
   if (rule === "amount_date") return "amount_date";

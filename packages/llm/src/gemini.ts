@@ -13,7 +13,7 @@
 // finish reason (safety and recitation stops become refusals, a prompt block too) and usage with
 // cached and thinking tokens apart.
 
-import { MODEL_PREFIXES, providerModelName } from "@countersign/core";
+import { providerModelName } from "@countersign/core";
 import { z } from "zod";
 import type * as Anthropic from "./messages";
 import {
@@ -24,13 +24,6 @@ import {
   ProviderRequestError,
 } from "./provider";
 import type { LlmMessage, LlmRequest, LlmTransport } from "./transport";
-
-/** Model ids that start with this go to Google's Gemini API: `google:gemini-3.1-pro`. */
-export const GOOGLE_PREFIX = MODEL_PREFIXES.google;
-
-export function isGoogleModel(model: string): boolean {
-  return model.startsWith(GOOGLE_PREFIX);
-}
 
 // ---------------------------------------------------------------------------------------------
 // generateContent, as much of it as the platform uses.

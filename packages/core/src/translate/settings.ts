@@ -7,8 +7,6 @@
 import { z } from "zod";
 import { LOCALES, Locale } from "../i18n/locale";
 
-export const TRANSLATE_SKILL = "comms.translate";
-
 /** Model translations per client per UTC day, by default (docs/plan.md §1.69). */
 export const DEFAULT_TRANSLATION_DAILY_LIMIT = 200;
 export const MAX_TRANSLATION_DAILY_LIMIT = 5000;

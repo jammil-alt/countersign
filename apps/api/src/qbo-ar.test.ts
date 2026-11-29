@@ -130,7 +130,7 @@ describe.skipIf(!h)("QuickBooks accounts receivable and create bill through the 
     });
   }
 
-  async function makeAgent(steps: unknown[], extraTools: string[], skills: string[]) {
+  async function makeAgent(steps: unknown[], extraTools: string[]) {
     bundleCount += 1;
     const b = AgentBundle.parse({
       schemaVersion: 1,
@@ -140,7 +140,7 @@ describe.skipIf(!h)("QuickBooks accounts receivable and create bill through the 
         kind: "functional",
         model: { id: "claude-opus-5-5", maxTokens: 1024 },
         instructions: "Only do what the workflow says.",
-        skills: skills.map((skill) => ({ skill, settings: {} })),
+        skills: [],
         extraTools,
         canCommand: [],
         permissions: { mode: "suggest_only" },
@@ -372,8 +372,7 @@ describe.skipIf(!h)("QuickBooks accounts receivable and create bill through the 
           input: { invoiceId: "130", note: "Called Pat, check promised Friday", syncToken: "1" },
         },
       ],
-      [QBO_TOOLS.invoiceAddNote],
-      [QBO_TOOLS.agingReport],
+      [QBO_TOOLS.invoiceAddNote, QBO_TOOLS.agingReport],
     );
     const atWait: number[] = [];
     const step = approver(() => {
@@ -422,7 +421,7 @@ describe.skipIf(!h)("QuickBooks accounts receivable and create bill through the 
       uses: { type: "action", action: QBO_TOOLS.billCreate },
       input: input,
     });
-    const params = await makeAgent([action(bill)], [QBO_TOOLS.billCreate], []);
+    const params = await makeAgent([action(bill)], [QBO_TOOLS.billCreate]);
     const atWait: number[] = [];
     const step = approver(() => {
       atWait.push(qbo.apiCalls("POST", "bill").length);
@@ -449,7 +448,7 @@ describe.skipIf(!h)("QuickBooks accounts receivable and create bill through the 
 
     // The bill syncs like any other; proposing it again is refused before anyone is asked.
     await sync();
-    const again = await makeAgent([action(bill)], [QBO_TOOLS.billCreate], []);
+    const again = await makeAgent([action(bill)], [QBO_TOOLS.billCreate]);
     const step2 = approver();
     const result = await executeRun(runDeps(), again, cloudflareStepRunner(step2));
     expect(result.status).toBe("failed");

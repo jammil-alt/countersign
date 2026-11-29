@@ -7,9 +7,11 @@ import {
   type AnomalySignal,
   type Approval,
   type Duration,
+  type FlowFixTested,
   type Locale,
   type ModelChoice,
   type OversightActionName,
+  type OwnerCallOutcome,
   type OwnerCheckEntry,
   type OwnerWatchedStep,
   processes,
@@ -586,8 +588,12 @@ export interface V4Notice {
 export interface StepRunStart {
   runId: string;
   nodeId: string;
-  /** The step's kind, or `confer` for one reviewer's check of a step (`${step}:confer:<n>`). */
-  nodeType: processes.StepKind | "confer";
+  /**
+   * The step's kind, or `confer` for one reviewer's check of a step (`${step}:confer:<n>`), or
+   * v0.26 `flow_fix` for a draft fix to the flow (`${step}:owner:<n>:fix`), or `owner_call` for
+   * the owner's call of another process (`${step}:owner:<n>:call`).
+   */
+  nodeType: processes.StepKind | "confer" | "flow_fix" | "owner_call";
   skillRef?: string;
   input?: unknown;
   // v0.13 W2-I
@@ -673,6 +679,25 @@ export interface OversightRequest {
    * answer it with `retry_with`, pass it to the person with `continue`, or `stop`).
    */
   allowed?: readonly OversightActionName[];
+  /**
+   * v0.25 (§10.26): the owner may propose one of the agent's writes (`change`): how many it may
+   * still propose in this run. Absent: none (a step's question, or the run's changes used up).
+   */
+  changes?: { left: number };
+  /**
+   * v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow (`fix_flow`): how many it
+   * may still draft in this run (at most one). Offered after a failure, or on a result about to
+   * end the run short of its goal. Absent: none (no flow-fix port, a step's question, a step
+   * inside an automation, or the run's draft used).
+   */
+  flowFix?: { left: number };
+  /**
+   * v0.25 (§10.26, build stage 4): the owner may call another of the client's processes that
+   * accepts the call (`call`): how many it may still call in this run. The port finds which
+   * processes it may call; with none, `call` isn't offered. Absent: none (no call port, a step's
+   * question, a step inside an automation, or the run's calls used up).
+   */
+  calls?: { left: number };
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */
@@ -687,7 +712,7 @@ export interface OwnerExchange {
  * would without oversight. Every other verdict is a recorded decision; `note` is its diagnosis,
  * operator only (it rides on `run.failed`, never the portal).
  */
-export type OversightVerdict =
+export type OversightVerdict = (
   | { action: "none"; reason: string }
   | { action: "retry"; after: Duration; note: string }
   | { action: "retry_with"; input: unknown; note: string }
@@ -700,7 +725,106 @@ export type OversightVerdict =
    * v0.26 (§10.26): after a checkpoint, the step's result corrected for the rest of the run: the
    * steps after it read `output`; the step doesn't run again.
    */
-  | { action: "correct"; output: unknown; note: string };
+  | { action: "correct"; output: unknown; note: string }
+  /**
+   * v0.25 (§10.26): one of the agent's writes, checked against its tool, so the step can finish.
+   * The executor makes it as an external action with approval required (`${nodeId}:owner:${seq}`)
+   * and reviews the step again with what came of it.
+   */
+  | { action: "change"; tool: string; input: unknown; note: string }
+  /**
+   * v0.26 (§10.26, build stage 3): a fix to the flow in words. The executor has the flow-fix port
+   * draft it (`${nodeId}:owner:${seq}:fix`), waits for its test run, and either ends this run to go
+   * on on the draft or reviews the step again with why the draft wasn't used.
+   */
+  | { action: "fix_flow"; fix: string; note: string; sources: string[] }
+  /**
+   * v0.25 (§10.26, build stage 4): another of the client's processes, one of those the review was
+   * shown (`process`, named `name` for people), with what it is given. The executor starts it
+   * through the call port (`${nodeId}:owner:${seq}:call`), waits for that run to end and reviews
+   * the step again with what came of it; a test run starts nothing.
+   */
+  | {
+      action: "call";
+      process: string;
+      /** The process's agent, its process's and its own names (core `ownerCallName`). */
+      agentId: string;
+      agentName: string;
+      workflowName: string;
+      input: unknown;
+      note: string;
+    }
+) & {
+  /** v0.25 (§10.26): the lookups the review made first, each one of the run's moves. */
+  lookups?: number;
+};
+
+/**
+ * v0.26 (§10.26, build stage 3): drafting a fix to the flow on the agent's behalf (apps/api:
+ * the Builder's revise path, the charter check, the confer reviewer, and the draft's test run on
+ * this run's inputs). Called inside durable steps; each call finds what an earlier try of the same
+ * step already did (the step run keeps it) and returns it, so nothing is drafted or started twice.
+ */
+export interface FlowFixPort {
+  draft(request: FlowFixRequest): Promise<FlowFixDrafted>;
+  /**
+   * How the draft's test run stands now: `running` while it hasn't ended. Once it has, the port
+   * keeps it on the draft's step run (`stepRunId`) too.
+   */
+  tested(request: { run: RunInfo; testRunId: string; stepRunId: string }): Promise<FlowFixTested>;
+}
+
+export interface FlowFixRequest {
+  run: RunInfo;
+  /** The step the run failed at (or was about to end short at), as the owner reviewed it. */
+  step: OwnerWatchedStep;
+  /** Its durable name, and the review's place. */
+  nodeId: string;
+  seq: number;
+  /**
+   * The draft's own step run (`${nodeId}:owner:${seq}:fix`): where the port keeps what it did
+   * (its output, core `FlowFixRecord`), and what its model calls' cost is counted on.
+   */
+  stepRunId: string;
+  cause: "failed" | "checkpoint";
+  /** The failure's error and key ("" at a checkpoint), the evidence the Builder is given. */
+  error: string;
+  errorKey: string;
+  /** The owner's words: what to change and why. */
+  fix: string;
+  note: string;
+  sources: readonly string[];
+}
+
+/** What came of drafting: refused (with why), or a draft whose test run has started. */
+export type FlowFixDrafted =
+  | { ok: false; reason: string }
+  | {
+      ok: true;
+      versionId: string;
+      version: number;
+      testRunId: string;
+      /** The top-level step the run goes on from on the draft; null: from the top. */
+      from: string | null;
+    };
+
+/**
+ * What a run that goes on on a draft fix ends with (`RunResult.continueOn`): apps/api finishes
+ * this run as cancelled (`continued_on_draft`) and, in the same transaction, starts the
+ * continuation on the draft (every write signed) and opens the operator's "make it permanent" item.
+ */
+export interface ContinueOnDraft {
+  versionId: string;
+  from: string | null;
+  testRunId: string;
+  /** The draft's step run, which keeps the fix's record. */
+  fixStepRunId: string;
+  nodeId: string;
+  seq: number;
+  stepName: string;
+  fix: string;
+  tested: FlowFixTested;
+}
 
 /**
  * The run's own agent, overseeing it (packages/agents' `overseeStep` behind it, one model call). The
@@ -712,6 +836,30 @@ export type OversightVerdict =
  */
 export interface OversightPort {
   review(request: OversightRequest): Promise<OversightVerdict>;
+}
+
+/**
+ * v0.25 (§10.26, build stage 4): starting another of the client's processes for the owner's
+ * `call` (apps/api, through the hand-off path: same client, a workflow whose hand-off trigger
+ * accepts the run's agent, at most 3 deep, never a process already in the chain), and reading how
+ * that run stands. Called inside durable steps; `start` is idempotent per (run, nodeId). A test
+ * run never calls it: it starts nothing.
+ */
+export interface OwnerCallPort {
+  start(
+    request: OwnerCallRequest,
+  ): Promise<{ ok: true; runId: string } | { ok: false; reason: string }>;
+  /** How the called run stands now: `running` while it hasn't ended. */
+  outcome(request: { run: RunInfo; calledRunId: string }): Promise<OwnerCallOutcome>;
+}
+
+export interface OwnerCallRequest {
+  run: RunInfo;
+  /** The call's durable name (`${nodeId}:owner:${seq}:call`): the called run's id derives from it. */
+  nodeId: string;
+  /** `<agent slug>/<workflow slug>`, one of the processes the review was shown. */
+  process: string;
+  input: unknown;
 }
 
 // ── M61: the agent chooses (ARCHITECTURE v0.17 §10.14; docs/plan.md §1.99) ────────────────────

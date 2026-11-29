@@ -47,6 +47,7 @@ import {
   wire,
 } from "./records";
 import { registerTool } from "./register";
+import { qboSalesTools } from "./sales";
 import {
   type ClientFor,
   IsoDate,
@@ -837,5 +838,7 @@ export function qboTools(clientFor: ClientFor): ToolDefinition[] {
     registerTool(clientFor),
     // docs/plan.md §1.232: the Close pack's journal entries (accruals, reversals, recurring).
     journalCreateTool(clientFor),
+    // Owner, 2026-11-29: customers, products and services, and invoices.
+    ...qboSalesTools(clientFor),
   ];
 }
