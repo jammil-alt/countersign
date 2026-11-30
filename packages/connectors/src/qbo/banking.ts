@@ -15,6 +15,7 @@ import {
   type ToolDefinition,
 } from "../connector";
 import { QboApiError, type QboClient, qboLiteral, qboRequestId } from "./api";
+import { LineDetail, shapeLines } from "./line-detail";
 import { QboId, toAccount, wire } from "./records";
 import {
   type ClientFor,
@@ -325,22 +326,29 @@ export const transferCreateDisplay: ToolDisplay = {
 
 // ── qbo.purchase.create ──────────────────────────────────────────────────────────────────────────
 
-export const PurchaseCreateInput = z.object({
-  /** The bank or card account the money left (or, with `credit`, came back to). */
-  accountId: QboId,
-  paymentType: z.enum(["Cash", "Check", "CreditCard"]),
-  /** A refund to a card: the purchase is a credit. */
-  credit: z.boolean().optional(),
-  /** The payee, a vendor of the company, when known. */
-  vendorId: QboId.optional(),
-  txnDate: IsoDate,
-  currency: CurrencyCode.optional(),
-  expectedTotal: DecimalString,
-  /** The memo, before the reference mark. */
-  privateNote: z.string().max(3900).optional(),
-  reference: Reference,
-  lines: z.array(NewLine).min(1).max(100),
-});
+export const PurchaseCreateInput = z
+  .object({
+    /** The bank or card account the money left (or, with `credit`, came back to). */
+    accountId: QboId,
+    paymentType: z.enum(["Cash", "Check", "CreditCard"]),
+    /** A refund to a card: the purchase is a credit. */
+    credit: z.boolean().optional(),
+    /** The payee, a vendor of the company, when known. */
+    vendorId: QboId.optional(),
+    txnDate: IsoDate,
+    currency: CurrencyCode.optional(),
+    expectedTotal: DecimalString,
+    /** The memo, before the reference mark. */
+    privateNote: z.string().max(3900).optional(),
+    reference: Reference,
+    /** The receipt's number, as the purchase's number in QuickBooks (its Num). */
+    docNumber: z.string().trim().min(1).max(21).optional(),
+    /** How much line detail is booked (`./line-detail.ts`); itemized when left out. */
+    detail: LineDetail.optional(),
+    lines: z.array(NewLine).min(1).max(100),
+  })
+  // The lines as they will be written, so the approval card shows those.
+  .transform((i) => ({ ...i, lines: shapeLines(i.lines, i.detail) }));
 export type PurchaseCreateInput = z.infer<typeof PurchaseCreateInput>;
 
 export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
@@ -427,6 +435,7 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
         ...(input.credit ? { Credit: true } : {}),
         ...(input.vendorId ? { EntityRef: { value: input.vendorId, type: "Vendor" } } : {}),
         TxnDate: input.txnDate,
+        ...(input.docNumber ? { DocNumber: input.docNumber } : {}),
         ...(input.currency ? { CurrencyRef: { value: input.currency } } : {}),
         PrivateNote: note(input.privateNote, input.reference),
         Line: input.lines.map((l) => wireLine(l, {})),

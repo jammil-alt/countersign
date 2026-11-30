@@ -87,6 +87,22 @@ Next:
 - [ ] **Vendors' clients** [code]: Security > Vendors can't tie our own mail, push or the MCP connector to a client.
 - [ ] **Run item summaries in the client's language** [code]: written in English for now
   (`apps/api/src/runs/item-summaries.ts`, `docs/plan.md` §1.251).
+- [ ] **Receipts into QuickBooks** (owner, 2026-11-30; the receipt template's first live run on
+  staging booked one expense with every receipt line). `qbo.purchase.create` and
+  `qbo.bill.create` now take `detail` (`itemized`, `by_category`, `single`;
+  `packages/connectors/src/qbo/line-detail.ts`) and a purchase its `docNumber`. What's left:
+  - [ ] Ask each client how much detail they want on the setup list ("How much detail on
+    receipts in QuickBooks?") and set the booking step from the answer; today the template's step
+    sets it [code].
+  - [ ] Booking and attaching the receipt are two approvals per receipt; show them on one card
+    [code].
+  - [ ] A merchant that isn't a QuickBooks vendor is booked with no payee; creating the vendor
+    (another approved write) is the owner's call if wanted [decision].
+  - [ ] Staging's own mail domain, `mezonas-staging.com` (owner buying it, 2026-11-30): once its
+    Email Routing catch-all sends to `mezonas-staging`, switch staging's `EMAIL_FORWARDING_DOMAIN`
+    and `AGENT_EMAIL_DOMAIN` (and `apps/mfa`'s) to `in.` and `agents.` on it, so no staging
+    address needs its own rule (`docs/operations.md`, "A Sandbox agent's address on staging")
+    [owner, then code].
 - [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
   2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
   - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an

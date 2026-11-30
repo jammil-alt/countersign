@@ -228,6 +228,46 @@ describe("qbo.purchase.create", () => {
     const out = await executeWrite(s.connector, BANKING_TOOLS.purchaseCreate, refund, s.ctx());
     expect(s.qbo.get("Purchase", (out.output as { id: string }).id)?.Credit).toBe(true);
   });
+
+  it("books by category: the approval card holds the grouped lines, tax folded in, and the receipt number as its Num (owner, 2026-11-30)", async () => {
+    const s = await setup();
+    const receipt = {
+      ...charge,
+      reference: "HLH-230917",
+      docNumber: "HLH-230917",
+      detail: "by_category" as const,
+      expectedTotal: "227.00",
+      lines: [
+        { accountId: "84", customerId: "8", amount: "98.88", description: "Studs (24)" },
+        { accountId: "84", customerId: "8", amount: "65.94", description: "Deck screws (2)" },
+        { accountId: "84", customerId: "8", amount: "44.88", description: "Adhesive (6)" },
+        { accountId: "84", customerId: "8", amount: "17.30", description: "Sales tax", tax: true },
+      ],
+    };
+    const proposed = await captureBefore(
+      s.connector,
+      BANKING_TOOLS.purchaseCreate,
+      receipt,
+      s.propose(),
+    );
+    expect((proposed.input as { lines: unknown[] }).lines).toEqual([
+      {
+        accountId: "84",
+        customerId: "8",
+        amount: "227.00",
+        description: "3 items: Studs (24); Deck screws (2); Adhesive (6)",
+      },
+    ]);
+    const out = await executeWrite(
+      s.connector,
+      BANKING_TOOLS.purchaseCreate,
+      proposed.input,
+      s.ctx(),
+    );
+    const stored = s.qbo.get("Purchase", (out.output as { id: string }).id);
+    expect(stored).toMatchObject({ DocNumber: "HLH-230917" });
+    expect(stored?.Line).toHaveLength(1);
+  });
 });
 
 describe("qbo.deposit.create", () => {

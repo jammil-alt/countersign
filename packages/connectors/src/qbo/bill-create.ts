@@ -9,6 +9,7 @@ import { z } from "zod";
 import { defineWriteTool, type ToolContext, type ToolDefinition } from "../connector";
 import { QboApiError, type QboClient, qboLiteral, qboRequestId } from "./api";
 import { billCreateDisplay } from "./display";
+import { LineDetail, shapeLines } from "./line-detail";
 import { QboId, type QboTxn, toTxn, toVendor } from "./records";
 import {
   type ClientFor,
@@ -24,20 +25,25 @@ import {
   wireLine,
 } from "./tool-kit";
 
-export const BillCreateInput = z.object({
-  /** The vendor, by its QuickBooks id (`qbo.vendor.query`). */
-  vendorId: QboId,
-  /** The vendor's invoice number, as the bill's number. */
-  docNumber: z.string().trim().min(1).max(21),
-  txnDate: IsoDate,
-  dueDate: IsoDate.optional(),
-  currency: CurrencyCode.optional(),
-  /** What the lines add up to; the bill is refused if they don't. */
-  expectedTotal: DecimalString,
-  /** The bill's private note (memo). */
-  privateNote: z.string().max(4000).optional(),
-  lines: z.array(NewLine).min(1).max(250),
-});
+export const BillCreateInput = z
+  .object({
+    /** The vendor, by its QuickBooks id (`qbo.vendor.query`). */
+    vendorId: QboId,
+    /** The vendor's invoice number, as the bill's number. */
+    docNumber: z.string().trim().min(1).max(21),
+    txnDate: IsoDate,
+    dueDate: IsoDate.optional(),
+    currency: CurrencyCode.optional(),
+    /** What the lines add up to; the bill is refused if they don't. */
+    expectedTotal: DecimalString,
+    /** The bill's private note (memo). */
+    privateNote: z.string().max(4000).optional(),
+    /** How much line detail is booked (`./line-detail.ts`); itemized when left out. */
+    detail: LineDetail.optional(),
+    lines: z.array(NewLine).min(1).max(250),
+  })
+  // The lines as they will be written, so the approval card shows those.
+  .transform((i) => ({ ...i, lines: shapeLines(i.lines, i.detail) }));
 export type BillCreateInput = z.infer<typeof BillCreateInput>;
 
 /** A bill refused because one like it is already in QuickBooks. */
