@@ -2198,6 +2198,11 @@ export const fr: Messages = {
   "home.agents": "Vos agents",
   "home.needsYou": "Vous attend",
   "home.openInbox": "Ouvrir votre boîte de réception",
+  "home.goLive.title": "Liste de mise en service des agents",
+  "home.goLive.needs": {
+    one: "A besoin d'une chose de votre part.",
+    other: "A besoin de {count} choses de votre part.",
+  },
   "home.moreInInbox": {
     one: "{count} de plus dans votre boîte de réception",
     other: "{count} de plus dans votre boîte de réception",
@@ -4097,9 +4102,13 @@ export const fr: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Aucun agent n'attend sa mise en service.",
-  "setup.live.pick": "Choisissez un agent pour lire son périmètre.",
+  "setup.live.pick":
+    "Chaque agent a son propre périmètre, signé à part. Choisissez-en un pour le lire et le signer.",
   "setup.live.signed": "Signé",
   "setup.live.toSign": "À signer",
+  "setup.live.agents": "Vos agents",
+  "setup.live.others": "Vos autres agents",
+  "setup.live.signOff": "Validation de {agent}",
   "setup.live.eyebrow": "Périmètre · {agent} · version {version}",
   "setup.live.does": "Ce qu'il fait",
   "setup.live.reads": "Ce qu'il lit",
@@ -4121,19 +4130,20 @@ export const fr: Messages = {
   "setup.live.yourLead": "votre interlocuteur",
   "setup.live.checkedBy": "Vérifié par {lead}, votre interlocuteur",
   "setup.live.sign": "Signer",
-  "setup.live.next": "La suite",
-  "setup.live.next.today": "Aujourd'hui",
-  "setup.live.next.todayBody": "Vous signez le périmètre.",
-  "setup.live.next.start": "Ensuite",
+  "setup.live.next": "Étapes avant la mise en service",
+  "setup.live.next.sign": "Signer le périmètre",
+  "setup.live.next.signYou": "Vous le signez ci-dessus.",
+  "setup.live.next.signAdmin": "Votre administrateur le signe.",
+  "setup.live.next.signedBy": "Signé par {name}.",
+  "setup.live.next.you": "Vous",
+  "setup.live.next.start": "Lancer l'essai",
   "setup.live.next.startBody": "{lead} lance l'essai. Il ne démarre jamais tout seul.",
-  "setup.live.next.trial": "{days} jours",
+  "setup.live.next.trial": "Essai d'au moins {days} jours",
   "setup.live.next.trialBody":
     "Vous signez chaque changement sur votre bureau avant qu'il soit fait. Si quelque chose ne va pas, dites-le sur l'élément.",
-  "setup.live.next.checkin": "Jour 7",
-  "setup.live.next.checkinBody": "Un point avec {lead}.",
-  "setup.live.next.after": "Après l'essai",
+  "setup.live.next.after": "Mise en service",
   "setup.live.next.afterBody":
-    "Vous décidez de ce qui peut se faire sans vous demander. Les approbations restent actives sauf si vous les changez.",
+    "À la fin de l'essai, vous approuvez sa mise en service, ou son essai continue. Les approbations restent actives sauf si vous les changez.",
   "setup.live.fromCall": "De notre appel : merci de vérifier",
   // (end setup: live)
   // §1.216: books health

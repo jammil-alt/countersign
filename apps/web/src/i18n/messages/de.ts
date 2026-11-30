@@ -2211,6 +2211,11 @@ export const de: Messages = {
   "home.agents": "Ihre Agenten",
   "home.needsYou": "Braucht Sie",
   "home.openInbox": "Posteingang öffnen",
+  "home.goLive.title": "Checkliste für den Livegang der Agenten",
+  "home.goLive.needs": {
+    one: "Braucht 1 Sache von Ihnen.",
+    other: "Braucht {count} Dinge von Ihnen.",
+  },
   "home.moreInInbox": {
     one: "{count} weiterer im Posteingang",
     other: "{count} weitere im Posteingang",
@@ -4112,9 +4117,13 @@ export const de: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Kein Agent wartet darauf, live zu gehen.",
-  "setup.live.pick": "Wählen Sie einen Agenten, um seinen Umfang zu lesen.",
+  "setup.live.pick":
+    "Jeder Agent hat seinen eigenen Umfang und wird einzeln unterschrieben. Wählen Sie einen, um ihn zu lesen und zu unterschreiben.",
   "setup.live.signed": "Unterschrieben",
   "setup.live.toSign": "Zu unterschreiben",
+  "setup.live.agents": "Ihre Agenten",
+  "setup.live.others": "Ihre anderen Agenten",
+  "setup.live.signOff": "Freigabe für {agent}",
   "setup.live.eyebrow": "Umfang · {agent} · Version {version}",
   "setup.live.does": "Was er tut",
   "setup.live.reads": "Was er liest",
@@ -4137,19 +4146,20 @@ export const de: Messages = {
   "setup.live.yourLead": "Ihr Ansprechpartner",
   "setup.live.checkedBy": "Geprüft von {lead}, Ihrem Ansprechpartner",
   "setup.live.sign": "Unterschreiben",
-  "setup.live.next": "Wie es weitergeht",
-  "setup.live.next.today": "Heute",
-  "setup.live.next.todayBody": "Sie unterschreiben den Umfang.",
-  "setup.live.next.start": "Danach",
+  "setup.live.next": "Schritte bis zum Livegang",
+  "setup.live.next.sign": "Umfang unterschreiben",
+  "setup.live.next.signYou": "Sie unterschreiben ihn oben.",
+  "setup.live.next.signAdmin": "Ihr Admin unterschreibt ihn.",
+  "setup.live.next.signedBy": "Unterschrieben von {name}.",
+  "setup.live.next.you": "Sie",
+  "setup.live.next.start": "Testphase starten",
   "setup.live.next.startBody": "{lead} startet die Testphase. Sie beginnt nie von selbst.",
-  "setup.live.next.trial": "{days} Tage",
+  "setup.live.next.trial": "Testphase von mindestens {days} Tagen",
   "setup.live.next.trialBody":
     "Sie unterschreiben jede Änderung auf Ihrem Schreibtisch, bevor sie gemacht wird. Stimmt etwas nicht, sagen Sie es direkt beim Eintrag.",
-  "setup.live.next.checkin": "Tag 7",
-  "setup.live.next.checkinBody": "Ein kurzes Gespräch mit {lead}.",
-  "setup.live.next.after": "Nach der Testphase",
+  "setup.live.next.after": "Live gehen",
   "setup.live.next.afterBody":
-    "Sie entscheiden, was ohne Rückfrage laufen darf. Freigaben bleiben aktiv, solange Sie sie nicht ändern.",
+    "Am Ende der Testphase geben Sie den Livegang frei, oder die Testphase geht weiter. Freigaben bleiben aktiv, solange Sie sie nicht ändern.",
   "setup.live.fromCall": "Aus unserem Gespräch: bitte prüfen",
   // (end setup: live)
   // §1.216: books health

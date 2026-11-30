@@ -1,7 +1,9 @@
 // Getting started's Go live (docs/setup-plan.md §7; docs/plan.md §1.206, SU6): stream LIVE. The scope
-// in the client's words, read from what the chapters already settled: what it does (its
-// description), what it reads and may change (the SOP's systems and data, made by code from the
-// version: `sopInputFor` and core's `sopView`, the same reader as the SOP tab), who signs and who
+// in the client's words, read from what the chapters already settled: what it does (its workflow
+// told by code, what starts it and each step in order, `doesOf`; never the request the Builder
+// was given, owner 2026-11-30), what it reads and may change (the SOP's systems and data, made by
+// code from the version: `sopInputFor` and core's `sopView`, the same reader as the SOP tab), who
+// signs and who
 // answers (its seats with the people in them), the settings the client chose, and their open
 // requests about it. The client admin signs it for one version; a new version is signed again.
 // Signing never starts the trial: the operator does (§7; invariant 8). Nothing of ours (invariant
@@ -15,6 +17,7 @@ import {
   type ScopeView,
   SETUP_TRIAL_DAYS,
   type SetupLeft,
+  type SopSay,
   type SopView,
   seatKindOf,
   seatLabelOf,
@@ -123,6 +126,83 @@ function changesOf(sop: SopView): string[] {
   return out;
 }
 
+/** "A document arrives" → "a document arrives", for the middle of a sentence. */
+const lowerFirst = (s: string) => `${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+
+/** A trigger as the end of "It runs …": "when a document arrives", "weekdays at 9:00 AM, …". */
+function whenOf(words: string, say: SopSay | null | undefined): string {
+  switch (say?.key) {
+    case "sop.say.trigger.handoff":
+      // An agent's name keeps its capital.
+      return `when ${words}`;
+    case "sop.say.trigger.manualTeam":
+      return "when someone on your team starts it";
+    case "sop.say.trigger.manualUs":
+      return "when we start it";
+    case undefined:
+      // Said only in English: an event we have no words for ("When …"), or a schedule.
+      return words.startsWith("When ") ? `when ${words.slice(5)}` : lowerFirst(words);
+    default:
+      return `when ${lowerFirst(words)}`;
+  }
+}
+
+/** Steps that only shape the run (a choice of paths, a loop, its end): not work it does. */
+const SHAPE = new Set([
+  "Chooses a path.",
+  "Does the steps below for each item.",
+  "Repeats the steps below until they are done.",
+  "Finishes here.",
+  "Stops here.",
+]);
+
+/** The most steps "What it does" tells one by one; the rest are counted. */
+export const DOES_STEPS = 8;
+
+/**
+ * "What it does", told from its workflow by code (owner, 2026-11-30: the workflow in plain words,
+ * not the request the Builder was given): what starts it, then each step that does work, in
+ * order, from the SOP's step lines ("First it reads bills from your QuickBooks Online. Then a
+ * person approves. …"). Empty when the version has no steps.
+ */
+// DECISION: a step reads as "it <purpose>" when its purpose starts with a verb ("Reads", "Adds",
+// "Checks"), as code writes them; "A person approves" stays as it is; any other purpose the
+// operator wrote is named by the step's name instead, so no sentence comes out broken.
+export function doesOf(sop: SopView): string {
+  const say = sop.start.triggersSay ?? [];
+  const whens = sop.start.triggers.map((w, i) => whenOf(w, say[i] ?? undefined));
+  const steps = sop.procedure.filter(
+    (l): l is Extract<SopView["procedure"][number], { line: "step" }> =>
+      l.line === "step" && !SHAPE.has(l.purpose.trim()),
+  );
+  if (steps.length === 0) return "";
+  const out: string[] = [];
+  if (whens.length > 0) out.push(`It runs ${OR.format(whens)}.`);
+  const told = steps.slice(0, DOES_STEPS);
+  told.forEach((step, i) => {
+    const purpose = step.purpose.trim().replace(/[.!?]+$/, "");
+    const first = purpose.split(/\s/)[0] ?? "";
+    const name = step.name.trim();
+    // "A person answers" names what they answer: the step's name ("Which job?").
+    const what = /^(A|An)$/.test(first)
+      ? `${lowerFirst(purpose)}${step.purposeWritten || !name ? "" : ` “${name}”`}`
+      : /^[A-Z][a-z]+s$/.test(first)
+        ? `it ${lowerFirst(purpose)}`
+        : `it does “${name}”`;
+    // A change that waits for a signature says so, unless its words already do.
+    const signed =
+      step.approval?.level === "ask" && !/approv|sign/i.test(purpose)
+        ? ", after a person signs it"
+        : "";
+    const lead = i === 0 ? "First" : i === told.length - 1 && told.length > 2 ? "Last," : "Then";
+    const sentence = `${lead} ${what}${signed}`;
+    out.push(/[.!?]”$/.test(sentence) ? sentence : `${sentence}.`);
+  });
+  const more = steps.length - told.length;
+  if (more > 0) out.push(`And ${more} more ${more === 1 ? "step" : "steps"}, as its SOP lists.`);
+  return out.join(" ");
+}
+
 /** The client's members by id, as names. */
 async function memberNames(tx: Tx, tenantId: string): Promise<Map<string, string>> {
   const rows = await tx
@@ -198,7 +278,8 @@ export async function scopeView(tx: Tx, input: ScopeInput): Promise<ScopeView> {
     agentId: a.id,
     name: a.serviceName ?? a.name,
     version: v.version,
-    does: a.serviceDescription?.trim() || sop.purpose || sop.agent.name,
+    // The workflow in words; the description only for a version with no steps to tell.
+    does: doesOf(sop) || a.serviceDescription?.trim() || sop.purpose || sop.agent.name,
     reads: readsOf(sop),
     changes: changesOf(sop),
     signs: seatLines(roles, a.people, names, "signs"),

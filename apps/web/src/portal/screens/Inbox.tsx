@@ -282,7 +282,7 @@ export function PortalInboxScreen() {
       {/* AS5: an agent being set up that needs the client admin: its list, from the top. */}
       {view === "waiting" && isAdmin ? (
         <Suspense fallback={null}>
-          <AgentSetupCards place="inbox" />
+          <AgentSetupCards />
         </Suspense>
       ) : null}
 

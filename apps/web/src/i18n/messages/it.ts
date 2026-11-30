@@ -2172,6 +2172,11 @@ export const it: Messages = {
   "home.agents": "I tuoi agenti",
   "home.needsYou": "Serve a te",
   "home.openInbox": "Apri la posta in arrivo",
+  "home.goLive.title": "Lista per mettere in produzione gli agenti",
+  "home.goLive.needs": {
+    one: "Ha bisogno di 1 cosa da lei.",
+    other: "Ha bisogno di {count} cose da lei.",
+  },
   "home.moreInInbox": {
     one: "{count} in più nella posta in arrivo",
     other: "{count} in più nella posta in arrivo",
@@ -4048,9 +4053,13 @@ export const it: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Nessun agente è in attesa della messa in funzione.",
-  "setup.live.pick": "Scelga un agente per leggerne l'ambito.",
+  "setup.live.pick":
+    "Ogni agente ha il suo ambito e si firma a parte. Ne scelga uno per leggerlo e firmarlo.",
   "setup.live.signed": "Firmato",
   "setup.live.toSign": "Da firmare",
+  "setup.live.agents": "I suoi agenti",
+  "setup.live.others": "I suoi altri agenti",
+  "setup.live.signOff": "Approvazione di {agent}",
   "setup.live.eyebrow": "Ambito · {agent} · versione {version}",
   "setup.live.does": "Cosa fa",
   "setup.live.reads": "Cosa legge",
@@ -4072,19 +4081,20 @@ export const it: Messages = {
   "setup.live.yourLead": "il suo referente",
   "setup.live.checkedBy": "Controllato da {lead}, il suo referente",
   "setup.live.sign": "Firma",
-  "setup.live.next": "Cosa succede dopo",
-  "setup.live.next.today": "Oggi",
-  "setup.live.next.todayBody": "Lei firma l'ambito.",
-  "setup.live.next.start": "Poi",
+  "setup.live.next": "Passi per entrare in produzione",
+  "setup.live.next.sign": "Firmare l'ambito",
+  "setup.live.next.signYou": "Lo firma lei qui sopra.",
+  "setup.live.next.signAdmin": "Lo firma il suo amministratore.",
+  "setup.live.next.signedBy": "Firmato da {name}.",
+  "setup.live.next.you": "Lei",
+  "setup.live.next.start": "Avviare la prova",
   "setup.live.next.startBody": "{lead} avvia la prova. Non parte mai da sola.",
-  "setup.live.next.trial": "{days} giorni",
+  "setup.live.next.trial": "Prova di almeno {days} giorni",
   "setup.live.next.trialBody":
     "Lei firma ogni modifica sulla sua scrivania prima che venga fatta. Se qualcosa non va, lo dica sull'elemento.",
-  "setup.live.next.checkin": "Giorno 7",
-  "setup.live.next.checkinBody": "Un punto della situazione con {lead}.",
-  "setup.live.next.after": "Dopo la prova",
+  "setup.live.next.after": "Entrata in produzione",
   "setup.live.next.afterBody":
-    "Lei decide cosa può andare senza chiedere. Le approvazioni restano attive a meno che non le cambi.",
+    "Alla fine della prova, lei approva l'entrata in produzione, oppure la prova continua. Le approvazioni restano attive a meno che non le cambi.",
   "setup.live.fromCall": "Dalla nostra chiamata: controlli, per favore",
   // (end setup: live)
   // §1.216: books health
