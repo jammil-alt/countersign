@@ -332,6 +332,14 @@ export async function insertClient(db: Db, name: string): Promise<ClientFixture>
       values (${tenantId}, 'vendor', ${a.id}, 'update', ${`fixture:${tenantId}`}, ${av.id},
               ${r.id}, '{}'::jsonb)`;
   }
+  // 0108: a run item's summary, where the table exists.
+  const [summaries] = await db.$client<{ ok: boolean }[]>`
+    select to_regclass('public.item_summary') is not null as ok`;
+  if (summaries?.ok) {
+    await db.$client`
+      insert into item_summary (tenant_id, run_id, subject_type, subject_id, status, summary)
+      values (${tenantId}, ${r.id}, 'inbox_item', ${r.id}, 'done', 'Asked for the receipt.')`;
+  }
   await db.insert(threadRead).values({ tenantId, threadId: th.id, userId: u.id });
   // 0055: its columns named, not drizzle's whole list (which has `action`), so a client seeded on
   // a database migrated only to an earlier migration gets this row too.
