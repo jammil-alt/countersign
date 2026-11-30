@@ -19,6 +19,7 @@ import {
   type AgentBundle,
   type AgentStage,
   applySetupSetting,
+  currentSetupItems,
   deepEqual,
   type GrantLimits,
   type PortalSetupAgent,
@@ -72,12 +73,16 @@ export async function shownVersion(tx: Tx, row: AgentRow): Promise<VersionRow | 
   return latest ?? null;
 }
 
-/** The checklist a version carries (none for versions made before it, or one that doesn't read). */
+/**
+ * The checklist a version carries (none for versions made before it, or one that doesn't read),
+ * without the generic questions AS8 dropped (core `currentSetupItems`), which a version made
+ * before then may still carry.
+ */
 export function checklistOf(bundle: unknown): SetupItem[] {
   const raw = (bundle as { definition?: { setup?: unknown } } | null)?.definition?.setup;
   if (raw === undefined) return [];
   const parsed = SetupChecklist.safeParse(raw);
-  return parsed.success ? parsed.data : [];
+  return parsed.success ? currentSetupItems(parsed.data) : [];
 }
 
 /**

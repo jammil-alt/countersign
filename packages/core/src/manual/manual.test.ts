@@ -429,6 +429,14 @@ describe("the view", () => {
     expect(readSetupLines({ items: [{ title: "Connect QuickBooks", value: true }] })).toEqual([
       { label: "Connect QuickBooks", answer: "true" },
     ]);
+    // AS8: the generic questions a version made before then carries are skipped.
+    expect(
+      readSetupLines([
+        { id: "connect-qbo", label: "Connect QuickBooks" },
+        { id: "write-start-qbo", label: "When do we start writing into QuickBooks?" },
+        { id: "write-sign-qbo-create-bill", label: "Who signs new bills in QuickBooks?" },
+      ]),
+    ).toEqual([{ label: "Connect QuickBooks", answer: null }]);
   });
 });
 

@@ -83,7 +83,10 @@ describe.skipIf(!h)("the agent's Get it live list", () => {
       checks?.lines.some((l) => l.label === "Update the record (step 1 in Fix a record)"),
     ).toBe(true);
     // Never tried at the client.
-    expect(byId.get("test")).toMatchObject({ holds: "trial", fix: { kind: "link", to: "try" } });
+    expect(byId.get("test")).toMatchObject({
+      holds: "trial",
+      fix: { kind: "action", action: "test" },
+    });
     // Its email trigger takes employees, and the client has none yet.
     expect(byId.get("senders-receipts.trg-mail")).toMatchObject({
       side: "client",

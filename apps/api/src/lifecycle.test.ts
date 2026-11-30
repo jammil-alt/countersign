@@ -17,6 +17,7 @@ import {
   inboxItem,
   membership,
   run,
+  tenant,
   withTenant,
 } from "@countersign/db";
 import { and, desc, eq } from "drizzle-orm";
@@ -229,6 +230,31 @@ describe.skipIf(!h)("go-live stages and client controls", () => {
     expect((await changes(id)).filter((c) => c.kind === "stage")).toEqual([
       { kind: "stage", from: "bench", to: "trial", reason: null },
     ]);
+  });
+
+  // AS8 (owner 2026-11-30): the Sandbox's trial is 0 days and 1 run; real clients keep 14 and 25.
+  it("in the Sandbox, the trial starts with no days and one run", async () => {
+    const { id, versionId } = await ready("sandbox-trial");
+    const [t] = await H.t.db
+      .select({ settings: tenant.settings })
+      .from(tenant)
+      .where(eq(tenant.id, A().tenantId));
+    const settings = (t?.settings ?? {}) as Record<string, unknown>;
+    await H.t.db
+      .update(tenant)
+      .set({ settings: { ...settings, sandbox: true } })
+      .where(eq(tenant.id, A().tenantId));
+    try {
+      await ok(OPERATOR, "POST", `/api/ops/agents/${id}/activate`);
+      expect(await goLive(id)).toMatchObject({
+        stage: "trial",
+        trial: { minDays: 0, minRuns: 1, runs: 0, ready: false },
+      });
+      await liveRuns(id, versionId, 1);
+      expect((await goLive(id)).trial).toMatchObject({ runs: 1, ready: true });
+    } finally {
+      await H.t.db.update(tenant).set({ settings }).where(eq(tenant.id, A().tenantId));
+    }
   });
 
   it("a draft with no live version is read from its latest version, and says it has none", async () => {

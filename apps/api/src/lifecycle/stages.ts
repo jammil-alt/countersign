@@ -36,6 +36,7 @@ import {
   stagesPassed,
   startTrial,
   steps,
+  trialMinimumsFor,
   trialProgress,
 } from "@countersign/core";
 import {
@@ -443,6 +444,21 @@ async function expireSignoff(tx: Tx, row: AgentRow, state: StageState): Promise<
 
 // ── Moves ────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A new trial's minimums for this agent's client (AS8, docs/agent-setup-plan.md §8): the
+ * Sandbox's 0 days and 1 run, else 14 days and 25 runs (core `trialMinimumsFor`).
+ */
+// DECISION: the Sandbox is recognised as everywhere else, by `tenant.settings.sandbox`. Only a new
+// trial's defaults change: minimums already on the agent (set by the operator, or kept from an
+// earlier trial) are kept, as `startTrial` always did.
+async function trialMinimumsOf(tx: Tx, row: AgentRow) {
+  const [t] = await tx
+    .select({ settings: tenant.settings })
+    .from(tenant)
+    .where(eq(tenant.id, row.tenantId as string));
+  return trialMinimumsFor((t?.settings as { sandbox?: unknown } | undefined)?.sandbox === true);
+}
+
 /** The state an agent has on arriving at `to` (trial restarts; signoff asks; others keep). */
 async function arrive(
   tx: Tx,
@@ -453,7 +469,12 @@ async function arrive(
   now: Date,
 ): Promise<StageState> {
   let next = to === "signoff" ? state : await expireSignoff(tx, row, state);
-  if (to === "trial") next = { ...next, trial: startTrial(now, actorId, state.trial) };
+  if (to === "trial") {
+    next = {
+      ...next,
+      trial: startTrial(now, actorId, state.trial, await trialMinimumsOf(tx, row)),
+    };
+  }
   if (to === "signoff" && !state.signoff) next = await askSignoff(tx, row, next, now);
   return next;
 }
@@ -614,7 +635,8 @@ export async function setTrialMinimums(
   const state = readStageState(row.stageState);
   // DECISION: minimums set before the trial starts are kept for it (a trial on the bench that
   // hasn't started has its clock set when it does, startTrial keeping the numbers).
-  const before = state.trial ?? startTrial(now, input.actorId);
+  const before =
+    state.trial ?? startTrial(now, input.actorId, undefined, await trialMinimumsOf(tx, row));
   const trial = {
     ...before,
     minDays: input.minDays ?? before.minDays,
@@ -747,7 +769,7 @@ export async function resolveGoLive(
   const reason = input.note?.trim() || "no reason given";
   const next: StageState = {
     ...rest,
-    trial: startTrial(now, input.by.userId, state.trial),
+    trial: startTrial(now, input.by.userId, state.trial, await trialMinimumsOf(tx, row)),
     rejections: [
       ...(state.rejections ?? []),
       { reason, by: input.by.userId, at: now.toISOString(), inboxItemId: input.item.id },

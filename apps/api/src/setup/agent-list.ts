@@ -67,7 +67,7 @@ import {
   type Tx,
   tenant,
 } from "@countersign/db";
-import { and, desc, eq, gte, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { bundleNeeds, connectorName, gapsOf, gapWords } from "../connector-access/service";
 import type { HandlerCtx } from "../http";
 import { PERSONAL_CONNECTORS } from "../routes/portal";
@@ -327,9 +327,11 @@ async function checkProblems(
 }
 
 /** The test runs of this exact version at the client: ours, or the client's own try. */
-// DECISION (docs/agent-setup-plan.md §11, default 1): a client's own passing try counts. A try is
-// a test run of the same agent at the client, so both are read the same way, by the version's
-// bundle (a version with the same bundle is the same work).
+// DECISION (docs/agent-setup-plan.md §11, default 1; AS4): a client's own passing try counts. A
+// try (`setup/try.ts`) is a test run of the agent's latest version at its own client, so it is
+// read as ours is. Both are read as activation reads them (`activationIssues`): a succeeded test
+// run of this agent and this version's own id. Publishing keeps a version's id, so a draft tested
+// here is tested once it is live, and the item, Turn on and Activate agree on the same runs.
 async function testFacts(
   tx: Tx,
   row: AgentRow,
@@ -339,13 +341,12 @@ async function testFacts(
   const runs = await tx
     .select({ id: run.id, status: run.status, createdAt: run.createdAt })
     .from(run)
-    .innerJoin(agentVersion, eq(agentVersion.id, run.agentVersionId))
     .where(
       and(
         eq(run.tenantId, tenantId),
         eq(run.agentId, row.id),
         eq(run.mode, "test"),
-        eq(agentVersion.bundleHash, v.bundleHash),
+        eq(run.agentVersionId, v.id),
       ),
     )
     .orderBy(desc(run.createdAt), desc(run.id))
@@ -355,6 +356,7 @@ async function testFacts(
   const going = last && ["queued", "running", "waiting"].includes(last.status) ? last : undefined;
   let earlier = false;
   if (!passed) {
+    // "Changed since its test": an earlier version of it passed; this one came after.
     const [old] = await tx
       .select({ id: run.id })
       .from(run)
@@ -365,7 +367,8 @@ async function testFacts(
           eq(run.agentId, row.id),
           eq(run.mode, "test"),
           eq(run.status, "succeeded"),
-          ne(agentVersion.bundleHash, v.bundleHash),
+          ne(run.agentVersionId, v.id),
+          lt(agentVersion.version, v.version),
         ),
       )
       .limit(1);

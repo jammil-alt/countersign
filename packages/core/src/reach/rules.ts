@@ -182,6 +182,12 @@ export interface ReachContact {
    * every plan; `approval` makes the plan wait for a person's sign. Absent: narrows nothing.
    */
   autonomy?: Partial<Record<ReachChannel, PermissionLevel>> | undefined;
+  /**
+   * One of the client's own people (`ownForEmail`): they count as agreeing to email, whatever
+   * consent is recorded, and keep it when their address changes (docs/agent-setup-plan.md §8).
+   * Absent: an outside contact, whose email takes recorded consent.
+   */
+  ownPerson?: boolean | undefined;
 }
 
 /** Why one channel can't be used for this contact now. */
@@ -210,10 +216,28 @@ export function channelAddress(c: ReachContact, channel: ReachChannel): string |
   }
 }
 
+/**
+ * Whether a person counts as agreeing to email because they are one of the client's own people:
+ * an employee in the directory, or a user of the client (a member who signs in to the portal).
+ */
+// DECISION (AS8, owner 2026-11-30, docs/agent-setup-plan.md §8): "the client's own people" is the
+// `employee` relationship or a client membership (client admin or client user), matched by email.
+// Contractors, and people only filed under the client's own organization, are left out: the owner
+// named employees and users, and a contractor is a business of their own. Texts, WhatsApp and
+// calls are unchanged: texts keep recorded express consent (US 10DLC, TCPA).
+export function ownForEmail(p: {
+  relationship?: string | null | undefined;
+  member?: boolean | undefined;
+}): boolean {
+  return p.relationship === "employee" || p.member === true;
+}
+
 /** Opt-out, address and consent: whether this contact may ever be reached on this channel. */
 export function consentBlockFor(c: ReachContact, channel: ReachChannel): ChannelBlock | null {
   if (c.optedOutAt) return "opted_out";
   if (!channelAddress(c, channel)) return "no_address";
+  // AS8: the client's own people count as agreeing to email; an opt-out still stops it.
+  if (channel === "email" && c.ownPerson === true) return null;
   if (!hasConsent(c.consent, channel)) return "no_consent";
   return null;
 }
