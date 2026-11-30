@@ -9,6 +9,7 @@ import { z } from "zod";
 import { isUuid } from "../ids";
 import { AgentStage } from "../lifecycle/stage";
 import { ReachChannel, RoleName, SeatKind } from "../reach/rules";
+import { SetupFromSloan } from "../setup/sloan";
 import { defineRoute } from "./contract";
 
 const Id = z.string().refine((v) => isUuid(v), "not an id");
@@ -144,6 +145,8 @@ export const SeatBody = z
     userIds: z.array(Id).max(10).optional(),
     backupUserIds: z.array(Id).max(10).optional(),
     contactIds: z.array(Id).max(10).optional(),
+    /** AS6: chosen in a chat with Sloan (the button on its answer). */
+    fromSloan: SetupFromSloan.optional(),
   })
   .refine(
     (b) => b.userIds !== undefined || b.backupUserIds !== undefined || b.contactIds !== undefined,
@@ -191,7 +194,11 @@ export const ToolsChapterView = z.object({
 export type ToolsChapterView = z.infer<typeof ToolsChapterView>;
 
 export const ToolConfirmBody = z.discriminatedUnion("what", [
-  z.strictObject({ what: z.literal("account") }),
+  z.strictObject({
+    what: z.literal("account"),
+    /** AS6: chosen in a chat with Sloan (the button on its answer). */
+    fromSloan: SetupFromSloan.optional(),
+  }),
   z.strictObject({ what: z.literal("line"), key: z.string().min(1).max(100) }),
 ]);
 export type ToolConfirmBody = z.infer<typeof ToolConfirmBody>;
