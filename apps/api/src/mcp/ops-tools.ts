@@ -55,6 +55,7 @@ import {
 import { DEV_QUEUE_TOOLS } from "./dev-queue-tools";
 import { clip, dataResult, errorResult } from "./output";
 import type { Content, Tool, ToolResult } from "./protocol";
+import { ROUTE_TOOLS } from "./route-tools";
 
 export interface OpsToolCtx {
   app: Hono<AppEnv>;
@@ -927,6 +928,8 @@ export const OPS_TOOLS: readonly Tool<OpsToolCtx>[] = [
   // docs/plan.md §1.34: builds with the Builder, and agents' steps and their settings
   ...BUILD_TOOLS,
   ...AGENT_TOOLS,
+  // Owner, 2026-11-30: the back office's own routes, for everything else in making an agent
+  ...ROUTE_TOOLS,
 ];
 
 /**

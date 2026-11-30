@@ -613,6 +613,11 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
   instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
   (2026-11-30, R-ce676d).
+- **The Builder with a full loop**: let the Builder work as Claude does through the MCP server,
+  many turns with read tools (the agent's steps, the catalog on demand, the validator, test runs and
+  their results) and small edits instead of one forced answer that rewrites the draft, since
+  building through the MCP has been more accurate with the same model (owner, 2026-11-30; after
+  `agent_edit` and `ops_call` work smoothly).
 
 ## 18. Docs housekeeping
 

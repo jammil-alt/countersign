@@ -514,7 +514,10 @@ describe.skipIf(!h)("MCP server", () => {
         "agents_list",
         "agent_steps",
         "agent_step_update",
+        "agent_edit",
         "agent_publish",
+        "ops_routes",
+        "ops_call",
       ]);
       const writes = new Set([
         "feedback_resolve",
@@ -540,7 +543,9 @@ describe.skipIf(!h)("MCP server", () => {
         "build_decision",
         "build_stop",
         "agent_step_update",
+        "agent_edit",
         "agent_publish",
+        "ops_call",
       ]);
       for (const t of tools) {
         expect(t.inputSchema.type).toBe("object");

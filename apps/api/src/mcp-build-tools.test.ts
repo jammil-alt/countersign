@@ -1,7 +1,8 @@
 // Builds and step settings through the MCP server (docs/plan.md §1.34): a build drafted, talked
 // through and changed with the Builder from Claude (its slow routes run through invokeRoute), and
-// an agent's steps read, changed as a draft and published with the two-step confirm. Never from
-// here: the client test, QA or going live, turning an approval off, or a first publish.
+// an agent's steps read, changed or restructured as a draft, and published with the two-step
+// confirm, a first publish and a loosening change included (owner, 2026-11-30); the back office's
+// other routes through ops_routes and ops_call.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
 import {
@@ -322,7 +323,10 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "agents_list",
       "agent_steps",
       "agent_step_update",
+      "agent_edit",
       "agent_publish",
+      "ops_routes",
+      "ops_call",
     ]) {
       expect(names).toContain(n);
     }
@@ -431,10 +435,10 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "Ask who signs over 5,000",
     );
 
-    // Never published: its first publish is the back office's.
-    r = await tool("agent_publish", { agent: b.draft.agentId });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain("back_office_only");
+    // Never published: its first publish is offered here too, with the confirm.
+    r = await ok("agent_publish", { agent: b.draft.agentId });
+    expect(r.text).toContain("first publish");
+    expect(r.data().from).toBeNull();
 
     // Stopping takes two calls.
     r = await ok("build_stop", { id, reason: "Testing the MCP" });
@@ -541,25 +545,29 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       checks: { approval: { required: "required" } },
     });
 
-    // The structure and turning approval off are the back office's.
+    // A step's kind stays; turning approval off is saved and named.
     r = await tool("agent_step_update", {
       agent: clientAgent,
       step: "update",
       set: { kind: "person" },
     });
-    expect(r.text).toContain("builder_only");
-    r = await tool("agent_step_update", {
+    expect(r.text).toContain("use_agent_edit");
+    r = await ok("agent_step_update", {
       agent: clientAgent,
       step: "update",
       set: { "checks.approval.required": "not_required" },
     });
-    expect(r.text).toContain("back_office_only");
+    expect(r.data().loosens).toEqual(['turns approval off on "Update the record"']);
 
     // A setting changed: a draft; live keeps running.
     r = await ok("agent_step_update", {
       agent: clientAgent,
       step: "update",
-      set: { "input.amount": "14.50", "checks.approval.approvers": [{ who: "client_admin" }] },
+      set: {
+        "input.amount": "14.50",
+        "checks.approval.required": "required",
+        "checks.approval.approvers": [{ who: "client_admin" }],
+      },
     });
     const saved = r.data();
     expect(saved.errors).toEqual([]);
@@ -667,7 +675,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(await textOf(second[0] as string)).toContain("has a merchant");
   });
 
-  it("refuses a token for an older draft, and a draft from the back office that turns approval off", async () => {
+  it("refuses a token for an older draft, and a draft whose approval off the client's connection doesn't allow", async () => {
     await ok("agent_step_update", {
       agent: clientAgent,
       step: "update",
@@ -683,18 +691,140 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     r = await tool("agent_publish", { agent: clientAgent, confirm_token: stale });
     expect(r.text).toContain("confirm_mismatch");
 
-    const bundle = testBundle();
-    const step = bundle.workflows[0]?.workflow.steps[0] as unknown as {
-      checks: { approval: { required: string } };
-    };
-    step.checks.approval.required = "not_required";
-    const loose = await asDev(OPERATOR, "POST", `/api/ops/agents/${clientAgent}/versions`, {
+    // Saved and named, but the validator still holds it (invariant 8): the connection requires
+    // approval for updates, and the agent only suggests.
+    r = await ok("agent_edit", {
+      agent: clientAgent,
+      ops: [{ op: "set", step: "update", set: { "checks.approval.required": "not_required" } }],
+    });
+    expect(r.data().errors.map((e: { code: string }) => e.code)).toEqual([
+      "approval_required_by_connection",
+      "approval_needs_act",
+    ]);
+    r = await tool("agent_publish", { agent: clientAgent });
+    expect(r.text).toContain("invalid_bundle");
+  });
+
+  it("restructures an agent with agent_edit: adds, moves and removes steps, and lets it act", async () => {
+    const bundle = testBundle("MCP shaper");
+    bundle.workflows = [
+      {
+        ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+        slug: "shape",
+        name: "Shape",
+        workflow: v5Workflow([
+          {
+            id: "s_a",
+            kind: "do",
+            name: "First",
+            doneBy: "ai",
+            input: {},
+            ai: { text: "Say yes." },
+            output: [{ name: "ok", type: "yes_no", required: true }],
+          },
+        ]),
+      },
+    ];
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-shaper",
       bundle,
     });
-    expect(loose.status, JSON.stringify(loose.json)).toBe(200);
-    r = await tool("agent_publish", { agent: clientAgent });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain("back_office_only");
-    expect(r.text).toContain('turns approval off on \\"Update the record\\"'.replace(/\\"/g, '"'));
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).agent.id as string;
+    const second = {
+      id: "s_b",
+      kind: "do",
+      name: "Second",
+      doneBy: "ai",
+      input: {},
+      ai: { text: "Say no." },
+      output: [{ name: "ok", type: "yes_no", required: true }],
+    };
+
+    let r = await ok("agent_edit", {
+      agent: id,
+      ops: [
+        { op: "add", step: second },
+        { op: "move", step: "s_b", at: { before: "s_a" } },
+        { op: "set", step: "s_a", set: { name: "Then" } },
+        { op: "set_agent", set: { "definition.permissions.mode": "act" } },
+      ],
+    });
+    expect(r.text).toContain("added Second (s_b)");
+    expect(r.data().loosens).toContain("moves the agent to act");
+    r = await ok("agent_steps", { agent: id });
+    expect(
+      r
+        .data()
+        .workflows[0].steps.map((s: { settings: { id: string; name: string } }) => [
+          s.settings.id,
+          s.settings.name,
+        ]),
+    ).toEqual([
+      ["s_b", "Second"],
+      ["s_a", "Then"],
+      ["end", "Done"],
+    ]);
+
+    // A step id is never used twice; a missing anchor is said; remove takes it away.
+    r = await tool("agent_edit", { agent: id, ops: [{ op: "add", step: second }] });
+    expect(r.text).toContain("duplicate_id");
+    r = await tool("agent_edit", {
+      agent: id,
+      ops: [{ op: "move", step: "s_b", at: { after: "nope" } }],
+    });
+    expect(r.text).toContain("not_found");
+    r = await ok("agent_edit", { agent: id, ops: [{ op: "remove", step: "s_b" }] });
+    r = await ok("agent_steps", { agent: id });
+    expect(r.data().workflows[0].steps).toHaveLength(2);
+
+    // Its first publish, here, says it lets the agent act before it is confirmed.
+    r = await ok("agent_publish", { agent: id });
+    expect(r.text).toContain("first publish");
+    expect(r.text).toContain("It loosens: it moves the agent to act");
+    r = await ok("agent_publish", { agent: id, confirm_token: token(r.text) });
+    const live = await asDev(OPERATOR, "GET", `/api/ops/agents/${id}`);
+    expect(j(live.json).agent.liveVersionId).toBe(r.data().version.id);
+  });
+
+  it("finds and calls the back office's routes: reads at once, draft writes at once, others with a confirm", async () => {
+    let r = await ok("ops_routes", { find: "pause" });
+    const pause = r.data().find((x: { name: string }) => x.name === "opsPause");
+    expect(pause).toMatchObject({ method: "POST", confirm: true });
+    // Not an agent's: billing and operators are read only, their writes not here.
+    r = await ok("ops_routes", {});
+    const names = r.data().map((x: { name: string }) => x.name);
+    expect(names).toContain("opsCreateTemplate");
+    expect(names).not.toContain("opsCreateClient");
+    r = await ok("ops_routes", { route: "opsCreateClientAgent" });
+    expect(r.data().body.properties.slug).toBeTruthy();
+
+    // A read.
+    r = await ok("ops_call", { route: "opsAgent", params: { id: clientAgent } });
+    expect(r.data().agent.id).toBe(clientAgent);
+
+    // A draft write: at once.
+    r = await ok("ops_call", {
+      route: "opsCreateClientAgent",
+      params: { id: H.A.tenantId },
+      body: { slug: "mcp-from-scratch", name: "From scratch", bundle: testBundle("From scratch") },
+    });
+    expect(r.data().agent.name).toBe("From scratch");
+
+    // Any other write: a preview and a token, then done once.
+    const area = { route: "opsAgentArea", params: { id: clientAgent }, body: { area: null } };
+    r = await ok("ops_call", area);
+    expect(r.text).toContain("Preview, nothing changed yet");
+    const t = token(r.text);
+    r = await ok("ops_call", { ...area, confirm_token: t });
+    expect(r.data().agentId).toBe(clientAgent);
+    expect((await tool("ops_call", { ...area, confirm_token: t })).isError).toBe(true);
+
+    // Outside agents' set-up, and unknown names: refused.
+    for (const route of ["opsCreateClient", "drop_tables"]) {
+      const out = await tool("ops_call", { route, body: {} });
+      expect(out.isError).toBe(true);
+      expect(out.text).toContain("not_found");
+    }
   });
 });
