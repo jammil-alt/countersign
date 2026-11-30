@@ -1635,6 +1635,7 @@ export const es: Messages = {
     "Indique un correo o un teléfono para que sus agentes puedan contactarla.",
   "directory.person.phoneHint":
     "10 dígitos para un número de EE. UU., p. ej. 512 555 0177; otro con el código de país, p. ej. +34 600 000 000.",
+  "directory.person.whatsappSame": "Igual que el teléfono",
   "directory.person.addressNote":
     "Una dirección nueva necesita su consentimiento otra vez: el de la anterior no se traslada.",
   "directory.edit": "Editar",

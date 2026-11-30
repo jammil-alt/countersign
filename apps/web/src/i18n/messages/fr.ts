@@ -1664,6 +1664,7 @@ export const fr: Messages = {
     "Indiquez un e-mail ou un téléphone pour que vos agents puissent la joindre.",
   "directory.person.phoneHint":
     "10 chiffres pour un numéro américain, p. ex. 512 555 0177 ; les autres avec l'indicatif du pays, p. ex. +33 6 12 34 56 78.",
+  "directory.person.whatsappSame": "Comme le téléphone",
   "directory.person.addressNote":
     "Une nouvelle adresse demande à nouveau son accord : celui de l'ancienne ne suit pas.",
   "directory.edit": "Modifier",

@@ -1649,6 +1649,7 @@ export const it: Messages = {
     "Indichi un'email o un telefono, così i suoi agenti possono contattarla.",
   "directory.person.phoneHint":
     "10 cifre per un numero USA, es. 512 555 0177; altri con il prefisso internazionale, es. +39 312 345 6789.",
+  "directory.person.whatsappSame": "Come il telefono",
   "directory.person.addressNote":
     "Un nuovo indirizzo richiede di nuovo il consenso: quello del vecchio non vale.",
   "directory.edit": "Modifica",
