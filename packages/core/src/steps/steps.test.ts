@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Step, Workflow, type WorkflowInput } from "./schema";
 import { endsAlways, validateWorkflow } from "./validate";
+import { skillCount } from "./walk";
 
 const trigger = { id: "t1", on: { type: "event", event: "document.extracted" } } as const;
 const outputs = [
@@ -197,5 +198,45 @@ describe("validateWorkflow", () => {
       });
     expect(endsAlways([fork(true)])).toBe(true);
     expect(endsAlways([fork(false)])).toBe(false);
+  });
+});
+
+describe("skillCount", () => {
+  it("counts each skill a workflow's steps use once, nested ones too, whatever its version", () => {
+    const step = (id: string, skill: string) => ({
+      id,
+      kind: "do",
+      name: id,
+      doneBy: "ai",
+      uses: { type: "skill", skill },
+    });
+    const w = wf([
+      step("s_a", "docs.read-document"),
+      {
+        id: "s_fork",
+        kind: "fork",
+        name: "Anything to do?",
+        paths: [
+          {
+            id: "p",
+            name: "Yes",
+            when: { match: "all", rules: [] },
+            steps: [step("s_b", "custom:code-the-receipt@3"), endNone],
+          },
+        ],
+        otherwise: { id: "p_else", steps: [step("s_c", "docs.read-document@2")] },
+      },
+      {
+        id: "s_rules",
+        kind: "do",
+        name: "Group the lines",
+        doneBy: "rules",
+        uses: { type: "action", action: "data.group-list" },
+      },
+      endSaved,
+    ]);
+    expect(skillCount([w])).toBe(2);
+    expect(skillCount([w, wf([step("s_d", "custom:code-the-receipt"), endSaved])])).toBe(2);
+    expect(skillCount([wf([endSaved])])).toBe(0);
   });
 });

@@ -193,6 +193,15 @@ function WorkflowRow({
         </p>
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <span className="text-ink figures">{counted(w.steps, "step")}</span>
+          {/* QA2 LB4: the skills its steps use, counted and worded as the agent page's header. */}
+          {w.skills > 0 ? (
+            <span
+              className="text-ink-muted figures"
+              data-testid={`process-${p.slug}-skills-${w.slug}`}
+            >
+              · {counted(w.skills, "skill")}
+            </span>
+          ) : null}
           {kinds.map((k) => (
             <StepKindTag key={k} kind={k} label={`${label(k)} ${w.kinds[k]}`} />
           ))}

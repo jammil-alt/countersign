@@ -70,6 +70,8 @@ export const LibraryProcessWorkflow = z.object({
   steps: Count,
   /** Steps by kind, in the step model's words: `{ do: 4, fork: 1 }`. */
   kinds: z.record(z.string(), Count),
+  /** The distinct skills its steps use (`steps.skillCount`), as the agent page's header counts them. */
+  skills: Count,
   /** Steps carrying each check. */
   checks: z.object({ confer: Count, approval: Count, notify: Count }),
 });

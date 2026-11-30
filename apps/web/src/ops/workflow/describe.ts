@@ -391,10 +391,15 @@ export function workflowStepNames(
   return names;
 }
 
-/** "6 steps, 2 forks": counted across nested paths and loops. */
+/** "6 steps, 2 forks": counted across nested paths and loops, and the skills the steps use. */
 export function workflowStats(bundle: Pick<AgentBundle, "workflows">): {
   steps: number;
   forks: number;
+  /**
+   * QA2 LB4: the distinct skills the steps use (`steps.skillCount`), as the Library's workflow
+   * card counts them; not `definition.skills`, which also pins each Rules or AI step's own text.
+   */
+  skills: number;
   /** S4.9: how many workflows `steps` adds up. */
   workflows: number;
 } {
@@ -408,7 +413,12 @@ export function workflowStats(bundle: Pick<AgentBundle, "workflows">): {
       if (kind === "fork") forks += 1;
     }
   }
-  return { steps, forks, workflows: bundle.workflows.length };
+  return {
+    steps,
+    forks,
+    skills: stepModel.skillCount(bundle.workflows.map((w) => w.workflow)),
+    workflows: bundle.workflows.length,
+  };
 }
 
 /**
