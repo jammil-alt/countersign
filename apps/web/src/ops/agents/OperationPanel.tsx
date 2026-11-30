@@ -362,12 +362,19 @@ export function TestRun({
   agent,
   live,
   liveBundle,
+  listed = false,
   onStarted,
 }: {
   agent: AgentSummary;
+  /** The version tested: the live one, or (`listed`) the one Get it live reads, a draft included. */
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
-  /** The activation check reloads, sees the run and polls it. */
+  /**
+   * AS4: the test of the Get it live list's item 6, for the version the list reads (the latest,
+   * a draft included): the test run of that version is what the trial asks for.
+   */
+  listed?: boolean;
+  /** The activation check (or the list) reloads, sees the run and polls it. */
   onStarted(): void;
 }) {
   const workflows = liveBundle?.workflows ?? [];
@@ -418,10 +425,15 @@ export function TestRun({
   }
 
   return (
-    <div className="mt-5 border-t border-line pt-4" data-testid="agent-test-run">
+    <div
+      className={listed ? "mt-2 flex flex-col" : "mt-5 border-t border-line pt-4"}
+      data-testid="agent-test-run"
+    >
       <p className="mb-3 text-sm text-ink-muted">
-        Test run of the live version v{live.version} on this client's data. It never changes the
-        client's tools: what it would do is recorded as proposed.
+        {listed
+          ? `Test run of v${live.version}${live.status === "draft" ? " (draft)" : ""} on this client's data.`
+          : `Test run of the live version v${live.version} on this client's data.`}{" "}
+        It never changes the client's tools: what it would do is recorded as proposed.
       </p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[220px_1fr] md:items-end">
         <Field label="Workflow">
@@ -486,7 +498,7 @@ export function TestRun({
           <Link to={`/ops/runs/${started}`} className="text-link underline">
             Open the run
           </Link>
-          . Activation updates when it finishes.
+          . {listed ? "The list updates when it finishes." : "Activation updates when it finishes."}
         </p>
       ) : null}
       {action.error ? (
