@@ -23,14 +23,17 @@ import {
   type PermissionEntity,
   type PermissionMatrix,
   parseSkillRef,
+  placeLabel,
   processes,
   REVOKED_GRANT,
   type RecordType,
   type SkillDefinition,
   skillTools,
+  stepPlaces,
   steps,
   type ValidationCode,
   type ValidationError,
+  withoutIds,
 } from "@countersign/core";
 import {
   agent,
@@ -62,6 +65,7 @@ import {
   snapshotSharedSkills,
   untestedLoopReason,
 } from "./skills";
+import { stepSkillRef } from "./step-skills";
 import type { ToolRegistry } from "./tools";
 
 export type AgentRow = typeof agent.$inferSelect;
@@ -1346,10 +1350,20 @@ export async function activationIssues(
     });
   }
 
+  // AS1: a problem names its step by its name and place, never by id (the words people read).
+  const places = stepPlaces(live.bundle);
+  const many = new Set([...places.values()].map((p) => p.workflow)).size > 1;
+  const names = new Map<string, string>();
+  for (const [id, p] of places) {
+    names.set(id, p.name || "a step with no name");
+    names.set(stepSkillRef(row.id, id), p.name || "a step with no name");
+  }
   for (const e of await validateForPublish(tx, row, live.bundle, input.ctx)) {
+    const place = e.stepId ? places.get(e.stepId) : undefined;
+    const where = place ? `, ${placeLabel(place, many)}` : e.stepId ? ", a step" : "";
     issues.push({
       code: "invalid",
-      message: `v${live.version}${e.stepId ? ` step ${e.stepId}` : ""}: ${e.message}`,
+      message: `v${live.version}${where}: ${withoutIds(e.message, names)}`,
       error: e,
       version: live.version,
     });
