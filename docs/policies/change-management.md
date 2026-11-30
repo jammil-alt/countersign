@@ -62,6 +62,23 @@ The information security policy (§5) states the rules in short; this policy is 
    follows that policy's §5.3 instead.
 6. Each production release's tag and deploy run are its record (GitHub).
 
+**Release numbers.** Every production release is tagged `vMAJOR.MINOR.PATCH`.
+
+- **Major** goes up when, and only when, the release does one of these:
+  1. **A client has to act:** sign in to a connection again, grant new permissions, update or
+     reinstall the phone or desktop app, or sign off their agents again.
+  2. **Something clients rely on stops working or changes shape:** a webhook or export format, a
+     portal feature or report taken away, older versions of the phone or desktop app refused.
+  3. **Clients' agents or their history are replaced, not versioned** (as the step model's purge
+     did, 2026-11-25).
+  4. **It can't be undone by deploying the previous tag** (§8).
+- **Minor** is every other release that ships new work. Adding something never needs a major.
+- **Patch** is a quick fix (security testing policy §5.3), and nothing else.
+- A major is always a full release. Clients are told at least 14 days before it ships what they
+  must do and by when, unless it is an emergency (§6).
+- Before `v1.0.0`, a minor may do what a major would. The owner sets `v1.0.0`, and from then on
+  this rule holds without exception.
+
 ## 6. Emergency changes
 
 When production is down or client data is at risk, the security officer may shorten the steps:
@@ -98,4 +115,4 @@ security officer's written approval, a reason and an end date.
 | Date | Version | Change | Approved |
 |---|---|---|---|
 | 2026-11-22 | 0.1 | First draft, for the owner to adopt | Not yet |
-| 2026-11-30 | 0.2 | §5: full releases need a pentest report; quick fixes; staging deploys untouched | Not yet |
+| 2026-11-30 | 0.2 | §5: full releases need a pentest report; quick fixes; staging deploys untouched; release numbers | Not yet |

@@ -409,7 +409,8 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
   management policy's 0.2 [owner]; the open decisions in its §13 (report storage and retention,
   budget, sign-off time, a separate pentest Worker, how production's pentest clients are made)
   [decision]; PT-1–PT-8 and PT-10 [code]; PT-9, the release gate in `deploy.yml`, in its own PR
-  [code]. Until PT-9, a full release isn't held by it.
+  [code]. Until PT-9, a full release isn't held by it. When `v1.0.0` is, and whether 14 days' notice of a major
+  is right (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
   mode [check]. Before the first purge of a retired client: time `purgePlan` on a Neon branch of
   production [check].
