@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ApiProvider } from "../../../api/useApi";
 import { fakeApi } from "../../../test/fixtures";
 import { OpsClientsProvider } from "../../OpsLayout";
-import { TryPanel, type TryPanelProps } from "./TryPanel";
+import { TryPanel, type TryPanelProps, triggerHasData } from "./TryPanel";
 import type { Workflow } from "./types";
 
 const AGENT = "00000000-0000-4000-8000-0000000000a1";
@@ -266,5 +266,40 @@ describe("Which steps", () => {
       "The last step comes before the first.",
     );
     expect(screen.getByTestId("steps-try-run")).toBeDisabled();
+  });
+});
+
+// Owner, 2026-11-30: "no point in running it if it will just fail": an email's or a document's
+// trigger with nothing in it can't be run until data is made up or attached.
+describe("Try it: no run without data", () => {
+  it("knows when a trigger's input names something to run on", () => {
+    expect(triggerHasData("json", {})).toBe(true);
+    expect(triggerHasData("message", { messageId: null, rawRecordId: null, documents: [] })).toBe(
+      false,
+    );
+    expect(triggerHasData("message", { messageId: "m1", documents: [] })).toBe(true);
+    expect(triggerHasData("document", { documentId: "d1" })).toBe(true);
+    expect(triggerHasData("document", { documents: [{ id: "d1" }] })).toBe(true);
+  });
+
+  it("keeps Run the test off for an empty email trigger and says what to do", async () => {
+    open(fakeApi({}), {
+      triggerKind: "message",
+      sample: { messageId: null, rawRecordId: null, documents: [] },
+    });
+    expect(screen.getByTestId("steps-try-run")).toBeDisabled();
+    expect(screen.getByTestId("steps-try-needs-data")).toHaveTextContent(
+      "Make up an email or attach your files first.",
+    );
+  });
+
+  it("lets it run once the input names a message", async () => {
+    open(fakeApi({}), {
+      agent: { id: AGENT, kind: "client", tenantId: "c1" },
+      triggerKind: "message",
+      sample: { messageId: "m1", documents: [] },
+    });
+    expect(screen.getByTestId("steps-try-run")).toBeEnabled();
+    expect(screen.queryByTestId("steps-try-needs-data")).toBeNull();
   });
 });
