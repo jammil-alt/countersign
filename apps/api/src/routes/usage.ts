@@ -1147,6 +1147,42 @@ export function usageRouteHandlers(app: Hono<AppEnv>): void {
 }
 
 /**
+ * The client's packs this agent works in, whose reports its page shows (staging, 2026-11-30: an
+ * agent's page showed every report of every pack the client has on, Price watch and Website on an
+ * expense agent). A pack counts when the agent is in the pack's area, or its live version names
+ * one of the pack's tools (`"<pack>.`); an agent in no pack's area that uses none shows none.
+ */
+// DECISION: read from the live version in SQL (a text search per pack, the bundle never leaves
+// the database); the area alone would miss an agent filed under another area that uses the pack.
+export async function agentPacks(
+  tx: Tx,
+  platform: Pick<Platform, "packs">,
+  a: { area: string | null; liveVersionId: string | null; tenantId: string | null },
+  enabled: readonly string[],
+): Promise<string[]> {
+  if (enabled.length === 0) return [];
+  const areaOf = (id: string) => platform.packs.find((p) => p.manifest.id === id)?.manifest.area;
+  const byArea = enabled.filter((id) => a.area !== null && areaOf(id) === a.area);
+  const rest = enabled.filter((id) => !byArea.includes(id));
+  if (rest.length === 0 || !a.liveVersionId || !a.tenantId) return byArea;
+  const [row] = await tx
+    .select(
+      Object.fromEntries(
+        rest.map((id, i) => [
+          `p${i}`,
+          sql<boolean>`position(${`"${id}.`} in ${agentVersion.bundle}::text) > 0`,
+        ]),
+      ),
+    )
+    .from(agentVersion)
+    .where(and(eq(agentVersion.id, a.liveVersionId), eq(agentVersion.tenantId, a.tenantId)));
+  const used = rest.filter(
+    (_, i) => (row as Record<string, unknown> | undefined)?.[`p${i}`] === true,
+  );
+  return enabled.filter((id) => byArea.includes(id) || used.includes(id));
+}
+
+/**
  * One service as the client's portal shows it (`portalService`): what it does, this month's
  * activity, its recent runs, what it is doing now and its KPIs; never its bundle, instructions,
  * prompts or cost (invariant 11). `tx` sees exactly the one client.
@@ -1200,7 +1236,7 @@ export async function serviceDetail(
       actions: mine?.actions ?? 0,
     },
     recentRuns,
-    packs: report.packs,
+    packs: await agentPacks(tx, platform, a, report.packs),
     template,
     readsDocuments: row.readsDocuments,
     stage: a.stage,
