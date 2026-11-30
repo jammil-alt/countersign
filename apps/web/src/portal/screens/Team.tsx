@@ -268,7 +268,8 @@ function TeamList({
   const { t } = useI18n();
   if (rows.length === 0) return <EmptyState>{t("people.none")}</EmptyState>;
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("teamPage.people")}
       meta={t("settings.peopleCount", { count: rows.length })}

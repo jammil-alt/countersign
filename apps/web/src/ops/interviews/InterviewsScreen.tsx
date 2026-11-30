@@ -92,7 +92,7 @@ function InterviewList({ clientId }: { clientId: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card title="Start an interview" >
+      <Card title="Start an interview">
         <div className="flex flex-col gap-4">
           <Field label="Who to ask">
             <Select value={contactId} onChange={(e) => setContactId(e.target.value)}>
@@ -244,7 +244,6 @@ function InterviewDetail({ clientId, id }: { clientId: string; id: string }) {
             {STATUS[v.status]}
           </Badge>
         }
-        
       >
         <div className="flex flex-col gap-3">
           <p className="text-ink">
@@ -278,7 +277,7 @@ function InterviewDetail({ clientId, id }: { clientId: string; id: string }) {
       </Card>
       {outputs ? (
         <>
-          <Card title="How it works today" >
+          <Card title="How it works today">
             {outputs.map.trigger ? (
               <p className="mb-3 text-ink">Starts when: {outputs.map.trigger}</p>
             ) : null}
@@ -309,7 +308,7 @@ function InterviewDetail({ clientId, id }: { clientId: string; id: string }) {
               </p>
             ) : null}
           </Card>
-          <Card title="Still open" >
+          <Card title="Still open">
             {outputs.openQuestions.length === 0 ? (
               <p className="text-ink-muted">Nothing.</p>
             ) : (
@@ -326,7 +325,7 @@ function InterviewDetail({ clientId, id }: { clientId: string; id: string }) {
           </Card>
         </>
       ) : null}
-      <Card title="Questions and answers" >
+      <Card title="Questions and answers">
         <ol className="flex flex-col gap-2">
           {v.turns.map((t, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: turns are append-only, in order

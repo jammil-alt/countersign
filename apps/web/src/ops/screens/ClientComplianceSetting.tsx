@@ -115,7 +115,7 @@ function Hipaa({
   }
 
   return (
-    <Card >
+    <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-ink">HIPAA mode</p>
@@ -240,7 +240,7 @@ function Retire({
   }
 
   return (
-    <Card >
+    <Card>
       {data.retiredAt ? (
         <div className="flex flex-wrap items-center gap-3">
           <Badge>Retired</Badge>

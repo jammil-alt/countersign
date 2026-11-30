@@ -307,7 +307,7 @@ function Editor({
 
   return (
     <div className="flex flex-col gap-6">
-      <Card title="The guide" testId="marketing-content-page-editor" >
+      <Card title="The guide" testId="marketing-content-page-editor">
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1" data-testid="marketing-content-page-address">
             <span className="text-sm font-medium text-ink">Address</span>
@@ -443,7 +443,6 @@ function Editor({
         <Card
           title={confirming === "publish" ? "Sign and publish" : "Sign and take it down"}
           testId="marketing-content-page-confirm"
-          
         >
           <div className="flex flex-col gap-3">
             <p className="text-ink">
@@ -477,10 +476,10 @@ function Editor({
       ) : null}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card title="Checks" testId="marketing-content-page-checks" >
+        <Card title="Checks" testId="marketing-content-page-checks">
           <Problems check={check} />
         </Card>
-        <Card title="In a search result" >
+        <Card title="In a search result">
           <SearchResult domain={domain} path={detail.page.path} draft={draft} />
         </Card>
       </div>

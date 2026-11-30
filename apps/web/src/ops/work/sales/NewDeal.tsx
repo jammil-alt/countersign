@@ -91,7 +91,7 @@ export function NewDeal({
   }
 
   return (
-    <Card  testId="sales-start" className="mb-4">
+    <Card testId="sales-start" className="mb-4">
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

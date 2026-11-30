@@ -265,7 +265,7 @@ function PackReportScreen() {
     return (
       <Page>
         <PageHeader title={t("nav.reports")} />
-        <Card >
+        <Card>
           <p className="text-ink">{t("reports.notAvailable")}</p>
           <Link to="/reports" className="ds-btn ds-btn--link mt-2 text-sm">
             {t("reports.seeActivity")}

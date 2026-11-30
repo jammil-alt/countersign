@@ -89,7 +89,7 @@ export function DataSetsCard({
   const widened = widenedRecordGrants(opened, data);
 
   return (
-    <Card  testId="agent-editor-data">
+    <Card testId="agent-editor-data">
       <SectionLabel>Data sets</SectionLabel>
       <p className="mb-4 text-sm text-ink-muted">
         What it may read, create and change in our own records, by record type. Nothing is granted

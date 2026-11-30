@@ -33,7 +33,7 @@ export const accountLinks = (clientId: string) => ({
 function NeedsUs({ report }: { report: OpsAccountReport }) {
   if (report.needsUs.length === 0) return null;
   return (
-    <Card  testId="ops-account-needs-us">
+    <Card testId="ops-account-needs-us">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="warning">Needs us</Badge>
         {report.needsUs.map((r) => (

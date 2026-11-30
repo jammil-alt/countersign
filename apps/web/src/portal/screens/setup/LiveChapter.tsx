@@ -126,7 +126,7 @@ function Scope({ initial, leadName }: { initial: ScopeView; leadName: string | n
 
   return (
     <div className="flex flex-col gap-6">
-      <Card  testId="start-live-scope">
+      <Card testId="start-live-scope">
         <p className="ds-eyebrow mb-4">
           {t("setup.live.eyebrow", { agent: view.name, version: String(view.version) })}
         </p>

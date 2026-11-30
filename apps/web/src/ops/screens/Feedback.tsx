@@ -202,7 +202,8 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
   }
 
   return (
-    <Card flush
+    <Card
+      flush
       testId={`ops-feedback-item-${item.id}`}
       title={
         <span className="flex min-w-0 flex-col">

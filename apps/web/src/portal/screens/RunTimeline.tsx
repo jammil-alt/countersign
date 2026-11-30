@@ -136,7 +136,7 @@ export function PortalRunScreen() {
             </Skeleton>
           )}
           {first ? (
-            <Card  testId="portal-run-approve">
+            <Card testId="portal-run-approve">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">
@@ -173,7 +173,7 @@ export function PortalRunScreen() {
                   name={run?.service.name ?? ""}
                   current={id}
                 />
-                <Card  testId="portal-run-ask-sloan">
+                <Card testId="portal-run-ask-sloan">
                   <p className="text-sm text-ink-muted">{t("runDetail.askSloan.prompt")}</p>
                   <Link
                     to={`${PORTAL_PATHS.sloan}?ask=${encodeURIComponent(t("runDetail.askSloan.text", { id: short }))}`}
@@ -411,7 +411,8 @@ function RunBody({
   return (
     // Its cards sit in the page's main column, spaced by it.
     <div className="contents">
-      <Card flush
+      <Card
+        flush
         title={t("run.whatHappened")}
         meta={
           <span className="figures">
@@ -591,7 +592,8 @@ function OtherRuns({
     );
   }
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("runDetail.otherRuns", { name })}
       meta={
@@ -643,7 +645,8 @@ function WaitingChanges({ items }: { items: InboxItem[] }) {
   const first = items[0];
   if (!first) return null;
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("runDetail.waitingChanges")}
       meta={<StatusChip state="waiting">{t("common.waitingOnYou")}</StatusChip>}
@@ -696,7 +699,8 @@ function AuditTrail({ runId }: { runId: string }) {
   const { t } = i18n;
   const state = useApi(apiRoutes.portalRunAudit, { params: { id: runId } });
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("runDetail.audit")}
       meta={t("runDetail.audit.meta")}

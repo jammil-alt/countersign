@@ -284,7 +284,7 @@ export function OpsPacksScreen() {
       ) : null}
       {data.packs.map((p) => (
         <section key={p.id} className="mb-8" data-testid={`ops-pack-${p.id}`}>
-          <Card >
+          <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-medium text-ink">{p.name}</h2>

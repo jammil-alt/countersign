@@ -45,7 +45,7 @@ function scrollTo(id: string) {
 export function NeedsPanel({ agentId }: { agentId: string }) {
   const needs = useApi(access.opsAgentNeeds, { params: { id: agentId } });
   return (
-    <Card title="What it needs from connectors"  testId="agent-needs">
+    <Card title="What it needs from connectors" testId="agent-needs">
       {needs.error ? <ErrorNotice error={needs.error} onRetry={needs.reload} /> : null}
       {needs.loading && !needs.data ? <Loading /> : null}
       {needs.data ? (
@@ -111,7 +111,7 @@ export function ReadinessPanel({ agentId, clientId }: { agentId: string; clientI
     needs.data?.connectors.find((c) => c.connector === connector)?.needs ?? [];
   const data = readiness.data;
   return (
-    <Card  testId="agent-readiness">
+    <Card testId="agent-readiness">
       <SectionLabel>
         <span className="flex items-center gap-2">
           Readiness

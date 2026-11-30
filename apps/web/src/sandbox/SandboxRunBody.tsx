@@ -29,7 +29,7 @@ export function SandboxRunBody({
         {run.steps.length === 0 ? (
           <p className="text-sm text-ink-muted">{words.starting}</p>
         ) : (
-          <Card >
+          <Card>
             <ol className="m-0 flex list-none flex-col divide-y divide-line p-0">
               {run.steps.map((s) => (
                 <StepRow key={s.id} step={s} words={words} />

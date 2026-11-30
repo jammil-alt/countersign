@@ -432,7 +432,7 @@ export function SopDocument({
         <article className="sop-doc">
           {/* 0. Document control */}
           <section id="sop-sec-control" className="sop-section" data-testid="sop-control">
-            <Card >
+            <Card>
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <p className="font-mono text-xs text-ink-muted" data-testid="sop-code">
@@ -548,14 +548,14 @@ export function SopDocument({
           {!q ? (
             <Section id="sop-sec-scope" n={2} title={t("sop.sec.scope")}>
               <div className="sop-three">
-                <Card title={t("sop.covers")} >
+                <Card title={t("sop.covers")}>
                   <ul className="sop-list">
                     {view.scope.covers.map((c) => (
                       <li key={c}>{c}</li>
                     ))}
                   </ul>
                 </Card>
-                <Card title={t("sop.notCovered")} >
+                <Card title={t("sop.notCovered")}>
                   {view.scope.notCovered.length > 0 ? (
                     <ul className="sop-list">
                       {view.scope.notCovered.map((c) => (
@@ -566,7 +566,7 @@ export function SopDocument({
                     <p className="text-sm text-ink-muted">{t("sop.nothingLeftOut")}</p>
                   )}
                 </Card>
-                <Card title={t("sop.never")} >
+                <Card title={t("sop.never")}>
                   <ul className="sop-list">
                     {view.scope.never.map((c) => (
                       <li key={c}>{c}</li>
@@ -581,7 +581,7 @@ export function SopDocument({
             <Section id="sop-sec-roles" n={3} title={t("sop.sec.roles")} lede={t("sop.roles.lede")}>
               <div className="sop-two mb-5">
                 {view.roles.map((r) => (
-                  <Card key={`${r.role}-${r.party.key}`} >
+                  <Card key={`${r.role}-${r.party.key}`}>
                     <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
                       {r.role} <Party party={r.party} onPick={pickParty} />
                     </h3>
@@ -590,7 +590,8 @@ export function SopDocument({
                 ))}
               </div>
               {view.matrix.rows.length > 0 ? (
-                <Card flush
+                <Card
+                  flush
                   titleAbove
                   title={t("sop.whoElse")}
                   meta={t("sop.whoElse.hint", { agent: view.agent.name })}
@@ -1016,7 +1017,7 @@ export function SopDocument({
             <Section id="sop-sec-measures" n={11} title={t("sop.sec.measures")}>
               <div className="sop-three">
                 {view.measures.map((m) => (
-                  <Card key={m.label} >
+                  <Card key={m.label}>
                     <p className="text-xs text-ink-muted">{m.label}</p>
                     <p className="type-heading text-ink">{m.value}</p>
                   </Card>
@@ -1148,7 +1149,7 @@ function StepLinks({
 
 function RefCard({ title, items }: { title: string; items: readonly string[] }) {
   return (
-    <Card title={title} >
+    <Card title={title}>
       <ul className="sop-list text-sm">
         {items.map((i) => (
           <li key={i}>{i}</li>

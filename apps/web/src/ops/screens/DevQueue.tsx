@@ -337,7 +337,6 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
   return (
     <>
       <Card
-        
         testId="dev-queue-head"
         title={
           <span>
@@ -550,7 +549,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         </div>
       </Card>
 
-      <Card  title="What it must do" testId="dev-queue-spec">
+      <Card title="What it must do" testId="dev-queue-spec">
         <div className="flex flex-col gap-3 text-sm">
           {r.spec.summary ? <p className="text-ink">{r.spec.summary}</p> : null}
           <SpecList label="Inputs" items={r.spec.inputs} />
@@ -561,7 +560,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         </div>
       </Card>
 
-      <Card  title="Open questions" testId="dev-queue-questions">
+      <Card title="Open questions" testId="dev-queue-questions">
         {r.openQuestions.length === 0 ? (
           <p className="text-sm text-ink-muted">None.</p>
         ) : (
@@ -585,7 +584,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
       <ReuseCheckCard request={r} busy={busy} run={run} />
       <DecisionCard request={r} busy={busy} run={run} />
 
-      <Card  title="Builds waiting on it" testId="dev-queue-links">
+      <Card title="Builds waiting on it" testId="dev-queue-links">
         {r.links.length === 0 ? (
           <p className="text-sm text-ink-muted">No build is linked.</p>
         ) : (
@@ -610,7 +609,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         )}
       </Card>
 
-      <Card  title="Timeline" testId="dev-queue-events">
+      <Card title="Timeline" testId="dev-queue-events">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <Field label="Add a note" className="grow">
             <TextInput
@@ -725,7 +724,6 @@ function ReuseCheckCard({
   const triage = r.status === "triage";
   return (
     <Card
-      
       title="Reuse check"
       testId="dev-queue-reuse"
       meta={
@@ -876,7 +874,7 @@ function DecisionCard({
   const triage = r.status === "triage";
   const changed = decision !== (r.decision ?? "") || reason !== (r.decisionReason ?? "");
   return (
-    <Card  title="Decision" testId="dev-queue-decision">
+    <Card title="Decision" testId="dev-queue-decision">
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-ink-muted">
           Most reuse first. Each step down says why the step above won't do.

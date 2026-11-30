@@ -146,7 +146,7 @@ export function MarketingReportScreen() {
       ) : null}
       {data?.report ? (
         <div className="flex flex-col gap-6">
-          <Card testId="marketing-report-summary" >
+          <Card testId="marketing-report-summary">
             <div className="flex flex-col gap-2">
               <p className="text-ink">{data.report.summary}</p>
               <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
@@ -203,7 +203,7 @@ export function MarketingReportScreen() {
             <ol className="flex flex-col gap-3">
               {data.actions.map((a) => (
                 <li key={a.id}>
-                  <Card testId="marketing-report-action" >
+                  <Card testId="marketing-report-action">
                     <div className="flex flex-col gap-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <span className="font-medium text-ink">{a.text}</span>

@@ -53,7 +53,7 @@ function KindCard({
   const models = useApi(apiRoutes.opsModels, form.kind === "ai" ? {} : null);
   const options = models.data?.models ?? [];
   return (
-    <Card >
+    <Card>
       <SectionLabel>What kind of skill</SectionLabel>
       <div className="ds-seg" data-testid="skill-kind">
         {SKILL_KINDS.map((k) => (
@@ -385,7 +385,7 @@ export function SkillEditor({
   return (
     <div className="flex flex-col gap-5">
       <KindCard form={form} errors={errors} onChange={onChange} />
-      <Card >
+      <Card>
         <SectionLabel>What it does</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Name" error={errors.name} testId="skill-name">
@@ -463,7 +463,7 @@ export function SkillEditor({
       </Card>
 
       {ai ? (
-        <Card >
+        <Card>
           <SectionLabel>Tools it may read with</SectionLabel>
           <p className="mb-3 text-sm text-ink-muted">
             An AI skill only reads, through the client's connections. A change is a write step after
@@ -505,7 +505,7 @@ export function SkillEditor({
         </Card>
       ) : null}
 
-      <Card >
+      <Card>
         <SectionLabel>What goes in</SectionLabel>
         <FieldsEditor
           side="input"
@@ -514,7 +514,7 @@ export function SkillEditor({
           onChange={(rows) => set("input", rows)}
         />
       </Card>
-      <Card >
+      <Card>
         <SectionLabel>What comes out</SectionLabel>
         <FieldsEditor
           side="output"
@@ -545,7 +545,7 @@ export function SkillEditor({
         </div>
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>Parameters</SectionLabel>
         <ParametersEditor
           rows={form.parameters}
@@ -555,7 +555,7 @@ export function SkillEditor({
       </Card>
 
       {ai ? null : (
-        <Card >
+        <Card>
           <SectionLabel>Rule rows</SectionLabel>
           <RuleRowsEditor
             rows={form.rules}
@@ -575,7 +575,7 @@ export function SkillEditor({
         </ul>
       ) : null}
 
-      <Card >
+      <Card>
         <SectionLabel>Settings</SectionLabel>
         <SettingsEditor
           rows={form.settings}

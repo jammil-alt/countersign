@@ -415,7 +415,12 @@ function AgentSettings({
         />
       }
     >
-      <Card flush titleAbove title={named((n) => t("agent.about", { name: n }))} testId="agent-about">
+      <Card
+        flush
+        titleAbove
+        title={named((n) => t("agent.about", { name: n }))}
+        testId="agent-about"
+      >
         <div className="ui-card__body flex flex-col gap-4">
           <p className={description ? "text-ink" : "text-ink-muted"}>
             {description ?? (name !== null ? t("agent.aboutNone", { name }) : null)}
@@ -445,7 +450,8 @@ function AgentSettings({
           </dl>
         </div>
       </Card>
-      <Card flush
+      <Card
+        flush
         titleAbove
         title={named((n) => t("agent.triggers", { name: n }))}
         testId="agent-triggers"
@@ -638,7 +644,8 @@ function HowToReach({
   const lines = channels.data?.agents.find((a) => a.agentId === id)?.channels ?? [];
   const price = channels.data?.phoneLinePrice;
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={title}
       testId="agent-contact"
@@ -883,7 +890,8 @@ function RecentRuns({ id }: { id: string }) {
   usePoll(runs.reload, runs.data?.runs.some((r) => runOpen(r)) ?? false, RUN_POLL_MS, runs.loading);
   useRememberRuns(runs.data?.runs);
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("agent.recentRuns")}
       meta={
@@ -949,7 +957,8 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
   const inbox = useApi(apiRoutes.portalInbox, { query: { status: "open" } });
   const items = (inbox.data?.items ?? []).filter((i) => i.service?.id === id);
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title={t("agent.actionItems")}
       meta={

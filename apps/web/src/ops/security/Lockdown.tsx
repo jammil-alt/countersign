@@ -205,7 +205,7 @@ function LockdownBody({ data, reload }: { data: LockdownState; reload: () => voi
   const api = useApiClient();
   return (
     <div className="flex flex-col gap-8">
-      <Card title="Every client"  testId="ops-lockdown-everything">
+      <Card title="Every client" testId="ops-lockdown-everything">
         {data.everything ? (
           <>
             <div className="flex flex-wrap items-center gap-3">
@@ -343,7 +343,7 @@ export function ClientLockSetting({
           const row = data.clients.find((c) => c.clientId === clientId);
           if (data.everything && !row) {
             return (
-              <Card >
+              <Card>
                 <div className="flex flex-wrap items-center gap-3">
                   <Badge tone="risk">Locked</Badge>
                   <p className="text-ink">
@@ -360,7 +360,7 @@ export function ClientLockSetting({
           if (row) {
             const counts = inboundText(row.inbound);
             return (
-              <Card >
+              <Card>
                 <div className="flex flex-wrap items-center gap-3">
                   <Badge tone="risk" testId="ops-client-lock-state">
                     Locked
@@ -397,7 +397,7 @@ export function ClientLockSetting({
             );
           }
           return (
-            <Card >
+            <Card>
               <LockForm
                 testId="ops-client-lock"
                 explain={`Locks ${clientName} at once. ${LOCK_EFFECTS} Its admins are emailed, and so is the security officer.`}

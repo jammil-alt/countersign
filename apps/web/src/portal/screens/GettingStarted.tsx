@@ -319,7 +319,7 @@ function GettingStarted({ initial, overview }: { initial: View; overview: ReactN
         <SectionCard key={s.key} section={s} ctx={ctx} />
       ))}
       <DifferentProcess view={view} />
-      <Card  testId="start-talk">
+      <Card testId="start-talk">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-ink">{t("start.talk")}</p>
           <span className="flex items-center gap-2">
@@ -348,7 +348,7 @@ function LeadNote({ view }: { view: View }) {
     .slice(0, 2)
     .toUpperCase();
   return (
-    <Card  testId="start-lead-note">
+    <Card testId="start-lead-note">
       <div className="flex items-start gap-3">
         <span
           aria-hidden
@@ -417,7 +417,8 @@ function SectionCard({ section, ctx }: { section: PortalGuideSection; ctx: CardC
   const later = section.fields.filter((f) => f.state === "later");
 
   return (
-    <Card flush
+    <Card
+      flush
       testId={`start-card-${section.key}`}
       title={words.title}
       meta={progressPill(progress, i18n)}
@@ -1059,7 +1060,7 @@ function DifferentProcess({ view }: { view: View }) {
   const [error, setError] = useState<unknown>(null);
   const lead = view.intake.lead?.name;
   return (
-    <Card  testId="start-different">
+    <Card testId="start-different">
       <div className="flex flex-col gap-3">
         <h3 className="type-subheading text-ink">{t("start.different.title")}</h3>
         <p className="text-sm text-ink-muted">

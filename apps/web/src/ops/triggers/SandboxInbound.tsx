@@ -48,7 +48,7 @@ export function SandboxInbound({
   upload?: (file: File, clientId: string) => ReturnType<typeof uploadFiles>;
 }) {
   return (
-    <Card  title="Try it with a message" testId="sandbox-inbound">
+    <Card title="Try it with a message" testId="sandbox-inbound">
       <div className="flex flex-col gap-6">
         <AddressField agentId={agentId} name={name} fired={fired} onChanged={onChanged} />
         <TestMessage agentId={agentId} clientId={clientId} name={name} upload={upload} />

@@ -26,9 +26,7 @@ function Frame({ children }: { children: ReactNode }) {
       data-testid="interview-page"
     >
       <Logo height={22} />
-      <Card className="w-full max-w-xl" >
-        {children}
-      </Card>
+      <Card className="w-full max-w-xl">{children}</Card>
     </div>
   );
 }

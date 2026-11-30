@@ -516,7 +516,7 @@ export function ChannelsEditor({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   return (
-    <Card  testId={`${testIdPrefix}-channels`}>
+    <Card testId={`${testIdPrefix}-channels`}>
       <SectionLabel>{title}</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">{help}</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

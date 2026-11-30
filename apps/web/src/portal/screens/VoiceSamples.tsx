@@ -45,7 +45,7 @@ export function VoiceSamples() {
       testId="voice-samples"
     >
       {adding ? (
-        <Card  testId="voice-new">
+        <Card testId="voice-new">
           <SampleForm
             sample={null}
             team={team}

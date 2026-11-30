@@ -597,7 +597,7 @@ function TryCard({
 }) {
   const { t } = useI18n();
   return (
-    <Card  testId={`see-try-${run.runId}`}>
+    <Card testId={`see-try-${run.runId}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-ink">{run.title}</h3>
         <div className="flex flex-wrap gap-2">

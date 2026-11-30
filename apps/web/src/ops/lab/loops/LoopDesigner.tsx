@@ -111,7 +111,7 @@ export function NewLoopScreen() {
           />
         </div>
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
-          <Card title="Who can use it" >
+          <Card title="Who can use it">
             <Field
               label="Agents"
               hint="A client's own Loop is used only by that client's agents and never shared."
@@ -413,7 +413,7 @@ function DesignForm({
     onChange({ ...form, [key]: value });
   return (
     <div className="flex flex-col gap-5" data-testid="loop-design">
-      <Card >
+      <Card>
         <SectionLabel>What it does</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Name" error={errors.name}>
@@ -473,7 +473,7 @@ function DesignForm({
         </div>
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>What it gets</SectionLabel>
         <FieldsEditor
           side="input"
@@ -483,7 +483,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>What it hands back</SectionLabel>
         <FieldsEditor
           side="output"
@@ -493,7 +493,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>What it may read with</SectionLabel>
         <p className="mb-3 text-sm text-ink-muted">
           Read actions only, through the client's connections and our areas. It never changes
@@ -508,7 +508,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>How it works</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field
@@ -550,7 +550,7 @@ function DesignForm({
         </div>
       </Card>
 
-      <Card >
+      <Card>
         <SectionLabel>Checks</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field

@@ -97,7 +97,7 @@ function WebsiteCard({
     }
   };
   return (
-    <Card title="Where guides are published" testId="marketing-content-website" >
+    <Card title="Where guides are published" testId="marketing-content-website">
       <div className="flex flex-col gap-2">
         {!website.connected ? (
           <p className="text-ink-muted">
@@ -161,7 +161,7 @@ function NewGuide({ clientId, siteId }: { clientId: string; siteId: string }) {
     }
   };
   return (
-    <Card title="A new guide" testId="marketing-content-new" >
+    <Card title="A new guide" testId="marketing-content-new">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field
           label="Address"

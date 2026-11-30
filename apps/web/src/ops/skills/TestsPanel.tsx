@@ -52,7 +52,8 @@ function TestsBody({
   return (
     <div className="flex flex-col gap-6" data-testid="skill-tests">
       <RequireTests skill={skill} required={data.requireTests} onChanged={onChanged} />
-      <Card flush
+      <Card
+        flush
         titleAbove
         title="Tests"
         meta={
@@ -160,7 +161,7 @@ function RequireTests({
   }
 
   return (
-    <Card  testId="skill-require-tests">
+    <Card testId="skill-require-tests">
       <button
         type="button"
         className="ds-choice"

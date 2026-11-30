@@ -250,7 +250,8 @@ function NeedsAttention({ agentId, since }: { agentId: string; since: string }) 
   const rows = [...(waiting.data?.runs ?? []), ...(failed.data?.runs ?? [])];
   const loading = !waiting.data || !failed.data;
   return (
-    <Card flush
+    <Card
+      flush
       title={rows.length > 0 ? `Needs attention · ${rows.length}` : "Needs attention"}
       testId="agent-needs-attention"
       meta={
@@ -420,7 +421,8 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
   const intent = useIntent();
   const filtered = mode !== "all" || status !== "any" || words !== "";
   return (
-    <Card flush
+    <Card
+      flush
       title="Runs"
       testId="agent-latest-runs"
       meta={

@@ -175,7 +175,7 @@ export function MarketingClaimsScreen() {
         />
       ) : null}
       {editing ? (
-        <Card title="The list, as JSON" testId="marketing-claims-editor" >
+        <Card title="The list, as JSON" testId="marketing-claims-editor">
           <div className="flex flex-col gap-3">
             <Field
               label="List"
@@ -229,7 +229,6 @@ export function MarketingClaimsScreen() {
                 </span>
               </span>
             }
-            
           >
             <ListView list={data.latest.list} />
           </Card>

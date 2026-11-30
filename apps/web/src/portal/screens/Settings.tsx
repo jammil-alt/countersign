@@ -185,7 +185,7 @@ function Body({
       return (
         <Part title={title}>
           <NotificationsPart isAdmin={isAdmin} />
-          <Card  testId="portal-settings-language" title={t("settingsPage.language")}>
+          <Card testId="portal-settings-language" title={t("settingsPage.language")}>
             <p className="text-sm text-ink-muted">{t("settingsPage.languageBody")}</p>
             <LanguageMenu />
           </Card>
@@ -200,7 +200,7 @@ function Body({
           {isAdmin ? (
             <WhoApproves />
           ) : (
-            <Card  testId="portal-settings-approvals-member">
+            <Card testId="portal-settings-approvals-member">
               <p className="text-sm text-ink-muted">{t("settings.approvals.askAdmin")}</p>
             </Card>
           )}
@@ -293,7 +293,7 @@ function Part({
 function SloanCard() {
   const { t } = useI18n();
   return (
-    <Card  testId="portal-settings-sloan" title={t("nav.sloan")}>
+    <Card testId="portal-settings-sloan" title={t("nav.sloan")}>
       <div className="flex items-start gap-3">
         <AgentBadge name="Sloan" size="sm" />
         <div className="flex min-w-0 flex-col gap-2">
@@ -399,7 +399,7 @@ function WhoApproves() {
   if (settings.error) return <ErrorNotice error={settings.error} onRetry={settings.reload} />;
   if (!settings.data) return null;
   return (
-    <Card  testId="portal-settings-approvals">
+    <Card testId="portal-settings-approvals">
       <p className="text-ink">
         {settings.data.approvals === "operator"
           ? t("settings.approvals.byUs")
@@ -554,7 +554,8 @@ function Notifications({
   }
 
   return (
-    <Card flush
+    <Card
+      flush
       title={t("settingsPage.teamEmails")}
       meta={
         emailsOn ? null : (

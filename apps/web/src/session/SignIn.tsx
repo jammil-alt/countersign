@@ -76,9 +76,7 @@ export function SignInFrame({ children }: { children: ReactNode }) {
       data-testid="signin-frame"
     >
       <Logo height={26} />
-      <Card className="w-full max-w-md" >
-        {children}
-      </Card>
+      <Card className="w-full max-w-md">{children}</Card>
       <p className="max-w-md text-center text-sm text-ink-muted">{t("signin.needAccess")}</p>
     </div>
   );

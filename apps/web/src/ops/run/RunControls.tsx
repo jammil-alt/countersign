@@ -99,7 +99,7 @@ export function ModelCalls({
   const [open, setOpen] = useState<string | null>(null);
   const missing =
     unrecorded.length > 0 ? (
-      <Card  testId="ops-run-model-calls-unrecorded">
+      <Card testId="ops-run-model-calls-unrecorded">
         <p className="text-ink">Some model use wasn't recorded call by call.</p>
         <ul className="mt-2 flex flex-col gap-1 text-sm text-ink-muted">
           {unrecorded.map((u) => (

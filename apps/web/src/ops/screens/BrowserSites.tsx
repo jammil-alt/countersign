@@ -274,7 +274,7 @@ function NewSiteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
   }
 
   return (
-    <Card testId="site-new" title="New site" >
+    <Card testId="site-new" title="New site">
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Field
@@ -710,7 +710,8 @@ function SiteCard({ site, onChanged }: { site: Site; onChanged: () => void }) {
   }
 
   return (
-    <Card flush
+    <Card
+      flush
       testId={`site-${site.slug}`}
       title={
         <span className="flex min-w-0 flex-col">

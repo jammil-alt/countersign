@@ -18,7 +18,7 @@ export function AgentSetupCards({ place }: { place: "home" | "inbox" }) {
   return (
     <div className="flex flex-col gap-3" data-testid={`agent-setup-cards-${place}`}>
       {lines.map((a) => (
-        <Card  key={a.agentId} testId={`agent-setup-card-${a.agentId}`}>
+        <Card key={a.agentId} testId={`agent-setup-card-${a.agentId}`}>
           <div className="flex flex-wrap items-center gap-4">
             <div className="min-w-0 flex-1">
               {place === "inbox" ? (

@@ -230,7 +230,7 @@ function StatusCard({
   const testRun = activation.data?.testRun ?? null;
   const testGoing = testRun ? isRunGoing(testRun.status) : false;
   return (
-    <Card  testId="agent-operation-status">
+    <Card testId="agent-operation-status">
       <SectionLabel>
         <span className="flex items-center gap-2">
           Status
@@ -601,7 +601,7 @@ function ServiceForm({
   }
 
   return (
-    <Card  testId="agent-operation">
+    <Card testId="agent-operation">
       <SectionLabel>Service and connections</SectionLabel>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Service name" hint="What the client sees in the portal.">

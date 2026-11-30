@@ -173,7 +173,8 @@ function WeeklyTable({
       </Columns>
 
       {table.decisions.length > 0 || table.setup.items.length > 0 ? (
-        <Card flush
+        <Card
+          flush
           titleAbove
           title={t("weekly.decisions")}
           meta={open > 0 ? <Count n={open} tone="warning" /> : null}
@@ -238,7 +239,7 @@ function WeeklyTable({
 
       {table.nextWeek ? (
         <Section title={t("weekly.nextWeek")} testId="portal-weekly-next">
-          <Card >
+          <Card>
             <p className="whitespace-pre-wrap text-ink">{table.nextWeek}</p>
           </Card>
         </Section>

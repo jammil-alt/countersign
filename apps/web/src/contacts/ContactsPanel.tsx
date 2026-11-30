@@ -837,7 +837,7 @@ function AddContact({
   }
 
   return (
-    <Card  testId="contact-add">
+    <Card testId="contact-add">
       <SectionLabel>{t("contacts.add")}</SectionLabel>
       <form className="flex flex-col gap-4" onSubmit={(e) => void add(e)}>
         <Field label={t("contacts.name")}>

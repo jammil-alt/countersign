@@ -49,7 +49,12 @@ export function LibraryIndexScreen() {
             {BANKS.map((b) => {
               const row = data.banks.find((r) => r.bank === b.bank);
               return (
-                <Card flush key={b.bank} testId={`library-bank-${b.bank}`} className="flex flex-col">
+                <Card
+                  flush
+                  key={b.bank}
+                  testId={`library-bank-${b.bank}`}
+                  className="flex flex-col"
+                >
                   <div className="flex flex-1 flex-col gap-2 px-6 pt-5 pb-4">
                     <h2 className="type-subheading text-ink">
                       <Link to={b.to} className="ui-link hover:underline">

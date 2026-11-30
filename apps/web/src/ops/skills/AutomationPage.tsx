@@ -123,7 +123,6 @@ export function AutomationPage() {
                   "No live runs in 30 days"
                 )
               }
-              
             >
               {shown && shown.definition.steps.length > 0 ? (
                 <Chain items={stepChain(shown.definition.steps)} testId="automation-steps" />
@@ -138,7 +137,7 @@ export function AutomationPage() {
 
             <Columns count={2}>
               <SchemaCard title="Takes in" schema={shown?.definition.input} />
-              <Card title="Needs from the agent" >
+              <Card title="Needs from the agent">
                 <dl className="flex flex-col gap-3 text-sm">
                   {(
                     [
@@ -206,7 +205,7 @@ export function AutomationPage() {
                   ))}
                 </ul>
               </Card>
-              <Card title="Used by" testId="automation-used-by" >
+              <Card title="Used by" testId="automation-used-by">
                 {usedBy.length === 0 ? (
                   <p className="text-sm text-ink-muted">No agent uses it yet.</p>
                 ) : (

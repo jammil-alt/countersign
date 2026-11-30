@@ -372,7 +372,7 @@ function StartTrial({
   const held = agent.holds.length > 0;
   return (
     <section data-testid={`ops-setup-start-${agent.agentId}`}>
-      <Card >
+      <Card>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="type-subheading text-ink">{`Start the ${agent.name}'s trial`}</h3>
@@ -525,7 +525,7 @@ function CallQuestions({
     return <p className="text-ink-muted">Every question on the intake is answered.</p>;
   }
   return (
-    <Card >
+    <Card>
       <div className="flex flex-col gap-4">
         {fields.map((f) => {
           const a = latest.get(f.key);

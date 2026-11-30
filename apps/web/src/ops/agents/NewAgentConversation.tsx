@@ -144,7 +144,8 @@ export function NewAgentConversation({
         actions={<Stepper current={step} />}
       />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[460px_minmax(0,1fr)]">
-        <Card flush
+        <Card
+          flush
           title={
             <span className="flex items-center gap-2.5">
               <BuilderMark />
@@ -203,7 +204,7 @@ export function NewAgentConversation({
               onOpen={openInBuilder}
             />
           ) : (
-            <Card title="The plan" testId="new-agent-plan-empty" >
+            <Card title="The plan" testId="new-agent-plan-empty">
               <p className="text-sm text-ink-muted">
                 The Builder's draft shows here as you talk: how the agent starts, each step, and the
                 access it will ask the client for.
@@ -222,7 +223,7 @@ export function NewAgentConversation({
               ) : null}
             </Notice>
           ) : null}
-          <Card title="Start another way"  testId="new-agent-other">
+          <Card title="Start another way" testId="new-agent-other">
             {other}
           </Card>
         </div>
@@ -450,7 +451,8 @@ function Access({
   }
   const rows = [...byConnector.entries()].sort(([a], [b]) => a.localeCompare(b));
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Access it will ask for"
       meta={

@@ -544,7 +544,7 @@ export function BusinessHoursCard({
 
   if (!onSave) {
     return (
-      <Card title={title ?? t("hours.week")} meta={meta}  testId={testId}>
+      <Card title={title ?? t("hours.week")} meta={meta} testId={testId}>
         <BusinessHoursSummary data={data} testId={`${testId}-summary`} />
         {zoneNote ? <div className="mt-2 text-sm text-ink-muted">{zoneNote}</div> : null}
       </Card>

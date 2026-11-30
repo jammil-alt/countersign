@@ -140,7 +140,8 @@ export function TriggersPanel({
 
   return (
     <>
-      <Card flush
+      <Card
+        flush
         titleAbove
         title={`Starts when · ${plural(rows.length, "trigger")}`}
         testId="triggers-table"

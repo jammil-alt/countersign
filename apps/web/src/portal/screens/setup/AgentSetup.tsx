@@ -173,7 +173,7 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
       />
 
       {setup.about || setup.lead ? (
-        <Card  testId="agent-setup-lead">
+        <Card testId="agent-setup-lead">
           <div className="border-l-2 border-copper pl-4">
             {setup.about ? <p className="text-ink">{setup.about}</p> : null}
             <p className="text-ink">{t("agentSetup.leadAsk")}</p>
@@ -347,7 +347,7 @@ function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () =
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title={t("agentSetup.mine.title", { agent: setup.name })} />
-        <Card  testId="agent-setup-mine-none">
+        <Card testId="agent-setup-mine-none">
           <p className="text-ink">{t("agentSetup.mine.none")}</p>
           <Link className="ui-link text-sm text-link" to={PORTAL_PATHS.agentSetup(setup.agentId)}>
             {t("agentSetup.mine.all")}
@@ -404,7 +404,7 @@ function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () =
         ))}
       </Card>
       {open.length === 0 ? (
-        <Card  testId="agent-setup-mine-thanks">
+        <Card testId="agent-setup-mine-thanks">
           <h2 className="text-ink">
             {me ? t("agentSetup.mine.thanksName", { name: me }) : t("agentSetup.mine.thanks")}
           </h2>
@@ -1143,7 +1143,7 @@ function WhatNext({ setup }: { setup: ClientAgentSetup }) {
             : t("agentSetup.last.subOpen", { count: setup.summary.trialOpen })
         }
       />
-      <Card  testId="agent-setup-what-next">
+      <Card testId="agent-setup-what-next">
         <div className="flex flex-col gap-4">
           <h2 className="text-ink">{t("agentSetup.last.heading")}</h2>
           <p className="text-ink">

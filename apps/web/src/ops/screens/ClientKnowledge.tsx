@@ -182,7 +182,7 @@ export function ClientKnowledgeScreen({ clientId }: { clientId: string }) {
             </section>
           </div>
           <div className="flex flex-col gap-6">
-            <Card  testId="ops-knowledge-add">
+            <Card testId="ops-knowledge-add">
               <SectionLabel>Add an FAQ or policy</SectionLabel>
               <EntryForm
                 submitLabel="Add"
@@ -220,7 +220,7 @@ function Charter({
   const [editing, setEditing] = useState(false);
   if (entry && editing) {
     return (
-      <Card  testId="ops-knowledge-charter-editing">
+      <Card testId="ops-knowledge-charter-editing">
         <EntryForm
           initial={entry}
           submitLabel="Save"
@@ -351,7 +351,7 @@ function SearchPreview({ clientId }: { clientId: string }) {
   }
 
   return (
-    <Card  testId="ops-knowledge-search">
+    <Card testId="ops-knowledge-search">
       <SectionLabel>Try a search</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         What an agent finds with knowledge.search. Here every agent's notes are included; an agent

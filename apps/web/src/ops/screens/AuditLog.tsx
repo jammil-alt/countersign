@@ -248,7 +248,7 @@ function AuditLog({ params, set }: { params: URLSearchParams; set: Set }) {
 
   return (
     <>
-      <Card >
+      <Card>
         <div className="flex flex-wrap items-end gap-3" data-testid="ops-audit-filters">
           <Field label="Client" className="w-48">
             <Select

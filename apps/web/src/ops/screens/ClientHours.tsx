@@ -36,7 +36,8 @@ export function ClientHoursSection({ clientId }: { clientId: string }) {
                 zoneNote="The zone is the client's timezone, set under General."
                 testId="ops-client-business-hours"
               />
-              <Card flush
+              <Card
+                flush
                 title="People's own hours"
                 meta={`${own.length} of ${data.people.length}`}
                 testId="ops-client-people-hours"

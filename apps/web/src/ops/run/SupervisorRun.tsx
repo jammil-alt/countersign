@@ -410,7 +410,8 @@ function StepCard({
   const last = step.decisions.at(-1);
   const testId = `ops-run-supervisor-step-${step.nodeId}`;
   return (
-    <Card flush
+    <Card
+      flush
       dashed={quiet}
       {...(quiet ? { className: "opacity-70" } : {})}
       title={

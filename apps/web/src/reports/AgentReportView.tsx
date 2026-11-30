@@ -294,7 +294,8 @@ export function AgentReportView({
               const link = to(k.filter);
               const title = w(`kind.${k.kind}` as ReportKey);
               return (
-                <Card flush
+                <Card
+                  flush
                   key={k.kind}
                   title={
                     link ? (

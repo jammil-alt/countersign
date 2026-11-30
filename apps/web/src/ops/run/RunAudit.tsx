@@ -157,7 +157,6 @@ export function RunAuditCard({
     <Card
       title="Audit"
       meta={latest ? <VerdictBadge verdict={latest.verdict} testId="ops-run-audit-latest" /> : null}
-      
       testId="ops-run-audit"
     >
       <div className="flex flex-col gap-3">
@@ -262,7 +261,7 @@ export function runExportHref(runId: string, format: "html" | "json", modelCalls
 export function RunExportCard({ runId }: { runId: string }) {
   const [modelCalls, setModelCalls] = useState(false);
   return (
-    <Card title="Export for an auditor"  testId="ops-run-export">
+    <Card title="Export for an auditor" testId="ops-run-export">
       <div className="flex flex-col gap-3">
         <p className="text-sm text-ink-muted">
           The whole trail in one file: every step, its checks, the owner's decisions, the writes and

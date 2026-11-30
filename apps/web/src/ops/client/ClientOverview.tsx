@@ -405,7 +405,7 @@ function LeadCard({
   }
 
   return (
-    <Card title="Mezonas lead"  testId="ops-client-lead">
+    <Card title="Mezonas lead" testId="ops-client-lead">
       {threads.error ? <ErrorNotice error={threads.error} onRetry={threads.reload} /> : null}
       {threads.data ? (
         <div className="flex flex-col gap-4">
@@ -459,7 +459,8 @@ function ThreadsCard({ threads }: { threads: Threads }) {
   );
   const unread = list.reduce((n, t) => n + t.unread, 0);
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Threads"
       meta={unread > 0 ? `${unread} unread` : undefined}

@@ -165,7 +165,7 @@ function FrameworkCard({ summary }: { summary: ReturnType<typeof frameworkSummar
   const { framework, controls, counts, references } = summary;
   const done = pct(counts.in_place, controls);
   return (
-    <Card  testId={`ops-security-framework-${framework}`}>
+    <Card testId={`ops-security-framework-${framework}`}>
       <p className="eyebrow text-ink-muted">{FRAMEWORK_NAMES[framework]}</p>
       <p className="type-title mt-1 text-ink figures">{done}%</p>
       <p
@@ -681,7 +681,7 @@ function ClientSummary({ client, data }: { client: SecurityClientRow; data: Secu
           />
         </KpiStrip>
 
-        <Card  title="How your data is protected">
+        <Card title="How your data is protected">
           <ul className="flex list-disc flex-col gap-2 pl-5 text-ink">
             <li>
               Your data is walled off from every other client's in the database, by row-level

@@ -436,7 +436,8 @@ function NeedsUs({
     ) : undefined;
 
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Needs us"
       meta={filters}
@@ -597,7 +598,8 @@ function AllAgents({ agents, behind }: { agents: Agent[]; behind: Map<string, nu
   const intent = usePrefetchOnIntent();
 
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="All agents"
       testId="ops-command-agents"
@@ -960,7 +962,8 @@ function RecentRuns() {
   );
 
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Recent runs"
       meta={filters}
@@ -1057,7 +1060,8 @@ function ClientHealth({ data }: { data: CommandCenter }) {
   const agents = new Map(data.agentsLive.clients.map((c) => [c.id, c.agents]));
   const intent = usePrefetchOnIntent();
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Client health"
       testId="ops-command-health"
@@ -1207,7 +1211,8 @@ function Oversight({ data }: { data: CommandCenter["oversight"] }) {
   if (!data || data.decisions.length === 0) return null;
   const { totals, decisions } = data;
   return (
-    <Card flush
+    <Card
+      flush
       titleAbove
       title="Run oversight"
       meta={`${plural(totals.count, "decision", "decisions")} · ${usd(totals.costUsd)}`}

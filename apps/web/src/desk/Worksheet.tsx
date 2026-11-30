@@ -84,7 +84,6 @@ export function DeskWorksheet({ item, agent }: { item: DeskItem; agent: string |
       meta={
         agent ? <span className="text-sm">{t("desk.worksheet.how", { agent })}</span> : undefined
       }
-      
       testId="desk-worksheet"
     >
       <StepList steps={steps} />

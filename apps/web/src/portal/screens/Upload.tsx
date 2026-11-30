@@ -142,7 +142,7 @@ export function DropZone({
   }
 
   return (
-    <Card title={t("upload.title")} >
+    <Card title={t("upload.title")}>
       <p className="mt-1 text-sm text-ink-muted">{t("upload.help")}</p>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the drop target; the button inside is the keyboard path. */}
       <div
@@ -254,7 +254,7 @@ export function Forwarding({ isAdmin }: { isAdmin: boolean }) {
   }
 
   return (
-    <Card testId="portal-forwarding" title={t("forwarding.title")} >
+    <Card testId="portal-forwarding" title={t("forwarding.title")}>
       {loading && !data ? <Loading /> : null}
       {error ? <ErrorNotice error={error} onRetry={reload} /> : null}
       {f && !f.available ? (

@@ -284,7 +284,7 @@ function VersionDiff({
   const diff = useApi(apiRoutes.opsVersionDiff, { params: { id: agentId, vid: versionId } });
   const v = versions.find((x) => x.id === versionId);
   return (
-    <Card  testId="agent-version-diff">
+    <Card testId="agent-version-diff">
       <SectionLabel>
         {v ? `What v${v.version} changed` : "Changes"}
         {diff.data?.from ? ` · against v${diff.data.from.version}` : ""}
@@ -334,7 +334,7 @@ function LineageCard({
 
   if (!agent.templateId) {
     return (
-      <Card  testId="agent-lineage">
+      <Card testId="agent-lineage">
         <SectionLabel>Lineage</SectionLabel>
         <p className="text-ink">Written for this client from scratch: no template.</p>
       </Card>
@@ -355,7 +355,7 @@ function LineageCard({
   }
 
   return (
-    <Card  testId="agent-lineage">
+    <Card testId="agent-lineage">
       <SectionLabel>Lineage</SectionLabel>
       <div className="flex flex-wrap items-center gap-3">
         <p className="text-ink" data-testid="agent-lineage-base">
@@ -457,7 +457,7 @@ function LineageCard({
 function CustomizationsCard({ agentId }: { agentId: string }) {
   const res = useApi(apiRoutes.opsCustomizations, { params: { id: agentId } });
   return (
-    <Card  testId="agent-customizations">
+    <Card testId="agent-customizations">
       <SectionLabel>
         Customizations
         {res.data?.base && res.data.version

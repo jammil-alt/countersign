@@ -33,7 +33,7 @@ export function RequirementsCard({
   if (!list.data || (found && !one.data)) return null;
   if (!found) {
     return (
-      <Card  testId="build-requirements">
+      <Card testId="build-requirements">
         <p className="text-sm text-ink-muted">
           No intake asks for this agent yet. Invite the client from the deal, or add its card to an
           open intake.
@@ -47,7 +47,8 @@ export function RequirementsCard({
   const progress: SectionProgress | undefined = view.progress.find((p) => p.sectionKey === key);
   const done = progress ? progress.answered + progress.notSure >= progress.total : false;
   return (
-    <Card flush
+    <Card
+      flush
       testId="build-requirements"
       title="Requirements request"
       meta={

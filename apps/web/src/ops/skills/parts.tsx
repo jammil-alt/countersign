@@ -62,7 +62,7 @@ export function SchemaCard({
 }) {
   const fields = schemaFields(schema);
   return (
-    <Card  {...(testId ? { testId } : {})}>
+    <Card {...(testId ? { testId } : {})}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h3 className="type-subheading text-ink">{title}</h3>
         {badge}

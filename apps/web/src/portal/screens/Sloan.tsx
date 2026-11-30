@@ -282,7 +282,7 @@ export function Conversation({
     }
   }
 
-  const Frame = bare ? BareFrame : Card;
+  const Frame = bare ? BareFrame : FlushCard;
   return (
     <Frame testId="portal-sloan-conversation">
       <div className={cx("flex flex-col gap-6", !bare && "ui-card__body", bare && "flex-1")}>
@@ -587,4 +587,9 @@ function SloanRail() {
       ) : null}
     </>
   );
+}
+
+/** The card this frame is when not bare: its content pads itself (`flush`). */
+function FlushCard(props: Omit<Parameters<typeof Card>[0], "flush">) {
+  return <Card flush {...props} />;
 }

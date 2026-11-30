@@ -44,7 +44,7 @@ export function PricePanel({ agent }: { agent: AgentSummary }) {
   if (error) return <ErrorNotice error={error} onRetry={reload} />;
   if (!data) {
     return (
-      <Card >
+      <Card>
         <Loading label="Loading the price…" />
       </Card>
     );

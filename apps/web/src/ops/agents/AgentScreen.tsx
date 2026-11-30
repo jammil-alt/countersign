@@ -1264,7 +1264,7 @@ function PeoplePart({ agent }: { agent: AgentSummary }) {
         Who this agent reaches for each of its roles, and how. Applies at once. The client's admin
         can change these too; consent and opt-outs stay with each contact.
       </PartHeader>
-      <Card testId="agent-people" >
+      <Card testId="agent-people">
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
           <OpsPeopleSection agentId={agent.id} />
           <OpsChannelsSection agentId={agent.id} />
@@ -1346,7 +1346,7 @@ function DefinitionPart({
           onNoChange={() => setResult({ kind: "no_change", from: latest.version })}
         />
       ) : latest && parsed?.ok && !skills.error ? (
-        <Card >
+        <Card>
           <Loading label="Loading skills…" />
         </Card>
       ) : null}

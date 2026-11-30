@@ -119,7 +119,7 @@ function ClientConnector({ clientId, connector }: { clientId: string; connector:
       {data.forAgent ? <ForAgentStrip forAgent={data.forAgent} clientName={clientName} /> : null}
 
       {data.connections.length === 0 ? (
-        <Card  testId="ops-client-connector-none">
+        <Card testId="ops-client-connector-none">
           <p className="text-ink">
             {clientName} hasn't connected {data.connector.name} yet.{" "}
             {data.sandbox

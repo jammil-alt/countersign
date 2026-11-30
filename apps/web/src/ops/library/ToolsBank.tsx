@@ -112,7 +112,8 @@ function ToolGroup({
 }) {
   const connector = tools[0]?.connector ?? null;
   return (
-    <Card flush
+    <Card
+      flush
       testId={`tools-group-${tools[0]?.source ?? source}`}
       title={
         <span className="flex items-center gap-3">

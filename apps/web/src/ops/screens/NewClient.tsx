@@ -190,7 +190,7 @@ export function NewClientScreen() {
         }}
         className="flex flex-col gap-6"
       >
-        <Card title="Client" >
+        <Card title="Client">
           <div className="flex flex-wrap gap-4">
             <Field
               label="Name"
@@ -242,11 +242,11 @@ export function NewClientScreen() {
           </div>
         </Card>
 
-        <Card title="Approvals" >
+        <Card title="Approvals">
           <ApproverChoice value={approvals} onChange={setApprovals} name="new-client-approvals" />
         </Card>
 
-        <Card title="Their admin" >
+        <Card title="Their admin">
           <div className="flex flex-wrap gap-4">
             <Field
               label="Email"

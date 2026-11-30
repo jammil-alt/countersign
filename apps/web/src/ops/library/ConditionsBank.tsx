@@ -97,7 +97,8 @@ export function ConditionsBank() {
 
 function ConditionCard({ set: s }: { set: LibraryConditionSet }) {
   return (
-    <Card flush
+    <Card
+      flush
       testId={`condition-${s.key}`}
       title={
         <span className="flex flex-col gap-1">

@@ -148,7 +148,7 @@ function AccountantExport() {
   const ok = periodProblem(period.from, period.to) === null;
   const query = new URLSearchParams({ from: period.from, to: period.to, format });
   return (
-    <Card title={t("exports.accountant")}  testId="portal-export-accountant">
+    <Card title={t("exports.accountant")} testId="portal-export-accountant">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-ink-muted">{t("exports.accountantHelp")}</p>
         <PeriodFields
@@ -198,7 +198,7 @@ function AuditExport() {
   const ok = periodProblem(period.from, period.to) === null;
   const query = new URLSearchParams({ from: period.from, to: period.to });
   return (
-    <Card title={t("exports.audit")}  testId="portal-export-audit">
+    <Card title={t("exports.audit")} testId="portal-export-audit">
       <div className="flex flex-col gap-4">
         <p className="text-sm text-ink-muted">{t("exports.auditHelp")}</p>
         <PeriodFields

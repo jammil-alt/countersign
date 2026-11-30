@@ -191,7 +191,7 @@ export function NewClientAgentScreen() {
     </>
   );
   const startCard = (
-    <Card >
+    <Card>
       <SectionLabel>Start from</SectionLabel>
       {startChoices}
     </Card>
@@ -253,7 +253,7 @@ export function NewClientAgentScreen() {
           {startCard}
 
           {start.kind === "blank" ? (
-            <Card >
+            <Card>
               <SectionLabel>The job</SectionLabel>
               <JobFields
                 fields={fields}
@@ -265,7 +265,7 @@ export function NewClientAgentScreen() {
           ) : null}
 
           {start.kind === "template" && templateDetail.data ? (
-            <Card >
+            <Card>
               <SectionLabel>Template version</SectionLabel>
               <Field
                 label="Version"
@@ -294,7 +294,7 @@ export function NewClientAgentScreen() {
           ) : null}
 
           {start.kind === "copy" ? (
-            <Card >
+            <Card>
               <SectionLabel>Copy from</SectionLabel>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <Field label="Client">
@@ -335,7 +335,7 @@ export function NewClientAgentScreen() {
             </Card>
           ) : null}
 
-          <Card >
+          <Card>
             <SectionLabel>In {client.data.client.name}</SectionLabel>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field

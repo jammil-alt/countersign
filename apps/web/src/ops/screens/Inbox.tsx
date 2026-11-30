@@ -523,7 +523,9 @@ export function OpsInboxScreen() {
               inert={kept}
               {...intent}
             >
-              <Card flush className="overflow-hidden">{items.map(row)}</Card>
+              <Card flush className="overflow-hidden">
+                {items.map(row)}
+              </Card>
             </div>
           )
         }
