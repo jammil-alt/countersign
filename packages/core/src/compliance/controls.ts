@@ -668,11 +668,11 @@ export const CONTROLS: readonly Control[] = [
     statement:
       "Report, contain, investigate, notify, learn. Affected clients are told within 72 hours of confirming their data was exposed.",
     status: "partial",
-    gap: "The plan is written (a fuller incident response policy is drafted for the owner to adopt); it has not been rehearsed.",
+    gap: "The incident response policy is adopted (2026-11-30); it has not been rehearsed.",
     tier: "all",
     evidence: [
       { kind: "policy", ref: ISP, note: "§9" },
-      { kind: "policy", ref: IRP, note: "draft" },
+      { kind: "policy", ref: IRP, note: "adopted 2026-11-30" },
     ],
     maps: {
       soc2: ["CC7.3", "CC7.4", "CC7.5"],
@@ -711,7 +711,7 @@ export const CONTROLS: readonly Control[] = [
       },
       { kind: "code", ref: "packages/db/src/lockdown.test.ts" },
       { kind: "screen", ref: "/ops/security/lockdown" },
-      { kind: "policy", ref: IRP, note: "§5, contain: lock first (draft)" },
+      { kind: "policy", ref: IRP, note: "§5, contain: lock first" },
     ],
     maps: {
       soc2: ["CC7.3", "CC7.4"],
@@ -1012,9 +1012,9 @@ export const POLICIES: readonly Policy[] = [
     id: "incident-response",
     title: "Incident response",
     path: IRP,
-    version: "0.1",
-    adopted: null,
-    nextReview: null,
+    version: "1.0",
+    adopted: "2026-11-30",
+    nextReview: "2027-11-30",
   },
   {
     id: "vendor-management",
