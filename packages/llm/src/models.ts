@@ -63,6 +63,23 @@ export const DEFAULT_MODELS = {
 export const DEFAULT_MODEL: ModelId = DEFAULT_MODELS.reasoning;
 
 /**
+ * Claude models Anthropic has retired (by id without its snapshot date) and the model a call to one
+ * runs on instead. A version is never edited (invariant 3), so an agent saved with a retired id is
+ * answered at the call: `claude-sonnet-4-5` was retired on 2026-11-30 and every step still naming
+ * it failed with a 404 (staging run R-0f2e21).
+ */
+// DECISION: each retired id goes to the current model of its family; the call's record names the
+// model that answered, so its cost and the run show what really ran.
+export const RETIRED_MODELS: Readonly<Record<string, ModelId>> = {
+  "claude-sonnet-4-5": MODELS.sonnet,
+};
+
+/** The model a call runs on: the id given, or its successor when Anthropic has retired it. */
+export function currentModel(id: ModelId): ModelId {
+  return RETIRED_MODELS[id.replace(/[-@]\d{8}$/, "")] ?? id;
+}
+
+/**
  * A model's name as a client reads it in an agent's SOP (docs/sop-plan.md §3): its own name, which
  * says its maker (Claude, GPT, Grok, Gemini). Never its price, effort or id. Null for a model with no
  * client name, which the SOP calls "An AI model".
