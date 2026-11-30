@@ -42,7 +42,7 @@ import { useApi, useApiClient } from "../../api/useApi";
 import { useI18n } from "../../i18n/i18n";
 import { ChangeTables } from "../../inbox/ChangePanel";
 import { changeHeading } from "../../inbox/change";
-import { InboxCard, type ResolveInput } from "../../inbox/InboxCard";
+import { InboxCard, type ResolveInput, SummaryText } from "../../inbox/InboxCard";
 import { SourceLinks, sourcesOf } from "../../records/SourceLinks";
 // P-6
 import { ConversationControls } from "../../runs/ConversationControls";
@@ -66,7 +66,16 @@ import { AgentBadge } from "../../ui/badges";
 import { ErrorBoundary } from "../../ui/ErrorBoundary";
 import { Progress } from "../../ui/motion";
 import { Loaded, Page, PageGrid, Section } from "../../ui/page";
-import { Badge, Button, Card, EmptyState, ErrorNotice, PageHeader, Tag } from "../../ui/primitives";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorNotice,
+  MoreDetails,
+  PageHeader,
+  Tag,
+} from "../../ui/primitives";
 import { SkeletonCard, SkeletonLine } from "../../ui/skeleton";
 import { StatusChip } from "../../ui/status";
 import { type StepItem, StepList, type StepState } from "../../ui/steps";
@@ -1266,8 +1275,27 @@ function ActionPanel({
           {badge.label}
         </Badge>
       </div>
-      <div className="ui-card__body">
-        <ChangeTables before={action.before} input={action.input} display={action.display?.tool} />
+      <div className="ui-card__body flex flex-col gap-3">
+        {/* Owner, 2026-11-30: the change in a sentence or two, its fields folded under it. Until
+            the summary is written (a minute or so), or where none is, the fields show as before. */}
+        {action.summary ? (
+          <>
+            <SummaryText text={action.summary} testId="ops-run-action-summary" />
+            <MoreDetails testId="ops-run-action-details">
+              <ChangeTables
+                before={action.before}
+                input={action.input}
+                display={action.display?.tool}
+              />
+            </MoreDetails>
+          </>
+        ) : (
+          <ChangeTables
+            before={action.before}
+            input={action.input}
+            display={action.display?.tool}
+          />
+        )}
       </div>
       <div className="ui-card__foot justify-between">
         <p className="text-sm text-ink-muted">{text}</p>

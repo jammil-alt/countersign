@@ -93,6 +93,8 @@ export interface InboxCardItem {
   deliverAfter?: string | null | undefined;
   /** v0.25 (§10.26): the run's conversation with its area owner, when the item is part of it. */
   ownerThread?: OwnerThread | undefined;
+  /** Owner, 2026-11-30: the item in a sentence or two, written after it was made (the API's). */
+  summary?: string | null | undefined;
 }
 
 /** v0.12 W1-D: a question's quick answers (`payload.choices`), or null. */
@@ -127,8 +129,6 @@ export const KIND_LABEL: Record<string, PlainKey> = {
 
 /** Payload keys that are plumbing, not something a person reads. */
 const PLUMBING = new Set([
-  // The agent's plain-words summary, shown above the details (owner, 2026-11-30).
-  "summary",
   // Shown as Receipts that open their record pages.
   "sources",
   "tool",
@@ -207,11 +207,12 @@ export function payloadFacts(payload: Record<string, unknown>): [string, string]
 }
 
 /**
- * What the agent said the item is about, in a sentence or two (owner, 2026-11-30: summary first,
- * the details folded under it). Written by the agent with the item; null on items made before.
+ * The item in a sentence or two (owner, 2026-11-30: summary first, the details folded under it),
+ * written by a small model shortly after the item was made; null until then, and for items made
+ * before or for a client in HIPAA mode, which show their details as before.
  */
-export function itemSummary(payload: Record<string, unknown>): string | null {
-  const s = payload.summary;
+export function itemSummary(item: Pick<InboxCardItem, "summary">): string | null {
+  const s = item.summary;
   return typeof s === "string" && s.trim() !== "" ? s.trim() : null;
 }
 
@@ -521,7 +522,7 @@ export function InboxCard({
         recordSaveFacts(item.payload, i18n) ??
         payloadFacts(item.payload));
   const steps = findingSteps(item.payload);
-  const summary = itemSummary(item.payload);
+  const summary = itemSummary(item);
   const sources = Array.isArray(item.payload.sources)
     ? item.payload.sources.filter((x): x is string => typeof x === "string")
     : [];

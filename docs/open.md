@@ -72,9 +72,11 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **Clickable text looks clickable in the phone and desktop apps** [code]: the web app's
-  text links got a standing underline (2026-11-30, `ui-link` in `apps/web/src/ui/page.css`);
-  `apps/mobile` and `apps/desktop` were not scrubbed.
+- [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
+  pass is `docs/plan.md` §1.250; `apps/mobile` and `apps/desktop` were not scrubbed, and their
+  Desk shows no item summaries yet.
+- [ ] **Run item summaries in the client's language** [code]: written in English for now
+  (`apps/api/src/runs/item-summaries.ts`, `docs/plan.md` §1.250).
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).

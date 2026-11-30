@@ -531,6 +531,8 @@ export const METER_SOURCES = [
   "assist",
   "questions",
   "summaries",
+  // A run item's summary (owner, 2026-11-30; apps/api runs/item-summaries.ts): ours.
+  "item_summaries",
   "dictation",
   "background_read",
   // docs/plan.md §1.243: a sandbox run's message sent to the person who asked (the client's own).

@@ -6386,6 +6386,22 @@ action, not just mark it... if it is an issue, just because I say it is closed d
 | Not built | The client as an owner: no step yet sends an item to the client and closes it by their answer (the requirements request asks the intake form's fields, not an item). Until there is one, "Client" is only set by the fit-gap's preconditions. |
 | Checked | `apps/api/src/build-settled-by-step.test.ts` (done by hand refused, a drop, a note done, the Builder's close left out; a put-off gap given to engineering then the Builder, closed by its change and opened by its undo; a test closed by a full passing run and not by a failing or partial one), `apps/web/src/ops/builds/closeout.test.tsx` and `builds.test.tsx` (no selects; Put off, Drop it, Reopen; Take it up on a put-off gap). The skill build's go-live closing has no test of its own. |
 
+### 1.250 Clickable things look clickable; run items lead with a summary (owner, 2026-11-30; migration 0108)
+
+The owner found clickable text that read as plain text, and run items (the Changes tab, the Desk)
+that buried what mattered under raw fields. Both were designed with the owner first (design sheets
+in the session, agreed 2026-11-30).
+
+| | |
+|---|---|
+| Clickable things | One look per job: primary, secondary and quiet buttons (a ghost button with words now has a border), icon buttons, text links and title links (a thin standing underline, `ui-link`; a title keeps its colour and weight), back links and breadcrumbs (link colour, underlined), cards that open something (a chevron at the top right and a slate border on hover, `CardGo`/`ui-cardlink`), source chips, tabs, view switches, filters, switches. Overrides live in `apps/web/src/ui/page.css`, not in the design system package. // DECISION |
+| More details | `MoreDetails` folds an item's full context under its summary; `ShowAll` cuts long values (an agent's reasoning) with Show all. |
+| Summaries | Each change (`external_action`) and question or approval (`inbox_item` of kind `request`, `approval`, `review`) of a run gets a sentence or two and up to three "- " lines of what the person must answer, written by Haiku (`DEFAULT_MODELS.summary`) in the every-minute cron (`apps/api/src/runs/item-summaries.ts`), stored in `item_summary` (0108), shown on the run page, the back office inbox and the Desk. A change's approval card shows its action's. Until written, or where none is, the item shows its details as before. // DECISION |
+| Why a model | "The agent writes it" was the owner's first choice, but no model writes most items at run time (person-step questions and reach-out emails are templates filled with run data), so a separate small call is the only way every item gets one (owner, 2026-11-30). |
+| Rules | The item goes to the model fenced as data, and only what the portal may show (`scrubForPortal`); the summary is display only, never read back by a run or part of a signer's fingerprint. Ours, recorded on the client (`item_summaries`); a client in HIPAA mode without a BAA for Anthropic is never sent (`ITEM_SUMMARY_FEATURE`) and its items are `skipped`. A failure is tried again after 15 minutes, three times at most. Items of the last two days only, 10 per client a tick, 25 seconds a tick. // DECISION |
+| Not built | Summaries in the client's language (English for now); the phone and desktop apps' clickable things (`docs/open.md`). |
+| Checked | `apps/api/src/item-summaries.test.ts`, `packages/db/src/item-summary-migration.test.ts`, `apps/web/src/inbox/InboxCard.test.tsx`. |
+
 ### 1.249 Reconcile: match and tie out two or more lists, kept by the area that owns them (owner, 2026-11-28; migration 0107; #722, #725, #727, #728)
 
 | Topic | Decision |
