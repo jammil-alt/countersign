@@ -554,8 +554,13 @@ describe.skipIf(!h)("the Desk", () => {
       const path = `/api/inbox/${item.id}`;
       await H.call(admin("a"), "POST", `${path}/resolve`, { decision: "approve" });
       expect((await H.call(admin("a"), "POST", `${path}/undo`)).status).toBe(200);
-      const rejected = await H.call(admin("a"), "POST", `${path}/resolve`, { decision: "reject" });
+      // QA2 WR7: the reason given with a rejection is kept and shown with the item.
+      const rejected = await H.call(admin("a"), "POST", `${path}/resolve`, {
+        decision: "reject",
+        note: "Not this week",
+      });
       expect(j(rejected.json).item.deliverAfter).toBeNull();
+      expect(j(rejected.json).item.resolutionNote).toBe("Not this week");
       const [event] = eventFor(type);
       return event?.event.payload;
     });

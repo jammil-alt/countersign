@@ -283,6 +283,7 @@ export const fr: Messages = {
   "inbox.outcome.declinedBy": "Décliné par {name}",
   "inbox.outcome.resolved": "Résolu",
   "inbox.outcome.resolvedBy": "Résolu par {name}",
+  "inbox.outcome.reason": "Motif : {reason}",
   "inbox.status.needsApproval": "À approuver",
   "inbox.status.needsAnswer": "Réponse attendue",
   "inbox.yourAnswer": "Votre réponse",
@@ -314,6 +315,7 @@ export const fr: Messages = {
   "inbox.late.refused.other":
     "Nous n'avons pas pu l'annuler. Votre responsable Mezonas va s'en occuper.",
   "inbox.reject": "Refuser",
+  "inbox.rejectWhy": "Pourquoi (facultatif)",
   "inbox.sign": "Approuver",
   "inbox.findingSteps": "Que faire",
   "inbox.sentAs": "Tel qu'il partira",

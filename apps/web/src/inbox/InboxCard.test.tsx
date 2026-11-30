@@ -158,9 +158,47 @@ describe("InboxCard: external action", () => {
     expect(onResolve).toHaveBeenCalledWith({ decision: "approve" });
 
     onResolve.mockRejectedValueOnce(new Error("this change was already rejected"));
+    // QA2 WR7: Reject asks why first; left empty, the rejection goes without a reason.
     await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    expect(onResolve).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-confirm"));
     expect(onResolve).toHaveBeenLastCalledWith({ decision: "reject" });
     expect(await screen.findByRole("alert")).toHaveTextContent("already rejected");
+  });
+
+  it("sends the reason typed with a rejection, and Cancel brings the buttons back (QA2 WR7)", async () => {
+    const onResolve = vi.fn().mockResolvedValue(undefined);
+    renderCard({ onResolve });
+    await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    expect(screen.getByText("Why (optional)")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-cancel"));
+    expect(screen.getByTestId("inbox-item-approve")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    await userEvent.type(
+      screen.getByTestId("inbox-item-reject-reason-input"),
+      "  The price is last year's.  ",
+    );
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-confirm"));
+    expect(onResolve).toHaveBeenLastCalledWith({
+      decision: "reject",
+      note: "The price is last year's.",
+    });
+  });
+
+  it("shows the reason under a resolved item's outcome (QA2 WR7)", () => {
+    renderCard({
+      item: {
+        ...CHANGE,
+        status: "resolved",
+        resolvedAt: "2026-11-03T11:00:00.000Z",
+        resolutionNote: "The price is last year's.",
+      },
+      outcome: "Rejected by Ana",
+      onResolve: null,
+    });
+    expect(screen.getByTestId("inbox-item-reason")).toHaveTextContent(
+      "Why: The price is last year's.",
+    );
   });
 
   it("offers no buttons on someone else's item, and says who it waits on", () => {

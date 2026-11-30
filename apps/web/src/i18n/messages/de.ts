@@ -288,6 +288,7 @@ export const de: Messages = {
   "inbox.outcome.declinedBy": "Zurückgewiesen von {name}",
   "inbox.outcome.resolved": "Erledigt",
   "inbox.outcome.resolvedBy": "Erledigt von {name}",
+  "inbox.outcome.reason": "Grund: {reason}",
   "inbox.status.needsApproval": "Braucht Freigabe",
   "inbox.status.needsAnswer": "Braucht eine Antwort",
   "inbox.yourAnswer": "Ihre Antwort",
@@ -322,6 +323,7 @@ export const de: Messages = {
   "inbox.late.refused.other":
     "Wir konnten es nicht zurücknehmen. Ihre Ansprechperson bei Mezonas kümmert sich darum.",
   "inbox.reject": "Ablehnen",
+  "inbox.rejectWhy": "Warum (optional)",
   "inbox.sign": "Freigeben", // fluent review
   "inbox.findingSteps": "Was zu tun ist",
   "inbox.sentAs": "So geht sie raus",
