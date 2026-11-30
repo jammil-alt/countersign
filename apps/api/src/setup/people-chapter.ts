@@ -78,7 +78,7 @@ const agentName = (row: AgentRow) => row.serviceName ?? row.name;
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
 
-async function membersOf(tx: Tx, tenantId: string, meId: string): Promise<SeatMember[]> {
+export async function membersOf(tx: Tx, tenantId: string, meId: string): Promise<SeatMember[]> {
   const rows = await tx
     .select({
       userId: membership.userId,
@@ -108,7 +108,7 @@ async function membersOf(tx: Tx, tenantId: string, meId: string): Promise<SeatMe
   }));
 }
 
-async function contactsOf(tx: Tx, tenantId: string): Promise<SeatContact[]> {
+export async function contactsOf(tx: Tx, tenantId: string): Promise<SeatContact[]> {
   const rows = await tx
     .select({ id: contact.id, name: contact.name, email: contact.email, phone: contact.phone })
     .from(contact)

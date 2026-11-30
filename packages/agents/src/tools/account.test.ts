@@ -290,7 +290,7 @@ describe("the account tools", () => {
           answer: { kind: "seat", role: "approver", seat: "signs", required: true, who: [] },
         },
         list: [],
-        seat: { words: null, steps: [{ step: "step 4", does: "approves", note: null }] },
+        seat: { purpose: null, steps: [{ step: "step 4", does: "approves", note: null }] },
         people: {
           team: [{ id: luis, name: "Luis Ortega", admin: false, canSign: true }],
           directory: [],

@@ -420,7 +420,7 @@ export function runtimeFor(
       ...(deps.now ? { now: deps.now } : {}),
     }),
     // v0.12 W2-D: Sloan reads and writes the account through the portal's own code.
-    account: accountViews(deps.platform),
+    account: accountViews(deps.platform, { forwardingDomain: deps.forwardingDomain ?? null }),
     // P-7: `comms.translate` on the run's transport (held to the client's HIPAA mode by
     // forClient), docs/plan.md §1.69.
     translation: { transport: deps.transport, ...(deps.now ? { now: deps.now } : {}) },

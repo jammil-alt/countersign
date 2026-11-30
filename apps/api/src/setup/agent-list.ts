@@ -50,6 +50,7 @@ import {
   type SendersFact,
   seatKindOf,
   seatLabelOf,
+  setupChoiceMarks,
   setupView,
   stepPlaces,
   type ToolFact,
@@ -102,7 +103,7 @@ const ACCESS_GAPS: ReadonlySet<string> = new Set([
 /** The version the list reads: the latest (the draft that goes live next), else the live one. */
 // DECISION: the latest version, draft or live, as Turn on publishes it: the list is about getting
 // that version live, so a live agent with a newer draft shows the draft's items.
-async function listedVersion(tx: Tx, row: AgentRow): Promise<AgentVersionRow | null> {
+export async function listedVersion(tx: Tx, row: AgentRow): Promise<AgentVersionRow | null> {
   const latest = await latestVersion(tx, row.id);
   if (latest) return latest;
   return row.liveVersionId ? getVersion(tx, row.liveVersionId) : null;
@@ -680,6 +681,13 @@ export async function agentSetupFacts(
       signed: signed ? { byName: signed.byName, at: signed.at, version: signed.version } : null,
     },
     ...(tries ? { tries } : {}),
+    // AS6: the items last answered from a chat with Sloan.
+    chosen: Object.fromEntries(
+      Object.entries(setupChoiceMarks(row.stageState)).map(([id, m]) => [
+        id,
+        { byName: m.byName, at: m.at },
+      ]),
+    ),
   };
   return { facts, head };
 }

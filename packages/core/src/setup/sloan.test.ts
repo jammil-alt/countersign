@@ -7,8 +7,8 @@ import { buildClientSetup, type ClientSetupViewer } from "./client-list";
 import {
   offerKinds,
   type SetupOffer,
-  type SetupPeople,
   SetupOption,
+  type SetupPeople,
   setupChoiceMarks,
   setupOfferChoices,
   setupOfferView,
@@ -316,7 +316,7 @@ describe("what Sloan may offer", () => {
 describe("what Sloan reads about an item", () => {
   it("is the item for the person, the rest of their list, the people and what it may offer", () => {
     const seat = {
-      words: "Signs each purchase.",
+      purpose: "Codes receipts.",
       steps: [{ step: "step 4", does: "approves", note: null }],
     };
     const view = sloanSetupItem(setupFor(USER), "seat-approver", PEOPLE, seat);

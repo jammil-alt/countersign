@@ -29,8 +29,8 @@ import {
   lazy,
   lazyObjects,
   PauseBody,
-  ServiceControl,
   SETUP_OFFER_MAX,
+  ServiceControl,
   SetupItemId,
   type SetupOffer,
   SetupOption,
@@ -518,6 +518,8 @@ export const accountSetupReply = defineInternalTool({
   verb: "create",
   summary: "Answered you with choices",
   input: z.object({
+    /** The conversation in your input. */
+    threadId: Id.optional(),
     text: z.string().min(1).max(8000),
     sources: z.array(z.string().min(1)).min(1),
     serviceId: Id,
@@ -551,7 +553,7 @@ export const accountSetupReply = defineInternalTool({
       runId: ctx.runId,
       stepId: ctx.stepId,
       mode: ctx.mode,
-      threadId: ctx.threadId,
+      threadId: input.threadId ?? ctx.threadId,
       text: input.text,
       sources: input.sources,
       audience: "client",

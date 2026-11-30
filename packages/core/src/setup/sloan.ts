@@ -198,10 +198,10 @@ export const SloanSetupItem = z.object({
       waitingOn: z.string().nullable(),
     }),
   ),
-  /** A seat's use in the agent's SOP: what the role is for, and each step it takes part in. */
+  /** A seat's use in the agent's SOP: the agent's purpose, and each step that names the seat. */
   seat: z
     .object({
-      words: z.string().nullable(),
+      purpose: z.string().nullable(),
       steps: z.array(z.object({ step: z.string(), does: z.string(), note: z.string().nullable() })),
     })
     .nullable(),

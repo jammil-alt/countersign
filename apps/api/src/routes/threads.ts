@@ -68,7 +68,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { Hono } from "hono";
 import { type AppEnv, ensureClient, HttpError, iso, mount, notFound } from "../http";
 import { dispatchEvents } from "../runs/dispatch";
+import { checkAbout, type MessageSetup, messageSetup } from "../setup/sloan";
 import { translateLater, translationDepsFor } from "../translate/service";
+import { readerOf } from "./getting-started";
 import { tenantLocale } from "./language";
 import { findRecord } from "./records";
 
@@ -266,6 +268,7 @@ async function portalMessages(
   tenantId: string,
   viewer: Viewer,
   rows: MessageRow[],
+  setup?: MessageSetup,
 ): Promise<PortalMessage[]> {
   const people = rows.filter((m) => m.senderType === "user").map((m) => m.senderId);
   const users = await usersById(tx, people);
@@ -332,8 +335,21 @@ async function portalMessages(
       }),
       createdAt: m.createdAt.toISOString(),
       ...(tr && tr.direction === "out" ? { translation: translationView(tr) } : {}),
+      // AS6: Sloan's buttons on a setup item, and what a person's message was about.
+      ...(setup?.offers.has(m.id) ? { offer: setup.offers.get(m.id) ?? null } : {}),
+      ...(setup?.about.has(m.id) ? { about: setup.about.get(m.id) ?? null } : {}),
     };
   });
+}
+
+/** AS6: an account thread's setup buttons and "about" lines, read for the person reading. */
+async function accountSetup(
+  ctx: Parameters<typeof readerOf>[0],
+  t: ThreadRow,
+  rows: MessageRow[],
+): Promise<MessageSetup | undefined> {
+  if (t.subjectType !== "account") return undefined;
+  return messageSetup(ctx, await readerOf(ctx), rows);
 }
 
 async function opsThreads(
@@ -495,23 +511,21 @@ export function threadRouteHandlers(app: Hono<AppEnv>): void {
     return { thread };
   });
 
-  mount(
-    app,
-    routes.portalThreadMessages,
-    async ({ tx, tenantIds, role, session, params, query }) => {
-      const tenantId = tenantIds[0] as string;
-      const viewer = portalViewer(role, session.user.id);
-      const t = await threadIn(tx, tenantIds, params.id, viewer);
-      const rows = await listMessages(tx, t, {
-        audiences: visibleAudiences(viewer),
-        before: query.before ? new Date(query.before) : undefined,
-        limit: query.limit,
-      });
-      const [thread] = await portalThreads(tx, tenantId, viewer, [t]);
-      if (!thread) throw notFound("thread");
-      return { thread, messages: await portalMessages(tx, tenantId, viewer, rows) };
-    },
-  );
+  mount(app, routes.portalThreadMessages, async (ctx) => {
+    const { tx, tenantIds, role, session, params, query } = ctx;
+    const tenantId = tenantIds[0] as string;
+    const viewer = portalViewer(role, session.user.id);
+    const t = await threadIn(tx, tenantIds, params.id, viewer);
+    const rows = await listMessages(tx, t, {
+      audiences: visibleAudiences(viewer),
+      before: query.before ? new Date(query.before) : undefined,
+      limit: query.limit,
+    });
+    const [thread] = await portalThreads(tx, tenantId, viewer, [t]);
+    if (!thread) throw notFound("thread");
+    const setup = await accountSetup(ctx, t, rows);
+    return { thread, messages: await portalMessages(tx, tenantId, viewer, rows, setup) };
+  });
 
   mount(app, routes.portalPostMessage, async (ctx) => {
     const { tx, tenantIds, role, session, params, body, services } = ctx;
@@ -522,6 +536,11 @@ export function threadRouteHandlers(app: Hono<AppEnv>): void {
     if (t.status !== "open") throw new HttpError(409, "closed", "this conversation is closed");
     await checkSources(tx, tenantId, body.sources);
     await checkDocuments(tx, tenantId, body.documents);
+    // AS6: a message sent from a setup item (Ask Sloan on it) says which; kept only in a
+    // conversation with Sloan, and only for an agent of this client the person sees.
+    // DECISION: elsewhere it is dropped, not refused: the words are the message either way.
+    const about = body.about && t.subjectType === "account" ? body.about : undefined;
+    if (about) await checkAbout(tx, { tenantId, sees: ctx.agents }, about);
     const collect: EventRow[] = [];
     // A client member's message is always for the client's own thread readers (and the operators).
     const posted = await postAsPerson(
@@ -536,6 +555,7 @@ export function threadRouteHandlers(app: Hono<AppEnv>): void {
         documents: body.documents,
         audience: "client",
         locale: await tenantLocale(tx, tenantId),
+        ...(about ? { extra: { about } } : {}),
       },
       senseEmitPosted({ registry: services.platform.events, collect }),
     );
@@ -547,7 +567,8 @@ export function threadRouteHandlers(app: Hono<AppEnv>): void {
       const deps = translationDepsFor(services);
       ctx.defer(() => translateLater(deps, tenantId));
     }
-    return { messages: await portalMessages(tx, tenantId, viewer, posted) };
+    const setup = await accountSetup(ctx, t, posted);
+    return { messages: await portalMessages(tx, tenantId, viewer, posted, setup) };
   });
 
   mount(app, routes.portalReadThread, async ({ tx, tenantIds, role, session, params }) => {
