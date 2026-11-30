@@ -57,7 +57,7 @@ export function AutomationPage() {
           <Page testId="automation-page">
             <div>
               <p className="mb-2 text-sm text-ink-muted">
-                <Link to={LIBRARY_PATHS.processes} className="ds-btn ds-btn--link">
+                <Link to={LIBRARY_PATHS.processes} className="ui-link hover:underline">
                   Library · Workflows
                 </Link>{" "}
                 / {a.name}
@@ -214,7 +214,7 @@ export function AutomationPage() {
                     {usedBy.map((u) => (
                       <li key={u.agentId} className="text-sm">
                         <Link
-                          className="ds-btn ds-btn--link"
+                          className="ui-link text-ink hover:underline"
                           to={agentPath({ ...u, tenantId: u.clientId })}
                         >
                           {u.name}

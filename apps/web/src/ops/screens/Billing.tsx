@@ -197,7 +197,10 @@ function ClientsTable({ data }: { data: OpsBilling }) {
                   <tr key={c.id} data-testid={`ops-billing-row-${c.id}`}>
                     <td>
                       <span className="flex flex-col py-1">
-                        <Link to={`/ops/clients/${c.id}`} className="ds-btn ds-btn--link">
+                        <Link
+                          to={`/ops/clients/${c.id}`}
+                          className="ui-link font-medium text-ink hover:underline"
+                        >
                           {c.name}
                         </Link>
                         <span className="text-sm text-ink-muted">
@@ -269,7 +272,10 @@ function TemplatePrices({ data }: { data: OpsBilling }) {
               {data.templates.map((t) => (
                 <tr key={t.id} data-testid={`ops-billing-template-${t.slug}`}>
                   <td>
-                    <Link to={`/ops/templates/${t.slug}/settings`} className="ds-btn ds-btn--link">
+                    <Link
+                      to={`/ops/templates/${t.slug}/settings`}
+                      className="ui-link font-medium text-ink hover:underline"
+                    >
                       {t.name}
                     </Link>
                   </td>

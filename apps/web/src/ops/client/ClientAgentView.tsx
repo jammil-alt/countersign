@@ -101,7 +101,7 @@ export function ClientAgentViewScreen() {
         <>
           <PageHeader
             eyebrow={
-              <Link to={OPS_PATHS.client(clientId)} className="ds-btn ds-btn--link">
+              <Link to={OPS_PATHS.client(clientId)} className="ui-link hover:underline">
                 {clientName ?? "Client"}
               </Link>
             }
@@ -221,7 +221,7 @@ function WaitingOnThem({
           {agentId ? (
             <Link
               to={runsLink({ statuses: ["waiting"], mode: "live", agents: [agentId] })}
-              className="ds-btn ds-btn--link"
+              className="ui-link text-sm text-link hover:underline"
             >
               See them in Runs
             </Link>

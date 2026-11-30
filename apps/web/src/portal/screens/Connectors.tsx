@@ -185,7 +185,7 @@ function NeedsBanner({
             {waiting.map((w) => (
               <li key={`${w.agent.id}-${w.connector}-${w.kind}`}>
                 <Link
-                  className="ds-btn ds-btn--link"
+                  className="ui-link underline"
                   to={PORTAL_PATHS.connector(w.connector, w.agent.id)}
                   data-testid={`connectors-need-${w.agent.id}-${w.connector}`}
                 >
@@ -199,7 +199,7 @@ function NeedsBanner({
       {openRequests > 0 ? (
         <p data-testid="connectors-open-requests">
           {t("connectors.needs.requests", { count: openRequests })}{" "}
-          <Link className="ds-btn ds-btn--link" to={PORTAL_PATHS.inbox}>
+          <Link className="ui-link underline" to={PORTAL_PATHS.inbox}>
             {t("connectors.needs.toInbox")}
           </Link>
         </p>
@@ -358,7 +358,7 @@ function AskForConnector() {
           {sent ? (
             <Link
               to={PORTAL_PATHS.request(sent)}
-              className="ds-btn ds-btn--link mt-2 block w-fit"
+              className="ui-link mt-2 block text-sm text-link hover:underline"
               data-testid="connectors-ask-sent"
               onClick={(e) => e.stopPropagation()}
             >

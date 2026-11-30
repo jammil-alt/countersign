@@ -96,7 +96,7 @@ function People({ initial }: { initial: PeopleChapterView }) {
       ))}
       <div className="flex flex-col gap-1">
         {[...agents].map(([id, name]) => (
-          <Link key={id} className="ds-btn ds-btn--link" to={PORTAL_PATHS.agentSop(id)}>
+          <Link key={id} className="ui-link text-sm text-link" to={PORTAL_PATHS.agentSop(id)}>
             {t("setup.people.matrix", { agent: name })}
           </Link>
         ))}
@@ -128,7 +128,7 @@ function SeatError({ error }: { error: unknown }) {
     return (
       <p className="rounded-md border border-line bg-signal-tint p-3 text-sm text-signal-ink">
         {t("setup.people.notSigner")}{" "}
-        <Link className="ds-btn ds-btn--link" to={PORTAL_PATHS.team}>
+        <Link className="ui-link text-link" to={PORTAL_PATHS.team}>
           {t("setup.people.inviteNew")}
         </Link>
       </p>
@@ -393,7 +393,7 @@ function SeatEditor({
         </>
       ) : null}
       <p className="text-sm text-ink-muted">
-        <Link className="ds-btn ds-btn--link" to={PORTAL_PATHS.team}>
+        <Link className="ui-link text-link" to={PORTAL_PATHS.team}>
           {t("setup.people.inviteNew")}
         </Link>
       </p>

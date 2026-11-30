@@ -221,7 +221,7 @@ export function ChangeRequestCard({
 
       {showConnector ? (
         <Link
-          className="ds-btn ds-btn--link self-start"
+          className="ui-link self-start text-sm text-link hover:underline"
           to={PORTAL_PATHS.connector(request.connector, request.forAgent?.id)}
         >
           {t("connectors.request.openPage", { tool: request.connectorName })}
@@ -402,7 +402,7 @@ export function ConnectionNotice({ payload }: { payload: ConnectionNoticeInboxPa
         </p>
       ) : null}
       <Link
-        className="ds-btn ds-btn--link self-start"
+        className="ui-link self-start text-sm text-link hover:underline"
         to={PORTAL_PATHS.connector(payload.connector)}
       >
         {t("connectors.notice.undo", { tool: payload.connectorName })}

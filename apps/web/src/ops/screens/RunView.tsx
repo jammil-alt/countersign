@@ -162,7 +162,11 @@ function RunFrameSkeleton({
     return (
       <Page testId="ops-run-skeleton">
         <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-          <Link to="/ops/runs" className="ds-btn ds-btn--link" data-testid="ops-run-back">
+          <Link
+            to="/ops/runs"
+            className="ui-link text-link hover:underline"
+            data-testid="ops-run-back"
+          >
             Runs
           </Link>
         </nav>
@@ -173,12 +177,16 @@ function RunFrameSkeleton({
   return (
     <Page testId="ops-run-skeleton">
       <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-        <Link to="/ops/runs" className="ds-btn ds-btn--link" data-testid="ops-run-back">
+        <Link
+          to="/ops/runs"
+          className="ui-link text-link hover:underline"
+          data-testid="ops-run-back"
+        >
           Runs
         </Link>
         <span aria-hidden>/</span>
         {row ? (
-          <Link to={`/ops/clients/${row.tenantId}`} className="ds-btn ds-btn--link">
+          <Link to={`/ops/clients/${row.tenantId}`} className="ui-link hover:underline">
             {clientName ?? "Client"}
           </Link>
         ) : (
@@ -338,11 +346,15 @@ export function OpsRunScreen() {
   return (
     <Page testId="ops-run">
       <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-        <Link to="/ops/runs" className="ds-btn ds-btn--link" data-testid="ops-run-back">
+        <Link
+          to="/ops/runs"
+          className="ui-link text-link hover:underline"
+          data-testid="ops-run-back"
+        >
           Runs
         </Link>
         <span aria-hidden>/</span>
-        <Link to={`/ops/clients/${run.tenantId}`} className="ds-btn ds-btn--link">
+        <Link to={`/ops/clients/${run.tenantId}`} className="ui-link hover:underline">
           {clientName}
         </Link>
         <span aria-hidden>/</span>
@@ -608,7 +620,7 @@ function WaitingBlock({
         ) : (
           <Link
             to={`/ops/inbox?assigned=all&client=${data.run.tenantId}`}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-sm text-link underline"
             data-testid="ops-run-waiting-where"
           >
             See it in Escalations
@@ -851,7 +863,7 @@ function Timeline({
           {handoffRunOf(s) ? (
             <Link
               to={`/ops/runs/${handoffRunOf(s)}`}
-              className="ds-btn ds-btn--link"
+              className="ui-link text-sm text-link hover:underline"
               data-testid={`ops-run-step-handoff-${r.key}`}
             >
               Open run {shortRunId(handoffRunOf(s) ?? "")}
@@ -1020,7 +1032,7 @@ function ToolCallsBlock({ calls }: { calls: RunDetail["toolCalls"] }) {
 function HandedOffFrom({ from }: { from: NonNullable<RunDetail["handedOffFrom"]> }) {
   return (
     <span data-testid="ops-run-handoff">
-      <Link to={`/ops/runs/${from.fromRunId}`} className="ds-btn ds-btn--link">
+      <Link to={`/ops/runs/${from.fromRunId}`} className="ui-link text-link hover:underline">
         Handed off from {from.fromAgent} (run {shortRunId(from.fromRunId)})
       </Link>
       {from.at ? ` · started at ${from.at}` : null}
@@ -1056,7 +1068,7 @@ function AboutRun({
         <Link
           key="agent"
           to={`/ops/clients/${run.tenantId}/agents/${agent.slug}`}
-          className="ds-btn ds-btn--link"
+          className="ui-link text-link hover:underline"
         >
           {agent.name}
           {data.version ? ` v${data.version}` : ""}
@@ -1112,7 +1124,10 @@ function NextStep({ run }: { run: RunDetail["run"] }) {
   return (
     <Card pad testId="ops-run-next">
       <p className="text-sm text-ink">{text}</p>
-      <Link to={`/ops/clients/${run.tenantId}/connections`} className="ds-btn ds-btn--link mt-2">
+      <Link
+        to={`/ops/clients/${run.tenantId}/connections`}
+        className="ui-link mt-2 inline-block text-sm text-link underline"
+      >
         Open the client's connections
       </Link>
     </Card>
@@ -1323,7 +1338,7 @@ function OversightList({
             ) : null}
             {d.inboxItemId ? (
               <p className="text-sm">
-                <Link to="/ops/inbox" className="ds-btn ds-btn--link">
+                <Link to="/ops/inbox" className="ui-link text-link underline">
                   It asked a person
                 </Link>
               </p>

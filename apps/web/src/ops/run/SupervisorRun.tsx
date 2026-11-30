@@ -299,7 +299,7 @@ export function SupervisorRun({
             <>
               {owner.name} supervises {owner.area} for this client. Mark any step's review right or
               wrong; your words go into{" "}
-              <Link to={`/ops/clients/${tenantId}/agents`} className="ds-btn ds-btn--link">
+              <Link to={`/ops/clients/${tenantId}/agents`} className="ui-link text-link underline">
                 {owner.name}'s notes
               </Link>{" "}
               and every later review reads them.
@@ -620,7 +620,7 @@ function CallBlock({
         {record.calledRunId ? (
           <Link
             to={`/ops/runs/${record.calledRunId}`}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-link underline"
             data-testid={`${testId}-run`}
           >
             the run it started
@@ -758,7 +758,7 @@ function FlowFixBlock({
         <Labeled label="Test on this run's inputs">
           <p className="text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-test`}>
             {version !== null ? `Draft v${version}: ` : ""}
-            <Link to={`/ops/runs/${testRunId}`} className="ds-btn ds-btn--link">
+            <Link to={`/ops/runs/${testRunId}`} className="ui-link text-link underline">
               its test run
             </Link>{" "}
             {tested ? TESTED_WORDS[tested.status] : "is running"}
@@ -774,7 +774,7 @@ function FlowFixBlock({
       {continued ? (
         <p className="text-ink" data-testid={`ops-run-supervisor-fix-${d.id}-continued`}>
           The run went on on the draft, every write signed by a person:{" "}
-          <Link to={`/ops/runs/${continued}`} className="ds-btn ds-btn--link">
+          <Link to={`/ops/runs/${continued}`} className="ui-link text-link underline">
             the run that finished it
           </Link>
         </p>
@@ -794,7 +794,7 @@ function FlowFixBlock({
             {state.words}
           </StatusChip>{" "}
           {item.status === "open" ? (
-            <Link to="/ops/inbox" className="ds-btn ds-btn--link">
+            <Link to="/ops/inbox" className="ui-link text-link underline">
               Open in the inbox
             </Link>
           ) : null}
@@ -809,7 +809,7 @@ function AskedLine({ item }: { item: Item | null }) {
   if (!item) {
     return (
       <p className="text-sm">
-        <Link to="/ops/inbox" className="ds-btn ds-btn--link">
+        <Link to="/ops/inbox" className="ui-link text-link underline">
           It asked a person
         </Link>
       </p>
@@ -872,7 +872,7 @@ function ProposalLine({ item }: { item: Item }) {
       <Tag>{item.status === "open" ? "Waiting for you" : item.status}</Tag> Proposed building it
       into the workflow:{" "}
       {typeof item.payload.instruction === "string" ? item.payload.instruction : item.title}{" "}
-      <Link to="/ops/inbox" className="ds-btn ds-btn--link">
+      <Link to="/ops/inbox" className="ui-link text-link underline">
         Open in the inbox
       </Link>
     </p>
@@ -939,7 +939,7 @@ function Feedback({
     return (
       <button
         type="button"
-        className="ds-btn ds-btn--link self-start"
+        className="ui-link self-start text-sm text-link underline"
         onClick={() => setOpen(true)}
         data-testid={`${testId}-open`}
       >

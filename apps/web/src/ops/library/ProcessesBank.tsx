@@ -112,7 +112,7 @@ function TemplateCard({ process: p }: { process: LibraryProcess }) {
               <Link
                 to={templatePath(p.slug)}
                 state={handOver(p.id)}
-                className="ds-btn ds-btn--link"
+                className="ui-link hover:underline"
               >
                 {p.name}
               </Link>
@@ -232,7 +232,7 @@ function Versions({ process: p }: { process: LibraryProcess }) {
       <Link
         to={`${templatePath(p.slug)}/versions`}
         state={handOver(p.id)}
-        className="ds-btn ds-btn--link mt-2"
+        className="ui-link mt-2 inline-block text-ink underline"
       >
         Compare and publish versions
       </Link>

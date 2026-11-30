@@ -79,7 +79,7 @@ export function AccountReportView({
           <a
             href={csvHref}
             download
-            className="ds-btn ds-btn--link"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="account-report-csv"
           >
             {r("csv")}
@@ -168,7 +168,7 @@ export function AccountReportView({
               return (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-3">
                   {href ? (
-                    <Link to={href} className="ds-btn ds-btn--link">
+                    <Link to={href} className="ui-link hover:underline">
                       {c.name}
                     </Link>
                   ) : (
@@ -206,7 +206,7 @@ export function AccountReportView({
                   const cell = (n: number, f: RunFilter | null) => {
                     const link = n > 0 ? to(f) : undefined;
                     return link ? (
-                      <Link to={link} className="ds-btn ds-btn--link">
+                      <Link to={link} className="ui-link hover:underline">
                         {fmt.number(n)}
                       </Link>
                     ) : (
@@ -218,7 +218,7 @@ export function AccountReportView({
                     <tr key={a.service.id} data-testid={`account-report-agent-${a.service.id}`}>
                       <td>
                         {page ? (
-                          <Link to={page} className="ds-btn ds-btn--link">
+                          <Link to={page} className="ui-link hover:underline">
                             {a.service.name}
                           </Link>
                         ) : (

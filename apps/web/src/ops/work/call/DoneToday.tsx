@@ -59,7 +59,7 @@ export function DoneToday() {
                 </span>
                 <span className="flex items-center gap-3">
                   {r.href ? (
-                    <Link className="ds-btn ds-btn--link" to={r.href}>
+                    <Link className="ui-link" to={r.href}>
                       Open
                     </Link>
                   ) : null}

@@ -124,7 +124,7 @@ function ToolGroup({
         <>
           <span>{counted(tools.length, "tool")}</span>
           {connector ? (
-            <Link to={LIBRARY_PATHS.connectors} className="ds-btn ds-btn--link">
+            <Link to={LIBRARY_PATHS.connectors} className="ui-link text-ink hover:underline">
               Connector
             </Link>
           ) : null}
@@ -183,7 +183,7 @@ function ToolRow({ tool: t, onOpen }: { tool: LibraryTool; onOpen: () => void })
             onClick={onOpen}
             aria-haspopup="dialog"
             data-testid={`tool-${t.id}-open`}
-            className="ds-btn ds-btn--link self-start text-left"
+            className="ui-link self-start text-left font-medium text-ink hover:underline"
           >
             {toolName(t.id)}
           </button>

@@ -41,7 +41,7 @@ export function TodoRow({
       />
       <div>
         {href ? (
-          <Link to={href} className="ds-btn ds-btn--link">
+          <Link to={href} className="ui-link text-ink">
             {item.title}
           </Link>
         ) : (

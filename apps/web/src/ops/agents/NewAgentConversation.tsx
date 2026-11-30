@@ -134,7 +134,7 @@ export function NewAgentConversation({
       <PageHeader
         eyebrow={
           <span>
-            <Link to="/ops/lab" className="ds-btn ds-btn--link">
+            <Link to="/ops/lab" className="ui-link hover:underline">
               Agent lab
             </Link>{" "}
             / {clientName ? "New agent" : "New template"}

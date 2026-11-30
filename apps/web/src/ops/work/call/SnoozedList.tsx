@@ -66,7 +66,7 @@ export function SnoozedList({
               </span>
               <span className="flex items-center gap-3">
                 {t.about?.href ? (
-                  <Link className="ds-btn ds-btn--link" to={t.about.href}>
+                  <Link className="ui-link" to={t.about.href}>
                     Open
                   </Link>
                 ) : null}

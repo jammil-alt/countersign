@@ -79,7 +79,7 @@ export function DocumentDetailView({
           className="mb-6 rounded-sm border border-signal-tint bg-signal-tint px-3.5 py-3 text-sm text-signal-ink"
         >
           {documentHref ? (
-            <Link to={documentHref(doc.duplicateOf.documentId)} className="ds-btn ds-btn--link">
+            <Link to={documentHref(doc.duplicateOf.documentId)} className="ui-link underline">
               {t("document.duplicateOf", { filename: doc.duplicateOf.filename })}
             </Link>
           ) : (
@@ -134,7 +134,7 @@ export function DocumentDetailView({
                   {/* The whole sentence is the link: word order differs between languages. */}
                   <Link
                     to={transactionHref(doc.match.transactionId)}
-                    className="ds-btn ds-btn--link"
+                    className="ui-link text-link underline"
                     data-testid={`${testPrefix}-transaction`}
                   >
                     {matchedWords(doc.match.kind, i18n)}

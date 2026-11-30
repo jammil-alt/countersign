@@ -384,7 +384,7 @@ function SalesTable({
                     {d.client ? (
                       <Link
                         to={OPS_PATHS.client(d.client.id)}
-                        className="ds-btn ds-btn--link"
+                        className="ui-link font-medium text-ink hover:underline"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {d.client.name}
@@ -399,7 +399,7 @@ function SalesTable({
                   <span className="flex flex-col gap-0.5">
                     <Link
                       to={OPS_PATHS.deal(d.id)}
-                      className="ds-btn ds-btn--link"
+                      className="ui-link text-ink hover:underline"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {d.title}

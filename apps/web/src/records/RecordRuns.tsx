@@ -90,7 +90,13 @@ function RunLine({ run, href, testId }: { run: RecordRun; href: string; testId: 
     <li className="border-b border-line px-4 py-3 last:border-b-0" data-testid={testId}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <Link to={href} className={cx("ds-btn ds-btn--link", !title && "font-mono text-sm")}>
+          <Link
+            to={href}
+            className={cx(
+              "ui-link font-medium text-ink hover:underline",
+              !title && "font-mono text-sm",
+            )}
+          >
             {title ?? shortRunId(run.id)}
           </Link>
           <span className="ml-2 text-sm text-ink-muted">

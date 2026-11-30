@@ -68,7 +68,7 @@ export function WorkStatementView({
             .filter(Boolean)
             .join(" · ")}
         </p>
-        <a className="ds-btn ds-btn--link" href={pdfHref} download>
+        <a className="ui-link text-sm text-link hover:underline" href={pdfHref} download>
           {w.pdf}
         </a>
       </div>

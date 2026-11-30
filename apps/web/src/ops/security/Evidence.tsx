@@ -201,7 +201,7 @@ export function AssuranceRollupCard() {
           meta={`${data.agents} agents, ${data.clients} clients`}
           testId="ops-security-rollup"
           footer={
-            <Link to={SECURITY_PATHS.evidence} className="ds-btn ds-btn--link">
+            <Link to={SECURITY_PATHS.evidence} className="ui-link hover:underline">
               Evidence for an auditor
             </Link>
           }

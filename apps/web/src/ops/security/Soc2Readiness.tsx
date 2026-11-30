@@ -135,7 +135,7 @@ function CriterionRow({ row }: { row: Soc2Row }) {
           <ul className="flex flex-col gap-1">
             {row.controls.map((c) => (
               <li key={c.id}>
-                <Link to={`${SECURITY_PATHS.controls}#${c.id}`} className="ds-btn ds-btn--link">
+                <Link to={`${SECURITY_PATHS.controls}#${c.id}`} className="ui-link hover:underline">
                   <span className="font-mono text-ink-muted">{c.id}</span> {c.title}
                 </Link>
                 {c.status !== "in_place" && c.gap ? (
@@ -158,7 +158,7 @@ function CriterionRow({ row }: { row: Soc2Row }) {
             <li key={`${e.kind}:${e.ref}`} className="text-xs">
               <Tag>{e.kind}</Tag>{" "}
               {e.ref.startsWith("/ops") ? (
-                <Link to={e.ref} className="ds-btn ds-btn--link">
+                <Link to={e.ref} className="ui-link text-slate hover:underline">
                   {e.ref.replace(/^\/ops\/security\/?/, "Security ").trim() || "Security"}
                 </Link>
               ) : (

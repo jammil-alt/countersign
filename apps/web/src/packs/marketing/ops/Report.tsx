@@ -69,7 +69,7 @@ function EvidenceLinks({ evidence, domain }: { evidence: Evidence[]; domain: str
           <Link
             key={`${e.label}${e.href}`}
             to={e.href}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-link hover:underline"
             data-testid="marketing-report-evidence-open"
           >
             {e.label}
@@ -80,7 +80,7 @@ function EvidenceLinks({ evidence, domain }: { evidence: Evidence[]; domain: str
             href={domain ? `https://${domain}${e.href}` : e.href}
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="ds-btn ds-btn--link"
+            className="ui-link text-link hover:underline"
           >
             {e.label} ({e.href})
           </a>
@@ -127,7 +127,7 @@ export function MarketingReportScreen() {
       }
       testId="marketing-report"
       actions={
-        <Link to={MARKETING_PATHS.reports(clientId)} className="ds-btn ds-btn--link">
+        <Link to={MARKETING_PATHS.reports(clientId)} className="ui-link text-link hover:underline">
           All reports
         </Link>
       }

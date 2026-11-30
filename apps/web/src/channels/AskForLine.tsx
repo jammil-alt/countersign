@@ -66,7 +66,10 @@ export function AskForLine({
         <p className="text-sm text-ink" data-testid={`${testId}-asked`}>
           {t("line.asked")}{" "}
           {requestId ? (
-            <Link to={PORTAL_PATHS.request(requestId)} className="ds-btn ds-btn--link">
+            <Link
+              to={PORTAL_PATHS.request(requestId)}
+              className="ui-link text-link hover:underline"
+            >
               {t("line.seeRequest")}
             </Link>
           ) : null}

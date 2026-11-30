@@ -91,7 +91,10 @@ export function PortalChannels() {
           </Card>
           <p className="text-sm text-ink-muted" data-testid="portal-channels-change">
             {t("channels.change")}{" "}
-            <Link to={askSloan(t("channels.changePrompt"))} className="ds-btn ds-btn--link">
+            <Link
+              to={askSloan(t("channels.changePrompt"))}
+              className="ui-link text-link hover:underline"
+            >
               {t("channels.changeLink")}
             </Link>
           </p>

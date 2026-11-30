@@ -3,54 +3,38 @@
  * `.steps`, `.tl`, `.ba`) as token-based classes. Tokens only: no raw colours, no new radii, fonts
  * or shadows. Imported from styles.css into the components layer, so utilities still win. */
 
-/* ── Clickable things look like buttons ── */
-/* Owner, 2026-11-30: everything that can be clicked looks like a button. Link colour (slate) sits too
- * close to ink to tell a text link from plain text, so `ds-btn--link`, which the design system draws
- * as bare coloured text, becomes a compact outlined button here: the secondary button's border and
- * surface at a smaller size, in the link's slate. It wraps long names and sits on the text line, so
- * it works in a table cell, a list row and a sentence. Breadcrumb links get the same frame.
- * DECISION: overridden in the app's CSS, not in packages/design-system (that package is replaced
- * whole by the owner's next delivery). Tokens only. */
-.ds-btn--link,
-.ui-crumbs a {
-  box-sizing: border-box;
-  display: inline-flex;
-  max-width: 100%;
-  height: auto;
-  min-height: 24px;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+/* ── Clickable text ── */
+/* Owner, 2026-11-30: clickable text must look clickable. Link colour (slate) sits too close to ink
+ * to tell a link from plain text, so every text link carries a thin underline at rest, in its own
+ * colour at half strength, that goes solid on hover. `ui-link` is the class for it: a link in the
+ * link colour, or, with `text-ink` (a record's name in a table, a card title), a title that keeps
+ * its colour and gains the underline. The design system's `ds-btn--link`, breadcrumbs and page back
+ * links get the same. DECISION: here, not in packages/design-system (replaced whole by the owner's
+ * next delivery). Tokens only. */
+.ui-link {
   color: var(--link);
-  font: 500 13px / 1.35 var(--font-sans);
-  text-align: left;
-  text-decoration: none;
-  white-space: normal;
-  vertical-align: baseline;
   cursor: pointer;
 }
+.ui-link,
+.ds-btn--link,
+.ui-crumbs a,
+.ui-back {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ui-link:hover,
 .ds-btn--link:hover,
-.ui-crumbs a:hover {
-  border-color: var(--slate);
-  background: var(--surface-subtle);
-  color: var(--slate-hover);
-  text-decoration: none;
+.ui-crumbs a:hover,
+.ui-back:hover {
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
 }
-.ds-btn--link[disabled]:hover {
-  border-color: var(--line-strong);
-  background: var(--surface);
-}
-/* A ghost button with words in it reads as plain text until hovered: give it the secondary
- * button's border on a clear fill. Icon-only ghost buttons stay bare (the icon is the cue). */
+/* A ghost button with words in it read as plain text until hovered: it gets the secondary button's
+ * border. Icon-only ghost buttons stay bare (the icon is the cue). */
 .ds-btn--ghost:not(.ds-btn--icon) {
   border: 1px solid var(--line-strong);
-}
-/* A link button that truncates (a long name in a narrow cell) ellipsises its own text. */
-.ds-btn--link.truncate {
-  display: inline-block;
 }
 
 /* ── Layout ── */
@@ -1100,27 +1084,15 @@ a.ui-stat--link:focus-visible {
 }
 
 /* "All agents": back to the list a page came from, over its header (AgentScreen). */
-/* The back link at the top of a page: a compact outlined button like `ds-btn--link` (owner,
- * 2026-11-30: everything clickable looks like a button). */
 .ui-back {
-  box-sizing: border-box;
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
   gap: var(--space-1-5, 6px);
-  min-height: 28px;
-  padding: 2px var(--space-3) 2px var(--space-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
   font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-  text-decoration: none;
+  color: var(--link);
 }
 .ui-back:hover {
-  border-color: var(--slate);
-  background: var(--surface-subtle);
   color: var(--slate);
 }
 

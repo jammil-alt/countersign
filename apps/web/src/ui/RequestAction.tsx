@@ -112,7 +112,7 @@ export function RequestAction({
             {words.another}
           </Button>
           {as === "operator" && done.ref ? (
-            <Link className="ds-btn ds-btn--link" to={devQueuePath(done.ref)}>
+            <Link className="ui-link text-slate underline" to={devQueuePath(done.ref)}>
               Open it in the Dev queue
             </Link>
           ) : null}

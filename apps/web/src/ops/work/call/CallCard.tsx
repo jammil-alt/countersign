@@ -93,7 +93,7 @@ export function CallCard(p: CallCardProps) {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
           {t.client ? (
-            <Link to={`/ops/clients/${t.client.id}`} className="ds-btn ds-btn--link relative">
+            <Link to={`/ops/clients/${t.client.id}`} className="ui-link relative">
               {t.client.name}
             </Link>
           ) : null}
@@ -222,7 +222,7 @@ export function CallSheet(p: CallSheetProps) {
       }
       title={
         href ? (
-          <Link to={href} className="ds-btn ds-btn--link">
+          <Link to={href} className="ui-link text-ink hover:underline">
             {t.title}
           </Link>
         ) : (
@@ -235,7 +235,7 @@ export function CallSheet(p: CallSheetProps) {
         {p.notice}
         <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
           {t.client ? (
-            <Link className="ds-btn ds-btn--link" to={`/ops/clients/${t.client.id}`}>
+            <Link className="ui-link" to={`/ops/clients/${t.client.id}`}>
               {t.client.name}
             </Link>
           ) : null}

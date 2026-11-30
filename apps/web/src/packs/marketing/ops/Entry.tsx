@@ -36,7 +36,7 @@ function ClientChoice({ clients, testId }: { clients: Candidate[]; testId: strin
         <li key={c.id}>
           <Link
             to={MARKETING_PATHS.overview(c.id)}
-            className="ds-btn ds-btn--link gap-2"
+            className="ui-link flex items-center gap-2 hover:underline"
             data-testid={`marketing-entry-open-${c.id}`}
           >
             <span className="font-medium text-ink">{c.name}</span>

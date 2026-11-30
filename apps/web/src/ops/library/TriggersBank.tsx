@@ -58,7 +58,7 @@ function UseLinks({ uses, testId }: { uses: readonly Use[]; testId: string }) {
           key={`${u.process.id}/${u.workflow}`}
           to={builderPath(u.process.slug, u.workflow)}
           state={{ agentId: u.process.id }}
-          className="ds-btn ds-btn--link"
+          className="ui-link text-ink hover:underline"
         >
           {u.process.name}
         </Link>
@@ -184,7 +184,7 @@ export function TriggersBank() {
                                   onClick={() => setOpenType(e.type)}
                                   aria-haspopup="dialog"
                                   data-testid={`trigger-event-${e.type}-open`}
-                                  className="ds-btn ds-btn--link self-start text-left"
+                                  className="ui-link self-start text-left font-medium text-ink hover:underline"
                                 >
                                   {eventTitle(e.type)}
                                 </button>

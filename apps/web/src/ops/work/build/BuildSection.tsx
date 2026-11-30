@@ -310,7 +310,7 @@ function WorkTable({
                 <td>
                   {i.client ? (
                     <Link
-                      className="ds-btn ds-btn--link"
+                      className="ui-link"
                       to={OPS_PATHS.client(i.client.id)}
                       onClick={(e) => e.stopPropagation()}
                     >

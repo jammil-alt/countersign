@@ -298,7 +298,10 @@ function TransactionsTable({
           <tr key={t.id} data-testid={`ops-records-row-${t.id}`}>
             <td className="text-ink figures">{day(t.txnDate)}</td>
             <td>
-              <Link to={`${base}/records/${t.id}`} className="ds-btn ds-btn--link">
+              <Link
+                to={`${base}/records/${t.id}`}
+                className="ui-link font-medium text-ink hover:underline"
+              >
                 {txnKind(t.txnKind)}
               </Link>
               {t.deleted ? <Badge className="ml-2">Deleted at source</Badge> : null}
@@ -342,7 +345,10 @@ function VendorsTable({
         {rows.map((v) => (
           <tr key={v.id} data-testid={`ops-records-row-${v.id}`}>
             <td>
-              <Link to={`${base}/records/${v.id}`} className="ds-btn ds-btn--link">
+              <Link
+                to={`${base}/records/${v.id}`}
+                className="ui-link font-medium text-ink hover:underline"
+              >
                 {v.name}
               </Link>
               {v.externalId ? (
@@ -388,7 +394,10 @@ function ItemsTable({
         {rows.map((i) => (
           <tr key={i.id} data-testid={`ops-records-row-${i.id}`}>
             <td>
-              <Link to={`${base}/records/${i.id}`} className="ds-btn ds-btn--link">
+              <Link
+                to={`${base}/records/${i.id}`}
+                className="ui-link font-medium text-ink hover:underline"
+              >
                 {i.name}
               </Link>
               {i.sku ? (

@@ -104,7 +104,7 @@ export function RunsTab({
           ) : null}
           <Link
             to={`${base}/report`}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-sm text-link"
             data-testid="agent-full-report"
           >
             See the full report
@@ -236,7 +236,7 @@ function GettingLive({
             <span className="font-semibold text-ink">{s.title}</span>
             <span className="text-sm text-ink-muted">{s.words}</span>
             {s.link && state(i) !== "done" ? (
-              <Link to={s.link.to} className="ds-btn ds-btn--link">
+              <Link to={s.link.to} className="ui-link text-sm text-link">
                 {s.link.label}
               </Link>
             ) : null}
@@ -329,7 +329,7 @@ function NeedsAttention({ agentId, since }: { agentId: string; since: string }) 
       title={rows.length > 0 ? `Needs attention · ${rows.length}` : "Needs attention"}
       testId="agent-needs-attention"
       meta={
-        <Link to={OPS_PATHS.escalations} className="ds-btn ds-btn--link">
+        <Link to={OPS_PATHS.escalations} className="ui-link text-sm text-link">
           Open Your call
         </Link>
       }
@@ -373,7 +373,7 @@ function AttentionRow({ run }: { run: Run }) {
       <Link
         to={`${OPS_PATHS.runs}/${run.id}`}
         state={{ run } satisfies RunLinkState}
-        className="ds-btn ds-btn--link mr-auto min-w-0 truncate"
+        className="ui-link min-w-0 flex-1 truncate text-ink hover:underline"
         {...intent(run.id, (p) => prefetchRun(p, run.id))}
       >
         {failed
@@ -455,7 +455,7 @@ function WorkingParts({
             <p className="eyebrow pt-4 text-ink-muted">Template</p>
             <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>A template update is out</span>
-              <Link to={`${base}/versions`} className="ds-btn ds-btn--link">
+              <Link to={`${base}/versions`} className="ui-link text-link">
                 Review the merge
               </Link>
             </div>
@@ -584,7 +584,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
                       <Link
                         to={`${OPS_PATHS.runs}/${r.id}`}
                         state={{ run: r } satisfies RunLinkState}
-                        className="ds-btn ds-btn--link"
+                        className="ui-link hover:underline"
                         {...intent(r.id, (p) => prefetchRun(p, r.id))}
                       >
                         {opsRunTitle(r.subject, r.workflowName ?? r.workflowSlug)}

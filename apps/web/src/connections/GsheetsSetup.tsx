@@ -64,7 +64,7 @@ export function GsheetsSetup() {
                   <span className="min-w-0">
                     {s.url ? (
                       <a
-                        className="ds-btn ds-btn--link"
+                        className="ui-link text-ink underline"
                         href={s.url}
                         target="_blank"
                         rel="noreferrer"

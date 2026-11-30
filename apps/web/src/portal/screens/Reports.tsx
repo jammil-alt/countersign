@@ -125,7 +125,7 @@ export function ActivityReportScreen() {
           admin ? (
             <Link
               to="/books-health"
-              className="ds-btn ds-btn--link"
+              className="ui-link text-sm"
               data-testid="portal-books-health-link"
             >
               {t("books.title")}
@@ -217,7 +217,10 @@ export function ActivityReportScreen() {
                       {data.services.map((s) => (
                         <tr key={s.id} data-testid={`portal-report-service-${s.id}`}>
                           <td>
-                            <Link to={`/agents/${s.id}`} className="ds-btn ds-btn--link">
+                            <Link
+                              to={`/agents/${s.id}`}
+                              className="ui-link font-medium text-ink hover:underline"
+                            >
                               {s.name}
                             </Link>
                           </td>

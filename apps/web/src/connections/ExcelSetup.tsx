@@ -79,7 +79,7 @@ export function ExcelSetup() {
                   <span className="min-w-0">
                     {w.url ? (
                       <a
-                        className="ds-btn ds-btn--link"
+                        className="ui-link text-ink underline"
                         href={w.url}
                         target="_blank"
                         rel="noreferrer"

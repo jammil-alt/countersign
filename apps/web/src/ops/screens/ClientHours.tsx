@@ -175,7 +175,10 @@ export function ClientChannelsSection({ clientId }: { clientId: string }) {
                       <div className="flex flex-wrap items-center gap-3 px-6">
                         <AgentBadge name={a.name} size="sm" />
                         <span className="font-medium text-ink">{a.name}</span>
-                        <Link to={`/ops/agents/${a.agentId}`} className="ds-btn ds-btn--link">
+                        <Link
+                          to={`/ops/agents/${a.agentId}`}
+                          className="ui-link text-sm text-link hover:underline"
+                        >
                           Its own channels are on its page
                         </Link>
                       </div>

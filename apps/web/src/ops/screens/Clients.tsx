@@ -305,7 +305,7 @@ function ClientRows({ clients }: { clients: Clients }) {
                     <Link
                       to={OPS_PATHS.client(c.id)}
                       data-testid={`ops-client-${c.id}`}
-                      className="ds-btn ds-btn--link"
+                      className="ui-link font-medium text-ink hover:underline"
                     >
                       {c.name}
                     </Link>
@@ -325,7 +325,7 @@ function ClientRows({ clients }: { clients: Clients }) {
                   {c.needsUs ? (
                     <Link
                       to={`${OPS_PATHS.escalations}?client=${c.id}`}
-                      className="ds-btn ds-btn--link"
+                      className="ui-link text-link hover:underline"
                     >
                       {c.needsUs}
                     </Link>
@@ -337,7 +337,7 @@ function ClientRows({ clients }: { clients: Clients }) {
                   {c.waitingRuns ? (
                     <Link
                       to={runsLink({ clients: [c.id], statuses: ["waiting"], mode: "live" })}
-                      className="ds-btn ds-btn--link"
+                      className="ui-link text-link hover:underline"
                     >
                       {c.waitingRuns}
                     </Link>

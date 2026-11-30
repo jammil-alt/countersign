@@ -171,7 +171,7 @@ function SloanPanel({
           </Button>
           <Link
             to={current ? `${PORTAL_PATHS.sloan}/${current}` : PORTAL_PATHS.sloan}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-sm"
             onClick={onClose}
             data-testid="portal-sloan-panel-page"
           >

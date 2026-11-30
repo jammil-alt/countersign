@@ -171,7 +171,7 @@ function SourceTable({
             canOpen ? (
               <button
                 type="button"
-                className="ds-btn ds-btn--link"
+                className="ui-link text-link hover:underline"
                 onClick={() => open(s)}
                 data-testid={`marketing-sources-open-${s.key}`}
               >
@@ -192,7 +192,7 @@ function SourceTable({
         <td className="n">
           <Link
             to={withKept(MARKETING_PATHS.visits(clientId), kept, { source: s.key })}
-            className="ds-btn ds-btn--link"
+            className="ui-link text-link hover:underline"
           >
             {countWords(s.visits)}
           </Link>
@@ -289,7 +289,7 @@ function CampaignCard({
                 <td className="break-all">
                   <Link
                     to={withKept(MARKETING_PATHS.page(clientId, l.path), kept)}
-                    className="ds-btn ds-btn--link"
+                    className="ui-link text-link hover:underline"
                   >
                     {l.path}
                   </Link>
@@ -367,7 +367,7 @@ function ReferrerCard({
                     <td className="break-all">
                       <Link
                         to={withKept(MARKETING_PATHS.page(clientId, l.path), kept)}
-                        className="ds-btn ds-btn--link"
+                        className="ui-link text-link hover:underline"
                       >
                         {l.path}
                       </Link>

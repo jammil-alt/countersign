@@ -53,7 +53,7 @@ type Tab = (typeof TABS)[number];
 function Breadcrumb({ name }: { name: string }) {
   return (
     <p className="mb-2 text-sm text-ink-muted">
-      <Link to={OPS_PATHS.lab} className="ds-btn ds-btn--link">
+      <Link to={OPS_PATHS.lab} className="ui-link hover:underline">
         Agent lab
       </Link>{" "}
       / Loop designer / {name}
@@ -185,7 +185,7 @@ export function LoopPage() {
     return (
       <EmptyState testId="loop-not-a-loop">
         This skill isn't a Loop.{" "}
-        <Link to={`/ops/skills/${id}`} className="ds-btn ds-btn--link">
+        <Link to={`/ops/skills/${id}`} className="ui-link underline">
           Open it as a skill
         </Link>
         .

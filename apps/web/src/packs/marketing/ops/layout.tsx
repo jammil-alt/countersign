@@ -43,7 +43,7 @@ export function MarketingLayout({
       <div>
         <PageHeader
           eyebrow={
-            <Link to={MARKETING_PATHS.entry} className="ds-btn ds-btn--link">
+            <Link to={MARKETING_PATHS.entry} className="ui-link hover:underline">
               Marketing
             </Link>
           }

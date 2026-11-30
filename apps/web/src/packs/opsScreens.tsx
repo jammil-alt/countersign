@@ -299,7 +299,10 @@ export function OpsPacksScreen() {
                   {p.templates.map((t) => (
                     <li key={t.slug} className="flex items-center gap-2 text-sm">
                       {t.templateId ? (
-                        <Link to={`/ops/templates/${t.slug}`} className="ds-btn ds-btn--link">
+                        <Link
+                          to={`/ops/templates/${t.slug}`}
+                          className="ui-link text-ink hover:underline"
+                        >
                           {t.name}
                         </Link>
                       ) : (
@@ -341,7 +344,10 @@ export function OpsPacksScreen() {
                       className="flex items-center justify-between gap-3 py-2 text-sm"
                       data-testid={`ops-pack-client-${c.id}`}
                     >
-                      <Link to={`/ops/clients/${c.id}`} className="ds-btn ds-btn--link">
+                      <Link
+                        to={`/ops/clients/${c.id}`}
+                        className="ui-link text-ink hover:underline"
+                      >
                         {c.name}
                       </Link>
                       {c.enabled ? (

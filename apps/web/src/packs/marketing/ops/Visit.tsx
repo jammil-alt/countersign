@@ -74,7 +74,10 @@ export function MarketingVisitScreen() {
     <MarketingLayout
       title={day && ok ? `A visit on ${dayWords(day, true)}` : "A visit"}
       subtitle={
-        <Link to={withKept(MARKETING_PATHS.visits(clientId), kept)} className="ds-btn ds-btn--link">
+        <Link
+          to={withKept(MARKETING_PATHS.visits(clientId), kept)}
+          className="ui-link text-link hover:underline"
+        >
           All visits
         </Link>
       }

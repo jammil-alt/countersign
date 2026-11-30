@@ -121,7 +121,7 @@ function ConditionCard({ set: s }: { set: LibraryConditionSet }) {
                 <Link
                   to={link.to}
                   {...(link.state ? { state: link.state } : {})}
-                  className="ds-btn ds-btn--link"
+                  className="ui-link font-medium text-ink hover:underline"
                 >
                   {u.processName}
                 </Link>

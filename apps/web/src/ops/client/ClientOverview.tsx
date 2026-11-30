@@ -270,7 +270,7 @@ function StageRow({
         <Link
           to={`${OPS_PATHS.client(clientId)}/agents/${agent.slug}`}
           state={{ agentId: agent.id } satisfies AgentLinkState}
-          className="ds-btn ds-btn--link"
+          className="ui-link font-medium text-ink hover:underline"
           {...intent(agent.id, (p) => prefetchAgent(p, agent.id))}
         >
           {agent.serviceName ?? agent.name}

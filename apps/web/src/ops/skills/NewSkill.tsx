@@ -79,7 +79,7 @@ export function NewSkillScreen() {
 function Breadcrumb() {
   return (
     <p className="mb-2 text-sm text-ink-muted">
-      <Link to={SKILLS_PATH} className="ds-btn ds-btn--link">
+      <Link to={SKILLS_PATH} className="ui-link hover:underline">
         Library · Skills
       </Link>{" "}
       / New skill
@@ -368,7 +368,10 @@ function SkillConversation({ sessionId }: { sessionId: string }) {
             The Builder drafts the skill and its tests from what you tell it. A skill is one step:
             it does one job when an agent's workflow reaches it. Waiting for replies, reading them
             and updating a task are the steps after it, built in the agent's workflow in{" "}
-            <Link to={OPS_PATHS.labDrafts} className="ds-btn ds-btn--link">
+            <Link
+              to={OPS_PATHS.labDrafts}
+              className="ui-link font-medium text-slate hover:underline"
+            >
               the Agent lab's drafts
             </Link>
             .

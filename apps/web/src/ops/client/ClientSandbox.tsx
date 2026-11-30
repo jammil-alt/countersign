@@ -350,7 +350,7 @@ function RunsTable({ clientId, runs }: { clientId: string; runs: SandboxRunSumma
                   <td>
                     <Link
                       to={OPS_PATHS.clientSandboxRun(clientId, r.runId)}
-                      className="ds-btn ds-btn--link"
+                      className="ui-link text-ink hover:underline"
                     >
                       {r.title}
                     </Link>
@@ -403,7 +403,7 @@ export function OpsClientSandboxRunScreen() {
           <div className="min-w-0">
             <Link
               to={OPS_PATHS.clientSandbox(clientId)}
-              className="ds-btn ds-btn--link"
+              className="ui-link text-sm text-link hover:underline"
               data-testid="ops-sandbox-run-back"
             >
               Sandbox
@@ -424,7 +424,7 @@ export function OpsClientSandboxRunScreen() {
               </StatusChip>
             ) : null}
             {/* The full run, with what only we see. */}
-            <Link to={`/ops/runs/${runId}`} className="ds-btn ds-btn--link">
+            <Link to={`/ops/runs/${runId}`} className="ui-link text-sm text-link hover:underline">
               Open the full run
             </Link>
           </div>

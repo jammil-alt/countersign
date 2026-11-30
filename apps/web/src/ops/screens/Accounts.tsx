@@ -59,7 +59,7 @@ export function sortAccounts(rows: readonly OpsAccountRow[], col: Col, dir: 1 | 
 
 function Cell({ count, filter }: { count: number; filter: RunFilter | null }) {
   return count > 0 && filter ? (
-    <Link to={runsLink(filter)} className="ds-btn ds-btn--link">
+    <Link to={runsLink(filter)} className="ui-link hover:underline">
       {n(count)}
     </Link>
   ) : (
@@ -116,7 +116,10 @@ function AccountsTable({ rows }: { rows: OpsAccountRow[] }) {
               return (
                 <tr key={r.client.id} data-testid={`ops-accounts-row-${r.client.id}`}>
                   <td>
-                    <Link to={OPS_PATHS.clientReport(r.client.id)} className="ds-btn ds-btn--link">
+                    <Link
+                      to={OPS_PATHS.clientReport(r.client.id)}
+                      className="ui-link hover:underline"
+                    >
                       {r.client.name}
                     </Link>
                     <span className="ml-2 text-sm text-ink-muted">
@@ -155,7 +158,7 @@ function AccountsTable({ rows }: { rows: OpsAccountRow[] }) {
                   </td>
                   <td className="n figures">
                     {r.failedUnseen.count > 0 ? (
-                      <Link to={links.failedUnseen} className="ds-btn ds-btn--link">
+                      <Link to={links.failedUnseen} className="ui-link hover:underline">
                         {n(r.failedUnseen.count)}
                       </Link>
                     ) : (
@@ -164,7 +167,7 @@ function AccountsTable({ rows }: { rows: OpsAccountRow[] }) {
                   </td>
                   <td className="n figures">
                     {r.connections.length > 0 ? (
-                      <Link to={links.connection()} className="ds-btn ds-btn--link">
+                      <Link to={links.connection()} className="ui-link hover:underline">
                         {n(r.connections.length)}
                       </Link>
                     ) : (
@@ -173,7 +176,7 @@ function AccountsTable({ rows }: { rows: OpsAccountRow[] }) {
                   </td>
                   <td className="n figures">
                     {r.usage ? (
-                      <Link to={links.usage} className="ds-btn ds-btn--link">
+                      <Link to={links.usage} className="ui-link hover:underline">
                         {sharePercent(r.usage.share)}
                       </Link>
                     ) : (

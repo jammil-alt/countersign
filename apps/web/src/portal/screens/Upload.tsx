@@ -193,7 +193,7 @@ export function DropZone({
               <li key={r.key} className="flex items-start justify-between gap-3">
                 <span className="min-w-0 truncate text-ink">
                   {r.document ? (
-                    <Link to={documentHref(r.document.id)} className="ds-btn ds-btn--link">
+                    <Link to={documentHref(r.document.id)} className="ui-link hover:underline">
                       {r.filename}
                     </Link>
                   ) : (
@@ -404,7 +404,7 @@ export function RecentDocuments({
                       <Link
                         to={`/documents/${d.id}`}
                         data-testid={`portal-document-${d.id}-open`}
-                        className="ds-btn ds-btn--link"
+                        className="ui-link font-medium text-ink hover:underline"
                       >
                         {d.invoiceNumber
                           ? t("documents.invoiceNumber", { number: d.invoiceNumber })

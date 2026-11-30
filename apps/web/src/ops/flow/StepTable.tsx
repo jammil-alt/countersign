@@ -269,7 +269,7 @@ function StepRow({
         >
           <button
             type="button"
-            className="ds-btn ds-btn--link text-left"
+            className="ui-link text-left text-ink hover:underline"
             data-testid={`flow-list-open-${row.id}`}
             onClick={(e) => {
               e.stopPropagation();

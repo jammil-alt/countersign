@@ -381,7 +381,7 @@ function PastEventRun({
         <p className="mt-3 text-sm text-ink" data-testid="agent-run-event-started">
           Started.{" "}
           {started.map((id) => (
-            <Link key={id} to={`/ops/runs/${id}`} className="ds-btn ds-btn--link mr-2">
+            <Link key={id} to={`/ops/runs/${id}`} className="ui-link mr-2 text-link underline">
               Open the run
             </Link>
           ))}

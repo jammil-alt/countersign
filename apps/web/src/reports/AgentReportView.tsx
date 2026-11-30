@@ -131,7 +131,12 @@ export function AgentReportView({
         title={w("title")}
         meta={periodLabel(report.from, report.to, i18n.intl)}
         action={
-          <a href={csvHref} download className="ds-btn ds-btn--link" data-testid="agent-report-csv">
+          <a
+            href={csvHref}
+            download
+            className="ui-link text-sm text-link hover:underline"
+            data-testid="agent-report-csv"
+          >
             {w("csv")}
           </a>
         }
@@ -225,7 +230,7 @@ export function AgentReportView({
                     <tr key={r.person?.id ?? (r.steppedIn ? "us" : "unknown")}>
                       <td>
                         {link ? (
-                          <Link to={link} className="ds-btn ds-btn--link">
+                          <Link to={link} className="ui-link hover:underline">
                             {name}
                           </Link>
                         ) : (
@@ -260,7 +265,7 @@ export function AgentReportView({
                   <tr key={c.connector}>
                     <td>
                       {c.filter ? (
-                        <Link to={runsLink(c.filter)} className="ds-btn ds-btn--link">
+                        <Link to={runsLink(c.filter)} className="ui-link hover:underline">
                           {c.name}
                         </Link>
                       ) : (
@@ -293,7 +298,7 @@ export function AgentReportView({
                   key={k.kind}
                   title={
                     link ? (
-                      <Link to={link} className="ds-btn ds-btn--link">
+                      <Link to={link} className="ui-link">
                         {title}
                       </Link>
                     ) : (
@@ -309,7 +314,7 @@ export function AgentReportView({
                       return (
                         <li key={r.id ?? words} className="flex justify-between gap-3">
                           {open ? (
-                            <Link to={open} className="ds-btn ds-btn--link truncate">
+                            <Link to={open} className="ui-link truncate hover:underline">
                               {words}
                             </Link>
                           ) : (

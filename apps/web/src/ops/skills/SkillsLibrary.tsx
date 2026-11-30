@@ -327,7 +327,7 @@ function AutomationRow({ automation: a }: { automation: AutomationListItem }) {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="flex flex-wrap items-baseline gap-2">
-          <Link to={automationPath(a.id)} className="ds-btn ds-btn--link">
+          <Link to={automationPath(a.id)} className="ui-link font-medium text-ink hover:underline">
             {a.name}
           </Link>
           <span className="reference text-ink-muted">
@@ -569,7 +569,7 @@ function SkillTable({
                         onClick={() => onOpen(s.id)}
                         aria-haspopup="dialog"
                         data-testid={`skills-row-${s.ref}-open`}
-                        className="ds-btn ds-btn--link text-left"
+                        className="ui-link text-left font-medium text-ink hover:underline"
                       >
                         {s.name}
                       </button>

@@ -151,13 +151,13 @@ export function AutomationEditor() {
 function BackLink({ id, name }: { id: string; name: string }) {
   return (
     <p className="text-sm text-ink-muted">
-      <Link to={LIBRARY_PATHS.processes} className="ds-btn ds-btn--link">
+      <Link to={LIBRARY_PATHS.processes} className="ui-link hover:underline">
         Library · Workflows
       </Link>{" "}
       /{" "}
       <Link
         to={automationPagePath(id)}
-        className="ds-btn ds-btn--link"
+        className="ui-link hover:underline"
         data-testid="flow-auto-back"
       >
         {name}

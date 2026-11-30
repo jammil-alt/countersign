@@ -34,7 +34,7 @@ function OpsExtras({ report }: { report: OpsAgentReport }) {
                   {report.errors.map((e) => (
                     <tr key={e.key}>
                       <td>
-                        <Link to={runsLink(e.filter)} className="ds-btn ds-btn--link font-mono">
+                        <Link to={runsLink(e.filter)} className="ui-link font-mono hover:underline">
                           {e.key}
                         </Link>
                       </td>

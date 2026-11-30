@@ -149,7 +149,7 @@ export function AgentScreen({ tab: asked = "overview" }: { tab?: AgentTab }) {
     <Page testId="portal-agent">
       <PageHeader
         eyebrow={
-          <Link to={PORTAL_PATHS.home} className="ds-btn ds-btn--link">
+          <Link to={PORTAL_PATHS.home} className="ui-link hover:underline">
             {t("nav.home")}
           </Link>
         }
@@ -307,7 +307,7 @@ function OwnView({ id, detail }: { id: string; detail: Detail }) {
           key={packReportPath(r)}
           title={t(r.titleKey)}
           meta={
-            <Link to={packReportPath(r)} className="ds-btn ds-btn--link">
+            <Link to={packReportPath(r)} className="ui-link text-sm text-link hover:underline">
               {t(r.descriptionKey)}
             </Link>
           }
@@ -330,7 +330,7 @@ function Documents({ isAdmin }: { isAdmin: boolean }) {
     <Section
       title={t("agent.documents")}
       action={
-        <Link to={PORTAL_PATHS.upload} className="ds-btn ds-btn--link">
+        <Link to={PORTAL_PATHS.upload} className="ui-link text-sm text-link hover:underline">
           {t("agent.documentsAll")}
         </Link>
       }
@@ -646,7 +646,7 @@ function HowToReach({
       testId="agent-contact"
       meta={
         isAdmin ? (
-          <Link to={PORTAL_PATHS.channels} className="ds-btn ds-btn--link">
+          <Link to={PORTAL_PATHS.channels} className="ui-link text-sm text-link hover:underline">
             {t("agent.reachChange")}
           </Link>
         ) : null
@@ -888,7 +888,7 @@ function RecentRuns({ id }: { id: string }) {
       meta={
         <Link
           to={PORTAL_PATHS.agentRuns(id)}
-          className="ds-btn ds-btn--link"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="agent-recent-all"
         >
           {t("agent.allRuns")}
@@ -953,7 +953,7 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
       title={t("agent.actionItems")}
       meta={
         items.length > 0 ? (
-          <Link to={PORTAL_PATHS.inbox} className="ds-btn ds-btn--link">
+          <Link to={PORTAL_PATHS.inbox} className="ui-link text-sm text-link hover:underline">
             {t("home.openInbox")}
           </Link>
         ) : null
@@ -1171,7 +1171,7 @@ function RunFormRow({
       {started ? (
         <p role="status" className="text-sm text-ink">
           {t("agent.runStarted", { name })}{" "}
-          <Link to={`/runs/${started}`} className="ds-btn ds-btn--link">
+          <Link to={`/runs/${started}`} className="ui-link text-link hover:underline">
             {t("agent.openRun")}
           </Link>
         </p>
