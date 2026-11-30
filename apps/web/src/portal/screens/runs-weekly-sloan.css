@@ -74,6 +74,9 @@
 .ui-daybars__day > i {
   display: block;
   width: 100%;
+  /* A day's bar stays a bar, however few days are drawn (staging, 2026-11-30). */
+  max-width: 24px;
+  align-self: center;
 }
 .ui-daybars__day > i:first-child {
   border-radius: 2px 2px 0 0;

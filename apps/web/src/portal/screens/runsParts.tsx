@@ -11,6 +11,35 @@ import { type RunState, runStateWords, workedMs } from "../status";
 /** The most recent days drawn: about a month. */
 const DAYS_SHOWN = 30;
 
+/**
+ * The fewest days drawn (staging, 2026-11-30: "lets use a different graph here, this looks bad":
+ * one day of runs drew one bar the chart's whole width). The answer leaves out days with no runs,
+ * so the days between are filled in as empty, back to at least two weeks before the latest.
+ */
+const DAYS_AT_LEAST = 14;
+
+/** `YYYY-MM-DD` plus `n` days. */
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The days to draw, oldest first: each day from the first shown to the latest, empty ones too. */
+export function chartDays(days: RunsPerDay): RunsPerDay {
+  const last = days.at(-1);
+  if (!last) return [];
+  const byDay = new Map(days.map((d) => [d.day, d]));
+  const earliest = days[0]?.day ?? last.day;
+  const out: RunsPerDay = [];
+  for (let i = DAYS_SHOWN - 1; i >= 0; i--) {
+    const day = addDays(last.day, -i);
+    if (i >= DAYS_AT_LEAST && day < earliest) continue;
+    out.push(byDay.get(day) ?? { day, runs: 0, failed: 0, done: 0 });
+  }
+  return out;
+}
+
 /** Bottom to top: finished work at the base, what still needs someone on top. */
 const STACK: RunState[] = ["done", "failed", "stopped", "running", "waiting"];
 
@@ -36,9 +65,7 @@ export function dayStates(d: RunsPerDay[number]): Record<RunState, number> {
 
 export function RunsPerDayChart({ days, testId }: { days: RunsPerDay; testId: string }) {
   const { t, fmt } = useI18n();
-  const shown = days
-    .slice(-DAYS_SHOWN)
-    .map((d) => ({ day: d.day, runs: d.runs, by: dayStates(d) }));
+  const shown = chartDays(days).map((d) => ({ day: d.day, runs: d.runs, by: dayStates(d) }));
   const top = Math.max(1, ...shown.map((d) => d.runs));
   const present = STACK.filter((s) => shown.some((d) => d.by[s] > 0));
   const first = shown[0];
@@ -67,6 +94,12 @@ export function RunsPerDayChart({ days, testId }: { days: RunsPerDay; testId: st
               key={d.day}
               className="ui-daybars__day"
               data-testid={`${testId}-${d.day}`}
+              title={t("runsPage.perDay.day", {
+                day: dayText(d.day),
+                parts: STACK.filter((s) => d.by[s] > 0)
+                  .map((s) => `${runStateWords(s, t)}: ${fmt.number(d.by[s])}`)
+                  .join(", "),
+              })}
               aria-label={t("runsPage.perDay.day", {
                 day: dayText(d.day),
                 parts: STACK.filter((s) => d.by[s] > 0)
