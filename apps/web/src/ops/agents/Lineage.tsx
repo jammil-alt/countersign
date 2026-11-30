@@ -164,8 +164,8 @@ function TemplateUpdate({
     return (
       <>
         <span>
-          {out} ({behind}). This copy has no changes of its own, so it is copied in. Nothing to
-          merge.
+          {out} ({behind}). This copy has no changes of its own, so it is copied in as a new
+          version, with nothing to merge.
         </span>
         <Button
           size="sm"

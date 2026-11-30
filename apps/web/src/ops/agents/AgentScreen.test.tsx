@@ -447,7 +447,7 @@ describe("AgentScreen", () => {
     const take = await within(bar).findByTestId("agent-lineage-recopy");
     expect(take).toHaveTextContent("Take v4");
     expect(within(bar).getByTestId("agent-lineage-line")).toHaveTextContent(
-      "This copy has no changes of its own, so it is copied in. Nothing to merge.",
+      "This copy has no changes of its own, so it is copied in as a new version, with nothing to merge.",
     );
     expect(within(bar).getByTestId("agent-lineage-changes")).toHaveAttribute(
       "href",
