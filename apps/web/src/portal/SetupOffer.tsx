@@ -112,7 +112,8 @@ export function SetupOfferButtons({
   return (
     <div className="flex flex-col gap-2" data-testid={`portal-sloan-offer-${messageId}`}>
       {offer.canChoose && offer.choices.length > 0 ? (
-        <div role="group" aria-label={t("sloanOffer.label")} className="flex flex-wrap gap-2">
+        <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
+          <legend className="sr-only">{t("sloanOffer.label")}</legend>
           {offer.choices.map((c, n) => (
             <Button
               key={JSON.stringify(c.call)}
@@ -126,7 +127,7 @@ export function SetupOfferButtons({
               {label(c)}
             </Button>
           ))}
-        </div>
+        </fieldset>
       ) : null}
       {offer.canChoose ? null : (
         <p className="text-sm text-ink-muted" data-testid={`portal-sloan-offer-cant-${messageId}`}>
