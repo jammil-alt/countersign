@@ -114,6 +114,10 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
   tick or remove each item the PR finishes; and drop any item the change makes moot. One line each, saying what is left and where the detail is. A worker in a
   parallel wave puts these lines under "For open.md" in its PR description instead, and the
   coordinator adds them. A session's closing summary names the items it added.
+- **The board follows `docs/open.md`** (owner, 2026-11-30). Each To do and §17 item has an issue on
+  the Mezonas GitHub Project, kept by `tracking.yml`, never by hand. A PR that works on an item says
+  "Part of #n" in its description (the issue labelled `open.md` with the item's title); its card
+  moves to In progress, and to Done once a PR removes the item from `open.md`.
 - **A migration merges only if** its number is higher than every migration on `main` and its journal
   `when` is newer than `main`'s latest. Otherwise renumber it and regenerate its snapshot and journal
   entry from `main`'s latest. Numbers are confirmed at merge time, not reserved ahead.
