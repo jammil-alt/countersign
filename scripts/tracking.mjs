@@ -288,11 +288,12 @@ export function boardPlan({ issues, pulls, values }) {
     const set = Object.entries(want).filter(([field, option]) => card?.[field] !== option);
     if (!card || set.length) out.push({ issue, itemId: card?.itemId ?? null, set });
   }
-  // Work in flight, in open.md or not: each open PR (not a bot's) is a card In progress, and a PR
+  // Work in flight, in open.md or not: each open PR (not Dependabot's) is a card In progress, and a PR
   // card whose PR has closed is Done.
   const open = new Set();
   for (const p of pulls) {
-    if (p.user?.type === "Bot") continue;
+    // draft-pr.yml opens sessions' PRs as github-actions, so only Dependabot's are left out.
+    if (p.user?.login?.startsWith("dependabot")) continue;
     open.add(p.number);
     const card = values.get(p.number);
     if (card?.Status !== "In progress") {
