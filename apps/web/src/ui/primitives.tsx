@@ -2,8 +2,14 @@
 // (ds-btn, ds-pill, ds-tag, ds-card, ds-avatar, ds-banner, ds-empty), so screens say `<Badge>` and
 // `<Button>` and get the brand. Colours come only from the token theme in styles.css (bg-surface,
 // text-ink-muted, border-line, …), never raw values.
-import { type ButtonHTMLAttributes, type ReactNode, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import {
+  type ButtonHTMLAttributes,
+  createContext,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
+import { Link, NavLink, useParams } from "react-router-dom";
 import { useI18n } from "../i18n/i18n";
 import { cx } from "./cx";
 import { Icon, type IconName } from "./icons";
@@ -268,6 +274,37 @@ export function SectionLabel({ children, action }: { children: ReactNode; action
   );
 }
 
+/**
+ * A whole screen shown as one section of another page (a pack's report on an agent's page): its
+ * PageHeader becomes a section head, so the page doesn't get a second page title, and the screen
+ * sits on the page as its other sections do, not squeezed inside a card (staging, 2026-11-30).
+ * `link` opens the screen on its own.
+ */
+const EmbeddedPageContext = createContext<{ link?: { to: string; label: string } } | null>(null);
+
+export function EmbeddedPage({
+  link,
+  children,
+}: {
+  link?: { to: string; label: string };
+  children: ReactNode;
+}) {
+  return (
+    <EmbeddedPageContext.Provider value={link ? { link } : {}}>
+      {children}
+    </EmbeddedPageContext.Provider>
+  );
+}
+
+/**
+ * The route's `:id` for a screen, or none when the screen is embedded in another page: there the
+ * id is the page's (an agent's), not the screen's (a vendor's, a request's).
+ */
+export function useScreenId(): string | undefined {
+  const { id } = useParams();
+  return useContext(EmbeddedPageContext) ? undefined : id;
+}
+
 export function PageHeader({
   title,
   subtitle,
@@ -287,6 +324,28 @@ export function PageHeader({
   leading?: ReactNode;
   badge?: ReactNode;
 }) {
+  const embedded = useContext(EmbeddedPageContext);
+  if (embedded) {
+    return (
+      <header className="ui-section__head mb-4 flex-wrap gap-y-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="type-subheading text-ink">{title}</h2>
+            {badge}
+          </div>
+          {subtitle ? <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p> : null}
+        </div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3">
+          {embedded.link ? (
+            <Link to={embedded.link.to} className="ui-link text-sm">
+              {embedded.link.label}
+            </Link>
+          ) : null}
+          {actions}
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="flex min-w-0 items-start gap-4">

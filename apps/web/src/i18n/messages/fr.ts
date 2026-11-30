@@ -2624,6 +2624,7 @@ export const fr: Messages = {
   "adjust.unchanged": "{label} vaut déjà {value}.", // fluent review
   "adjust.requested":
     "Cela dépasse ce que nous avons configuré, c'est donc arrivé chez nous comme demande n° {number}. Nous répondrons là-bas.", // fluent review
+  "agent.openReport": "Ouvrir le rapport complet",
   "agent.about": "Ce que fait {name}",
   "agent.aboutNone": "Nous n’avons pas encore décrit {name}.",
   "agent.status": "Statut",

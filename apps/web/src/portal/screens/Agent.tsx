@@ -45,6 +45,7 @@ import {
   Button,
   buttonClass,
   Card,
+  EmbeddedPage,
   EmptyState,
   ErrorNotice,
   PageHeader,
@@ -302,19 +303,15 @@ function OwnView({ id, detail }: { id: string; detail: Detail }) {
   if (reports.length === 0) return null;
   return (
     <div className="flex flex-col gap-5" data-testid="agent-own-view">
+      {/* Staging, 2026-11-30: a report is a whole screen, so it shows as a section of this page
+          (its title as the section's head), not inside a card that doubled its title and left
+          its tiles flush to the card's edge. */}
       {reports.map((r) => (
-        <Card
-          key={packReportPath(r)}
-          title={t(r.titleKey)}
-          meta={
-            <Link to={packReportPath(r)} className="ui-link text-sm text-link hover:underline">
-              {t(r.descriptionKey)}
-            </Link>
-          }
-          testId={`agent-pack-report-${r.pack}-${r.slug}`}
-        >
-          <r.Component />
-        </Card>
+        <section key={packReportPath(r)} data-testid={`agent-pack-report-${r.pack}-${r.slug}`}>
+          <EmbeddedPage link={{ to: packReportPath(r), label: t("agent.openReport") }}>
+            <r.Component />
+          </EmbeddedPage>
+        </section>
       ))}
     </div>
   );

@@ -2580,6 +2580,7 @@ export const es: Messages = {
   "adjust.unchanged": "{label} ya es {value}.", // fluent review
   "adjust.requested":
     "Eso va más allá de lo que configuramos, así que nos llegó como solicitud n.º {number}. Responderemos allí.", // fluent review
+  "agent.openReport": "Abrir el informe completo",
   "agent.about": "Qué hace {name}",
   "agent.aboutNone": "Aún no hemos escrito una descripción de {name}.",
   "agent.status": "Estado",

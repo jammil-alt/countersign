@@ -31,6 +31,26 @@
   text-decoration-line: underline;
   text-decoration-color: currentColor;
 }
+/* A link that is a whole row (a title over a line of when and how long): only its first line, the
+ * title, is underlined; the line under it stays plain (staging, 2026-11-30). */
+.ui-link--lead,
+.ui-link--lead:hover {
+  text-decoration-line: none;
+}
+.ui-link--lead:not(:has(> *)),
+.ui-link--lead > :first-child:not(.flex-col),
+.ui-link--lead > .flex-col > :first-child {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ui-link--lead:hover:not(:has(> *)),
+.ui-link--lead:hover > :first-child:not(.flex-col),
+.ui-link--lead:hover > .flex-col > :first-child {
+  text-decoration-color: currentColor;
+}
+
 /* A ghost button with words in it read as plain text until hovered: it gets the secondary button's
  * border. Icon-only ghost buttons stay bare (the icon is the cue). */
 .ds-btn--ghost:not(.ds-btn--icon) {

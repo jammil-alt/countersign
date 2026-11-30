@@ -2,7 +2,7 @@
 // registry (./registry.ts). The back office's pack screens are in ./opsScreens.tsx, so the portal's
 // first load (scripts/web-size.mjs) never carries the back office's client frame.
 import { lazy, Suspense } from "react";
-import { useParams } from "react-router-dom";
+import { useScreenId } from "../ui/primitives";
 import { BankTransactionsView } from "./bookkeeping/BankTransactions";
 import { ReconciliationsView } from "./bookkeeping/Reconciliations";
 import { CatalogView, PriceWatchView } from "./materials/Reports";
@@ -16,14 +16,14 @@ import { MasterItemView, VendorCatalogView } from "./materials/VendorCatalog";
 export const PortalPriceWatchScreen = () => <PriceWatchView />;
 // §1.88: the catalog, or one master item's page (its vendors side by side) when the route names it.
 export function PortalCatalogScreen() {
-  const { id } = useParams();
+  const id = useScreenId();
   return id ? <MasterItemView /> : <CatalogView />;
 }
 // §1.88: the vendor catalog, read only; `…/vendor-catalog/:id` opens that vendor.
 export const PortalVendorCatalogScreen = () => <VendorCatalogView />;
 // P-9: the list, or one request's page when the route names it.
 export function PortalRequestsScreen() {
-  const { id } = useParams();
+  const id = useScreenId();
   return id ? <RequestView /> : <RequestsView />;
 }
 

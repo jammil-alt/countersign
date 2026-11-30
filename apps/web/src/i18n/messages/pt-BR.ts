@@ -2585,6 +2585,7 @@ export const ptBR: Messages = {
   "adjust.unchanged": "{label} já é {value}.", // fluent review
   "adjust.requested":
     "Isso vai além do que configuramos, então chegou até nós como solicitação nº {number}. Responderemos lá.", // fluent review
+  "agent.openReport": "Abrir o relatório completo",
   "agent.about": "O que {name} faz",
   "agent.aboutNone": "Ainda não escrevemos uma descrição de {name}.",
   "agent.status": "Status",

@@ -24,6 +24,7 @@ import {
   Loading,
   PageHeader,
   SectionLabel,
+  useScreenId,
 } from "../../ui/primitives";
 import { dayLabel } from "../../usage/format";
 import { CATEGORY_LABEL, UNIT_LABEL } from "./types";
@@ -596,7 +597,8 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
  * (`…/vendor-catalog/<vendor id>`), else the first.
  */
 export function VendorCatalogView({ clientId }: { clientId?: string }) {
-  const { id } = useParams();
+  // Embedded on an agent's page, the route's id is the agent's, not a vendor's.
+  const id = useScreenId();
   const navigate = useNavigate();
   const { t, intl } = useI18n();
   const { report, error, loading, reload } = useVendorReport("vendor-catalog", clientId);
