@@ -164,10 +164,17 @@ test("board: Status from the facts, Area and Kind from labels, only what differs
   );
 });
 
-test("board: each open PR is In progress, a closed PR's card Done, bots' PRs left out", () => {
+test("board: each open PR is In progress, a closed PR's card Done, Dependabot's left out", () => {
   const pulls = [
     { number: 30, node_id: "PR_30", title: "Fix a thing", body: "", user: { type: "User" } },
-    { number: 31, node_id: "PR_31", title: "Bump x", body: "", user: { type: "Bot" } },
+    { number: 31, node_id: "PR_31", title: "Bump x", body: "", user: { login: "dependabot[bot]" } },
+    {
+      number: 35,
+      node_id: "PR_35",
+      title: "Draft",
+      body: "",
+      user: { login: "github-actions[bot]" },
+    },
     { number: 32, node_id: "PR_32", title: "Ongoing", body: "", user: { type: "User" } },
   ];
   const values = new Map([
@@ -180,6 +187,7 @@ test("board: each open PR is In progress, a closed PR's card Done, bots' PRs lef
     changes.map((c) => [c.issue.number, c.itemId, Object.fromEntries(c.set)]),
     [
       [30, null, { Status: "In progress" }],
+      [35, null, { Status: "In progress" }],
       [33, "P33", { Status: "Done" }],
     ],
   );
