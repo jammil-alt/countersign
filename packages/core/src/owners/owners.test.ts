@@ -48,6 +48,25 @@ describe("areas", () => {
     expect(processArea({ set: "astrology" })).toBe("general");
     expect(processArea({})).toBe("general");
   });
+
+  it("then the one area of the actions a v5 workflow uses (agent setup AS2)", () => {
+    // A v5 workflow that names no area and uses no pack skill no longer falls to General.
+    expect(processArea({ actionAreas: ["purchasing", "shared"] })).toBe("purchasing");
+    // An action of a pack with no area of its own reads as its pack's.
+    expect(processArea({ actionAreas: ["materials"] })).toBe("purchasing");
+    expect(processArea({ actionAreas: ["materials", "purchasing"] })).toBe("purchasing");
+    // Two areas, or only the shared records, say nothing.
+    expect(processArea({ actionAreas: ["purchasing", "bookkeeping"] })).toBe("general");
+    expect(processArea({ actionAreas: ["shared"] })).toBe("general");
+    // What the operator set, the template declared or a pack names comes first.
+    expect(processArea({ set: "sales", actionAreas: ["purchasing"] })).toBe("sales");
+    expect(processArea({ declared: "receivables", actionAreas: ["purchasing"] })).toBe(
+      "receivables",
+    );
+    expect(processArea({ requiresPacks: ["bookkeeping"], actionAreas: ["purchasing"] })).toBe(
+      "bookkeeping",
+    );
+  });
 });
 
 describe("names", () => {

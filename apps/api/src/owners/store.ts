@@ -3,6 +3,7 @@
 // lists the client's owners), so existing clients get theirs without a backfill script. Every
 // function runs inside the caller's client-scoped transaction (invariant 1).
 
+import { bundleActionAreas, type ToolRegistry } from "@countersign/agents";
 import {
   defaultOwnerDefinition,
   nextOwnerName,
@@ -42,6 +43,8 @@ export async function areaOfAgent(
   agentId: string,
   definition: { area?: string | undefined; skills?: readonly { skill: string }[] } | undefined,
   skill: (id: string) => Pick<SkillDefinition, "requiresPacks"> | undefined,
+  /** The areas of the actions its v5 workflows use (`bundleActionAreas`, agent setup AS2). */
+  actionAreas?: readonly string[],
 ): Promise<OwnerArea> {
   const [row] = await tx
     .select({ area: agent.area })
@@ -51,6 +54,7 @@ export async function areaOfAgent(
     set: row?.area,
     declared: definition?.area,
     requiresPacks: packsOf(definition?.skills, skill),
+    actionAreas,
   });
 }
 
@@ -153,7 +157,11 @@ export async function ownerMemory(
 export async function processesOf(
   tx: Tx,
   tenantId: string,
-  platform: { catalog: { get(id: string): Pick<SkillDefinition, "requiresPacks"> | undefined } },
+  platform: {
+    catalog: { get(id: string): Pick<SkillDefinition, "requiresPacks"> | undefined };
+    /** With it, the areas of the actions its v5 workflows use count too (agent setup AS2). */
+    tools?: ToolRegistry;
+  },
 ): Promise<{ agentId: string; name: string; area: OwnerArea; areaSet: boolean }[]> {
   const rows = await tx
     .select({
@@ -188,6 +196,9 @@ export async function processesOf(
         set: r.area,
         declared: definition?.area,
         requiresPacks: packsOf(definition?.skills, (id) => platform.catalog.get(id)),
+        ...(platform.tools
+          ? { actionAreas: bundleActionAreas(r.bundle as never, platform.tools) }
+          : {}),
       }),
       areaSet: r.area !== null,
     };

@@ -342,18 +342,8 @@ describe.skipIf(!h)("the Bill clerk", () => {
     expect(fork.status, JSON.stringify(fork.json)).toBe(200);
     clerkId = j(fork.json).agent.id;
     clerkVersion = j(fork.json).version.id;
-    // Without QuickBooks bound, the writes have no connection: it can't publish.
-    const early = await H.call(
-      OPERATOR,
-      "POST",
-      `/api/ops/agents/${clerkId}/versions/${clerkVersion}/publish`,
-    );
-    expect(early.status).toBe(422);
-    expect(JSON.stringify(early.json)).toContain("connection_missing");
-    const bound = await H.call(OPERATOR, "PATCH", `/api/ops/agents/${clerkId}/operation`, {
-      bindings: { qbo: connectionId },
-    });
-    expect(bound.status, JSON.stringify(bound.json)).toBe(200);
+    // Agent setup AS2: the client's only connected QuickBooks is linked at copy, by code.
+    expect(j(fork.json).agent.bindings).toMatchObject({ qbo: connectionId });
     // Bound, but QuickBooks started low risk: its bill updates are off until the client allows.
     const held = await H.call(
       OPERATOR,

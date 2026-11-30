@@ -509,6 +509,60 @@ describe("AgentScreen", () => {
       "href",
       `/ops/agents/${ID}/merge?mode=update`,
     );
+    expect(within(bar).getByTestId("agent-lineage-update-link")).toHaveTextContent(
+      "Review the merge",
+    );
+    expect(line).toHaveTextContent("A newer template version is out (1 version behind).");
+    expect(within(bar).queryByTestId("agent-lineage-recopy")).not.toBeInTheDocument();
+  });
+
+  it("takes a newer template version in one click when the draft has no changes of its own", async () => {
+    // AS3: a copy whose only version is a draft forked from v3, with the template at v4.
+    const agent = { ...AGENT_SUMMARY, templateId: TEMPLATE_ID };
+    let taken = false;
+    const { api, user } = setup(BASE, {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent,
+        live: null,
+        latest: { ...AGENT_DETAIL.live, basedOnTemplateVersionId: versionId(3) },
+        update: taken
+          ? null
+          : {
+              available: true,
+              behind: 1,
+              baseVersionId: versionId(3),
+              templateLiveVersionId: versionId(4),
+              templateLiveVersion: 4,
+              recopy: true,
+              releaseNote: null,
+            },
+      }),
+      [`GET /api/ops/agents/${TEMPLATE_ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent: { ...TEMPLATE, id: TEMPLATE_ID, name: "Bill clerk", slug: "bill-clerk" },
+        versions: [{ ...AGENT_DETAIL.versions[0], id: versionId(3), version: 3 }],
+      }),
+      [`POST /api/ops/agents/${ID}/update`]: () => {
+        taken = true;
+        return { version: { ...AGENT_DETAIL.versions[0], version: 3, status: "draft" } };
+      },
+    });
+    const bar = await screen.findByTestId("agent-bar");
+    const take = await within(bar).findByTestId("agent-lineage-recopy");
+    expect(take).toHaveTextContent("Take v4");
+    expect(within(bar).getByTestId("agent-lineage-line")).toHaveTextContent(
+      "This copy has no changes of its own, so it is copied in as a new version, with nothing to merge.",
+    );
+    expect(within(bar).getByTestId("agent-lineage-changes")).toHaveAttribute(
+      "href",
+      `/ops/agents/${ID}/merge?mode=update`,
+    );
+    await user.click(take);
+    await waitFor(() => expect(api.calls).toContain(`POST /api/ops/agents/${ID}/update`));
+    await waitFor(() =>
+      expect(within(bar).queryByTestId("agent-lineage-recopy")).not.toBeInTheDocument(),
+    );
   });
 
   it("names its connection and skills from the agent, without waiting on the catalogs", async () => {

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ToolSpec } from "../schemas/tool";
-import { actionKind, buildActionCatalog, fieldsFromSchema, resolveMerged } from "./catalog";
+import {
+  actionKind,
+  buildActionCatalog,
+  fieldsFromSchema,
+  resolveMerged,
+  workflowActionAreas,
+} from "./catalog";
+import { Workflow } from "./schema";
 
 const spec = (over: Partial<ToolSpec> & Pick<ToolSpec, "id">): ToolSpec =>
   ({
@@ -96,5 +103,63 @@ describe("the action catalog", () => {
       { name: "due", type: "date", required: false },
       { name: "paid", type: "yes_no", required: false },
     ]);
+  });
+});
+
+describe("the areas of a workflow's actions (agent setup AS2)", () => {
+  const specs = new Map(
+    [
+      spec({ id: "qbo.bill.create", source: "qbo", connector: "qbo", sideEffect: "external" }),
+      spec({ id: "qbo.vendor.query", source: "qbo" }),
+      spec({ id: "materials.vendor_items.register", source: "materials", area: "purchasing" }),
+      spec({ id: "materials.prices.read", source: "materials" }),
+      spec({ id: "records.vendor.find", area: "shared" }),
+    ].map((s) => [s.id, s]),
+  );
+  const wf = (actions: string[]) =>
+    Workflow.parse({
+      schemaVersion: 5,
+      triggers: [{ id: "t1", on: { type: "event", event: "document.extracted" } }],
+      outputs: [{ id: "o", name: "Done", kind: "nothing" }],
+      steps: [
+        ...actions.map((a, i) => ({
+          id: `s${i}`,
+          kind: "do",
+          name: `Step ${i}`,
+          doneBy: "rules",
+          uses: { type: "action", action: a },
+        })),
+        { id: "s_end", kind: "end", name: "Done", outputs: ["o"] },
+      ],
+    });
+
+  it("reads each action's area, or the pack it comes from; a connector's action has none", () => {
+    const areas = workflowActionAreas(
+      [
+        {
+          enabled: true,
+          workflow: wf([
+            "qbo.bill.create",
+            "qbo.vendor.query",
+            "materials.vendor_items.register",
+            "materials.prices.read",
+            "records.vendor.find",
+            "email.send",
+            "nobody.knows",
+          ]),
+        },
+      ],
+      (id) => specs.get(id),
+      new Set(["qbo"]),
+    );
+    expect(areas).toEqual(["materials", "purchasing", "shared"]);
+  });
+
+  it("skips a disabled workflow", () => {
+    const areas = workflowActionAreas(
+      [{ enabled: false, workflow: wf(["materials.vendor_items.register"]) }],
+      (id) => specs.get(id),
+    );
+    expect(areas).toEqual([]);
   });
 });
