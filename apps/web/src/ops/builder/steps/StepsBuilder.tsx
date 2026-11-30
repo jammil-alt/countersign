@@ -1150,7 +1150,7 @@ export function changedSteps(before: Workflow, after: Workflow): ReadonlySet<str
 }
 
 /**
- * Owner, 2026-11-30: the step's address to bring to Claude ("C-4f2a91/A-9b1c3e/5"), numbered as
+ * Owner, 2026-11-30: the step's address to bring to Claude ("A-9b1c3e/5"), numbered as
  * the chart numbers it in the version open here; Claude's lookup reads an address in what is live
  * and says where a draft ahead of live numbers it differently.
  */
@@ -1166,7 +1166,6 @@ function StepAddressLine(p: {
   const list = (p.bundle as StoredBundle | null)?.workflows ?? [];
   const i = list.findIndex((w) => w.slug === p.slug);
   const address = formatAddress({
-    clientId: p.agent.kind === "client" ? (p.agent.tenantId ?? null) : null,
     agentId: p.agent.id,
     ...(list.length > 1 && i >= 0 ? { workflow: i + 1 } : {}),
     step: number,

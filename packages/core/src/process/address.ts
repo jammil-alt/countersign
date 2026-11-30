@@ -3,11 +3,13 @@
 // agent's codes (`C-`, `A-` and the last 6 hex characters of the id, as a run's `R-` is), the
 // version, and the step's number as the chart and the SOP show it ("5 A1", "6.2"; ./numbers.ts).
 //
-//   C-4f2a91/A-9b1c3e/5A1        the step as it is in the agent's latest version
-//   C-4f2a91/A-9b1c3e/v7/5A1     pinned to version 7
-//   C-4f2a91/A-9b1c3e/W2/3       an agent with more than one workflow: its 2nd, step 3
-//   A-9b1c3e/v3/4                a template's (no client)
-//   R-1a2b3c/5A1                 that step in run R-1a2b3c (the run pins its version)
+//   A-9b1c3e/5A1          the step as it is live in that agent (a client's agent or a template)
+//   A-9b1c3e/W2/3         an agent with more than one workflow: its 2nd, step 3
+//   A-9b1c3e/v7/5A1       pinned to version 7 (read; nothing writes it)
+//   R-1a2b3c/5A1          that step in run R-1a2b3c (the run pins its version)
+//
+// Owner, 2026-11-30: no client part. An agent's id is unique and it belongs to one client, so its
+// code says which client; `C-<code>/` before it is still read, and must agree.
 //
 // DECISION: a step's number moves when a step is added before it, so an address names the step in
 // one version; the lookup turns it into the step's own id, which never changes, before anything is
@@ -99,8 +101,6 @@ export function numberOf(workflow: { steps?: unknown }, stepId: string): string 
 }
 
 export interface StepAddress {
-  /** The client's id, or null for a template. */
-  clientId: string | null;
   agentId: string;
   /** Left out: the agent's latest version. */
   version?: number;
@@ -110,10 +110,9 @@ export interface StepAddress {
   step?: string;
 }
 
-/** `C-4f2a91/A-9b1c3e/v7/5A1`. */
+/** `A-9b1c3e/5A1` (with `v7/` before the step when a version is given). */
 export function formatAddress(a: StepAddress): string {
   return [
-    ...(a.clientId ? [clientCode(a.clientId)] : []),
     agentCode(a.agentId),
     ...(a.version !== undefined ? [`v${a.version}`] : []),
     ...(a.workflow !== undefined ? [`W${a.workflow}`] : []),

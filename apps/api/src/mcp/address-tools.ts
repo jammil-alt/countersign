@@ -1,5 +1,5 @@
 // Finding a step from what someone brings (owner, 2026-11-30): a step's address
-// (`C-4f2a91/A-9b1c3e/v7/5A1`, core process/address.ts), or a run's step (`R-1a2b3c/5A1`) from an
+// (`A-9b1c3e/5A1`, core process/address.ts), or a run's step (`R-1a2b3c/5A1`) from an
 // error, a question or a client's feedback. `lookup` resolves either through the back office's own
 // routes as this operator, and answers where it is (client, agent, version, workflow, step), what
 // the step is set to do, what happened in a run, and its address in the latest version, which is
@@ -19,6 +19,8 @@ import {
   shortRunId,
   stepAt,
 } from "@countersign/core";
+import { agent, withTenants } from "@countersign/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, invokeRoute, type RouteInput } from "../http";
 import { agentHeader, agentRead, ownSettings } from "./agent-read";
@@ -42,33 +44,36 @@ function ambiguous(what: string, list: { id: string; name: string }[]): HttpErro
 }
 
 /** The one client, and its agent, a step address's codes name; refused when not exactly one. */
+/**
+ * The one agent an address's code names: a client's agent among the clients this operator serves,
+ * or a template. An agent's id is unique and it belongs to one client, so the code alone says
+ * which client (owner, 2026-11-30); a `C-` code, where given, must agree.
+ */
 async function agentOf(ctx: OpsToolCtx, a: StepParsed): Promise<string> {
-  if (a.client) {
-    const clients = ctx.session.memberships.filter(
-      (m) =>
-        ctx.session.servedTenantIds.includes(m.tenantId) &&
-        codeMatches(a.client as string, m.tenantId),
-    );
-    if (clients.length === 0)
-      throw new HttpError(404, "not_found", "no client you serve has that code");
-    if (clients.length > 1) {
-      throw ambiguous(
-        "client",
-        clients.map((c) => ({ id: c.tenantId, name: c.tenantName ?? c.tenantId })),
-      );
-    }
-    const client = clients[0]?.tenantId as string;
-    const { agents } = await route(ctx, routes.opsClientAgents, { params: { id: client } });
-    return one("agent of that client", agents, a.agent);
-  }
+  const served = ctx.session.servedTenantIds;
+  const db = ctx.c.get("req").services().db;
+  const clients = served.length
+    ? await withTenants(db, served, (tx) =>
+        tx
+          .select({ id: agent.id, name: agent.name, tenantId: agent.tenantId })
+          .from(agent)
+          .where(
+            and(
+              inArray(agent.tenantId, served),
+              eq(agent.testCopy, false),
+              sql`right(replace(${agent.id}::text, '-', ''), 6) = ${a.agent}`,
+            ),
+          ),
+      )
+    : [];
   const { templates } = await route(ctx, routes.opsTemplates, {});
-  return one("template", templates, a.agent);
-}
-
-function one(what: string, list: readonly { id: string; name: string }[], code: string): string {
-  const hits = list.filter((x) => codeMatches(code, x.id));
-  if (hits.length === 0) throw new HttpError(404, "not_found", `no ${what} has that code`);
-  if (hits.length > 1) throw ambiguous(what, hits);
+  const hits = [
+    ...clients.filter((x) => !a.client || (x.tenantId && codeMatches(a.client, x.tenantId))),
+    ...(a.client ? [] : templates.filter((x) => codeMatches(a.agent, x.id))),
+  ];
+  if (hits.length === 0)
+    throw new HttpError(404, "not_found", "no agent you can reach has that code");
+  if (hits.length > 1) throw ambiguous("agent", hits);
   return (hits[0] as { id: string }).id;
 }
 
@@ -107,7 +112,7 @@ export async function resolveStepAddress(ctx: OpsToolCtx, text: string): Promise
     throw new HttpError(
       422,
       "invalid_address",
-      "not a step's address: C-<client code>/A-<agent code>[/v<version>][/W<workflow>]/<step number>, e.g. C-4f2a91/A-9b1c3e/5A1",
+      "not a step's address: A-<agent code>[/W<workflow>]/<step number>, e.g. A-9b1c3e/5A1",
     );
   }
   const found = await stepIn(ctx, a);
@@ -118,11 +123,7 @@ export async function resolveStepAddress(ctx: OpsToolCtx, text: string): Promise
 export async function resolveAgentAddress(ctx: OpsToolCtx, text: string): Promise<string> {
   const a = parseAddress(text);
   if (a?.kind !== "step") {
-    throw new HttpError(
-      422,
-      "invalid_address",
-      "not an agent's address: C-<client code>/A-<agent code>",
-    );
+    throw new HttpError(422, "invalid_address", "not an agent's address: A-<agent code>");
   }
   return agentOf(ctx, a);
 }
@@ -204,7 +205,6 @@ function whereNow(
   return {
     address: now.number
       ? formatAddress({
-          clientId: read.agent.tenantId,
           agentId: read.agent.id,
           ...(now.many ? { workflow: now.i + 1 } : {}),
           step: now.number,
@@ -328,7 +328,7 @@ const lookup: Tool<OpsToolCtx> = {
   name: "lookup",
   title: "Look up a step or a run's step",
   description:
-    "Find what someone brought: a step's address (C-4f2a91/A-9b1c3e/5A1, with /W2 for an agent's 2nd workflow; A-…/… for a template; it means what is live there) or a run's step (R-1a2b3c/5A1, or R-1a2b3c alone; the run pins the version it ran). Answers the client, agent, version and workflow, the step's settings, and for a run what happened at that step: each attempt's input, output and outcome, its tool calls, the changes it proposed with their before state, and what it waits on. address is the step in what is live now (draftNumber where a draft ahead of live numbers it differently): give it to agent_step_update or agent_edit to change the step.",
+    "Find what someone brought: a step's address (A-9b1c3e/5A1, with /W2 for an agent's 2nd workflow; the agent's code alone says which client, or that it is a template; it means what is live there) or a run's step (R-1a2b3c/5A1, or R-1a2b3c alone; the run pins the version it ran). Answers the client, agent, version and workflow, the step's settings, and for a run what happened at that step: each attempt's input, output and outcome, its tool calls, the changes it proposed with their before state, and what it waits on. address is the step in what is live now (draftNumber where a draft ahead of live numbers it differently): give it to agent_step_update or agent_edit to change the step.",
   input: z.strictObject({
     ref: z.string().trim().min(3).max(200).describe("A step's address or a run's step reference"),
   }),
@@ -345,7 +345,7 @@ const lookup: Tool<OpsToolCtx> = {
       throw new HttpError(
         422,
         "invalid_address",
-        "not an address: a step's (C-4f2a91/A-9b1c3e/5A1) or a run's step (R-1a2b3c/5A1)",
+        "not an address: a step's (A-9b1c3e/5A1) or a run's step (R-1a2b3c/5A1)",
       );
     }
     const out = a.kind === "run" ? await lookRun(ctx, a) : await lookStep(ctx, a);

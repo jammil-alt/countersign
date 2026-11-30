@@ -70,11 +70,11 @@ describe("step addresses", () => {
   });
 
   it("writes and reads an address and a run step reference", () => {
-    const a = formatAddress({ clientId: CLIENT, agentId: AGENT, version: 7, step: "2 A1" });
-    expect(a).toBe("C-4f2a91/A-9b1c3e/v7/2A1");
+    const a = formatAddress({ agentId: AGENT, version: 7, step: "2 A1" });
+    expect(a).toBe("A-9b1c3e/v7/2A1");
     expect(parseAddress(a)).toEqual({
       kind: "step",
-      client: "4f2a91",
+      client: null,
       agent: "9b1c3e",
       version: 7,
       workflow: null,

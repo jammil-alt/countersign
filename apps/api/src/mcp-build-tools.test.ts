@@ -843,7 +843,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
   // Owner, 2026-11-30: a step's address (what is live there) and a run's step, found and changed.
   it("finds a step by its address and a run's step by its reference, and changes the step by address", async () => {
     const tail = (id: string) => id.replace(/-/g, "").slice(-6);
-    const address = `C-${tail(H.A.tenantId)}/A-${tail(clientAgent)}/1`;
+    const address = `A-${tail(clientAgent)}/1`;
     let r = await ok("lookup", { ref: address });
     expect(r.text).toContain("Step 1 of");
     expect(r.data()).toMatchObject({

@@ -188,7 +188,7 @@ const Address = z
   .min(3)
   .max(200)
   .describe(
-    "A step's address instead of agent and step: C-<client code>/A-<agent code>[/v<version>][/W<workflow>]/<step number>, as lookup and the back office show it",
+    "A step's address instead of agent and step: A-<agent code>[/W<workflow>]/<step number>, as lookup and the back office show it",
   );
 
 /**
