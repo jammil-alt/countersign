@@ -167,6 +167,13 @@ describe("the model's answer", () => {
     ).toBe(false);
   });
 
+  it("reads a done without confirmed as not confirmed", () => {
+    const parsed = ConverseAnswer.parse({ action: "done", result: { quote: "58.00 a sheet" } });
+    expect(parsed).toMatchObject({ action: "done", confirmed: false });
+    expect(doneProblem(parsed as never, false, "ask")).toBeNull();
+    expect(doneProblem(parsed as never, true, "confirm")).toMatch(/hasn't/);
+  });
+
   it("finishes only after a confirmed confirm, when asked to confirm", () => {
     const done = { action: "done" as const, result: {}, confirmed: true };
     expect(doneProblem(done, true, "ask")).toMatch(/confirm/);
