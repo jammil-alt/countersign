@@ -1,7 +1,7 @@
 # Change management policy
 
 **Twelve Thirty-Four Consulting LLC, doing business as Mezonas**
-**Draft for the owner to adopt.** Version 0.1 · Drafted 2026-11-22 · Owner: Jammil, Founder & CEO (security officer) · Not yet adopted
+**Draft for the owner to adopt.** Version 0.2 · Drafted 2026-11-22, revised 2026-11-30 · Owner: Jammil, Founder & CEO (security officer) · Not yet adopted
 
 > This is a draft (docs/plan.md §1.218). It writes down how we already change the product, so an
 > auditor can test it against SOC 2 CC8.1. It takes effect when the owner adopts it: set the
@@ -55,7 +55,12 @@ The information security policy (§5) states the rules in short; this policy is 
    and waits for the production environment's approval in GitHub (the security officer).
 3. A hand-run deploy (`quick-deploy.yml`) goes to staging only, carries no new migrations, and is
    for trying a branch, never for production.
-4. Each production release's tag and deploy run are its record (GitHub).
+4. Deploys to staging, from `main` or by hand, need no security test (security testing policy
+   §5.1).
+5. A **full release** (`vX.Y.0`) also needs a passing pentest report for its commit (security
+   testing policy §5.2). A **quick fix** (`vX.Y.Z`) is built from the production release tag and
+   follows that policy's §5.3 instead.
+6. Each production release's tag and deploy run are its record (GitHub).
 
 ## 6. Emergency changes
 
@@ -80,7 +85,7 @@ shows the database can be brought back from its history.
 ## 9. Evidence
 
 - Each change: its pull request, with its checks and approval (GitHub).
-- Each release: its tag and the deploy run (GitHub Actions).
+- Each release: its tag and the deploy run (GitHub Actions); for a full release, its signed pentest report.
 - Each emergency change: the written reason in its pull request.
 
 ## 10. Review and exceptions
@@ -93,3 +98,4 @@ security officer's written approval, a reason and an end date.
 | Date | Version | Change | Approved |
 |---|---|---|---|
 | 2026-11-22 | 0.1 | First draft, for the owner to adopt | Not yet |
+| 2026-11-30 | 0.2 | §5: full releases need a pentest report; quick fixes; staging deploys untouched | Not yet |

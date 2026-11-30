@@ -75,6 +75,8 @@ Next:
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
+- [ ] **The AI pentest, CHG-9** [decision, then code]: adopt `docs/policies/security-testing.md`,
+  decide `docs/pentest-plan.md` §13, then build PT-1–PT-10 (§14.2).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
 
 ## Where things stand
@@ -403,6 +405,11 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
 - T3 a page for the client's audit log (the CSV export exists; LOG-3 in `controls.ts` still says
   not built) [code]; T4 a yearly task for audit retention past 6 years [owner]; T9 Sentry's BAA or
   strict scrubber tests [decision]; T10 a penetration test [owner, later].
+- The AI pentest (`docs/pentest-plan.md`): adopt the security testing policy and the change
+  management policy's 0.2 [owner]; the open decisions in its §13 (report storage and retention,
+  budget, sign-off time, a separate pentest Worker, how production's pentest clients are made)
+  [decision]; PT-1–PT-8 and PT-10 [code]; PT-9, the release gate in `deploy.yml`, in its own PR
+  [code]. Until PT-9, a full release isn't held by it.
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
   mode [check]. Before the first purge of a retired client: time `purgePlan` on a Neon branch of
   production [check].
