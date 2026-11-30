@@ -72,6 +72,8 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
+- [ ] **Agent setup** (`docs/agent-setup-plan.md`): agree the design and its five open questions
+  (§11) [decision], then build AS1–AS8 [code].
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).

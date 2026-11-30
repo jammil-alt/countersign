@@ -18,6 +18,7 @@ line.
 | `docs/local-development.md` | Running it locally. |
 | `docs/security.md` | The security controls and the settings in each console. |
 | `docs/step-model-plan.md` | The step model: agreed design, as built; its follow-ups are in `open.md` §2. |
+| `docs/agent-setup-plan.md` | Putting an agent in a client: one setup list for us and the client, with Sloan on each item. Design for the owner to agree; mock-up `docs/design/agent-setup.html`. |
 | `docs/hipaa-plan.md` | HIPAA, SOC 2 and PCI: what's built and the owner's open steps. |
 | `docs/plaid-plan.md` | Plaid's attestation, due 2027-04-10. |
 | `docs/marketing/trust-plan.md` | What we promise clients about their data, and what's left to back it. |
