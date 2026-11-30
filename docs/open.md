@@ -72,8 +72,71 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **Agent setup** (`docs/agent-setup-plan.md`): agree the design and its five open questions
-  (§11) [decision], then build AS1–AS8 [code].
+- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
+  2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
+  - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an
+    item) and sees only the agent whose items they were sent; whether they should be able to
+    approve that agent's writes too (`apps/api/src/setup/send.ts`) [decision].
+  - [ ] Ask Sloan is hidden for a client user limited to some agents (AS6, §1.122), so a colleague
+    invited by AS7, limited to one agent, gets none; give limited users Sloan for their agents [code].
+  - [ ] The screen sweep's phone-light walk sometimes times out clicking a template's tabs over the
+    workflow builder (`apps/web/e2e/walkthroughs.mjs`, "Agent, …"); seen on #761 and #768 in CI,
+    passed on re-run, never locally; find the cause [code].
+  - [ ] CLAUDE.md invariant 8 says the unsigned test send is a Sandbox test run's; the code allows
+    any test run with test people (only Sandbox runs have them today); align the two [check].
+  - [ ] A template's test copy still links the oldest of two connected connections
+    (`connectionsToBind`'s rebind rule); plan §8 said that should stop [decision].
+  - [ ] May a client user sent "Connect QuickBooks" connect it? Today only an admin connects a
+    tool other than Gmail, so it goes only to an admin (`askToolOf`, `apps/api/src/setup/send.ts`) [decision].
+  - [ ] With two connected connections of a kind, the client's own pick in the account check
+    (plan §11 question 2); we pick on the list today [decision].
+  - [ ] Email consent for contractors and people filed only under the client's own organization:
+    widen `ownForEmail` if wanted (`packages/core/src/reach/rules.ts`) [decision].
+  - [ ] Consent for texts (item 12) on both lists, listing only texts and outside contacts' email
+    now that the client's own people agree to email (`packages/core/src/setup/agent-list.ts`) [code].
+  - [ ] The test message (item 11) holds nothing, since a bench agent takes no messages; make it
+    hold the trial once a bench agent accepts test messages [code].
+  - [ ] Test sends: only Sandbox test runs started with Ask me have test people, so Test this
+    version at a real client sends nothing; say so on the item or give it a test person [code].
+  - [ ] A Send step's email to the test person isn't relabelled `[Test · For …]` as a Contact
+    step's is (`testPersonSubject`, `apps/api/src/reach/service.ts`) [code].
+  - [ ] Test this version asks for a sample, a recent event or JSON; let it pick one of the
+    client's real documents as the portal's try does [code].
+  - [ ] Item 4 offers "Take the update" as a link to Versions; put Take vN in place on the list [code].
+  - [ ] The template's "Used by" (`apps/api/src/routes/ops-lineage.ts`) and the Lab's behind
+    count (`apps/api/src/routes/lab.ts`) still read the live version; read the newest, as
+    `updateInfo` does [code].
+  - [ ] A problem's fix opens the workflow builder, not the failing step [code].
+  - [ ] Fold the connector readiness panel (Settings > Access) into the list [code].
+  - [ ] Start trial on Versions doesn't check the scope or the account check that hold the trial
+    on the list; make the list the one gate [code].
+  - [ ] Once the trial runs, a newer draft is published from Versions; the list has no button for
+    it [code].
+  - [ ] Nudge and Answer on a call work only for setup checklist questions; the lead's email and
+    Nudge still link to Getting started, not the per-agent list [code].
+  - [ ] "We set this: change" shows only for where work comes in; the client can't change an
+    automatic link from the item [code].
+  - [ ] "Copied into" says when, not by whom; the agent row doesn't record who copied it [code].
+  - [ ] Copy into a client is on a template's page only; no Library card entry [code].
+  - [ ] Linking on connect skips Twilio and Resend provisioning and website logins
+    (`<connector>:<site>`): those still link by hand (`bindOnConnect`) [code].
+  - [ ] The billing work statement's area per agent doesn't read the actions' areas
+    (`apps/api/src/billing/work-statement.ts`) [code].
+  - [ ] The Turn on sheet says "14 days or 25 runs" in the Sandbox too (`TurnOnSheet.tsx`) [code].
+  - [ ] Sandbox agents whose trial minimums were stored before AS8 keep 14 and 25 until lowered
+    (`PUT /api/ops/agents/:id/trial`) [check].
+  - [ ] Delete the Sandbox's old disconnected QuickBooks connection [owner].
+  - [ ] Sloan (AS6): hand an item to the lead with the item linked, and draft "Send these to
+    Mark" with a Send button calling `POST /api/getting-started/agents/:id/send` [code].
+  - [ ] Sloan's setup tool lacks the counts from the first look at the client's tools (plan §6) [code].
+  - [ ] Record a model run of Sloan choosing `account.setup_item` and `account.setup_reply`
+    (`LLM_MODE=record`, needs a key); today only the fake model is tested [code].
+  - [ ] Ask Sloan is on the per-agent list and the colleague's list, not Getting started's
+    chapters [code].
+  - [ ] AS7's "Do it yourself" (take a sent item back) isn't built [code].
+  - [ ] The colleague's email and the item words are English only [code].
+  - [ ] The agentSetup words in de, es, fr, it and pt-BR (AS5–AS7) need a fluent review [check].
+  - [ ] Send to a colleague's email has run only against the Resend fake; send one on staging [check].
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
