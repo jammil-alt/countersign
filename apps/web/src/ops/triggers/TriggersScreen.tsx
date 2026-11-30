@@ -296,7 +296,7 @@ function TriggerItem({
             {lastFired ? (
               <Link
                 to={`/ops/runs/${lastFired.runId}`}
-                className="figures text-link hover:underline"
+                className="ui-link figures text-link hover:underline"
               >
                 Last fired {lastFired.mode === "test" ? "Test · " : ""}
                 {shortTime(lastFired.at)}

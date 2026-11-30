@@ -289,6 +289,7 @@ export default function EvidencePanel({
                       <li key={`${s.recordId ?? i}:${s.kind}`} className="figures">
                         {s.recordId && documentHref && s.kind === "document" ? (
                           <Link
+                            className="ui-link"
                             to={documentHref(s.recordId)}
                             data-testid={`inbox-evidence-document-${s.recordId}`}
                           >

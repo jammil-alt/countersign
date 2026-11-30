@@ -288,7 +288,7 @@ function LockedClientRow({
         <div className="min-w-0">
           <Link
             to={`${clientPagePath(row.clientId, "settings")}/lockdown`}
-            className="font-medium text-ink hover:underline"
+            className="ui-link font-medium text-ink hover:underline"
           >
             {row.clientName}
           </Link>
@@ -348,7 +348,7 @@ export function ClientLockSetting({
                   <Badge tone="risk">Locked</Badge>
                   <p className="text-ink">
                     Every client is locked.{" "}
-                    <Link to="/ops/security/lockdown" className="underline">
+                    <Link to="/ops/security/lockdown" className="ui-link underline">
                       See Lockdown
                     </Link>
                     .
@@ -445,7 +445,7 @@ export function LockdownBanner() {
   return (
     <div role="status" className="ds-banner mb-4 items-center" data-testid="ops-lockdown-banner">
       <span className="min-w-0 flex-1">{text}</span>
-      <Link to="/ops/security/lockdown" className="font-medium underline">
+      <Link to="/ops/security/lockdown" className="ui-link font-medium underline">
         Lockdown
       </Link>
     </div>

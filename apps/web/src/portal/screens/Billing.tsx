@@ -115,7 +115,7 @@ export function PortalBillingScreen({ embedded = false }: { embedded?: boolean }
               action={
                 <Link
                   to={WORK_STATEMENT_PATH}
-                  className="text-sm text-link hover:underline"
+                  className="ui-link text-sm text-link hover:underline"
                   data-testid="portal-billing-work-link"
                 >
                   {t("billing.workStatement")}

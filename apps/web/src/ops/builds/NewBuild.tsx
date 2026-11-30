@@ -66,7 +66,7 @@ export function NewBuild({
     !needsClient || clientsFailed || clients.loading ? null : clientList.length === 0 ? (
       <>
         There's no client to build it for yet.{" "}
-        <Link to="/ops/clients/new" className="font-medium text-slate hover:underline">
+        <Link to="/ops/clients/new" className="ui-link font-medium text-slate hover:underline">
           Add a client
         </Link>{" "}
         first.

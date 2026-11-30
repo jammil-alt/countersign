@@ -69,7 +69,7 @@ export function AgentLineage({
   const templateLink = templateSlug ? (
     <Link
       to={`/ops/templates/${templateSlug}`}
-      className="text-link hover:underline"
+      className="ui-link text-link hover:underline"
       data-testid="agent-lineage-template"
     >
       {name}
@@ -175,7 +175,11 @@ function TemplateUpdate({
         >
           {liveNumber ? `Take v${liveNumber}` : "Take it"}
         </Button>
-        <Link to={merge} className="text-link hover:underline" data-testid="agent-lineage-changes">
+        <Link
+          to={merge}
+          className="ui-link text-link hover:underline"
+          data-testid="agent-lineage-changes"
+        >
           See the changes
         </Link>
         {action.error ? (
@@ -193,7 +197,7 @@ function TemplateUpdate({
       </span>
       <Link
         to={merge}
-        className="text-link hover:underline"
+        className="ui-link text-link hover:underline"
         data-testid="agent-lineage-update-link"
       >
         Review the merge
@@ -216,7 +220,7 @@ function TemplateLineage({ view }: { view: AgentSummary }) {
               {i > 0 ? ", " : ""}
               <Link
                 to={`/ops/clients/${u.client.id}/agents/${u.agent.slug}`}
-                className="text-link hover:underline"
+                className="ui-link text-link hover:underline"
               >
                 {u.client.name}
               </Link>

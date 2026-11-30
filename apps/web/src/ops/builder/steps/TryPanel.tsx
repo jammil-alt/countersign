@@ -659,7 +659,7 @@ export function TryPanel(props: TryPanelProps) {
                   and approvals. Approved changes are still not written. They go to your email and
                   your phone from the Sandbox's people, or{" "}
                   <Link
-                    className="text-slate underline"
+                    className="ui-link text-slate underline"
                     to={`${OPS_PATHS.client(sandbox as string)}/records`}
                   >
                     where the Sandbox's Records page says
@@ -780,7 +780,11 @@ export function TryPanel(props: TryPanelProps) {
                       {kind === "message" ? (
                         <>
                           {" "}
-                          <button type="button" className="underline" onClick={() => setMine([])}>
+                          <button
+                            type="button"
+                            className="ui-link underline"
+                            onClick={() => setMine([])}
+                          >
                             Clear
                           </button>
                         </>
@@ -854,7 +858,7 @@ export function TryPanel(props: TryPanelProps) {
                 {waiting.yourCall ? (
                   <>
                     {" "}
-                    <Link className="text-slate underline" to={OPS_PATHS.escalations}>
+                    <Link className="ui-link text-slate underline" to={OPS_PATHS.escalations}>
                       Open Your call
                     </Link>
                   </>
@@ -934,7 +938,7 @@ export function TryPanel(props: TryPanelProps) {
         ) : null}
         {runId ? (
           <Link
-            className="text-sm text-slate underline"
+            className="ui-link text-sm text-slate underline"
             data-testid="steps-try-open"
             to={`${OPS_PATHS.runs}/${runId}`}
           >

@@ -349,7 +349,7 @@ export function PortalInboxScreen() {
           </Card>
           <Link
             to={PORTAL_PATHS.approvals}
-            className="self-start text-sm text-link hover:underline"
+            className="ui-link self-start text-sm text-link hover:underline"
             data-testid="desk-approval-settings"
           >
             {t("desk.approvalSettings")}

@@ -286,7 +286,7 @@ export function SopDocument({
     }
     for (const d of s.data) {
       facts.push(
-        <a key={`data-${d.id}-${d.words}`} href={`#sop-${d.id}`}>
+        <a key={`data-${d.id}-${d.words}`} href={`#sop-${d.id}`} className="ui-link">
           <Hl text={d.words} q={q} />
         </a>,
       );
@@ -321,7 +321,7 @@ export function SopDocument({
           {s.controls.map((c, i) => (
             <Fragment key={c}>
               {i > 0 ? " " : null}
-              <a href={`#sop-${c}`} className="font-mono">
+              <a href={`#sop-${c}`} className="ui-link font-mono">
                 {c}
               </a>
             </Fragment>
@@ -496,7 +496,7 @@ export function SopDocument({
                   <dt>{t("sop.previous")}</dt>
                   <dd>
                     {view.previous ? (
-                      <a href="#sop-sec-history">
+                      <a href="#sop-sec-history" className="ui-link">
                         {view.previous.number}, {fmt.date(view.previous.at)}
                       </a>
                     ) : (
@@ -522,7 +522,9 @@ export function SopDocument({
                     {[rev.by, rev.where, fmt.date(rev.at)].filter(Boolean).join(", ")}
                     <span data-print="hide">
                       {" · "}
-                      <a href="#sop-sec-history">{t("sop.allRevisions")}</a>
+                      <a href="#sop-sec-history" className="ui-link">
+                        {t("sop.allRevisions")}
+                      </a>
                     </span>
                   </p>
                 </div>
@@ -612,7 +614,10 @@ export function SopDocument({
                         {view.matrix.rows.map((r) => (
                           <tr key={r.step}>
                             <td>
-                              <a href={`#sop-step-${byStep.get(r.step)?.id ?? r.step}`}>
+                              <a
+                                href={`#sop-step-${byStep.get(r.step)?.id ?? r.step}`}
+                                className="ui-link"
+                              >
                                 {r.step} {r.name}
                               </a>
                             </td>
@@ -1132,7 +1137,9 @@ function StepLinks({
       {numbers.map((n, i) => (
         <Fragment key={n}>
           {i > 0 ? ", " : null}
-          <a href={`#sop-step-${byStep.get(n)?.id ?? n}`}>{n}</a>
+          <a href={`#sop-step-${byStep.get(n)?.id ?? n}`} className="ui-link">
+            {n}
+          </a>
         </Fragment>
       ))}
     </>

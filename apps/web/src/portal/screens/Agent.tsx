@@ -45,6 +45,8 @@ import {
   Button,
   buttonClass,
   Card,
+  CopyButton,
+  EmbeddedPage,
   EmptyState,
   ErrorNotice,
   PageHeader,
@@ -149,7 +151,7 @@ export function AgentScreen({ tab: asked = "overview" }: { tab?: AgentTab }) {
     <Page testId="portal-agent">
       <PageHeader
         eyebrow={
-          <Link to={PORTAL_PATHS.home} className="hover:underline">
+          <Link to={PORTAL_PATHS.home} className="ui-link hover:underline">
             {t("nav.home")}
           </Link>
         }
@@ -302,19 +304,15 @@ function OwnView({ id, detail }: { id: string; detail: Detail }) {
   if (reports.length === 0) return null;
   return (
     <div className="flex flex-col gap-5" data-testid="agent-own-view">
+      {/* Staging, 2026-11-30: a report is a whole screen, so it shows as a section of this page
+          (its title as the section's head), not inside a card that doubled its title and left
+          its tiles flush to the card's edge. */}
       {reports.map((r) => (
-        <Card
-          key={packReportPath(r)}
-          title={t(r.titleKey)}
-          meta={
-            <Link to={packReportPath(r)} className="text-sm text-link hover:underline">
-              {t(r.descriptionKey)}
-            </Link>
-          }
-          testId={`agent-pack-report-${r.pack}-${r.slug}`}
-        >
-          <r.Component />
-        </Card>
+        <section key={packReportPath(r)} data-testid={`agent-pack-report-${r.pack}-${r.slug}`}>
+          <EmbeddedPage link={{ to: packReportPath(r), label: t("agent.openReport") }}>
+            <r.Component />
+          </EmbeddedPage>
+        </section>
       ))}
     </div>
   );
@@ -330,7 +328,7 @@ function Documents({ isAdmin }: { isAdmin: boolean }) {
     <Section
       title={t("agent.documents")}
       action={
-        <Link to={PORTAL_PATHS.upload} className="text-sm text-link hover:underline">
+        <Link to={PORTAL_PATHS.upload} className="ui-link text-sm text-link hover:underline">
           {t("agent.documentsAll")}
         </Link>
       }
@@ -646,7 +644,7 @@ function HowToReach({
       testId="agent-contact"
       meta={
         isAdmin ? (
-          <Link to={PORTAL_PATHS.channels} className="text-sm text-link hover:underline">
+          <Link to={PORTAL_PATHS.channels} className="ui-link text-sm text-link hover:underline">
             {t("agent.reachChange")}
           </Link>
         ) : null
@@ -666,11 +664,14 @@ function HowToReach({
             ) : null}
             {commandName ? (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-3 first:border-t-0 max-sm:px-4"
+                className="flex flex-col gap-1.5 border-t border-line px-6 py-3 first:border-t-0 max-sm:px-4"
                 data-testid="agent-contact-command"
               >
-                <span className="w-28 shrink-0 text-sm text-ink-muted">{t("agent.thread")}</span>
-                <span className="min-w-0 flex-1 font-mono text-sm text-ink">/{commandName}</span>
+                <span className="text-sm text-ink-muted">{t("agent.thread")}</span>
+                <span className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 font-mono text-sm text-ink">/{commandName}</span>
+                  <CopyButton text={`/${commandName}`} testId="agent-contact-command-copy" />
+                </span>
               </div>
             ) : null}
             {lines.length === 0 && !commandName && name !== null ? (
@@ -888,7 +889,7 @@ function RecentRuns({ id }: { id: string }) {
       meta={
         <Link
           to={PORTAL_PATHS.agentRuns(id)}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="agent-recent-all"
         >
           {t("agent.allRuns")}
@@ -953,7 +954,7 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
       title={t("agent.actionItems")}
       meta={
         items.length > 0 ? (
-          <Link to={PORTAL_PATHS.inbox} className="text-sm text-link hover:underline">
+          <Link to={PORTAL_PATHS.inbox} className="ui-link text-sm text-link hover:underline">
             {t("home.openInbox")}
           </Link>
         ) : null
@@ -1171,7 +1172,7 @@ function RunFormRow({
       {started ? (
         <p role="status" className="text-sm text-ink">
           {t("agent.runStarted", { name })}{" "}
-          <Link to={`/runs/${started}`} className="text-link hover:underline">
+          <Link to={`/runs/${started}`} className="ui-link text-link hover:underline">
             {t("agent.openRun")}
           </Link>
         </p>

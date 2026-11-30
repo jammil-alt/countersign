@@ -149,6 +149,10 @@ export const en = {
   },
   "nav.connectors": "Connectors",
   "nav.lead": "Your Mezonas lead",
+  "ui.moreDetails": "More details",
+  "ui.fewerDetails": "Fewer details",
+  "ui.showAll": "Show all",
+  "ui.showLess": "Show less",
   "ui.step.done": "Done",
   "ui.step.current": "In progress",
   "ui.step.waiting": "Waiting on you",
@@ -2514,6 +2518,7 @@ export const en = {
   "adjust.unchanged": "{label} is already {value}.",
   "adjust.requested":
     "That is beyond what we set up, so it came to us as request #{number}. We'll answer there.",
+  "agent.openReport": "Open the full report",
   "agent.about": "What {name} does",
   "agent.aboutNone": "We haven't written a description of {name} yet.",
   "agent.status": "Status",

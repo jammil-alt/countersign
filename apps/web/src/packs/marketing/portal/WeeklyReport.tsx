@@ -185,7 +185,7 @@ function WeeklyBody({
               ) : (
                 <Link
                   to={r.id === newest ? BASE : `${BASE}/${r.id}`}
-                  className="text-ink hover:underline"
+                  className="ui-link text-ink hover:underline"
                   data-testid={`portal-marketing-weekly-open-${r.id}`}
                 >
                   {periodLabel(r.periodFrom, r.periodTo, intl)}

@@ -76,6 +76,7 @@ import { dispatchEvents } from "../runs/dispatch";
 import { daysOf, runsByDay } from "../runs/figures";
 // Hand off (2026-11-11): where a handed-off run came from.
 import { handedOffFrom } from "../runs/handoff";
+import { itemSummaries, itemSummaryKey, summariesOf } from "../runs/item-summaries";
 import { opsStatusWhere, reachContext, runWaitedMs, runWaits, waitedMsOf } from "../runs/run-wait";
 import { payloadSources, runSubjects, sourceNames } from "../runs/subject";
 import { stepModelFacts } from "../skill-facts";
@@ -1180,10 +1181,13 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       platform: ctx.services.platform,
       surface: "ops",
     });
+    // Owner, 2026-11-30: each item's summary, where one was written.
+    const summaries = await itemSummaries(tx, rows);
     return {
-      items: rows.map((i) =>
-        withOwnerThread(opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform), threads),
-      ),
+      items: rows.map((i) => ({
+        ...withOwnerThread(opsInboxItem(i, operatorIn(i.tenantId), ctx.services.platform), threads),
+        summary: summaries.get(itemSummaryKey(i)) ?? null,
+      })),
       sourceNames: await sourceNames(
         tx,
         [...new Set(rows.map((i) => i.tenantId))],
@@ -1368,7 +1372,7 @@ export async function opsRunDetail(
     waitedMsOf(r, items),
   );
   const cited = steps.flatMap((s) => sourcesOf(s.output));
-  const [names, stepFacts, from, owner] = await Promise.all([
+  const [names, stepFacts, from, owner, summaries] = await Promise.all([
     sourceNames(tx, [r.tenantId], cited),
     // Skill model (2026-11-10), wave A: each step's kind (Deterministic or AI) and write label.
     wf ? stepModelFacts(tx, r.tenantId, wf.workflow, services.platform) : {},
@@ -1376,6 +1380,21 @@ export async function opsRunDetail(
     handedOffFrom(tx, r.tenantId, r.trigger, wf?.workflow),
     // Owner, 2026-11-28: the area owner that watched the run (the "Agent run" tab).
     runOwner(tx, r.tenantId, r.ownerVersionId),
+    // Owner, 2026-11-30: each change's and question's summary, where one was written.
+    summariesOf(
+      tx,
+      [r.tenantId],
+      [
+        ...actions.map((a) => ({ subjectType: "external_action" as const, subjectId: a.id })),
+        ...items.map((i) => {
+          const [subjectType, subjectId] = itemSummaryKey(i).split(":") as [
+            "inbox_item" | "external_action",
+            string,
+          ];
+          return { subjectType, subjectId };
+        }),
+      ],
+    ),
   ]);
   const outcomes = stepOutcomes(steps, items);
   const response = {
@@ -1388,8 +1407,14 @@ export async function opsRunDetail(
       ...(outcomes.has(s.id) ? { outcome: outcomes.get(s.id) } : {}),
     })),
     toolCalls: calls.map(opsToolCall),
-    actions: actions.map((a) => opsAction(a, services.platform)),
-    inbox: items.map((i) => opsInboxItem(i, operatorIn(i.tenantId), services.platform)),
+    actions: actions.map((a) => ({
+      ...opsAction(a, services.platform),
+      summary: summaries.get(`external_action:${a.id}`) ?? null,
+    })),
+    inbox: items.map((i) => ({
+      ...opsInboxItem(i, operatorIn(i.tenantId), services.platform),
+      summary: summaries.get(itemSummaryKey(i)) ?? null,
+    })),
     agent: ref ?? null,
     version: version?.version ?? null,
     workflow: wf ? { slug: wf.slug, name: wf.name, definition: wf.workflow } : null,

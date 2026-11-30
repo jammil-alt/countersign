@@ -561,7 +561,7 @@ function People({
             <p className="mt-3 text-sm">
               <Link
                 to={clientPagePath(clientId, "directory")}
-                className="text-link hover:underline"
+                className="ui-link text-link hover:underline"
                 data-testid="ops-client-invite-directory"
               >
                 Invite from the directory

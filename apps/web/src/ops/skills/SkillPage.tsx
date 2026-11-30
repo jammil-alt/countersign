@@ -170,7 +170,7 @@ function SkillPageBody({
     <Page testId="skill-page">
       <div>
         <p className="mb-2 text-sm text-ink-muted">
-          <Link to={SKILLS_PATH} className="hover:underline">
+          <Link to={SKILLS_PATH} className="ui-link hover:underline">
             Library · Skills
           </Link>{" "}
           / {skill.name}
@@ -319,7 +319,7 @@ function SkillPageBody({
                           {list.map((u) => (
                             <li key={u.agentId} className="text-sm">
                               <Link
-                                className="text-ink hover:underline"
+                                className="ui-link text-ink hover:underline"
                                 to={agentPath({ ...u, tenantId: u.clientId })}
                               >
                                 {u.name}
@@ -553,7 +553,7 @@ function AssignCard({ skill, onAssigned }: { skill: SkillListItem; onAssigned():
           {done ? (
             <Notice tone="positive" testId="skill-assign-done">
               {done.text}{" "}
-              <Link className="underline" to={done.path}>
+              <Link className="ui-link underline" to={done.path}>
                 Open it
               </Link>
             </Notice>

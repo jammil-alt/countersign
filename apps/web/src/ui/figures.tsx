@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { cx } from "./cx";
+import { CardGo } from "./primitives";
 
 /** A state colour for a tile, card or row's accent (brand book): always beside a word. */
 export type AccentTone = "signal" | "positive" | "risk" | "slate" | "copper";
@@ -40,11 +41,18 @@ export function StatTile({
     "ds-card ui-stat",
     alert && "ui-stat--alert",
     tone && `ui-accent ui-stat--${tone}`,
-    to && "ui-stat--link",
+    to && "ui-stat--link ui-cardlink",
   );
   const body = (
     <>
-      <p className="eyebrow ui-stat__label">{label}</p>
+      {to ? (
+        <span className="flex items-start justify-between gap-2">
+          <p className="eyebrow ui-stat__label">{label}</p>
+          <CardGo />
+        </span>
+      ) : (
+        <p className="eyebrow ui-stat__label">{label}</p>
+      )}
       <span className="ui-stat__row">
         <span className="ui-stat__value">{value}</span>
         {mark ? <span className="ui-stat__mark">{mark}</span> : null}

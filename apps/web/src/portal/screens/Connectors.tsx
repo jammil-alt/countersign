@@ -27,7 +27,7 @@ import { useSession } from "../../session/session";
 import { Field, TextArea, TextInput } from "../../ui/forms";
 import { Icon } from "../../ui/icons";
 import { Loaded, Page, Section } from "../../ui/page";
-import { Badge, Button, EmptyState, PageHeader, Tag } from "../../ui/primitives";
+import { Badge, Button, CardGo, EmptyState, PageHeader, Tag } from "../../ui/primitives";
 import { RequestAction } from "../../ui/RequestAction";
 import { StatusChip } from "../../ui/status";
 import { accessSummary, descriptionOf, HOW_KEY, isBroken, STATUS_CHIP } from "../connectors/words";
@@ -185,7 +185,7 @@ function NeedsBanner({
             {waiting.map((w) => (
               <li key={`${w.agent.id}-${w.connector}-${w.kind}`}>
                 <Link
-                  className="underline"
+                  className="ui-link underline"
                   to={PORTAL_PATHS.connector(w.connector, w.agent.id)}
                   data-testid={`connectors-need-${w.agent.id}-${w.connector}`}
                 >
@@ -199,7 +199,7 @@ function NeedsBanner({
       {openRequests > 0 ? (
         <p data-testid="connectors-open-requests">
           {t("connectors.needs.requests", { count: openRequests })}{" "}
-          <Link className="underline" to={PORTAL_PATHS.inbox}>
+          <Link className="ui-link underline" to={PORTAL_PATHS.inbox}>
             {t("connectors.needs.toInbox")}
           </Link>
         </p>
@@ -275,7 +275,7 @@ function Tile({ card, waiting }: { card: ConnectorCardView; waiting: NeedsBanner
   return (
     <Link
       to={PORTAL_PATHS.connector(card.connector, forAgent)}
-      className="flex items-start gap-3 rounded-md border border-line bg-surface p-4 hover:border-line-strong"
+      className="ui-cardlink flex items-start gap-3 rounded-md border border-line bg-surface p-4"
       data-testid={`connectors-tile-${card.connector}`}
     >
       <ConnectorMark name={card.name} connector={card.connector} />
@@ -299,6 +299,7 @@ function Tile({ card, waiting }: { card: ConnectorCardView; waiting: NeedsBanner
           ) : null}
         </span>
       </span>
+      <CardGo className="ml-auto" />
     </Link>
   );
 }
@@ -358,7 +359,7 @@ function AskForConnector() {
           {sent ? (
             <Link
               to={PORTAL_PATHS.request(sent)}
-              className="mt-2 block text-sm text-link hover:underline"
+              className="ui-link mt-2 block text-sm text-link hover:underline"
               data-testid="connectors-ask-sent"
               onClick={(e) => e.stopPropagation()}
             >

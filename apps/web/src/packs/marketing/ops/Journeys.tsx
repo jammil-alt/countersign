@@ -103,7 +103,7 @@ function JourneysBody({
   const pageLink = (path: string) => (
     <Link
       to={withKept(MARKETING_PATHS.page(clientId, path), kept)}
-      className="text-link hover:underline"
+      className="ui-link text-link hover:underline"
     >
       {path}
     </Link>
@@ -238,7 +238,7 @@ function JourneysBody({
                       entry: f.entry,
                       goal: "yes",
                     })}
-                    className="text-link hover:underline"
+                    className="ui-link text-link hover:underline"
                   >
                     {countWords(f.goals)}
                   </Link>

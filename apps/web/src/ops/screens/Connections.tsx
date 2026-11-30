@@ -294,7 +294,7 @@ function AgentsWaiting({
                   <li key={`${g.kind}:${g.connector}:${g.words}`} className="flex flex-wrap gap-2">
                     <Link
                       to={clientConnectorPath(clientId, g.connector, a.agent.id)}
-                      className="text-link hover:underline"
+                      className="ui-link text-link hover:underline"
                     >
                       {g.words}
                     </Link>
@@ -421,7 +421,7 @@ function Recommended({
                   <p className="flex flex-wrap items-center gap-2">
                     <Link
                       to={clientConnectorPath(clientId, c.connector, who[0]?.id)}
-                      className="font-medium text-ink hover:underline"
+                      className="ui-link font-medium text-ink hover:underline"
                     >
                       {c.name}
                     </Link>

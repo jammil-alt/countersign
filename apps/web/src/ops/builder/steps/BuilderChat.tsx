@@ -242,7 +242,7 @@ export function BuilderChat({
           <span className="flex flex-wrap gap-3 text-xs">
             <button
               type="button"
-              className="text-slate underline"
+              className="ui-link text-slate underline"
               data-testid="builder-chat-past"
               aria-pressed={showPast}
               onClick={() => {
@@ -257,7 +257,7 @@ export function BuilderChat({
             {session.detail ? (
               <button
                 type="button"
-                className="text-slate underline"
+                className="ui-link text-slate underline"
                 data-testid="builder-chat-new"
                 onClick={() => {
                   session.startNew();
@@ -365,7 +365,7 @@ export function BuilderChat({
         {about ? (
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <span data-testid="builder-chat-focus">On “{about.name || "this step"}”</span>
-            <button type="button" className="underline" onClick={() => setAbout(null)}>
+            <button type="button" className="ui-link underline" onClick={() => setAbout(null)}>
               The whole workflow
             </button>
           </div>

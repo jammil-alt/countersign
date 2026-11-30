@@ -248,8 +248,13 @@ const common = {
   remember: z.array(OwnerRemember).max(OWNER_REMEMBER_MAX).optional(),
 };
 
-/** The most the owner's question to a person may say. */
-export const OVERSIGHT_QUESTION_MAX = 500;
+/**
+ * The most the owner's question to a person may say. Staging, 2026-11-30: at 500 a question that
+ * set out its options lost the last of them, and nobody could read them anywhere. 2,000 as an
+ * agent's own question (`ASK_QUESTION_MAX`); the card cuts it with Show all, and its title is the
+ * question's first sentence (`askItemTitle`).
+ */
+export const OVERSIGHT_QUESTION_MAX = 2000;
 
 /**
  * Staging, 2026-11-29 (R-bc155c): a question over the limit (570 characters) threw the whole
@@ -266,6 +271,24 @@ function clipQuestion(raw: unknown): unknown {
   const space = room.lastIndexOf(" ");
   const cut = (space > OVERSIGHT_QUESTION_MAX / 2 ? room.slice(0, space) : room).trimEnd();
   return { ...raw, question: `${cut}…` };
+}
+
+/** The longest title an inbox item takes. */
+const ITEM_TITLE_MAX = 200;
+
+/**
+ * An owner's question's card title: the prefix ("Before we go on from "Code each receipt"") and the
+ * question's first sentence, cut at a word with "…" when it is long. The whole question is the
+ * card's Question; a title cut mid-word read as broken (staging, 2026-11-30).
+ */
+export function askItemTitle(prefix: string, question: string): string {
+  const text = question.trim().replace(/\s+/g, " ");
+  const first = /^(.+?[.?!])(\s|$)/.exec(text)?.[1] ?? text;
+  const whole = `${prefix}: ${first}`;
+  if (whole.length <= ITEM_TITLE_MAX) return whole;
+  const room = whole.slice(0, ITEM_TITLE_MAX - 1);
+  const space = room.lastIndexOf(" ");
+  return `${(space > ITEM_TITLE_MAX / 2 ? room.slice(0, space) : room).trimEnd()}…`;
 }
 
 /** The most an instruction to a step may say. */

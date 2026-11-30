@@ -199,7 +199,7 @@ function ClientsTable({ data }: { data: OpsBilling }) {
                       <span className="flex flex-col py-1">
                         <Link
                           to={`/ops/clients/${c.id}`}
-                          className="font-medium text-ink hover:underline"
+                          className="ui-link font-medium text-ink hover:underline"
                         >
                           {c.name}
                         </Link>
@@ -274,7 +274,7 @@ function TemplatePrices({ data }: { data: OpsBilling }) {
                   <td>
                     <Link
                       to={`/ops/templates/${t.slug}/settings`}
-                      className="font-medium text-ink hover:underline"
+                      className="ui-link font-medium text-ink hover:underline"
                     >
                       {t.name}
                     </Link>

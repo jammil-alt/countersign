@@ -60,7 +60,7 @@ function RequestRow({ r }: { r: PortalWorkRequest }) {
   return (
     <li className="ds-card p-4" data-testid={`portal-work-request-${r.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to={`/requests/${r.id}`} className="font-medium text-ink">
+        <Link to={`/requests/${r.id}`} className="ui-link font-medium text-ink">
           {r.number ? (
             <span className="mr-2 font-mono text-ink-muted" data-testid="request-number">
               #{r.number}

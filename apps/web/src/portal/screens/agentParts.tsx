@@ -83,7 +83,7 @@ export function AgentFiguresStrip({
         linked ? (
           <Link
             to={reportPath}
-            className="text-sm text-link hover:underline"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="agent-full-report"
           >
             {t("agent.fullReport")}

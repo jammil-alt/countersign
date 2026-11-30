@@ -96,6 +96,7 @@ export const BACK_OFFICE_SPEND = [
   "assist",
   "questions",
   "summaries",
+  "item_summaries",
   "dictation",
   "services",
 ] as const;
@@ -111,6 +112,7 @@ export const BACK_OFFICE_SPEND_LABELS: Record<BackOfficeSpend, string> = {
   assist: "Assist",
   questions: "Questions",
   summaries: "Sloan's summaries",
+  item_summaries: "Run item summaries",
   dictation: "Dictation",
   services: "Texts, emails and sign-in codes",
 };

@@ -128,7 +128,7 @@ export function ContactsScreen() {
       />
       {importing ? (
         <div className="flex flex-col gap-4" data-testid="contacts-import">
-          <Link to={PORTAL_PATHS.contacts} className="text-sm text-link hover:underline">
+          <Link to={PORTAL_PATHS.contacts} className="ui-link text-sm text-link hover:underline">
             {t("contactsPage.backToList")}
           </Link>
           <DirectoryPanel
@@ -482,7 +482,7 @@ function PersonRow({
           <span className="min-w-0">
             <button
               type="button"
-              className="block text-left font-medium text-ink hover:underline"
+              className="ui-link block text-left font-medium text-ink hover:underline"
               onClick={(e) => {
                 e.stopPropagation();
                 onSelect();

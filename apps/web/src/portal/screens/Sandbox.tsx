@@ -321,7 +321,7 @@ export function PortalSandboxRunScreen() {
     <Page testId="portal-sandbox-run">
       <PageHeader
         eyebrow={
-          <Link to={PORTAL_PATHS.sandbox} className="hover:underline">
+          <Link to={PORTAL_PATHS.sandbox} className="ui-link hover:underline">
             {t("sandbox.title")}
           </Link>
         }

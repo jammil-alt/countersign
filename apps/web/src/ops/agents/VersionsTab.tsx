@@ -183,7 +183,7 @@ export function VersionsTab({
                     <td className="figures">
                       <Link
                         to={`${base}/workflow?version=${v.version}`}
-                        className="text-link hover:underline"
+                        className="ui-link text-link hover:underline"
                       >
                         v{v.version}
                       </Link>
@@ -192,7 +192,7 @@ export function VersionsTab({
                     <td className="text-ink">
                       <button
                         type="button"
-                        className="text-left hover:underline"
+                        className="ui-link text-left hover:underline"
                         data-testid={`agent-version-${v.version}-diff`}
                         onClick={() => setSelected(v.id)}
                       >
@@ -521,7 +521,7 @@ function UsedByCard({ templateId }: { templateId: string }) {
                   <td>
                     <Link
                       to={`/ops/clients/${u.client.id}/agents/${u.agent.slug}`}
-                      className="font-medium text-ink hover:underline"
+                      className="ui-link font-medium text-ink hover:underline"
                     >
                       {u.agent.serviceName ?? u.agent.name}
                     </Link>

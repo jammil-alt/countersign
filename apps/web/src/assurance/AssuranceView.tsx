@@ -176,7 +176,7 @@ export function AssuranceBody({
                 </span>
               ) : null}
               {audience === "ops" && c.issueId && issueHref ? (
-                <Link className="block text-xs" to={issueHref(c.issueId)}>
+                <Link className="ui-link block text-xs" to={issueHref(c.issueId)}>
                   {t("assurance.openIssue")}
                 </Link>
               ) : null}

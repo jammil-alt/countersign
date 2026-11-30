@@ -66,6 +66,7 @@ export type BackOfficeModelSource = Extract<
   | "assist"
   | "questions"
   | "summaries"
+  | "item_summaries"
   | "dictation"
   | "background_read"
 >;

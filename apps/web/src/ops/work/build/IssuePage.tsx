@@ -187,7 +187,9 @@ function IssueView({ detail, reload }: { detail: IssueDetail; reload: () => void
           </h1>
           {issue.description ? <p className="mt-1 text-ink-muted">{issue.description}</p> : null}
           <p className="mt-1 flex flex-wrap gap-3 text-sm text-ink-muted">
-            <Link to={OPS_PATHS.client(issue.client.id)}>{issue.client.name}</Link>
+            <Link className="ui-link" to={OPS_PATHS.client(issue.client.id)}>
+              {issue.client.name}
+            </Link>
             <span>
               Fix by <Due iso={issue.fixBy} done={issue.standing === "done"} />
             </span>

@@ -233,6 +233,18 @@ export const DRAFT_ASSIST_FEATURE = {
 } as const;
 
 /**
+ * Item summaries (owner, 2026-11-30; apps/api runs/item-summaries.ts): each change and question a
+ * run makes goes to the model (Anthropic, Mezonas' key) for a sentence or two at the top of its
+ * card. A client in HIPAA mode without a BAA for Anthropic gets none: its transport refuses the
+ * call before anything is sent, and its items show their details as before.
+ */
+export const ITEM_SUMMARY_FEATURE = {
+  id: "runs.item_summaries",
+  what: "Summaries of a run's changes and questions",
+  processors: ["anthropic"] as readonly Processor[],
+} as const;
+
+/**
  * §1.190 (docs/hipaa-plan.md T1): the back office's MCP connector. An operator's Claude reads
  * what its tools return, so a client's data reaches Anthropic through claude.ai. A client in HIPAA
  * mode is held out of it until `claude_ai` is covered: a call about that client is refused, a

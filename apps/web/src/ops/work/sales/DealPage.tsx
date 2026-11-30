@@ -88,17 +88,17 @@ function DealPage({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-5" data-testid="deal-page">
       <nav className="flex items-center gap-1.5 text-sm text-ink-muted" aria-label="Crumbs">
-        <Link to={OPS_PATHS.sales} className="hover:underline">
+        <Link to={OPS_PATHS.sales} className="ui-link hover:underline">
           Sales
         </Link>
         <Icon name="chevron-right" />
-        <Link to={OPS_PATHS.salesTab(pipe)} className="hover:underline">
+        <Link to={OPS_PATHS.salesTab(pipe)} className="ui-link hover:underline">
           {SALES_PIPELINES[pipe].name}
         </Link>
         {d.client ? (
           <>
             <Icon name="chevron-right" />
-            <Link to={OPS_PATHS.client(d.client.id)} className="hover:underline">
+            <Link to={OPS_PATHS.client(d.client.id)} className="ui-link hover:underline">
               {d.client.name}
             </Link>
           </>
@@ -945,7 +945,7 @@ function Builds({ detail }: { detail: DealDetail }) {
       <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
         {detail.builds.map((b) => (
           <li key={b.id}>
-            <Link to={OPS_PATHS.build(b.id)} className="text-ink hover:underline">
+            <Link to={OPS_PATHS.build(b.id)} className="ui-link text-ink hover:underline">
               {b.title}
             </Link>
             <span className="ml-2 text-xs text-ink-muted">

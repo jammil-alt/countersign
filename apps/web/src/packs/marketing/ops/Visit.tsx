@@ -76,7 +76,7 @@ export function MarketingVisitScreen() {
       subtitle={
         <Link
           to={withKept(MARKETING_PATHS.visits(clientId), kept)}
-          className="text-link hover:underline"
+          className="ui-link text-link hover:underline"
         >
           All visits
         </Link>

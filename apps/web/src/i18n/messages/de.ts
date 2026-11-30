@@ -163,6 +163,10 @@ export const de: Messages = {
   },
   "nav.connectors": "Konnektoren",
   "nav.lead": "Ihr Ansprechpartner bei Mezonas",
+  "ui.moreDetails": "Mehr Details",
+  "ui.fewerDetails": "Weniger Details",
+  "ui.showAll": "Alles zeigen",
+  "ui.showLess": "Weniger zeigen",
   "ui.step.done": "Erledigt",
   "ui.step.current": "In Arbeit",
   "ui.step.waiting": "Wartet auf Sie",
@@ -2636,6 +2640,7 @@ export const de: Messages = {
   "adjust.unchanged": "{label} ist bereits {value}.", // fluent review
   "adjust.requested":
     "Das geht über unsere Einrichtung hinaus, daher kam es als Anfrage Nr. {number} zu uns. Wir antworten dort.", // fluent review
+  "agent.openReport": "Ganzen Bericht öffnen",
   "agent.about": "Was {name} macht",
   "agent.aboutNone": "Für {name} gibt es noch keine Beschreibung.",
   "agent.status": "Status",

@@ -87,6 +87,7 @@ import {
 import { dispatchEvents } from "../runs/dispatch";
 // Hand off (2026-11-11): where a handed-off run came from.
 import { handedOffFrom } from "../runs/handoff";
+import { itemSummaries, itemSummaryKey } from "../runs/item-summaries";
 import { payloadSources, runSubjects, sourceNames } from "../runs/subject";
 import { actionTimelineWrite } from "../skill-facts";
 import { steppedInOf } from "../step-in/service";
@@ -190,6 +191,8 @@ export async function portalItems(tx: Tx, rows: InboxRow[], platform: Platform) 
     const names = refNames.get(i.id);
     return view && names ? { ...view, names } : view;
   };
+  // Owner, 2026-11-30: each item's summary, where one was written.
+  const summaries = await itemSummaries(tx, rows);
   return rows.map((i) => ({
     id: i.id,
     kind: i.kind,
@@ -212,6 +215,7 @@ export async function portalItems(tx: Tx, rows: InboxRow[], platform: Platform) 
     batchKey: i.batchKey,
     // UI-1b: which of the client's agents asks, for the Desk's list (null for platform items).
     service: (i.agentId ? services.get(i.agentId) : undefined) ?? null,
+    summary: summaries.get(itemSummaryKey(i)) ?? null,
   }));
 }
 

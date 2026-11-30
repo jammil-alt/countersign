@@ -91,7 +91,7 @@ export function OpsDocumentsScreen() {
                       <td>
                         <Link
                           to={`${base}/documents/${d.id}`}
-                          className="font-medium text-ink hover:underline"
+                          className="ui-link font-medium text-ink hover:underline"
                         >
                           {d.invoiceNumber ? `Invoice ${d.invoiceNumber}` : d.filename}
                         </Link>
@@ -109,7 +109,7 @@ export function OpsDocumentsScreen() {
                           <Badge tone="warning">
                             <Link
                               to={`${base}/documents/${d.duplicateOf.documentId}`}
-                              className="hover:underline"
+                              className="ui-link hover:underline"
                             >
                               Duplicate of {d.duplicateOf.filename}
                             </Link>
@@ -117,7 +117,7 @@ export function OpsDocumentsScreen() {
                         ) : d.match ? (
                           <Link
                             to={`${base}/records/${d.match.transactionId}`}
-                            className="text-link underline"
+                            className="ui-link text-link underline"
                           >
                             {MATCH_KIND_LABEL[d.match.kind] ?? "Record"}
                             {d.match.number ? ` ${d.match.number}` : ""}
@@ -163,7 +163,7 @@ export function OpsDocumentScreen() {
       <p className="mb-2 text-sm">
         <Link
           to={`${base}/documents`}
-          className="text-ink-muted hover:underline"
+          className="ui-link text-ink-muted hover:underline"
           data-testid="ops-document-back"
         >
           Documents

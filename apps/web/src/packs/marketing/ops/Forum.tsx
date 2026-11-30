@@ -64,7 +64,7 @@ function ThreadLink({ thread }: { thread: ForumReplyRow["thread"] }) {
       href={thread.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="font-medium text-link hover:underline"
+      className="ui-link font-medium text-link hover:underline"
     >
       {thread.title}
     </a>
@@ -375,7 +375,7 @@ export function MarketingForumScreen() {
                       href={t.url}
                       target="_blank"
                       rel="noopener noreferrer nofollow"
-                      className="text-link hover:underline"
+                      className="ui-link text-link hover:underline"
                     >
                       {t.title}
                     </a>

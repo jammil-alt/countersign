@@ -262,7 +262,7 @@ function StatusCard({
           {testGoing
             ? `A test run of v${live.version} is going. We check again when it finishes.`
             : `The last test run of v${live.version} failed.`}{" "}
-          <Link to={`/ops/runs/${testRun.id}`} className="text-link underline">
+          <Link to={`/ops/runs/${testRun.id}`} className="ui-link text-link underline">
             Open the run
           </Link>
         </p>
@@ -276,7 +276,11 @@ function StatusCard({
           // AS1: what holds it is said once, on the agent's Get it live list, by step name.
           <p className="text-ink" data-testid="agent-activation-held">
             Not ready to start yet.{" "}
-            <Link to={listPath} className="text-link underline" data-testid="agent-activation-list">
+            <Link
+              to={listPath}
+              className="ui-link text-link underline"
+              data-testid="agent-activation-list"
+            >
               See what holds it on Get it live
             </Link>
           </p>
@@ -495,7 +499,7 @@ export function TestRun({
       {started ? (
         <p className="mt-3 text-sm text-ink" data-testid="agent-test-run-started">
           Started.{" "}
-          <Link to={`/ops/runs/${started}`} className="text-link underline">
+          <Link to={`/ops/runs/${started}`} className="ui-link text-link underline">
             Open the run
           </Link>
           . {listed ? "The list updates when it finishes." : "Activation updates when it finishes."}

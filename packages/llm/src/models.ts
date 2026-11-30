@@ -51,6 +51,11 @@ export const DEFAULT_MODELS = {
   // DECISION: Sonnet, not the Builder's Opus: a draft is waited on in a sheet, and is a short
   // rewrite of the operator's own notes rather than a build.
   assist: MODELS.sonnet,
+  /**
+   * A run item's summary for the person acting on it (owner, 2026-11-30): one short call per
+   * change or question, in the background. The cheapest model: it restates one item it is given.
+   */
+  summary: MODELS.haiku,
 } as const;
 
 export const DEFAULT_MODEL: ModelId = DEFAULT_MODELS.reasoning;

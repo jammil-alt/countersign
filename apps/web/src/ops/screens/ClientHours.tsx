@@ -177,7 +177,7 @@ export function ClientChannelsSection({ clientId }: { clientId: string }) {
                         <span className="font-medium text-ink">{a.name}</span>
                         <Link
                           to={`/ops/agents/${a.agentId}`}
-                          className="text-sm text-link hover:underline"
+                          className="ui-link text-sm text-link hover:underline"
                         >
                           Its own channels are on its page
                         </Link>

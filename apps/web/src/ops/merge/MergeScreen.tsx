@@ -159,7 +159,7 @@ export function MergeScreen() {
           <p className="mt-4 text-sm">
             <Link
               to={`${agentBase(agent.data.agent)}/versions`}
-              className="text-link hover:underline"
+              className="ui-link text-link hover:underline"
             >
               Back to versions
             </Link>
@@ -216,7 +216,7 @@ function Header({ agent, mode }: { agent: AgentSummary; mode: Mode }) {
     <PageHeader
       eyebrow={
         <span className="flex gap-1.5">
-          <Link to="/ops/lab" className="hover:underline">
+          <Link to="/ops/lab" className="ui-link hover:underline">
             Agent lab
           </Link>
           <span aria-hidden>/</span>
@@ -712,7 +712,7 @@ function MergeBody({
                           {r.stepId ? (
                             <button
                               type="button"
-                              className="font-medium text-ink hover:underline"
+                              className="ui-link font-medium text-ink hover:underline"
                               data-testid={`step-${r.id}-open`}
                               onClick={() => setSelectedStep(r.stepId)}
                             >

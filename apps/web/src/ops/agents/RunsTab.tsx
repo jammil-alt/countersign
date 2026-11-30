@@ -97,7 +97,11 @@ export function RunsTab({
           {detail.live ? (
             <span className="text-sm text-ink-muted">Live v{detail.live.version}</span>
           ) : null}
-          <Link to={`${base}/report`} className="text-sm text-link" data-testid="agent-full-report">
+          <Link
+            to={`${base}/report`}
+            className="ui-link text-sm text-link"
+            data-testid="agent-full-report"
+          >
             See the full report
           </Link>
         </div>
@@ -250,7 +254,7 @@ function NeedsAttention({ agentId, since }: { agentId: string; since: string }) 
       title={rows.length > 0 ? `Needs attention · ${rows.length}` : "Needs attention"}
       testId="agent-needs-attention"
       meta={
-        <Link to={OPS_PATHS.escalations} className="text-sm text-link">
+        <Link to={OPS_PATHS.escalations} className="ui-link text-sm text-link">
           Open Your call
         </Link>
       }
@@ -294,7 +298,7 @@ function AttentionRow({ run }: { run: Run }) {
       <Link
         to={`${OPS_PATHS.runs}/${run.id}`}
         state={{ run } satisfies RunLinkState}
-        className="min-w-0 flex-1 truncate text-ink hover:underline"
+        className="ui-link min-w-0 flex-1 truncate text-ink hover:underline"
         {...intent(run.id, (p) => prefetchRun(p, run.id))}
       >
         {failed
@@ -376,7 +380,7 @@ function WorkingParts({
             <p className="eyebrow pt-4 text-ink-muted">Template</p>
             <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>A template update is out</span>
-              <Link to={`${base}/versions`} className="text-link">
+              <Link to={`${base}/versions`} className="ui-link text-link">
                 Review the merge
               </Link>
             </div>
@@ -505,7 +509,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
                       <Link
                         to={`${OPS_PATHS.runs}/${r.id}`}
                         state={{ run: r } satisfies RunLinkState}
-                        className="hover:underline"
+                        className="ui-link hover:underline"
                         {...intent(r.id, (p) => prefetchRun(p, r.id))}
                       >
                         {opsRunTitle(r.subject, r.workflowName ?? r.workflowSlug)}

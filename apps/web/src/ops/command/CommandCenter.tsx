@@ -529,7 +529,7 @@ export function WaitingOnClientsLine({ waiting }: { waiting: CommandCenter["wait
       {waiting.count === 1 ? "Only they can answer it." : "Only they can answer them."}{" "}
       <Link
         to={`${OPS_PATHS.escalations}?view=clients`}
-        className="text-link hover:underline"
+        className="ui-link text-link hover:underline"
         data-testid="ops-needs-waiting-clients-link"
       >
         See what waits on clients
@@ -700,7 +700,7 @@ function AgentGroup({
             <td>
               <Link
                 to={`/ops/agents/${a.id}`}
-                className="flex items-center gap-2 font-medium text-ink hover:underline"
+                className="ui-link flex items-center gap-2 font-medium text-ink hover:underline"
               >
                 <AgentBadge name={name} seed={a.id} size="sm" />
                 <span>
@@ -814,7 +814,7 @@ function ClientCards({ data }: { data: CommandCenter }) {
               <div className="flex items-start justify-between gap-3">
                 <Link
                   to={OPS_PATHS.client(c.id)}
-                  className="min-w-0 truncate font-medium text-ink hover:underline"
+                  className="ui-link min-w-0 truncate font-medium text-ink hover:underline"
                 >
                   {c.name}
                 </Link>
@@ -1028,7 +1028,7 @@ function RecentRuns() {
               <div className="ui-card__body">
                 <Link
                   to={OPS_PATHS.runs}
-                  className="text-sm text-link hover:underline"
+                  className="ui-link text-sm text-link hover:underline"
                   data-testid="ops-recent-all"
                 >
                   All runs
@@ -1111,7 +1111,7 @@ function HealthRow({
             </StatusChip>
             <Link
               to={OPS_PATHS.client(client.id)}
-              className="truncate font-medium text-ink hover:underline"
+              className="ui-link truncate font-medium text-ink hover:underline"
             >
               {client.name}
             </Link>
@@ -1148,7 +1148,7 @@ function SupervisorFindings({ clientId }: { clientId: string }) {
         !data.supervisor ? (
           <p className="text-sm text-ink-muted">
             No supervisor on this client.{" "}
-            <Link to={OPS_PATHS.client(clientId)} className="text-link underline">
+            <Link to={OPS_PATHS.client(clientId)} className="ui-link text-link underline">
               Add one on the client page
             </Link>
             .

@@ -92,7 +92,7 @@ export function MarketingPagesScreen() {
                         <td className="max-w-[18rem] break-all">
                           <Link
                             to={withKept(MARKETING_PATHS.page(clientId, p.path), kept)}
-                            className="text-link hover:underline"
+                            className="ui-link text-link hover:underline"
                             data-testid={`marketing-pages-open-${p.path}`}
                           >
                             {p.path}

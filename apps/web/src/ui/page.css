@@ -3,6 +3,113 @@
  * `.steps`, `.tl`, `.ba`) as token-based classes. Tokens only: no raw colours, no new radii, fonts
  * or shadows. Imported from styles.css into the components layer, so utilities still win. */
 
+/* ── Clickable text ── */
+/* Owner, 2026-11-30: clickable text must look clickable. Link colour (slate) sits too close to ink
+ * to tell a link from plain text, so every text link carries a thin underline at rest, in its own
+ * colour at half strength, that goes solid on hover. `ui-link` is the class for it: a link in the
+ * link colour, or, with `text-ink` (a record's name in a table, a card title), a title that keeps
+ * its colour and gains the underline. The design system's `ds-btn--link`, breadcrumbs and page back
+ * links get the same. DECISION: here, not in packages/design-system (replaced whole by the owner's
+ * next delivery). Tokens only. */
+.ui-link {
+  color: var(--link);
+  cursor: pointer;
+}
+.ui-link,
+.ds-btn--link,
+.ui-crumbs a,
+.ui-back {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ui-link:hover,
+.ds-btn--link:hover,
+.ui-crumbs a:hover,
+.ui-back:hover {
+  text-decoration-line: underline;
+  text-decoration-color: currentColor;
+}
+/* A link that is a whole row (a title over a line of when and how long): only its first line, the
+ * title, is underlined; the line under it stays plain (staging, 2026-11-30). */
+.ui-link--lead,
+.ui-link--lead:hover {
+  text-decoration-line: none;
+}
+.ui-link--lead:not(:has(> *)),
+.ui-link--lead > :first-child:not(.flex-col),
+.ui-link--lead > .flex-col > :first-child {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ui-link--lead:hover:not(:has(> *)),
+.ui-link--lead:hover > :first-child:not(.flex-col),
+.ui-link--lead:hover > .flex-col > :first-child {
+  text-decoration-color: currentColor;
+}
+
+/* A ghost button with words in it read as plain text until hovered: it gets the secondary button's
+ * border. Icon-only ghost buttons stay bare (the icon is the cue). */
+.ds-btn--ghost:not(.ds-btn--icon) {
+  border: 1px solid var(--line-strong);
+}
+
+/* A whole card or tile that opens something: a chevron at its top right (`CardGo`), and on hover
+ * the border and the chevron go slate (owner, 2026-11-30). */
+.ui-cardgo {
+  color: var(--ink-muted);
+  transition: color 160ms;
+}
+.ui-cardlink {
+  transition: border-color 160ms;
+}
+.ui-cardlink:hover {
+  border-color: var(--slate);
+}
+.ui-cardlink:hover .ui-cardgo {
+  color: var(--slate);
+}
+
+/* "More details" (MoreDetails): a text link with a chevron that turns when open. */
+.ui-detail {
+  min-width: 0;
+}
+.ui-detail > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.ui-detail > summary::-webkit-details-marker {
+  display: none;
+}
+.ui-detail__chev {
+  color: var(--link);
+  transition: transform 120ms;
+}
+.ui-detail[open] > summary .ui-detail__chev {
+  transform: rotate(90deg);
+}
+.ui-detail__hint {
+  color: var(--ink-muted);
+}
+.ui-detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-detail__chev {
+    transition: none;
+  }
+}
+
 /* ── Layout ── */
 .ui-page {
   display: flex;
@@ -229,9 +336,6 @@
 a.ui-stat--link {
   color: inherit;
   text-decoration: none;
-}
-a.ui-stat--link:hover {
-  border-color: var(--line-strong);
 }
 a.ui-stat--signal:hover {
   border-color: var(--signal);
@@ -1056,7 +1160,7 @@ a.ui-stat--link:focus-visible {
   align-items: center;
   gap: var(--space-1-5, 6px);
   font-size: 13px;
-  color: var(--ink-muted);
+  color: var(--link);
 }
 .ui-back:hover {
   color: var(--slate);

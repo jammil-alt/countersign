@@ -369,14 +369,14 @@ function FixLink({
 }) {
   if (fix.kind === "link") {
     return (
-      <Link to={fixPath(fix, place)} className="text-sm text-link">
+      <Link to={fixPath(fix, place)} className="ui-link text-sm text-link">
         {fix.label}
       </Link>
     );
   }
   if (fix.kind === "run") {
     return (
-      <Link to={`/ops/runs/${fix.runId}`} className="text-sm text-link">
+      <Link to={`/ops/runs/${fix.runId}`} className="ui-link text-sm text-link">
         {fix.label}
       </Link>
     );
@@ -384,7 +384,7 @@ function FixLink({
   if (fix.kind === "item") {
     const n = numbers.get(fix.item);
     return (
-      <a href={`#setup-item-${fix.item}`} className="text-sm text-link">
+      <a href={`#setup-item-${fix.item}`} className="ui-link text-sm text-link">
         {n ? `Go to item ${n}` : fix.label}
       </a>
     );

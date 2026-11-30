@@ -30,6 +30,7 @@ import {
   Button,
   buttonClass,
   Card,
+  CardGo,
   EmptyState,
   ErrorNotice,
   PageHeader,
@@ -338,7 +339,7 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
       to={PORTAL_PATHS.agent(s.id)}
       data-testid={`portal-service-${s.id}`}
       data-tone={tone}
-      className={`ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline hover:border-line-strong ${
+      className={`ui-cardlink ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline ${
         tone ? "ui-accent" : ""
       } ${chip.state === "setup" ? "border-dashed" : ""}`}
     >
@@ -356,6 +357,7 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
           </StatusChip>
           {stage ? <Tag>{stage}</Tag> : null}
         </span>
+        <CardGo />
       </span>
       {tools.length > 0 ? (
         <span className="flex flex-wrap gap-1.5" data-testid={`home-agent-tools-${s.id}`}>
@@ -470,7 +472,7 @@ function WeeklyCard({ table }: { table: SentWeekly }) {
       footer={
         <Link
           to={PORTAL_PATHS.weekly}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="home-weekly-open"
         >
           {t("home.weekly.open")}
@@ -503,7 +505,7 @@ function Latest({ recent }: { recent: TableView["recent"] }) {
       testId="table-latest"
       title={t("table.latest")}
       meta={
-        <Link to={PORTAL_PATHS.runs} className="text-sm text-link hover:underline">
+        <Link to={PORTAL_PATHS.runs} className="ui-link text-sm text-link hover:underline">
           {t("table.seeAllRuns")}
         </Link>
       }
@@ -586,7 +588,7 @@ function NeedsYou({
       footer={
         <Link
           to={PORTAL_PATHS.inbox}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="home-open-inbox"
         >
           {more > 0 ? t("home.moreInInbox", { count: more }) : t("home.openInbox")}
@@ -782,7 +784,7 @@ function LeadNote({ lead }: { lead: NonNullable<TableView["lead"]> }) {
       ) : (
         <button
           type="button"
-          className="self-start text-sm text-copper-ink hover:underline"
+          className="ui-link self-start text-sm text-copper-ink hover:underline"
           onClick={() => {
             setOpen(true);
             setState("idle");
@@ -818,7 +820,7 @@ function FindingRow({ finding: f }: { finding: PortalFinding }) {
       {/* What to do, step by step, is on the item in the Inbox: Home stays a short list. */}
       <Link
         to={PORTAL_PATHS.inbox}
-        className="self-start text-sm text-link hover:underline"
+        className="ui-link self-start text-sm text-link hover:underline"
         data-testid={`portal-finding-open-${f.id}`}
       >
         {t("table.openItem")}

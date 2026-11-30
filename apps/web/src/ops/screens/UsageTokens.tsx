@@ -39,7 +39,7 @@ function AgentName({ agent, clientId }: { agent: TokenRow["agent"]; clientId: st
     <span className="flex flex-wrap items-center gap-2">
       <Link
         to={`/ops/clients/${clientId}/agents/${agent.slug}`}
-        className="font-medium text-ink hover:underline"
+        className="ui-link font-medium text-ink hover:underline"
       >
         {agent.name || agent.slug}
       </Link>
@@ -61,7 +61,10 @@ function linesFor(view: TokenView, data: TokenReport, label: (model: string) => 
       return data.byClient.map((c) => ({
         key: c.id,
         name: (
-          <Link to={`/ops/clients/${c.id}`} className="font-medium text-ink hover:underline">
+          <Link
+            to={`/ops/clients/${c.id}`}
+            className="ui-link font-medium text-ink hover:underline"
+          >
             {c.name}
           </Link>
         ),

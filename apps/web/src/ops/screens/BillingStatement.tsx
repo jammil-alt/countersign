@@ -91,7 +91,7 @@ export function OpsStatementCard({
           <span>
             {showClient ? (
               <>
-                <Link to={`/ops/clients/${s.clientId}`} className="hover:underline">
+                <Link to={`/ops/clients/${s.clientId}`} className="ui-link hover:underline">
                   {s.clientName}
                 </Link>
                 {" · "}

@@ -72,6 +72,11 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
+- [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
+  pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
+  Desk shows no item summaries yet.
+- [ ] **Run item summaries in the client's language** [code]: written in English for now
+  (`apps/api/src/runs/item-summaries.ts`, `docs/plan.md` §1.251).
 - [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
   2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
   - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an

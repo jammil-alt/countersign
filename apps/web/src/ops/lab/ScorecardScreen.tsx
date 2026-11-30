@@ -95,7 +95,7 @@ function Versions({ rows }: { rows: ScorecardRow[] }) {
               <td>
                 <Link
                   to={`/ops/templates/${r.templateSlug}`}
-                  className="font-medium text-ink hover:underline"
+                  className="ui-link font-medium text-ink hover:underline"
                 >
                   {r.templateName}
                 </Link>

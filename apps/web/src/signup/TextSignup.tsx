@@ -30,11 +30,11 @@ function Frame({ children }: { children: ReactNode }) {
       </Card>
       <p className="max-w-md text-center text-sm text-ink-muted">
         {w("footer")}{" "}
-        <a className="underline" href={TERMS_URL}>
+        <a className="ui-link underline" href={TERMS_URL}>
           {w("terms")}
         </a>{" "}
         ·{" "}
-        <a className="underline" href={PRIVACY_URL}>
+        <a className="ui-link underline" href={PRIVACY_URL}>
           {w("privacy")}
         </a>
       </p>
@@ -272,7 +272,7 @@ export function TextSignupScreen() {
         <p className="mt-4 text-sm">
           <button
             type="button"
-            className="text-ink-muted underline"
+            className="ui-link text-ink-muted underline"
             onClick={() => setAskingNo(true)}
             data-testid="text-signup-no"
           >

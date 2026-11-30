@@ -524,6 +524,8 @@ export const OpsAction = z.object({
   editedInput: z.unknown().optional(),
   editedBy: z.string().nullable().optional(),
   editedAt: NullableTimestamp.optional(),
+  /** Owner, 2026-11-30: the change in a sentence or two, written after it was made; null until then. */
+  summary: z.string().nullable().optional(),
 });
 
 export const OpsInboxItem = z.object({
@@ -556,6 +558,12 @@ export const OpsInboxItem = z.object({
   ...DESK_ITEM_FIELDS,
   /** v0.25 (§10.26): the run's conversation with its owner, on each item that is part of it. */
   ownerThread: OwnerThread.optional(),
+  /**
+   * Owner, 2026-11-30: the item in a sentence or two (a change's, for its card), written after it
+   * was made; null until then and for items no summary is made for. Display only: not part of
+   * what a signer's fingerprint covers.
+   */
+  summary: z.string().nullable().optional(),
 });
 
 /** The client agent a run or inbox item belongs to, for the back office's lists (Track B). */
@@ -811,6 +819,8 @@ export const PortalInboxItem = z.object({
    * the items the person may see, in platform words only (never a note, prompt, model or cost).
    */
   ownerThread: OwnerThread.optional(),
+  /** Owner, 2026-11-30: the item in a sentence or two; see OpsInboxItem's. */
+  summary: z.string().nullable().optional(),
 });
 
 export const ToolAccessSchema = z.object({

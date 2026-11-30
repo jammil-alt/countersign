@@ -149,7 +149,7 @@ function InterviewList({ clientId }: { clientId: string }) {
             {list.data.interviews.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-3 px-6 py-3">
                 <Link
-                  className="text-ink underline-offset-2 hover:underline"
+                  className="ui-link text-ink underline-offset-2 hover:underline"
                   to={clientPagePath(clientId, `interviews/${i.id}`)}
                 >
                   {i.process}

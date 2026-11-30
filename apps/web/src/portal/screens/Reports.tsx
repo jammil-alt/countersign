@@ -123,7 +123,11 @@ export function ActivityReportScreen() {
         }
         actions={
           admin ? (
-            <Link to="/books-health" className="text-sm" data-testid="portal-books-health-link">
+            <Link
+              to="/books-health"
+              className="ui-link text-sm"
+              data-testid="portal-books-health-link"
+            >
               {t("books.title")}
             </Link>
           ) : null
@@ -215,7 +219,7 @@ export function ActivityReportScreen() {
                           <td>
                             <Link
                               to={`/agents/${s.id}`}
-                              className="font-medium text-ink hover:underline"
+                              className="ui-link font-medium text-ink hover:underline"
                             >
                               {s.name}
                             </Link>

@@ -195,7 +195,7 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
       {!setup.viewer.admin && mineCount > 0 ? (
         <p className="text-sm text-ink" data-testid="agent-setup-yours">
           {t("agentSetup.mine.yours", { count: mineCount })}{" "}
-          <Link className="text-link" to={PORTAL_PATHS.agentSetupMine(setup.agentId)}>
+          <Link className="ui-link text-link" to={PORTAL_PATHS.agentSetupMine(setup.agentId)}>
             {t("agentSetup.mine.open")}
           </Link>
         </p>
@@ -349,7 +349,7 @@ function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () =
         <PageHeader title={t("agentSetup.mine.title", { agent: setup.name })} />
         <Card pad testId="agent-setup-mine-none">
           <p className="text-ink">{t("agentSetup.mine.none")}</p>
-          <Link className="text-sm text-link" to={PORTAL_PATHS.agentSetup(setup.agentId)}>
+          <Link className="ui-link text-sm text-link" to={PORTAL_PATHS.agentSetup(setup.agentId)}>
             {t("agentSetup.mine.all")}
           </Link>
         </Card>
@@ -687,7 +687,7 @@ function Answer({
     }
     if (a.kind === "scope" && done(item)) {
       return (
-        <Link className="text-sm text-link" to={PORTAL_PATHS.startLive(agentId)}>
+        <Link className="ui-link text-sm text-link" to={PORTAL_PATHS.startLive(agentId)}>
           {t("agentSetup.scope.read")}
         </Link>
       );

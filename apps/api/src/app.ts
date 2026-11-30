@@ -232,6 +232,7 @@ import {
   runDepsFromEnv,
   runtimeFor,
 } from "./runs/execute";
+import { ITEM_SUMMARY_CALL_TIMEOUT_MS, itemSummaryPass } from "./runs/item-summaries";
 import { reconcileRuns } from "./runs/reconcile";
 import { staleWritesTick } from "./runs/stale-writes";
 // docs/plan.md §1.188
@@ -774,6 +775,29 @@ export async function runCron(env: Bindings, scheduledTime: Date, deps: AppDeps 
       },
       new Date(Math.floor(scheduledTime.getTime() / 60_000) * 60_000),
     ).catch((error: unknown) => reportHandled("summaries failed", error, { job: "summaries" }));
+    // Owner, 2026-11-30: each new change and question a run made gets a sentence or two at the top
+    // of its card (runs/item-summaries.ts). Same rules as the summaries above: a budget, a time
+    // limit per call, no retries, each client's transport held to its HIPAA mode.
+    await itemSummaryPass(
+      {
+        db,
+        platform,
+        transportFor: (tenantId) =>
+          clientModels(
+            { deps, env },
+            { clients: [tenantId], read: db },
+            { timeoutMs: ITEM_SUMMARY_CALL_TIMEOUT_MS, maxRetries: 0 },
+          ),
+        report: (tenantId, error) =>
+          reportHandled(`item summaries for client ${tenantId} failed`, error, {
+            job: "item_summaries",
+            client: tenantId,
+          }),
+      },
+      new Date(Math.floor(scheduledTime.getTime() / 60_000) * 60_000),
+    ).catch((error: unknown) =>
+      reportHandled("item summaries failed", error, { job: "item_summaries" }),
+    );
   } finally {
     await close();
   }

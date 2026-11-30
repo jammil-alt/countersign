@@ -313,7 +313,7 @@ function EmailLink({ onSetUp }: { onSetUp: (status: SecondFactorStatus) => void 
           </Button>
           <button
             type="button"
-            className="text-left text-sm text-link hover:underline"
+            className="ui-link text-left text-sm text-link hover:underline"
             disabled={busy}
             onClick={() => void send()}
             data-testid="second-step-email-again"
@@ -468,7 +468,7 @@ function TotpSetup({
       {otpauthUri ? (
         <a
           href={otpauthUri}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="second-step-open-app"
         >
           {t("secondStep.totp.openApp")}
@@ -553,7 +553,7 @@ function PhoneSetup({
       <Button type="submit" variant="primary" disabled={busy} data-testid="second-step-send">
         {t("secondStep.phone.send")}
       </Button>
-      <button type="button" className="text-sm text-link hover:underline" onClick={onBack}>
+      <button type="button" className="ui-link text-sm text-link hover:underline" onClick={onBack}>
         {t("secondStep.otherMethod")}
       </button>
     </form>
@@ -646,7 +646,7 @@ function EnterCode({
           {phone ? (
             <button
               type="button"
-              className="text-left text-sm text-link hover:underline"
+              className="ui-link text-left text-sm text-link hover:underline"
               disabled={sending}
               onClick={() => void send()}
               data-testid="second-step-resend"
@@ -663,7 +663,7 @@ function EnterCode({
             <button
               key={m.kind}
               type="button"
-              className="text-left text-sm text-link hover:underline"
+              className="ui-link text-left text-sm text-link hover:underline"
               onClick={() => onOther(m)}
               data-testid={`second-step-other-${m.kind}`}
             >
@@ -675,7 +675,7 @@ function EnterCode({
       {onPhone ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ui-link text-left text-sm text-link hover:underline"
           onClick={onPhone}
           data-testid="second-step-use-phone"
         >
@@ -685,7 +685,7 @@ function EnterCode({
       {onRecovery ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ui-link text-left text-sm text-link hover:underline"
           onClick={onRecovery}
           data-testid="second-step-use-recovery"
         >
@@ -812,7 +812,7 @@ function PhoneApproval({
       ) : null}
       <button
         type="button"
-        className="text-left text-sm text-link hover:underline"
+        className="ui-link text-left text-sm text-link hover:underline"
         onClick={onCode}
         data-testid="second-step-use-code"
       >
@@ -821,7 +821,7 @@ function PhoneApproval({
       {onRecovery ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ui-link text-left text-sm text-link hover:underline"
           onClick={onRecovery}
           data-testid="second-step-use-recovery"
         >
@@ -986,7 +986,7 @@ function UseRecovery({ onBack, onPassed }: { onBack: () => void; onPassed: () =>
       </Button>
       <button
         type="button"
-        className="text-left text-sm text-link hover:underline"
+        className="ui-link text-left text-sm text-link hover:underline"
         onClick={onBack}
       >
         {t("secondStep.recovery.back")}
@@ -1040,7 +1040,7 @@ function SignOutLink({ onSignOut }: { onSignOut: () => Promise<void> }) {
     <p className="mt-6 text-center text-sm">
       <button
         type="button"
-        className="text-ink-muted hover:text-ink hover:underline"
+        className="ui-link text-ink-muted hover:text-ink hover:underline"
         onClick={() => void onSignOut()}
         data-testid="second-step-sign-out"
       >

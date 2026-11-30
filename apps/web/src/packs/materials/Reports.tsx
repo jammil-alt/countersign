@@ -525,7 +525,7 @@ export function CatalogView({ clientId, clientName }: { clientId?: string; clien
                       {/* §1.88: the master item's page, with its vendors side by side. */}
                       <Link
                         to={masterItemPath(i.id, clientId)}
-                        className="text-ink hover:underline"
+                        className="ui-link text-ink hover:underline"
                         data-testid="materials-catalog-item-link"
                       >
                         {i.name}

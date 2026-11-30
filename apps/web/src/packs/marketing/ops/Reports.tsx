@@ -110,7 +110,7 @@ export function MarketingReportsScreen() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link
                       to={MARKETING_PATHS.report(clientId, r.id)}
-                      className="font-medium text-ink hover:underline"
+                      className="ui-link font-medium text-ink hover:underline"
                       data-testid="marketing-reports-row-open"
                     >
                       Week of {weekWords(r.periodFrom, r.periodTo)}

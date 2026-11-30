@@ -154,6 +154,10 @@ export const it: Messages = {
   },
   "nav.connectors": "Connettori",
   "nav.lead": "Il tuo referente Mezonas",
+  "ui.moreDetails": "Più dettagli",
+  "ui.fewerDetails": "Meno dettagli",
+  "ui.showAll": "Mostra tutto",
+  "ui.showLess": "Mostra meno",
   "ui.step.done": "Fatto",
   "ui.step.current": "In corso",
   "ui.step.waiting": "In attesa di te",
@@ -2592,6 +2596,7 @@ export const it: Messages = {
   "adjust.unchanged": "{label} è già {value}.", // fluent review
   "adjust.requested":
     "Va oltre ciò che abbiamo impostato, quindi ci è arrivato come richiesta n. {number}. Risponderemo lì.", // fluent review
+  "agent.openReport": "Apri il rapporto completo",
   "agent.about": "Cosa fa {name}",
   "agent.aboutNone": "Non abbiamo ancora scritto una descrizione di {name}.",
   "agent.status": "Stato",

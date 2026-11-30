@@ -148,7 +148,7 @@ export function OpsRunAuditScreen() {
           {client ? (
             <Link
               to={settingsPath(client, "audit")}
-              className="pb-1 text-sm text-link underline"
+              className="ui-link pb-1 text-sm text-link underline"
               data-testid="ops-run-audit-rule-link"
             >
               This client's sampling rule
@@ -207,7 +207,7 @@ function QueueTable({ runs }: { runs: AuditQueueRun[] }) {
                 <td>
                   <Link
                     to={`/ops/runs/${r.runId}`}
-                    className="reference text-link hover:underline"
+                    className="ui-link reference text-link hover:underline"
                     data-testid={`ops-run-audit-open-${r.runId}`}
                   >
                     {shortRunId(r.runId)}
@@ -246,7 +246,7 @@ function QueueTable({ runs }: { runs: AuditQueueRun[] }) {
                   ) : (
                     <Link
                       to={`/ops/runs/${r.runId}`}
-                      className="text-sm text-link underline"
+                      className="ui-link text-sm text-link underline"
                       data-testid={`ops-run-audit-check-${r.runId}`}
                     >
                       Check it
@@ -294,7 +294,7 @@ function StatsTable({
                 {kind === "client" ? (
                   <Link
                     to={settingsPath(s.tenantId, "audit")}
-                    className="text-link hover:underline"
+                    className="ui-link text-link hover:underline"
                   >
                     {s.clientName}
                   </Link>

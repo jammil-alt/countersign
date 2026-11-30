@@ -431,7 +431,7 @@ function Editor({
           {preview ? (
             <p className="text-sm text-ink" data-testid="marketing-content-page-preview-url">
               Preview (not public, not indexed, until {dayOf(preview.expiresAt)}):{" "}
-              <a href={preview.url} target="_blank" rel="noreferrer" className="underline">
+              <a href={preview.url} target="_blank" rel="noreferrer" className="ui-link underline">
                 {preview.url}
               </a>
             </p>
@@ -587,7 +587,7 @@ export function MarketingContentPageScreen() {
               changedSinceLive:
                 data.page.status === "published" && data.liveVersion !== data.versions[0]?.version,
             })}
-            <Link to={MARKETING_PATHS.content(clientId)} className="hover:underline">
+            <Link to={MARKETING_PATHS.content(clientId)} className="ui-link hover:underline">
               All guides
             </Link>
           </span>

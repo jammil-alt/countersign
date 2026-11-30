@@ -52,7 +52,7 @@ export function LibraryIndexScreen() {
                 <Card key={b.bank} testId={`library-bank-${b.bank}`} className="flex flex-col">
                   <div className="flex flex-1 flex-col gap-2 px-6 pt-5 pb-4">
                     <h2 className="type-subheading text-ink">
-                      <Link to={b.to} className="hover:underline">
+                      <Link to={b.to} className="ui-link hover:underline">
                         {b.title}
                       </Link>
                     </h2>
