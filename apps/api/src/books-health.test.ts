@@ -11,8 +11,7 @@ import {
   fakeBooksCompany,
   fakeQbo,
 } from "@countersign/connectors/testing";
-import { rawRecord, withTenant } from "@countersign/db";
-import { reconciliation } from "@countersign/pack-bookkeeping";
+import { rawRecord, reconciliation, withTenant } from "@countersign/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {

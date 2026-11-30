@@ -13,6 +13,7 @@ import {
   KNOWLEDGE_SKILLS,
   PLATFORM_TOOLS,
   REACH_SKILLS,
+  RECONCILE_SKILLS,
   // Reshape data (2026-11-11)
   RESHAPE_SKILLS,
   type RegistryContext,
@@ -140,6 +141,8 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
       // Read table and Write table (2026-11-20, docs/plan.md §1.164): data.read-table and
       // data.write-table, deterministic: table files in and out, read and written in code.
       ...TABLE_SKILLS,
+      // Reconcile (2026-11-28): docs.read-statement, any statement's lines as Reconcile reads them.
+      ...RECONCILE_SKILLS,
       ...SUPERVISOR_SKILLS,
       // v0.12 W2-D: Sloan's conversation (account.chat)
       ...ACCOUNT_SKILLS,

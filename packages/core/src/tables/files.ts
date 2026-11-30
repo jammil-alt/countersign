@@ -25,6 +25,11 @@ export interface ReadTableOptions {
   columns: TableColumns;
   sheet: string | null;
   headerRow: number;
+  /**
+   * No header row was given: the header is looked for in the first rows (past a title, over two
+   * rows), row `headerRow` when none reads better.
+   */
+  headerAuto?: boolean;
   skipRows: number;
   range: XlsxRange | null;
   maxRows: number;
@@ -45,8 +50,12 @@ export function readTableOptions(
   if (!columns.success)
     return { ok: false, error: "the expected columns aren't a list of columns" };
   const text = (k: string) => (typeof params[k] === "string" ? (params[k] as string).trim() : "");
-  const headerRow = params.header_row ?? 1;
-  if (!wholeAtLeast(headerRow, 1)) return { ok: false, error: "the header row is 1 or more" };
+  // 0, or none given: find it (`findHeader`).
+  const given = params.header_row ?? 0;
+  if (!wholeAtLeast(given, 0)) {
+    return { ok: false, error: "the header row is 1 or more, or 0 to find it" };
+  }
+  const headerRow = given === 0 ? 1 : given;
   const skipRows = params.skip_rows ?? 0;
   if (!wholeAtLeast(skipRows, 0)) return { ok: false, error: "rows to skip is 0 or more" };
   const maxRows = params.max_rows ?? TABLE_MAX_ROWS;
@@ -68,6 +77,7 @@ export function readTableOptions(
       columns: columns.data,
       sheet: text("sheet") || null,
       headerRow,
+      headerAuto: given === 0,
       skipRows,
       range,
       maxRows,
@@ -393,6 +403,89 @@ function typedRow(
  * A sheet or a CSV file's cells, read as a table: the header row matched to the expected columns,
  * the data rows below it (skips and range applied) typed by them. `grid[0]` is the file's row 1.
  */
+/** How far down a header is looked for when none was given. */
+const HEADER_SEARCH_ROWS = 20;
+
+const cellText = (v: XlsxCell): string => (v === null ? "" : String(v).trim());
+
+/** A header made of two rows: the upper row's names carried right over merged cells, then the lower. */
+function joinedHeaders(upper: readonly string[], lower: readonly string[]): string[] {
+  let carried = "";
+  return lower.map((l, i) => {
+    const u = upper[i] ?? "";
+    if (u !== "") carried = u;
+    // A merged group name runs only over the cells with a name below them.
+    const group = u !== "" ? u : l !== "" ? carried : "";
+    return [group, l].filter(Boolean).join(" ").trim();
+  });
+}
+
+interface HeaderFound {
+  /** The header's first row. */
+  row: number;
+  /** How many rows it takes: 1, or 2 for a two-row header. */
+  rows: 1 | 2;
+  headers: string[];
+}
+
+/**
+ * Where the header is when none was given (owner, 2026-11-28: reports arrive with title rows and
+ * two-row headers). With expected columns: the row (or two rows) whose names find the most of
+ * them, every required one found; the first such. Without: the first row of two or more names, all
+ * text, past any title row above it. Row `start` when nothing reads better, as before.
+ */
+// DECISION: only when no header row is given, so a step or a report profile that names one reads
+// the same as before; at most 20 rows down; one row beats two when they find as many columns.
+function findHeader(
+  grid: readonly (readonly XlsxCell[])[],
+  cols: readonly number[],
+  options: ReadTableOptions,
+  start: number,
+  lastRow: number,
+): HeaderFound {
+  const rowAt = (r: number) => cols.map((c) => cellText(grid[r - 1]?.[c - 1] ?? null));
+  const plain: HeaderFound = { row: start, rows: 1, headers: rowAt(start) };
+  if (!options.headerAuto) return plain;
+  const end = Math.min(lastRow, start + HEADER_SEARCH_ROWS - 1);
+  if (options.columns.length > 0) {
+    const score = (headers: string[]) => {
+      const m = matchHeaders(headers, options.columns);
+      return missingFailure(m.missing) === null ? m.at.size : -1;
+    };
+    let best: HeaderFound | null = null;
+    let bestScore = 0;
+    for (let r = start; r <= end; r++) {
+      const one = rowAt(r);
+      const candidates: HeaderFound[] = [{ row: r, rows: 1, headers: one }];
+      if (r + 1 <= lastRow)
+        candidates.push({ row: r, rows: 2, headers: joinedHeaders(one, rowAt(r + 1)) });
+      for (const c of candidates) {
+        const n = score(c.headers);
+        if (n > bestScore) {
+          best = c;
+          bestScore = n;
+        }
+      }
+      if (bestScore === options.columns.length) break;
+    }
+    return best ?? plain;
+  }
+  const width = cols.length;
+  const named = (r: number) => (grid[r - 1] ?? []).filter((v) => !isEmptyCell(v));
+  if (named(start).length >= 2) return plain;
+  for (let r = start + 1; r <= end; r++) {
+    const cells = cols.map((c) => grid[r - 1]?.[c - 1] ?? null).filter((v) => !isEmptyCell(v));
+    if (
+      cells.length >= 2 &&
+      cells.length * 2 >= Math.min(width, 4) &&
+      cells.every((v) => typeof v === "string")
+    ) {
+      return { row: r, rows: 1, headers: rowAt(r) };
+    }
+  }
+  return plain;
+}
+
 export function tableFromGrid(
   grid: readonly (readonly XlsxCell[])[],
   options: ReadTableOptions,
@@ -401,7 +494,7 @@ export function tableFromGrid(
   const width = grid.reduce((n, r) => Math.max(n, r.length), 0);
   const range = options.range ?? { startCol: 1, startRow: 1, endCol: width, endRow: null };
   const lastRow = Math.min(range.endRow ?? grid.length, grid.length);
-  const headerRow = Math.max(options.headerRow, range.startRow);
+  const firstRow = Math.max(options.headerRow, range.startRow);
   const read: TableRead = {
     columns: [],
     rows: [],
@@ -412,11 +505,11 @@ export function tableFromGrid(
     rowNumbers: [],
     totals: [],
   };
-  if (headerRow > lastRow) {
+  if (firstRow > lastRow) {
     read.failure =
       grid.length === 0
         ? "the file is empty"
-        : `the file has no row ${headerRow} for its headers (it has ${lastRow})`;
+        : `the file has no row ${firstRow} for its headers (it has ${lastRow})`;
     return read;
   }
   const cols: number[] = [];
@@ -425,11 +518,18 @@ export function tableFromGrid(
   }
   const cellAt = (row: readonly XlsxCell[] | undefined, col: number): XlsxCell =>
     row?.[col - 1] ?? null;
-  const headerCells = grid[headerRow - 1];
-  const headers = cols.map((c) => {
-    const v = cellAt(headerCells, c);
-    return v === null ? "" : String(v).trim();
-  });
+  const found = findHeader(grid, cols, options, firstRow, lastRow);
+  const headerRow = found.row + found.rows - 1;
+  const headers = found.headers;
+  // A header repeated in the data (a report's page break): its own row, or its two rows.
+  const headerEchoes = Array.from({ length: found.rows }, (_, k) =>
+    cols.map((c) => headerKey(cellText(cellAt(grid[found.row - 1 + k], c)))),
+  );
+  const isHeaderEcho = (cells: readonly XlsxCell[]) =>
+    cells.filter((v) => !isEmptyCell(v)).length >= 2 &&
+    headerEchoes.some((echo) =>
+      cells.every((v, i) => (isEmptyCell(v) ? true : headerKey(cellText(v)) === echo[i])),
+    );
   const letter = (i: number) => xlsxColumnLetters(cols[i] as number);
 
   // The fields and where each is read from.
@@ -478,6 +578,9 @@ export function tableFromGrid(
     const cells = cols.map((c) => cellAt(row, c));
     if (cells.every(isEmptyCell)) {
       if (options.skipBlankRows) continue;
+    } else if (isHeaderEcho(cells)) {
+      // DECISION: never data: a row that only repeats the header's names is skipped, always.
+      continue;
     } else if (options.skipTotalRows && isTotalRow(cells)) {
       const values: Record<string, unknown> = {};
       for (const c of columns) {

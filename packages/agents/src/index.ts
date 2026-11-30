@@ -123,6 +123,7 @@ export * from "./tools/knowledge";
 export * from "./tools/ledger";
 export * from "./tools/platform";
 export * from "./tools/reach";
+export * from "./tools/reconcile";
 // Step model §10f: the standard record actions and the port they reach records through.
 export * from "./tools/records";
 export * from "./tools/reshape";

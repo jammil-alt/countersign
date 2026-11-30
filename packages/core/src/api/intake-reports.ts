@@ -61,8 +61,8 @@ export const intakeReportRoutes = {
     params: IdParams,
     body: z.strictObject({
       documentId: z.uuid(),
-      /** The row the file's headers are on (a report's title block sits above them). */
-      headerRow: z.number().int().min(1).max(100).default(1),
+      /** The row the file's headers are on (a report's title block sits above them); 0 finds it. */
+      headerRow: z.number().int().min(0).max(100).default(0),
       sheet: z.string().max(200).nullable().default(null),
     }),
     response: z.object({

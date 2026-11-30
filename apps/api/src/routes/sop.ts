@@ -43,7 +43,12 @@ export async function readSop(
     by: { userId: null, side: "system" },
     source: "check",
   });
-  if (had && made.length > 0) reportProblem("sop revision made by a read", { agent: a.id });
+  if (had && made.length > 0) {
+    reportProblem("sop revision made by a read", {
+      agent: a.id,
+      sections: made.flatMap((m) => m.sections).join(","),
+    });
+  }
 
   const t = await tenantRow(tx, tenantId);
   if (!t) throw notFound("client");
