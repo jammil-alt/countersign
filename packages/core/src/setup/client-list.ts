@@ -257,7 +257,7 @@ function clientWords(
         what: `Who sends it work${many}?`,
         why: s.marks
           ? `It only takes work from the people you pick here. They're marked as ${marksWords(s.marks)}.`
-          : `It takes work from ${s.who.join(", ")}.`,
+          : "We set who sends it work. Ask Sloan if it should be someone else.",
       };
     }
     case "inbound": {

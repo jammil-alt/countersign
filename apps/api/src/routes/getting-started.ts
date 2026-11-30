@@ -1,7 +1,7 @@
 // Getting started's chapters and the back office's Setup tab (docs/setup-plan.md; docs/plan.md
 // §1.206). Portal routes answer the client's own words and people only (invariant 11); the back
 // office's are the operator's. Every route goes through `mount()`, which writes the audit row.
-import { gettingStartedRoutes as routes } from "@countersign/core";
+import { gettingStartedRoutes as routes, setupRoutes } from "@countersign/core";
 import { membership, type Tx, tenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -10,6 +10,12 @@ import { type AppEnv, type HandlerCtx, HttpError, mount } from "../http";
 import { notifyDepsFromEnv, sendNow } from "../notify/tick";
 import { startAfterCommit } from "../runs/reconcile";
 import { callAnswers, nudge, setupBoard } from "../setup/board";
+import {
+  type ClientReader,
+  clientAgentSetup,
+  clientSetupLines,
+  markSenders,
+} from "../setup/client-list";
 import { gettingStarted } from "../setup/overview";
 import {
   confirmPeople,
@@ -44,7 +50,38 @@ async function clientName(tx: Tx, tenantId: string): Promise<string> {
   return t?.name ?? "A client";
 }
 
+/** AS5: who reads an agent's setup list. */
+async function readerOf(ctx: Ctx): Promise<ClientReader> {
+  const tenantId = ctx.tenantIds[0] as string;
+  return {
+    tenantId,
+    userId: ctx.session.user.id,
+    role: ctx.role === "client_admin" ? "client_admin" : "client_user",
+    canSign: await canSignHere(ctx, tenantId),
+    name: nameOf(ctx),
+    sees: ctx.agents,
+  };
+}
+
 export function gettingStartedRoutes(app: Hono<AppEnv>): void {
+  // ── Get an agent ready (docs/agent-setup-plan.md §5, AS5) ──────────────────────────────────
+
+  mount(app, setupRoutes.portalAgentSetups, async (ctx) => ({
+    agents: await clientSetupLines(ctx, await readerOf(ctx)),
+  }));
+
+  mount(app, setupRoutes.portalAgentSetup, async (ctx) => ({
+    setup: await clientAgentSetup(ctx, await readerOf(ctx), ctx.params.id),
+  }));
+
+  mount(app, setupRoutes.portalAgentSetupSenders, async (ctx) => ({
+    setup: await markSenders(ctx, await readerOf(ctx), {
+      agentId: ctx.params.id,
+      itemId: ctx.params.itemId,
+      body: ctx.body,
+    }),
+  }));
+
   // ── Overview ───────────────────────────────────────────────────────────────────────────────
 
   mount(app, routes.portalGettingStarted, async (ctx) =>
