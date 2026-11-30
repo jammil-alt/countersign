@@ -1,0 +1,53 @@
+name: Tracking
+
+# Work tracking on the GitHub Project (owner, 2026-11-30; scripts/tracking.mjs). docs/open.md stays
+# the one list: each change to it on main mirrors its To do and §17 (For later) to issues, which the
+# Project adds and places by its own built-in workflows. Every Monday, the weekly review issue lists
+# branches with no open PR, idle PRs and For later items older than 30 days. Issues only: no commits,
+# so nothing here deploys.
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/open.md, scripts/tracking.mjs]
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: tracking
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: open.md to issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/tracking.mjs sync
+
+  review:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Weekly review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/tracking.mjs review
