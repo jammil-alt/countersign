@@ -184,7 +184,7 @@ export function ApproverRules({
   }
 
   return (
-    <Card testId="approver-rules" className="overflow-hidden">
+    <Card flush testId="approver-rules" className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <h3 className="eyebrow text-ink-muted">{t("approvers.title")}</h3>
         <p className="text-sm text-ink-muted">

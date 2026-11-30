@@ -103,7 +103,7 @@ function OperatorList({
 }) {
   if (operators.length === 0) return <EmptyState>No operators yet.</EmptyState>;
   return (
-    <Card
+    <Card flush
       titleAbove
       title="Operators"
       meta={`${operators.length} ${operators.length === 1 ? "person" : "people"}`}
@@ -259,7 +259,7 @@ function OperatorInviteForm({
   }
 
   return (
-    <Card className="p-5" testId="ops-users-invite">
+    <Card  testId="ops-users-invite">
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {

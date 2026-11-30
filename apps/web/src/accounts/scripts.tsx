@@ -389,7 +389,7 @@ export function ScriptRecorder({
   };
 
   return (
-    <Card
+    <Card flush
       testId={`script-${script.slug}`}
       title={
         <span className="flex min-w-0 flex-col">

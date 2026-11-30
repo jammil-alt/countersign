@@ -105,7 +105,7 @@ export function MarketingReportsScreen() {
         <ul className="flex flex-col gap-3" data-testid="marketing-reports-list">
           {data.reports.map((r) => (
             <li key={r.id}>
-              <Card testId="marketing-reports-row" pad>
+              <Card testId="marketing-reports-row" >
                 <div className="flex flex-col gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link

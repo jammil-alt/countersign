@@ -154,7 +154,7 @@ function ClientRule({
           {view.rule ? "Its own" : "Our default"}
         </Badge>
       }
-      pad
+      
       testId="ops-client-run-audit-rule"
     >
       <div className="flex flex-col gap-3">

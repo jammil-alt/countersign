@@ -129,7 +129,7 @@ function MyHours() {
   const mine = useApi(apiRoutes.portalMyHours);
   const business = useApi(apiRoutes.portalBusinessHours);
   return (
-    <Card title={t("teamPage.yourHours")} testId="portal-my-hours">
+    <Card flush title={t("teamPage.yourHours")} testId="portal-my-hours">
       <div className="ui-card__body flex flex-col gap-4">
         <p className="text-sm text-ink-muted">{t("teamPage.yourHoursHelp")}</p>
         <Loaded state={mine}>
@@ -268,7 +268,7 @@ function TeamList({
   const { t } = useI18n();
   if (rows.length === 0) return <EmptyState>{t("people.none")}</EmptyState>;
   return (
-    <Card
+    <Card flush
       titleAbove
       title={t("teamPage.people")}
       meta={t("settings.peopleCount", { count: rows.length })}

@@ -60,7 +60,7 @@ export function SlackChannels() {
       {loading && !data ? <Loading /> : null}
       {error ? <ErrorNotice error={error} onRetry={reload} /> : null}
       {data ? (
-        <Card className="flex flex-col gap-3 p-4">
+        <Card compact bodyClassName="flex flex-col gap-3">
           <div>
             <p className="font-medium text-ink">{t("slack.workspace", { name: data.workspace })}</p>
             <p className="text-sm text-ink-muted">{t("slack.help")}</p>

@@ -90,7 +90,7 @@ function TryIt({
     <Card
       title="Try it"
       testId="loop-try"
-      pad
+      
       footer={
         <span className="text-sm text-ink-muted">
           Tests use saved examples only. They never touch a client's tools.
@@ -296,7 +296,7 @@ function TestSet({
     lastRun.total === cases.length;
 
   return (
-    <Card
+    <Card flush
       titleAbove
       title="Test set"
       testId="loop-test-set"

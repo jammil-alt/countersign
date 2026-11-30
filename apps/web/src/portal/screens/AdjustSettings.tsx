@@ -51,7 +51,7 @@ export function AdjustSettings({
     );
   };
   return (
-    <Card titleAbove title={t("adjust.title")} testId="agent-adjust">
+    <Card flush titleAbove title={t("adjust.title")} testId="agent-adjust">
       <Loaded state={state} skeleton={<SkeletonRows rows={2} columns={2} />}>
         {() => (
           <div className="flex flex-col">

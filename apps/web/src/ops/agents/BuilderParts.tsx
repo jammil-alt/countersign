@@ -122,7 +122,7 @@ export function ReviseTab({
   const first = revised?.workflows[0]?.slug;
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
-      <Card className="p-5" testId="revise-form">
+      <Card  testId="revise-form">
         <SectionLabel>Ask the Builder</SectionLabel>
         <p className="mb-4 text-sm text-ink-muted">
           It starts from the latest version{latestVersion ? ` (v${latestVersion})` : ""} and saves a
@@ -188,7 +188,7 @@ export function ReviseTab({
       </Card>
       <div className="flex flex-col gap-4">
         {result ? (
-          <Card className="p-5" testId="revise-result">
+          <Card  testId="revise-result">
             <SectionLabel action={<Badge tone="neutral">v{result.version.version} · draft</Badge>}>
               What changed
             </SectionLabel>
@@ -218,7 +218,7 @@ export function ReviseTab({
             </div>
           </Card>
         ) : (
-          <Card className="p-5">
+          <Card >
             <SectionLabel>What changed</SectionLabel>
             <p className="text-sm text-ink-muted">
               The Builder's changes show here, step by step, before you test and publish them.

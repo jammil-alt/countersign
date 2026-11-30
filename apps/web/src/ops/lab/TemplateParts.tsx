@@ -61,7 +61,7 @@ export function WhereItRuns({ templateId }: { templateId: string }) {
   const res = useApi(apiRoutes.opsUsedBy, { params: { id: templateId } });
   const slow = useSlow(res.loading && !res.data);
   return (
-    <Card
+    <Card flush
       title="Where it runs"
       meta={<span className="text-sm text-ink-muted">Lineage</span>}
       testId="lab-used-by"
@@ -154,7 +154,7 @@ export function ClientViewCard({ agentId }: { agentId: string }) {
       title="Client view"
       testId="lab-client-view"
       meta={res.data?.clientView?.panels.length ? <Tag>Custom</Tag> : null}
-      pad
+      
     >
       {res.error ? <ErrorNotice error={res.error} onRetry={res.reload} /> : null}
       {!res.data && !res.error ? <Loading /> : null}

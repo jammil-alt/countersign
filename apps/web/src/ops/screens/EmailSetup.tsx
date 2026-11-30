@@ -36,7 +36,7 @@ export function EmailPanel({ clientId }: { clientId: string }) {
   if (!setup) return <Loading />;
   const conn = setup.connection;
   return (
-    <Card className="p-5" testId="ops-email">
+    <Card  testId="ops-email">
       <SectionLabel>Email</SectionLabel>
       {!setup.available ? (
         <p className="text-sm text-ink-muted">

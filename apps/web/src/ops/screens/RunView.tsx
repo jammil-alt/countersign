@@ -575,7 +575,7 @@ function WaitingBlock({
   };
   const more = wait.items.length > 1 ? ` · ${plural(wait.items.length, "item", "items")}` : "";
   return (
-    <Card pad testId="ops-run-waiting" className="mb-4">
+    <Card  testId="ops-run-waiting" className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
@@ -972,7 +972,7 @@ function Timeline({
         </span>
       }
       testId="ops-run-checklist"
-      pad
+      
     >
       {/* Agent motion (§1.106): while the run goes, how far through its steps it is. */}
       {run.status === "running" && stepRows.length > 0 ? (
@@ -1108,7 +1108,7 @@ function AboutRun({
     ],
   ];
   return (
-    <Card title="About this run" pad testId="ops-run-about">
+    <Card title="About this run"  testId="ops-run-about">
       <dl className="ops-facts">
         {facts.map(([label, value]) => (
           <div key={label} className="contents">
@@ -1131,7 +1131,7 @@ function NextStep({ run }: { run: RunDetail["run"] }) {
       ? "A browser login waits for a person at the client to release it."
       : "A tool's sign-in failed. Only the client can sign in again, from their portal. Nothing was written.";
   return (
-    <Card pad testId="ops-run-next">
+    <Card  testId="ops-run-next">
       <p className="text-sm text-ink">{text}</p>
       <Link
         to={`/ops/clients/${run.tenantId}/connections`}
@@ -1160,7 +1160,7 @@ function SameError({ run }: { run: RunDetail["run"] }) {
   const others = (state.data?.runs ?? []).filter((r) => r.id !== run.id).slice(0, 5);
   if (others.length === 0) return null;
   return (
-    <Card
+    <Card flush
       titleAbove
       title="Same error elsewhere"
       meta={errorKeyWords(key)}
@@ -1261,7 +1261,7 @@ function ActionPanel({
     text = `Approved ${shortTime(action.approvedAt)}${action.approvedBy ? "" : " automatically"}.`;
   else text = "";
   return (
-    <Card testId={`ops-run-action-${action.id}`}>
+    <Card flush testId={`ops-run-action-${action.id}`}>
       <div className="ui-card__head">
         <div className="min-w-0">
           <h3 className="font-medium text-ink">{heading.title}</h3>
@@ -1342,7 +1342,7 @@ function OversightList({
   return (
     <div className="flex flex-col gap-4" data-testid="ops-run-oversight">
       {decisions.map((d) => (
-        <Card
+        <Card flush
           key={d.id}
           title={`${OWNER_ACTION_WORDS[d.action]} ${OVERSIGHT_CAUSE_WORDS[d.cause]}`}
           meta={shortTime(d.createdAt)}
@@ -1419,7 +1419,7 @@ export function failureText(error: unknown, names: StepNames): string | null {
 
 function RunLog({ data, names }: { data: RunDetail; names: StepNames }) {
   return (
-    <Card testId="ops-run-log">
+    <Card flush testId="ops-run-log">
       <details className="ops-row block">
         <summary className="cursor-pointer text-ink">Trigger</summary>
         <div className="mt-3">

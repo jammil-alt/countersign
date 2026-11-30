@@ -53,7 +53,7 @@ export function GsheetsSetup() {
         </div>
       ) : null}
       {data ? (
-        <Card className="flex flex-col gap-3 p-4">
+        <Card compact bodyClassName="flex flex-col gap-3">
           <p className="text-sm text-ink-muted">{t("gsheets.help")}</p>
           {data.sheets.length === 0 ? (
             <EmptyState>{t("gsheets.none")}</EmptyState>

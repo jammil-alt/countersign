@@ -469,7 +469,7 @@ export function OpsInboxScreen() {
       ) : null}
       {recent.length > 0 ? (
         <Section title="Just resolved" meta="You can undo an approval for a short while.">
-          <Card className="overflow-hidden" testId="ops-inbox-recent">
+          <Card flush className="overflow-hidden" testId="ops-inbox-recent">
             {recent.map(row)}
           </Card>
         </Section>
@@ -523,7 +523,7 @@ export function OpsInboxScreen() {
               inert={kept}
               {...intent}
             >
-              <Card className="overflow-hidden">{items.map(row)}</Card>
+              <Card flush className="overflow-hidden">{items.map(row)}</Card>
             </div>
           )
         }
@@ -550,7 +550,7 @@ function InboxSkeleton() {
 /** Needs us that isn't an item for us: what waits, on whom, how long, and a link to it. */
 function NeedsUsRows({ rows }: { rows: Escalation[] }) {
   return (
-    <Card titleAbove title="Needs us" testId="ops-inbox-needs-us">
+    <Card flush titleAbove title="Needs us" testId="ops-inbox-needs-us">
       {rows.map((e) => {
         const action = escalationAction(e);
         const chip = escalationChip(e);

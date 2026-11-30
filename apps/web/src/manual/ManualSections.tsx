@@ -192,7 +192,7 @@ export function ManualSections({
   };
   return (
     <div className="flex flex-col gap-6" data-testid="manual">
-      <Card title={text.whatItDoes} testId="manual-what">
+      <Card flush title={text.whatItDoes} testId="manual-what">
         <ul>
           <Row
             ask={view.whatItDoes ? ask(view.whatItDoes) : null}
@@ -208,7 +208,7 @@ export function ManualSections({
         </ul>
       </Card>
 
-      <Card title={text.howItWorks} titleAbove testId="manual-how">
+      <Card flush title={text.howItWorks} titleAbove testId="manual-how">
         {view.howItWorks.length === 0 ? (
           <Empty>{text.nothingYet}</Empty>
         ) : (
@@ -230,7 +230,7 @@ export function ManualSections({
         )}
       </Card>
 
-      <Card title={text.decisions} titleAbove testId="manual-decisions">
+      <Card flush title={text.decisions} titleAbove testId="manual-decisions">
         {view.decisions.length === 0 ? (
           <Empty>{text.nothingYet}</Empty>
         ) : (
@@ -268,7 +268,7 @@ export function ManualSections({
         )}
       </Card>
 
-      <Card title={text.decisionPoints} titleAbove testId="manual-points">
+      <Card flush title={text.decisionPoints} titleAbove testId="manual-points">
         {view.decisionPoints.length === 0 ? (
           <Empty>{text.nothingYet}</Empty>
         ) : (
@@ -298,7 +298,7 @@ export function ManualSections({
         )}
       </Card>
 
-      <Card title={text.knownRisks} titleAbove testId="manual-risks">
+      <Card flush title={text.knownRisks} titleAbove testId="manual-risks">
         {view.knownRisks.length === 0 ? (
           <Empty>{text.nothingYet}</Empty>
         ) : (
@@ -324,7 +324,7 @@ export function ManualSections({
 
       {/* What we set up with the client: only when the agent has its setup answers (B4). */}
       {view.setup.length > 0 ? (
-        <Card title={text.setup} titleAbove testId="manual-setup">
+        <Card flush title={text.setup} titleAbove testId="manual-setup">
           <ul>
             {view.setup.map((s) => (
               <Row
@@ -342,7 +342,7 @@ export function ManualSections({
         </Card>
       ) : null}
 
-      <Card title={text.learned} titleAbove testId="manual-learned">
+      <Card flush title={text.learned} titleAbove testId="manual-learned">
         {view.learned.length === 0 ? (
           <Empty>{text.learnedHidden ?? text.nothingYet}</Empty>
         ) : (
@@ -367,7 +367,7 @@ export function ManualSections({
         )}
       </Card>
 
-      <Card title={text.reads} titleAbove testId="manual-reads">
+      <Card flush title={text.reads} titleAbove testId="manual-reads">
         <ul>
           {view.reads.map((r) => (
             <Row key={r}>

@@ -124,7 +124,7 @@ function StartForm({
       ) : agents.length === 0 || !chosen ? (
         <EmptyState compact line="The client has no agents to run in the sandbox yet." />
       ) : (
-        <Card pad>
+        <Card >
           <div className="flex flex-col gap-3">
             <Field label="Agent">
               <Select

@@ -22,7 +22,7 @@ export function ConnectFrame({
         {/* Words, not a link: a flow half done shouldn't be left by accident; each has its own way back. */}
         <p className="eyebrow mb-2 text-ink-muted">{t("nav.connectors")}</p>
         <PageHeader title={title} subtitle={subtitle} />
-        <Card pad>{children}</Card>
+        <Card >{children}</Card>
       </div>
     </Page>
   );

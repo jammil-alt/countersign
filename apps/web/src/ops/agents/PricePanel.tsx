@@ -44,7 +44,7 @@ export function PricePanel({ agent }: { agent: AgentSummary }) {
   if (error) return <ErrorNotice error={error} onRetry={reload} />;
   if (!data) {
     return (
-      <Card className="p-5">
+      <Card >
         <Loading label="Loading the price…" />
       </Card>
     );
@@ -88,7 +88,7 @@ export function PricePanel({ agent }: { agent: AgentSummary }) {
   const noOwn = client ? "No price of its own" : "The default";
 
   return (
-    <Card className="flex flex-col gap-4 p-5" testId="agent-price">
+    <Card bodyClassName="flex flex-col gap-4" testId="agent-price">
       <div>
         <SectionLabel>Price</SectionLabel>
         <p className="text-sm text-ink-muted">

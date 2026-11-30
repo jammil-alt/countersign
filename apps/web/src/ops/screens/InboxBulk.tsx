@@ -92,7 +92,7 @@ export function SimilarItems<T extends BulkItem>({
   const shown = groups.find((g) => g.key === open);
   return (
     <>
-      <Card titleAbove title="Similar items" testId="ops-inbox-similar">
+      <Card flush titleAbove title="Similar items" testId="ops-inbox-similar">
         {groups.map((g) => {
           const first = g.items[0] as T;
           return (

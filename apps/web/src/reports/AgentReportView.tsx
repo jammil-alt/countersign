@@ -211,7 +211,7 @@ export function AgentReportView({
       </Columns>
 
       {approvals.byPerson.length > 0 ? (
-        <Card title={w("approvals")} titleAbove testId="agent-report-approvers">
+        <Card flush title={w("approvals")} titleAbove testId="agent-report-approvers">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -250,7 +250,7 @@ export function AgentReportView({
       ) : null}
 
       {report.changes.byConnector.length > 0 ? (
-        <Card title={w("changes")} titleAbove testId="agent-report-tools">
+        <Card flush title={w("changes")} titleAbove testId="agent-report-tools">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -294,7 +294,7 @@ export function AgentReportView({
               const link = to(k.filter);
               const title = w(`kind.${k.kind}` as ReportKey);
               return (
-                <Card
+                <Card flush
                   key={k.kind}
                   title={
                     link ? (

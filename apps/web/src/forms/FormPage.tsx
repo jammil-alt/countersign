@@ -35,7 +35,7 @@ function Frame({ children }: { children: ReactNode }) {
       data-testid="form-page"
     >
       <Logo height={22} />
-      <Card className="w-full max-w-xl" pad>
+      <Card className="w-full max-w-xl" >
         {children}
       </Card>
     </div>

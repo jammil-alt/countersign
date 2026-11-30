@@ -278,7 +278,7 @@ export function AutomationsCard({
   line?: string;
 }) {
   return (
-    <Card
+    <Card flush
       titleAbove
       testId="automations"
       title={
@@ -476,7 +476,7 @@ function SkillCard({
 }) {
   const draft = s.source !== "builtin" && s.liveVersion === null;
   return (
-    <Card
+    <Card flush
       dashed={draft}
       testId={`skills-card-${s.ref}`}
       className="flex overflow-hidden transition-colors hover:border-slate"

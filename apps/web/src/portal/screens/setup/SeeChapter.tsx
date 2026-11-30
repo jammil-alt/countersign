@@ -522,7 +522,7 @@ function TrySection({
       {view.candidates.length === 0 ? (
         <p className="text-sm text-ink-muted">{t("setup.see.try.none")}</p>
       ) : (
-        <Card>
+        <Card flush>
           {view.candidates.map((c) => (
             <Candidate key={c.documentId} c={c} canTry={view.canTry} onTry={onTry} />
           ))}
@@ -597,7 +597,7 @@ function TryCard({
 }) {
   const { t } = useI18n();
   return (
-    <Card pad testId={`see-try-${run.runId}`}>
+    <Card  testId={`see-try-${run.runId}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <h3 className="text-ink">{run.title}</h3>
         <div className="flex flex-wrap gap-2">

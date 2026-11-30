@@ -1254,7 +1254,7 @@ function IntakePanel({ detail, current, busy, act }: PanelProps) {
       [k]: { text: b[k]?.text ?? "", state: b[k]?.state ?? "confirmed", ...patch },
     }));
   return (
-    <Card
+    <Card flush
       testId="build-brief"
       title="The brief"
       meta={
@@ -1421,7 +1421,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
   const template = detail.build.kind === "agent" && !detail.build.client;
   return (
     <div className="flex flex-col gap-5">
-      <Card
+      <Card flush
         testId="build-fitgap"
         title="What we do, what we'd build, what we can't"
         meta={
@@ -1544,7 +1544,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
         />
       ) : null}
       {fitgap.needsTrue.length > 0 && !(template && fitgap.setup.length > 0) ? (
-        <Card
+        <Card flush
           title="What needs to be true"
           meta={
             template
@@ -1677,7 +1677,7 @@ function SetupFormCard({
   const edit = (id: string, patch: Partial<SetupField>) =>
     onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   return (
-    <Card
+    <Card flush
       testId="build-setup"
       title="Client intake form"
       meta={`What we get from each client to set up their copy · ${plural(asked, "field")}`}
@@ -2076,7 +2076,7 @@ function DraftPanel({ detail, busy, act }: PanelProps) {
           `/ops/agents/${b.agentId}/workflow`
         : null;
   return (
-    <Card
+    <Card flush
       testId="build-draft"
       title={d?.version ? `The draft · v${d.version}` : "The draft"}
       meta={
@@ -2462,7 +2462,7 @@ function ItemsPanel({
     );
   };
   return (
-    <Card
+    <Card flush
       testId="build-items"
       title="Issues"
       fold={fold}

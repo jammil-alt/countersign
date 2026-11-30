@@ -165,7 +165,7 @@ function FeedAccounts({
     }
   };
   return (
-    <Card pad testId="bookkeeping-feed-accounts">
+    <Card  testId="bookkeeping-feed-accounts">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SectionLabel>Accounts on the bank feed</SectionLabel>
         <Button
@@ -305,7 +305,7 @@ function Rules({ clientId }: { clientId: string }) {
     }
   };
   return (
-    <Card pad testId="bookkeeping-rules">
+    <Card  testId="bookkeeping-rules">
       <SectionLabel>Rules</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         A rule books a payee to one account without asking. Two approvals of the same payee to the
@@ -409,7 +409,7 @@ function Chart({ clientId }: { clientId: string }) {
     (chart.data?.report as { accounts?: ChartAccount[] } | undefined)?.accounts ?? []
   ).filter((a) => a.active);
   return (
-    <Card pad testId="bookkeeping-chart">
+    <Card  testId="bookkeeping-chart">
       <SectionLabel>Chart of accounts</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         From QuickBooks. What each account is for: the client's words first, then ours, then what

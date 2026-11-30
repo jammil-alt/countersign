@@ -110,7 +110,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
         }
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="p-4 lg:col-span-2">
+        <Card compact className="lg:col-span-2">
           <SectionLabel>{t("document.whatItSays")}</SectionLabel>
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
             <Fact label={t("document.vendor")}>
@@ -131,7 +131,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
             <Fact label={t("record.memo")}>{txn.memo ?? "–"}</Fact>
           </dl>
         </Card>
-        <Card className="p-4" testId="record-origin">
+        <Card compact testId="record-origin">
           <SectionLabel>{t("record.whereFrom")}</SectionLabel>
           <p className="text-sm text-ink">
             {connectorName(txn.connector)}
@@ -197,7 +197,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
         {txn.documents.length === 0 ? (
           <EmptyState>{t("record.noDocuments")}</EmptyState>
         ) : (
-          <Card testId="record-documents">
+          <Card flush testId="record-documents">
             <ul>
               {txn.documents.map((d) => {
                 const s = documentStatus(d.status, i18n);
@@ -285,7 +285,7 @@ function RawDetail({ r, hrefs }: { r: Raw; hrefs: RecordHrefs }) {
         badge={r.isDeleted ? <Badge tone="neutral">{t("record.deletedInTool")}</Badge> : undefined}
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="p-4 lg:col-span-2" testId="record-payload">
+        <Card compact className="lg:col-span-2" testId="record-payload">
           <SectionLabel>{t("record.asItArrived")}</SectionLabel>
           <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
             {rows.map(([k, v]) => (
@@ -296,7 +296,7 @@ function RawDetail({ r, hrefs }: { r: Raw; hrefs: RecordHrefs }) {
             ))}
           </dl>
         </Card>
-        <Card className="p-4" testId="record-origin">
+        <Card compact testId="record-origin">
           <SectionLabel>{t("record.whereFrom")}</SectionLabel>
           <dl className="flex flex-col gap-2 text-sm">
             <Fact label={t("record.tool")}>{connectorName(r.connector)}</Fact>

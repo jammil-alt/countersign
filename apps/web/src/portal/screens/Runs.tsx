@@ -509,7 +509,7 @@ function RunsResults({
           {data.runs.length === 0 ? (
             <EmptyState>{filtered ? t("runsPage.noMatch") : t("runs.empty")}</EmptyState>
           ) : (
-            <Card>
+            <Card flush>
               <RunsTable runs={data.runs} />
             </Card>
           )}

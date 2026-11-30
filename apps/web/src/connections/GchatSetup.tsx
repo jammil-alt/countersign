@@ -51,7 +51,7 @@ export function GchatSetup({ connectionId }: { connectionId: string }) {
       ) : null}
       {view ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card className="flex flex-col gap-3 p-4">
+          <Card compact bodyClassName="flex flex-col gap-3">
             <div>
               <p className="font-medium text-ink">{t("gchat.spacesTitle")}</p>
               <p className="text-sm text-ink-muted">{t("gchat.help")}</p>
@@ -100,7 +100,7 @@ export function GchatSetup({ connectionId }: { connectionId: string }) {
             )}
           </Card>
 
-          <Card className="flex flex-col gap-3 p-4">
+          <Card compact bodyClassName="flex flex-col gap-3">
             <div>
               <p className="font-medium text-ink">{t("gchat.codeTitle")}</p>
               <p className="text-sm text-ink-muted">{t("gchat.steps")}</p>

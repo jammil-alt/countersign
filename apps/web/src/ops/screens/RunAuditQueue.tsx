@@ -103,7 +103,7 @@ export function OpsRunAuditScreen() {
       />
       <UtilitiesTabs />
 
-      <Card pad>
+      <Card >
         <div className="flex flex-wrap items-end gap-3" data-testid="ops-run-audit-filters">
           <Field label="Client" className="w-48">
             <Select

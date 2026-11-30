@@ -102,7 +102,7 @@ function ConnectionCard({
     );
 
   return (
-    <Card title={t("connectClaude.card")} meta={badge} pad testId="connect-claude-card">
+    <Card title={t("connectClaude.card")} meta={badge}  testId="connect-claude-card">
       {connection.status === "approved" ? (
         <p className="text-ink" data-testid="connect-claude-approved">
           {t("connectClaude.approved", { time: until })}

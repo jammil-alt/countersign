@@ -69,7 +69,7 @@ export function RecordRuns({
         </EmptyState>
       ) : null}
       {data && data.runs.length > 0 ? (
-        <Card>
+        <Card flush>
           <ul>
             {data.runs.map((r) => (
               <RunLine key={r.id} run={r} href={runHref(r.id)} testId={`${testId}-${r.id}`} />

@@ -144,7 +144,7 @@ export function NewAgentConversation({
         actions={<Stepper current={step} />}
       />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[460px_minmax(0,1fr)]">
-        <Card
+        <Card flush
           title={
             <span className="flex items-center gap-2.5">
               <BuilderMark />
@@ -203,7 +203,7 @@ export function NewAgentConversation({
               onOpen={openInBuilder}
             />
           ) : (
-            <Card title="The plan" testId="new-agent-plan-empty" pad>
+            <Card title="The plan" testId="new-agent-plan-empty" >
               <p className="text-sm text-ink-muted">
                 The Builder's draft shows here as you talk: how the agent starts, each step, and the
                 access it will ask the client for.
@@ -222,7 +222,7 @@ export function NewAgentConversation({
               ) : null}
             </Notice>
           ) : null}
-          <Card title="Start another way" pad testId="new-agent-other">
+          <Card title="Start another way"  testId="new-agent-other">
             {other}
           </Card>
         </div>
@@ -254,7 +254,7 @@ function DraftPlan({
   const closest = session.closest[0];
   return (
     <>
-      <Card testId="new-agent-draft">
+      <Card flush testId="new-agent-draft">
         <div className="ui-card__body flex flex-col gap-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-start gap-4">
@@ -322,7 +322,7 @@ function StartsWhen({ bundle }: { bundle: AgentBundle }) {
     w.workflow.triggers.map((t) => ({ t, workflow: w.name, key: `${w.slug}:${t.id}` })),
   );
   return (
-    <Card titleAbove title="Starts when" testId="new-agent-starts">
+    <Card flush titleAbove title="Starts when" testId="new-agent-starts">
       {rows.length === 0 ? (
         <div className="ui-card__body">
           <EmptyState>No triggers yet: it answers asks and commands.</EmptyState>
@@ -353,7 +353,7 @@ function StartsWhen({ bundle }: { bundle: AgentBundle }) {
 function Plan({ bundle }: { bundle: AgentBundle }) {
   const many = bundle.workflows.length > 1;
   return (
-    <Card title="The plan" testId="new-agent-plan">
+    <Card flush title="The plan" testId="new-agent-plan">
       {bundle.workflows.length === 0 ? (
         <div className="ui-card__body">
           <EmptyState>No workflows yet.</EmptyState>
@@ -450,7 +450,7 @@ function Access({
   }
   const rows = [...byConnector.entries()].sort(([a], [b]) => a.localeCompare(b));
   return (
-    <Card
+    <Card flush
       titleAbove
       title="Access it will ask for"
       meta={

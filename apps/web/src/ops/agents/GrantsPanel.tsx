@@ -53,7 +53,7 @@ export function GrantsPanel({
     cache: "none",
   });
   return (
-    <Card className="p-5" testId="agent-grants">
+    <Card  testId="agent-grants">
       <SectionLabel>What it may do</SectionLabel>
       <p className="mb-4 text-sm text-ink-muted">
         In each connection it is bound to. Limits only narrow the connection's own permissions; the

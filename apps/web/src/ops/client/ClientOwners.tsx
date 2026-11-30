@@ -83,7 +83,7 @@ function OwnerCard({ owner, onSaved }: { owner: OpsOwnerView; onSaved: () => voi
 
   return (
     <Card
-      pad
+      
       testId={testId}
       title={
         <span className="flex items-center gap-2">

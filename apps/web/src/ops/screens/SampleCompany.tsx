@@ -80,7 +80,7 @@ export function SampleCompanySetup({
 
   const added = result ? Object.values(result.added).reduce((a, b) => a + b, 0) : 0;
   return (
-    <Card title="Sample company" pad testId="ops-sample-company" className="mb-6 max-w-3xl">
+    <Card title="Sample company"  testId="ops-sample-company" className="mb-6 max-w-3xl">
       <p className="text-sm text-ink-muted">
         Fills the Sandbox with Ridgeline Builders, an invented contractor: 8 vendors with their reps
         and email domains, 4 employees, 3 customers and their projects, a chart of accounts, 15
@@ -387,7 +387,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
   return (
     <Card
       title="Messages to made-up people"
-      pad
+      
       testId="ops-sandbox-delivery"
       className="mb-6 max-w-3xl"
     >

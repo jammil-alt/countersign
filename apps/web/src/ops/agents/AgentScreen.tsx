@@ -263,7 +263,7 @@ export function AgentFrameSkeleton({
             {`All ${clientName ?? "client"} agents`}
           </Link>
         ) : null}
-        <Card>
+        <Card flush>
           <div className="flex items-start gap-4 px-6 pt-5 pb-1" aria-hidden>
             <span className="ds-avatar ds-avatar--lg bg-surface-subtle" />
             <div className="flex flex-1 flex-col gap-2 pt-1">
@@ -783,7 +783,7 @@ function AgentBar({
         <Icon name="arrow" size={14} className="rotate-180" />
         {client ? `All ${clientName ?? "client"} agents` : "All agents"}
       </Link>
-      <Card testId="agent-bar">
+      <Card flush testId="agent-bar">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-6 pt-5 pb-1">
           <div className="flex min-w-0 items-start gap-4">
             <AgentBadge name={title} seed={view.id} size="lg" />
@@ -1264,7 +1264,7 @@ function PeoplePart({ agent }: { agent: AgentSummary }) {
         Who this agent reaches for each of its roles, and how. Applies at once. The client's admin
         can change these too; consent and opt-outs stay with each contact.
       </PartHeader>
-      <Card testId="agent-people" pad>
+      <Card testId="agent-people" >
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
           <OpsPeopleSection agentId={agent.id} />
           <OpsChannelsSection agentId={agent.id} />
@@ -1346,7 +1346,7 @@ function DefinitionPart({
           onNoChange={() => setResult({ kind: "no_change", from: latest.version })}
         />
       ) : latest && parsed?.ok && !skills.error ? (
-        <Card className="p-5">
+        <Card >
           <Loading label="Loading skills…" />
         </Card>
       ) : null}

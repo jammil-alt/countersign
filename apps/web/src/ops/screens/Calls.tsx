@@ -80,7 +80,7 @@ export function CallsPanel({ clientId }: { clientId: string }) {
   }
 
   return (
-    <Card className="p-5" testId="ops-calls">
+    <Card  testId="ops-calls">
       <SectionLabel
         action={
           setup.enabled ? (

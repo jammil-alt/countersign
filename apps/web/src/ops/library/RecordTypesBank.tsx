@@ -43,7 +43,7 @@ export function RecordTypesBank() {
           }
           if (shown.length === 0) return <EmptyState>No record type matches.</EmptyState>;
           return [...groups.entries()].map(([source, types]) => (
-            <Card
+            <Card flush
               key={source}
               testId={`record-types-${types[0]?.connector ?? "platform"}`}
               title={source}

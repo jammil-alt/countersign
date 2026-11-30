@@ -198,7 +198,7 @@ function AccountantExport({ clientId }: { clientId: string }) {
       meta="Each change made to the client's tools, who signed it, its run and documents"
       testId="ops-client-accountant-export"
     >
-      <Card pad>
+      <Card >
         <div className="flex flex-wrap items-end gap-3">
           <Field label="From" className="min-w-40">
             <TextInput

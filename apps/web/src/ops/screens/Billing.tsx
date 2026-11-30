@@ -400,7 +400,7 @@ function SettingsForm({ data, onSaved }: { data: OpsBilling; onSaved: () => void
 
   return (
     <Section testId="ops-billing-settings" title="Settings">
-      <Card className="flex flex-col gap-6 p-5">
+      <Card bodyClassName="flex flex-col gap-6">
         <p className="text-sm text-ink-muted">
           These are placeholders until prices are set. Prices apply from the next day recorded; a
           month's statement keeps the prices each day had.

@@ -83,7 +83,7 @@ export function PortalBillingScreen({ embedded = false }: { embedded?: boolean }
           </StatRow>
           <section className="mb-8">
             <SectionLabel>{t("billing.byService")}</SectionLabel>
-            <Card className="flex flex-col gap-4 p-5">
+            <Card bodyClassName="flex flex-col gap-4">
               <p className="text-sm text-ink-muted">
                 {t("billing.periodBody", {
                   period: periodLabel(month.period.start, month.period.through, intl),
@@ -148,7 +148,7 @@ function StatementCard({ statement: s }: { statement: PortalStatement }) {
   const toPay = s.status === "sent" || s.status === "payment_failed";
   const testId = `portal-billing-statement-${s.id}`;
   return (
-    <Card className="flex flex-col gap-4 p-5" testId={testId}>
+    <Card bodyClassName="flex flex-col gap-4" testId={testId}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col">
           <span className="font-medium text-ink">

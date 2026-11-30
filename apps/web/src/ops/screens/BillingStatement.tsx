@@ -84,7 +84,7 @@ export function OpsStatementCard({
       .join(" · ") || "Not sent";
 
   return (
-    <Card
+    <Card flush
       testId={testId}
       title={
         <span className="flex flex-col">

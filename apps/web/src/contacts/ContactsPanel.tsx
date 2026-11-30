@@ -407,7 +407,7 @@ function ContactCard({
   const i18n = useI18n();
   const { t } = i18n;
   return (
-    <Card className="p-4" testId={`contact-${contact.id}`}>
+    <Card compact testId={`contact-${contact.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="font-medium text-ink">{contact.name}</div>
@@ -837,7 +837,7 @@ function AddContact({
   }
 
   return (
-    <Card className="p-5" testId="contact-add">
+    <Card  testId="contact-add">
       <SectionLabel>{t("contacts.add")}</SectionLabel>
       <form className="flex flex-col gap-4" onSubmit={(e) => void add(e)}>
         <Field label={t("contacts.name")}>

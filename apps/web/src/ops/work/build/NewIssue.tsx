@@ -46,7 +46,7 @@ export function NewIssue() {
   return (
     <Page width="narrow" testId="ops-new-issue">
       <PageHeader eyebrow="Build" title="New item" />
-      <Card pad>
+      <Card >
         <div className="flex flex-col gap-3">
           <Field label="What is it">
             <Select value={kind} onChange={(e) => setKind(e.target.value as "problem" | "idea")}>

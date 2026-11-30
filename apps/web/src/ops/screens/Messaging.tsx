@@ -113,7 +113,7 @@ function TwilioSetup({
           {error}
         </div>
       ) : null}
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Twilio</SectionLabel>
         {!setup.available ? (
           <p className="text-ink-muted" data-testid="ops-twilio-unavailable">
@@ -212,7 +212,7 @@ function Numbers({
   }
 
   return (
-    <Card className="p-5" testId="ops-twilio-numbers">
+    <Card  testId="ops-twilio-numbers">
       <SectionLabel>Numbers</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted" data-testid="ops-number-lines-help">
         A number can be one agent's own line: it texts and calls only for that agent, and the client
@@ -388,7 +388,7 @@ function A2pPanel({
   const byApi = registration !== null && registration.stage !== "draft";
   const followed = byApi && registration?.stage !== "needs_changes";
   return (
-    <Card className="p-5" testId="ops-a2p">
+    <Card  testId="ops-a2p">
       <SectionLabel
         action={
           <Badge tone={status.tone} testId="ops-a2p-status">
@@ -499,7 +499,7 @@ function CallerIdPanel({
   );
   const issues = [...calling.shakenStir.issues, ...calling.cnam.issues];
   return (
-    <Card className="p-5" testId="ops-caller-id">
+    <Card  testId="ops-caller-id">
       <SectionLabel>Calls that carry the client's name</SectionLabel>
       <p className="mb-4 text-sm text-ink-muted">
         Signed calls (SHAKEN/STIR) keep carriers from marking our calls as spam. The caller name
@@ -609,7 +609,7 @@ function QuietHoursPanel({
   const api = useApiClient();
   const [q, setQ] = useState<QuietHours>(setup.quietHours);
   return (
-    <Card className="p-5" testId="ops-quiet-hours">
+    <Card  testId="ops-quiet-hours">
       <SectionLabel>Quiet hours</SectionLabel>
       <p className="mb-4 text-sm text-ink-muted">
         Nothing is sent between these times, in the client's timezone ({setup.timezone}). A send

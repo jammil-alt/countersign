@@ -58,7 +58,7 @@ export function CaptureDefault({ clientId }: { clientId: string }) {
     <section className="mb-6" data-testid="capture-default">
       <SectionLabel>New WhatsApp conversations</SectionLabel>
       {current.error ? <ErrorNotice error={current.error} onRetry={current.reload} /> : null}
-      <Card className="p-3">
+      <Card compact>
         <form className="flex flex-wrap items-end gap-4" onSubmit={save}>
           <Field label="Keep messages" className="w-36">
             <Select

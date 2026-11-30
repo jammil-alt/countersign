@@ -478,7 +478,7 @@ function WeeklyCard({ table }: { table: SentWeekly }) {
           {t("home.weekly.open")}
         </Link>
       }
-      pad
+      
     >
       {table.note ? (
         <>
@@ -500,7 +500,7 @@ function Latest({ recent }: { recent: TableView["recent"] }) {
   const i18n = useI18n();
   const { t } = i18n;
   return (
-    <Card
+    <Card flush
       titleAbove
       testId="table-latest"
       title={t("table.latest")}
@@ -581,7 +581,7 @@ function NeedsYou({
       return next;
     });
   return (
-    <Card
+    <Card flush
       titleAbove
       testId="table-desk"
       title={t("home.needsYou")}
@@ -847,7 +847,7 @@ function Owners({ owners }: { owners: TableView["owners"] }) {
     <Section title={t("home.owners")} testId="home-owners">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {owners.map((o) => (
-          <Card key={o.id} pad testId={`home-owner-${o.area}`}>
+          <Card key={o.id}  testId={`home-owner-${o.area}`}>
             <div className="flex items-center gap-3">
               <AgentBadge name={o.name} size="sm" />
               <div className="min-w-0 flex-1">
@@ -881,7 +881,7 @@ function Ideas({ ideas }: { ideas: TableView["ideas"] }) {
   const { t } = useI18n();
   const panel = useSloanPanel();
   return (
-    <Card pad title={t("home.ideas")} testId="home-ideas">
+    <Card  title={t("home.ideas")} testId="home-ideas">
       <ul className="flex flex-col gap-3">
         {ideas.map((i) => (
           <li key={i.area} className="text-sm">
@@ -907,7 +907,7 @@ function QuickActions() {
   const { t } = useI18n();
   const panel = useSloanPanel();
   return (
-    <Card pad title={t("home.quick")} testId="home-quick">
+    <Card  title={t("home.quick")} testId="home-quick">
       <div className="flex flex-col gap-2">
         <Link
           to={PORTAL_PATHS.contactsImport}

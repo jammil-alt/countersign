@@ -290,7 +290,7 @@ export function PortalInboxScreen() {
           right with most of the width (its before and after tables need it). */}
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)] lg:items-start">
         <div className="flex min-w-0 flex-col gap-3">
-          <Card testId="desk-list">
+          <Card flush testId="desk-list">
             {state.error && !state.data ? (
               <div className="p-4">
                 <ErrorNotice error={state.error} onRetry={state.reload} />

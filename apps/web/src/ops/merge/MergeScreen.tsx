@@ -590,7 +590,7 @@ function MergeBody({
         <Card
           testId="merge-conflicts"
           title={`Conflicts · ${plural(raw.conflicts.length, "conflict")}`}
-          pad
+          
         >
           <ul className="flex flex-col divide-y divide-line">
             {raw.conflicts.map((c, i) => (
@@ -653,7 +653,7 @@ function MergeBody({
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card
           testId="merge-steps"
-          pad
+          
           title={`Merged workflow${shownWorkflow ? ` · ${shownWorkflow.name}` : ""}`}
           meta={
             workflows.length > 1 ? (
@@ -768,7 +768,7 @@ function MergeBody({
 
         <div className="flex flex-col gap-5 self-start">
           <Problems errors={validation.errors} bundle={result.bundle} />
-          <Card testId="merge-save" title="Save the merge" pad>
+          <Card testId="merge-save" title="Save the merge" >
             {saved ? (
               <Saved mode={mode} saved={saved} bundle={result.bundle} />
             ) : (
@@ -1009,7 +1009,7 @@ function PromoteChoices({
       <Card
         testId="merge-promote-changes"
         title={`Changes to promote · ${groups.length - unselected.size} of ${groups.length}`}
-        pad
+        
       >
         {groups.length === 0 ? (
           <p className="text-sm text-ink-muted">
@@ -1054,7 +1054,7 @@ function PromoteChoices({
       <Card
         testId="merge-left-out"
         title={`Stays with the client · ${plural(leftOut.length, "value")}`}
-        pad
+        
       >
         <p className="mb-2 text-sm text-ink-muted">
           Settings marked client-specific and ids of the client's records are never promoted.

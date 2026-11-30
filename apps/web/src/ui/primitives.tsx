@@ -189,7 +189,9 @@ export function Card({
   title,
   meta,
   footer,
-  pad,
+  flush,
+  compact,
+  bodyClassName,
   titleAbove,
   fold,
 }: {
@@ -200,7 +202,16 @@ export function Card({
   title?: ReactNode;
   meta?: ReactNode;
   footer?: ReactNode;
-  pad?: boolean;
+  /**
+   * Padding is the default (owner, 2026-11-30: cards kept turning up with their content against
+   * the border, because padding was something each screen had to remember). `flush` is for a
+   * table or a list of rows that pads itself, edge to edge; `compact` for a small card in a grid.
+   * Never pad a card with utility classes (`p-5` on `className`): `ui/cards.test.ts` holds it.
+   */
+  flush?: boolean;
+  compact?: boolean;
+  /** Layout for the padded body (`flex flex-col gap-3`): the body, not the card, lays it out. */
+  bodyClassName?: string;
   /**
    * A table or a list of rows: the title (and meta) sit above the card, not in a header band
    * inside it. `testId` goes on the whole group, `className` on the card.
@@ -222,7 +233,15 @@ export function Card({
           {meta ? <div className="ui-card__meta">{meta}</div> : null}
         </div>
         <div className={cx("ds-card", dashed && "border-dashed border-line-strong", className)}>
-          {pad ? <div className="ui-card__body">{children}</div> : children}
+          {flush ? (
+            children
+          ) : (
+            <div
+              className={cx("ui-card__body", compact && "ui-card__body--compact", bodyClassName)}
+            >
+              {children}
+            </div>
+          )}
           {footer ? <div className="ui-card__foot">{footer}</div> : null}
         </div>
       </section>
@@ -258,7 +277,13 @@ export function Card({
           {meta ? <div className="ui-card__meta">{meta}</div> : null}
         </div>
       ) : null}
-      {shut ? null : pad ? <div className="ui-card__body">{children}</div> : children}
+      {shut ? null : flush ? (
+        children
+      ) : (
+        <div className={cx("ui-card__body", compact && "ui-card__body--compact", bodyClassName)}>
+          {children}
+        </div>
+      )}
       {footer && !shut ? <div className="ui-card__foot">{footer}</div> : null}
     </div>
   );

@@ -125,7 +125,7 @@ export function DecisionsCard({
       setChanging((now) => now ?? { id: d.id, text: typed });
   };
   return (
-    <Card
+    <Card flush
       testId="build-decisions"
       title="Decisions"
       fold={fold}

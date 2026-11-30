@@ -109,7 +109,7 @@ function AreaCard({
   onChanged: () => void;
 }) {
   return (
-    <Card className="p-5" testId={`ops-client-area-${area.id}`}>
+    <Card  testId={`ops-client-area-${area.id}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="font-medium text-ink">{area.area ?? area.name}</h3>

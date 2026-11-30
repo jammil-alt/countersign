@@ -415,7 +415,7 @@ function People({
         <ul className="flex flex-col gap-3" data-testid="directory-people">
           {people.map((p) => (
             <li key={p.id}>
-              <Card pad testId={`directory-person-${p.id}`}>
+              <Card  testId={`directory-person-${p.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{p.name}</span>
@@ -495,7 +495,7 @@ function People({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.person.add")}</SectionLabel>
-          <Card pad>
+          <Card >
             <PersonForm
               person={null}
               organizations={organizations}
@@ -779,7 +779,7 @@ function Organizations({
         <ul className="flex flex-col gap-3" data-testid="directory-organizations">
           {organizations.map((o) => (
             <li key={o.id}>
-              <Card pad testId={`directory-org-${o.id}`}>
+              <Card  testId={`directory-org-${o.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
@@ -864,7 +864,7 @@ function Organizations({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.org.add")}</SectionLabel>
-          <Card pad>
+          <Card >
             <OrganizationForm
               organization={null}
               onSubmit={async (body) => {
@@ -1122,7 +1122,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
   return (
     <div className="flex flex-col gap-6" data-testid="directory-import">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card pad>
+        <Card >
           <Field label={t("directory.import.kind")}>
             <Select
               value={kind}
@@ -1138,7 +1138,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           </Field>
           <p className="mt-3 text-sm text-ink-muted">{t("directory.import.note")}</p>
         </Card>
-        <Card pad>
+        <Card >
           <Field label={t("directory.import.csv")} hint={t("directory.import.csvHint")}>
             <input
               type="file"
@@ -1150,7 +1150,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
             />
           </Field>
         </Card>
-        <Card pad>
+        <Card >
           <SectionLabel>{t("directory.import.fromTool")}</SectionLabel>
           {sources.data && sources.data.sources.length === 0 ? (
             <p className="text-sm text-ink-muted">{t("directory.import.noTools")}</p>
@@ -1226,7 +1226,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           {pending.preview.more ? (
             <p className="mb-2 text-sm text-ink-muted">{t("directory.import.more")}</p>
           ) : null}
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>
@@ -1419,7 +1419,7 @@ function SuggestionList({
     <ul className="flex flex-col gap-3" data-testid="directory-suggestions">
       {items.map((s) => (
         <li key={s.id}>
-          <Card pad testId={`directory-suggestion-${s.id}`}>
+          <Card  testId={`directory-suggestion-${s.id}`}>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <span className="block text-sm text-ink-muted">

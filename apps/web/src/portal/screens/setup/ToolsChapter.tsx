@@ -120,7 +120,7 @@ function ToolCard({
   );
 
   return (
-    <Card pad testId={`start-tool-${c}`}>
+    <Card  testId={`start-tool-${c}`}>
       <div className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 items-center gap-3">
           <ConnectorMark name={tool.name} connector={c} />

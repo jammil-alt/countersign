@@ -24,7 +24,7 @@ export function TableCard({
   testId?: string;
 }) {
   return (
-    <Card
+    <Card flush
       titleAbove
       title={title}
       meta={meta}

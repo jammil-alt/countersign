@@ -226,7 +226,7 @@ export function EntryList({
   return (
     <div className="flex flex-col gap-4" data-testid={`${area}-entries`}>
       {entries.map((entry) => (
-        <Card key={entry.id} testId={`${area}-entry-${entry.id}`} className="p-5">
+        <Card key={entry.id} testId={`${area}-entry-${entry.id}`} >
           {editing === entry.id ? (
             <EntryForm
               initial={entry}

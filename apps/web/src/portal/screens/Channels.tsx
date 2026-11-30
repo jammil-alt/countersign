@@ -30,7 +30,7 @@ export function PortalChannels() {
     <Loaded state={state}>
       {(data) => (
         <div className="flex flex-col gap-6" data-testid="portal-channels">
-          <Card title={t("channels.account")} testId="portal-channels-account">
+          <Card flush title={t("channels.account")} testId="portal-channels-account">
             <p className="ui-card__body text-sm text-ink-muted">{t("channels.accountHelp")}</p>
             {data.account.length === 0 ? (
               <p
@@ -45,7 +45,7 @@ export function PortalChannels() {
               </div>
             )}
           </Card>
-          <Card title={t("channels.agents")} testId="portal-channels-agents">
+          <Card flush title={t("channels.agents")} testId="portal-channels-agents">
             {data.agents.length === 0 ? (
               <EmptyState>{t("channels.agentsNone")}</EmptyState>
             ) : (

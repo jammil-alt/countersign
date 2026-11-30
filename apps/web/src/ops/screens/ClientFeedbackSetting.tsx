@@ -39,7 +39,7 @@ export function ClientFeedbackSetting({ clientId }: { clientId: string }) {
   }
 
   return (
-    <Card title="Feedback button" pad testId="ops-client-feedback">
+    <Card title="Feedback button"  testId="ops-client-feedback">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 text-ink">
           {data.enabled

@@ -360,7 +360,7 @@ export function SupervisorRun({
         </div>
       ) : null}
       {owner ? (
-        <Card title="About the run as a whole" testId="ops-run-supervisor-overall">
+        <Card flush title="About the run as a whole" testId="ops-run-supervisor-overall">
           <div className="ui-card__body">
             <Feedback
               runId={runId}
@@ -410,7 +410,7 @@ function StepCard({
   const last = step.decisions.at(-1);
   const testId = `ops-run-supervisor-step-${step.nodeId}`;
   return (
-    <Card
+    <Card flush
       dashed={quiet}
       {...(quiet ? { className: "opacity-70" } : {})}
       title={
@@ -881,7 +881,7 @@ function ProposalLine({ item }: { item: Item }) {
 
 function ProposalCard({ item }: { item: Item }) {
   return (
-    <Card title={item.title} meta={shortTime(item.createdAt)}>
+    <Card flush title={item.title} meta={shortTime(item.createdAt)}>
       <div className="ui-card__body">
         <ProposalLine item={item} />
       </div>

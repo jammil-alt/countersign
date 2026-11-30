@@ -152,7 +152,7 @@ export function PortalRecordsScreen() {
                   {t("records.fromAccount", { account: sourceName(sources, list.sources[0].id) })}
                 </p>
               ) : null}
-              <Card>
+              <Card flush>
                 <div className="dt dt-ana overflow-x-auto">
                   <RecordsTable
                     data={list}

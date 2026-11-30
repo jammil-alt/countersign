@@ -138,7 +138,7 @@ function LedgerCard({
   const connected = ledger.status === "connected";
   return (
     <Card
-      pad
+      
       testId="ops-ledger-card"
       title={ledger.accountName ?? "QuickBooks"}
       meta={

@@ -286,7 +286,7 @@ function AddField({
   return (
     <Card
       title={`Add a field to ${recordType.plural.toLowerCase()}`}
-      pad
+      
       testId="ops-custom-field-add"
     >
       <div className="grid gap-3 sm:grid-cols-2">

@@ -55,7 +55,7 @@ function Form({ form }: { form: PortalRequirementsForm }) {
         })}
       </p>
       {current.submitted ? <p data-testid="requirements-sent">{t("requirements.sent")}</p> : null}
-      <Card pad>
+      <Card >
         <div className="flex flex-col gap-4">
           {form.fields.map((f) => (
             <Field key={f.key} label={f.label} hint={f.hint}>

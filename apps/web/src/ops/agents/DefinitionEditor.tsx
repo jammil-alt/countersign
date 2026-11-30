@@ -110,7 +110,7 @@ export function DefinitionEditor({
 
   return (
     <div className="flex flex-col gap-5" data-testid="agent-editor">
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Identity</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Name" error={shown.name} testId="agent-editor-name">
@@ -165,7 +165,7 @@ export function DefinitionEditor({
         </div>
       </Card>
 
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Instructions</SectionLabel>
         <Field label="How this agent works" hint="Plain language. Added to every prompt it runs.">
           <TextArea
@@ -200,7 +200,7 @@ export function DefinitionEditor({
         onChange={setData}
       />
 
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Permissions</SectionLabel>
         <fieldset className="flex flex-col gap-2">
           <legend className="sr-only">Mode</legend>
@@ -231,7 +231,7 @@ export function DefinitionEditor({
         />
       </Card>
 
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Budgets</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <Field label="Max steps per run" error={shown.maxSteps} testId="agent-editor-max-steps">
@@ -280,7 +280,7 @@ export function DefinitionEditor({
         onSenders={(v) => set("intakeSenders", v)}
       />
 
-      <Card className="p-5">
+      <Card >
         <SectionLabel>Save as a draft</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Change note" hint={`What changed since v${from.version}.`}>
@@ -394,7 +394,7 @@ function OwnerReviewCard({
   onChange(value: OversightReview): void;
 }) {
   return (
-    <Card className="p-5" testId="agent-editor-owner">
+    <Card  testId="agent-editor-owner">
       <SectionLabel>The owner</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         The agent's owner watches its steps and decides what happens when one fails or looks off.
@@ -489,7 +489,7 @@ function EmailIntakeCard({
   onSenders(value: string): void;
 }) {
   return (
-    <Card className="p-5" testId="agent-editor-intake">
+    <Card  testId="agent-editor-intake">
       <SectionLabel>Who can email it</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         Mail to the agent's own address starts its email triggers. Choose whose mail it takes.
@@ -637,7 +637,7 @@ function SkillsCard({
     );
 
   return (
-    <Card className="p-5">
+    <Card >
       <SectionLabel>Skills it uses</SectionLabel>
       {form.skills.length === 0 ? (
         <p className="mb-4 text-sm text-ink-muted">

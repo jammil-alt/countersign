@@ -191,7 +191,7 @@ export function ActivityReportScreen() {
             {data.services.length === 0 ? (
               <EmptyState>{t("reports.noServices")}</EmptyState>
             ) : (
-              <Card>
+              <Card flush>
                 <div className="dt dt-ana overflow-x-auto">
                   <table data-testid="portal-report-services">
                     <thead>
@@ -265,7 +265,7 @@ function PackReportScreen() {
     return (
       <Page>
         <PageHeader title={t("nav.reports")} />
-        <Card pad>
+        <Card >
           <p className="text-ink">{t("reports.notAvailable")}</p>
           <Link to="/reports" className="ds-btn ds-btn--link mt-2 text-sm">
             {t("reports.seeActivity")}

@@ -164,7 +164,7 @@ function ProcedureList({ data }: { data: SopList }) {
       {rows.length === 0 ? (
         <p className="text-sm text-ink-muted">{t("procedures.noMatch")}</p>
       ) : (
-        <Card>
+        <Card flush>
           <div className="dt dt-ana overflow-x-auto">
             <table data-testid="procedures-table">
               <thead>

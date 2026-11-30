@@ -109,7 +109,7 @@ function AgentCard({
   const stage = agentStage(agent);
   const intent = useIntent();
   return (
-    <Card dashed={agent.liveVersionId === null} pad testId={`ops-agent-card-${agent.slug}`}>
+    <Card dashed={agent.liveVersionId === null}  testId={`ops-agent-card-${agent.slug}`}>
       <div className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <Link

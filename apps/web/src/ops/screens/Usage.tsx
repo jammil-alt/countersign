@@ -569,7 +569,7 @@ function UsageReportView({
           title={data.byDay ? "Model cost by day" : "Model cost by month"}
           meta={data.byDay ? chartSpan(data) : undefined}
         >
-          <Card pad>
+          <Card >
             <LineChart points={fromFirstUsage(chartPoints(data))} testId="ops-usage-chart" />
           </Card>
         </Section>

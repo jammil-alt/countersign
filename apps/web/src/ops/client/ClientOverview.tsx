@@ -88,7 +88,7 @@ function Overview({ clientId }: { clientId: string }) {
             }
             testId="ops-client-waiting"
           >
-            <Card>
+            <Card flush>
               {waiting.slice(0, 5).map((item) => (
                 <ActivityRow
                   key={item.id}
@@ -148,7 +148,7 @@ function AgentStages({
           }}
         />
       ) : (
-        <Card>
+        <Card flush>
           {agents.map((a) => (
             <StageRow
               key={a.id}
@@ -405,7 +405,7 @@ function LeadCard({
   }
 
   return (
-    <Card title="Mezonas lead" pad testId="ops-client-lead">
+    <Card title="Mezonas lead"  testId="ops-client-lead">
       {threads.error ? <ErrorNotice error={threads.error} onRetry={threads.reload} /> : null}
       {threads.data ? (
         <div className="flex flex-col gap-4">
@@ -459,7 +459,7 @@ function ThreadsCard({ threads }: { threads: Threads }) {
   );
   const unread = list.reduce((n, t) => n + t.unread, 0);
   return (
-    <Card
+    <Card flush
       titleAbove
       title="Threads"
       meta={unread > 0 ? `${unread} unread` : undefined}

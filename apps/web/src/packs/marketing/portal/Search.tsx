@@ -155,7 +155,7 @@ function SearchBody({ r }: { r: PortalSearch }) {
       </KpiStrip>
 
       <Section title={t("marketing.search.queries")} testId="portal-marketing-search-queries">
-        <Card>
+        <Card flush>
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -191,7 +191,7 @@ function SearchBody({ r }: { r: PortalSearch }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title={t("marketing.search.pages")} testId="portal-marketing-search-pages">
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>
@@ -222,7 +222,7 @@ function SearchBody({ r }: { r: PortalSearch }) {
           {r.closeToPageOne.length === 0 ? (
             <EmptyState line={t("marketing.search.closeNone")} />
           ) : (
-            <Card>
+            <Card flush>
               <div className="dt dt-ana overflow-x-auto">
                 <table>
                   <thead>

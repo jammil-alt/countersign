@@ -135,7 +135,7 @@ function CountsTable({
   const { locale } = useI18n();
   const w = WORK_STATEMENT_WORDS[locale];
   return (
-    <Card title={title} titleAbove testId={testId}>
+    <Card flush title={title} titleAbove testId={testId}>
       <div className="dt dt-ana overflow-x-auto">
         <table>
           <thead>

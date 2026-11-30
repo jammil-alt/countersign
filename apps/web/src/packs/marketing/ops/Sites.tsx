@@ -90,7 +90,7 @@ export function MarketingSitesScreen() {
         {(r) => (
           <div className="flex flex-col gap-6">
             {r.measurementHeld ? (
-              <Card pad testId="marketing-sites-held">
+              <Card  testId="marketing-sites-held">
                 <p className="font-medium text-ink">Measurement is held</p>
                 <p className="mt-1 text-sm text-ink-muted">
                   This client is in HIPAA mode, so nothing its sites send is stored. Its snippet
@@ -157,7 +157,7 @@ function SiteCard({
   const parsed = parseGoals(goals);
   const badGoal = parsed.find((g) => !GOAL_NAME.test(g));
   return (
-    <Card
+    <Card flush
       title={site.name}
       meta={
         <Badge tone={on ? "positive" : "neutral"} testId={`${t}-status`}>
@@ -310,7 +310,7 @@ function AddSite({ clientId, onAdded }: { clientId: string; onAdded: () => void 
 
   return (
     <Section title="Add a site" testId="marketing-sites-add">
-      <Card pad>
+      <Card >
         <div className="flex flex-wrap gap-4">
           <Field
             label="Website"
@@ -387,7 +387,7 @@ function SampleTraffic({ clientId, onFilled }: { clientId: string; onFilled: () 
   }
   return (
     <Section title="Sample traffic" testId="marketing-sites-sample">
-      <Card pad>
+      <Card >
         <p className="text-ink">
           The Sandbox has no real visitors. Fill its first site's last 28 days with sample visits,
           replacing what those days had, so every screen has figures to show.

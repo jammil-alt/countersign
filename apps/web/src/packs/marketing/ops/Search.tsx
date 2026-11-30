@@ -158,7 +158,7 @@ function Sources({
     }
   };
   return (
-    <Card title="Where the figures come from" testId="marketing-search-sources" pad>
+    <Card title="Where the figures come from" testId="marketing-search-sources" >
       <div className="flex flex-col gap-4">
         {PROVIDERS.map((provider) => {
           const source = data.sources.find((s) => s.siteId === siteId && s.provider === provider);

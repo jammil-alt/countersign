@@ -206,6 +206,10 @@
 .ui-card__body {
   padding: var(--space-5) var(--space-6);
 }
+/* A small card in a grid (Card `compact`). */
+.ui-card__body--compact {
+  padding: var(--space-4);
+}
 .ui-card__foot {
   display: flex;
   flex-wrap: wrap;
