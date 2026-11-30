@@ -121,9 +121,10 @@ export function HomeScreen() {
   const isAdmin =
     (session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0])?.role ===
     "client_admin";
-  const settingUp =
-    isAdmin &&
-    !!data?.services.some((s) => !s.accountAgent && (s.stage === null || s.stage === "bench"));
+  // AS5: the client admin's "<agent> needs N things from you", asked only while an agent is being
+  // set up. The table says so (`settingUp`): its services are only agents started (active or
+  // paused), so an agent not started yet, the very one being set up, is never among them.
+  const settingUp = isAdmin && data?.settingUp === true;
 
   return (
     <Page testId="portal-home">

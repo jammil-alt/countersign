@@ -617,10 +617,12 @@ describe("the way in", () => {
         }),
         "GET /api/table": () =>
           tableView({
+            // The agent being set up hasn't started, so it isn't among the services: the table
+            // says one is being set up.
             services: [
               tableService("00000000-0000-4000-8000-00000000b001", "Bill clerk", { stage: "live" }),
-              tableService(AGENT, "Receipt coding", { stage: "bench" }),
             ],
+            settingUp: true,
           }),
         "GET /api/access": () => ({ items: [], connections: [] }),
         "GET /api/weekly": () => ({ table: null, weeks: [] }),

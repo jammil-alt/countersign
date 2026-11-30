@@ -77,6 +77,8 @@ Next:
   - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an
     item) and sees only the agent whose items they were sent; whether they should be able to
     approve that agent's writes too (`apps/api/src/setup/send.ts`) [decision].
+  - [ ] The Inbox's sidebar count leaves out the "<agent> needs N things from you" item at the
+    top of Waiting on you, so it can read 0 while setup waits on the admin [code].
   - [ ] Ask Sloan is hidden for a client user limited to some agents (AS6, §1.122), so a colleague
     invited by AS7, limited to one agent, gets none; give limited users Sloan for their agents [code].
   - [ ] The screen sweep's phone-light walk sometimes times out clicking a template's tabs over the
