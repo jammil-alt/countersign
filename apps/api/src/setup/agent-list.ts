@@ -48,6 +48,7 @@ import {
   readTenantGuide,
   SETUP_TRIES_MAX,
   type SendersFact,
+  type SentFact,
   seatKindOf,
   seatLabelOf,
   setupView,
@@ -69,6 +70,7 @@ import {
 import { and, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { bundleNeeds, connectorName, gapsOf, gapWords } from "../connector-access/service";
 import type { HandlerCtx } from "../http";
+import { PERSONAL_CONNECTORS } from "../routes/portal";
 import { agentAddresses } from "../triggers/list";
 import { checklistOf, setupFacts } from "./checklist";
 
@@ -276,6 +278,7 @@ async function toolFacts(
       askedOf: stored?.askedOf
         ? { name: askers.get(stored.askedOf.userId) ?? "their team", at: stored.askedOf.at }
         : null,
+      personal: PERSONAL_CONNECTORS.has(c),
     } satisfies ToolFact;
   });
 }
@@ -625,6 +628,13 @@ export async function agentSetupFacts(
       : null;
   const guide = readAgentGuide(row.stageState);
   const signed = guide.scope;
+  // AS7: the client's items sent to a colleague, kept with their progress.
+  const sent: Record<string, SentFact> = {};
+  for (const [id, p] of Object.entries(readStageState(row.stageState).setup ?? {})) {
+    if (p.sent) {
+      sent[id] = { userId: p.sent.to, name: p.sent.toName, at: p.sent.at, byName: p.sent.byName };
+    }
+  }
   // AS5: Try it on a real one, for an agent that starts from a document (See it work tries it on
   // one), or one tried already.
   const tried = [...(guide.tries ?? [])].sort((a, b) => b.at.localeCompare(a.at));
@@ -683,6 +693,7 @@ export async function agentSetupFacts(
       signed: signed ? { byName: signed.byName, at: signed.at, version: signed.version } : null,
     },
     ...(tries ? { tries } : {}),
+    ...(Object.keys(sent).length > 0 ? { sent } : {}),
   };
   return { facts, head };
 }

@@ -13,7 +13,12 @@ import {
 } from "./client-list";
 
 const ADMIN: ClientSetupViewer = { role: "client_admin", canSign: true, name: "Dana Reyes" };
-const USER: ClientSetupViewer = { role: "client_user", canSign: true, name: "Mark Lee" };
+const USER: ClientSetupViewer = {
+  role: "client_user",
+  canSign: true,
+  name: "Mark Lee",
+  userId: "u-mark",
+};
 const VIEWER: ClientSetupViewer = { role: "client_user", canSign: false, name: "Tom Baker" };
 const HEAD = {
   agentId: "a",
@@ -149,12 +154,15 @@ describe("the client's list", () => {
     // A user who can sign may try it, as on See it work; nothing else until it is sent to them.
     expect(user.filter((i) => i.canAnswer).map((i) => i.id)).toEqual(["try"]);
     expect(user.every((i) => !i.canSend)).toBe(true);
-    const sent = clientSetupItems(facts(), {
-      ...USER,
-      sentToMe: ["connect-twilio", "seat-approver"],
-    });
-    // Sent: theirs, but never a seat that signs.
-    expect(sent.filter((i) => i.canAnswer).map((i) => i.id)).toEqual(["connect-twilio", "try"]);
+    const to = { userId: "u-mark", name: "Mark Lee", at: "2026-11-30T09:00:00Z", byName: "Dana" };
+    const sent = clientSetupItems(
+      facts({
+        sent: { "connect-twilio": to, "seat-approver": to, "senders-main.t1": to },
+      }),
+      USER,
+    );
+    // Sent: theirs, but never a seat that signs, nor a tool only an admin connects.
+    expect(sent.filter((i) => i.canAnswer).map((i) => i.id)).toEqual(["senders-main.t1", "try"]);
     expect(clientSetupItems(facts(), VIEWER).filter((i) => i.canAnswer)).toEqual([]);
   });
 
@@ -235,8 +243,9 @@ describe("the client's routes", () => {
       expect(forbiddenPortalFields(r.response)).toEqual([]);
     }
     expect(setupRoutes.portalAgentSetup.roles).toEqual(["client_admin", "client_user"]);
-    // Marking who sends work changes the client's directory: the admin's.
-    expect(setupRoutes.portalAgentSetupSenders.roles).toEqual(["client_admin"]);
+    // Marking who sends work changes the client's directory: the admin's, or (AS7) whoever it
+    // was sent to, which the handler checks.
+    expect(setupRoutes.portalAgentSetupSenders.roles).toEqual(["client_admin", "client_user"]);
     // The back office's list stays the operator's.
     expect(setupRoutes.opsAgentSetupList.roles).toEqual(["operator"]);
   });

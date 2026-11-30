@@ -94,6 +94,9 @@ describe("route contract (static)", () => {
       setupRoutes.portalAgentSetups,
       setupRoutes.portalAgentSetup,
       setupRoutes.portalAgentSetupSenders,
+      // AS7: sending items to a colleague.
+      setupRoutes.portalAgentSetupSendPeople,
+      setupRoutes.portalAgentSetupSend,
     ]) {
       expect(routeFamily(r)).toBe("portal");
       expect(forbiddenPortalFields(r.response)).toEqual([]);
@@ -103,7 +106,9 @@ describe("route contract (static)", () => {
       }
     }
     expect(setupRoutes.portalAgentSetup.roles).toEqual(["client_admin", "client_user"]);
-    expect(setupRoutes.portalAgentSetupSenders.roles).toEqual(["client_admin"]);
+    // AS7: a client user too, for what was sent to them (the handler checks).
+    expect(setupRoutes.portalAgentSetupSenders.roles).toEqual(["client_admin", "client_user"]);
+    expect(setupRoutes.portalAgentSetupSend.roles).toEqual(["client_admin", "client_user"]);
     expect(setupRoutes.opsAgentSetupList.roles).toEqual(["operator"]);
   });
 

@@ -4283,7 +4283,6 @@ export const es: Messages = {
   "agentSetup.ticked": { one: "1 punto marcado.", other: "{count} puntos marcados." },
   "agentSetup.tick": "Enviar «{item}» a otra persona",
   "agentSetup.sendThese": "Enviar estos",
-  "agentSetup.sendSoon": "Enviar puntos a otra persona llega a continuación.",
   "agentSetup.send": "Enviar a otra persona",
   "agentSetup.later": "Más tarde",
   "agentSetup.done": "Hecho",
@@ -4353,4 +4352,71 @@ export const es: Messages = {
   },
   "agentSetup.card.lead": "{name}, su responsable en Mezonas, lo preparó para usted.",
   "agentSetup.card.open": "Prepararlo",
+  // ── Send items to a colleague (docs/agent-setup-plan.md AS7) ──
+  "agentSetup.today": "hoy",
+  "agentSetup.sendCount": { one: "Enviar 1 punto", other: "Enviar {count} puntos" },
+  "agentSetup.sendAgain": "Enviar de nuevo",
+  "agentSetup.sent": {
+    one: "Enviamos 1 punto a {name}. Lo verá hecho aquí.",
+    other: "Enviamos {count} puntos a {name}. Verá cada uno hecho aquí.",
+  },
+  "agentSetup.sentInvited": {
+    one: "Enviamos 1 punto a {name}, con una invitación. Lo verá hecho aquí.",
+    other: "Enviamos {count} puntos a {name}, con una invitación. Verá cada uno hecho aquí.",
+  },
+  "agentSetup.sentNoEmail":
+    "No pudimos enviar un correo a {name} desde aquí. Dígale que está en su lista.",
+  "agentSetup.state.sent": "Esperando a {name} · enviado {date}",
+  "agentSetup.mine.yours": {
+    one: "1 de estos se le envió a usted.",
+    other: "{count} de estos se le enviaron a usted.",
+  },
+  "agentSetup.mine.open": "Ver solo los suyos",
+  "agentSetup.mine.title": "Ayude a configurar {agent}",
+  "agentSetup.mine.sub": {
+    one: "{name} le pide 1 cosa, unos {minutes} minutos.",
+    other: "{name} le pide {count} cosas, unos {minutes} minutos.",
+  },
+  "agentSetup.mine.subNoOne": {
+    one: "Le pidieron 1 cosa, unos {minutes} minutos.",
+    other: "Le pidieron {count} cosas, unos {minutes} minutos.",
+  },
+  "agentSetup.mine.none": "Aquí no se le envió nada.",
+  "agentSetup.mine.all": "Ver toda la lista",
+  "agentSetup.mine.thanks": "Gracias",
+  "agentSetup.mine.thanksName": "Gracias, {name}",
+  "agentSetup.mine.seen": "{name} puede ver que está hecho. No necesitamos nada más de usted.",
+  "agentSetup.mine.seenNoOne":
+    "Su equipo puede ver que está hecho. No necesitamos nada más de usted.",
+  "agentSetup.sendSheet.only": "Solo verá estos puntos.",
+  "agentSetup.sendSheet.items": "Puntos",
+  "agentSetup.sendSheet.to": "Para",
+  "agentSetup.sendSheet.notListed": "Alguien que no está en la lista",
+  "agentSetup.sendSheet.name": "Su nombre",
+  "agentSetup.sendSheet.email": "Su correo",
+  "agentSetup.sendSheet.note": "Una nota (opcional)",
+  "agentSetup.sendSheet.preview": "El correo",
+  "agentSetup.sendSheet.sendTo": "Enviar a {name}",
+  "agentSetup.sendSheet.sendIt": "Enviar",
+  "agentSetup.sendSheet.askAdminNew":
+    "Pida a {admin} que la invite: solo su administrador invita a alguien nuevo.",
+  "agentSetup.sendSheet.askAdmin":
+    "Pida a {admin} que invite a {name}: solo su administrador invita a alguien nuevo.",
+  "agentSetup.sendSheet.readOnly":
+    "{name} solo puede leer aquí, así que no puede responder esto. Su administrador puede cambiarlo en Equipo.",
+  "agentSetup.sendSheet.onlyAdmins":
+    "Solo un administrador puede responder {what}. Envíelo a un administrador o respóndalo usted.",
+  "agentSetup.sendSheet.newHelp":
+    "La agregamos a su directorio como empleada y la invitamos al Mezonas de {client}.",
+  "agentSetup.sendSheet.invites":
+    "{name} aún no tiene acceso. Al enviar, se le invita al Mezonas de {client} (usted es administrador, así que puede).",
+  "agentSetup.sendSheet.canSignIn": "{name} puede iniciar sesión.",
+  "agentSetup.sendSheet.invited":
+    "{name} está invitado pero aún no ha iniciado sesión. El enlace del correo lo completa.",
+  "agentSetup.sendSheet.role.admin": "administrador",
+  "agentSetup.sendSheet.role.team": "equipo",
+  "agentSetup.sendSheet.role.employee": "empleado",
+  "agentSetup.sendSheet.login.yes": "puede iniciar sesión",
+  "agentSetup.sendSheet.login.invited": "invitado",
+  "agentSetup.sendSheet.login.no": "sin acceso aún",
 };

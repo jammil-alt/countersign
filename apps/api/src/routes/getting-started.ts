@@ -24,6 +24,7 @@ import {
   tellLeadSeatChanged,
 } from "../setup/people-chapter";
 import { scopeView, signScope } from "../setup/scope";
+import { sendPeople, sendSetupItems } from "../setup/send";
 import { askToolOf, confirmTool, toolsChapter } from "../setup/tools-chapter";
 import { startTry, tryVerdict, tryView } from "../setup/try";
 import { markStep, walkthrough } from "../setup/walkthrough";
@@ -81,6 +82,16 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
       body: ctx.body,
     }),
   }));
+
+  // ── Send items to a colleague (docs/agent-setup-plan.md §7, AS7) ──────────────────────────
+
+  mount(app, setupRoutes.portalAgentSetupSendPeople, async (ctx) =>
+    sendPeople(ctx, await readerOf(ctx), ctx.params.id),
+  );
+
+  mount(app, setupRoutes.portalAgentSetupSend, async (ctx) =>
+    sendSetupItems(ctx, await readerOf(ctx), { agentId: ctx.params.id, body: ctx.body }),
+  );
 
   // ── Overview ───────────────────────────────────────────────────────────────────────────────
 
