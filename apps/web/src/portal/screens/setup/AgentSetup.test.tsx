@@ -179,7 +179,9 @@ describe("Get an agent ready", () => {
                     ...i,
                     state: { ...nothing, is: "done", by: "client" },
                     answer: {
-                      ...(i.answer as never),
+                      kind: "senders" as const,
+                      pickable: true,
+                      marks: "employees",
                       people: ["Luis Ortega", "Mark Lee"],
                       matches: 2,
                     },
