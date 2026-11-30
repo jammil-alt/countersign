@@ -32,6 +32,7 @@ import {
   PortalInboxItem,
   portalRunFilter,
   type Role,
+  resolutionNoteOf,
   routes,
   shownOnTimeline,
   stepNodeOf,
@@ -213,6 +214,9 @@ export async function portalItems(tx: Tx, rows: InboxRow[], platform: Platform) 
     deliverAfter: iso(i.deliverAfter),
     snoozedUntil: iso(i.snoozedUntil),
     batchKey: i.batchKey,
+    // QA2 WR7: the reason given with the decision (a rejection's "why"). Not when we stepped in:
+    // the portal shows that reason (`steppedIn`), and the operator's own note stays ours.
+    resolutionNote: steppedInOf(i) ? null : resolutionNoteOf(i.resolution),
     // UI-1b: which of the client's agents asks, for the Desk's list (null for platform items).
     service: (i.agentId ? services.get(i.agentId) : undefined) ?? null,
     summary: summaries.get(itemSummaryKey(i)) ?? null,

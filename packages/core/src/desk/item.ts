@@ -9,4 +9,16 @@ export const DESK_ITEM_FIELDS = {
   snoozedUntil: z.string().nullable().optional(),
   /** `<run id>:<step id>`: the items one step proposed together, signed as a batch. */
   batchKey: z.string().nullable().optional(),
+  /**
+   * QA2 WR7: the reason the person gave with their decision (a rejection's optional "why"), from
+   * the resolve body's `note`; null when none was given or the item is open.
+   */
+  resolutionNote: z.string().nullable().optional(),
 };
+
+/** The reason stored with an item's resolution (`resolution.note`), or null. */
+export function resolutionNoteOf(resolution: unknown): string | null {
+  if (typeof resolution !== "object" || resolution === null) return null;
+  const note = (resolution as { note?: unknown }).note;
+  return typeof note === "string" && note.trim() ? note : null;
+}

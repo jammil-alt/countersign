@@ -1,6 +1,8 @@
 // Default models (ARCHITECTURE §2). Agent versions and skills can name another model; these are
 // what a definition that names none gets.
 
+import { claudeModelName } from "@countersign/core";
+
 export const MODELS = {
   sonnet: "claude-sonnet-5-5",
   haiku: "claude-haiku-5-5",
@@ -76,10 +78,5 @@ export function clientModelName(id: string): string | null {
   const named = CLIENT_MODEL_NAMES[id];
   if (named) return named;
   // Claude: "claude-sonnet-5-5" → "Claude Sonnet 5.5", any version, so older ids keep a name.
-  const claude = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
-  if (claude) {
-    const [, family = "", major, minor] = claude;
-    return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
-  }
-  return null;
+  return claudeModelName(id);
 }
