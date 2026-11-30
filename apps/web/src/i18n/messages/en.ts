@@ -1588,6 +1588,7 @@ export const en = {
   "directory.person.needsAddress": "Give an email or a phone, so your agents can reach them.",
   "directory.person.phoneHint":
     "10 digits for a US number, e.g. 512 555 0177; another with its country code, e.g. +44 20 7946 0958.",
+  "directory.person.whatsappSame": "Same as phone",
   "directory.person.addressNote":
     "A new address needs their consent again: consent for the old one doesn't carry over.",
   "directory.edit": "Edit",

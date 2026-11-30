@@ -1634,6 +1634,7 @@ export const ptBR: Messages = {
     "Informe um e-mail ou um telefone para que seus agentes possam falar com ela.",
   "directory.person.phoneHint":
     "10 dígitos para um número dos EUA, ex.: 512 555 0177; outros com o código do país, ex.: +55 11 91234 5678.",
+  "directory.person.whatsappSame": "Igual ao telefone",
   "directory.person.addressNote":
     "Um endereço novo precisa de consentimento de novo: o do anterior não passa para ele.",
   "directory.edit": "Editar",

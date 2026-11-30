@@ -1673,6 +1673,7 @@ export const de: Messages = {
     "Geben Sie eine E-Mail oder ein Telefon an, damit Ihre Agenten die Person erreichen.",
   "directory.person.phoneHint":
     "10 Ziffern für eine US-Nummer, z. B. 512 555 0177; andere mit Ländervorwahl, z. B. +49 30 1234567.",
+  "directory.person.whatsappSame": "Wie Telefon",
   "directory.person.addressNote":
     "Eine neue Adresse braucht erneut die Einwilligung: die für die alte gilt nicht weiter.",
   "directory.edit": "Bearbeiten",

@@ -397,17 +397,23 @@ export async function updateContact(
   extra: { log?: Record<string, unknown>; externalRefs?: Record<string, string> } = {},
 ): Promise<ContactRow> {
   const row = await getContact(tx, tenantId, id);
+  const phone =
+    patch.phone === undefined
+      ? row.phone
+      : patch.phone === null
+        ? null
+        : phoneOrThrow(patch.phone, "phone");
   const next = {
     name: patch.name?.trim() ?? row.name,
-    phone:
-      patch.phone === undefined
-        ? row.phone
-        : patch.phone === null
-          ? null
-          : phoneOrThrow(patch.phone, "phone"),
+    phone,
+    // Owner, 2026-11-30 ("2 numbers? I tried to change it but it went in 2 times"): a WhatsApp
+    // number that was the phone number moves with it when a change names only the phone.
+    // DECISION: a phone removed leaves the WhatsApp number as it was.
     whatsapp:
       patch.whatsapp === undefined
-        ? row.whatsapp
+        ? phone && row.whatsapp && row.whatsapp === row.phone
+          ? phone
+          : row.whatsapp
         : patch.whatsapp === null
           ? null
           : phoneOrThrow(patch.whatsapp, "whatsapp"),
