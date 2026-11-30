@@ -36,6 +36,7 @@ import {
   EmailSendInput,
   EmailSendOutput,
   type EmailServices,
+  redirectedReply,
   refusalReason,
   sendRefusedStatus,
 } from "../resend/index";
@@ -571,10 +572,15 @@ export function createGmailConnector(options: GmailOptions = {}): GmailConnector
           // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
           // to its delivery address instead, its subject naming who it was for.
           const delivery =
-            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+            (await services.deliverTo?.({
+              to: input.to,
+              name: check.contact.name,
+              idempotencyKey: ctx.idempotencyKey,
+            })) ?? null;
           if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
+          const redirected = redirectedReply(input.replyTag, delivery);
           const from = await senderOf(ctx);
-          const replyTo = await replyToFor(services, input.replyTag);
+          const replyTo = await replyToFor(services, redirected.replyTag);
           const messageId = messageIdFor(ctx.idempotencyKey, from);
           // P-3: read from storage for this one send; refused before anything is started.
           const files = await loadOutbound(ctx, input.attachments, GMAIL_ATTACHMENT_LIMITS);
@@ -640,6 +646,7 @@ export function createGmailConnector(options: GmailOptions = {}): GmailConnector
             text: input.text,
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
+            ...redirected.record,
           });
           return output;
         },

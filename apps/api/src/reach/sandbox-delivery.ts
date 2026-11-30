@@ -19,7 +19,8 @@ export function redirectedTo(row: Pick<ReachOutRow, "attempts">, channel: ReachC
   return sent.at(-1)?.redirectedTo ?? null;
 }
 
-async function sandboxSettings(tx: Tx, tenantId: string): Promise<unknown | null> {
+/** The client's settings when it is the Sandbox (read from the client's row); else null. */
+export async function sandboxSettings(tx: Tx, tenantId: string): Promise<unknown | null> {
   const [t] = await tx
     .select({ settings: tenant.settings })
     .from(tenant)
