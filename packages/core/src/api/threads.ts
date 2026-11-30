@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isUuid } from "../ids";
+import { SetupAbout, SetupOfferView } from "../setup/sloan";
 import {
   MessageAudience,
   MessageKind,
@@ -37,6 +38,12 @@ export const ThreadPost = z.strictObject({
   sources: z.array(Id).max(THREAD_SOURCES_MAX).default([]),
   documents: z.array(Id).max(MESSAGE_DOCUMENTS_MAX).default([]),
 });
+
+/**
+ * AS6 (docs/agent-setup-plan.md §6): a client person's message may say what it is about, one item
+ * of an agent's setup list ("Ask Sloan" on the item), so Sloan reads that item.
+ */
+export const PortalThreadPost = ThreadPost.extend({ about: SetupAbout.optional() });
 
 /** A file on a message, as the conversation shows it. */
 export const MessageDocument = z.object({
@@ -117,6 +124,16 @@ export const PortalMessage = z.object({
   createdAt: z.string(),
   // P-7: the message in the reader's working language, beside the original (docs/plan.md §1.69).
   translation: TranslationView.optional(),
+  /**
+   * AS6: the answers Sloan offered as buttons on one setup item, read against the reader's list
+   * now (what each says and sends is the platform's, never the model's words).
+   */
+  offer: SetupOfferView.nullable().optional(),
+  /** AS6: the setup item a person's message is about ("About: …"), by name. */
+  about: z
+    .object({ agentId: z.string(), itemId: z.string(), agent: z.string(), item: z.string() })
+    .nullable()
+    .optional(),
 });
 export type PortalMessage = z.infer<typeof PortalMessage>;
 
@@ -209,7 +226,7 @@ export const threadRoutes = {
     roles: CLIENT,
     summary: "Post a message; `/name …` asks one of your agents (an unknown name gets an answer)",
     params: IdParams,
-    body: ThreadPost,
+    body: PortalThreadPost,
     response: z.object({ messages: z.array(PortalMessage) }),
   }),
   portalReadThread: defineRoute({

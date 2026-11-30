@@ -48,8 +48,10 @@ import {
   readTenantGuide,
   SETUP_TRIES_MAX,
   type SendersFact,
+  type SentFact,
   seatKindOf,
   seatLabelOf,
+  setupChoiceMarks,
   setupView,
   stepPlaces,
   type ToolFact,
@@ -69,6 +71,7 @@ import {
 import { and, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { bundleNeeds, connectorName, gapsOf, gapWords } from "../connector-access/service";
 import type { HandlerCtx } from "../http";
+import { PERSONAL_CONNECTORS } from "../routes/portal";
 import { agentAddresses } from "../triggers/list";
 import { checklistOf, setupFacts } from "./checklist";
 
@@ -102,7 +105,7 @@ const ACCESS_GAPS: ReadonlySet<string> = new Set([
 /** The version the list reads: the latest (the draft that goes live next), else the live one. */
 // DECISION: the latest version, draft or live, as Turn on publishes it: the list is about getting
 // that version live, so a live agent with a newer draft shows the draft's items.
-async function listedVersion(tx: Tx, row: AgentRow): Promise<AgentVersionRow | null> {
+export async function listedVersion(tx: Tx, row: AgentRow): Promise<AgentVersionRow | null> {
   const latest = await latestVersion(tx, row.id);
   if (latest) return latest;
   return row.liveVersionId ? getVersion(tx, row.liveVersionId) : null;
@@ -276,6 +279,7 @@ async function toolFacts(
       askedOf: stored?.askedOf
         ? { name: askers.get(stored.askedOf.userId) ?? "their team", at: stored.askedOf.at }
         : null,
+      personal: PERSONAL_CONNECTORS.has(c),
     } satisfies ToolFact;
   });
 }
@@ -625,6 +629,13 @@ export async function agentSetupFacts(
       : null;
   const guide = readAgentGuide(row.stageState);
   const signed = guide.scope;
+  // AS7: the client's items sent to a colleague, kept with their progress.
+  const sent: Record<string, SentFact> = {};
+  for (const [id, p] of Object.entries(readStageState(row.stageState).setup ?? {})) {
+    if (p.sent) {
+      sent[id] = { userId: p.sent.to, name: p.sent.toName, at: p.sent.at, byName: p.sent.byName };
+    }
+  }
   // AS5: Try it on a real one, for an agent that starts from a document (See it work tries it on
   // one), or one tried already.
   const tried = [...(guide.tries ?? [])].sort((a, b) => b.at.localeCompare(a.at));
@@ -683,6 +694,14 @@ export async function agentSetupFacts(
       signed: signed ? { byName: signed.byName, at: signed.at, version: signed.version } : null,
     },
     ...(tries ? { tries } : {}),
+    // AS6: the items last answered from a chat with Sloan.
+    chosen: Object.fromEntries(
+      Object.entries(setupChoiceMarks(row.stageState)).map(([id, m]) => [
+        id,
+        { byName: m.byName, at: m.at },
+      ]),
+    ),
+    ...(Object.keys(sent).length > 0 ? { sent } : {}),
   };
   return { facts, head };
 }

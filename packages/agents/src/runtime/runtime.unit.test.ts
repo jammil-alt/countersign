@@ -64,6 +64,8 @@ describe("tool registry", () => {
       "account.run",
       "account.runs",
       "account.services",
+      "account.setup_item",
+      "account.setup_reply",
       "account.waiting",
       "agents.ask",
       // P-4

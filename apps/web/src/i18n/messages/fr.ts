@@ -4356,7 +4356,6 @@ export const fr: Messages = {
   "agentSetup.ticked": { one: "1 point coché.", other: "{count} points cochés." },
   "agentSetup.tick": "Envoyer « {item} » à quelqu'un d'autre",
   "agentSetup.sendThese": "Envoyer ceux-ci",
-  "agentSetup.sendSoon": "L'envoi de points à quelqu'un d'autre arrive ensuite.",
   "agentSetup.send": "Envoyer à quelqu'un d'autre",
   "agentSetup.later": "Plus tard",
   "agentSetup.done": "Terminé",
@@ -4427,4 +4426,87 @@ export const fr: Messages = {
   },
   "agentSetup.card.lead": "{name}, votre responsable chez Mezonas, l'a préparé pour vous.",
   "agentSetup.card.open": "Le préparer",
+  // AS6: Sloan on each setup item.
+  "agentSetup.askSloan": "Demander à Sloan",
+  "agentSetup.askSloanAbout": "Demander à Sloan à propos de « {item} »",
+  "agentSetup.sloanPrefill": "Qu'est-ce que cela veut dire ?",
+  "agentSetup.state.viaSloan": "Choisi dans une conversation avec Sloan",
+  "sloanPanel.about": "À propos de : {item} · {agent}",
+  "sloanOffer.label": "Vos choix",
+  "sloanOffer.backup": "{names}, suppléant {backups}",
+  "sloanOffer.noBackup": "{names}, sans suppléant",
+  "sloanOffer.someoneElse": "Quelqu'un d'autre",
+  "sloanOffer.somethingElse": "Autre chose",
+  "sloanOffer.yes": "Oui, c'est bien ça",
+  "sloanOffer.account": "Oui, c'est {account}",
+  "sloanOffer.settled": "C'est fait. Vous pouvez le changer dans la liste.",
+  "sloanOffer.adminOnly": "Seul votre administrateur peut choisir ceci.",
+  "sloanOffer.readOnly": "Quelqu'un d'autre de votre équipe y répond.",
+  // ── Send items to a colleague (docs/agent-setup-plan.md AS7) ──
+  "agentSetup.today": "aujourd'hui",
+  "agentSetup.sendCount": { one: "Envoyer 1 point", other: "Envoyer {count} points" },
+  "agentSetup.sendAgain": "Renvoyer",
+  "agentSetup.sent": {
+    one: "1 point envoyé à {name}. Vous le verrez fait ici.",
+    other: "{count} points envoyés à {name}. Vous verrez chacun fait ici.",
+  },
+  "agentSetup.sentInvited": {
+    one: "1 point envoyé à {name}, avec une invitation. Vous le verrez fait ici.",
+    other: "{count} points envoyés à {name}, avec une invitation. Vous verrez chacun fait ici.",
+  },
+  "agentSetup.sentNoEmail":
+    "Nous n'avons pas pu écrire à {name} d'ici. Dites-lui que c'est sur sa liste.",
+  "agentSetup.state.sent": "En attente de {name} · envoyé {date}",
+  "agentSetup.mine.yours": {
+    one: "1 de ces points vous a été envoyé.",
+    other: "{count} de ces points vous ont été envoyés.",
+  },
+  "agentSetup.mine.open": "Voir seulement les vôtres",
+  "agentSetup.mine.title": "Aidez à configurer {agent}",
+  "agentSetup.mine.sub": {
+    one: "{name} vous demande 1 chose, environ {minutes} minutes.",
+    other: "{name} vous demande {count} choses, environ {minutes} minutes.",
+  },
+  "agentSetup.mine.subNoOne": {
+    one: "On vous demande 1 chose, environ {minutes} minutes.",
+    other: "On vous demande {count} choses, environ {minutes} minutes.",
+  },
+  "agentSetup.mine.none": "Rien ici ne vous a été envoyé.",
+  "agentSetup.mine.all": "Voir toute la liste",
+  "agentSetup.mine.thanks": "Merci",
+  "agentSetup.mine.thanksName": "Merci, {name}",
+  "agentSetup.mine.seen": "{name} voit que c'est fait. Nous n'avons besoin de rien d'autre.",
+  "agentSetup.mine.seenNoOne":
+    "Votre équipe voit que c'est fait. Nous n'avons besoin de rien d'autre.",
+  "agentSetup.sendSheet.only": "Ils ne verront que ces points.",
+  "agentSetup.sendSheet.items": "Points",
+  "agentSetup.sendSheet.to": "À",
+  "agentSetup.sendSheet.notListed": "Quelqu'un qui n'est pas dans la liste",
+  "agentSetup.sendSheet.name": "Son nom",
+  "agentSetup.sendSheet.email": "Son e-mail",
+  "agentSetup.sendSheet.note": "Une note (facultatif)",
+  "agentSetup.sendSheet.preview": "L'e-mail",
+  "agentSetup.sendSheet.sendTo": "Envoyer à {name}",
+  "agentSetup.sendSheet.sendIt": "Envoyer",
+  "agentSetup.sendSheet.askAdminNew":
+    "Demandez à {admin} de l'inviter : seul votre administrateur invite quelqu'un de nouveau.",
+  "agentSetup.sendSheet.askAdmin":
+    "Demandez à {admin} d'inviter {name} : seul votre administrateur invite quelqu'un de nouveau.",
+  "agentSetup.sendSheet.readOnly":
+    "{name} peut seulement lire ici et ne peut donc pas répondre. Votre administrateur peut changer cela dans Équipe.",
+  "agentSetup.sendSheet.onlyAdmins":
+    "Seul un administrateur peut répondre à {what}. Envoyez-le à un administrateur ou répondez vous-même.",
+  "agentSetup.sendSheet.newHelp":
+    "Nous l'ajoutons à votre annuaire comme employé et l'invitons dans le Mezonas de {client}.",
+  "agentSetup.sendSheet.invites":
+    "{name} n'a pas encore d'accès. L'envoi l'invite dans le Mezonas de {client} (vous êtes administrateur, vous le pouvez).",
+  "agentSetup.sendSheet.canSignIn": "{name} peut se connecter.",
+  "agentSetup.sendSheet.invited":
+    "{name} est invité mais ne s'est pas encore connecté. Le lien de l'e-mail termine l'invitation.",
+  "agentSetup.sendSheet.role.admin": "administrateur",
+  "agentSetup.sendSheet.role.team": "équipe",
+  "agentSetup.sendSheet.role.employee": "employé",
+  "agentSetup.sendSheet.login.yes": "peut se connecter",
+  "agentSetup.sendSheet.login.invited": "invité",
+  "agentSetup.sendSheet.login.no": "pas encore d'accès",
 };

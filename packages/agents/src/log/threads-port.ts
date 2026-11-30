@@ -11,6 +11,8 @@ import {
   isPlainObject,
   type JsonObject,
   type MessageAudience,
+  SetupAbout,
+  SetupOffer,
 } from "@countersign/core";
 import {
   agent,
@@ -172,6 +174,14 @@ export function dbThreadsPort(db: Db, options: { emit?: Emit } = {}): ThreadsPor
           if (!o) throw new AgentsError("invalid_state", "that owner isn't this client's");
           as = { ownerId: o.id, name: o.name, area: o.area };
         }
+        // AS6: buttons only on an answer to the client (the account port checked them first).
+        let offer: SetupOffer | null = null;
+        if (input.offer) {
+          if (input.audience !== "client") {
+            throw new AgentsError("invalid_state", "only an answer to the client offers buttons");
+          }
+          offer = SetupOffer.parse(input.offer);
+        }
         const posted = await postMessage(
           tx,
           {
@@ -184,6 +194,7 @@ export function dbThreadsPort(db: Db, options: { emit?: Emit } = {}): ThreadsPor
             body: {
               text: input.text,
               ...(as ? { as } : {}),
+              ...(offer ? { offer: offer as unknown as JsonObject } : {}),
               stepId: input.stepId,
               runId: input.runId,
               ...(input.mode === "test" ? { testRunId: input.runId } : {}),
@@ -291,10 +302,21 @@ export function dbThreadsPort(db: Db, options: { emit?: Emit } = {}): ThreadsPor
             text: messageText(r),
             sources: r.sources,
             documents: messageDocuments(r).flatMap((id) => docs.filter((d) => d.id === id)),
+            about: aboutOf(r),
           }),
         );
         return { threadId: t.id, subjectType: t.subjectType, messages };
       });
     },
   };
+}
+
+/** AS6: the setup item a person's message is about, from its body; null when none. */
+function aboutOf(r: {
+  senderType: string;
+  body: unknown;
+}): { serviceId: string; itemId: string } | null {
+  if (r.senderType !== "user" || !isPlainObject(r.body)) return null;
+  const a = SetupAbout.safeParse(r.body.about);
+  return a.success ? { serviceId: a.data.agentId, itemId: a.data.itemId } : null;
 }

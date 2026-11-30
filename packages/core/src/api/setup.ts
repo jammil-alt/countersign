@@ -10,6 +10,8 @@ import { AgentStage } from "../lifecycle/stage";
 import { AgentSetupList } from "../setup/agent-list";
 import { ClientAgentSetup, ClientSetupLine } from "../setup/client-list";
 import { SetupItemId } from "../setup/item";
+import { SetupSendBody, SetupSendPeople, SetupSendResult } from "../setup/send";
+import { SetupFromSloan } from "../setup/sloan";
 import { SetupView } from "../setup/view";
 import { defineRoute } from "./contract";
 import { GoLive } from "./lifecycle";
@@ -17,7 +19,6 @@ import { GoLive } from "./lifecycle";
 const Id = z.string().refine((v) => isUuid(v), "not an id");
 const OPS = ["operator"] as const;
 const CLIENT = ["client_admin", "client_user"] as const;
-const CLIENT_ADMIN = ["client_admin"] as const;
 
 const ItemParams = z.object({ id: Id, itemId: SetupItemId });
 
@@ -38,6 +39,8 @@ export const SetupItemBody = z.strictObject({
   value: z.string().max(2000).optional(),
   files: z.array(Id).max(20).optional(),
   done: z.boolean().optional(),
+  /** AS6: chosen in a chat with Sloan (the button on its answer). */
+  fromSloan: SetupFromSloan.optional(),
 });
 export type SetupItemBody = z.infer<typeof SetupItemBody>;
 
@@ -49,6 +52,8 @@ export const SetupSendersBody = z
   .strictObject({
     contactIds: z.array(Id).max(50).optional(),
     userIds: z.array(Id).max(50).optional(),
+    /** AS6: chosen in a chat with Sloan (the button on its answer). */
+    fromSloan: SetupFromSloan.optional(),
   })
   .refine((b) => (b.contactIds?.length ?? 0) + (b.userIds?.length ?? 0) > 0, "pick someone");
 export type SetupSendersBody = z.infer<typeof SetupSendersBody>;
@@ -79,12 +84,36 @@ export const setupRoutes = {
     method: "POST",
     path: "/api/getting-started/agents/:id/senders/:itemId",
     auth: "session",
-    roles: CLIENT_ADMIN,
+    // AS7: a client user too, for an item sent to them (checked by the handler).
+    roles: CLIENT,
     summary:
-      "Who sends it work: mark the people you pick (your team and directory) so it takes work from them",
+      "Who sends it work: mark the people you pick (your team and directory) so it takes work from them; your admin, or whoever it was sent to",
     params: ItemParams,
     body: SetupSendersBody,
     response: z.object({ setup: ClientAgentSetup }),
+  }),
+
+  // docs/agent-setup-plan.md AS7: send items to a colleague, in one email, and who they could go to.
+  portalAgentSetupSendPeople: defineRoute({
+    method: "GET",
+    path: "/api/getting-started/agents/:id/send/people",
+    auth: "session",
+    roles: CLIENT,
+    summary:
+      "Who you can send setup items to: your team first, then the employees in your directory, each saying whether they can sign in",
+    params: z.object({ id: Id }),
+    response: SetupSendPeople,
+  }),
+  portalAgentSetupSend: defineRoute({
+    method: "POST",
+    path: "/api/getting-started/agents/:id/send",
+    auth: "session",
+    roles: CLIENT,
+    summary:
+      "Send one item, or the ticked ones, to a colleague in one email from us; someone with no login is invited (your admin only), someone not listed is added as an employee",
+    params: z.object({ id: Id }),
+    body: SetupSendBody,
+    response: z.object({ setup: ClientAgentSetup, sent: SetupSendResult }),
   }),
 
   // docs/agent-setup-plan.md AS1: the agent's "Get it live" list, operator only. The client's side
@@ -112,9 +141,10 @@ export const setupRoutes = {
     method: "POST",
     path: "/api/setup/:id/items/:itemId",
     auth: "session",
-    roles: CLIENT_ADMIN,
+    // AS7: a client user too, for an item sent to them (checked by the handler).
+    roles: CLIENT,
     summary:
-      "The client admin answers, confirms or sends a file for one item of an agent's setup checklist; an answer that sets a value makes a new version by code",
+      "The client admin, or the colleague it was sent to, answers, confirms or sends a file for one item of an agent's setup checklist; an answer that sets a value makes a new version by code",
     params: ItemParams,
     body: SetupItemBody,
     response: z.object({ agent: PortalSetupAgent }),

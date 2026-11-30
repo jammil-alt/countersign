@@ -21,6 +21,7 @@ import {
   SetupListStateIs,
   sendersItemId,
 } from "./agent-list";
+import { canSendAgain, sentence } from "./send";
 import { SetupRowView } from "./view";
 
 /** The groups the client's list shows its items in. */
@@ -93,6 +94,18 @@ export const ClientSetupState = z.object({
 });
 export type ClientSetupState = z.infer<typeof ClientSetupState>;
 
+/** AS7: an item sent to a colleague: to whom, by whom, when, and whether it may be sent again. */
+export const ClientSetupSent = z.object({
+  to: z.string(),
+  /** Sent to the person reading. */
+  toMe: z.boolean(),
+  by: z.string().nullable(),
+  at: z.string(),
+  /** Two days without progress: "Send again". */
+  again: z.boolean(),
+});
+export type ClientSetupSent = z.infer<typeof ClientSetupSent>;
+
 export const ClientSetupItem = z.object({
   /** The same id the back office's list holds (stable across versions). */
   id: z.string(),
@@ -105,6 +118,15 @@ export const ClientSetupItem = z.object({
   canAnswer: z.boolean(),
   /** Whether it may be sent to someone else (the tick box; AS7 sends it). */
   canSend: z.boolean(),
+  /**
+   * AS7: who may be sent it: anyone who can sign, or only an admin (a seat, the account check, a
+   * tool only an admin connects), as the routes that answer them allow.
+   */
+  sendTo: z.enum(["anyone", "admins"]),
+  /** AS7: the line the email lists it with, written by code from its words. */
+  mail: z.string(),
+  /** AS7: sent to a colleague; null when it wasn't. */
+  sent: ClientSetupSent.nullable(),
   /** Only the client admin may answer it: a seat that signs, the scope. */
   adminOnly: z.boolean(),
   /** Roughly how long it takes, in minutes. */
@@ -134,7 +156,7 @@ export const ClientAgentSetup = z.object({
     /** Roughly how long the open items take, in minutes. */
     minutes: z.number().int(),
   }),
-  viewer: z.object({ admin: z.boolean(), canSign: z.boolean() }),
+  viewer: z.object({ admin: z.boolean(), canSign: z.boolean(), name: z.string().nullable() }),
 });
 export type ClientAgentSetup = z.infer<typeof ClientAgentSetup>;
 
@@ -156,8 +178,10 @@ export interface ClientSetupViewer {
   /** May sign in this client (an admin always; a client user unless a viewer). */
   canSign: boolean;
   name: string | null;
-  /** Item ids sent to this person (AS7); empty until sending is built. */
-  sentToMe?: readonly string[];
+  /** AS7: the person reading, so the items sent to them are theirs to answer. */
+  userId?: string;
+  /** AS7: now, for "Send again" (tests). */
+  now?: Date;
 }
 
 export interface ClientSetupHead {
@@ -370,6 +394,37 @@ function answerOf(item: SetupListItem, facts: AgentSetupFacts): ClientSetupAnswe
   }
 }
 
+/**
+ * AS7: who an item may be sent to, as its answer's route allows: a seat, the account check and a
+ * tool only an admin connects stay with admins; the rest goes to anyone who can sign.
+ */
+function sendToOf(item: SetupListItem, facts: AgentSetupFacts): "anyone" | "admins" {
+  if (item.kind === "seat" || item.kind === "account") return "admins";
+  if (item.kind === "connect") {
+    const t = facts.tools.find((x) => item.id === (x.checklist?.id ?? `connect-${x.connector}`));
+    return t?.personal ? "anyone" : "admins";
+  }
+  return "anyone";
+}
+
+/** AS7: the line the email lists an item with, from its own words. */
+function mailOf(what: string, answer: ClientSetupAnswer): string {
+  switch (answer.kind) {
+    case "connect":
+      return answer.connected
+        ? sentence(what)
+        : `${sentence(what)} You sign in to ${answer.tool} yourself; we never see your password.`;
+    case "account":
+      return `Confirm ${answer.account} is the right company in ${answer.tool}.`;
+    case "senders":
+      return "Say who on the team sends it work.";
+    case "inbound":
+      return answer.address ? `${what.trim()} to ${answer.address}.` : sentence(what);
+    default:
+      return sentence(what);
+  }
+}
+
 const groupOf = (i: SetupListItem): ClientSetupGroup =>
   i.before === "live" ? "live" : i.before === null ? "optional" : "trial";
 
@@ -382,7 +437,7 @@ export function clientSetupItems(
   viewer: ClientSetupViewer,
 ): ClientSetupItem[] {
   const admin = viewer.role === "client_admin";
-  const sent = new Set(viewer.sentToMe ?? []);
+  const now = viewer.now ?? new Date();
   const out: ClientSetupItem[] = [];
   for (const item of buildAgentSetupItems(facts)) {
     // The client's own, and the platform's that are about them (where work comes in).
@@ -393,18 +448,22 @@ export function clientSetupItems(
     const adminOnly = item.kind === "scope" || (answer.kind === "seat" && answer.seat === "signs");
     const done = item.state.is === "done" || item.state.is === "not_needed";
     const platform = item.side === "auto";
+    const sendTo = sendToOf(item, facts);
+    const stored = facts.sent?.[item.id];
+    const toMe = !!stored && !!viewer.userId && stored.userId === viewer.userId;
     // DECISION (§5.3): a try follows See it work's rule, anyone who can sign; an item sent to a
     // client user is theirs to answer (AS7), never one only the admin may answer.
     const canAnswer = platform
       ? false
       : item.kind === "try"
         ? viewer.canSign
-        : admin || (sent.has(item.id) && !adminOnly && viewer.canSign);
+        : admin || (toMe && !adminOnly && sendTo === "anyone" && viewer.canSign);
     const s = item.state;
     // "Waiting on Hartley" is waiting on you, the client, to the client: only a named colleague
-    // asked stays someone else's.
+    // asked stays someone else's, and an item sent to you is yours.
     const onUs =
-      s.is === "waiting" && (s.waitingOn === facts.clientName || s.waitingOn === viewer.name);
+      s.is === "waiting" &&
+      (s.waitingOn === facts.clientName || toMe || (!stored && s.waitingOn === viewer.name));
     out.push({
       id: item.id,
       kind: item.kind,
@@ -430,10 +489,22 @@ export function clientSetupItems(
       canAnswer,
       // DECISION: an item can be sent while it is open and someone else could answer it: never
       // the scope or a seat that signs (the admin's alone), the platform's, or a try (it is
-      // optional, and anyone who can sign may start one).
-      canSend: admin && !done && !platform && !adminOnly && item.kind !== "try",
+      // optional, and anyone who can sign may start one). AS7: a client user may pass on what
+      // was sent to them (to someone who can sign in; only the admin invites).
+      canSend: (admin || canAnswer) && !done && !platform && !adminOnly && item.kind !== "try",
+      sendTo,
       adminOnly,
       minutes: MINUTES[item.kind] ?? 1,
+      mail: mailOf(words.what, answer),
+      sent: stored
+        ? {
+            to: stored.name,
+            toMe,
+            by: stored.byName,
+            at: stored.at,
+            again: !done && canSendAgain(stored.at, now),
+          }
+        : null,
       answer,
     });
   }
@@ -469,13 +540,16 @@ export function buildClientSetup(
       total: counted.length,
       minutes: open.reduce((n, i) => n + i.minutes, 0),
     },
-    viewer: { admin: viewer.role === "client_admin", canSign: viewer.canSign },
+    viewer: { admin: viewer.role === "client_admin", canSign: viewer.canSign, name: viewer.name },
   };
 }
 
 /** Home's and the Inbox's line: how many open items this person can answer. */
 export function clientSetupLine(setup: ClientAgentSetup): ClientSetupLine {
-  const mine = setup.items.filter((i) => i.group !== "optional" && isOpen(i) && i.canAnswer);
+  // AS7: what was sent to someone else waits on them, not on you.
+  const mine = setup.items.filter(
+    (i) => i.group !== "optional" && isOpen(i) && i.canAnswer && !(i.sent && !i.sent.toMe),
+  );
   return {
     agentId: setup.agentId,
     name: setup.name,
