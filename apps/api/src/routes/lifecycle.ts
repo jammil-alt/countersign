@@ -44,6 +44,7 @@ import {
   shownVersion,
 } from "../setup/checklist";
 import { ensureMayAnswer } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { receiveUploads } from "./documents";
 
 /** A client agent of a client this operator serves. */
@@ -273,6 +274,14 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
       body: ctx.body,
       actor: { userId: ctx.session.user.id, name: personName(ctx), side: "client" },
       ctx: ctx.services.platform.ctx,
+    });
+    // AS6: chosen in a chat with Sloan, or answered on the item.
+    await noteSetupChoice(ctx.tx, {
+      tenantId,
+      itemId: ctx.params.itemId,
+      agentIds: [ctx.params.id],
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: ctx.session.user.id, name: personName(ctx) },
     });
     const setup = await agentSetupView(ctx.tx, updated, ctx.services.platform.ctx);
     if (!setup) throw notFound("setup checklist");

@@ -11,6 +11,7 @@ import { AgentSetupList } from "../setup/agent-list";
 import { ClientAgentSetup, ClientSetupLine } from "../setup/client-list";
 import { SetupItemId } from "../setup/item";
 import { SetupSendBody, SetupSendPeople, SetupSendResult } from "../setup/send";
+import { SetupFromSloan } from "../setup/sloan";
 import { SetupView } from "../setup/view";
 import { defineRoute } from "./contract";
 import { GoLive } from "./lifecycle";
@@ -38,6 +39,8 @@ export const SetupItemBody = z.strictObject({
   value: z.string().max(2000).optional(),
   files: z.array(Id).max(20).optional(),
   done: z.boolean().optional(),
+  /** AS6: chosen in a chat with Sloan (the button on its answer). */
+  fromSloan: SetupFromSloan.optional(),
 });
 export type SetupItemBody = z.infer<typeof SetupItemBody>;
 
@@ -49,6 +52,8 @@ export const SetupSendersBody = z
   .strictObject({
     contactIds: z.array(Id).max(50).optional(),
     userIds: z.array(Id).max(50).optional(),
+    /** AS6: chosen in a chat with Sloan (the button on its answer). */
+    fromSloan: SetupFromSloan.optional(),
   })
   .refine((b) => (b.contactIds?.length ?? 0) + (b.userIds?.length ?? 0) > 0, "pick someone");
 export type SetupSendersBody = z.infer<typeof SetupSendersBody>;

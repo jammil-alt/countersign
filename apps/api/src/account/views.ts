@@ -19,6 +19,7 @@ import {
   agent,
   areaOwner,
   inboxItem,
+  membership,
   OVERSIGHT_CAUSES,
   type OversightAction,
   oversightDecision,
@@ -26,7 +27,7 @@ import {
   thread,
 } from "@countersign/db";
 import { and, desc, eq, gte, inArray, ne, type SQL, sql } from "drizzle-orm";
-import { HttpError, notFound } from "../http";
+import { HttpError, notFound, type Services } from "../http";
 import { controllableAgents, pauseAgent, resumeAgent, serviceControl } from "../lifecycle/pause";
 import { processesOf } from "../owners/store";
 import type { Platform } from "../platform";
@@ -42,6 +43,8 @@ import { raiseRequest } from "../routes/requests";
 import { runFilterWhere } from "../routes/run-controls";
 import { readSop } from "../routes/sop";
 import { aboutRefs } from "../runs/about";
+import type { ClientReader } from "../setup/client-list";
+import { checkSetupOffer, sloanSetupView } from "../setup/sloan";
 import { clientDescription } from "../weekly/stats";
 import { draftAccountChange } from "./changes";
 
@@ -73,8 +76,52 @@ function refusalOf(error: unknown): never {
   throw error;
 }
 
-export function accountViews(platform: Platform): AccountViews {
+/** AS6: the person asking, as the client's setup list reads them (a test run: the admin). */
+async function setupReader(s: AccountScope): Promise<ClientReader> {
+  const admin = s.asker.role === "client_admin";
+  let canSign = admin;
+  if (!admin && s.asker.userId) {
+    const [m] = await s.tx
+      .select({ canSign: membership.canSign })
+      .from(membership)
+      .where(and(eq(membership.tenantId, s.tenantId), eq(membership.userId, s.asker.userId)));
+    canSign = m?.canSign ?? false;
+  }
   return {
+    tenantId: s.tenantId,
+    userId: s.asker.userId ?? "",
+    role: s.asker.role,
+    canSign,
+    name: s.asker.name,
+    // A client user limited to some agents has no Sloan at all (the port refuses them).
+    sees: null,
+  };
+}
+
+export interface AccountViewsOptions {
+  /** EMAIL_FORWARDING_DOMAIN, for where work comes in on a setup item; null: none. */
+  forwardingDomain?: string | null;
+}
+
+export function accountViews(platform: Platform, options: AccountViewsOptions = {}): AccountViews {
+  // The setup list reads the platform and the forwarding domain only, as a route's services.
+  // DECISION: Sloan's run has no request, so the list is given the two things it reads from one.
+  const setupCtx = (s: AccountScope) => ({
+    tx: s.tx,
+    services: {
+      platform,
+      env: { EMAIL_FORWARDING_DOMAIN: options.forwardingDomain ?? undefined },
+    } as unknown as Services,
+  });
+  return {
+    // AS6 (docs/agent-setup-plan.md §6): one setup item, the client's own list for the asker.
+    async setupItem(s, about) {
+      return sloanSetupView(setupCtx(s), await setupReader(s), about).catch(refusalOf);
+    },
+    async setupOffer(s, offer) {
+      return checkSetupOffer(setupCtx(s), await setupReader(s), offer).catch(refusalOf);
+    },
+
     // S2 (docs/sop-plan.md §6 "Ask"): the SOP tab's own view, for this client's agent only, read
     // as the asker would read it (what it learned only for a client admin).
     async sop(s, serviceId) {

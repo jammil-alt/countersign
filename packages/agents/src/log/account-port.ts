@@ -33,6 +33,9 @@ import {
   mayAskFor,
   OWNER_AREAS,
   passToAgentEvent,
+  SetupAbout,
+  type SetupOffer,
+  type SloanSetupItem,
   type SopView,
   ThreadMessagePostedPayload,
 } from "@countersign/core";
@@ -131,6 +134,13 @@ export interface AccountViews {
   passToLead(s: AccountScope, input: AccountPassInput): Promise<AccountPassOutcome>;
   /** S2: one of the client's agents' SOP, the portal's own view for the asker. */
   sop?(s: AccountScope, serviceId: string): Promise<SopView>;
+  /** AS6: one item of an agent's setup list, the portal's own list for the asker. */
+  setupItem?(s: AccountScope, about: SetupAbout): Promise<SloanSetupItem>;
+  /** AS6: the buttons on an answer checked against the asker's list and people. */
+  setupOffer?(
+    s: AccountScope,
+    offer: SetupOffer,
+  ): Promise<{ options: SetupOffer["options"]; problems: string[] }>;
 }
 
 /** Refused for the person asking: the model reads the reason and says it plainly. */
@@ -417,6 +427,32 @@ async function passToAgent(
   };
 }
 
+/**
+ * AS6: the setup item the asker's conversation is about: the newest of their own messages in it
+ * sent from an item (Ask Sloan on it). Null in a test run, or when none was.
+ */
+async function askedAbout(s: AccountScope): Promise<SetupAbout | null> {
+  const { threadId, userId } = s.asker;
+  if (!threadId || !userId) return null;
+  const rows = await s.tx
+    .select({ body: message.body })
+    .from(message)
+    .where(
+      and(
+        eq(message.tenantId, s.tenantId),
+        eq(message.threadId, threadId),
+        eq(message.senderType, "user"),
+        eq(message.senderId, userId),
+        sql`${message.body}->'about' is not null`,
+      ),
+    )
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(1);
+  const body = rows[0]?.body;
+  const about = isPlainObject(body) ? SetupAbout.safeParse(body.about) : null;
+  return about?.success ? about.data : null;
+}
+
 export function dbAccountPort(
   db: Db,
   views: AccountViews,
@@ -577,6 +613,26 @@ export function dbAccountPort(
       scoped(tenantId, call, "read", (s) => {
         if (!views.sop) throw new AccountRefusal("SOPs can't be read here");
         return views.sop(s, input.serviceId);
+      }),
+    // AS6: the item named, else the one the asker's conversation is about. Who asks and what
+    // they see come from the run's trigger and the portal's own list, never from model input.
+    setupItem: (tenantId, call, input) =>
+      scoped(tenantId, call, "read", async (s) => {
+        if (!views.setupItem) throw new AccountRefusal("setup items can't be read here");
+        const asked = await askedAbout(s);
+        const agentId = input.serviceId ?? asked?.agentId;
+        const itemId = input.itemId ?? (agentId === asked?.agentId ? asked?.itemId : undefined);
+        if (!agentId || !itemId) {
+          throw new AccountRefusal(
+            "no setup item was asked about here: ask the person which item, or name its service and item",
+          );
+        }
+        return views.setupItem(s, { agentId, itemId });
+      }),
+    setupOffer: (tenantId, call, offer) =>
+      scoped(tenantId, call, "read", (s) => {
+        if (!views.setupOffer) throw new AccountRefusal("setup items can't be offered here");
+        return views.setupOffer(s, offer);
       }),
     owner: (tenantId, call, input) =>
       scoped(tenantId, call, "read", async (s) =>

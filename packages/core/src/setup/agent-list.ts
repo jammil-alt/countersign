@@ -382,6 +382,11 @@ export interface AgentSetupFacts {
   scope: { version: number; signed: { byName: string | null; at: string; version: number } | null };
   /** AS5: the client's tries; absent: no try item. */
   tries?: TriesFact;
+  /**
+   * AS6: the items last answered from a chat with Sloan (`stage_state.setupChosen`), by item id:
+   * a done item of the client's with one reads "chosen in a chat with Sloan".
+   */
+  chosen?: Readonly<Record<string, { byName: string | null; at: string }>>;
   /** AS7: the client's items sent to a colleague, by item id. */
   sent?: Readonly<Record<string, SentFact>>;
 }
@@ -964,6 +969,21 @@ export function buildAgentSetupItems(facts: AgentSetupFacts): SetupListItem[] {
   }));
   // A done item holds nothing.
   for (const i of all) if (i.state.is === "done" || i.state.is === "not_needed") i.holds = null;
+  // AS6: answered from a chat with Sloan, by the client's own click; never what we did on a call
+  // or what the platform did alone (who sends it work reads as matched by the platform, so a
+  // pick made in the chat says so).
+  for (const i of all) {
+    const c = facts.chosen?.[i.id];
+    if (!c || i.side !== "client" || i.state.is !== "done" || i.state.how === "call") continue;
+    if (i.kind !== "senders" && (i.state.by === "platform" || i.state.how === "auto")) continue;
+    i.state = {
+      ...i.state,
+      by: "client",
+      how: "sloan",
+      who: i.state.who ?? c.byName,
+      at: i.state.at ?? c.at,
+    };
+  }
   // AS7: a client's item sent to a colleague waits on them; once done, it is theirs unless the
   // item itself says who did it.
   // DECISION: an item done since it was sent, with nobody recorded on it (a seat filled, people

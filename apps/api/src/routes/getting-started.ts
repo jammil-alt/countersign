@@ -25,6 +25,7 @@ import {
 } from "../setup/people-chapter";
 import { scopeView, signScope } from "../setup/scope";
 import { sendPeople, sendSetupItems } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { askToolOf, confirmTool, toolsChapter } from "../setup/tools-chapter";
 import { startTry, tryVerdict, tryView } from "../setup/try";
 import { markStep, walkthrough } from "../setup/walkthrough";
@@ -52,7 +53,7 @@ async function clientName(tx: Tx, tenantId: string): Promise<string> {
 }
 
 /** AS5: who reads an agent's setup list. */
-async function readerOf(ctx: Ctx): Promise<ClientReader> {
+export async function readerOf(ctx: Ctx): Promise<ClientReader> {
   const tenantId = ctx.tenantIds[0] as string;
   return {
     tenantId,
@@ -75,13 +76,26 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
     setup: await clientAgentSetup(ctx, await readerOf(ctx), ctx.params.id),
   }));
 
-  mount(app, setupRoutes.portalAgentSetupSenders, async (ctx) => ({
-    setup: await markSenders(ctx, await readerOf(ctx), {
-      agentId: ctx.params.id,
+  mount(app, setupRoutes.portalAgentSetupSenders, async (ctx) => {
+    const reader = await readerOf(ctx);
+    ensureSeesAgent(reader.sees, ctx.params.id);
+    // AS6: chosen in a chat with Sloan, or answered on the item (marked first, so the list
+    // the answer returns reads it).
+    await noteSetupChoice(ctx.tx, {
+      tenantId: reader.tenantId,
       itemId: ctx.params.itemId,
-      body: ctx.body,
-    }),
-  }));
+      agentIds: [ctx.params.id],
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: reader.userId, name: reader.name },
+    });
+    return {
+      setup: await markSenders(ctx, reader, {
+        agentId: ctx.params.id,
+        itemId: ctx.params.itemId,
+        body: ctx.body,
+      }),
+    };
+  });
 
   // ── Send items to a colleague (docs/agent-setup-plan.md §7, AS7) ──────────────────────────
 
@@ -123,6 +137,14 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
       role: ctx.params.role,
       body: ctx.body,
       actorId: ctx.session.user.id,
+    });
+    // AS6: a seat reaches every agent that has it; the mark goes on the one the chat was about.
+    await noteSetupChoice(ctx.tx, {
+      tenantId,
+      itemId: `seat-${ctx.params.role}`,
+      agentIds: "all",
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: ctx.session.user.id, name: nameOf(ctx) },
     });
     if (changed.changedLive.length) {
       const name = await clientName(ctx.tx, tenantId);
@@ -167,6 +189,16 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
       body: ctx.body,
       name: nameOf(ctx),
     });
+    // AS6: the right company, chosen in a chat with Sloan or on the item.
+    if (ctx.body.what === "account") {
+      await noteSetupChoice(ctx.tx, {
+        tenantId: ctx.tenantIds[0] as string,
+        itemId: `account-${ctx.params.connector}`,
+        agentIds: "all",
+        fromSloan: ctx.body.fromSloan,
+        who: { userId: ctx.session.user.id, name: nameOf(ctx) },
+      });
+    }
     return toolsChapter(ctx.tx, toolsInput(ctx));
   });
 
