@@ -181,12 +181,16 @@ Next:
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
 - [ ] **A takeoff attached to a request to buy** (run R-ce676d, 2026-11-30): Read a request to
   buy now takes an attachment's lines from its saved reading (`docs.get`).
-  - [ ] The Sandbox's "Material quotes from vendors": its "Takeoff attached?" fork goes to the
-    person only when the read step's `unreadDocuments` isn't empty [check].
   - [ ] A takeoff that arrives by email is saved and shown as an invoice (vendor = the requester,
     its number as the invoice number) [code].
   - [ ] The request's notes repeat the read step's "No purchase request was opened" after the
     request is opened [code].
+- [ ] **Production on a retired model** (2026-11-30): Anthropic retired `claude-sonnet-4-5`;
+  calls to it run on `claude-sonnet-5-5` once a release carries `currentModel`
+  (`packages/llm/src/models.ts`). Until then any production agent saved on it fails [owner].
+- [ ] **The Worker near its startup limit**: a staging quick deploy (2026-11-30, `abf72c1a`) was
+  refused for exceeding Cloudflare's startup limits (10021) and passed when run again; measure the
+  Worker's startup time before it fails a production deploy [check].
 
 ## Where things stand
 
