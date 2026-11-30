@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent setup</title>
+<!-- docs/agent-setup-plan.md: putting one agent in a client. The back office's Copy into a client
+     and its "Get it live" list; the client's Home, their setup list with Sloan on each item, sending
+     items to a colleague, the colleague's email and own list, and the last screen. Made-up data,
+     wired to nothing. Built on the design system's own files: open it from the repo (the links are
+     relative); the strip at the top switches screens. -->
+<link rel="stylesheet" href="../../packages/design-system/tokens.css">
+<link rel="stylesheet" href="../../packages/design-system/components/bundle.css">
+<style>
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; }
+  .switch { position: sticky; top: 0; z-index: 20; display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center;
+    padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .switch .label { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; margin-right: var(--space-2); }
+  .switch .side { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 var(--space-1) 0 var(--space-3); }
+  .switch .spacer { flex: 1; }
+  .app { display: flex; min-height: calc(100vh - 57px); }
+  .app > .ds-sidebar { flex: none; }
+  main { flex: 1; min-width: 0; padding: var(--space-10) var(--space-12); }
+  .wrap { max-width: 880px; }
+  .screen { display: none; } .screen.on { display: block; }
+  h1 { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; margin: 0 0 var(--space-1); }
+  h2 { font-size: 16px; font-weight: 500; margin: 0; }
+  h3 { font-size: 15px; font-weight: 500; margin: 0; }
+  p { margin: 0; }
+  .sub { color: var(--ink-muted); margin: 0 0 var(--space-8); }
+  .muted { color: var(--ink-muted); } .small { font-size: 13px; } .mono { font-family: var(--font-mono); font-size: 12px; }
+  section { margin-top: var(--space-10); }
+  .sechead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-3); flex-wrap: wrap; }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-5); }
+  .between { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .row { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
+  .lead-line { display: flex; gap: var(--space-4); align-items: flex-start; border-left: 2px solid var(--copper); padding-left: var(--space-4); }
+  .person { color: var(--copper-ink); font-weight: 500; }
+  .crumbs { font-size: 13px; color: var(--ink-muted); margin-bottom: var(--space-2); }
+  .bar { height: 4px; border-radius: var(--radius-pill); background: var(--data-track); overflow: hidden; margin-top: var(--space-3); }
+  .bar i { display: block; height: 100%; background: var(--slate); transition: width .3s; }
+
+  /* The setup document: one item under the other */
+  .doc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+  .doc__group { padding: var(--space-3) var(--space-5); background: var(--surface-subtle); border-top: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: var(--space-4); align-items: baseline; }
+  .doc__group:first-child { border-top: 0; }
+  .item { display: grid; grid-template-columns: 28px 1fr auto; gap: var(--space-4); padding: var(--space-5); border-top: 1px solid var(--line); }
+  .doc__group + .item { border-top: 1px solid var(--line); }
+  .item__mark { width: 24px; height: 24px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); display: grid; place-items: center;
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); background: var(--surface); margin-top: 1px; }
+  .item.done .item__mark { background: var(--positive); border-color: var(--positive); color: var(--on-slate); }
+  .item.done .item__mark::after { content: "✓"; font-size: 12px; }
+  .item.done .item__mark span { display: none; }
+  .item.current { background: var(--slate-tint); }
+  .item.current .item__mark { border-color: var(--slate); color: var(--slate); }
+  .item__head { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+  .why { color: var(--ink-muted); font-size: 13px; margin-top: var(--space-1); }
+  .answer { margin-top: var(--space-3); }
+  .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: var(--space-3); }
+  .state { font-size: 13px; color: var(--ink-muted); margin-top: var(--space-2); }
+  .tick { padding-top: 2px; cursor: pointer; display: inline-flex; }
+  .item.done .actions, .item.done .hide-done, .item.waiting .actions, .item.waiting .hide-done, .item.waiting .tick { display: none; }
+  .item:not(.waiting) .show-waiting { display: none; }
+  .ds-check[aria-checked="true"]::after, [aria-checked="true"] > .ds-check::after { content: "✓"; }
+  .fixline.sentnote { display: none; margin-bottom: var(--space-4); } .fixline.sentnote.on { display: flex; }
+  .item:not(.done) .show-done { display: none; }
+  .fixline { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; padding: var(--space-3) var(--space-4); border: 1px solid var(--line);
+    border-radius: var(--radius-md); background: var(--surface-subtle); }
+  .fixline .grow { min-width: 220px; }
+  .err { color: var(--risk-ink, var(--risk)); }
+  .opts { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); }
+  .opt { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2-5) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface); cursor: pointer; font: inherit; color: inherit; text-align: left; width: 100%; }
+  .opt:hover { border-color: var(--line-strong); }
+  .opt[aria-checked="true"] { border-color: var(--slate); background: var(--slate-tint); }
+  .kv { display: grid; grid-template-columns: 150px 1fr; gap: var(--space-2) var(--space-4); font-size: 13px; }
+  .kv dt { color: var(--ink-muted); } .kv dd { margin: 0; }
+  .holdbar { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; flex-wrap: wrap; padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); margin-bottom: var(--space-6); }
+  .tabs-fake { display: flex; gap: var(--space-5); border-bottom: 1px solid var(--line); margin: var(--space-5) 0 var(--space-6); font-size: 14px; }
+  .tabs-fake span { padding-bottom: var(--space-2); color: var(--ink-muted); }
+  .tabs-fake span.on { color: var(--ink); border-bottom: 2px solid var(--slate); font-weight: 500; }
+
+  /* Sheet and Sloan, at the side */
+  .side-panel { flex: none; width: 400px; border-left: 1px solid var(--line); background: var(--surface); display: none; flex-direction: column;
+    position: sticky; top: 57px; height: calc(100vh - 57px); }
+  .side-panel.on { display: flex; }
+  .side-panel header { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--line); }
+  .side-panel .body { flex: 1; overflow: auto; }
+  .side-panel .foot { border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4); }
+  .context { margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--paper); font-size: 13px; }
+  .thread .ds-turn { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .choices { margin: 0 var(--space-4) var(--space-3) 60px; display: flex; flex-direction: column; gap: var(--space-2); }
+  .choices .ds-btn { justify-content: flex-start; }
+  .sheet-body { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
+  .mail { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); padding: var(--space-4); font-size: 13px; }
+  .mail ul { margin: var(--space-2) 0; padding-left: var(--space-5); }
+  .mail .cta { display: inline-flex; margin-top: var(--space-3); }
+
+  /* Mark's email, full size */
+  .inbox-mail { max-width: 620px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+  .inbox-mail .meta { padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .inbox-mail .content { padding: var(--space-6); font-size: 15px; }
+  .inbox-mail .content ul { padding-left: var(--space-5); }
+  .inbox-mail .content p + p, .inbox-mail .content ul + p, .inbox-mail .content p + ul { margin-top: var(--space-3); }
+
+  .home-card { display: flex; gap: var(--space-4); align-items: center; padding: var(--space-5); border: 1px dashed var(--line-strong); border-radius: var(--radius-md); background: var(--surface); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  @media (max-width: 900px) {
+    main { padding: var(--space-6) var(--space-4); }
+    .app > .ds-sidebar { display: none; }
+    .switch { flex-wrap: nowrap; overflow-x: auto; }
+    .switch > * { flex: none; }
+    .side-panel { position: fixed; right: 0; top: 0; height: 100vh; width: 100%; max-width: 440px; z-index: 30; }
+    .item { grid-template-columns: 24px 1fr; }
+    .item .tick { display: none; }
+    .kv, .grid2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="switch" aria-label="Screens">
+  <span class="label">Agent setup mock-up</span>
+  <span class="side">Back office</span>
+  <div class="ds-seg" role="group" id="screensOps">
+    <button aria-pressed="true" data-go="copy">1 · Copy into a client</button>
+    <button aria-pressed="false" data-go="live">2 · Get it live</button>
+  </div>
+  <span class="side">Client</span>
+  <div class="ds-seg" role="group" id="screensPortal">
+    <button aria-pressed="false" data-go="home">3 · Home</button>
+    <button aria-pressed="false" data-go="list">4 · Setup list</button>
+    <button aria-pressed="false" data-go="email">5 · Mark's email</button>
+    <button aria-pressed="false" data-go="mark">6 · Mark's items</button>
+    <button aria-pressed="false" data-go="done">7 · All done</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="ds-btn ds-btn--ghost ds-btn--sm" id="theme">Dark</button>
+</nav>
+
+<div class="app">
+  <aside class="ds-sidebar" id="opsNav">
+    <span class="ds-eyebrow" style="padding:6px 10px 10px">Mezonas back office</span>
+    <button class="ds-navitem">Your call</button>
+    <button class="ds-navitem" aria-current="page">Clients</button>
+    <button class="ds-navitem">Build</button>
+    <button class="ds-navitem">Library</button>
+  </aside>
+  <aside class="ds-sidebar" id="portalNav" style="display:none">
+    <span class="ds-eyebrow" style="padding:6px 10px 10px">Hartley Millwork</span>
+    <button class="ds-navitem" data-go="home">Home</button>
+    <button class="ds-navitem">Inbox<span class="ds-num" id="navInbox">1</span></button>
+    <button class="ds-navitem">Your Desk</button>
+    <button class="ds-navitem">Agents</button>
+    <button class="ds-navitem">Connections</button>
+    <button class="ds-navitem">Team</button>
+  </aside>
+  <aside class="ds-sidebar" id="markNav" style="display:none">
+    <span class="ds-eyebrow" style="padding:6px 10px 10px">Hartley Millwork</span>
+    <button class="ds-navitem" aria-current="page">Your items<span class="ds-num" id="navMark">2</span></button>
+    <button class="ds-navitem">Your Desk</button>
+  </aside>
+
+<main>
+<div class="wrap">
+
+<!-- ───────────────────────── 1. Copy into a client (back office) ───────────────────────── -->
+<div class="screen on" id="s-copy">
+  <p class="crumbs">Library · Receipt coding</p>
+  <h1>Copy into a client</h1>
+  <p class="sub">Receipt coding v23, the live version. The client gets its own copy; the template doesn't change.</p>
+
+  <div class="box" style="display:flex;flex-direction:column;gap:var(--space-5)">
+    <div class="grid2">
+      <label class="ds-field"><span class="ds-label">Client</span>
+        <span class="ds-selectwrap"><select class="ds-select"><option>Hartley Millwork</option><option>Sandbox</option></select></span></label>
+      <label class="ds-field"><span class="ds-label">Business area</span>
+        <span class="ds-selectwrap"><select class="ds-select"><option>Purchasing (from the template)</option><option>Bookkeeping</option><option>Sales</option><option>Receivables</option><option>Marketing</option></select></span>
+        <span class="ds-help">Pia, Hartley's Purchasing owner, will watch its runs.</span></label>
+    </div>
+
+    <div>
+      <h3>What we'll do for you</h3>
+      <div class="opts">
+        <div class="fixline"><span class="ds-pill ds-pill--positive ds-pill--sm">Done by us</span><span class="grow">Link QuickBooks: <b>Hartley Millwork LLC</b>, the only one connected</span></div>
+        <div class="fixline"><span class="ds-pill ds-pill--positive ds-pill--sm">Done by us</span><span class="grow">Switch on Purchasing for Hartley Millwork</span></div>
+        <div class="fixline"><span class="ds-pill ds-pill--warning ds-pill--sm">You pick</span><span class="grow">Email: two accounts are connected. You'll pick which one it sends from.</span></div>
+        <div class="fixline"><span class="ds-pill ds-pill--neutral ds-pill--sm">Hartley's</span><span class="grow">Text messages aren't connected yet. We'll ask Hartley on their list.</span></div>
+      </div>
+    </div>
+
+    <div>
+      <h3>Then</h3>
+      <div class="opts" role="radiogroup">
+        <button class="opt" role="radio" aria-checked="true"><span class="ds-radio"></span><span class="grow"><b>Go to its setup list</b><span class="block small muted" style="display:block">Use it as the template made it. You can still change steps later.</span></span></button>
+        <button class="opt" role="radio" aria-checked="false"><span class="ds-radio"></span><span class="grow"><b>Work on it with the Builder first</b><span class="small muted" style="display:block">Talk through what Hartley does differently. The Builder drafts the changes for this client.</span></span></button>
+      </div>
+    </div>
+
+    <div class="row" style="justify-content:flex-end">
+      <button class="ds-btn ds-btn--ghost">Cancel</button>
+      <button class="ds-btn ds-btn--primary" data-go="live">Copy into Hartley Millwork</button>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── 2. Get it live (back office, the agent page) ───────────────────────── -->
+<div class="screen" id="s-live">
+  <p class="crumbs">Hartley Millwork · Agents</p>
+  <div class="between">
+    <div>
+      <h1>Receipt coding</h1>
+      <p class="muted small">Copy of Receipt coding v23 · Purchasing, watched by Pia · Draft v1</p>
+    </div>
+    <div class="row"><button class="ds-btn ds-btn--secondary ds-btn--sm">Edit the steps</button><button class="ds-btn ds-btn--secondary ds-btn--sm">Work on it with the Builder</button></div>
+  </div>
+  <div class="tabs-fake"><span class="on">Get it live</span><span>Workflow</span><span>Tests</span><span>Versions</span><span>Settings</span></div>
+
+  <div class="holdbar">
+    <div class="grow">
+      <p><b id="opsDone">5 of 15 done.</b> <span class="muted" id="opsHold">The trial waits on 3 of ours and 6 of Hartley's.</span></p>
+      <div class="bar"><i id="opsBar" style="width:33%"></i></div>
+    </div>
+    <button class="ds-btn ds-btn--primary" id="publishBtn" disabled>Publish and start the trial</button>
+  </div>
+
+  <div class="doc">
+    <div class="doc__group"><h2>Ours</h2><span class="small muted">What we do</span></div>
+
+    <div class="item done"><span class="item__mark"><span>1</span></span><div>
+      <div class="item__head"><h3>Copied into Hartley Millwork</h3></div>
+      <p class="state">From Receipt coding v23 · by you, today</p></div><span></span></div>
+
+    <div class="item done"><span class="item__mark"><span>2</span></span><div>
+      <div class="item__head"><h3>Business area: Purchasing</h3></div>
+      <p class="state">Set when copied, from the template · Pia watches its runs · <button class="ds-btn ds-btn--link">Change</button></p></div><span></span></div>
+
+    <div class="item" id="o-link"><span class="item__mark"><span>3</span></span><div>
+      <div class="item__head"><h3>Tools it works in</h3><span class="ds-pill ds-pill--warning ds-pill--sm">1 to pick</span></div>
+      <div class="answer">
+        <dl class="kv">
+          <dt>QuickBooks</dt><dd>Hartley Millwork LLC · connected · <span class="muted">linked by us, the only one</span> <button class="ds-btn ds-btn--link">Change</button></dd>
+          <dt>Email</dt><dd class="hide-done">
+            <span class="ds-selectwrap" style="max-width:340px"><select class="ds-select" id="emailPick"><option value="">Pick the account it sends from</option><option>ap@hartleymillwork.com · connected</option><option>dana@hartleymillwork.com · connected</option></select></span>
+          </dd>
+          <dd class="show-done" style="grid-column:2">ap@hartleymillwork.com · connected · <span class="muted">picked by you</span></dd>
+          <dt>Text messages</dt><dd>Not connected yet · <span class="muted">Hartley's to connect, item 9</span></dd>
+        </dl>
+      </div></div><span></span></div>
+
+    <div class="item" id="o-current"><span class="item__mark"><span>4</span></span><div>
+      <div class="item__head"><h3>Up to date with the template</h3><span class="ds-pill ds-pill--warning ds-pill--sm">v24 is out</span></div>
+      <p class="why">v24 adds a check for duplicate receipts and clearer words in the reply to the employee. This copy has no changes of its own, so v24 is copied in as a new version. Nothing to merge.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="o-current">Take v24</button><button class="ds-btn ds-btn--ghost ds-btn--sm">See the 2 changes</button></div>
+      <p class="state show-done">Now on v24 · by you, today</p></div><span></span></div>
+
+    <div class="item" id="o-checks"><span class="item__mark"><span>5</span></span><div>
+      <div class="item__head"><h3>The steps check out</h3><span class="ds-pill ds-pill--risk ds-pill--sm">1 problem</span></div>
+      <div class="answer hide-done"><div class="fixline"><span class="grow"><b>Reply to the employee</b> (step 8): pick the email account it sends from.</span><button class="ds-btn ds-btn--link" data-jump="o-link">Go to item 3</button></div></div>
+      <p class="state show-done">All 9 steps check out</p></div><span></span></div>
+
+    <div class="item" id="o-test"><span class="item__mark"><span>6</span></span><div>
+      <div class="item__head"><h3>Tested on Hartley's data</h3></div>
+      <p class="why">Try this version on one of Hartley's receipts. It never writes to QuickBooks. Emails and texts to you go out without a click.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="o-test">Test this version</button></div>
+      <p class="state show-done">Passed on "Home Depot, $84.12" · v24, 2 minutes ago · <button class="ds-btn ds-btn--link">Open the run</button></p></div><span></span></div>
+
+    <div class="doc__group"><h2>Hartley's</h2><span class="small muted">What Hartley does, as they see it · <button class="ds-btn ds-btn--link">Answer on a call</button></span></div>
+
+    <div class="item done"><span class="item__mark"><span>7</span></span><div>
+      <div class="item__head"><h3>Connect QuickBooks</h3></div>
+      <p class="state">Done by <span class="person">Dana Reyes</span>, 28 Nov · linked by us when she connected it</p></div><span></span></div>
+
+    <div class="item done"><span class="item__mark"><span>8</span></span><div>
+      <div class="item__head"><h3>Right company: Hartley Millwork LLC</h3></div>
+      <p class="state">Confirmed by <span class="person">Dana Reyes</span>, 28 Nov</p></div><span></span></div>
+
+    <div class="item"><span class="item__mark"><span>9</span></span><div>
+      <div class="item__head"><h3>Connect text messages</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Dana</span></div>
+      <p class="state">Asked today</p></div><span><button class="ds-btn ds-btn--ghost ds-btn--sm">Nudge</button></span></div>
+
+    <div class="item" id="o-approver"><span class="item__mark"><span>10</span></span><div>
+      <div class="item__head"><h3>Who approves new purchases</h3><span class="ds-pill ds-pill--warning ds-pill--sm hide-done">Waiting on Dana</span></div>
+      <p class="state hide-done">Asked today · Dana asked Sloan about it</p>
+      <p class="state show-done">Done by <span class="person">Dana Reyes</span> · chosen in a chat with Sloan · <span class="person">Luis Ortega</span>, backup <span class="person">Dana Reyes</span></p></div><span></span></div>
+
+    <div class="item"><span class="item__mark"><span>11</span></span><div>
+      <div class="item__head"><h3>Who sends receipts</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Mark</span></div>
+      <p class="state">Dana sent it to <span class="person">Mark Lee</span> today</p></div><span><button class="ds-btn ds-btn--ghost ds-btn--sm">Nudge</button></span></div>
+
+    <div class="item"><span class="item__mark"><span>12</span></span><div>
+      <div class="item__head"><h3>A test receipt to receipts@hartley.mezonas.com</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Mark</span></div>
+      <p class="state">Dana sent it to <span class="person">Mark Lee</span> today</p></div><span></span></div>
+
+    <div class="item"><span class="item__mark"><span>13</span></span><div>
+      <div class="item__head"><h3>Consent for texts</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Dana</span></div>
+      <p class="state">3 people will get texts; 1 has agreed. Email needs nothing: they're Hartley's own people.</p></div><span></span></div>
+
+    <div class="item"><span class="item__mark"><span>14</span></span><div>
+      <div class="item__head"><h3>Which account do client meals go to?</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Dana</span></div>
+      <p class="state">A question from the template, for Hartley</p></div><span></span></div>
+
+    <div class="item"><span class="item__mark"><span>15</span></span><div>
+      <div class="item__head"><h3>Read and sign the scope</h3><span class="ds-pill ds-pill--warning ds-pill--sm">Waiting on Dana</span></div>
+      <p class="state">Ready to sign once the items above are done · only Dana, the admin, signs</p></div><span></span></div>
+  </div>
+  <p class="small muted" style="margin-top:var(--space-4)">This list replaces the validation box, "Before it can start", the "Getting it live" card, the setup checklist and the connector readiness panel. Every error names its step.</p>
+</div>
+
+<!-- ───────────────────────── 3. Home (client) ───────────────────────── -->
+<div class="screen" id="s-home">
+  <h1>Good morning, Dana</h1>
+  <p class="sub">Monday, 30 November</p>
+  <div class="home-card">
+    <span class="ds-avatar ds-avatar--lg">RC</span>
+    <div class="grow">
+      <h3>Receipt coding needs 7 things from you</h3>
+      <p class="small muted">It codes your team's receipts into QuickBooks. About 20 minutes, in any order. Ana, your Mezonas lead, set it up for you.</p>
+    </div>
+    <button class="ds-btn ds-btn--primary" data-go="list">Get it ready</button>
+  </div>
+  <section>
+    <div class="sechead"><h2>At work</h2></div>
+    <div class="ds-listrow" style="cursor:default;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface)">
+      <span class="grow"><span class="ds-listrow__title">Bill clerk</span><span class="ds-listrow__meta">12 bills drafted this week, 3 waiting for your signature</span></span>
+      <span class="ds-pill ds-pill--positive">Live</span>
+    </div>
+  </section>
+  <p class="small muted" style="margin-top:var(--space-6)">The same item is in Dana's Inbox, and Ana's email links here.</p>
+</div>
+
+<!-- ───────────────────────── 4. Setup list (client) ───────────────────────── -->
+<div class="screen" id="s-list">
+  <h1>Get Receipt coding ready</h1>
+  <p class="sub" id="listSub">7 things, about 20 minutes. Any order; you can stop and pick up here, or send any of them to someone else.</p>
+
+  <div class="box lead-line" style="border-left:2px solid var(--copper);margin-bottom:var(--space-6)">
+    <span class="ds-avatar mz-lead">AN</span>
+    <div class="grow"><p>Dana, this one picks up the receipts your team emails or texts in and codes them into QuickBooks as draft purchases. Most of it is who does what. Ask Sloan on anything that isn't clear.</p>
+      <p class="small muted" style="margin-top:var(--space-2)">Ana Navarro, your Mezonas lead</p></div>
+  </div>
+
+  <div class="between" style="margin-bottom:var(--space-3)">
+    <span class="small muted" id="tickedWords">Tick items to send them to someone else.</span>
+    <button class="ds-btn ds-btn--secondary ds-btn--sm" id="sendThese" disabled>Send these</button>
+  </div>
+
+  <div class="fixline sentnote" id="sentNote"><span class="ds-pill ds-pill--positive ds-pill--sm">Sent</span><span class="grow" id="sentWords">Sent to Mark Lee.</span><button class="ds-btn ds-btn--link" data-go="email">See Mark's email</button></div>
+  <div class="doc">
+    <div class="doc__group"><h2>Before the trial</h2><span class="small muted" id="trialLeft">7 of 8 left</span></div>
+
+    <div class="item done"><span class="item__mark"><span>1</span></span><div>
+      <div class="item__head"><h3>Connect QuickBooks</h3></div>
+      <p class="state">Done by you, 28 Nov · Hartley Millwork LLC</p></div><span></span></div>
+
+    <div class="item" id="c-text" data-mail="Connect text messages. It takes about 3 minutes."><span class="item__mark"><span>2</span></span><div>
+      <div class="item__head"><h3>Connect text messages</h3><span class="ds-tag">About 3 minutes</span></div>
+      <p class="why">So your team can text a photo of a receipt to one number. You register the number once; we never see your password.</p>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-text">Connect</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="text">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">Done by you, just now · (555) 0142</p></div>
+      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+
+    <div class="item current" id="c-approver"><span class="item__mark"><span>3</span></span><div>
+      <div class="item__head"><h3>Who approves new purchases in QuickBooks?</h3><span class="ds-tag">Only you can fill this</span></div>
+      <p class="why">The agent drafts each purchase from a receipt. This person signs it before it's saved. During the trial, that's every one.</p>
+      <div class="answer hide-done">
+        <div class="grid2">
+          <label class="ds-field"><span class="ds-label">Approves</span><span class="ds-selectwrap"><select class="ds-select"><option>Pick someone who can sign</option><option>Luis Ortega</option><option>Dana Reyes (you)</option></select></span><span class="ds-help">We think Luis: you said he signs anything over $5,000.</span></label>
+          <label class="ds-field"><span class="ds-label">If they're away</span><span class="ds-selectwrap"><select class="ds-select"><option>No backup</option><option>Dana Reyes (you)</option><option>Luis Ortega</option></select></span></label>
+        </div>
+      </div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-approver">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="approver">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done" id="approverDone">Luis Ortega, backup Dana Reyes · done by you</p></div><span></span></div>
+
+    <div class="item" id="c-senders" data-mail="Say who on the team sends receipts."><span class="item__mark"><span>4</span></span><div>
+      <div class="item__head"><h3>Who sends receipts?</h3><span class="ds-tag hide-done">About 2 minutes</span><span class="ds-pill ds-pill--warning ds-pill--sm show-waiting">Waiting on Mark</span></div>
+      <p class="why">The agent only takes receipts from the people you pick here. They're marked as employees who send receipts.</p>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm">Pick people</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="senders">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today · <button class="ds-btn ds-btn--link">Send again</button> · <button class="ds-btn ds-btn--link">Do it yourself</button></p></div>
+      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+
+    <div class="item" id="c-inbound" data-mail="Send one test receipt to receipts@hartley.mezonas.com. A photo of any receipt will do."><span class="item__mark"><span>5</span></span><div>
+      <div class="item__head"><h3>Send one test receipt</h3><span class="ds-tag hide-done">About 2 minutes</span><span class="ds-pill ds-pill--warning ds-pill--sm show-waiting">Waiting on Mark</span></div>
+      <p class="why">Email a photo of any receipt to receipts@hartley.mezonas.com. We'll show you what we read from it.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm">I've sent it</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="inbound">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today</p></div>
+      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+
+    <div class="item" id="c-consent" data-mail="Ask Luis and Tom whether it's okay to text them."><span class="item__mark"><span>6</span></span><div>
+      <div class="item__head"><h3>Okay to text Mark, Luis and Tom?</h3><span class="ds-tag">About 1 minute</span></div>
+      <p class="why">The agent texts the sender when a receipt is unclear. US texting rules need each person's yes. Email needs nothing: they're your own people.</p>
+      <div class="answer hide-done"><div class="opts">
+        <div class="fixline"><span class="grow">Mark Lee · (555) 0167</span><span class="ds-pill ds-pill--positive ds-pill--sm">Agreed</span></div>
+        <div class="fixline"><span class="grow">Luis Ortega · (555) 0121</span><button class="ds-btn ds-btn--secondary ds-btn--sm">Ask him by text</button></div>
+        <div class="fixline"><span class="grow">Tom Baker · (555) 0188</span><button class="ds-btn ds-btn--secondary ds-btn--sm">Ask him by text</button></div>
+      </div></div>
+      <div class="actions"><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="consent">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div></div>
+      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+
+    <div class="item" id="c-meals" data-mail="Say which account client meals go to."><span class="item__mark"><span>7</span></span><div>
+      <div class="item__head"><h3>Which account do client meals go to?</h3><span class="ds-tag">About 1 minute</span></div>
+      <p class="why">Receipts from restaurants are coded here unless the sender says otherwise.</p>
+      <div class="answer hide-done"><label class="ds-field" style="max-width:360px"><span class="ds-selectwrap"><select class="ds-select"><option>Pick from your chart of accounts</option><option>6420 Meals and entertainment</option><option>6430 Travel meals</option></select></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-meals">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="meals">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">6420 Meals and entertainment · done by you</p></div>
+      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+
+    <div class="item" id="c-scope"><span class="item__mark"><span>8</span></span><div>
+      <div class="item__head"><h3>Read and sign what it will do</h3><span class="ds-tag">About 5 minutes</span></div>
+      <p class="why">One page in your words: what it reads, what it may change (asking first), who signs, your choices. Open once the items above are done.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="c-scope">Read and sign</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="scope">Ask Sloan</button></div>
+      <p class="state show-done">Signed by you, just now</p></div><span></span></div>
+
+    <div class="doc__group"><h2>Optional</h2><span class="small muted">Holds nothing</span></div>
+    <div class="item" id="c-try"><span class="item__mark"><span>9</span></span><div>
+      <div class="item__head"><h3>Try it on a real receipt</h3></div>
+      <p class="why">Pick one of your receipts and watch each step. It writes nothing and asks nobody.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="c-try">Try it</button></div>
+      <p class="state show-done">Tried on "Lumber Liquidators, $412.60" · every step marked right</p></div><span></span></div>
+  </div>
+  <div class="row" style="margin-top:var(--space-6);justify-content:flex-end"><button class="ds-btn ds-btn--primary" data-go="done">Next</button></div>
+</div>
+
+<!-- ───────────────────────── 5. Mark's email ───────────────────────── -->
+<div class="screen" id="s-email">
+  <h1>Mark's email</h1>
+  <p class="sub">What Mark gets when Dana sends him two items. Written by us from the items' own words; Dana added a note.</p>
+  <div class="inbox-mail">
+    <div class="meta">
+      <p><b>Dana asked you to help set up Receipt coding</b></p>
+      <p class="muted">From Mezonas for Hartley Millwork · to mark@hartleymillwork.com</p>
+    </div>
+    <div class="content">
+      <p>Hi Mark,</p>
+      <p>Dana asked you to help set up Receipt coding, the Mezonas agent that codes your team's receipts into QuickBooks. It needs 2 things from you, about 5 minutes:</p>
+      <ul>
+        <li>Say who on the team sends receipts.</li>
+        <li>Send one test receipt to receipts@hartley.mezonas.com. A photo of any receipt will do.</li>
+      </ul>
+      <p class="lead-line" style="font-size:14px"><span><b>Dana:</b> "You know who's on the road. Thanks."</span></p>
+      <p><button class="ds-btn ds-btn--primary" data-go="mark">Open your items</button></p>
+      <p class="small muted">Questions on any item? Ask Sloan there, or reply to this email to reach Ana Navarro, your Mezonas lead.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────────────────── 6. Mark's items ───────────────────────── -->
+<div class="screen" id="s-mark">
+  <h1>Help set up Receipt coding</h1>
+  <p class="sub">Dana asked you for 2 things, about 5 minutes.</p>
+  <div class="doc">
+    <div class="item current" id="m-senders"><span class="item__mark"><span>1</span></span><div>
+      <div class="item__head"><h3>Who on the team sends receipts?</h3></div>
+      <p class="why">The agent only takes receipts from the people picked here. They're marked as employees who send receipts.</p>
+      <div class="answer hide-done"><div class="opts" id="senderOpts">
+        <button class="opt" role="checkbox" aria-checked="true"><span class="ds-check"></span><span class="grow">Tom Baker <span class="muted small">· site lead</span></span></button>
+        <button class="opt" role="checkbox" aria-checked="true"><span class="ds-check"></span><span class="grow">Jess Kim <span class="muted small">· installer</span></span></button>
+        <button class="opt" role="checkbox" aria-checked="false"><span class="ds-check"></span><span class="grow">Luis Ortega <span class="muted small">· owner</span></span></button>
+        <button class="opt" role="checkbox" aria-checked="true"><span class="ds-check"></span><span class="grow">Mark Lee (you)</span></button>
+        <button class="ds-btn ds-btn--link" style="align-self:flex-start">Someone who isn't listed</button>
+      </div></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="m-senders">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="senders">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">Tom Baker, Jess Kim and you · done by you</p></div><span></span></div>
+
+    <div class="item" id="m-inbound"><span class="item__mark"><span>2</span></span><div>
+      <div class="item__head"><h3>Send one test receipt</h3></div>
+      <p class="why">Email a photo of any receipt to <b>receipts@hartley.mezonas.com</b>. We'll show what we read from it here.</p>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="m-inbound">I've sent it</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="inbound">Ask Sloan</button></div>
+      <p class="state show-done">We got it: Home Depot, $84.12, 28 Nov · it reached us from you</p></div><span></span></div>
+  </div>
+  <div class="box" id="markThanks" style="display:none;margin-top:var(--space-6)"><h3>Thanks, Mark</h3><p class="muted" style="margin-top:var(--space-1)">Dana can see it's done. Nothing else is needed from you.</p></div>
+</div>
+
+<!-- ───────────────────────── 7. All done (client) ───────────────────────── -->
+<div class="screen" id="s-done">
+  <h1>Receipt coding is ready for its trial</h1>
+  <p class="sub">Everything it needs from Hartley is done.</p>
+  <div class="box" style="display:flex;flex-direction:column;gap:var(--space-4)">
+    <h3>What happens next</h3>
+    <p>Ana starts the trial in the next day or so. We'll email you when it starts.</p>
+    <p>For the first two weeks, every purchase it drafts waits for Luis's signature on his Desk. Nothing reaches QuickBooks before he signs. Expect the first ones the day after the trial starts.</p>
+    <p>At the end of the trial, you decide whether it carries on.</p>
+  </div>
+</div>
+
+</div>
+</main>
+
+<!-- Sloan, opened from an item -->
+<aside class="side-panel" id="sloan" aria-label="Sloan">
+  <header>
+    <span class="ds-avatar av-slate" style="background:var(--slate);color:var(--on-slate)">S</span>
+    <div class="grow"><h3>Sloan</h3><p class="small muted">Your account agent at Mezonas</p></div>
+    <button class="ds-btn ds-btn--ghost ds-btn--sm" data-close="sloan">Close</button>
+  </header>
+  <div class="context" id="sloanContext">About: <b>Who approves new purchases in QuickBooks?</b> · Receipt coding</div>
+  <div class="body thread">
+    <div class="ds-turn"><span class="ds-avatar ds-avatar--self">DR</span><div><span class="ds-turn__who">You</span><div class="ds-turn__said">What does the approver actually do, and who should it be?</div></div><span></span></div>
+    <div class="ds-turn"><span class="ds-avatar" style="background:var(--slate);color:var(--on-slate)">S</span><div><span class="ds-turn__who">Sloan</span><div class="ds-turn__said">They sign each purchase the agent drafts from a receipt, on their Desk, before it's saved in QuickBooks. During the trial that's every one: from your QuickBooks, about 30 a week. They can send one back with a reason, and the agent asks the sender.<br><br>It has to be someone who can sign in to Mezonas and sign. You said Luis signs anything over $5,000, so he'd fit. A backup covers when he's away.</div></div><span></span></div>
+    <div class="choices" id="choices">
+      <button class="ds-btn ds-btn--secondary ds-btn--sm" data-choose="Luis Ortega, backup Dana Reyes">Luis Ortega, backup Dana Reyes (you)</button>
+      <button class="ds-btn ds-btn--secondary ds-btn--sm" data-choose="Luis Ortega, no backup">Luis Ortega, no backup</button>
+      <button class="ds-btn ds-btn--ghost ds-btn--sm" data-close="sloan">Someone else: I'll pick on the item</button>
+    </div>
+    <div class="ds-turn" id="sloanAfter" style="display:none"><span class="ds-avatar" style="background:var(--slate);color:var(--on-slate)">S</span><div><span class="ds-turn__who">Sloan</span><div class="ds-turn__said">Done: it's on the item as your answer. Next is "Okay to text Mark, Luis and Tom?". Want me to explain that one?</div></div><span></span></div>
+  </div>
+  <div class="foot">
+    <textarea class="ds-textarea" rows="2" placeholder="Ask about this item, or anything else"></textarea>
+    <div class="between" style="margin-top:var(--space-2)"><button class="ds-btn ds-btn--link">Ask Ana instead</button><button class="ds-btn ds-btn--primary ds-btn--sm">Send</button></div>
+  </div>
+</aside>
+
+<!-- Send to someone else -->
+<aside class="side-panel" id="send" aria-label="Send to someone else">
+  <header>
+    <div class="grow"><h3>Send to someone else</h3><p class="small muted">They'll see only these items</p></div>
+    <button class="ds-btn ds-btn--ghost ds-btn--sm" data-close="send">Close</button>
+  </header>
+  <div class="body sheet-body">
+    <div>
+      <span class="ds-label">Items</span>
+      <ul class="small" id="sendItems" style="margin:var(--space-2) 0 0;padding-left:var(--space-5)"></ul>
+    </div>
+    <label class="ds-field"><span class="ds-label">To</span>
+      <span class="ds-selectwrap"><select class="ds-select"><option>Mark Lee · employee · no login yet</option><option>Luis Ortega · team · can sign in</option><option>Tom Baker · employee · no login yet</option><option>Someone who isn't listed</option></select></span>
+      <span class="ds-help">Mark has no login yet. Sending invites him to Hartley's Mezonas (you're the admin, so you can).</span></label>
+    <label class="ds-field"><span class="ds-label">A note (optional)</span><textarea class="ds-textarea" rows="2">You know who's on the road. Thanks.</textarea></label>
+    <div>
+      <span class="ds-label">The email</span>
+      <div class="mail" style="margin-top:var(--space-2)">
+        <p><b>Dana asked you to help set up Receipt coding</b></p>
+        <p style="margin-top:var(--space-2)">Hi Mark,</p>
+        <p style="margin-top:var(--space-2)">Dana asked you to help set up Receipt coding, the Mezonas agent that codes your team's receipts into QuickBooks. It needs <span id="mailCount">2 things</span> from you:</p>
+        <ul id="mailItems"></ul>
+        <p><i>Dana: "You know who's on the road. Thanks."</i></p>
+        <span class="ds-btn ds-btn--primary ds-btn--sm cta">Open your items</span>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><div class="row" style="justify-content:flex-end"><button class="ds-btn ds-btn--ghost ds-btn--sm" data-close="send">Cancel</button><button class="ds-btn ds-btn--primary ds-btn--sm" id="sendGo">Send to Mark</button></div></div>
+</aside>
+</div>
+
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var OPS = ['copy', 'live'];
+  var MARK = ['mark', 'email'];
+
+  function closePanels() { $$('.side-panel').forEach(function (p) { p.classList.remove('on'); }); }
+  function go(name) {
+    $$('.screen').forEach(function (s) { s.classList.toggle('on', s.id === 's-' + name); });
+    $$('.switch .ds-seg button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.go === name); });
+    $('#opsNav').style.display = OPS.indexOf(name) >= 0 ? '' : 'none';
+    $('#markNav').style.display = name === 'mark' ? '' : 'none';
+    $('#portalNav').style.display = OPS.indexOf(name) < 0 && name !== 'mark' ? '' : 'none';
+    if (name === 'email') $('#portalNav').style.display = 'none';
+    closePanels();
+    window.scrollTo(0, 0);
+  }
+
+  function opsCount() {
+    var items = $$('#s-live .item');
+    var done = items.filter(function (i) { return i.classList.contains('done'); }).length;
+    $('#opsDone').textContent = done + ' of ' + items.length + ' done.';
+    $('#opsBar').style.width = Math.round(done / items.length * 100) + '%';
+    var ours = ['o-link', 'o-current', 'o-checks', 'o-test'].filter(function (id) { return !$('#' + id).classList.contains('done'); }).length;
+    $('#opsHold').textContent = ours
+      ? 'The trial waits on ' + ours + ' of ours and 6 of Hartley\'s.'
+      : 'Ours are done. The trial waits on 6 of Hartley\'s: Publish stays off until they are.';
+  }
+
+  function markDone(id) {
+    var it = document.getElementById(id); if (!it) return;
+    it.classList.add('done'); it.classList.remove('current');
+    $$('.ds-pill--warning, .ds-pill--risk', it).forEach(function (p) { p.remove(); });
+    if (id === 'o-link') markDone('o-checks');
+    if (id.indexOf('o-') === 0) opsCount();
+    if (id.indexOf('c-') === 0) clientCount();
+    if (id === 'c-approver') { var a = document.getElementById('o-approver'); a.classList.add('done'); $$('.ds-pill--warning', a).forEach(function (p) { p.remove(); }); opsCount(); }
+    if (id.indexOf('m-') === 0 && $$('#s-mark .item:not(.done)').length === 0) { $('#markThanks').style.display = ''; $('#navMark').textContent = '0'; }
+    var next = it.nextElementSibling;
+    while (next && (!next.classList.contains('item') || next.classList.contains('done'))) next = next.nextElementSibling;
+    if (next && id.indexOf('o-') !== 0) next.classList.add('current');
+  }
+
+  var sending = [];
+  function openSend(items) {
+    sending = items;
+    $('#sendItems').innerHTML = items.map(function (i) { return '<li>' + $('h3', i).textContent + '</li>'; }).join('');
+    $('#mailItems').innerHTML = items.map(function (i) { return '<li>' + i.dataset.mail + '</li>'; }).join('');
+    $('#mailCount').textContent = items.length === 1 ? '1 thing' : items.length + ' things';
+    closePanels(); $('#send').classList.add('on');
+  }
+  function clientCount() {
+    var bt = $$('#s-list .doc .item').filter(function (i) { return i.id !== 'c-try'; });
+    var left = bt.filter(function (i) { return !i.classList.contains('done') && !i.classList.contains('waiting'); }).length;
+    $('#trialLeft').textContent = left + ' of ' + bt.length + ' left with you';
+  }
+  function ticked() {
+    var n = $$('[data-tick][aria-checked="true"]').length;
+    $('#sendThese').disabled = n === 0;
+    $('#sendThese').textContent = n ? 'Send ' + n + (n === 1 ? ' item' : ' items') : 'Send these';
+    $('#tickedWords').textContent = n ? n + ' ticked. Send them to someone in one email.' : 'Tick items to send them to someone else.';
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'emailPick' && e.target.value) markDone('o-link');
+  });
+  document.addEventListener('click', function (e) {
+    var t;
+    if ((t = e.target.closest('[data-close]'))) { document.getElementById(t.dataset.close).classList.remove('on'); }
+    if ((t = e.target.closest('[data-go]'))) { go(t.dataset.go); return; }
+    if ((t = e.target.closest('[data-done]'))) { markDone(t.dataset.done); return; }
+    if ((t = e.target.closest('[data-jump]'))) { document.getElementById(t.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if ((t = e.target.closest('[data-sloan]'))) {
+      closePanels(); $('#sloan').classList.add('on');
+      var item = t.closest('.item'); var q = item ? $('h3', item).textContent : '';
+      $('#sloanContext').innerHTML = 'About: <b>' + q + '</b> · Receipt coding';
+      return;
+    }
+    if ((t = e.target.closest('#sendThese'))) { openSend($$('[data-tick][aria-checked="true"]').map(function (x) { return x.closest('.item'); })); return; }
+    if ((t = e.target.closest('[data-send-one]'))) { openSend([t.closest('.item')]); return; }
+    if ((t = e.target.closest('#sendGo'))) {
+      sending.forEach(function (i) { i.classList.add('waiting'); i.classList.remove('current'); var c = $('[data-tick]', i); if (c) c.setAttribute('aria-checked', 'false'); });
+      $('#sentWords').textContent = 'Sent ' + (sending.length === 1 ? '1 item' : sending.length + ' items') + ' to Mark Lee, with an invitation. You\'ll see each one done here.';
+      $('#sentNote').classList.add('on'); closePanels(); ticked(); clientCount(); return;
+    }
+    if ((t = e.target.closest('[data-choose]'))) {
+      $('#approverDone').innerHTML = t.dataset.choose + ' · done by you · chosen in a chat with Sloan';
+      markDone('c-approver');
+      $('#choices').innerHTML = '<span class="ds-pill ds-pill--positive ds-pill--sm" style="align-self:flex-start">You chose: ' + t.dataset.choose + '</span>';
+      $('#sloanAfter').style.display = '';
+      return;
+    }
+    if ((t = e.target.closest('[data-tick]'))) { t.setAttribute('aria-checked', t.getAttribute('aria-checked') !== 'true'); ticked(); return; }
+    if ((t = e.target.closest('.opt[role="checkbox"]'))) { t.setAttribute('aria-checked', t.getAttribute('aria-checked') !== 'true'); return; }
+    if ((t = e.target.closest('.opt[role="radio"]'))) { $$('.opt[role="radio"]', t.parentNode).forEach(function (o) { o.setAttribute('aria-checked', o === t); }); return; }
+  });
+
+  $('#theme').onclick = function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    this.textContent = dark ? 'Dark' : 'Light';
+  };
+  opsCount(); clientCount();
+})();
+</script>
+</body>
+</html>
