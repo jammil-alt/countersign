@@ -59,6 +59,7 @@ Other docs (`docs/README.md` lists every document and its status): `docs/open.md
 | `packs/materials` | Materials pack: catalog, matching, pricing, alerts, vendor contracts (`docs/plan.md` §1.104); its tools, skills, tables, routes, reports and screens. It ships one agent template, "Vendor contracts and invoice review". |
 | `packs/bookkeeping` | Bookkeeping pack (the Bookkeeping area, `docs/plan.md` §1.79): bank and card transactions from the bank feed, matched with QuickBooks, ruled or proposed from the client's chart of accounts (platform `ledger_account` and its notes), the review cards, reconciliation (`src/reconcile/`, §1.80) and the Bookkeeper template. |
 | `packs/marketing` | Marketing pack (the Marketing area, `docs/marketing-plan.md`): a client's measured websites, the collector's handler, the nightly build and retention, the overview report; search, content and the agent set come next. Mezonas is its first client. |
+| `tools/pentest` | The AI pentest's tester (`docs/pentest-plan.md`): the catalog of cases and its schema, coverage against the route contract; the runner, agents and report come next. Imports `@countersign/core` only, and nothing depends on it. |
 | `fixtures/` | Invoices + expected JSON, QBO payloads, matching pairs, recorded LLM responses. |
 | `scripts/check-deps.mjs` | Enforces package layering (`docs/plan.md` §2). |
 | `scripts/setup-postgres.sh` | Gives a plain Postgres Neon's roles (CI and local). |

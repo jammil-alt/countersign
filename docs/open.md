@@ -411,7 +411,8 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
   clients are made, how the pentest accounts sign in, what their connections talk to, the
   agents' models, calibration's thresholds) [decision]; wave 0's setup (`pentest` environment, accounts, its own model
   key) [owner]; PT-1–PT-8, PT-10 (the pentest app, `pentest.mezonas.com`), PT-11 and
-  PT-12 (calibration) [code]; PT-9, the release gate in `deploy.yml`, in its own PR
+  PT-12 (calibration) [code]; PT-1 started (the package, the schema, five cases; the rest of §7's
+  cases to add), PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
   [code]. Until PT-9, a full release isn't held by it. Whether v1's scope for `v1.0.0` is ARCHITECTURE §1 as
   it stands, and v2's scope (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
