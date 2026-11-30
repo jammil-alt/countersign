@@ -98,6 +98,11 @@ Next:
     [code].
   - [ ] A merchant that isn't a QuickBooks vendor is booked with no payee; creating the vendor
     (another approved write) is the owner's call if wanted [decision].
+  - [ ] Texted photos are filed and a person's texts are held a minute and released as one run
+    (`apps/api/src/triggers/text-hold.ts`); an iPhone's HEIC photo is converted to JPEG only
+    with Cloudflare Images bound as `IMAGES` in `apps/api/wrangler.jsonc` (staging and
+    production), refused until then: turn Images on for the account, then bind it [owner, then
+    code].
   - [ ] Staging's own mail domain, `mezonas-staging.com` (owner buying it, 2026-11-30): once its
     Email Routing catch-all sends to `mezonas-staging`, switch staging's `EMAIL_FORWARDING_DOMAIN`
     and `AGENT_EMAIL_DOMAIN` (and `apps/mfa`'s) to `in.` and `agents.` on it, so no staging

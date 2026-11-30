@@ -33,6 +33,7 @@ import {
   type InboundMessagePayload,
   MEDIA_MAX_TRIES,
   type MediaOutcome,
+  needsConversion,
 } from "@countersign/core";
 import { agent, agentVersion, connection, type Db, rawRecord, withTenant } from "@countersign/db";
 import { DocumentError, storeDocument } from "@countersign/documents";
@@ -47,6 +48,13 @@ import { dispatchAfterCommit } from "../runs/dispatch";
 import type { RunInstances } from "../runs/instances";
 import { connectionCredentials } from "../secrets";
 import { senderFacts } from "../triggers/senders";
+import {
+  isAlreadyReleased,
+  type ReleaseOutcome,
+  releaseHeldTexts,
+  TEXT_HOLD_FILES_WAIT_MS,
+  TEXT_HOLD_MS,
+} from "../triggers/text-hold";
 import {
   CAPTURE_NOTIFIED_ENTITY,
   getConversation,
@@ -67,12 +75,16 @@ export interface CaptureParams {
   /** Why: the webhook, the cron's restart, or a person's "download now". */
   // P-3: or `reply`: a reach-out's reply, whose PDFs and images are fetched whatever the
   // conversation's setting (reach/reply-media.ts, docs/plan.md §1.65).
-  reason: "inbound" | "restart" | "download_now" | "reply";
+  // Owner, 2026-11-30: or `held`: a text an agent took, held a moment (../triggers/text-hold.ts);
+  // its PDFs and images are filed whatever any setting, then the person's held texts released.
+  reason: "inbound" | "restart" | "download_now" | "reply" | "held";
   /** The conversation, for a message from before v0.14 whose record doesn't name it. */
   conversationId?: string;
   // P-3: a reply has its sender, and a text (MMS) has no conversation.
   contactId?: string;
   channel?: "sms" | "whatsapp";
+  /** A held text's job started again by the cron, under an id of its own. */
+  again?: boolean;
 }
 
 export interface CaptureDeps {
@@ -84,11 +96,18 @@ export interface CaptureDeps {
   instances: RunInstances;
   /** Reads new PDFs and images in the background (routes/documents.ts), when a model is set. */
   read?: (tenantId: string, documentIds: string[]) => Promise<void>;
+  /**
+   * A photo a model can't read as it is (HEIC, HEIF) as a JPEG, or null when it can't be
+   * converted (`../images.ts`); absent where there is no converter, so such a photo is refused.
+   */
+  convertImage?: (bytes: Uint8Array, contentType: string) => Promise<Uint8Array | null>;
 }
 
 /** A durable step, as Cloudflare Workflows' `step.do` (or inline, for local runs and tests). */
 export interface CaptureStepRunner {
   do<T>(name: string, fn: () => Promise<T>): Promise<T>;
+  /** A durable wait (Workflows' `step.sleep`); inline, none: a held text is released at once. */
+  sleep?(name: string, ms: number): Promise<void>;
 }
 
 export const inlineCaptureSteps: CaptureStepRunner = { do: (_name, fn) => fn() };
@@ -114,6 +133,8 @@ export async function runCapture(
   // conversation's own agent hears of the message through its own capture job, not this one.
   if (params.reason === "reply") {
     await steps.do("reply", () => settleReplies(deps, params));
+  } else if (params.reason === "held") {
+    await releaseHeld(deps, params, steps);
   } else {
     await steps.do("notify", () => notifyAgent(deps, params, results));
   }
@@ -155,8 +176,8 @@ export async function captureOne(
     );
     const media = storedMediaOf(raw.payload, mediaSidOf).find((m) => m.index === index);
     const conversationId = storedCaptureOf(raw.payload)?.conversationId ?? params.conversationId;
-    // P-3: a reply by text (MMS) has no conversation.
-    const reply = params.reason === "reply";
+    // P-3: a reply by text (MMS) has no conversation; nor has a held text (owner, 2026-11-30).
+    const reply = params.reason === "reply" || params.reason === "held";
     if (!media || (!conversationId && !reply)) return null;
     const conv = conversationId ? await getConversation(tx, tenantId, conversationId) : null;
     // v0.14 W4-A: the message's connection, Twilio's or Meta's, with its own credentials.
@@ -196,7 +217,8 @@ export async function captureOne(
   // Filed or refused: final. Failed, or refused because the setting didn't take it then: tried
   // again only by "download now", up to the limit.
   // P-3: a reply tries again what the setting refused, as "download now" does.
-  const again = params.reason === "download_now" || params.reason === "reply";
+  const again =
+    params.reason === "download_now" || params.reason === "reply" || params.reason === "held";
   if (prior && !(again && retryable(prior.outcome))) {
     return {
       index,
@@ -213,6 +235,8 @@ export async function captureOne(
   // Null while the bytes are waiting to be filed (below, in the outcome's own transaction).
   let outcome: MediaOutcome | null;
   let bytes: Uint8Array | null = null;
+  // The type filed: the declared one, or JPEG for a converted photo.
+  let filedType = media.contentType;
   if (!captureAllows(capture, media.contentType)) {
     // The setting changed since the message came in (or never took this type).
     outcome = refused(
@@ -244,6 +268,16 @@ export async function captureOne(
           : failed(media.contentType, got.reason);
     } else if (!bytesMatchType(got.bytes, media.contentType)) {
       outcome = refused(media.contentType, "type_mismatch");
+    } else if (needsConversion(media.contentType)) {
+      // Owner, 2026-11-30: an iPhone's HEIC photo is filed as a JPEG a model can read.
+      const jpeg = deps.convertImage ? await deps.convertImage(got.bytes, media.contentType) : null;
+      if (jpeg && bytesMatchType(jpeg, "image/jpeg")) {
+        bytes = jpeg;
+        filedType = "image/jpeg";
+        outcome = null;
+      } else {
+        outcome = refused(media.contentType, "type_not_allowed");
+      }
     } else {
       bytes = got.bytes;
       outcome = null;
@@ -265,8 +299,8 @@ export async function captureOne(
           bytes,
           // Ids only, never the sender's filename (v0.14 W4-A: a wamid's `+`, `/` and `=` as `-`).
           // P-3: a text's (MMS) files are `mms-…`.
-          filename: `${params.channel === "sms" ? "mms" : "whatsapp"}-${fileSafeId(params.messageSid)}-${index}.${extensionFor(media.contentType)}`,
-          mimeType: media.contentType,
+          filename: `${params.channel === "sms" ? "mms" : "whatsapp"}-${fileSafeId(params.messageSid)}-${index}.${extensionFor(filedType)}`,
+          mimeType: filedType,
           meta: {
             channel: params.channel ?? "whatsapp",
             conversationId: prep.conversationId,
@@ -280,12 +314,12 @@ export async function captureOne(
           allowType: (t) => attachmentKind(t) !== null,
         });
         documentId = stored.document.id;
-        read = stored.created && attachmentKind(media.contentType) === "document";
+        read = stored.created && attachmentKind(filedType) === "document";
         outcome = {
           status: "filed",
           reason: null,
           documentId,
-          contentType: media.contentType,
+          contentType: filedType,
           sizeBytes: bytes.length,
           sha256: stored.document.sha256,
         };
@@ -462,6 +496,63 @@ async function notifyAgent(
   });
   await dispatchAfterCommit({ db: deps.db, instances: deps.instances }, tenantId, collect);
   return sent;
+}
+
+// ── Owner, 2026-11-30: held texts (../triggers/text-hold.ts) ─────────────────────────────────────
+
+/**
+ * Waits out the hold, then releases the person's held texts in one run, when this text is their
+ * newest; waits a little longer (up to TEXT_HOLD_FILES_WAIT_MS) for files still being filed.
+ */
+async function releaseHeld(
+  deps: CaptureDeps,
+  params: CaptureParams,
+  steps: CaptureStepRunner,
+): Promise<void> {
+  let waited = 0;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const giveUpOnFiles = waited >= TEXT_HOLD_FILES_WAIT_MS || !steps.sleep;
+    const outcome = await steps.do(`release:${attempt}`, () =>
+      releaseStep(deps, params, giveUpOnFiles),
+    );
+    if (outcome.status !== "wait") return;
+    // Inline (local runs, tests): no durable sleep, so no wait.
+    if (!steps.sleep) {
+      await steps.do("release:now", () => releaseStep(deps, params, true, true));
+      return;
+    }
+    const ms = Math.min(Math.max(outcome.waitMs, 1000), TEXT_HOLD_MS);
+    await steps.sleep(`hold:${attempt}`, ms);
+    waited += ms;
+  }
+}
+
+async function releaseStep(
+  deps: CaptureDeps,
+  params: CaptureParams,
+  giveUpOnFiles: boolean,
+  ignoreHold = false,
+): Promise<{ status: string; waitMs: number }> {
+  const collect = new EmittedEvents();
+  let outcome: ReleaseOutcome;
+  try {
+    outcome = await withTenant(deps.db, params.tenantId, async (tx) => {
+      collectEmitted(tx, collect);
+      return releaseHeldTexts(tx, {
+        tenantId: params.tenantId,
+        sid: params.messageSid,
+        // Inline, the hold is over at once.
+        now: ignoreHold ? new Date(Date.now() + TEXT_HOLD_MS) : new Date(),
+        registry: deps.events,
+        giveUpOnFiles,
+      });
+    });
+  } catch (error) {
+    if (isAlreadyReleased(error)) return { status: "nothing", waitMs: 0 };
+    throw error;
+  }
+  await dispatchAfterCommit({ db: deps.db, instances: deps.instances }, params.tenantId, collect);
+  return { status: outcome.status, waitMs: outcome.status === "wait" ? outcome.waitMs : 0 };
 }
 
 // P-3: attachments both ways (docs/plan.md §1.65).

@@ -7,6 +7,7 @@ import { TWILIO_MESSAGE_ENTITY } from "@countersign/connectors";
 import { type Db, rawRecord, tenant, withTenant } from "@countersign/db";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { reportHandled } from "../observability/report";
+import { unreleasedHolds } from "../triggers/text-hold";
 import { mediaOutcomes, storedCaptureOf } from "./capture";
 import type { CaptureJobs } from "./instances";
 
@@ -51,6 +52,30 @@ export async function captureCronTick(db: Db, jobs: CaptureJobs, at: Date): Prom
         }
         return out;
       });
+      // Owner, 2026-11-30: a person's held texts whose release never came (its job died) are
+      // released by a new job for their newest text.
+      const stuck = await withTenant(db, client.id, async (tx) => {
+        const held = await unreleasedHolds(tx, client.id, {}, at);
+        const newest = new Map<string, (typeof held)[number]>();
+        for (const h of held) newest.set(`${h.payload.agentId}:${h.payload.contactId}`, h);
+        return [...newest.values()].filter(
+          (h) => at.getTime() - new Date(h.payload.receivedAt).getTime() > PENDING_AFTER_MS,
+        );
+      });
+      for (const h of stuck) {
+        const r = await jobs.start({
+          tenantId: client.id,
+          connectionId: h.connectionId,
+          rawRecordId: h.payload.rawRecordId,
+          messageSid: h.payload.sid,
+          indexes: h.payload.wanted,
+          reason: "held",
+          contactId: h.payload.contactId,
+          channel: "sms",
+          again: true,
+        });
+        if (r === "started") started += 1;
+      }
       for (const p of pending) {
         const r = await jobs.start({
           tenantId: client.id,
