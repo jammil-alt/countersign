@@ -23,6 +23,7 @@
 import {
   // R6
   type AnomalySignal,
+  askItemTitle,
   // P-4
   CHANNEL_TOOLS,
   CONVERSE_SKILL,
@@ -1164,11 +1165,10 @@ export async function overseeStep(
     ...(decision.action === "ask"
       ? {
           ask: {
-            title:
-              `${checkpoint ? words.askCheckTitle(label) : words.askTitle(label)}: ${decision.question}`.slice(
-                0,
-                200,
-              ),
+            title: askItemTitle(
+              checkpoint ? words.askCheckTitle(label) : words.askTitle(label),
+              decision.question,
+            ),
             question: decision.question,
             stepLabel: label,
             approver: approval.approver,
