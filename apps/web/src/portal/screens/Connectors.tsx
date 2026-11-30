@@ -27,7 +27,7 @@ import { useSession } from "../../session/session";
 import { Field, TextArea, TextInput } from "../../ui/forms";
 import { Icon } from "../../ui/icons";
 import { Loaded, Page, Section } from "../../ui/page";
-import { Badge, Button, EmptyState, PageHeader, Tag } from "../../ui/primitives";
+import { Badge, Button, CardGo, EmptyState, PageHeader, Tag } from "../../ui/primitives";
 import { RequestAction } from "../../ui/RequestAction";
 import { StatusChip } from "../../ui/status";
 import { accessSummary, descriptionOf, HOW_KEY, isBroken, STATUS_CHIP } from "../connectors/words";
@@ -275,7 +275,7 @@ function Tile({ card, waiting }: { card: ConnectorCardView; waiting: NeedsBanner
   return (
     <Link
       to={PORTAL_PATHS.connector(card.connector, forAgent)}
-      className="flex items-start gap-3 rounded-md border border-line bg-surface p-4 hover:border-line-strong"
+      className="ui-cardlink flex items-start gap-3 rounded-md border border-line bg-surface p-4"
       data-testid={`connectors-tile-${card.connector}`}
     >
       <ConnectorMark name={card.name} connector={card.connector} />
@@ -299,6 +299,7 @@ function Tile({ card, waiting }: { card: ConnectorCardView; waiting: NeedsBanner
           ) : null}
         </span>
       </span>
+      <CardGo className="ml-auto" />
     </Link>
   );
 }

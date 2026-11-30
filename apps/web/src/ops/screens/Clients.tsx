@@ -13,7 +13,7 @@ import { EN } from "../../i18n/i18n";
 import { cx } from "../../ui/cx";
 import type { AccentTone } from "../../ui/figures";
 import { Loaded, Page } from "../../ui/page";
-import { buttonClass, EmptyState, PageHeader, Tag } from "../../ui/primitives";
+import { buttonClass, CardGo, EmptyState, PageHeader, Tag } from "../../ui/primitives";
 import { type ChipState, StatusChip } from "../../ui/status";
 import { OPS_PATHS } from "../paths";
 import { runsLink } from "../run/links";
@@ -197,7 +197,7 @@ function ClientCards({ clients }: { clients: Clients }) {
         return (
           <article
             key={c.id}
-            className="ds-card ui-accent ui-clientcard"
+            className="ui-cardlink ds-card ui-accent ui-clientcard"
             {...(s.tone ? { "data-tone": s.tone } : {})}
             data-testid={`ops-client-card-${c.id}`}
           >
@@ -217,9 +217,12 @@ function ClientCards({ clients }: { clients: Clients }) {
                   {c.timezone} · since {since(c.createdAt)}
                 </p>
               </div>
-              <StatusChip state={s.state} testId={`ops-client-${c.id}-state`}>
-                {s.words}
-              </StatusChip>
+              <span className="flex shrink-0 items-start gap-2">
+                <StatusChip state={s.state} testId={`ops-client-${c.id}-state`}>
+                  {s.words}
+                </StatusChip>
+                <CardGo />
+              </span>
             </div>
             <div className="ui-clientkpis">
               <Kpi

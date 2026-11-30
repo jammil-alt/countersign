@@ -2,7 +2,7 @@
 // (ds-btn, ds-pill, ds-tag, ds-card, ds-avatar, ds-banner, ds-empty), so screens say `<Badge>` and
 // `<Button>` and get the brand. Colours come only from the token theme in styles.css (bg-surface,
 // text-ink-muted, border-line, …), never raw values.
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { type ButtonHTMLAttributes, type ReactNode, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { useI18n } from "../i18n/i18n";
 import { cx } from "./cx";
@@ -116,6 +116,15 @@ export function Count({
 }
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "link";
+
+/**
+ * The chevron that marks a whole card or tile as something to open (owner, 2026-11-30: everything
+ * clickable looks clickable). It sits at the card's top right, beside any status chip; the card
+ * itself carries `ui-cardlink`, which turns the chevron and the border slate on hover.
+ */
+export function CardGo({ className }: { className?: string }) {
+  return <Icon name="chevron-right" size={16} className={cx("ui-cardgo", className)} />;
+}
 
 /** For links that look like buttons (a <button> inside an <a> is invalid). */
 export function buttonClass(
@@ -541,5 +550,62 @@ export function EmptyState({
         )
       ) : null}
     </div>
+  );
+}
+
+/**
+ * "More details": the rest of an item, folded under its summary (owner, 2026-11-30: tell people
+ * what they need to see in simple terms, then let them drill into all the context). A text link
+ * with a chevron that turns when open; `hint` says in grey what is inside. The folded content
+ * stays in the page (a `<details>`), so search in the page still finds it.
+ */
+export function MoreDetails({
+  hint,
+  children,
+  defaultOpen = false,
+  testId,
+  className,
+}: {
+  hint?: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  testId?: string;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details
+      className={cx("ui-detail", className)}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      data-testid={testId}
+    >
+      <summary data-testid={testId ? `${testId}-toggle` : undefined}>
+        <Icon name="chevron-right" size={14} className="ui-detail__chev" />
+        <span className="ui-link">{open ? t("ui.fewerDetails") : t("ui.moreDetails")}</span>
+        {hint && !open ? <span className="ui-detail__hint">· {hint}</span> : null}
+      </summary>
+      <div className="ui-detail__body">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Long words cut to `chars`, with "Show all" to read the rest in place (an agent's reasoning, an
+ * email's text). Short words show whole.
+ */
+export function ShowAll({ text, chars = 280 }: { text: string; chars?: number }) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
+  if (text.length <= chars + 40) return <>{text}</>;
+  const cut = text.slice(0, chars).replace(/\s+\S*$/, "");
+  return (
+    <>
+      {all ? text : `${cut} …`}{" "}
+      <button type="button" className="ui-link" onClick={() => setAll(!all)}>
+        {all ? t("ui.showLess") : t("ui.showAll")}
+      </button>
+    </>
   );
 }

@@ -8,7 +8,7 @@
 // live. The Lab gives it open builds only; a live one is listed as its agent, as before.
 import type { BuildStatus, BuildSummary } from "@countersign/core";
 import { Link } from "react-router-dom";
-import { Badge } from "../../ui/primitives";
+import { Badge, CardGo } from "../../ui/primitives";
 import { buildHref, plural } from "./words";
 
 export const BUILD_COLUMNS: { status: Extract<BuildStatus, "open" | "live">; label: string }[] = [
@@ -49,9 +49,12 @@ export function BuildsBoard({ builds }: { builds: readonly BuildSummary[] }) {
                 // §1.172: a build started on Describe it opens in the builder, not on its build page.
                 to={buildHref(b)}
                 data-testid={`builds-card-${b.id}`}
-                className="flex flex-col gap-2 rounded-md border border-line bg-surface p-4 text-sm hover:border-line-strong"
+                className="ui-cardlink flex flex-col gap-2 rounded-md border border-line bg-surface p-4 text-sm"
               >
-                <span className="font-medium text-ink">{b.title}</span>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-medium text-ink">{b.title}</span>
+                  <CardGo />
+                </span>
                 <span className="text-ink-muted">{buildKindLine(b)}</span>
                 <span className="flex flex-wrap gap-1.5">
                   {/* CONS-2 (QA 2026-11-19): the summary counts stored open items only, not the

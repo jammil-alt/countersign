@@ -37,6 +37,59 @@
   border: 1px solid var(--line-strong);
 }
 
+/* A whole card or tile that opens something: a chevron at its top right (`CardGo`), and on hover
+ * the border and the chevron go slate (owner, 2026-11-30). */
+.ui-cardgo {
+  color: var(--ink-muted);
+  transition: color 160ms;
+}
+.ui-cardlink {
+  transition: border-color 160ms;
+}
+.ui-cardlink:hover {
+  border-color: var(--slate);
+}
+.ui-cardlink:hover .ui-cardgo {
+  color: var(--slate);
+}
+
+/* "More details" (MoreDetails): a text link with a chevron that turns when open. */
+.ui-detail {
+  min-width: 0;
+}
+.ui-detail > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.ui-detail > summary::-webkit-details-marker {
+  display: none;
+}
+.ui-detail__chev {
+  color: var(--link);
+  transition: transform 120ms;
+}
+.ui-detail[open] > summary .ui-detail__chev {
+  transform: rotate(90deg);
+}
+.ui-detail__hint {
+  color: var(--ink-muted);
+}
+.ui-detail__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-detail__chev {
+    transition: none;
+  }
+}
+
 /* ── Layout ── */
 .ui-page {
   display: flex;
@@ -263,9 +316,6 @@
 a.ui-stat--link {
   color: inherit;
   text-decoration: none;
-}
-a.ui-stat--link:hover {
-  border-color: var(--line-strong);
 }
 a.ui-stat--signal:hover {
   border-color: var(--signal);

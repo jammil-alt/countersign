@@ -30,6 +30,7 @@ import {
   Button,
   buttonClass,
   Card,
+  CardGo,
   EmptyState,
   ErrorNotice,
   PageHeader,
@@ -319,7 +320,7 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
       to={PORTAL_PATHS.agent(s.id)}
       data-testid={`portal-service-${s.id}`}
       data-tone={tone}
-      className={`ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline hover:border-line-strong ${
+      className={`ui-cardlink ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline ${
         tone ? "ui-accent" : ""
       } ${chip.state === "setup" ? "border-dashed" : ""}`}
     >
@@ -337,6 +338,7 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
           </StatusChip>
           {stage ? <Tag>{stage}</Tag> : null}
         </span>
+        <CardGo />
       </span>
       {tools.length > 0 ? (
         <span className="flex flex-wrap gap-1.5" data-testid={`home-agent-tools-${s.id}`}>
