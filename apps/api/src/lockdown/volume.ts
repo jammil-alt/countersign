@@ -2,7 +2,9 @@
 // and per client: a person reading far more than people do (a scrape, a stolen session, a script
 // on someone's sign-in) raises an alert. Each alert is a back-office to-do for the operators who
 // serve the client, an email to the security officer and a Sentry warning, at most once per person,
-// client, kind and hour. It says what to look at and how to lock the client; it locks nothing itself.
+// client and kind in its window (an hour for reads, a day for exports). It says what to look at and
+// how to lock the client; it locks nothing itself. The Sandbox client is left out: its data is made
+// up, and operators test there all day.
 //
 // Counts only: the audit log holds ids, never content (invariant 14), and so does an alert.
 
@@ -15,7 +17,7 @@ import {
   todo,
   withOperator,
 } from "@countersign/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Mailer } from "../notify/mailer";
 import { reportHandled, reportProblem } from "../observability/report";
 import { addTodo } from "../work/todos-store";
@@ -63,7 +65,25 @@ const COUNTED = sql`${auditEvent.actorKind} = 'user' and ${auditEvent.outcome} =
   and coalesce(${auditEvent.target}->>'refresh', '') <> '1'
   and coalesce(${auditEvent.target}->>'investigate', '') <> '1'`;
 const DOCUMENT = sql`${auditEvent.action} like '%/documents%'`;
-const EXPORT = sql`${auditEvent.action} like '%export%'`;
+
+/**
+ * The routes that hand a client's data over in bulk, as the audit log names them (`METHOD path`,
+ * or `mcp METHOD path` through the MCP server). Listing or checking exports isn't one: the
+ * exports screen polls its list.
+ */
+// DECISION (owner, 2026-11-29: the alert fired on the exports screen's own polls): only starting
+// a client data export and downloading the accountant export or the audit log count.
+export const EXPORT_ACTIONS = [
+  "POST /api/ops/clients/:id/exports",
+  "GET /api/ops/clients/:id/exports/accountant",
+  "GET /api/exports/accountant",
+  "GET /api/audit/export.csv",
+] as const;
+const EXPORT_LIST = sql.join(
+  EXPORT_ACTIONS.flatMap((a) => [sql`${a}`, sql`${`mcp ${a}`}`]),
+  sql`, `,
+);
+const EXPORT = sql`${auditEvent.action} in (${EXPORT_LIST})`;
 
 /** The unusual volumes the audit log shows at `now`, in the transaction's scope. */
 export async function findUnusualVolume(
@@ -165,10 +185,11 @@ export async function volumeTick(
 ): Promise<number> {
   const now = new Date(Math.floor(scheduledTime.getTime() / 60_000) * 60_000);
   if (now.getUTCMinutes() % VOLUME_PASS_MINUTES !== 0) return 0;
+  // DECISION (owner, 2026-11-29): the Sandbox holds made-up data only; its reads alert nobody.
   const clients = await deps.db
     .select({ id: tenant.id, name: tenant.name })
     .from(tenant)
-    .where(activeClient());
+    .where(and(activeClient(), sql`coalesce(${tenant.settings}->>'sandbox', '') <> 'true'`));
   const names = new Map(clients.map((c) => [c.id, c.name]));
   // Every client's rows and the back office's own (operator scope over every client).
   const found = await withOperator(
@@ -176,12 +197,14 @@ export async function volumeTick(
     clients.map((c) => c.id),
     (tx) => findUnusualVolume(tx, now, limits),
   );
+  // Once per window: an hour's reads once that hour, a day's exports once that day.
   const hour = now.toISOString().slice(0, 13);
+  const day = now.toISOString().slice(0, 10);
   let raised = 0;
   for (const f of found) {
     const client = f.tenantId ? (names.get(f.tenantId) ?? "a client") : "the back office";
     const text = sentence(f, client);
-    const key = `volume:${f.kind}:${f.actorUserId}:${f.tenantId ?? "ops"}:${hour}`;
+    const key = `volume:${f.kind}:${f.actorUserId}:${f.tenantId ?? "ops"}:${f.hours === 24 ? day : hour}`;
     try {
       const fresh = await withOperator(deps.db, f.tenantId ? [f.tenantId] : [], async (tx) => {
         const [seen] = await tx.select({ id: todo.id }).from(todo).where(eq(todo.dedupeKey, key));

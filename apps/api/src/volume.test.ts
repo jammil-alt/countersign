@@ -1,7 +1,8 @@
 // Unusual read volume (docs/plan.md §1.245): a person's reads of a client past the limit raise one
 // to-do for the operators who serve it and one email to the security officer per hour; polls and
-// the security officer's investigation don't count; documents and exports have limits of their own;
-// nothing is locked, and other clients are untouched.
+// the security officer's investigation don't count; documents and exports have limits of their own,
+// exports once a day and only the routes that hand data over; the Sandbox is left out; nothing is
+// locked, and other clients are untouched.
 
 import { withOperator } from "@countersign/db";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
@@ -111,7 +112,10 @@ describe.skipIf(!h)("unusual read volume", () => {
   it("has its own limits for document reads and for exports", async () => {
     const now = passAt(4);
     await rows(now, admin("a"), H.A.tenantId, 6, { action: "GET /api/test-volume/documents/:id" });
-    await rows(now, admin("a"), H.A.tenantId, 3, { action: "POST /api/test-volume/exports" });
+    await rows(now, admin("a"), H.A.tenantId, 2, { action: "POST /api/ops/clients/:id/exports" });
+    await rows(now, admin("a"), H.A.tenantId, 1, { action: "mcp GET /api/exports/accountant" });
+    // The exports screen's list, polled while it is open, isn't an export.
+    await rows(now, admin("a"), H.A.tenantId, 2, { action: "GET /api/ops/clients/:id/exports" });
     const found = await withOperator(H.db, [H.A.tenantId], (tx) =>
       findUnusualVolume(tx, now, LIMITS),
     );
@@ -124,5 +128,28 @@ describe.skipIf(!h)("unusual read volume", () => {
       `Unusual activity: ${admin("a")}, 3 exports`,
       `Unusual activity: ${admin("a")}, 6 document reads`,
     ]);
+  });
+
+  it("raises an exports alert once a day, not every hour the day's count stays over", async () => {
+    const now = passAt(5);
+    await rows(now, admin("a"), H.A.tenantId, 3, { action: "GET /api/audit/export.csv" });
+    expect(await volumeTick(deps, now, LIMITS)).toBe(1);
+    const hourLater = new Date(now.getTime() + 60 * 60_000);
+    expect(await volumeTick(deps, hourLater, LIMITS)).toBe(0);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("leaves the Sandbox client out", async () => {
+    const now = passAt(6);
+    await owner.$client`update tenant set settings = settings || '{"sandbox": true}'::jsonb
+      where id = ${H.A.tenantId}`;
+    try {
+      await rows(now, admin("a"), H.A.tenantId, 50);
+      await rows(now, admin("a"), H.A.tenantId, 5, { action: "POST /api/ops/clients/:id/exports" });
+      expect(await volumeTick(deps, now, LIMITS)).toBe(0);
+      expect(sent).toEqual([]);
+    } finally {
+      await owner.$client`update tenant set settings = settings - 'sandbox' where id = ${H.A.tenantId}`;
+    }
   });
 });
