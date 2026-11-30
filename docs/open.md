@@ -72,12 +72,21 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS5 and AS8
-  merged 2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766). What's left:
-  - [ ] Review and merge AS6 (#770, draft), then rebase AS7 (#768) on `main` (13 files conflict
-    with AS6, the six message files among them) and merge it [code].
-  - [ ] An invited colleague (AS7) joins as a client user who can sign and sees every agent; keep
-    that or invite without signing (`apps/api/src/setup/send.ts`) [decision].
+- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS5, AS7 and
+  AS8 merged 2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768). What's left:
+  - [ ] Merge AS6 (#770): main and AS7 merged into it, its 13 overlapping files resolved [code].
+  - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an
+    item) and sees only the agent whose items they were sent; whether they should be able to
+    approve that agent's writes too (`apps/api/src/setup/send.ts`) [decision].
+  - [ ] Ask Sloan is hidden for a client user limited to some agents (AS6, §1.122), so a colleague
+    invited by AS7, limited to one agent, gets none; give limited users Sloan for their agents [code].
+  - [ ] The screen sweep's phone-light walk sometimes times out clicking a template's tabs over the
+    workflow builder (`apps/web/e2e/walkthroughs.mjs`, "Agent, …"); seen on #761 and #768 in CI,
+    passed on re-run, never locally; find the cause [code].
+  - [ ] CLAUDE.md invariant 8 says the unsigned test send is a Sandbox test run's; the code allows
+    any test run with test people (only Sandbox runs have them today); align the two [check].
+  - [ ] A template's test copy still links the oldest of two connected connections
+    (`connectionsToBind`'s rebind rule); plan §8 said that should stop [decision].
   - [ ] May a client user sent "Connect QuickBooks" connect it? Today only an admin connects a
     tool other than Gmail, so it goes only to an admin (`askToolOf`, `apps/api/src/setup/send.ts`) [decision].
   - [ ] With two connected connections of a kind, the client's own pick in the account check
@@ -123,7 +132,7 @@ Next:
   - [ ] Sloan's setup tool lacks the counts from the first look at the client's tools (plan §6) [code].
   - [ ] Record a model run of Sloan choosing `account.setup_item` and `account.setup_reply`
     (`LLM_MODE=record`, needs a key); today only the fake model is tested [code].
-  - [ ] Ask Sloan is only on the per-agent list, not the colleague's list or Getting started's
+  - [ ] Ask Sloan is on the per-agent list and the colleague's list, not Getting started's
     chapters [code].
   - [ ] AS7's "Do it yourself" (take a sent item back) isn't built [code].
   - [ ] The colleague's email and the item words are English only [code].
