@@ -5,7 +5,7 @@
 import {
   MODEL_PROVIDER_NAMES,
   type ModelProvider,
-  providerModelName,
+  modelDisplayName,
   TOKEN_ACTION_LABELS,
   type TokenFigures,
   type TokenReport,
@@ -80,7 +80,11 @@ function linesFor(view: TokenView, data: TokenReport, label: (model: string) => 
     case "models":
       return data.byModel.map((m) => ({
         key: m.model,
-        name: <span className="text-ink">{label(m.model)}</span>,
+        name: (
+          <span className="text-ink" title={m.model}>
+            {label(m.model)}
+          </span>
+        ),
         sub: <span className="text-sm text-ink-muted">{providerName(m.provider)}</span>,
         figures: m,
       }));
@@ -96,7 +100,8 @@ function linesFor(view: TokenView, data: TokenReport, label: (model: string) => 
         name: <AgentName agent={r.agent} clientId={r.client.id} />,
         sub: (
           <span className="text-sm text-ink-muted">
-            {r.client.name} · {TOKEN_ACTION_LABELS[r.action]} · {label(r.model)}
+            {r.client.name} · {TOKEN_ACTION_LABELS[r.action]} ·{" "}
+            <span title={r.model}>{label(r.model)}</span>
             {r.provider ? ` (${providerName(r.provider)})` : ""}
           </span>
         ),
@@ -132,12 +137,10 @@ export function UsageTokens({
   const tokens = useApi(apiRoutes.opsUsageTokens, {
     query: { from, to, ...(client ? { client } : {}), ...(template ? { template } : {}) },
   });
-  const models = useApi(apiRoutes.opsModels, {});
-  // QA (usage costs): a step's usage no call record holds names no model.
+  // QA (usage costs): a step's usage no call record holds names no model. QA2 US1: a model reads
+  // by its name, a dated id by its base model's ("Claude Sonnet 4.5"); the id is the tooltip.
   const label = (id: string) =>
-    id === UNRECORDED_MODEL
-      ? "Not itemised by model"
-      : (models.data?.models.find((m) => m.id === id)?.label ?? providerModelName(id));
+    id === UNRECORDED_MODEL ? "Not itemised by model" : modelDisplayName(id);
   return (
     <Section title="Tokens" testId="ops-usage-token-report">
       <div className="max-w-full overflow-x-auto">
