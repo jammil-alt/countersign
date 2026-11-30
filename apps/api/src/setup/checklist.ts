@@ -266,6 +266,9 @@ export async function recordSetupItem(
     const note = input.body.value?.trim();
     progress = { ...base, done: true, ...(note ? { value: note } : {}) };
   }
+  // AS7: who it was sent to stays with it, so "Done by Mark" survives the answer.
+  const had = readStageState(row.stageState).setup?.[item.id];
+  if (had?.sent) progress = { ...progress, sent: had.sent };
   const state = withSetupProgress(readStageState(row.stageState), item.id, progress);
   const [updated] = await tx
     .update(agent)

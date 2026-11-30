@@ -13,6 +13,7 @@ import {
   type ClientAgentSetup,
   type ClientSetupLine,
   type ClientSetupViewer,
+  clientSetupItems,
   clientSetupLine,
   type SetupSendersBody,
   sendersItemId,
@@ -37,7 +38,11 @@ export interface ClientReader extends ClientSetupViewer {
 }
 
 /** A client agent of this client that this person sees (a template's test copy has no list). */
-async function clientAgent(tx: Tx, reader: ClientReader, agentId: string): Promise<AgentRow> {
+export async function clientAgent(
+  tx: Tx,
+  reader: Pick<ClientReader, "tenantId" | "sees">,
+  agentId: string,
+): Promise<AgentRow> {
   ensureSeesAgent(reader.sees, agentId);
   const [row] = await tx
     .select()
@@ -54,7 +59,7 @@ async function clientAgent(tx: Tx, reader: ClientReader, agentId: string): Promi
   return row;
 }
 
-async function leadName(tx: Tx, tenantId: string): Promise<{ name: string } | null> {
+export async function leadName(tx: Tx, tenantId: string): Promise<{ name: string } | null> {
   const lead = await leadOf(tx, tenantId);
   return lead ? { name: leadDisplayName(lead) } : null;
 }
@@ -116,6 +121,15 @@ export async function markSenders(
   const { facts } = await agentSetupFacts(ctx, row, { client: true });
   const sender = facts.senders.find((s) => sendersItemId(s.id) === input.itemId);
   if (!sender) throw notFound("setup item");
+  // AS7: the client admin, or the colleague it was sent to.
+  const item = clientSetupItems(facts, reader).find((i) => i.id === input.itemId);
+  if (!item?.canAnswer) {
+    throw new HttpError(
+      403,
+      "forbidden",
+      "Your admin answers this one. Ask them to send it to you if it's yours.",
+    );
+  }
   const marks = sender.marks;
   if (!marks) {
     throw new HttpError(
