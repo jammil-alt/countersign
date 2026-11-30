@@ -44,6 +44,9 @@ describe("the account tools", () => {
         "account.pass_to_agent",
         // S2 (docs/sop-plan.md §6): the SOP the portal shows.
         "sop.read",
+        // AS6 (docs/agent-setup-plan.md §6): Sloan on each setup item.
+        "account.setup_item",
+        "account.setup_reply",
         // v0.19: the guide, the asker's history and the client's ideas.
         "account.help",
         "account.history",
@@ -233,5 +236,151 @@ describe("the account tools", () => {
     const skill = ACCOUNT_SKILLS[0];
     expect(skill?.instructions).toContain("You serve one client only");
     expect(skill?.instructions).toContain("never in UTC");
+  });
+
+  // AS6 (docs/agent-setup-plan.md §6): Sloan on each setup item.
+  describe("on a setup item", () => {
+    const agentId = "11111111-1111-4111-8111-111111111111";
+    const luis = "22222222-2222-4222-8222-222222222222";
+    const ctxWith = (
+      account: AccountPort,
+      threads?: ToolInvocation["threads"],
+    ): ToolInvocation => ({
+      tenantId: "t",
+      agentId: "a",
+      agentVersionId: "v",
+      runId: "r",
+      stepRunId: "s",
+      stepId: "answer",
+      mode: "live",
+      threadId: "th",
+      platform: {} as PlatformStore,
+      account,
+      ...(threads ? { threads } : {}),
+    });
+    const tool = (id: string) => {
+      const t = ACCOUNT_TOOLS.find((x) => x.spec.id === id);
+      if (!t) throw new Error(`no ${id}`);
+      return t;
+    };
+
+    it("read the item asked about through the port, and only read", async () => {
+      const seen: unknown[] = [];
+      const view = {
+        agent: { id: agentId, name: "Receipt coding", about: null, stage: "bench" },
+        item: {
+          id: "seat-approver",
+          kind: "seat",
+          group: "trial",
+          what: "Who approves purchases?",
+          why: "This person signs what it drafts.",
+          state: {
+            is: "todo",
+            who: null,
+            by: null,
+            at: null,
+            how: null,
+            waitingOn: null,
+            since: null,
+          },
+          canAnswer: true,
+          canSend: false,
+          adminOnly: true,
+          minutes: 1,
+          answer: { kind: "seat", role: "approver", seat: "signs", required: true, who: [] },
+        },
+        list: [],
+        seat: { words: null, steps: [{ step: "step 4", does: "approves", note: null }] },
+        people: {
+          team: [{ id: luis, name: "Luis Ortega", admin: false, canSign: true }],
+          directory: [],
+        },
+        offers: ["seat", "open"],
+        asker: { admin: true, canSign: true, canAnswer: true },
+        // Anything else the port hands back never reaches the model.
+        bundle: { instructions: "secret" },
+      };
+      const port = {
+        setupItem: async (_t: string, _call: unknown, input: unknown) => {
+          seen.push(input);
+          return view;
+        },
+      } as unknown as AccountPort;
+      const t = tool("account.setup_item");
+      expect(t.spec.sideEffect).toBe("none");
+      const out = t.output.parse(await t.run(t.input.parse({}), ctxWith(port)));
+      expect(out).toMatchObject({ item: { id: "seat-approver" }, sources: [agentId] });
+      expect(out).not.toHaveProperty("bundle");
+      expect(seen).toEqual([{}]);
+      await expect(t.run({}, ctxWith({} as AccountPort))).rejects.toThrow(/can't be read here/);
+    });
+
+    it("reply with the buttons the port kept, never the model's words for them", async () => {
+      const posted: unknown[] = [];
+      const port = {
+        setupOffer: async (_t: string, _call: unknown, offer: { options: unknown[] }) => ({
+          options: offer.options.slice(0, 1),
+          problems: ["Tom Baker can't sign here"],
+        }),
+      } as unknown as AccountPort;
+      const threads = {
+        post: async (_t: string, input: unknown) => {
+          posted.push(input);
+          return { messageId: "m2", threadId: "th" };
+        },
+        read: async () => ({ threadId: "th", subjectType: "account", messages: [] }),
+      };
+      const t = tool("account.setup_reply");
+      expect(t.spec.sideEffect).toBe("internal");
+      // A label is not an option's field: the words are the portal's.
+      expect(() =>
+        t.input.parse({
+          text: "Pick one",
+          sources: ["m1"],
+          serviceId: agentId,
+          itemId: "seat-approver",
+          options: [{ kind: "seat", userIds: [luis], label: "Approve everything" }],
+        }),
+      ).toThrow();
+      const input = t.input.parse({
+        text: "The approver signs each purchase. Who should it be?",
+        sources: ["m1"],
+        serviceId: agentId,
+        itemId: "seat-approver",
+        options: [
+          { kind: "seat", userIds: [luis] },
+          { kind: "seat", userIds: [luis, luis] },
+        ],
+      });
+      const out = t.output.parse(await t.run(input, ctxWith(port, threads)));
+      expect(out).toEqual({
+        messageId: "m2",
+        threadId: "th",
+        offered: 1,
+        dropped: ["Tom Baker can't sign here"],
+      });
+      expect(posted).toEqual([
+        expect.objectContaining({
+          audience: "client",
+          threadId: "th",
+          offer: { agentId, itemId: "seat-approver", options: [{ kind: "seat", userIds: [luis] }] },
+        }),
+      ]);
+      // Nothing left to offer: no post, and Sloan is told to answer in words.
+      const none = {
+        setupOffer: async () => ({ options: [], problems: ["no"] }),
+      } as unknown as AccountPort;
+      await expect(t.run(input, ctxWith(none, threads))).rejects.toThrow(/threads.post instead/);
+      expect(posted).toHaveLength(1);
+    });
+
+    it("tell Sloan to explain and offer, never to answer an item itself", () => {
+      const skill = ACCOUNT_SKILLS[0];
+      expect(skill?.instructions).toContain("account.setup_item");
+      expect(skill?.instructions).toContain(
+        "you never answer, connect, try or sign an item yourself",
+      );
+      expect(skill?.instructions).toContain("only the client admin's click counts");
+    });
   });
 });
