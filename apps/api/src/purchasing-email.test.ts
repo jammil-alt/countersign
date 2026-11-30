@@ -718,6 +718,7 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
             deliverTo: null,
             notes: null,
             questions: ["How many red oak boards, and what thickness?"],
+            unreadDocuments: [],
             sources: [taskInput(r).sourceId, ids.bb],
           },
         },

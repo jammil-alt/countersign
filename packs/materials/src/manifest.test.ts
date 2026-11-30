@@ -124,6 +124,14 @@ describe("the Purchasing area's tools and skills", () => {
     // The step model (R1): no skill stands for one tool; a step uses the tool as an action.
     const purchasing = MATERIALS_SKILLS.filter((s) => s.category === "Purchasing");
     expect(purchasing.map((s) => s.id)).toEqual(["materials.read-request"]);
+    // An attachment (a takeoff) is read from its saved reading; one with none is named.
+    expect(purchasing[0]?.tools).toContain("docs.get");
+    expect(
+      Object.keys((purchasing[0]?.input as { properties?: object } | undefined)?.properties ?? {}),
+    ).toContain("documents");
+    expect((purchasing[0]?.output as { required?: string[] } | undefined)?.required).toContain(
+      "unreadDocuments",
+    );
     expect(splitSavingFrom({})).toBe(5);
     expect(splitSavingFrom({ split_min_saving_pct: 10 })).toBe(10);
     expect(splitSavingFrom({ split_min_saving_pct: "lots" })).toBe(5);

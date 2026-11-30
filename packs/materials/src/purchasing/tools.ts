@@ -1323,6 +1323,8 @@ export const ReadRequestOut = z.object({
   notes: z.string().nullable(),
   /** What to ask the person before ordering (an unclear size, a missing quantity). */
   questions: z.array(z.string()),
+  /** The attached documents that have no reading yet, so their lines are missing: a person lists them. */
+  unreadDocuments: z.array(z.string()),
   sources: z.array(z.string()),
 });
 
