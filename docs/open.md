@@ -102,8 +102,8 @@ Next:
     version at a real client sends nothing; say so on the item or give it a test person [code].
   - [ ] A Send step's email to the test person isn't relabelled `[Test · For …]` as a Contact
     step's is (`testPersonSubject`, `apps/api/src/reach/service.ts`) [code].
-  - [ ] Test this version asks for a sample, a recent event or JSON; let it pick one of the
-    client's real documents as the portal's try does [code].
+  - [ ] Test this version opens Try it, which makes up the data (a receipt, a message); let it
+    also pick one of the client's real documents, as the portal's try does [code].
   - [ ] Item 4 offers "Take the update" as a link to Versions; put Take vN in place on the list [code].
   - [ ] The template's "Used by" (`apps/api/src/routes/ops-lineage.ts`) and the Lab's behind
     count (`apps/api/src/routes/lab.ts`) still read the live version; read the newest, as

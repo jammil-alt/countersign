@@ -8,13 +8,13 @@
 // replaces the activation problems, the setup checklist, the "Getting it live" card and the
 // draft's validation box, which disagreed.
 //
-// AS4: "Test this version" test-runs the version the list reads (a draft included) on the
-// client's data, in place; the item says Tested, or Changed since its test. Publish and start
+// AS4: "Test this version" opens Try it on the workflow, which makes up the data and test-runs
+// the version the list reads (a draft included) on the client's data; the item says Tested, or
+// Changed since its test. Publish and start
 // the trial is Turn on (`opsAgentTurnOn`): it publishes that version, links what can be linked,
 // activates and starts the trial, in which every write is signed. It is off, with the list's own
 // words, while anything holds the trial, and while Turn on's own check (its preview) says no.
 import {
-  type AgentBundle,
   type AgentSetupList,
   type SetupListFix,
   type SetupListItem,
@@ -34,17 +34,10 @@ import { Badge, Button, buttonClass, ErrorNotice, type Tone } from "../../ui/pri
 import { SkeletonRows } from "../../ui/skeleton";
 import { OPS_PATHS } from "../paths";
 import { liveAndDraft } from "../versions";
-import { TestRun } from "./OperationPanel";
 import { errorDetails, errorText, isCode, Notice, TextInput, useAction } from "./ui";
 
 /** How often the list is read again while its test run is going. */
 const TEST_POLL_MS = 3000;
-
-/** The version the page holds as the latest, with its bundle: what Test this version runs. */
-export interface ListedVersion {
-  version: VersionSummary;
-  bundle: AgentBundle;
-}
 
 const day = (iso: string) => EN.fmt.date(iso);
 
@@ -122,8 +115,6 @@ export function GetItLiveTab({
   clientId,
   base,
   workflow,
-  agent,
-  latest,
   onChanged,
 }: {
   agentId: string;
@@ -131,9 +122,6 @@ export function GetItLiveTab({
   base: string;
   /** The workflow Try it and the builder open on. */
   workflow: string;
-  /** AS4: the agent and its latest version, for Test this version in place. */
-  agent?: AgentSummary | undefined;
-  latest?: ListedVersion | null | undefined;
   onChanged(): void;
 }) {
   const list = useApi(setupRoutes.opsAgentSetupList, { params: { id: agentId } });
@@ -163,9 +151,6 @@ export function GetItLiveTab({
     list.reload();
     onChanged();
   };
-  // Test this version runs the version the list reads, when the page holds its bundle.
-  const listed = latest && data.version && latest.version.id === data.version.id ? latest : null;
-  const test: TestProps = { agent: agent ?? null, listed, onStarted: () => list.reload() };
   return (
     <div className="flex flex-col gap-6" data-testid="agent-get-live">
       <Header data={data} onChanged={changed} />
@@ -179,7 +164,6 @@ export function GetItLiveTab({
             numbers={numbers}
             agentId={agentId}
             place={place}
-            test={test}
             onChanged={changed}
           />
         ))}
@@ -196,7 +180,6 @@ export function GetItLiveTab({
             numbers={numbers}
             agentId={agentId}
             place={place}
-            test={test}
             onChanged={changed}
           />
         ))}
@@ -415,7 +398,6 @@ function Item({
   numbers,
   agentId,
   place,
-  test,
   onChanged,
 }: {
   item: SetupListItem;
@@ -423,7 +405,6 @@ function Item({
   numbers: ReadonlyMap<string, number>;
   agentId: string;
   place: { base: string; clientId: string | null; workflow: string };
-  test: TestProps;
   onChanged(): void;
 }) {
   const done = item.state.is === "done";
@@ -504,7 +485,6 @@ function Item({
         ) : null}
         {item.fix?.kind === "action" && item.fix.action === "test" && !done ? (
           <TestInPlace
-            {...test}
             label={item.fix.label}
             fallback={fixPath({ kind: "link", to: "try", workflow: null, label: "" }, place)}
           />
@@ -514,53 +494,29 @@ function Item({
   );
 }
 
-interface TestProps {
-  agent: AgentSummary | null;
-  listed: ListedVersion | null;
-  onStarted(): void;
-}
-
-/** Test this version, in place: the listed version's test run on the client's data. */
-function TestInPlace({
-  agent,
-  listed,
-  onStarted,
-  label,
-  fallback,
-}: TestProps & { label: string; fallback: string }) {
-  const [open, setOpen] = useState(false);
-  if (!agent || !listed) {
-    // The page doesn't hold the listed version's bundle: Try it opens on its workflow instead.
-    return (
+/**
+ * Test this version: Try it on the workflow, where Make up data writes what the trigger needs (a
+ * receipt, a message from one of the client's people) and the cases to try, and runs it as a test
+ * run that never writes. Try it runs the saved latest version, the one the list reads, so a passing
+ * try marks this item Tested.
+ */
+// DECISION (staging, 2026-11-30: "there is no place to create data to run the test"): no JSON box
+// here; the test item opens Try it, which makes the data.
+function TestInPlace({ label, fallback }: { label: string; fallback: string }) {
+  return (
+    <div className="mt-1 flex flex-col gap-1">
       <Link
         to={fallback}
-        className={`${buttonClass("secondary", undefined, "sm")} mt-1 self-start`}
+        className={`${buttonClass("secondary", undefined, "sm")} self-start`}
         data-testid="agent-get-live-test-try"
       >
         {label}
       </Link>
-    );
-  }
-  if (!open) {
-    return (
-      <Button
-        size="sm"
-        className="mt-1 self-start"
-        data-testid="agent-get-live-test-open"
-        onClick={() => setOpen(true)}
-      >
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <TestRun
-      agent={agent}
-      live={listed.version}
-      liveBundle={listed.bundle}
-      listed
-      onStarted={onStarted}
-    />
+      <p className="text-sm text-ink-muted" data-testid="agent-get-live-test-hint">
+        Opens Try it on its workflow: make up a receipt or a message there and run it. A passing try
+        marks this tested.
+      </p>
+    </div>
   );
 }
 

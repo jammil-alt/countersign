@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { ApiProvider } from "../../api/useApi";
-import { AGENT_DETAIL, AGENT_SUMMARY, FORK_BUNDLE, fakeApi, versionId } from "../../test/fixtures";
+import { AGENT_DETAIL, AGENT_SUMMARY, fakeApi, versionId } from "../../test/fixtures";
 import {
   currentBuild,
   fixPath,
@@ -284,8 +284,7 @@ describe("GetItLiveTab", () => {
     );
   });
 
-  it("tests the listed version in place, a draft included, and says how it went", async () => {
-    let started: string | null = null;
+  it("tests in Try it, where the data is made up, and says how the test went", async () => {
     let test: SetupListItem["test"] = { is: "changed", version: 2, runId: null, at: null };
     const api = fakeApi({
       [`GET /api/ops/agents/${ID}/setup-list`]: () => ({
@@ -293,46 +292,22 @@ describe("GetItLiveTab", () => {
         version: { id: V2, number: 2, status: "draft" },
         items: [{ ...testItem, test }],
       }),
-      [`POST /api/ops/agents/${ID}/versions/${V2}/test-run`]: ({ url }) => {
-        started = url.pathname;
-        test = { is: "going", version: 2, runId: RUN, at: null };
-        return { runId: RUN, agentId: ID, versionId: V2 };
-      },
     });
-    renderTab(api, {
-      agent: AGENT_SUMMARY,
-      latest: { version: AGENT_DETAIL.versions[0] as never, bundle: FORK_BUNDLE },
-    });
+    renderTab(api);
     expect(await screen.findByTestId("agent-get-live-pill-test")).toHaveTextContent(
       "Changed since its test",
     );
-    const user = userEvent.setup();
-    await user.click(screen.getByTestId("agent-get-live-test-open"));
-    expect(screen.getByTestId("agent-test-run")).toHaveTextContent(
-      "Test run of v2 (draft) on this client's data.",
-    );
-    await user.click(screen.getByTestId("agent-test-run-start"));
-    await waitFor(() => expect(started).not.toBeNull());
-    expect(await screen.findByTestId("agent-test-run-started")).toHaveTextContent(
-      "The list updates when it finishes.",
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId("agent-get-live-pill-test")).toHaveTextContent("Testing"),
-    );
-    expect(
-      statePill({ ...testItem, test: { is: "tested", version: 2, runId: RUN, at: null } }),
-    ).toEqual({ tone: "positive", words: "Tested" });
-  });
-
-  it("opens Try it when the page doesn't hold the listed version", async () => {
-    const api = fakeApi({
-      [`GET /api/ops/agents/${ID}/setup-list`]: () => ({ ...LIST, items: [testItem] }),
-    });
-    renderTab(api);
-    expect(await screen.findByTestId("agent-get-live-test-try")).toHaveAttribute(
+    // No JSON box: Try it on the workflow makes up a receipt or a message and runs it.
+    expect(screen.getByTestId("agent-get-live-test-try")).toHaveAttribute(
       "href",
       `${BASE}/workflows/main#try`,
     );
+    expect(screen.getByTestId("agent-get-live-test-hint")).toHaveTextContent(
+      "make up a receipt or a message there and run it",
+    );
+    expect(screen.queryByTestId("agent-test-run")).toBeNull();
+    test = { is: "tested", version: 2, runId: RUN, at: null };
+    expect(statePill({ ...testItem, test })).toEqual({ tone: "positive", words: "Tested" });
   });
 
   it("keeps an open build only while it is the agent's current draft", () => {
