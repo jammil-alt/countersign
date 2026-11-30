@@ -76,7 +76,7 @@ Next:
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
 - [ ] **The AI pentest, CHG-9** [decision, then code]: adopt `docs/policies/security-testing.md`,
-  decide `docs/pentest-plan.md` §14, then build PT-1–PT-11 (§14.2).
+  decide `docs/pentest-plan.md` §14, then build PT-1–PT-12 (§14.2).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
 
 ## Where things stand
@@ -409,9 +409,9 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
   management policy's 0.2 [owner]; the open decisions in its §14 (report retention, who gets
   the pentest app, budget, sign-off time, a second staging Worker, how production's pentest
   clients are made, how the pentest accounts sign in, what their connections talk to, the
-  agents' models) [decision]; wave 0's setup (`pentest` environment, accounts, its own model
-  key) [owner]; PT-1–PT-8, PT-10 (the pentest app, `pentest.mezonas.com`) and
-  PT-11 [code]; PT-9, the release gate in `deploy.yml`, in its own PR
+  agents' models, calibration's thresholds) [decision]; wave 0's setup (`pentest` environment, accounts, its own model
+  key) [owner]; PT-1–PT-8, PT-10 (the pentest app, `pentest.mezonas.com`), PT-11 and
+  PT-12 (calibration) [code]; PT-9, the release gate in `deploy.yml`, in its own PR
   [code]. Until PT-9, a full release isn't held by it. Whether v1's scope for `v1.0.0` is ARCHITECTURE §1 as
   it stands, and v2's scope (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
