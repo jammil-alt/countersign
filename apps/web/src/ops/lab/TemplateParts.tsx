@@ -1,6 +1,6 @@
 // A template's panels, shared by its own page (the Overview tab) and nowhere else since the lab
 // became a gallery: where it runs (its client copies, versions behind, merges to review and
-// changes to promote), the panels it adds to the client's agent page, and Assign to a client,
+// changes to promote), the panels it adds to the client's agent page, and Copy into a client,
 // which forks it into a client as that client's own draft agent. Publishing a template changes no
 // client agent: each takes the new version as a reviewed update merge (invariant 11).
 import { pickLocalized } from "@countersign/core";
@@ -10,9 +10,19 @@ import type { ResponseOf } from "../../api/client";
 import { apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { AgentBadge } from "../../ui/badges";
-import { Button, Card, ErrorNotice, Loading, Tag } from "../../ui/primitives";
+import { Badge, Button, Card, ErrorNotice, Loading, Tag, type Tone } from "../../ui/primitives";
 import { StatusChip } from "../../ui/status";
-import { errorText, Notice, notifyAgentsChanged, plural, Select, useAction } from "../agents/ui";
+import { AREAS, type AreaId } from "../agents/AreaPart";
+import { StartOption } from "../agents/NewAgentParts";
+import {
+  errorText,
+  Field,
+  Notice,
+  notifyAgentsChanged,
+  plural,
+  Select,
+  useAction,
+} from "../agents/ui";
 import { TurnOnSheet } from "../flow/TurnOnSheet";
 import type { AgentLinkState } from "../screens/AgentPage";
 
@@ -82,7 +92,7 @@ export function WhereItRuns({ templateId }: { templateId: string }) {
       ) : null}
       {res.data && res.data.agents.length === 0 ? (
         <p className="px-6 py-5 text-sm text-ink-muted">
-          No client has a copy yet. Assign it to a client to fork it in as that client's own agent.
+          No client has a copy yet. Copy it into a client as that client's own agent.
         </p>
       ) : null}
       {res.data && res.data.agents.length > 0 ? (
@@ -202,20 +212,34 @@ export function AssignForm({
 }) {
   const clients = useApi(apiRoutes.opsClients, { query: { view: "names" } });
   const [clientId, setClientId] = useState("");
+  const [area, setArea] = useState<AreaId | "">("");
+  const [then, setThen] = useState<"list" | "builder">("list");
   const action = useAction();
   const navigate = useNavigate();
+  // DECISION: the Sandbox stays out of the list, as before: a template reaches it through Turn on
+  // in the Sandbox (its own copy there) or its test copy.
   const choices = (clients.data?.clients ?? []).filter((c) => !c.sandbox);
   const chosen = clientId || choices[0]?.id || "";
+  const client = choices.find((c) => c.id === chosen);
+  const preview = useApi(
+    apiRoutes.opsForkPreview,
+    chosen ? { params: { id: templateId }, query: { clientId: chosen } } : null,
+  );
+  const suggested = (preview.data?.area ?? null) as AreaId | null;
+  // DECISION: the area is prefilled from the template (its declared area, its pack's or its
+  // actions'); where none is found the operator picks one, General included, before copying.
+  const chosenArea: AreaId | "" = area || suggested || "";
 
-  async function assign() {
-    if (!chosen) return;
+  async function copy() {
+    if (!chosen || !chosenArea) return;
     const res = await action.call(apiRoutes.opsFork, {
       params: { id: templateId },
-      body: { clientId: chosen },
+      body: { clientId: chosen, area: chosenArea },
     });
     if (res.ok) {
       notifyAgentsChanged();
-      navigate(`/ops/clients/${chosen}/agents/${res.data.agent.slug}`, {
+      const base = `/ops/clients/${chosen}/agents/${res.data.agent.slug}`;
+      navigate(then === "builder" ? `${base}/revise` : base, {
         state: handOver(res.data.agent.id),
       });
     }
@@ -223,43 +247,162 @@ export function AssignForm({
 
   return (
     <div
-      className="ds-card flex w-full max-w-md flex-col gap-3 p-4 text-left"
+      className="ds-card flex w-full max-w-xl flex-col gap-5 p-5 text-left"
       data-testid="lab-assign-form"
     >
       <p className="text-sm text-ink-muted">
-        Forks v{version} into the client as its own agent, as a draft: bind its connections, test it
-        there, then start its trial.
+        Copies v{version}, the live version. The client gets its own copy; the template doesn't
+        change.
       </p>
       {clients.error ? <ErrorNotice error={clients.error} onRetry={clients.reload} /> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label="Client"
-          className="w-64"
-          data-testid="lab-assign-client-select"
-          value={chosen}
-          onChange={(e) => setClientId(e.target.value)}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Field label="Client">
+          <Select
+            data-testid="lab-assign-client-select"
+            value={chosen}
+            onChange={(e) => setClientId(e.target.value)}
+          >
+            {choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Business area"
+          hint={
+            suggested && chosenArea === suggested
+              ? "From the template. Its area owner watches its runs."
+              : "Its area owner watches its runs."
+          }
         >
-          {choices.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
+          <Select
+            data-testid="lab-assign-area-select"
+            value={chosenArea}
+            onChange={(e) => setArea(e.target.value as AreaId | "")}
+          >
+            {chosenArea ? null : <option value="">Pick an area</option>}
+            {AREAS.map(([id, words]) => (
+              <option key={id} value={id}>
+                {id === suggested ? `${words} (from the template)` : words}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+
+      <div className="flex flex-col gap-2" data-testid="lab-assign-preview">
+        <p className="text-sm font-medium text-ink">What we'll do for you</p>
+        {preview.error ? <ErrorNotice error={preview.error} onRetry={preview.reload} /> : null}
+        {!preview.data && !preview.error ? <Loading /> : null}
+        {preview.data ? (
+          <CopyPreview preview={preview.data} clientName={client?.name ?? "the client"} />
+        ) : null}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium text-ink">Then</p>
+        <StartOption
+          selected={then === "list"}
+          title="Go to its page"
+          text="Use it as the template made it. You can still change its steps later."
+          onSelect={() => setThen("list")}
+          testId="lab-assign-then-list"
+        />
+        <StartOption
+          selected={then === "builder"}
+          title="Work on it with the Builder first"
+          text={`Say what ${client?.name ?? "the client"} does differently. The Builder drafts the changes for this client.`}
+          onSelect={() => setThen("builder")}
+          testId="lab-assign-then-builder"
+        />
+      </div>
+
+      {action.error ? <Notice tone="warning">{errorText(action.error)}</Notice> : null}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
         <Button
           variant="primary"
           size="sm"
           data-testid="lab-assign-confirm"
-          disabled={action.busy || !chosen}
-          onClick={assign}
+          disabled={action.busy || !chosen || !chosenArea}
+          onClick={copy}
         >
-          {action.busy ? "Assigning…" : "Assign"}
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+          {action.busy ? "Copying…" : client ? `Copy into ${client.name}` : "Copy"}
         </Button>
       </div>
-      {action.error ? <Notice tone="warning">{errorText(action.error)}</Notice> : null}
     </div>
+  );
+}
+
+type ForkPreview = ResponseOf<typeof apiRoutes.opsForkPreview>;
+
+/** "What we'll do for you": each tool it needs and each pack it switches on, in words. */
+function CopyPreview({ preview, clientName }: { preview: ForkPreview; clientName: string }) {
+  const lines: { key: string; tone: Tone; who: string; words: string }[] = [];
+  for (const c of preview.connectors) {
+    if (c.will === "link") {
+      const account = c.connection?.name ? `: ${c.connection.name}` : "";
+      lines.push({
+        key: `c-${c.connector}`,
+        tone: "positive",
+        who: "Done by us",
+        words: `Link ${c.name}${account}, the only one connected`,
+      });
+    } else if (c.will === "pick") {
+      lines.push({
+        key: `c-${c.connector}`,
+        tone: "warning",
+        who: "You pick",
+        words: `${c.name}: ${c.usable} are connected. You'll pick which one on its page.`,
+      });
+    } else {
+      lines.push({
+        key: `c-${c.connector}`,
+        tone: "neutral",
+        who: `${clientName}'s`,
+        words: `${c.name} isn't connected yet. ${clientName} connects it.`,
+      });
+    }
+  }
+  for (const p of preview.packs) {
+    if (p.will === "switch_on") {
+      lines.push({
+        key: `p-${p.pack}`,
+        tone: "positive",
+        who: "Done by us",
+        words: `Switch on ${p.name} for ${clientName}`,
+      });
+    } else if (p.will === "needs_setup") {
+      lines.push({
+        key: `p-${p.pack}`,
+        tone: "warning",
+        who: "You set up",
+        words: `${p.name} stays off: ${p.reason ?? "it needs setting up first"}`,
+      });
+    }
+  }
+  if (lines.length === 0) {
+    return <p className="text-sm text-ink-muted">Nothing to link or switch on.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {lines.map((l) => (
+        <li
+          key={l.key}
+          className="flex items-start gap-3 rounded-md border border-line px-3 py-2"
+          data-testid={`lab-assign-preview-${l.key}`}
+        >
+          <Badge tone={l.tone} className="shrink-0">
+            {l.who}
+          </Badge>
+          <span className="text-sm text-ink">{l.words}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -328,7 +471,7 @@ export function TurnOnInSandbox({
   );
 }
 
-/** Assign to a client: a button that opens the fork form under the page's actions. */
+/** Copy into a client (agent setup AS2, plan §4.1): a button that opens the copy form under the page's actions. */
 export function AssignToClient({ templateId, version }: { templateId: string; version: number }) {
   const [open, setOpen] = useState(false);
   return (
@@ -340,7 +483,7 @@ export function AssignToClient({ templateId, version }: { templateId: string; ve
         aria-expanded={open}
         onClick={() => setOpen((x) => !x)}
       >
-        Assign to a client
+        Copy into a client
       </Button>
       {open ? (
         <AssignForm templateId={templateId} version={version} onCancel={() => setOpen(false)} />

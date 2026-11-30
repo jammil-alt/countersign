@@ -71,6 +71,7 @@ import { ownerThreads, withOwnerThread } from "../oversight/thread";
 import { runOversight } from "../oversight/views";
 import { runAuditState, runOwnerChecks } from "../run-audit/store";
 import { aboutNames, aboutRefs } from "../runs/about";
+import { usableConnection } from "../runs/bind-connections";
 import { dispatchEvents } from "../runs/dispatch";
 import { daysOf, runsByDay } from "../runs/figures";
 // Hand off (2026-11-11): where a handed-off run came from.
@@ -882,7 +883,14 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
         createdAt: t.createdAt.toISOString(),
       },
       agents: agents.map(agentSummary),
-      connections: connections.map(opsConnection),
+      // Agent setup AS2: the agent page's binding picker offers only usable connections.
+      connections: connections.map((c) => ({
+        ...opsConnection(c),
+        usable: usableConnection(
+          c.status,
+          services.platform.connectors.get(c.connector)?.manifest.auth,
+        ),
+      })),
       members,
       activity,
       goLive,

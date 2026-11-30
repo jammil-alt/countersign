@@ -21,6 +21,7 @@ import {
   DecisionStatus,
 } from "../build/build";
 import { type Step as ProcessStep, SELF_AGENT } from "../process/schema";
+import { isRetiredSetupItem } from "../setup/checklist";
 import type { Step as StepModelStep } from "../steps/schema";
 import { eachStep } from "../steps/walk";
 
@@ -561,6 +562,8 @@ export function readSetupLines(raw: unknown): { label: string; answer: string | 
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
     const r = item as Record<string, unknown>;
+    // AS8: the generic questions a version made before then may still carry are skipped.
+    if (typeof r.id === "string" && isRetiredSetupItem(r.id)) continue;
     const label = [r.label, r.question, r.title].find(
       (v): v is string => typeof v === "string" && v.trim() !== "",
     );

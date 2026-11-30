@@ -260,6 +260,8 @@ export * from "./email/onboarding";
 export * from "./email/second-factor";
 // docs/plan.md §1.206 (SU6): the setup nudge, from the lead.
 export * from "./email/setup-nudge";
+// docs/agent-setup-plan.md §7 (AS7): setup items sent to a colleague.
+export * from "./email/setup-send";
 // v0.12 W2-C: the test bench
 // docs/plan.md §1.212: the eval and replay harness.
 export * from "./evals";
@@ -401,9 +403,13 @@ export * from "./security/audit-words";
 export * from "./security/session-limits";
 export * from "./setup/adjust";
 export * from "./setup/adjustable";
+export * from "./setup/agent-list";
 export * from "./setup/checklist";
+export * from "./setup/client-list";
 export * from "./setup/guide";
 export * from "./setup/item";
+export * from "./setup/send";
+export * from "./setup/sloan";
 export * from "./setup/view";
 export * from "./skills/index";
 // docs/sop-plan.md: the agent's SOP, made by code from its setup, and its revisions

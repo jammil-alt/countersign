@@ -1,7 +1,8 @@
 // A client's contacts and their consent (docs/plan.md §1.22), over the database, inside the caller's
 // withTenant/withOperator transaction. Every change is logged to `contact_change`. Opt-outs from a
 // STOP text are lifted only by the contact's START; changing a number withdraws that channel's
-// consent, which was given for the old number.
+// consent, which was given for the old number. AS8 (docs/agent-setup-plan.md §8): the client's own
+// people (employees and users) count as agreeing to email, and keep it when their address changes.
 
 import { TWILIO_MESSAGE_ENTITY } from "@countersign/connectors";
 import {
@@ -26,6 +27,7 @@ import {
   normalizePhone,
   type OpsContactMessage,
   type OrganizationKind,
+  ownForEmail,
   QuietHours,
   type ReachChannel,
   type ReachContact,
@@ -33,10 +35,12 @@ import {
   relationshipChannelsFor,
 } from "@countersign/core";
 import {
+  appUser,
   clientLanguageOf,
   contact,
   contactChange,
   directoryPeople,
+  membership,
   message,
   organization,
   rawRecord,
@@ -62,9 +66,32 @@ function stored(c: ContactConsent): StoredConsent {
   return out;
 }
 
-/** A contact as the reach-out evaluator reads it (core's ReachContact). */
-export function reachContactOf(row: ContactRow): ReachContact {
+/**
+ * The email addresses (lower case) of the client's users: its client admins and client users,
+ * never an operator who serves it. AS8: they count as agreeing to email (core `ownForEmail`).
+ */
+export async function clientMemberEmails(tx: Tx, tenantId: string): Promise<Set<string>> {
+  const rows = await tx
+    .select({ email: appUser.email })
+    .from(membership)
+    .innerJoin(appUser, eq(appUser.id, membership.userId))
+    .where(
+      and(
+        eq(membership.tenantId, tenantId),
+        inArray(membership.role, ["client_admin", "client_user"]),
+      ),
+    );
+  return new Set(rows.map((r) => r.email.trim().toLowerCase()));
+}
+
+/**
+ * A contact as the reach-out evaluator reads it (core's ReachContact). `members`: the client's
+ * users' emails (`clientMemberEmails`), so a user counts as one of the client's own people for
+ * email; without it, only the `employee` relationship does.
+ */
+export function reachContactOf(row: ContactRow, members?: ReadonlySet<string>): ReachContact {
   const q = QuietHours.safeParse(row.quietHours);
+  const member = !!row.email && (members?.has(row.email.toLowerCase()) ?? false);
   return {
     id: row.id,
     name: row.name,
@@ -79,7 +106,18 @@ export function reachContactOf(row: ContactRow): ReachContact {
     optedOutAt: row.optedOutAt,
     // v0.12 W1-G: the person's autonomy per channel (docs/plan.md §1.42).
     autonomy: readAutonomy(row.autonomy),
+    // AS8: the client's own people count as agreeing to email.
+    ownPerson: ownForEmail({ relationship: row.relationship, member }),
   };
+}
+
+/**
+ * A contact as the reach-out evaluator reads it, with whether they are one of the client's users
+ * read now (one query, skipped for an employee, who counts already).
+ */
+export async function reachContactFor(tx: Tx, row: ContactRow): Promise<ReachContact> {
+  if (ownForEmail({ relationship: row.relationship }) || !row.email) return reachContactOf(row);
+  return reachContactOf(row, await clientMemberEmails(tx, row.tenantId));
 }
 
 /** A timezone the runtime knows, or a 422. */
@@ -98,12 +136,14 @@ type OrgRef = { id: string; name: string; language: string | null; kinds?: Organ
 
 /**
  * A contact with its organization (the directory, docs/plan.md §1.27) and the language agents
- * write to them in (core's `languageFor`).
+ * write to them in (core's `languageFor`). `members`: the client's users' emails
+ * (`clientMemberEmails`), so `canEmail` counts a user as agreeing to email (AS8).
  */
 export function contactView(
   row: ContactRow,
   org: OrgRef | null = null,
   client: string | null = null,
+  members?: ReadonlySet<string>,
 ): Contact {
   const mine = org && org.id === row.organizationId ? org : null;
   const consent = (row.consent ?? {}) as ContactConsent;
@@ -135,7 +175,7 @@ export function contactView(
       whatsapp: consentBlock(state, "whatsapp") === null,
     },
     canCall: callBlock(state) === null,
-    canEmail: consentBlockFor(reachContactOf(row), "email") === null,
+    canEmail: consentBlockFor(reachContactOf(row, members), "email") === null,
     // v0.12 W1-G: per channel; a channel left out narrows nothing.
     autonomy: readAutonomy(row.autonomy),
     // P-7: this person's switch over the client's translation (docs/plan.md §1.69).
@@ -180,7 +220,8 @@ async function log(
 export async function listContacts(tx: Tx, tenantId: string): Promise<Contact[]> {
   const rows = await directoryPeople(tx, tenantId);
   const client = await clientLanguageOf(tx, tenantId);
-  return rows.slice(0, 2000).map((r) => contactView(r.person, r.organization, client));
+  const members = await clientMemberEmails(tx, tenantId);
+  return rows.slice(0, 2000).map((r) => contactView(r.person, r.organization, client, members));
 }
 
 async function organizationOf(tx: Tx, row: ContactRow): Promise<OrgRef | null> {
@@ -199,7 +240,12 @@ async function organizationOf(tx: Tx, row: ContactRow): Promise<OrgRef | null> {
 
 /** A contact as the routes answer it: with its organization and the language it gets. */
 export async function contactOut(tx: Tx, row: ContactRow): Promise<Contact> {
-  return contactView(row, await organizationOf(tx, row), await clientLanguageOf(tx, row.tenantId));
+  return contactView(
+    row,
+    await organizationOf(tx, row),
+    await clientLanguageOf(tx, row.tenantId),
+    await clientMemberEmails(tx, row.tenantId),
+  );
 }
 
 /**
@@ -429,7 +475,19 @@ export async function updateContact(
     delete consent.whatsapp;
     withdrawn.push("whatsapp");
   }
-  if (next.email !== row.email && consent.email) {
+  // AS8 (docs/agent-setup-plan.md §8): one of the client's own people keeps email consent when
+  // their address changes (they count as agreeing to email anyway); an outside contact's new
+  // address needs consent again.
+  // DECISION: "own" is read on the contact as it is after the edit (an employee, or a user by the
+  // new address), so a vendor made an employee in the same edit keeps it too.
+  if (
+    next.email !== row.email &&
+    consent.email &&
+    !ownForEmail({
+      relationship: next.relationship,
+      member: !!next.email && (await clientMemberEmails(tx, tenantId)).has(next.email),
+    })
+  ) {
     delete consent.email;
     withdrawn.push("email");
   }

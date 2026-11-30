@@ -290,7 +290,7 @@ function Person({ name, sub }: { name: string; sub: string }) {
   );
 }
 
-function SeatEditor({
+export function SeatEditor({
   seat,
   view,
   busy,

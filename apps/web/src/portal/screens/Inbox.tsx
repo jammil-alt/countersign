@@ -5,7 +5,7 @@
 // what and the undo window are in Settings, under Approvals. A client user sees only what is
 // theirs (the API filters); a viewer sees and never approves. Every action reloads the shell's
 // Inbox count.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
@@ -22,6 +22,10 @@ import { buttonClass, Card, EmptyState, ErrorNotice, PageHeader } from "../../ui
 import { Skeleton, SkeletonText } from "../../ui/skeleton";
 import { useRefreshInboxCount } from "../inboxCount";
 import { askSloan, PORTAL_PATHS } from "../paths";
+
+const AgentSetupCards = lazy(() =>
+  import("./setup/SetupCards").then((m) => ({ default: m.AgentSetupCards })),
+);
 
 const VIEWS = ["waiting", "done"] as const;
 type View = (typeof VIEWS)[number];
@@ -60,6 +64,12 @@ export function PortalInboxScreen() {
   const setSelected = (entry: DeskEntry | null) =>
     setPicked(entry ? { view, agent: agentFilter, entry } : null);
 
+  // AS5: the client admin's item for an agent being set up (`AgentSetupCards`).
+  // DECISION: drawn above the list from the setup list itself, not an `inbox_item` row: it has no
+  // run to resume, and it goes away by itself once nothing is left for the admin.
+  const isAdmin =
+    (session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0])?.role ===
+    "client_admin";
   const waiting = useApi(apiRoutes.portalInbox, { query: { status: "open" } });
   const later = useApi(apiRoutes.portalInbox, { query: { status: "open", view: "snoozed" } });
   const done = useApi(apiRoutes.portalInbox, { query: { status: "resolved" } });
@@ -268,6 +278,13 @@ export function PortalInboxScreen() {
           ) : null}
         </div>
       </div>
+
+      {/* AS5: an agent being set up that needs the client admin: its list, from the top. */}
+      {view === "waiting" && isAdmin ? (
+        <Suspense fallback={null}>
+          <AgentSetupCards place="inbox" />
+        </Suspense>
+      ) : null}
 
       {/* Phone: the list, then the open item. Wide: the list on the left, the open item on the
           right with most of the width (its before and after tables need it). */}

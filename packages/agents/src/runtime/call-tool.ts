@@ -49,7 +49,7 @@ import {
 } from "@countersign/core";
 import type { RegisteredTool } from "../registry/tools";
 import { recordWriteKey, recordWriteParts } from "../tools/records";
-import { executeAction } from "./actions";
+import { executeAction, sendsToTestPerson } from "./actions";
 import { noteReconnect } from "./attention";
 import { carryApproval } from "./carry";
 import {
@@ -628,12 +628,26 @@ async function dispatch(
   // Follow-up 3: after a call that didn't match the step's change under its key, every write of
   // this try waits for a person, whatever the step, matrix and mode say (only tightens).
   // Round 4 D: so does a write the verifier didn't agree with, or one at a threshold.
-  const automatic =
-    decision === "run" &&
-    !test &&
+  // AS8 (owner 2026-11-30, docs/agent-setup-plan.md §8): in a test run, a send whose every
+  // recipient is the run's test person goes out with nobody's click (the test person is the one
+  // who would have clicked). Any other write of a test run is held as before: never written.
+  // DECISION: the gate above still refuses what it refuses (the matrix or grant `off`, the
+  // person's autonomy `off`); only the signature is skipped. A try that must sign every write
+  // (`signAllWrites`) still asks.
+  const toTester =
+    test &&
     step.signAllWrites !== true &&
-    threshold === null &&
-    (verification === null || verification.outcome === "agreed");
+    (await sendsToTestPerson(deps, step.tenantId, step.runId, {
+      tool: tool.spec.id,
+      input: asJsonObject(captured.input),
+    }));
+  const automatic =
+    toTester ||
+    (decision === "run" &&
+      !test &&
+      step.signAllWrites !== true &&
+      threshold === null &&
+      (verification === null || verification.outcome === "agreed"));
   // Who approves (never whether: that was decided above, invariant 8).
   let approver: ReturnType<typeof routeApproval> | null = null;
   let revision = 0;
@@ -907,7 +921,14 @@ async function settle(
   tool: RegisteredTool,
   action: ExternalActionRecord,
 ): Promise<ToolOutcome> {
-  if (step.mode === "test") {
+  // AS8: a test run's send to its test person was proposed approved; it goes out now, once, if it
+  // still goes only to the test person (checked again here and at execution, `executeAction`).
+  const testSend =
+    step.mode === "test" &&
+    action.status !== "proposed" &&
+    action.status !== "rejected" &&
+    (await sendsToTestPerson(deps, step.tenantId, step.runId, action));
+  if (step.mode === "test" && !testSend) {
     // DECISION (docs/plan.md §1.94): a test run's write hands later steps the tool's stand-in
     // output, so the rest of the flow runs; the tool's own pure function, never the provider.
     const standIn =

@@ -60,6 +60,8 @@ export const TOOL_TITLES: Record<string, string> = {
   "account.draft_change": "Draft an account change",
   "account.pass_to_lead": "Pass to the Mezonas lead",
   "account.pass_to_agent": "Pass to a service",
+  "account.setup_item": "Read a setup item",
+  "account.setup_reply": "Answer with choices for a setup item",
   // QuickBooks
   "qbo.purchase.query": "Find purchases",
   "qbo.bill.query": "Find bills",

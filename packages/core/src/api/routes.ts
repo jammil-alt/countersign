@@ -8,9 +8,10 @@ import { isUuid } from "../ids";
 // §1.116: the phone app
 import { DeviceSignature, ItemFingerprint } from "../mobile/mobile";
 import { DecimalString } from "../money";
-// Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
 import { OwnerCheckView } from "../oversight/check";
 import { OwnerThread } from "../oversight/thread";
+// Wave 6: the run audit (the owner's check on every step, the audit queue, the export)
+import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
@@ -410,6 +411,12 @@ export const OpsConnection = z.object({
   lastActivityAt: NullableTimestamp.optional(),
   connectedBy: z.string().nullable(),
   createdAt: Timestamp,
+  /**
+   * Agent setup AS2: whether an agent can work in it, as activation counts it (connected, or
+   * pending for a tool that needs no sign-in). The binding pickers offer only these. Absent where
+   * a route doesn't work it out.
+   */
+  usable: z.boolean().optional(),
 });
 
 export const OpsRun = z.object({
@@ -1660,6 +1667,11 @@ export const opsRoutes = {
       slug: SlugSchema.optional(),
       serviceName: z.string().max(200).optional(),
       serviceDescription: z.string().max(2000).optional(),
+      /**
+       * Agent setup AS2: the business area asked at copy (prefilled from the template), kept on
+       * the copy's row so it never falls to General. Absent: read from its bundle, as before.
+       */
+      area: OwnerArea.optional(),
     }),
     response: z.object({
       agent: AgentSummary,
@@ -1674,6 +1686,44 @@ export const opsRoutes = {
           needsSetup: z.array(z.object({ pack: z.string(), reason: z.string() })),
         })
         .optional(),
+    }),
+  }),
+  // Agent setup AS2 (docs/agent-setup-plan.md §4.1): what copying a template into a client does,
+  // before it is copied: the area the template suggests, each tool it needs and whether it will be
+  // linked, needs a pick, or is the client's to connect, and the packs it switches on.
+  opsForkPreview: defineRoute({
+    method: "GET",
+    path: "/api/ops/templates/:id/fork-preview",
+    auth: "session",
+    roles: OPS,
+    summary: "What copying a template into a client will link, ask and switch on",
+    params: IdParams,
+    query: z.object({ clientId: ApiId, versionId: ApiId.optional() }),
+    response: z.object({
+      version: z.number(),
+      /** The template's business area (declared, its one pack's, or its actions'); null: none. */
+      area: OwnerArea.nullable(),
+      connectors: z.array(
+        z.object({
+          connector: z.string(),
+          name: z.string(),
+          /** link: the only usable connection; pick: two or more; client: none, theirs to connect. */
+          will: z.enum(["link", "pick", "client"]),
+          /** The connection it links (`link`), by its account's name where it has one. */
+          connection: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
+          /** How many usable connections of it the client has. */
+          usable: z.number(),
+        }),
+      ),
+      packs: z.array(
+        z.object({
+          pack: z.string(),
+          name: z.string(),
+          /** on: already on; switch_on: we switch it on; needs_setup: left off, with why. */
+          will: z.enum(["on", "switch_on", "needs_setup"]),
+          reason: z.string().optional(),
+        }),
+      ),
     }),
   }),
   opsClientAgents: defineRoute({
@@ -1738,6 +1788,15 @@ export const opsRoutes = {
           baseVersionId: z.string().nullable(),
           templateLiveVersionId: z.string().nullable(),
           releaseNote: z.string().nullable(),
+          // AS3 (docs/agent-setup-plan.md §3.2 item 4): read from the newest version, a draft
+          // included. Optional so older answers still parse.
+          /** The template's live version number ("Take v24"). */
+          templateLiveVersion: z.number().int().nullable().optional(),
+          /**
+           * The copy has no changes of its own since its base: taking the update copies the
+           * template's live version in, with no merge to review.
+           */
+          recopy: z.boolean().optional(),
         })
         .nullable(),
       // QA (2026-11-22): the Overview named a connection "Qbo" and its skills "Loading…" while

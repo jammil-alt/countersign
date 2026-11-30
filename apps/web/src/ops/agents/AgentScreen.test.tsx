@@ -72,10 +72,74 @@ function Probe() {
   return <span data-testid="location">{pathname}</span>;
 }
 
+const nothing = { who: null, by: null, at: null, how: null, waitingOn: null, since: null };
+
+/** As apps/api answers GET /api/ops/agents/:id/setup-list (AS1). */
+const SETUP_LIST = {
+  agentId: ID,
+  clientName: "Harbor Millwork",
+  stage: "bench",
+  version: { id: versionId(2), number: 2, status: "draft" },
+  items: [
+    {
+      id: "copy",
+      side: "auto",
+      holds: null,
+      before: null,
+      kind: "copy",
+      words: { what: "Built for Harbor Millwork", why: "Made for this client." },
+      state: { ...nothing, is: "done", by: "operator", how: "item" },
+      fix: null,
+      lines: [],
+      setup: null,
+    },
+    {
+      id: "checks",
+      side: "ours",
+      holds: "publish",
+      before: "publish",
+      kind: "checks",
+      words: { what: "The steps check out", why: "1 problem stops a publish." },
+      state: { ...nothing, is: "todo" },
+      fix: null,
+      lines: [
+        {
+          label: "Find the bill (step 2)",
+          words: "no qbo connection is bound",
+          done: false,
+          fix: { kind: "link", to: "workflow", workflow: "new-bill", label: "Open the step" },
+        },
+      ],
+      setup: null,
+    },
+    {
+      id: "scope",
+      side: "client",
+      holds: "trial",
+      before: "trial",
+      kind: "scope",
+      words: { what: "Read and sign the scope", why: "Only their admin signs." },
+      state: { ...nothing, is: "waiting", waitingOn: "Harbor Millwork" },
+      fix: null,
+      lines: [],
+      setup: null,
+    },
+  ],
+  summary: {
+    done: 1,
+    total: 3,
+    trial: { ours: 1, client: 1 },
+    publish: 1,
+    doneWords: "1 of 3 done.",
+    holdWords: "The trial waits on 1 of ours and 1 of Harbor Millwork's. 1 holds publishing.",
+  },
+};
+
 function setup(path: string, routes: Parameters<typeof fakeApi>[0] = {}, base = BASE) {
   const api = fakeApi({
     [`GET /api/ops/agents/${ID}`]: () => AGENT_DETAIL,
     [`GET /api/ops/agents/${ID}/skills`]: () => ({ skills: [] }),
+    [`GET /api/ops/agents/${ID}/setup-list`]: () => SETUP_LIST,
     ...routes,
   });
   render(
@@ -130,7 +194,7 @@ describe("AgentScreen", () => {
       within(within(bar).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Runs", "Workflow", "Tests", "Versions2", "Settings"]);
+    ).toEqual(["Get it live", "Runs", "Workflow", "Tests", "Versions2", "Settings"]);
     // One line of actions: Try it opens the builder with Try it open, as it did; no Test run.
     expect(within(bar).getByTestId("agent-try")).toHaveAttribute(
       "href",
@@ -306,8 +370,52 @@ describe("AgentScreen", () => {
     expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/settings/security`);
     cleanup();
     setup(`${BASE}/build`);
-    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    // Not live yet: the page's own address is its Get it live list (AS1).
+    expect(await screen.findByTestId("agent-get-live")).toBeInTheDocument();
     expect(screen.getByTestId("location")).toHaveTextContent(new RegExp(`${BASE}$`));
+  });
+
+  it("opens on its Get it live list until it is live, then on Runs (AS1)", async () => {
+    const { user } = setup(BASE, { "GET /api/ops/runs": () => ({ runs: [], agents: [] }) });
+    const list = await screen.findByTestId("agent-get-live");
+    expect(screen.getByTestId("agent-get-live-done")).toHaveTextContent("1 of 3 done.");
+    expect(screen.getByTestId("agent-get-live-holds")).toHaveTextContent(
+      "The trial waits on 1 of ours and 1 of Harbor Millwork's.",
+    );
+    // The one button is there, off, saying what holds it (AS4 wires it).
+    expect(screen.getByTestId("agent-get-live-publish")).toBeDisabled();
+    expect(screen.getByTestId("agent-get-live-publish-why")).toHaveTextContent("2 items hold it.");
+    // Ours, then the client's, each with its state; a problem names its step, with a way to it.
+    expect(within(list).getByTestId("agent-get-live-ours")).toHaveTextContent("Ours");
+    expect(within(list).getByTestId("agent-get-live-client")).toHaveTextContent(
+      "Harbor Millwork's",
+    );
+    const checks = screen.getByTestId("agent-get-live-item-checks");
+    expect(checks).toHaveTextContent("Find the bill (step 2)");
+    expect(within(checks).getByRole("link", { name: "Open the step" })).toHaveAttribute(
+      "href",
+      `${BASE}/workflows/new-bill`,
+    );
+    expect(screen.getByTestId("agent-get-live-pill-scope")).toHaveTextContent(
+      "Waiting on Harbor Millwork",
+    );
+    expect(screen.getByTestId("agent-get-live-item-copy")).toHaveAttribute("data-state", "done");
+    // Runs is a tab away, at its own address.
+    await user.click(screen.getByRole("link", { name: "Runs" }));
+    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/runs`);
+    cleanup();
+
+    // Live: Runs is where it opens, and the list has no tab.
+    setup(BASE, {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent: { ...AGENT_SUMMARY, stage: "live" },
+      }),
+      "GET /api/ops/runs": () => ({ runs: [], agents: [] }),
+    });
+    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Get it live" })).toBeNull();
   });
 
   it("prefetches a tab's data on hover: a client agent's Runs, never a template's (1.6)", async () => {
@@ -404,6 +512,60 @@ describe("AgentScreen", () => {
       "href",
       `/ops/agents/${ID}/merge?mode=update`,
     );
+    expect(within(bar).getByTestId("agent-lineage-update-link")).toHaveTextContent(
+      "Review the merge",
+    );
+    expect(line).toHaveTextContent("A newer template version is out (1 version behind).");
+    expect(within(bar).queryByTestId("agent-lineage-recopy")).not.toBeInTheDocument();
+  });
+
+  it("takes a newer template version in one click when the draft has no changes of its own", async () => {
+    // AS3: a copy whose only version is a draft forked from v3, with the template at v4.
+    const agent = { ...AGENT_SUMMARY, templateId: TEMPLATE_ID };
+    let taken = false;
+    const { api, user } = setup(BASE, {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent,
+        live: null,
+        latest: { ...AGENT_DETAIL.live, basedOnTemplateVersionId: versionId(3) },
+        update: taken
+          ? null
+          : {
+              available: true,
+              behind: 1,
+              baseVersionId: versionId(3),
+              templateLiveVersionId: versionId(4),
+              templateLiveVersion: 4,
+              recopy: true,
+              releaseNote: null,
+            },
+      }),
+      [`GET /api/ops/agents/${TEMPLATE_ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent: { ...TEMPLATE, id: TEMPLATE_ID, name: "Bill clerk", slug: "bill-clerk" },
+        versions: [{ ...AGENT_DETAIL.versions[0], id: versionId(3), version: 3 }],
+      }),
+      [`POST /api/ops/agents/${ID}/update`]: () => {
+        taken = true;
+        return { version: { ...AGENT_DETAIL.versions[0], version: 3, status: "draft" } };
+      },
+    });
+    const bar = await screen.findByTestId("agent-bar");
+    const take = await within(bar).findByTestId("agent-lineage-recopy");
+    expect(take).toHaveTextContent("Take v4");
+    expect(within(bar).getByTestId("agent-lineage-line")).toHaveTextContent(
+      "This copy has no changes of its own, so it is copied in as a new version, with nothing to merge.",
+    );
+    expect(within(bar).getByTestId("agent-lineage-changes")).toHaveAttribute(
+      "href",
+      `/ops/agents/${ID}/merge?mode=update`,
+    );
+    await user.click(take);
+    await waitFor(() => expect(api.calls).toContain(`POST /api/ops/agents/${ID}/update`));
+    await waitFor(() =>
+      expect(within(bar).queryByTestId("agent-lineage-recopy")).not.toBeInTheDocument(),
+    );
   });
 
   it("names its connection and skills from the agent, without waiting on the catalogs", async () => {
@@ -485,9 +647,21 @@ describe("AgentScreen", () => {
       statusLine: "",
       stuck: false,
     };
-    setup(BASE, {
-      "GET /api/ops/builds": () => ({ builds: [build], items: [] }),
+    // A live agent opens on Runs; its draft v2 (2 Nov) was made in this build (opened 1 Nov).
+    const live = {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent: { ...AGENT_SUMMARY, stage: "live" },
+      }),
       "GET /api/ops/runs": () => ({ runs: [], agents: [] }),
+    };
+    const opened = "2026-11-01T09:00:00.000Z";
+    setup(BASE, {
+      ...live,
+      "GET /api/ops/builds": () => ({
+        builds: [{ ...build, createdAt: opened }],
+        items: [],
+      }),
     });
     const bar = await screen.findByTestId("agent-bar");
     expect(
@@ -501,12 +675,23 @@ describe("AgentScreen", () => {
       "href",
       `/ops/builds/${BUILD}`,
     );
-    // Not live yet: how far it is, the build first.
-    expect(screen.getByTestId("agent-getting-live-0")).toHaveAttribute("data-state", "now");
     // Back goes to the list of agents even while it is being built (staging, 2026-11-29): the
     // banner is the way to the build.
     expect(screen.queryByTestId("agent-back-build")).toBeNull();
     expect(screen.getByTestId("agent-back")).toHaveTextContent("All Harbor Millwork agents");
+    // How far it is from live is the Get it live list's, not a card on Runs (AS1).
+    expect(screen.queryByTestId("agent-getting-live")).toBeNull();
+    cleanup();
+
+    // AS1: an open build that isn't the agent's current draft (opened after it) shows no banner.
+    const stale = setup(BASE, {
+      ...live,
+      "GET /api/ops/builds": () => ({ builds: [build], items: [] }),
+    });
+    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    await waitFor(() => expect(stale.api.calls).toContain("GET /api/ops/builds"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByTestId("agent-build-banner")).toBeNull();
   });
 
   it("shows the page's frame while the agent loads", async () => {

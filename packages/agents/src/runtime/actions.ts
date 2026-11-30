@@ -83,15 +83,32 @@ export const ACTION_BUSY = "this change was started and may have been made";
  */
 function toTestPerson(
   deps: RuntimeDeps,
-  action: ExternalActionRecord,
+  action: Pick<ExternalActionRecord, "tool" | "input">,
   person: { email: string | null; phone: string | null } | undefined,
 ): boolean {
   if (!person) return false;
   // A send is a tool that names its recipient (`spec.recipient`): email, a text, WhatsApp, a call.
+  // Each send tool names one recipient (`to`), so that one is every recipient of the send.
   const spec = deps.tools.get(action.tool)?.spec;
   const to = spec ? recipientOf(spec, action.input) : null;
   if (!to) return false;
-  return to.channel === "email" ? to.to === person.email : to.to === person.phone;
+  const own = to.channel === "email" ? person.email?.toLowerCase() : person.phone;
+  return !!own && to.to === own;
+}
+
+/**
+ * AS8 (docs/agent-setup-plan.md §8): whether a test run's send goes only to the run's test person,
+ * read now from the run's row and its client (`store.run`'s `testPerson`). Only such a send of a
+ * test run goes out, and without a person's click; every other write of a test run is held.
+ */
+export async function sendsToTestPerson(
+  deps: RuntimeDeps,
+  tenantId: string,
+  runId: string,
+  action: Pick<ExternalActionRecord, "tool" | "input">,
+): Promise<boolean> {
+  const run = await deps.ports.store.run(tenantId, runId);
+  return run?.mode === "test" && toTestPerson(deps, action, run.testPerson);
 }
 
 export async function executeAction(

@@ -17,6 +17,7 @@ import {
   type RouteSpec,
   routeFamily,
   routes,
+  setupRoutes,
   sopRoutes,
 } from "@countersign/core";
 import { afterAll, describe, expect, it } from "vitest";
@@ -82,6 +83,33 @@ describe("route contract (static)", () => {
     expect(sopRoutes.portalSops.roles).toEqual(["client_admin", "client_user"]);
     expect(forbiddenPortalFields(sopRoutes.portalSops.response)).toEqual([]);
     expect(sopRoutes.opsAgentSop.roles).toEqual(["operator"]);
+  });
+
+  // docs/agent-setup-plan.md AS5: the client's side of an agent's setup list is its own portal
+  // route, read from the same items, with nothing of ours: no bundle, instructions, prompts,
+  // models, cost or a version's id. The back office's list stays the operator's. The running
+  // routes are checked in agent-setup-client.test.ts.
+  it("keeps the client's setup list to a view with no forbidden fields, and ours to operators", () => {
+    for (const r of [
+      setupRoutes.portalAgentSetups,
+      setupRoutes.portalAgentSetup,
+      setupRoutes.portalAgentSetupSenders,
+      // AS7: sending items to a colleague.
+      setupRoutes.portalAgentSetupSendPeople,
+      setupRoutes.portalAgentSetupSend,
+    ]) {
+      expect(routeFamily(r)).toBe("portal");
+      expect(forbiddenPortalFields(r.response)).toEqual([]);
+      const json = JSON.stringify(z.toJSONSchema(r.response, { unrepresentable: "any" }));
+      for (const key of ['"model"', '"models"', '"versionId"', '"bundleHash"', '"workflow"']) {
+        expect(json).not.toContain(key);
+      }
+    }
+    expect(setupRoutes.portalAgentSetup.roles).toEqual(["client_admin", "client_user"]);
+    // AS7: a client user too, for what was sent to them (the handler checks).
+    expect(setupRoutes.portalAgentSetupSenders.roles).toEqual(["client_admin", "client_user"]);
+    expect(setupRoutes.portalAgentSetupSend.roles).toEqual(["client_admin", "client_user"]);
+    expect(setupRoutes.opsAgentSetupList.roles).toEqual(["operator"]);
   });
 
   // §1.163: what a client sees for one agent, opened in the back office: operator-only, and the

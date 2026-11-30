@@ -12,9 +12,12 @@ import {
   isLiveAgent,
   nextStage,
   readStageState,
+  SANDBOX_TRIAL_MIN_DAYS,
+  SANDBOX_TRIAL_MIN_RUNS,
   stageMove,
   stagesPassed,
   startTrial,
+  trialMinimumsFor,
   trialProgress,
 } from "./stage";
 
@@ -122,6 +125,23 @@ describe("trials", () => {
     const p = trialProgress(trial, 25, day13);
     expect(p.days).toBe(13);
     expect(p.daysMetAt).toBe(day14.toISOString());
+  });
+
+  // AS8 (owner 2026-11-30): the Sandbox's trial is 0 days and 1 run; real clients keep 14 and 25.
+  it("start in the Sandbox with no days and one run, ready after its first live run", () => {
+    expect(trialMinimumsFor(false)).toEqual({ minDays: 14, minRuns: 25 });
+    expect(trialMinimumsFor(true)).toEqual({
+      minDays: SANDBOX_TRIAL_MIN_DAYS,
+      minRuns: SANDBOX_TRIAL_MIN_RUNS,
+    });
+    expect([SANDBOX_TRIAL_MIN_DAYS, SANDBOX_TRIAL_MIN_RUNS]).toEqual([0, 1]);
+    const trial = startTrial(start, "u1", undefined, trialMinimumsFor(true));
+    expect(trial).toMatchObject({ minDays: 0, minRuns: 1, setBy: "u1" });
+    expect(trialProgress(trial, 0, start).ready).toBe(false);
+    expect(trialProgress(trial, 1, start).ready).toBe(true);
+    // Minimums already on the agent are kept, in the Sandbox too.
+    const kept = startTrial(start, null, { minDays: 3, minRuns: 5 }, trialMinimumsFor(true));
+    expect(kept).toMatchObject({ minDays: 3, minRuns: 5 });
   });
 
   it("can be shortened to nothing by the operator", () => {

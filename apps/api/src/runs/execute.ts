@@ -4,6 +4,7 @@
 
 import {
   accessRestored,
+  bundleActionAreas,
   // R3: an AI reviewer's check, and conversation steps (docs/plan.md §1.86).
   conferAi,
   conversationRunner,
@@ -419,7 +420,7 @@ export function runtimeFor(
       ...(deps.now ? { now: deps.now } : {}),
     }),
     // v0.12 W2-D: Sloan reads and writes the account through the portal's own code.
-    account: accountViews(deps.platform),
+    account: accountViews(deps.platform, { forwardingDomain: deps.forwardingDomain ?? null }),
     // P-7: `comms.translate` on the run's transport (held to the client's HIPAA mode by
     // forClient), docs/plan.md §1.69.
     translation: { transport: deps.transport, ...(deps.now ? { now: deps.now } : {}) },
@@ -597,7 +598,7 @@ export async function executeRun(
       // v0.19 (ARCHITECTURE §10.15): the process's area owner, created the first time a process
       // in its area runs, pinned on the run so a replay is watched by the same version.
       const owned = v?.bundle
-        ? await pinOwner(tx, info, v.bundle as AgentBundle, deps.platform.catalog)
+        ? await pinOwner(tx, info, v.bundle as AgentBundle, deps.platform)
         : null;
       const [client] = await tx
         .select({ timeZone: tenant.timezone })
@@ -984,10 +985,15 @@ async function pinOwner(
   tx: Tx,
   info: RunInfo,
   bundle: AgentBundle,
-  catalog: { get(id: string): { requiresPacks: string[] } | undefined },
+  platform: Pick<Platform, "catalog" | "tools">,
 ): Promise<PinnedAreaOwner> {
-  const area = await areaOfAgent(tx, info.tenantId, info.agentId, bundle.definition, (id) =>
-    catalog.get(id),
+  const area = await areaOfAgent(
+    tx,
+    info.tenantId,
+    info.agentId,
+    bundle.definition,
+    (id) => platform.catalog.get(id),
+    bundleActionAreas(bundle, platform.tools),
   );
   const owner = await ensureAreaOwner(tx, info.tenantId, area);
   await tx

@@ -319,7 +319,11 @@ const quote = (text: string, max: number) =>
  * suggested in the last 30 days. Returns how many were made.
  */
 export async function ownerSuggestions(
-  deps: { db: Db; catalog: Parameters<typeof processesOf>[2]["catalog"] },
+  deps: {
+    db: Db;
+    catalog: Parameters<typeof processesOf>[2]["catalog"];
+    tools?: Parameters<typeof processesOf>[2]["tools"];
+  },
   tenantId: string,
   at: Date,
 ): Promise<number> {
@@ -327,7 +331,10 @@ export async function ownerSuggestions(
   return withTenant(deps.db, tenantId, async (tx) => {
     const requests = await ownerRequests(tx, tenantId, at);
     if (signals.length === 0 && requests.length === 0) return 0;
-    const processes = await processesOf(tx, tenantId, { catalog: deps.catalog });
+    const processes = await processesOf(tx, tenantId, {
+      catalog: deps.catalog,
+      ...(deps.tools ? { tools: deps.tools } : {}),
+    });
     const owners = await tx.select().from(areaOwner).where(eq(areaOwner.tenantId, tenantId));
     const since = new Date(at.getTime() - SUGGEST_AGAIN_DAYS * 86_400_000);
     const suggested = async (fingerprint: string) => {

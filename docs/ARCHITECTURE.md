@@ -1392,7 +1392,10 @@ client admin enters them, no screen or route returns them, and they can only be 
 The operator never sees a client's secret.
 
 **Grants.** A client agent reaches a vault item only through its **binding** (as today: the operator
-binds one connection per connector, or per site for browser connections). A binding may carry **grant
+binds one connection per connector, or per site for browser connections; code binds a connector at
+copy, and when the client connects it while the agent is still being set up, only where the client
+has exactly one usable connection of it, never a disconnected one; docs/agent-setup-plan.md §8). A
+binding made by code is a binding like any other. A binding may carry **grant
 limits**: a ceiling per verb (`auto`, `approval`, `off`) and, optionally, the subset of the connector's
 tools the agent may call. What a call may do is the strictest of: the connection's matrix, the agent's
 grant, the step's approval setting and the agent's mode. So one QuickBooks connection can serve an
@@ -1857,7 +1860,8 @@ runAgent({ tenantId, agentVersionId, skill | task, input, threadId?, runContext 
    approver, showing now / after this change; the step waits for `inbox.resolved`, and on approval the
    action executes once by idempotency key, with its before state. Automatic writes record the same
    action and before state. Test runs (§10.4) never execute external actions, but for a Sandbox test
-   run's message to its test person.
+   run's message to its test person, which (AS8, owner 2026-11-30) goes with nobody's signature when
+   every recipient of the send is the test person, checked as it is sent.
 6. Log `step_run`, `tool_call`, tokens, cost. Outputs of skills with `producesAlerts` must include
    `sources`; outputs without them are rejected.
 
@@ -2513,16 +2517,23 @@ messages go. It is kept on the run's trigger (`trigger.testPeople`, with the ope
   person only, whoever the step names (made up or real): `[Test · For <name>]` before an email's
   subject, `Test · For <name>: ` before a text. Every live check holds (the named person's consent,
   opt-out, autonomy and quiet hours, the test person's own contact's opt-out and consent where there is
-  one, the message's approval). The send is the only external action a test run may execute: the
-  runtime allows it only for a send whose recipient is the test person (`executeAction`). The run
-  waits for the reply as a live run does, and the reply (matched by the address's tag, or by the number
-  the message went to) is that person's answer.
+  one). The send is the only external action a test run may execute: the runtime allows it only for a
+  send whose recipient is the test person (`executeAction`). The run waits for the reply as a live run
+  does, and the reply (matched by the address's tag, or by the number the message went to) is that
+  person's answer.
+- **Test sends go unsigned (AS8, owner 2026-11-30, `docs/agent-setup-plan.md` §8).** A message that
+  goes only to the test person needs nobody's click: the test person is the one who would have
+  clicked. A Contact step's messages all go to the test person, so none is signed (when the test
+  person has no address for the channel, it is signed as before and then not sent). A Send step's
+  email or text goes out unsigned when its every recipient is the test person, decided by code when it
+  is proposed and checked again as it is sent; to anyone else it is held as below and never sent. The
+  gate's refusals (a matrix or grant `off`, the person's autonomy `off`) still hold.
 - **Approvals and decisions.** A write a live run would have asked a person to sign waits for the test
   person's decision on a card of its own in their Your call (never an external action's card); person
-  steps and a conversation's signatures and hand-overs go to them too. A no takes the reject path. A
-  yes is **still not written**: the step records what it would have written, as any test run's write.
-- Test runs never write to a client's tools, and a client agent's test run in a real client never
-  sends, with or without the flag (invariant 8).
+  steps and a conversation's hand-overs go to them too. A no takes the reject path. A yes is **still
+  not written**: the step records what it would have written, as any test run's write.
+- Test runs never write to a client's tools, but for the test sends above, and a client agent's test
+  run in a real client never sends, with or without the flag (invariant 8).
 
 ### 10.5 The workflow builder, run view and merge view (back office)
 
@@ -2656,7 +2667,7 @@ A client agent's `stage` (§5.5): **bench** → **trial** → **signoff** → **
 | Stage | Runs | Writes | Leaves when |
 |---|---|---|---|
 | bench | Test runs only (`run_status` draft or testing); Sandbox or the client's data, never writing | Never | The activation check passes (bindings, a live version, a passing test run since the last publish) and the operator starts the trial (today's Activate) |
-| trial | Live runs on the client's data | **Every write needs a signature**, whatever the step, matrix or mode say: the gate treats the agent as `suggest_only` | At least `minDays` (default 14) **and** at least `minRuns` (default 25) finished live runs since the trial started (whichever comes later); the operator may change both, logged. Then the hourly pass moves it to signoff |
+| trial | Live runs on the client's data | **Every write needs a signature**, whatever the step, matrix or mode say: the gate treats the agent as `suggest_only` | At least `minDays` (default 14) **and** at least `minRuns` (default 25) finished live runs since the trial started (whichever comes later); in the Sandbox client the defaults are 0 days and 1 run (AS8, owner 2026-11-30); the operator may change both, logged. Then the hourly pass moves it to signoff |
 | signoff | As trial | As trial | The client admin approves "<agent> going live" on the Desk (a summary: runs, changes made, signed, rejected). A rejection sends it back to trial with the reason, to the lead |
 | live | Live runs | As the step, matrix, grant and mode say | — |
 
@@ -2862,7 +2873,9 @@ it, which redoes only that turn.
 
 **Sending.** Each message to a contact is a reach-out of its own: a `reach_out` row with the
 message as fixed text in the contact's language, the conversation's one channel, and the reply wait.
-So everything reach out checks holds per message: opt-out, consent, the binding's conditions, the
+So everything reach out checks holds per message: opt-out, consent (AS8, owner 2026-11-30: the
+client's own employees and users count as agreeing to email and keep it when their address changes;
+outside contacts need it recorded, and texts always do), the binding's conditions, the
 person's autonomy (`off`), the agent's bound channel, the matrix (`off` refuses) and grant, a human
 release, quiet hours (a message is held until they end) and the idempotency key
 (`<run>:<node>:m<n>:reach:0`, sent once). A conversation counts once toward the person's daily cap.
@@ -3502,7 +3515,10 @@ search) don't filter by kind, and an owner is none of those.
 **Areas.** `purchasing`, `sales`, `receivables`, `bookkeeping`, `marketing`, and `general`. A
 process's area is a column on its agent row (`agent.area`, like `approver`), set by the operator;
 it defaults from the template's `definition.area`, else from its one `requiresPacks` entry, else
-`general`. `general` gets an owner like any area, created only when a client has a process in it.
+from the one area of the actions its v5 workflows use (the step model's action catalog), else
+`general`. Copying a template into a client asks for the area, prefilled from the template, and
+keeps it on the row, so a copy never falls to `general` by default (docs/agent-setup-plan.md §8).
+`general` gets an owner like any area, created only when a client has a process in it.
 Sloan owns nothing (below).
 
 **Created when an area is first used.** The first time a process in an area runs, or a message is
@@ -3766,9 +3782,11 @@ read another agent's manual for the same client with `manual.read` when it is gi
 
 #### The setup checklist
 
-A template build's client intake form, its `client_setup` decisions and, by code, its writes ("When
-do we start writing into QuickBooks?", "Who signs new bills in QuickBooks?") become the template's
-checklist; each copy is set up by it. Items connect a tool, answer a question, send a file or
+A template build's client intake form, its `client_setup` decisions and, by code, a connect item per
+tool it writes into become the template's checklist; each copy is set up by it. (AS8, owner
+2026-11-30: the generic "When do we start writing into QuickBooks?" and "Who signs new bills in
+QuickBooks?" items are gone: the trial and the seats answer them, and a version that still carries
+them skips them by id.) Items connect a tool, answer a question, send a file or
 confirm a decision point, and each guards a stage: setup and trial items hold the trial's start,
 every item holds sign-off and live, and an operator's reason never skips them (§10.9). An answer
 that sets a value becomes a new version of the copy by code: the client settings class (§10.15).

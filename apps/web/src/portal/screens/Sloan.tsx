@@ -31,6 +31,7 @@ import { StatusChip } from "../../ui/status";
 import { useRefreshInboxCount } from "../inboxCount";
 import { PORTAL_PATHS } from "../paths";
 import { type Backoff, useBackoffPoll } from "../poll";
+import { SetupOfferButtons } from "../SetupOffer";
 import { agentChip } from "../status";
 import { ChangeRequests } from "./Requests";
 
@@ -223,6 +224,7 @@ export function Conversation({
   onStarted,
   bare,
   prefill,
+  about,
 }: {
   threadId: string | null;
   start: () => Promise<string | null>;
@@ -231,6 +233,8 @@ export function Conversation({
   bare?: boolean;
   /** Text put in the box when the chat panel opens ("@Pia "; ARCHITECTURE v0.19 §10.15). */
   prefill?: string | undefined;
+  /** AS6: the setup item each message sent here is about (Ask Sloan on it). */
+  about?: { agentId: string; itemId: string } | undefined;
 }) {
   const { t } = useI18n();
   const api = useApiClient();
@@ -265,7 +269,7 @@ export function Conversation({
       if (!id) return false;
       await api.call(apiRoutes.portalPostMessage, {
         params: { id },
-        body: { text: body, documents: files.map((f) => f.id) },
+        body: { text: body, documents: files.map((f) => f.id), ...(about ? { about } : {}) },
       });
       if (threadId) messages.reload();
       else onStarted(id);
@@ -296,7 +300,7 @@ export function Conversation({
             testId="portal-sloan-messages"
           >
             {list.map((m) => (
-              <Message key={m.id} message={m} />
+              <Message key={m.id} message={m} onAnswered={messages.reload} />
             ))}
             {waitingForAnswer ? (
               <Thinking
@@ -399,7 +403,7 @@ function BareFrame({ children, testId }: { children: ReactNode; testId?: string 
   );
 }
 
-function Message({ message: m }: { message: PortalMessage }) {
+function Message({ message: m, onAnswered }: { message: PortalMessage; onAnswered: () => void }) {
   const { t, fmt } = useI18n();
   const you = m.sender.you;
   const name = m.sender.name ?? (m.sender.type === "agent" ? t("sloan.title") : t("sloan.mezonas"));
@@ -411,6 +415,11 @@ function Message({ message: m }: { message: PortalMessage }) {
   if (you) {
     return (
       <div className="flex flex-col items-end gap-1" data-testid={`portal-sloan-message-${m.id}`}>
+        {m.about ? (
+          <p className="text-xs text-ink-muted" data-testid={`portal-sloan-about-${m.id}`}>
+            {t("sloanPanel.about", { item: m.about.item, agent: m.about.agent })}
+          </p>
+        ) : null}
         <YouSaid text={m.text} above={above} mono={m.kind === "command"} />
         <MessageFiles
           files={m.documents}
@@ -439,6 +448,9 @@ function Message({ message: m }: { message: PortalMessage }) {
       testId={`portal-sloan-message-${m.id}`}
     >
       <MessageFiles files={m.documents} href={(id) => `/records/${id}`} />
+      {m.offer ? (
+        <SetupOfferButtons offer={m.offer} messageId={m.id} onAnswered={onAnswered} />
+      ) : null}
       {sources}
     </AgentSaid>
   );
