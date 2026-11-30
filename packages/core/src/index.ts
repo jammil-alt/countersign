@@ -400,6 +400,7 @@ export * from "./schemas/workflow";
 export * from "./security/audit-words";
 export * from "./security/session-limits";
 export * from "./setup/adjust";
+export * from "./setup/agent-list";
 export * from "./setup/adjustable";
 export * from "./setup/checklist";
 export * from "./setup/guide";
