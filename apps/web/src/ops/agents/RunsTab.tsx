@@ -186,7 +186,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
   const prev = r.previous;
   const firstError = r.errors[0];
   return (
-    <KpiStrip testId="agent-runs-figures">
+    <KpiStrip testId="agent-runs-figures" even>
       <StatTile
         label="Runs"
         value={total.toLocaleString("en-US")}
@@ -203,7 +203,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
         testId="agent-figure-done"
       />
       <StatTile
-        label="Waiting on someone"
+        label="Waiting"
         value={o.waiting.count}
         note={
           r.waitingOnPeople.medianMs !== null

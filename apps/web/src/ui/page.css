@@ -351,6 +351,16 @@ a.ui-stat--link:focus-visible {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: var(--space-4);
 }
+/* Even rows (KpiStrip `even`, ui/tileRows.ts): the strip sets its own columns once measured, all
+ * in one row where 176px tiles fit (six on a 14" laptop with the sidebar open), else rows shared
+ * out evenly, two a row on a phone. Its gap is the one tileRows counts with. */
+.ui-kpis--even {
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
+  gap: var(--space-3);
+}
+.ui-kpis--even .ui-stat {
+  padding: var(--space-5);
+}
 
 /* ── Accents: a thin bar in a state colour on a card's top or a row's left edge, a mark (not a
  * border colour change, not a shadow). Always beside a chip or word that says the state. ── */
