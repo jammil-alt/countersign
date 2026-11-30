@@ -401,6 +401,7 @@ export * from "./security/audit-words";
 export * from "./security/session-limits";
 export * from "./setup/adjust";
 export * from "./setup/adjustable";
+export * from "./setup/agent-list";
 export * from "./setup/checklist";
 export * from "./setup/guide";
 export * from "./setup/item";

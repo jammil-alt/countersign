@@ -1392,7 +1392,10 @@ client admin enters them, no screen or route returns them, and they can only be 
 The operator never sees a client's secret.
 
 **Grants.** A client agent reaches a vault item only through its **binding** (as today: the operator
-binds one connection per connector, or per site for browser connections). A binding may carry **grant
+binds one connection per connector, or per site for browser connections; code binds a connector at
+copy, and when the client connects it while the agent is still being set up, only where the client
+has exactly one usable connection of it, never a disconnected one; docs/agent-setup-plan.md §8). A
+binding made by code is a binding like any other. A binding may carry **grant
 limits**: a ceiling per verb (`auto`, `approval`, `off`) and, optionally, the subset of the connector's
 tools the agent may call. What a call may do is the strictest of: the connection's matrix, the agent's
 grant, the step's approval setting and the agent's mode. So one QuickBooks connection can serve an
@@ -3510,7 +3513,10 @@ search) don't filter by kind, and an owner is none of those.
 **Areas.** `purchasing`, `sales`, `receivables`, `bookkeeping`, `marketing`, and `general`. A
 process's area is a column on its agent row (`agent.area`, like `approver`), set by the operator;
 it defaults from the template's `definition.area`, else from its one `requiresPacks` entry, else
-`general`. `general` gets an owner like any area, created only when a client has a process in it.
+from the one area of the actions its v5 workflows use (the step model's action catalog), else
+`general`. Copying a template into a client asks for the area, prefilled from the template, and
+keeps it on the row, so a copy never falls to `general` by default (docs/agent-setup-plan.md §8).
+`general` gets an owner like any area, created only when a client has a process in it.
 Sloan owns nothing (below).
 
 **Created when an area is first used.** The first time a process in an area runs, or a message is

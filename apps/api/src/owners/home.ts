@@ -34,9 +34,13 @@ export async function homeOwners(
     since: Date;
     locale: Locale;
     catalog: { get(id: string): Pick<SkillDefinition, "requiresPacks"> | undefined };
+    tools?: Parameters<typeof processesOf>[2]["tools"];
   },
 ): Promise<{ owners: HomeOwner[]; ideas: HomeIdea[] }> {
-  const processes = await processesOf(tx, tenantId, { catalog: input.catalog });
+  const processes = await processesOf(tx, tenantId, {
+    catalog: input.catalog,
+    ...(input.tools ? { tools: input.tools } : {}),
+  });
   const areas = [...new Set(processes.map((p) => p.area))];
   for (const area of areas) await ensureAreaOwner(tx, tenantId, area);
   const rows = await tx.select().from(areaOwner).where(eq(areaOwner.tenantId, tenantId));

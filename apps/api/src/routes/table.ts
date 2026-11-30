@@ -428,6 +428,7 @@ export function tableRouteHandlers(app: Hono<AppEnv>): void {
       since: new Date(table.week.from),
       locale: await tenantLocale(tx, t.id),
       catalog: services.platform.catalog,
+      tools: services.platform.tools,
     });
     if (agents === null) return { ...table, ...home };
     // §1.122: a client user limited to some agents sees their agents and their steps; the area

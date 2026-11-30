@@ -73,6 +73,7 @@ import {
 import { reportHandled } from "../observability/report";
 import type { Platform } from "../platform";
 import { SYNC_LEASE_MS } from "../qbo/sync-now";
+import { bindOnConnect } from "../runs/bind-connections";
 import { credentialsFor } from "../runs/execute";
 import { cipherFor, connectionCredentials } from "../secrets";
 // v0.14 W4-A
@@ -138,6 +139,13 @@ export async function connectNoAuth(
         actorId: input.actorId,
         change: { kind: "status", by: input.by, before: existing.status, after: "connected" },
       });
+      // Agent setup AS2: linked to the client's agents being set up that need it.
+      await bindOnConnect(tx, input.platform, {
+        tenantId,
+        connector: input.connector,
+        connectionId: existing.id,
+        actorId: input.actorId,
+      });
     }
     return existing.id;
   }
@@ -158,6 +166,13 @@ export async function connectNoAuth(
     connectionId: row.id,
     actorId: input.actorId,
     change: { kind: "status", by: input.by, before: null, after: "connected" },
+  });
+  // Agent setup AS2: linked to the client's agents being set up that need it.
+  await bindOnConnect(tx, input.platform, {
+    tenantId,
+    connector: input.connector,
+    connectionId: row.id,
+    actorId: input.actorId,
   });
   return row.id;
 }
@@ -621,6 +636,14 @@ async function finishSignIn(
         after: "connected",
         account: done.grant.externalAccountId,
       },
+    });
+    // Agent setup AS2 (plan §8 "Linking"): the client's agents being set up that need this tool
+    // are linked to it, when it is the client's only usable connection of it.
+    await bindOnConnect(tx, services.platform, {
+      tenantId,
+      connector: connectorId,
+      connectionId: id,
+      actorId: input.userId,
     });
   });
   if (connectorId === QBO_CONNECTOR_ID) {

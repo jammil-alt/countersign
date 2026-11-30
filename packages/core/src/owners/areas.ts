@@ -37,22 +37,47 @@ const AREA_OF_PACK: Readonly<Record<string, OwnerArea>> = {
 };
 
 /**
- * The area a client agent's process belongs to: the operator's choice on the agent row, else the
- * template's declared area, else its one area pack, else `general` (docs/plan.md §1.117).
+ * The business area an action's area id (or the pack it comes from) belongs to; null for the shared
+ * records, `general` and anything unknown.
  */
+export function ownerAreaOf(id: string | null | undefined): OwnerArea | null {
+  if (!id) return null;
+  const area = OwnerArea.safeParse(id);
+  if (area.success) return area.data === DEFAULT_OWNER_AREA ? null : area.data;
+  return AREA_OF_PACK[id] ?? null;
+}
+
+/**
+ * The area a client agent's process belongs to: the operator's choice on the agent row, else the
+ * template's declared area, else its one area pack, else the one area of the actions its v5
+ * workflows use, else `general` (docs/plan.md §1.117; agent setup AS2, plan §8 "Area").
+ */
+// DECISION (AS2, 2026-11-30): the actions' areas are read only when no pack names an area, so an
+// agent whose area a pack already gave keeps it; actions in two areas (Purchasing and Bookkeeping)
+// say nothing, as two packs do. A copy made with an area has it on its row (`set`), so it never
+// falls to General.
 export function processArea(input: {
   /** `agent.area`, set by the operator. */
   set?: string | null | undefined;
   /** The template's (or the agent's own) `definition.area`. */
   declared?: string | null | undefined;
   requiresPacks?: readonly string[] | undefined;
+  /**
+   * The areas of the actions its v5 workflows use (`steps.workflowActionAreas`): an area's id, or
+   * the pack an action comes from. The shared records count for none.
+   */
+  actionAreas?: readonly string[] | undefined;
 }): OwnerArea {
   const set = OwnerArea.safeParse(input.set);
   if (set.success) return set.data;
   const declared = OwnerArea.safeParse(input.declared);
   if (declared.success) return declared.data;
-  const areas = [
+  const packs = [
     ...new Set((input.requiresPacks ?? []).map((p) => AREA_OF_PACK[p]).filter((a) => !!a)),
   ];
-  return areas.length === 1 && areas[0] ? areas[0] : DEFAULT_OWNER_AREA;
+  if (packs.length > 0) return packs.length === 1 && packs[0] ? packs[0] : DEFAULT_OWNER_AREA;
+  const actions = [
+    ...new Set((input.actionAreas ?? []).map(ownerAreaOf).filter((a): a is OwnerArea => !!a)),
+  ];
+  return actions.length === 1 && actions[0] ? actions[0] : DEFAULT_OWNER_AREA;
 }
