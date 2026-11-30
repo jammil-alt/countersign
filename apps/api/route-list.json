@@ -1884,6 +1884,15 @@
       ]
     },
     {
+      "key": "opsForkPreview",
+      "method": "GET",
+      "path": "/api/ops/templates/:id/fork-preview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
       "key": "opsGroupAsk",
       "method": "POST",
       "path": "/api/ops/asks/:id/group",

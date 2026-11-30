@@ -1,7 +1,8 @@
 // The API's route list, published as a plain file for the AI pentest (docs/pentest-plan.md §11).
 // The pentest keeps no code link to the product: it reads `apps/api/route-list.json`, never
-// `@countersign/core`. This test keeps the file in step with the contract; after a change to the
-// routes, run it with UPDATE_ROUTE_LIST=1 to write the file again, and commit it.
+// `@countersign/core`. This writes the file, and runs only when asked (UPDATE_ROUTE_LIST=1): the
+// pentest's run does that first, so the file is never a check on other pull requests (owner,
+// 2026-11-30: no new per-merge checks).
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -19,13 +20,9 @@ function routeList(): string {
   return `${JSON.stringify({ routes: list }, null, 2)}\n`;
 }
 
-describe("the published route list", () => {
-  it("matches the route contract", () => {
-    const current = routeList();
-    if (process.env.UPDATE_ROUTE_LIST === "1") writeFileSync(FILE, current);
-    expect(
-      readFileSync(FILE, "utf8"),
-      "apps/api/route-list.json is out of date: run this test with UPDATE_ROUTE_LIST=1 and commit it",
-    ).toBe(current);
+describe.skipIf(process.env.UPDATE_ROUTE_LIST !== "1")("the published route list", () => {
+  it("is written from the route contract", () => {
+    writeFileSync(FILE, routeList());
+    expect(readFileSync(FILE, "utf8")).toBe(routeList());
   });
 });
