@@ -227,13 +227,18 @@ describe.skipIf(!h)("Send items to a colleague", () => {
       .where(and(eq(contact.tenantId, H.A.tenantId), eq(contact.email, "mark.lee@a.example.com")));
     expect(listed?.relationship).toBe("employee");
     const [m] = await H.t.db
-      .select({ role: membership.role, canSign: membership.canSign })
+      .select({
+        role: membership.role,
+        canSign: membership.canSign,
+        agentIds: membership.agentIds,
+      })
       .from(membership)
       .innerJoin(appUser, eq(appUser.id, membership.userId))
       .where(
         and(eq(membership.tenantId, H.A.tenantId), eq(appUser.email, "mark.lee@a.example.com")),
       );
-    expect(m).toEqual({ role: "client_user", canSign: true });
+    // Invited to answer (a reader can't), and he sees only this agent.
+    expect(m).toEqual({ role: "client_user", canSign: true, agentIds: [id] });
     // Sending again to the same address finds him; nobody is invited twice.
     const again = await send(admin("a"), id, { itemIds: [SENDERS], to });
     expect((again.json as { sent: SetupSendResult }).sent.invited).toBe(false);

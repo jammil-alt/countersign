@@ -160,7 +160,7 @@ async function recipient(
   ctx: Ctx,
   reader: ClientReader,
   to: SetupSendBody["to"],
-  invite: { providerEmail: boolean },
+  invite: { providerEmail: boolean; agentId: string },
 ): Promise<{ member: Member; invited: boolean }> {
   const { tx } = ctx;
   const team = await members(ctx, reader.tenantId);
@@ -218,12 +218,14 @@ async function recipient(
       );
     }
   }
-  // DECISION: invited as a client user who signs (as a colleague asked on the intake is), seeing
-  // every agent; when our own email goes, the sign-in provider sends none (one email, not two).
+  // DECISION (coordinator, 2026-11-30; open for the owner): invited as a client user who signs
+  // (a reader can't answer an item, as a colleague asked on the intake can), but sees only this
+  // agent, since they were sent its items; the client admin can give more on Team. When our own
+  // email goes, the sign-in provider sends none (one email, not two).
   const invited = await inviteToClient(
     ctx,
     reader.tenantId,
-    { email, name, role: "client_user", canSign: true },
+    { email, name, role: "client_user", canSign: true, agentIds: [invite.agentId] },
     { surface: "portal", ...(invite.providerEmail ? {} : { providerEmail: false }) },
   );
   return {
@@ -234,7 +236,7 @@ async function recipient(
       role: "client_user",
       canSign: true,
       signedIn: invited.member.signedIn === true,
-      agentIds: null,
+      agentIds: [invite.agentId],
     },
     invited: true,
   };
@@ -283,6 +285,7 @@ export async function sendSetupItems(
 
   const { member, invited } = await recipient(ctx, reader, input.body.to, {
     providerEmail: !emails,
+    agentId: row.id,
   });
   if (member.userId === reader.userId) {
     throw new HttpError(422, "yourself", "Send it to someone other than yourself.");
