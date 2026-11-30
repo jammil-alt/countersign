@@ -598,6 +598,17 @@ function qboSampleInput(tool: string, ids: SampleIds, today: string): unknown {
         reference,
         lines: [{ itemId: ids.item, qty: "2", unitPrice: "5.00", amount: "10.00" }],
       };
+    case QBO_TOOLS.paymentCreate:
+      return {
+        customerId: "1",
+        txnDate: today,
+        currency: "USD",
+        totalAmount: "10.00",
+        paymentMethod: "Check",
+        referenceNumber: "MZST-1",
+        reference,
+        lines: [],
+      };
     default:
       return undefined;
   }

@@ -265,7 +265,8 @@ export function SampleQuickBooks({ clientId }: { clientId: string }) {
       <p className="mt-1 text-sm text-ink-muted">
         Puts Ridgeline Builders into the Sandbox's QuickBooks, an Intuit sandbox company only: its
         accounts, vendors, customers and their jobs, products and services, bills, card purchases,
-        and six invoices, three of them more than 30 days overdue. You see what it adds first, and
+        six invoices, three of them more than 30 days overdue, and two payments: half of one overdue
+        invoice, and a check for another that isn't applied yet. You see what it adds first, and
         each record goes in as a change you sign. Records already there are left as they are.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">

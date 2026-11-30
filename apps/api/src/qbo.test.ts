@@ -328,6 +328,8 @@ describe.skipIf(!h)("QuickBooks Online through the API", () => {
         invoice: { create: "off", scope: { update: "notes_only" } },
         customer: { create: "off" },
         item: expect.objectContaining({ create: "off" }),
+        // And payments (qbo.payment.create).
+        payment: { create: "off" },
       }),
     });
     expect(row?.permissions.entities?.attachment?.create).not.toBe("off");

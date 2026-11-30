@@ -352,5 +352,39 @@ first user. Built against the fake; nothing has been called live. To check in th
 8. UNCHECKED: an account's `AcctNum` is kept when the company has account numbers off (the
    sample's accounts carry numbers), and a sub-account named like a top-level account ("Fuel"
    under "Automobile" in Intuit's sample company) doesn't make a top-level "Fuel" a duplicate.
-9. There is no `qbo.payment.create` yet, so the sample's "partly paid" invoice is left open in
-   full and the preview says so.
+9. ~~There is no `qbo.payment.create` yet~~: there is now (below), and the sample makes its
+   payments with it.
+
+### Payments (owner, 2026-11-29)
+
+`qbo.payment.create` (`POST /payment`) records a payment received from a customer: `CustomerRef`,
+`TxnDate`, `TotalAmt`, `PaymentMethodRef` (the method's name resolved to its id), `PaymentRefNum`
+(a check's number), `DepositToAccountRef` when one is given, `PrivateNote` with the mark
+`[Mezonas <reference>]`, and a `Line` per invoice paid with its `Amount` and `LinkedTxn` (`TxnType:
+"Invoice"`). What the lines don't take is left on the customer's account as a credit; no lines is a
+payment wholly unapplied. We refuse lines that take more than the total or more than an invoice's
+open balance, an invoice of another customer, and a payment of the customer's with the same mark or
+reference number. The fake makes payments and takes each line off its invoice's balance. Built
+against the fake; nothing has been called live. To check in the sandbox company:
+
+1. UNCHECKED: with no `DepositToAccountRef` the payment goes to Undeposited Funds (the card says
+   so), and a `DepositToAccountRef` must be a Bank or Other Current Asset account (we refuse any
+   other type).
+2. UNCHECKED: a payment with no `Line` stays unapplied (`UnappliedAmt` = `TotalAmt`), and
+   QuickBooks doesn't apply it to the customer's open invoices by itself, whatever the company's
+   "Automatically apply credits" setting. If it does, the write fails as `PAYMENT_CHANGED` for a
+   person to look at, after QuickBooks made the payment, and the sample's RB-1002 would be paid.
+   Also whether a payment applied on its lines comes back with `UnappliedAmt` (we work it out when
+   it doesn't).
+3. UNCHECKED: a payment's `CustomerRef` must be the invoice's own customer: a job's invoice is paid
+   by a payment to the job, not to its parent (we refuse an invoice of another customer, a parent's
+   included).
+4. UNCHECKED: the fault QuickBooks answers for a line over the invoice's open balance or lines over
+   the total (the fake answers 6000); we refuse both before writing, so only a change between our
+   look and the write would meet it.
+5. UNCHECKED: `select * from PaymentMethod` lists the company's methods (a new sandbox company has
+   Cash, Check and the card brands; the fake has those), and `select * from Payment where
+   CustomerRef = '…'` filters on the customer, as on Invoice. `PaymentRefNum` is at most 21
+   characters.
+6. UNCHECKED: the sample's preview reads payments by `select * from Payment where TxnDate >= '…'`,
+   as it reads bills, purchases and invoices.

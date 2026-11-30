@@ -356,6 +356,8 @@ export const QBO_TOOLS = {
   customerCreate: "qbo.customer.create",
   itemCreate: "qbo.item.create",
   invoiceCreate: "qbo.invoice.create",
+  // A customer's payment, applied to invoices or left as a credit (owner, 2026-11-29).
+  paymentCreate: "qbo.payment.create",
 } as const;
 
 /**
