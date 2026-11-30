@@ -4368,7 +4368,6 @@ export const de: Messages = {
   "agentSetup.ticked": { one: "1 Punkt angehakt.", other: "{count} Punkte angehakt." },
   "agentSetup.tick": "„{item}“ an jemand anderen senden",
   "agentSetup.sendThese": "Diese senden",
-  "agentSetup.sendSoon": "Punkte an jemand anderen senden kommt als Nächstes.",
   "agentSetup.send": "An jemand anderen senden",
   "agentSetup.later": "Später",
   "agentSetup.done": "Erledigt",
@@ -4439,4 +4438,72 @@ export const de: Messages = {
   },
   "agentSetup.card.lead": "{name}, Ihre Ansprechperson bei Mezonas, hat ihn für Sie eingerichtet.",
   "agentSetup.card.open": "Bereit machen",
+  // ── Send items to a colleague (docs/agent-setup-plan.md AS7) ──
+  "agentSetup.today": "heute",
+  "agentSetup.sendCount": { one: "1 Punkt senden", other: "{count} Punkte senden" },
+  "agentSetup.sendAgain": "Erneut senden",
+  "agentSetup.sent": {
+    one: "1 Punkt an {name} gesendet. Sie sehen hier, wenn er erledigt ist.",
+    other: "{count} Punkte an {name} gesendet. Sie sehen hier, wenn jeder erledigt ist.",
+  },
+  "agentSetup.sentInvited": {
+    one: "1 Punkt an {name} gesendet, mit einer Einladung. Sie sehen hier, wenn er erledigt ist.",
+    other:
+      "{count} Punkte an {name} gesendet, mit einer Einladung. Sie sehen hier, wenn jeder erledigt ist.",
+  },
+  "agentSetup.sentNoEmail":
+    "Wir konnten {name} von hier keine E-Mail senden. Sagen Sie ihnen, dass es auf ihrer Liste steht.",
+  "agentSetup.state.sent": "Wartet auf {name} · gesendet {date}",
+  "agentSetup.mine.yours": {
+    one: "1 davon wurde an Sie gesendet.",
+    other: "{count} davon wurden an Sie gesendet.",
+  },
+  "agentSetup.mine.open": "Nur Ihre ansehen",
+  "agentSetup.mine.title": "Helfen Sie, {agent} einzurichten",
+  "agentSetup.mine.sub": {
+    one: "{name} bittet Sie um 1 Sache, etwa {minutes} Minuten.",
+    other: "{name} bittet Sie um {count} Dinge, etwa {minutes} Minuten.",
+  },
+  "agentSetup.mine.subNoOne": {
+    one: "Sie wurden um 1 Sache gebeten, etwa {minutes} Minuten.",
+    other: "Sie wurden um {count} Dinge gebeten, etwa {minutes} Minuten.",
+  },
+  "agentSetup.mine.none": "Hier wurde Ihnen nichts gesendet.",
+  "agentSetup.mine.all": "Die ganze Liste ansehen",
+  "agentSetup.mine.thanks": "Danke",
+  "agentSetup.mine.thanksName": "Danke, {name}",
+  "agentSetup.mine.seen": "{name} sieht, dass es erledigt ist. Mehr brauchen wir nicht von Ihnen.",
+  "agentSetup.mine.seenNoOne":
+    "Ihr Team sieht, dass es erledigt ist. Mehr brauchen wir nicht von Ihnen.",
+  "agentSetup.sendSheet.only": "Sie sehen nur diese Punkte.",
+  "agentSetup.sendSheet.items": "Punkte",
+  "agentSetup.sendSheet.to": "An",
+  "agentSetup.sendSheet.notListed": "Jemand, der nicht aufgeführt ist",
+  "agentSetup.sendSheet.name": "Name",
+  "agentSetup.sendSheet.email": "E-Mail",
+  "agentSetup.sendSheet.note": "Eine Notiz (optional)",
+  "agentSetup.sendSheet.preview": "Die E-Mail",
+  "agentSetup.sendSheet.sendTo": "An {name} senden",
+  "agentSetup.sendSheet.sendIt": "Senden",
+  "agentSetup.sendSheet.askAdminNew":
+    "Bitten Sie {admin}, die Person einzuladen: Nur Ihr Admin lädt neue Personen ein.",
+  "agentSetup.sendSheet.askAdmin":
+    "Bitten Sie {admin}, {name} einzuladen: Nur Ihr Admin lädt neue Personen ein.",
+  "agentSetup.sendSheet.readOnly":
+    "{name} kann hier nur lesen und diese daher nicht beantworten. Ihr Admin kann das unter Team ändern.",
+  "agentSetup.sendSheet.onlyAdmins":
+    "Nur ein Admin kann {what} beantworten. Senden Sie es an einen Admin oder beantworten Sie es selbst.",
+  "agentSetup.sendSheet.newHelp":
+    "Wir fügen die Person als Mitarbeitende in Ihr Verzeichnis ein und laden sie zu Mezonas von {client} ein.",
+  "agentSetup.sendSheet.invites":
+    "{name} hat noch keinen Zugang. Mit dem Senden wird die Person zu Mezonas von {client} eingeladen (als Admin können Sie das).",
+  "agentSetup.sendSheet.canSignIn": "{name} kann sich anmelden.",
+  "agentSetup.sendSheet.invited":
+    "{name} ist eingeladen, hat sich aber noch nicht angemeldet. Der Link in der E-Mail schließt das ab.",
+  "agentSetup.sendSheet.role.admin": "Admin",
+  "agentSetup.sendSheet.role.team": "Team",
+  "agentSetup.sendSheet.role.employee": "Mitarbeitende",
+  "agentSetup.sendSheet.login.yes": "kann sich anmelden",
+  "agentSetup.sendSheet.login.invited": "eingeladen",
+  "agentSetup.sendSheet.login.no": "noch kein Zugang",
 };

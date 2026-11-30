@@ -279,6 +279,15 @@ export const portalRoutes = (
         </OnDemand>
       }
     />
+    {/* AS7: a colleague's own items, where their email's link lands */}
+    <Route
+      path="getting-started/agents/:agentId/mine"
+      element={
+        <OnDemand>
+          <AgentSetupScreen mine />
+        </OnDemand>
+      }
+    />
     <Route path="weekly" element={<PortalWeeklyScreen />} />
     <Route path="sloan" element={<PortalSloanScreen />} />
     <Route path="sloan/:id" element={<PortalSloanScreen />} />

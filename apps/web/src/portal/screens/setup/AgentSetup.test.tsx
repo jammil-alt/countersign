@@ -1,7 +1,8 @@
 // "Get <agent> ready" (docs/agent-setup-plan.md §5, AS5): the lead's note, the items one under the
 // other in their groups with where each stands, the answer in place (the account check, who sends
-// it work), Later and Next, Send to someone else drawn but off until AS7, the Ask Sloan slot for
-// AS6, a client user reading only, the last screen, and the way in from Home and the Inbox.
+// it work), Later and Next, the Ask Sloan slot for AS6, a client user reading only, the last
+// screen, and the way in from Home and the Inbox. AS7: sending items to a colleague with the
+// email shown first, Send again, and the colleague's own items.
 import type { ClientAgentSetup, ClientSetupItem, ClientSetupLine } from "@countersign/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -35,8 +36,11 @@ function item(
     state: { ...nothing, is: "todo" },
     canAnswer: true,
     canSend: true,
+    sendTo: "anyone",
     adminOnly: false,
     minutes: 1,
+    mail: `${over.what ?? over.id}.`,
+    sent: null,
     ...over,
   };
 }
@@ -66,6 +70,7 @@ const ITEMS: ClientSetupItem[] = [
     what: "Connect Text messages",
     answer: { kind: "connect", connector: "twilio", tool: "Text messages", connected: false },
     state: { ...nothing, is: "waiting", waitingOn: "Mark Lee", since: "2026-11-30T09:00:00Z" },
+    sendTo: "admins",
     minutes: 3,
   }),
   item({
@@ -109,7 +114,7 @@ function setupView(over: Partial<ClientAgentSetup> = {}): ClientAgentSetup {
     lead: { name: "Ana Navarro" },
     items: ITEMS,
     summary: { open: 4, trialOpen: 4, trialTotal: 5, done: 1, total: 6, minutes: 11 },
-    viewer: { admin: true, canSign: true },
+    viewer: { admin: true, canSign: true, name: "Dana Reyes" },
     ...over,
   };
 }
@@ -213,8 +218,8 @@ describe("Get an agent ready", () => {
         "href",
         `/connectors/twilio?for=${AGENT}`,
       );
-      // Sending is drawn, off until it is built; the scope is the admin's alone, never ticked.
-      expect(within(texts).getByTestId("agent-setup-send-connect-twilio")).toBeDisabled();
+      // Send these waits for a tick; the scope is the admin's alone, never ticked.
+      expect(within(texts).getByTestId("agent-setup-send-connect-twilio")).toBeEnabled();
       expect(screen.getByTestId("agent-setup-send-these")).toBeDisabled();
       expect(screen.queryByTestId("agent-setup-tick-scope")).toBeNull();
       expect(screen.getByTestId("agent-setup-item-scope")).toHaveTextContent(
@@ -306,7 +311,7 @@ describe("Get an agent ready", () => {
     "lets a client user read it, with no answers or sending",
     async () => {
       const read = setupView({
-        viewer: { admin: false, canSign: true },
+        viewer: { admin: false, canSign: true, name: "Mark Lee" },
         items: ITEMS.map((i) => ({ ...i, canAnswer: false, canSend: false })),
       });
       renderAt(`/getting-started/agents/${AGENT}`, {
@@ -322,6 +327,269 @@ describe("Get an agent ready", () => {
       expect(screen.queryByTestId("agent-setup-account-yes-account-qbo")).toBeNull();
       expect(screen.queryByTestId("agent-setup-send-these")).toBeNull();
       expect(screen.queryByTestId("agent-setup-tick-connect-twilio")).toBeNull();
+    },
+    SLOW,
+  );
+});
+
+const SENDERS = "senders-receipts.trg-mail";
+const TOM = "00000000-0000-4000-8000-0000000c0002";
+const SEND_PEOPLE = {
+  people: [
+    {
+      id: "u-dana",
+      kind: "member",
+      name: "Dana Reyes",
+      role: "admin",
+      login: "yes",
+      canSign: true,
+      me: true,
+    },
+    {
+      id: MARK,
+      kind: "member",
+      name: "Mark Lee",
+      role: "team",
+      login: "invited",
+      canSign: true,
+      me: false,
+    },
+    {
+      id: TOM,
+      kind: "contact",
+      name: "Tom Baker",
+      role: "employee",
+      login: "no",
+      canSign: false,
+      me: false,
+    },
+  ],
+  canInvite: true,
+  admin: "Dana Reyes",
+};
+const CLIENT_USER_SESSION = {
+  ...CLIENT_SESSION,
+  tenants: CLIENT_SESSION.tenants.map((c) => ({ ...c, role: "client_user" as const })),
+};
+
+describe("sending items to a colleague", () => {
+  it(
+    "sends the ticked items to one person, with the email shown first, then waits on them",
+    async () => {
+      const posted: unknown[] = [];
+      const now = new Date().toISOString();
+      renderAt(`/getting-started/agents/${AGENT}`, {
+        [`GET /api/getting-started/agents/${AGENT}`]: () => ({ setup: setupView() }),
+        "GET /api/getting-started/people": () => ({ people: PEOPLE }),
+        [`GET /api/getting-started/agents/${AGENT}/send/people`]: () => SEND_PEOPLE,
+        [`POST /api/getting-started/agents/${AGENT}/send`]: ({ init }) => {
+          posted.push(JSON.parse(String(init.body)));
+          return {
+            setup: setupView({
+              items: ITEMS.map((i) =>
+                i.id === SENDERS
+                  ? {
+                      ...i,
+                      state: {
+                        ...nothing,
+                        is: "waiting" as const,
+                        waitingOn: "Mark Lee",
+                        since: now,
+                      },
+                      sent: {
+                        to: "Mark Lee",
+                        toMe: false,
+                        by: "Dana Reyes",
+                        at: now,
+                        again: false,
+                      },
+                    }
+                  : i,
+              ),
+            }),
+            sent: { to: "Mark Lee", invited: false, emailed: true, count: 1 },
+          };
+        },
+      });
+      await userEvent.click(await screen.findByTestId(`agent-setup-tick-${SENDERS}`));
+      const these = screen.getByTestId("agent-setup-send-these");
+      expect(these).toHaveTextContent("Send 1 item");
+      await userEvent.click(these);
+
+      const sheet = await screen.findByTestId("agent-setup-send-sheet");
+      expect(within(sheet).getByTestId("agent-setup-send-items")).toHaveTextContent(
+        "Who sends it work?",
+      );
+      // Nobody picked yet: nothing goes.
+      expect(within(sheet).getByTestId("agent-setup-send-go")).toBeDisabled();
+      const to = await within(sheet).findByTestId("agent-setup-send-to");
+      // The team first, then the directory's employees, each saying whether they can sign in;
+      // never the person sending.
+      expect(
+        within(to)
+          .getAllByRole("option")
+          .map((o) => o.textContent),
+      ).toEqual([
+        "Choose someone",
+        "Mark Lee · team · invited",
+        "Tom Baker · employee · no login yet",
+        "Someone who isn't listed",
+      ]);
+      await userEvent.selectOptions(to, MARK);
+      await userEvent.type(within(sheet).getByTestId("agent-setup-send-note"), "Thanks");
+      const preview = within(sheet).getByTestId("agent-setup-send-preview");
+      expect(preview).toHaveTextContent("Dana asked you to help set up Receipt coding");
+      expect(preview).toHaveTextContent("Hi Mark,");
+      expect(preview).toHaveTextContent("It needs 1 thing from you, about 2 minutes:");
+      expect(preview).toHaveTextContent("Who sends it work?");
+      expect(preview).toHaveTextContent("Dana: “Thanks”");
+      expect(preview).toHaveTextContent("reach Ana Navarro, your Mezonas lead");
+
+      await userEvent.click(within(sheet).getByTestId("agent-setup-send-go"));
+      await waitFor(() =>
+        expect(posted[0]).toEqual({ itemIds: [SENDERS], to: { userId: MARK }, note: "Thanks" }),
+      );
+      expect(await screen.findByTestId("agent-setup-sent-note")).toHaveTextContent(
+        "Sent 1 item to Mark Lee. You'll see it done here.",
+      );
+      expect(screen.getByTestId(`agent-setup-state-${SENDERS}`)).toHaveTextContent(
+        "Waiting on Mark Lee · sent today",
+      );
+      expect(screen.queryByTestId("agent-setup-send-sheet")).toBeNull();
+    },
+    SLOW,
+  );
+
+  it(
+    "says who can't be sent what, and invites someone not listed",
+    async () => {
+      renderAt(`/getting-started/agents/${AGENT}`, {
+        [`GET /api/getting-started/agents/${AGENT}`]: () => ({ setup: setupView() }),
+        "GET /api/getting-started/people": () => ({ people: PEOPLE }),
+        [`GET /api/getting-started/agents/${AGENT}/send/people`]: () => SEND_PEOPLE,
+      });
+      // Connecting texts is only an admin's to do.
+      await userEvent.click(await screen.findByTestId("agent-setup-send-connect-twilio"));
+      const sheet = await screen.findByTestId("agent-setup-send-sheet");
+      const to = await within(sheet).findByTestId("agent-setup-send-to");
+      await userEvent.selectOptions(to, MARK);
+      expect(within(sheet).getByTestId("agent-setup-send-refused")).toHaveTextContent(
+        "Only an admin can answer “Connect Text messages”.",
+      );
+      expect(within(sheet).getByTestId("agent-setup-send-go")).toBeDisabled();
+      await userEvent.click(within(sheet).getByTestId("agent-setup-send-sheet-close"));
+
+      await userEvent.click(screen.getByTestId(`agent-setup-send-${SENDERS}`));
+      const again = await screen.findByTestId("agent-setup-send-sheet");
+      const pick = await within(again).findByTestId("agent-setup-send-to");
+      await userEvent.selectOptions(pick, TOM);
+      expect(again).toHaveTextContent(
+        "Tom Baker has no login yet. Sending invites them to Hartley Millwork's Mezonas",
+      );
+      await userEvent.selectOptions(pick, "new");
+      await userEvent.type(within(again).getByTestId("agent-setup-send-name"), "Luis Ortega");
+      expect(within(again).getByTestId("agent-setup-send-go")).toBeDisabled();
+      await userEvent.type(
+        within(again).getByTestId("agent-setup-send-email"),
+        "luis@h.example.com",
+      );
+      expect(within(again).getByTestId("agent-setup-send-go")).toHaveTextContent("Send to Luis");
+      expect(within(again).getByTestId("agent-setup-send-go")).toBeEnabled();
+    },
+    SLOW,
+  );
+
+  it(
+    "offers Send again after two days",
+    async () => {
+      const old = "2026-11-20T09:00:00Z";
+      renderAt(`/getting-started/agents/${AGENT}`, {
+        [`GET /api/getting-started/agents/${AGENT}`]: () => ({
+          setup: setupView({
+            items: ITEMS.map((i) =>
+              i.id === SENDERS
+                ? {
+                    ...i,
+                    state: {
+                      ...nothing,
+                      is: "waiting" as const,
+                      waitingOn: "Mark Lee",
+                      since: old,
+                    },
+                    sent: { to: "Mark Lee", toMe: false, by: "Dana Reyes", at: old, again: true },
+                  }
+                : i,
+            ),
+          }),
+        }),
+        "GET /api/getting-started/people": () => ({ people: PEOPLE }),
+        [`GET /api/getting-started/agents/${AGENT}/send/people`]: () => SEND_PEOPLE,
+      });
+      expect(await screen.findByTestId(`agent-setup-state-${SENDERS}`)).toHaveTextContent(
+        "Waiting on Mark Lee · sent 20 Nov",
+      );
+      await userEvent.click(screen.getByTestId(`agent-setup-send-again-${SENDERS}`));
+      expect(await screen.findByTestId("agent-setup-send-sheet")).toBeTruthy();
+    },
+    SLOW,
+  );
+
+  it(
+    "opens the colleague's own items from their link, then thanks them",
+    async () => {
+      const mine = (done: boolean) =>
+        setupView({
+          viewer: { admin: false, canSign: true, name: "Mark Lee" },
+          items: ITEMS.map((i) =>
+            i.id === SENDERS
+              ? {
+                  ...i,
+                  canSend: true,
+                  state: done
+                    ? { ...nothing, is: "done" as const, who: "Mark Lee", by: "client" as const }
+                    : { ...nothing, is: "todo" as const },
+                  sent: {
+                    to: "Mark Lee",
+                    toMe: true,
+                    by: "Dana Reyes",
+                    at: "2026-11-30T09:00:00Z",
+                    again: false,
+                  },
+                }
+              : { ...i, canAnswer: false, canSend: false },
+          ),
+        });
+      let done = false;
+      renderAt(`/getting-started/agents/${AGENT}/mine`, {
+        "GET /api/session": () => CLIENT_USER_SESSION,
+        [`GET /api/getting-started/agents/${AGENT}`]: () => ({ setup: mine(done) }),
+        "GET /api/getting-started/people": () => ({ people: PEOPLE }),
+        [`POST /api/getting-started/agents/${AGENT}/senders/${SENDERS}`]: () => {
+          done = true;
+          return { setup: mine(true) };
+        },
+      });
+      expect(
+        await screen.findByRole("heading", { name: "Help set up Receipt coding" }),
+      ).toBeTruthy();
+      expect(screen.getByTestId("agent-setup-mine")).toHaveTextContent(
+        "Dana asked you for 1 thing, about 2 minutes.",
+      );
+      // Their items only, each with Done and Later; nothing to send on, no tick boxes.
+      expect(screen.getByTestId(`agent-setup-item-${SENDERS}`)).toBeTruthy();
+      expect(screen.queryByTestId("agent-setup-item-account-qbo")).toBeNull();
+      expect(screen.queryByTestId(`agent-setup-send-${SENDERS}`)).toBeNull();
+      expect(screen.queryByTestId(`agent-setup-tick-${SENDERS}`)).toBeNull();
+      expect(screen.getByTestId(`agent-setup-later-${SENDERS}`)).toBeTruthy();
+
+      await userEvent.selectOptions(
+        await screen.findByTestId(`agent-setup-senders-add-${SENDERS}`),
+        LEE,
+      );
+      await userEvent.click(screen.getByTestId(`agent-setup-done-${SENDERS}`));
+      const thanks = await screen.findByTestId("agent-setup-mine-thanks");
+      expect(thanks).toHaveTextContent("Thanks, Mark");
+      expect(thanks).toHaveTextContent("Dana can see it's done. Nothing else is needed from you.");
     },
     SLOW,
   );
