@@ -558,8 +558,8 @@ describe("Home's agent being set up", () => {
     const api = fakeApi({
       ...base,
       "GET /api/overview": () => overview(),
-      // Not started yet, so not among Home's services.
-      "GET /api/table": () => tableView(),
+      // Not started yet, so not among Home's services; the table says one is being set up.
+      "GET /api/table": () => tableView({ settingUp: true }),
       "GET /api/getting-started/agents": () => ({
         agents: [
           {

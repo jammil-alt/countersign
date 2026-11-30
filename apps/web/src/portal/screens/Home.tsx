@@ -121,11 +121,10 @@ export function HomeScreen() {
   const isAdmin =
     (session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0])?.role ===
     "client_admin";
-  // AS5: the client admin's "<agent> needs N things from you". Asked of the setup route itself
-  // (it lists agents on the bench, and the card hides when nothing needs this person): Home's
-  // services are only agents started (active or paused), so an agent not started yet, the very
-  // one being set up, was never among them and the card never showed.
-  const settingUp = isAdmin;
+  // AS5: the client admin's "<agent> needs N things from you", asked only while an agent is being
+  // set up. The table says so (`settingUp`): its services are only agents started (active or
+  // paused), so an agent not started yet, the very one being set up, is never among them.
+  const settingUp = isAdmin && data?.settingUp === true;
 
   return (
     <Page testId="portal-home">

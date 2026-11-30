@@ -139,6 +139,12 @@ export const TableView = z.object({
   // v0.19: the client's area owners and the areas it doesn't use yet (§10.15 "Home").
   owners: z.array(HomeOwner).default([]),
   ideas: z.array(HomeIdea).default([]),
+  /**
+   * Agent setup AS5: an agent of this client is being set up (on the bench, not started), so Home
+   * asks the setup route for the client admin's "<agent> needs N things from you". Not started
+   * means not among `services`, which are only agents started (active or paused).
+   */
+  settingUp: z.boolean().default(false),
 });
 export type TableView = z.infer<typeof TableView>;
 
