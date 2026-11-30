@@ -872,6 +872,22 @@ describe("person steps", () => {
     }
   });
 
+  it("handles a declined question per onReject", async () => {
+    for (const onReject of ["stop", "continue"] as const) {
+      const h = new Harness();
+      const runner = new FakeStepRunner({ onWait: "block" });
+      runner.onWaitStarted = (_n, type) => runner.deliver(type, { approved: false, by: "u-1" });
+      const result = await executeProcess(
+        runner,
+        h.context(),
+        wf([person({ mode: "ask", title: "Which?", onReject })]),
+        {},
+      );
+      expect(h.row("ok")?.output).toMatchObject({ approved: false, answer: null });
+      expect(result.status).toBe(onReject === "stop" ? "cancelled" : "succeeded");
+    }
+  });
+
   it("asks a question and returns the answer", async () => {
     const h = new Harness();
     const runner = new FakeStepRunner({ onWait: "block" });
