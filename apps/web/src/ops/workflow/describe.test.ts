@@ -91,7 +91,7 @@ describe("a v4 step's detail line", () => {
       ],
     } as unknown as AgentBundle["workflows"][number]["workflow"];
     const workflows = [{ slug: "a", name: "A", enabled: true, workflow }];
-    expect(workflowStats({ workflows })).toEqual({ steps: 2, forks: 1, workflows: 1 });
+    expect(workflowStats({ workflows })).toEqual({ steps: 2, forks: 1, skills: 0, workflows: 1 });
   });
 
   // S4.9 (QA TP1): 14, 18 and 13 steps for one agent: the agent's count adds up every workflow.

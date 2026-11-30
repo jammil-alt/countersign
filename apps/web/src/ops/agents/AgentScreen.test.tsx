@@ -236,7 +236,10 @@ describe("AgentScreen", () => {
       expect(chips).toHaveTextContent("Fork");
       expect(chips).toHaveTextContent("Do");
       expect(screen.getByTestId("agent-how-it-works")).toHaveTextContent("4 steps, 1 fork");
-      expect(screen.getByTestId("agent-bar-line")).toHaveTextContent("4 steps · 1 fork");
+      // QA2 LB4: the skills its steps use (docs.find-support), not the definition's two, as the
+      // Library's workflow card counts them.
+      expect(screen.getByTestId("agent-bar-line")).toHaveTextContent("4 steps · 1 fork · 1 skill");
+      expect(screen.getByTestId("agent-bar-line")).not.toHaveTextContent("2 skills");
       expect(screen.queryByText(/does not match the agent bundle schema/)).toBeNull();
     });
 

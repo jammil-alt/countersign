@@ -765,9 +765,8 @@ function AgentBar({
     // S4.9: "18 steps in 3 workflows", one labelled count.
     stats ? stepCountWords(stats) : null,
     stats && stats.forks > 0 ? plural(stats.forks, "fork") : null,
-    bundle && bundle.definition.skills.length > 0
-      ? plural(bundle.definition.skills.length, "skill")
-      : null,
+    // QA2 LB4: the skills its steps use, as the Library's workflow card counts them.
+    stats && stats.skills > 0 ? plural(stats.skills, "skill") : null,
   ].filter(Boolean);
   const client = view.kind === "client" && view.tenantId ? view.tenantId : null;
   return (
