@@ -329,7 +329,7 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
 function Note({ text }: { text: string }) {
   if (/^https?:\/\/\S+$/.test(text)) {
     return (
-      <a href={text} target="_blank" rel="noreferrer" className="text-link underline">
+      <a href={text} target="_blank" rel="noreferrer" className="ds-btn ds-btn--link">
         {text}
       </a>
     );

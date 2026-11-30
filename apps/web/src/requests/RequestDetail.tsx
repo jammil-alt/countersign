@@ -39,7 +39,7 @@ function Detail({ d, reload }: { d: PortalWorkRequestDetail; reload: () => void 
   };
   return (
     <>
-      <Link to="/requests" className="text-sm">
+      <Link to="/requests" className="ds-btn ds-btn--link self-start">
         {t("requests.back")}
       </Link>
       <PageHeader

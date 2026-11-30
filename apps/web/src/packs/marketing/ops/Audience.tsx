@@ -176,7 +176,7 @@ function Places({
                     ) : (
                       <button
                         type="button"
-                        className="text-link hover:underline"
+                        className="ds-btn ds-btn--link"
                         onClick={() => open(p.key)}
                         data-testid={`marketing-audience-open-${p.key ?? "unknown"}`}
                       >

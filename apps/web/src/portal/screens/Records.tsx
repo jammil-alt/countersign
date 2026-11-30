@@ -190,7 +190,7 @@ function RecordsTable({
   const { t } = i18n;
   const rowLink = useRowLink();
   const open = (id: string, label: string) => (
-    <Link to={`/records/${id}`} className="font-medium text-ink hover:underline">
+    <Link to={`/records/${id}`} className="ds-btn ds-btn--link">
       {label}
     </Link>
   );

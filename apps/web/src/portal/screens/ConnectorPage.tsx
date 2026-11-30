@@ -94,7 +94,7 @@ export function ConnectorPageScreen() {
   return (
     <Page testId="portal-connector">
       <nav className="text-sm text-ink-muted" aria-label={t("connectors.crumbs")}>
-        <Link to={PORTAL_PATHS.connectors} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.connectors} className="ds-btn ds-btn--link">
           {t("nav.connectors")}
         </Link>{" "}
         / {page.data?.connector.name ?? connector}
@@ -784,10 +784,7 @@ function UsedByRow({
       data-testid={`used-by-${state.agent.id}`}
     >
       <div className="min-w-0 flex-1">
-        <Link
-          to={PORTAL_PATHS.agent(state.agent.id)}
-          className="font-medium text-ink hover:underline"
-        >
+        <Link to={PORTAL_PATHS.agent(state.agent.id)} className="ds-btn ds-btn--link">
           {state.agent.name}
         </Link>
         {needs.length > 0 ? (

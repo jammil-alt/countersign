@@ -698,7 +698,7 @@ function Body(
             ).{" "}
             <button
               type="button"
-              className="font-medium underline"
+              className="ds-btn ds-btn--link"
               data-testid="steps-kept-restore"
               onClick={() => {
                 edit(offer.workflow);
@@ -710,7 +710,7 @@ function Body(
             or{" "}
             <button
               type="button"
-              className="underline"
+              className="ds-btn ds-btn--link"
               data-testid="steps-kept-discard"
               onClick={() => {
                 forgetKept(agent.id, props.workflow);
@@ -1076,7 +1076,7 @@ export function PublishIssues(props: {
                   {i.at || fix.elsewhere?.open ? (
                     <button
                       type="button"
-                      className="text-slate underline"
+                      className="ds-btn ds-btn--link"
                       data-testid="publish-issue-show"
                       onClick={() => props.onPick(fix.elsewhere?.open ?? i.at ?? "")}
                     >
@@ -1092,7 +1092,7 @@ export function PublishIssues(props: {
       {issues.length > ISSUES_SHOWN ? (
         <button
           type="button"
-          className="self-start text-slate underline"
+          className="ds-btn ds-btn--link self-start"
           data-testid="publish-issues-toggle"
           onClick={props.onToggle}
         >

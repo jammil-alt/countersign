@@ -28,7 +28,7 @@ export function ActivityRow({
       {badge ? <span className="ui-activity__badge">{badge}</span> : null}
       <span className="ui-activity__text">
         {to ? (
-          <Link to={to} className="text-ink hover:underline">
+          <Link to={to} className="ds-btn ds-btn--link">
             {children}
           </Link>
         ) : (

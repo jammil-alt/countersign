@@ -69,7 +69,7 @@ export function RecordDetail({ record, hrefs }: { record: RecordView; hrefs: Rec
       return (
         <PageHeader
           title={
-            <Link to={hrefs.document(record.documentId)} className="hover:underline">
+            <Link to={hrefs.document(record.documentId)} className="ds-btn ds-btn--link">
               {record.filename}
             </Link>
           }
@@ -115,7 +115,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
             <Fact label={t("document.vendor")}>
               {txn.vendor ? (
-                <Link to={hrefs.record(txn.vendor.id)} className="text-link underline">
+                <Link to={hrefs.record(txn.vendor.id)} className="ds-btn ds-btn--link">
                   {txn.vendor.name}
                 </Link>
               ) : (
@@ -144,7 +144,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
             <p className="mt-2 text-sm">
               <Link
                 to={hrefs.record(txn.rawRecordId)}
-                className="text-link underline"
+                className="ds-btn ds-btn--link"
                 data-testid="record-raw-link"
               >
                 {t("record.asItArrived")}
@@ -206,10 +206,7 @@ function TransactionDetail({ txn, hrefs }: { txn: Transaction; hrefs: RecordHref
                     key={d.id}
                     className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0"
                   >
-                    <Link
-                      to={hrefs.document(d.id)}
-                      className="font-medium text-ink hover:underline"
-                    >
+                    <Link to={hrefs.document(d.id)} className="ds-btn ds-btn--link">
                       {d.filename}
                     </Link>
                     <Badge tone={s.tone}>{s.label}</Badge>
@@ -367,7 +364,7 @@ function BriefList({
             {items.map((b) => (
               <tr key={b.id}>
                 <td>
-                  <Link to={hrefs.record(b.id)} className="font-medium text-ink hover:underline">
+                  <Link to={hrefs.record(b.id)} className="ds-btn ds-btn--link">
                     {txnKind(b.txnKind, i18n)}
                   </Link>
                 </td>

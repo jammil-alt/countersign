@@ -175,7 +175,7 @@ export function NewClientScreen() {
     <Page width="narrow" testId="ops-new-client-page">
       <PageHeader
         eyebrow={
-          <Link to={OPS_PATHS.clients} className="hover:underline">
+          <Link to={OPS_PATHS.clients} className="ds-btn ds-btn--link">
             Clients
           </Link>
         }

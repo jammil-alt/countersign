@@ -300,7 +300,7 @@ function SloanCard() {
           <p className="text-sm text-ink">{t("settingsPage.sloanBody")}</p>
           <Link
             to={PORTAL_PATHS.sloan}
-            className="text-sm text-link hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid="portal-settings-sloan-open"
           >
             {t("settingsPage.sloanOpen")}
@@ -407,7 +407,7 @@ function WhoApproves() {
       </p>
       <p className="mt-1 text-sm text-ink-muted">
         {t("settings.approvals.howToChange")}{" "}
-        <Link to={PORTAL_PATHS.connectors} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.connectors} className="ds-btn ds-btn--link">
           {t("settings.approvals.accountsLink")}
         </Link>
       </p>

@@ -95,10 +95,7 @@ export function MarketingPageDetailScreen() {
     <MarketingLayout
       title={path || "Page"}
       subtitle={
-        <Link
-          to={withKept(MARKETING_PATHS.pages(clientId), kept)}
-          className="text-link hover:underline"
-        >
+        <Link to={withKept(MARKETING_PATHS.pages(clientId), kept)} className="ds-btn ds-btn--link">
           All pages
         </Link>
       }

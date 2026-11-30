@@ -81,11 +81,7 @@ export function AgentFiguresStrip({
       meta={periodLabel(thisMonth.from, thisMonth.to, i18n.intl)}
       action={
         linked ? (
-          <Link
-            to={reportPath}
-            className="text-sm text-link hover:underline"
-            data-testid="agent-full-report"
-          >
+          <Link to={reportPath} className="ds-btn ds-btn--link" data-testid="agent-full-report">
             {t("agent.fullReport")}
           </Link>
         ) : null

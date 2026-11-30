@@ -199,7 +199,7 @@ function RequestList({ onOpen }: { onOpen(ref: string): void }) {
                         <td className="px-4 py-3">
                           <button
                             type="button"
-                            className="text-left font-medium text-ink hover:text-slate hover:underline"
+                            className="ds-btn ds-btn--link text-left"
                             data-testid={`dev-queue-open-${r.ref}`}
                             onClick={() => onOpen(r.ref)}
                           >
@@ -232,7 +232,7 @@ function RequestList({ onOpen }: { onOpen(ref: string): void }) {
                               href={r.prUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-slate hover:underline"
+                              className="ds-btn ds-btn--link"
                             >
                               PR
                             </a>
@@ -384,7 +384,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
                     href={r.prUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-slate hover:underline"
+                    className="ds-btn ds-btn--link"
                   >
                     {r.prUrl.replace("https://github.com/", "")}
                   </a>
@@ -592,7 +592,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
           <ul className="flex flex-col gap-2 text-sm">
             {r.links.map((l) => (
               <li key={l.id}>
-                <Link to={`/ops/builds/${l.buildId}`} className="text-slate hover:underline">
+                <Link to={`/ops/builds/${l.buildId}`} className="ds-btn ds-btn--link">
                   {l.buildTitle}
                 </Link>
                 <span className="text-ink-muted">

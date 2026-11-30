@@ -244,7 +244,7 @@ function FileBody({
           <ul className="ui-card__body m-0 flex list-none flex-col gap-1.5 text-sm">
             {detail.deals.map((d) => (
               <li key={d.id}>
-                <Link to={OPS_PATHS.deal(d.id)} className="text-ink hover:underline">
+                <Link to={OPS_PATHS.deal(d.id)} className="ds-btn ds-btn--link">
                   {d.title}
                 </Link>
                 <span className="ml-2 text-xs text-ink-muted">

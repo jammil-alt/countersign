@@ -104,7 +104,7 @@ export default function SavedViews({
         {admin && v.mine ? (
           <button
             type="button"
-            className="ml-1 text-ink-muted underline hover:text-ink"
+            className="ds-btn ds-btn--link ml-1"
             disabled={busy}
             onClick={() =>
               void act(() =>

@@ -89,7 +89,9 @@ function EnhancementView({ detail, reload }: { detail: EnhancementDetail; reload
             {detail.asks.map((a) => (
               <li key={a.id}>
                 <div className="text-sm">
-                  <Link to={OPS_PATHS.client(a.client.id)}>{a.client.name}</Link>
+                  <Link className="ds-btn ds-btn--link" to={OPS_PATHS.client(a.client.id)}>
+                    {a.client.name}
+                  </Link>
                   {a.raisedBy ? ` · ${a.raisedBy}` : ""} · {shortDate(a.createdAt)}
                 </div>
                 <p className="whitespace-pre-wrap">{a.text}</p>

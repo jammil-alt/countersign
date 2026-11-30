@@ -276,7 +276,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged(): void }) {
       {data.conversation.client ? (
         <p className="text-sm text-ink-muted">
           About{" "}
-          <Link className="underline" to={`/ops/clients/${data.conversation.client.id}`}>
+          <Link className="ds-btn ds-btn--link" to={`/ops/clients/${data.conversation.client.id}`}>
             {data.conversation.client.name}
           </Link>
         </p>

@@ -59,7 +59,7 @@ export function OwnerCheckLines({
                 {" · "}
                 <Link
                   to={`/ops/runs/${runId}?tab=details`}
-                  className="text-link underline"
+                  className="ds-btn ds-btn--link"
                   data-testid={`ops-run-owner-check-decision-${c.id}`}
                 >
                   the owner's note
@@ -183,7 +183,7 @@ export function RunAuditCard({
                 </span>
                 {m.note ? <span className="mt-1 block">{m.note}</span> : null}
                 {m.inboxItemId ? (
-                  <Link to="/ops/inbox" className="text-link underline">
+                  <Link to="/ops/inbox" className="ds-btn ds-btn--link">
                     Its item in Escalations
                   </Link>
                 ) : null}

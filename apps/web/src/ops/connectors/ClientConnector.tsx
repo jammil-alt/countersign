@@ -87,7 +87,7 @@ function ClientConnector({ clientId, connector }: { clientId: string; connector:
       <div>
         <Link
           to={`/ops/clients/${clientId}/connections`}
-          className="text-sm text-link hover:underline"
+          className="ds-btn ds-btn--link"
           data-testid="ops-client-connector-back"
         >
           Connectors

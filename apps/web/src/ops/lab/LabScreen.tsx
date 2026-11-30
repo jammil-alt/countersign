@@ -603,11 +603,7 @@ function AgentTable({ items: rows }: { items: Item[] }) {
                   <span className="flex min-w-[16rem] items-center gap-3 py-1">
                     <AgentBadge name={i.name} seed={i.id} size="sm" />
                     <span className="flex min-w-0 flex-col">
-                      <Link
-                        to={i.to}
-                        state={handOver(i.id)}
-                        className="font-medium text-ink hover:underline"
-                      >
+                      <Link to={i.to} state={handOver(i.id)} className="ds-btn ds-btn--link">
                         {i.name}
                       </Link>
                       {i.role ? (
@@ -646,7 +642,7 @@ function DiscardedList({ agents }: { agents: AgentSummary[] }) {
             <Link
               to={`/ops/templates/${a.slug}`}
               state={handOver(a.id)}
-              className="text-sm text-link hover:underline"
+              className="ds-btn ds-btn--link"
             >
               {a.name}
             </Link>

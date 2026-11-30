@@ -313,7 +313,7 @@ function EmailLink({ onSetUp }: { onSetUp: (status: SecondFactorStatus) => void 
           </Button>
           <button
             type="button"
-            className="text-left text-sm text-link hover:underline"
+            className="ds-btn ds-btn--link text-left"
             disabled={busy}
             onClick={() => void send()}
             data-testid="second-step-email-again"
@@ -466,11 +466,7 @@ function TotpSetup({
         </div>
       ) : null}
       {otpauthUri ? (
-        <a
-          href={otpauthUri}
-          className="text-sm text-link hover:underline"
-          data-testid="second-step-open-app"
-        >
+        <a href={otpauthUri} className="ds-btn ds-btn--link" data-testid="second-step-open-app">
           {t("secondStep.totp.openApp")}
         </a>
       ) : null}
@@ -553,7 +549,7 @@ function PhoneSetup({
       <Button type="submit" variant="primary" disabled={busy} data-testid="second-step-send">
         {t("secondStep.phone.send")}
       </Button>
-      <button type="button" className="text-sm text-link hover:underline" onClick={onBack}>
+      <button type="button" className="ds-btn ds-btn--link" onClick={onBack}>
         {t("secondStep.otherMethod")}
       </button>
     </form>
@@ -646,7 +642,7 @@ function EnterCode({
           {phone ? (
             <button
               type="button"
-              className="text-left text-sm text-link hover:underline"
+              className="ds-btn ds-btn--link text-left"
               disabled={sending}
               onClick={() => void send()}
               data-testid="second-step-resend"
@@ -663,7 +659,7 @@ function EnterCode({
             <button
               key={m.kind}
               type="button"
-              className="text-left text-sm text-link hover:underline"
+              className="ds-btn ds-btn--link text-left"
               onClick={() => onOther(m)}
               data-testid={`second-step-other-${m.kind}`}
             >
@@ -675,7 +671,7 @@ function EnterCode({
       {onPhone ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ds-btn ds-btn--link text-left"
           onClick={onPhone}
           data-testid="second-step-use-phone"
         >
@@ -685,7 +681,7 @@ function EnterCode({
       {onRecovery ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ds-btn ds-btn--link text-left"
           onClick={onRecovery}
           data-testid="second-step-use-recovery"
         >
@@ -812,7 +808,7 @@ function PhoneApproval({
       ) : null}
       <button
         type="button"
-        className="text-left text-sm text-link hover:underline"
+        className="ds-btn ds-btn--link text-left"
         onClick={onCode}
         data-testid="second-step-use-code"
       >
@@ -821,7 +817,7 @@ function PhoneApproval({
       {onRecovery ? (
         <button
           type="button"
-          className="text-left text-sm text-link hover:underline"
+          className="ds-btn ds-btn--link text-left"
           onClick={onRecovery}
           data-testid="second-step-use-recovery"
         >
@@ -984,11 +980,7 @@ function UseRecovery({ onBack, onPassed }: { onBack: () => void; onPassed: () =>
       >
         {t("secondStep.recovery.use")}
       </Button>
-      <button
-        type="button"
-        className="text-left text-sm text-link hover:underline"
-        onClick={onBack}
-      >
+      <button type="button" className="ds-btn ds-btn--link text-left" onClick={onBack}>
         {t("secondStep.recovery.back")}
       </button>
     </form>
@@ -1040,7 +1032,7 @@ function SignOutLink({ onSignOut }: { onSignOut: () => Promise<void> }) {
     <p className="mt-6 text-center text-sm">
       <button
         type="button"
-        className="text-ink-muted hover:text-ink hover:underline"
+        className="ds-btn ds-btn--link"
         onClick={() => void onSignOut()}
         data-testid="second-step-sign-out"
       >

@@ -372,7 +372,7 @@ export function MarketingContentScreen() {
                           <td>
                             <Link
                               to={MARKETING_PATHS.contentPage(clientId, p.id)}
-                              className="font-medium text-ink hover:underline"
+                              className="ds-btn ds-btn--link"
                               data-testid="marketing-content-row-open"
                             >
                               {p.title || "Untitled"}

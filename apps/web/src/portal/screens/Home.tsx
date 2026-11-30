@@ -451,7 +451,7 @@ function WeeklyCard({ table }: { table: SentWeekly }) {
       footer={
         <Link
           to={PORTAL_PATHS.weekly}
-          className="text-sm text-link hover:underline"
+          className="ds-btn ds-btn--link"
           data-testid="home-weekly-open"
         >
           {t("home.weekly.open")}
@@ -484,7 +484,7 @@ function Latest({ recent }: { recent: TableView["recent"] }) {
       testId="table-latest"
       title={t("table.latest")}
       meta={
-        <Link to={PORTAL_PATHS.runs} className="text-sm text-link hover:underline">
+        <Link to={PORTAL_PATHS.runs} className="ds-btn ds-btn--link">
           {t("table.seeAllRuns")}
         </Link>
       }
@@ -565,11 +565,7 @@ function NeedsYou({
       testId="table-desk"
       title={t("home.needsYou")}
       footer={
-        <Link
-          to={PORTAL_PATHS.inbox}
-          className="text-sm text-link hover:underline"
-          data-testid="home-open-inbox"
-        >
+        <Link to={PORTAL_PATHS.inbox} className="ds-btn ds-btn--link" data-testid="home-open-inbox">
           {more > 0 ? t("home.moreInInbox", { count: more }) : t("home.openInbox")}
         </Link>
       }
@@ -763,7 +759,7 @@ function LeadNote({ lead }: { lead: NonNullable<TableView["lead"]> }) {
       ) : (
         <button
           type="button"
-          className="self-start text-sm text-copper-ink hover:underline"
+          className="ds-btn ds-btn--link self-start"
           onClick={() => {
             setOpen(true);
             setState("idle");
@@ -799,7 +795,7 @@ function FindingRow({ finding: f }: { finding: PortalFinding }) {
       {/* What to do, step by step, is on the item in the Inbox: Home stays a short list. */}
       <Link
         to={PORTAL_PATHS.inbox}
-        className="self-start text-sm text-link hover:underline"
+        className="ds-btn ds-btn--link self-start"
         data-testid={`portal-finding-open-${f.id}`}
       >
         {t("table.openItem")}

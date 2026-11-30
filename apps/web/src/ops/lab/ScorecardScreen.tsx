@@ -93,10 +93,7 @@ function Versions({ rows }: { rows: ScorecardRow[] }) {
           {rows.map((r) => (
             <tr key={`${r.suiteRunId}/${r.workflow}`} data-testid={`scorecard-row-${r.suiteRunId}`}>
               <td>
-                <Link
-                  to={`/ops/templates/${r.templateSlug}`}
-                  className="font-medium text-ink hover:underline"
-                >
+                <Link to={`/ops/templates/${r.templateSlug}`} className="ds-btn ds-btn--link">
                   {r.templateName}
                 </Link>
               </td>

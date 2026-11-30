@@ -723,11 +723,11 @@ function AgentBar({
               <div className="ui-crumbs mb-1.5" data-testid="agent-bar-crumbs">
                 <p className="eyebrow text-ink-muted">
                   {view.kind === "client" && view.tenantId ? (
-                    <Link to={OPS_PATHS.client(view.tenantId)} className="hover:underline">
+                    <Link to={OPS_PATHS.client(view.tenantId)} className="ds-btn ds-btn--link">
                       {clientName ?? "Client"}
                     </Link>
                   ) : (
-                    <Link to={OPS_PATHS.lab} className="hover:underline">
+                    <Link to={OPS_PATHS.lab} className="ds-btn ds-btn--link">
                       Agent lab
                     </Link>
                   )}

@@ -294,10 +294,7 @@ function TriggerItem({
         {isClient ? (
           <span className="text-sm">
             {lastFired ? (
-              <Link
-                to={`/ops/runs/${lastFired.runId}`}
-                className="figures text-link hover:underline"
-              >
+              <Link to={`/ops/runs/${lastFired.runId}`} className="ds-btn ds-btn--link figures">
                 Last fired {lastFired.mode === "test" ? "Test · " : ""}
                 {shortTime(lastFired.at)}
               </Link>

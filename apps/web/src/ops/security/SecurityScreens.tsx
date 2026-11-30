@@ -140,7 +140,7 @@ export function SecurityOverviewScreen() {
               {open.map((c) => (
                 <tr key={c.id} data-testid={`ops-security-open-${c.id}`}>
                   <td className="text-ink">
-                    <Link to={`${SECURITY_PATHS.controls}#${c.id}`} className="hover:underline">
+                    <Link to={`${SECURITY_PATHS.controls}#${c.id}`} className="ds-btn ds-btn--link">
                       <span className="font-mono text-ink-muted">{c.id}</span> {c.title}
                     </Link>
                   </td>
@@ -183,7 +183,7 @@ function FrameworkCard({ summary }: { summary: ReturnType<typeof frameworkSummar
       <p className="mt-3 text-sm text-ink-muted">{FRAMEWORK_SCOPE[framework]}</p>
       <Link
         to={`${SECURITY_PATHS.controls}?framework=${framework}`}
-        className="mt-3 inline-block text-sm text-slate hover:underline"
+        className="ds-btn ds-btn--link mt-3"
       >
         See its controls
       </Link>
@@ -356,7 +356,7 @@ export function ControlRow({
             <li key={`${e.kind}:${e.ref}`} className="text-ink-muted">
               {EVIDENCE_KIND_NAMES[e.kind]}:{" "}
               {e.ref.startsWith("/ops") ? (
-                <Link to={e.ref} className="text-slate hover:underline">
+                <Link to={e.ref} className="ds-btn ds-btn--link">
                   {e.ref}
                 </Link>
               ) : (
@@ -515,7 +515,7 @@ export function SecurityPoliciesScreen() {
                   <td>{r.how}</td>
                   <td>
                     {r.where.startsWith("/ops") ? (
-                      <Link to={r.where} className="text-slate hover:underline">
+                      <Link to={r.where} className="ds-btn ds-btn--link">
                         Open
                       </Link>
                     ) : (
@@ -568,7 +568,7 @@ export function SecurityClientsScreen() {
                   {data.clients.map((c) => (
                     <tr key={c.id} data-testid={`ops-security-client-${c.id}`}>
                       <td className="text-ink">
-                        <Link to={SECURITY_PATHS.client(c.id)} className="hover:underline">
+                        <Link to={SECURITY_PATHS.client(c.id)} className="ds-btn ds-btn--link">
                           {c.name}
                         </Link>
                         {c.sandbox ? <Tag className="ml-2">Sandbox</Tag> : null}

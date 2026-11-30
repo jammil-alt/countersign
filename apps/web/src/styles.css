@@ -725,6 +725,13 @@ button.sop-party:hover {
   .sop-layout {
     display: block;
   }
+  /* On paper a link button is just its words. */
+  .sop .ds-btn--link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
   .sop-step,
   .sop .ds-card {
     break-inside: avoid;

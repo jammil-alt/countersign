@@ -189,7 +189,7 @@ function ReadinessRow({
         <div className="min-w-0 flex-1">
           <Link
             to={clientConnectorPath(clientId, c.connector, agentId)}
-            className="font-medium text-ink hover:underline"
+            className="ds-btn ds-btn--link"
           >
             {c.name}
           </Link>

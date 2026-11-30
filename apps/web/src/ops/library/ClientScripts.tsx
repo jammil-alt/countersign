@@ -56,7 +56,7 @@ export function ClientScriptTools() {
             ))}
           </Select>
           {clientId ? <span>{counted(tools.length, "script")}</span> : null}
-          <Link to={`${LIBRARY_PATHS.browserSites}#scripts`} className="text-ink hover:underline">
+          <Link to={`${LIBRARY_PATHS.browserSites}#scripts`} className="ds-btn ds-btn--link">
             Record or publish
           </Link>
         </>

@@ -32,7 +32,7 @@ export function PortalBusinessHours({ isAdmin }: { isAdmin: boolean }) {
                 {t("businessHours.zoneNote")}{" "}
                 <Link
                   to={askSloan(t("businessHours.zonePrompt"))}
-                  className="text-link hover:underline"
+                  className="ds-btn ds-btn--link"
                   data-testid="portal-business-hours-zone-ask"
                 >
                   {t("businessHours.zoneLink")}

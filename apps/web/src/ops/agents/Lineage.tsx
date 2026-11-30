@@ -64,7 +64,7 @@ export function AgentLineage({
   const templateLink = templateSlug ? (
     <Link
       to={`/ops/templates/${templateSlug}`}
-      className="text-link hover:underline"
+      className="ds-btn ds-btn--link"
       data-testid="agent-lineage-template"
     >
       {name}
@@ -101,7 +101,7 @@ export function AgentLineage({
       {view.linked && update?.available ? (
         <Link
           to={`/ops/agents/${view.id}/merge?mode=update`}
-          className="text-link hover:underline"
+          className="ds-btn ds-btn--link"
           data-testid="agent-lineage-update-link"
         >
           Update from template ({plural(update.behind, "version")} behind)
@@ -125,7 +125,7 @@ function TemplateLineage({ view }: { view: AgentSummary }) {
               {i > 0 ? ", " : ""}
               <Link
                 to={`/ops/clients/${u.client.id}/agents/${u.agent.slug}`}
-                className="text-link hover:underline"
+                className="ds-btn ds-btn--link"
               >
                 {u.client.name}
               </Link>

@@ -495,7 +495,7 @@ function SloanRail() {
           // What Sloan passes to us lands under "Ask for a change", with our answers.
           <Link
             to={PORTAL_PATHS.sloanChange}
-            className="text-sm text-link hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid="portal-sloan-requests"
           >
             {t("sloan.requests")}
@@ -523,7 +523,7 @@ function SloanRail() {
                   {t("sloan.reach.email")}{" "}
                   <a
                     href={`mailto:${reach.data.email}`}
-                    className="text-link hover:underline break-all"
+                    className="ds-btn ds-btn--link break-all"
                     data-testid="portal-sloan-reach-email"
                   >
                     {reach.data.email}
@@ -537,7 +537,7 @@ function SloanRail() {
                   {t("sloan.reach.text")}{" "}
                   <a
                     href={`sms:${reach.data.phone}`}
-                    className="text-link hover:underline"
+                    className="ds-btn ds-btn--link"
                     data-testid="portal-sloan-reach-phone"
                   >
                     {reach.data.phone}

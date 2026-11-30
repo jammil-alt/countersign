@@ -309,7 +309,11 @@ function WorkTable({
                 </td>
                 <td>
                   {i.client ? (
-                    <Link to={OPS_PATHS.client(i.client.id)} onClick={(e) => e.stopPropagation()}>
+                    <Link
+                      className="ds-btn ds-btn--link"
+                      to={OPS_PATHS.client(i.client.id)}
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {i.client.name}
                     </Link>
                   ) : i.asks ? (

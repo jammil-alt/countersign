@@ -244,7 +244,7 @@ function TestBench({
                               <td className="figures">
                                 <button
                                   type="button"
-                                  className="text-link hover:underline"
+                                  className="ds-btn ds-btn--link"
                                   onClick={() => setSelected(r.id)}
                                 >
                                   {shortTime(r.createdAt)}
@@ -317,7 +317,7 @@ function SuiteResults({ id }: { id: string }) {
                   </span>
                   <span className="flex items-center gap-3">
                     {r.runId ? (
-                      <Link to={`/ops/runs/${r.runId}`} className="text-sm text-link underline">
+                      <Link to={`/ops/runs/${r.runId}`} className="ds-btn ds-btn--link">
                         Open the run
                       </Link>
                     ) : null}
@@ -608,7 +608,7 @@ function TestRunsCard({
       title="Test runs"
       testId="agent-test-runs"
       meta={
-        <Link to={base} className="text-sm text-link">
+        <Link to={base} className="ds-btn ds-btn--link">
           All runs
         </Link>
       }
@@ -643,7 +643,7 @@ function TestRunsCard({
                 <span className="w-28 shrink-0 text-sm text-ink-muted figures">
                   {shortTime(r.startedAt ?? r.createdAt)}
                 </span>
-                <Link to={`/ops/runs/${r.id}`} className="truncate text-ink hover:underline">
+                <Link to={`/ops/runs/${r.id}`} className="ds-btn ds-btn--link truncate">
                   {r.workflowName ?? r.workflowSlug.replace(/[-_]+/g, " ")}
                 </Link>
               </span>

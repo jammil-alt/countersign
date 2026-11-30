@@ -65,7 +65,11 @@ export function SnoozedList({
                 {t.snoozedUntil ? `${W.backAt} ${EN.fmt.dateTime(t.snoozedUntil)}` : null}
               </span>
               <span className="flex items-center gap-3">
-                {t.about?.href ? <Link to={t.about.href}>Open</Link> : null}
+                {t.about?.href ? (
+                  <Link className="ds-btn ds-btn--link" to={t.about.href}>
+                    Open
+                  </Link>
+                ) : null}
                 <button
                   type="button"
                   className="ds-btn ds-btn--link text-sm"

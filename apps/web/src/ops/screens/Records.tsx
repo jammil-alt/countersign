@@ -298,7 +298,7 @@ function TransactionsTable({
           <tr key={t.id} data-testid={`ops-records-row-${t.id}`}>
             <td className="text-ink figures">{day(t.txnDate)}</td>
             <td>
-              <Link to={`${base}/records/${t.id}`} className="font-medium text-ink hover:underline">
+              <Link to={`${base}/records/${t.id}`} className="ds-btn ds-btn--link">
                 {txnKind(t.txnKind)}
               </Link>
               {t.deleted ? <Badge className="ml-2">Deleted at source</Badge> : null}
@@ -342,7 +342,7 @@ function VendorsTable({
         {rows.map((v) => (
           <tr key={v.id} data-testid={`ops-records-row-${v.id}`}>
             <td>
-              <Link to={`${base}/records/${v.id}`} className="font-medium text-ink hover:underline">
+              <Link to={`${base}/records/${v.id}`} className="ds-btn ds-btn--link">
                 {v.name}
               </Link>
               {v.externalId ? (
@@ -388,7 +388,7 @@ function ItemsTable({
         {rows.map((i) => (
           <tr key={i.id} data-testid={`ops-records-row-${i.id}`}>
             <td>
-              <Link to={`${base}/records/${i.id}`} className="font-medium text-ink hover:underline">
+              <Link to={`${base}/records/${i.id}`} className="ds-btn ds-btn--link">
                 {i.name}
               </Link>
               {i.sku ? (

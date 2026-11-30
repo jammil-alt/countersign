@@ -824,7 +824,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
   return (
     <header className="flex flex-col gap-2" data-testid="build-header">
       <p className="eyebrow text-ink-muted">
-        <Link to="/ops/lab?tab=drafts" className="hover:underline">
+        <Link to="/ops/lab?tab=drafts" className="ds-btn ds-btn--link">
           Agent lab · Drafts
         </Link>
       </p>
@@ -858,11 +858,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
         {agentLink ? (
           <>
             {" · "}
-            <Link
-              to={agentLink}
-              className="font-medium text-slate hover:underline"
-              data-testid="build-agent-link"
-            >
+            <Link to={agentLink} className="ds-btn ds-btn--link" data-testid="build-agent-link">
               Open the agent
             </Link>
           </>
@@ -873,7 +869,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
           Started from the issue “{from.itemTitle}” in{" "}
           <Link
             to={`/ops/builds/${from.build.id}#build-item-${from.itemId}`}
-            className="font-medium text-slate hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid="build-started-from-link"
           >
             {from.build.title}
@@ -917,7 +913,7 @@ function IssueLinks({
           Its skill build:{" "}
           <Link
             to={`/ops/builds/${skillBuild.id}`}
-            className="font-medium text-slate hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid={`${testId}-skill`}
           >
             {skillBuild.title}
@@ -930,7 +926,7 @@ function IssueLinks({
           Needs code:{" "}
           <Link
             to={devQueuePath(waitingOn.ref)}
-            className="font-medium text-slate hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid={`${testId}-dev-queue`}
           >
             {waitingOn.ref} in the Dev queue
@@ -1485,11 +1481,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
                 data-testid="build-fit-filter"
               >
                 Showing the {plural(shown.length, `${FIT_WORDS[only].toLowerCase()} row`)}.{" "}
-                <button
-                  type="button"
-                  className="font-medium text-slate hover:underline"
-                  onClick={() => setOnly(null)}
-                >
+                <button type="button" className="ds-btn ds-btn--link" onClick={() => setOnly(null)}>
                   Show all
                 </button>
               </p>
@@ -1895,7 +1887,7 @@ function FitRowView({
             {current && !r.dropped && !r.challenge ? (
               <button
                 type="button"
-                className="text-xs font-medium text-slate hover:underline disabled:opacity-60"
+                className="ds-btn ds-btn--link disabled:opacity-60"
                 disabled={locked && !changing}
                 title={locked && !changing ? "Save or undo your changes first" : undefined}
                 onClick={onChange}
@@ -1923,7 +1915,7 @@ function FitRowView({
           {r.dropped ? null : item ? (
             <button
               type="button"
-              className="mt-1 block text-xs font-medium text-slate hover:underline"
+              className="ds-btn ds-btn--link mt-1 block w-fit"
               onClick={() =>
                 document
                   .getElementById(`build-item-${item.id}`)
@@ -2107,11 +2099,7 @@ function DraftPanel({ detail, busy, act }: PanelProps) {
                   : "Open it in the builder from Drafts"}
               </button>
             ) : null}
-            <Link
-              to={link}
-              className="text-sm font-medium text-slate hover:underline"
-              data-testid="build-open-draft"
-            >
+            <Link to={link} className="ds-btn ds-btn--link" data-testid="build-open-draft">
               {b.kind === "skill" ? "Open the skill's conversation" : "Open the workflow"}
             </Link>
           </span>

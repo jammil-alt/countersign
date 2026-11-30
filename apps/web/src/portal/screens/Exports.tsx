@@ -55,7 +55,7 @@ export function PortalExportsScreen({ embedded = false }: { embedded?: boolean }
     <Page testId="portal-exports-page">
       <div>
         <p className="eyebrow mb-2 text-ink-muted">
-          <Link to={PORTAL_PATHS.settings} className="text-link hover:underline">
+          <Link to={PORTAL_PATHS.settings} className="ds-btn ds-btn--link">
             {t("nav.settings")}
           </Link>
         </p>

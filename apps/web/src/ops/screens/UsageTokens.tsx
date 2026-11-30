@@ -37,10 +37,7 @@ function AgentName({ agent, clientId }: { agent: TokenRow["agent"]; clientId: st
   if (!agent) return <span className="text-ink-muted">No agent (background use)</span>;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Link
-        to={`/ops/clients/${clientId}/agents/${agent.slug}`}
-        className="font-medium text-ink hover:underline"
-      >
+      <Link to={`/ops/clients/${clientId}/agents/${agent.slug}`} className="ds-btn ds-btn--link">
         {agent.name || agent.slug}
       </Link>
       {agent.account ? <Badge>Account agent</Badge> : null}
@@ -61,7 +58,7 @@ function linesFor(view: TokenView, data: TokenReport, label: (model: string) => 
       return data.byClient.map((c) => ({
         key: c.id,
         name: (
-          <Link to={`/ops/clients/${c.id}`} className="font-medium text-ink hover:underline">
+          <Link to={`/ops/clients/${c.id}`} className="ds-btn ds-btn--link">
             {c.name}
           </Link>
         ),

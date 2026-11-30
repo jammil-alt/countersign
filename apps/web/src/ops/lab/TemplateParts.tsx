@@ -97,7 +97,7 @@ export function WhereItRuns({ templateId }: { templateId: string }) {
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <Link
                   to={`/ops/clients/${u.client.id}/agents/${u.agent.slug}`}
-                  className="font-medium text-ink hover:underline"
+                  className="ds-btn ds-btn--link"
                 >
                   {u.client.name}'s copy · {u.agent.serviceName ?? u.agent.name}
                 </Link>
@@ -112,7 +112,7 @@ export function WhereItRuns({ templateId }: { templateId: string }) {
                 {u.agent.linked && u.behind > 0 && res.data?.templateLiveVersion ? (
                   <Link
                     to={`/ops/agents/${u.agent.id}/merge?mode=update`}
-                    className="text-sm text-link hover:underline"
+                    className="ds-btn ds-btn--link"
                     data-testid={`lab-used-by-${u.agent.id}-merge`}
                   >
                     Update it from template v{res.data.templateLiveVersion}
@@ -121,7 +121,7 @@ export function WhereItRuns({ templateId }: { templateId: string }) {
                 {u.customizations > 0 && u.agent.liveVersionId ? (
                   <Link
                     to={`/ops/agents/${u.agent.id}/merge?mode=promote`}
-                    className="text-sm text-link hover:underline"
+                    className="ds-btn ds-btn--link"
                     data-testid={`lab-used-by-${u.agent.id}-promote`}
                   >
                     Promote its changes to the template

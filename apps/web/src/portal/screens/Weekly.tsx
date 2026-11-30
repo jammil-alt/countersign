@@ -212,7 +212,7 @@ function WeeklyTable({
               key={a.id}
               badge={<AgentBadge name={a.name} seed={a.id} size="sm" />}
               end={
-                <Link to={PORTAL_PATHS.agent(a.id)} className="text-sm text-link hover:underline">
+                <Link to={PORTAL_PATHS.agent(a.id)} className="ds-btn ds-btn--link">
                   {t("weekly.details")}
                 </Link>
               }

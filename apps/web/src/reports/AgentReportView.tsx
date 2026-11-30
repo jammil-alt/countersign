@@ -131,12 +131,7 @@ export function AgentReportView({
         title={w("title")}
         meta={periodLabel(report.from, report.to, i18n.intl)}
         action={
-          <a
-            href={csvHref}
-            download
-            className="text-sm text-link hover:underline"
-            data-testid="agent-report-csv"
-          >
+          <a href={csvHref} download className="ds-btn ds-btn--link" data-testid="agent-report-csv">
             {w("csv")}
           </a>
         }
@@ -230,7 +225,7 @@ export function AgentReportView({
                     <tr key={r.person?.id ?? (r.steppedIn ? "us" : "unknown")}>
                       <td>
                         {link ? (
-                          <Link to={link} className="hover:underline">
+                          <Link to={link} className="ds-btn ds-btn--link">
                             {name}
                           </Link>
                         ) : (
@@ -265,7 +260,7 @@ export function AgentReportView({
                   <tr key={c.connector}>
                     <td>
                       {c.filter ? (
-                        <Link to={runsLink(c.filter)} className="hover:underline">
+                        <Link to={runsLink(c.filter)} className="ds-btn ds-btn--link">
                           {c.name}
                         </Link>
                       ) : (
@@ -296,7 +291,15 @@ export function AgentReportView({
               return (
                 <Card
                   key={k.kind}
-                  title={link ? <Link to={link}>{title}</Link> : title}
+                  title={
+                    link ? (
+                      <Link to={link} className="ds-btn ds-btn--link">
+                        {title}
+                      </Link>
+                    ) : (
+                      title
+                    )
+                  }
                   meta={w("records", { count: fmt.number(k.records), runs: fmt.number(k.runs) })}
                 >
                   <ul className="ui-card__body flex flex-col gap-1 text-sm">
@@ -306,7 +309,7 @@ export function AgentReportView({
                       return (
                         <li key={r.id ?? words} className="flex justify-between gap-3">
                           {open ? (
-                            <Link to={open} className="truncate hover:underline">
+                            <Link to={open} className="ds-btn ds-btn--link truncate">
                               {words}
                             </Link>
                           ) : (

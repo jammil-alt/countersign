@@ -529,7 +529,7 @@ export function WaitingOnClientsLine({ waiting }: { waiting: CommandCenter["wait
       {waiting.count === 1 ? "Only they can answer it." : "Only they can answer them."}{" "}
       <Link
         to={`${OPS_PATHS.escalations}?view=clients`}
-        className="text-link hover:underline"
+        className="ds-btn ds-btn--link"
         data-testid="ops-needs-waiting-clients-link"
       >
         See what waits on clients
@@ -698,10 +698,7 @@ function AgentGroup({
         return (
           <tr key={a.id} data-testid={`ops-agent-${a.id}`}>
             <td>
-              <Link
-                to={`/ops/agents/${a.id}`}
-                className="flex items-center gap-2 font-medium text-ink hover:underline"
-              >
+              <Link to={`/ops/agents/${a.id}`} className="ds-btn ds-btn--link gap-2">
                 <AgentBadge name={name} seed={a.id} size="sm" />
                 <span>
                   {name}
@@ -812,10 +809,7 @@ function ClientCards({ data }: { data: CommandCenter }) {
               data-testid={`ops-client-card-${c.id}`}
             >
               <div className="flex items-start justify-between gap-3">
-                <Link
-                  to={OPS_PATHS.client(c.id)}
-                  className="min-w-0 truncate font-medium text-ink hover:underline"
-                >
+                <Link to={OPS_PATHS.client(c.id)} className="ds-btn ds-btn--link min-w-0 truncate">
                   {c.name}
                 </Link>
                 {needsUs > 0 ? (
@@ -1028,7 +1022,7 @@ function RecentRuns() {
               <div className="ui-card__body">
                 <Link
                   to={OPS_PATHS.runs}
-                  className="text-sm text-link hover:underline"
+                  className="ds-btn ds-btn--link"
                   data-testid="ops-recent-all"
                 >
                   All runs
@@ -1109,10 +1103,7 @@ function HealthRow({
             >
               {HEALTH_WORDS[client.status]}
             </StatusChip>
-            <Link
-              to={OPS_PATHS.client(client.id)}
-              className="truncate font-medium text-ink hover:underline"
-            >
+            <Link to={OPS_PATHS.client(client.id)} className="ds-btn ds-btn--link truncate">
               {client.name}
             </Link>
           </span>
@@ -1148,7 +1139,7 @@ function SupervisorFindings({ clientId }: { clientId: string }) {
         !data.supervisor ? (
           <p className="text-sm text-ink-muted">
             No supervisor on this client.{" "}
-            <Link to={OPS_PATHS.client(clientId)} className="text-link underline">
+            <Link to={OPS_PATHS.client(clientId)} className="ds-btn ds-btn--link">
               Add one on the client page
             </Link>
             .

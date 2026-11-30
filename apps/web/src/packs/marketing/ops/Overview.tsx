@@ -187,7 +187,7 @@ function OverviewBody({ clientId, r }: { clientId: string; r: OverviewReport }) 
                   <td className="max-w-[16rem] break-all">
                     <Link
                       to={withKept(MARKETING_PATHS.page(clientId, p.path), kept)}
-                      className="text-link hover:underline"
+                      className="ds-btn ds-btn--link"
                     >
                       {p.path}
                     </Link>
@@ -233,7 +233,7 @@ function OverviewBody({ clientId, r }: { clientId: string; r: OverviewReport }) 
                   <td>
                     <Link
                       to={withKept(MARKETING_PATHS.visits(clientId), kept, { source: s.source })}
-                      className="text-link hover:underline"
+                      className="ds-btn ds-btn--link"
                     >
                       {sourceWords(s.group, s.name)}
                     </Link>

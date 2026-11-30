@@ -730,7 +730,7 @@ function RunRow({
           <Link
             to={`/ops/runs/${r.id}`}
             data-testid={`ops-run-${r.id}-open`}
-            className="text-link hover:underline"
+            className="ds-btn ds-btn--link"
           >
             {opsRunShortTitle(r.subject, short)}
           </Link>
@@ -830,7 +830,7 @@ function SameFailureRow({
       <td className="ops-runs-col-run">
         <button
           type="button"
-          className="text-link hover:underline text-left"
+          className="ds-btn ds-btn--link text-left"
           aria-expanded={expanded}
           onClick={onExpand}
           data-testid={`ops-runs-same-${first.id}-open`}

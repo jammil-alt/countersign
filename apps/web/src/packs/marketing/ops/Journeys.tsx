@@ -101,10 +101,7 @@ function JourneysBody({
 }) {
   const kept = useKeptQuery();
   const pageLink = (path: string) => (
-    <Link
-      to={withKept(MARKETING_PATHS.page(clientId, path), kept)}
-      className="text-link hover:underline"
-    >
+    <Link to={withKept(MARKETING_PATHS.page(clientId, path), kept)} className="ds-btn ds-btn--link">
       {path}
     </Link>
   );
@@ -238,7 +235,7 @@ function JourneysBody({
                       entry: f.entry,
                       goal: "yes",
                     })}
-                    className="text-link hover:underline"
+                    className="ds-btn ds-btn--link"
                   >
                     {countWords(f.goals)}
                   </Link>

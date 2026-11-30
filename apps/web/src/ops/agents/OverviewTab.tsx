@@ -51,7 +51,7 @@ export function OverviewTab({
           title={`How it works · ${stepCountWords(stats)}, ${plural(stats.forks, "fork")}`}
           meta={
             bundle.workflows.length > 0 ? (
-              <Link to={`${base}/workflow`} className="text-sm text-link">
+              <Link to={`${base}/workflow`} className="ds-btn ds-btn--link">
                 Open workflow
               </Link>
             ) : null

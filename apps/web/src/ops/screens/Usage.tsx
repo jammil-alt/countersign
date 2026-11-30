@@ -224,7 +224,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
     return data.clients.map((c) => ({
       key: c.id,
       name: (
-        <Link to={`/ops/clients/${c.id}`} className="font-medium text-ink hover:underline">
+        <Link to={`/ops/clients/${c.id}`} className="ds-btn ds-btn--link">
           {c.name}
         </Link>
       ),
@@ -237,10 +237,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
       key: a.id,
       name: (
         <span className="flex flex-wrap items-center gap-2">
-          <Link
-            to={`/ops/clients/${a.client.id}/agents/${a.slug}`}
-            className="font-medium text-ink hover:underline"
-          >
+          <Link to={`/ops/clients/${a.client.id}/agents/${a.slug}`} className="ds-btn ds-btn--link">
             {a.name}
           </Link>
           {a.testCopy ? <Badge>Test copy</Badge> : null}
@@ -253,7 +250,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
           {a.template ? (
             <button
               type="button"
-              className="hover:text-ink hover:underline"
+              className="ds-btn ds-btn--link"
               onClick={() => onTemplate(a.template?.id ?? "")}
             >
               {a.template.name}
@@ -273,7 +270,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
       <button
         type="button"
         data-testid={`ops-usage-template-${t.id}`}
-        className="font-medium text-ink hover:underline"
+        className="ds-btn ds-btn--link"
         onClick={() => onTemplate(t.id)}
       >
         {t.name}

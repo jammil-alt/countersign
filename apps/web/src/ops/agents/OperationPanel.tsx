@@ -250,7 +250,7 @@ function StatusCard({
           {testGoing
             ? `A test run of v${live.version} is going. We check again when it finishes.`
             : `The last test run of v${live.version} failed.`}{" "}
-          <Link to={`/ops/runs/${testRun.id}`} className="text-link underline">
+          <Link to={`/ops/runs/${testRun.id}`} className="ds-btn ds-btn--link">
             Open the run
           </Link>
         </p>
@@ -463,7 +463,7 @@ export function TestRun({
       {started ? (
         <p className="mt-3 text-sm text-ink" data-testid="agent-test-run-started">
           Started.{" "}
-          <Link to={`/ops/runs/${started}`} className="text-link underline">
+          <Link to={`/ops/runs/${started}`} className="ds-btn ds-btn--link">
             Open the run
           </Link>
           . Activation updates when it finishes.

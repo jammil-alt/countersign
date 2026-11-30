@@ -704,7 +704,7 @@ function Actions({
   const { t } = useI18n();
   if (kind === "change_request") {
     return (
-      <Link to="/ops/build/issues" className="text-sm text-link underline">
+      <Link to="/ops/build/issues" className="ds-btn ds-btn--link">
         {t("inbox.openRequestsQueue")}
       </Link>
     );

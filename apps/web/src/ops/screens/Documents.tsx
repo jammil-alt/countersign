@@ -89,10 +89,7 @@ export function OpsDocumentsScreen() {
                   return (
                     <tr key={d.id} data-testid={`ops-document-row-${d.id}`}>
                       <td>
-                        <Link
-                          to={`${base}/documents/${d.id}`}
-                          className="font-medium text-ink hover:underline"
-                        >
+                        <Link to={`${base}/documents/${d.id}`} className="ds-btn ds-btn--link">
                           {d.invoiceNumber ? `Invoice ${d.invoiceNumber}` : d.filename}
                         </Link>
                         <span className="block text-sm text-ink-muted">
@@ -109,7 +106,7 @@ export function OpsDocumentsScreen() {
                           <Badge tone="warning">
                             <Link
                               to={`${base}/documents/${d.duplicateOf.documentId}`}
-                              className="hover:underline"
+                              className="ds-btn ds-btn--link"
                             >
                               Duplicate of {d.duplicateOf.filename}
                             </Link>
@@ -117,7 +114,7 @@ export function OpsDocumentsScreen() {
                         ) : d.match ? (
                           <Link
                             to={`${base}/records/${d.match.transactionId}`}
-                            className="text-link underline"
+                            className="ds-btn ds-btn--link"
                           >
                             {MATCH_KIND_LABEL[d.match.kind] ?? "Record"}
                             {d.match.number ? ` ${d.match.number}` : ""}
@@ -163,7 +160,7 @@ export function OpsDocumentScreen() {
       <p className="mb-2 text-sm">
         <Link
           to={`${base}/documents`}
-          className="text-ink-muted hover:underline"
+          className="ds-btn ds-btn--link"
           data-testid="ops-document-back"
         >
           Documents

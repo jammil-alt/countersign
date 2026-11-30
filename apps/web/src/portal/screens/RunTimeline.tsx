@@ -108,7 +108,7 @@ export function PortalRunScreen() {
   return (
     <Page testId="portal-run-page">
       <p className="eyebrow text-ink-muted">
-        <Link to={PORTAL_PATHS.runs} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.runs} className="ds-btn ds-btn--link">
           {t("nav.runs")}
         </Link>
         {/* A run that failed to load shows no number made up from its address. */}
@@ -266,7 +266,7 @@ function HandedOffFrom({ from }: { from: NonNullable<RunRow["handedOffFrom"]> })
   const { t } = useI18n();
   return (
     <p className="text-sm text-ink-muted" data-testid="portal-run-handoff">
-      <Link to={`${PORTAL_PATHS.runs}/${from.fromRunId}`} className="text-link hover:underline">
+      <Link to={`${PORTAL_PATHS.runs}/${from.fromRunId}`} className="ds-btn ds-btn--link">
         {t("runDetail.handedOffFrom", { agent: from.fromAgent, id: shortRunId(from.fromRunId) })}
       </Link>
       {from.at ? ` · ${t("runDetail.startedAtStep", { step: from.at })}` : null}
@@ -333,7 +333,7 @@ function RunBody({
         {s.handoff ? (
           <Link
             to={`${PORTAL_PATHS.runs}/${s.handoff.runId}`}
-            className="text-sm text-link hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid="portal-run-step-handoff"
           >
             {t("runDetail.openRun", { id: shortRunId(s.handoff.runId) })}
@@ -592,7 +592,7 @@ function OtherRuns({
       titleAbove
       title={t("runDetail.otherRuns", { name })}
       meta={
-        <Link to={PORTAL_PATHS.runs} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.runs} className="ds-btn ds-btn--link">
           {t("runDetail.allRuns")}
         </Link>
       }

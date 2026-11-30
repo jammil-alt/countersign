@@ -382,7 +382,7 @@ export function StepDataList({
                   />
                   <span className="min-w-0 flex-1">
                     {e.href ? (
-                      <Link to={e.href} className="text-link hover:underline">
+                      <Link to={e.href} className="ds-btn ds-btn--link">
                         {e.label}
                       </Link>
                     ) : (

@@ -616,7 +616,7 @@ function RunsTable({ runs }: { runs: Run[] }) {
                   <Link
                     to={`${PORTAL_PATHS.runs}/${r.id}`}
                     data-testid={`portal-run-${r.id}-open`}
-                    className={cx("text-link hover:underline", !title && "font-mono text-sm")}
+                    className={cx("ds-btn ds-btn--link", !title && "font-mono text-sm")}
                   >
                     {title ?? shortRunId(r.id)}
                   </Link>

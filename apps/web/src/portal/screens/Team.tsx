@@ -99,7 +99,7 @@ export function PortalTeamScreen({ embedded = false }: { embedded?: boolean } = 
     <Page testId="portal-team-page">
       <div>
         <p className="eyebrow mb-2 text-ink-muted">
-          <Link to={PORTAL_PATHS.settings} className="text-link hover:underline">
+          <Link to={PORTAL_PATHS.settings} className="ds-btn ds-btn--link">
             {t("nav.settings")}
           </Link>
         </p>
@@ -235,7 +235,7 @@ function AdminTeam({ team }: { team: ReturnType<typeof useApi<typeof apiRoutes.p
         <p className="mt-3 text-sm">
           <Link
             to={PORTAL_PATHS.contacts}
-            className="text-link hover:underline"
+            className="ds-btn ds-btn--link"
             data-testid="portal-invite-directory"
           >
             {t("people.fromDirectory.link")}

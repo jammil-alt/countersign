@@ -381,7 +381,7 @@ export function MasterItemView({ clientId }: { clientId?: string }) {
       <div>
         <Link
           to={`${clientId ? `/ops/clients/${clientId}` : ""}/reports/${PACK}/catalog`}
-          className="text-sm text-ink-muted"
+          className="ui-back"
           data-testid="materials-master-item-back"
         >
           {t("materials.item.back")}
@@ -432,7 +432,7 @@ export function MasterItemView({ clientId }: { clientId?: string }) {
                         <td>
                           <Link
                             to={vendorCatalogPath(clientId, v.vendorId)}
-                            className="text-ink hover:underline"
+                            className="ds-btn ds-btn--link"
                           >
                             {v.vendorName}
                           </Link>
@@ -553,7 +553,7 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
                       <td>
                         <Link
                           to={masterItemPath(v.catalogItemId, clientId)}
-                          className="text-ink hover:underline"
+                          className="ds-btn ds-btn--link"
                           data-testid="vendor-catalog-master-link"
                         >
                           {v.catalogItemName ?? v.catalogItemId}

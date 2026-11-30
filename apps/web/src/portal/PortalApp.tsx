@@ -196,7 +196,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
           <>
             <Link
               to={PORTAL_PATHS.settings}
-              className="text-sm font-medium text-ink hover:underline"
+              className="ds-btn ds-btn--link"
               data-testid="shell-menu-settings"
             >
               {t("nav.settings")}
