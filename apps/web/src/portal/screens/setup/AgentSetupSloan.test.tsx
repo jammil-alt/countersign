@@ -44,6 +44,9 @@ const SEAT_ITEM: ClientSetupItem = {
   canAnswer: true,
   canSend: false,
   adminOnly: true,
+  sendTo: "admins",
+  mail: "Say who approves purchases.",
+  sent: null,
   minutes: 1,
   answer: { kind: "seat", role: "approver", seat: "signs", required: true, who: [] },
 };
@@ -57,6 +60,9 @@ const DONE_ITEM: ClientSetupItem = {
   canAnswer: true,
   canSend: false,
   adminOnly: false,
+  sendTo: "admins",
+  mail: "Connect QuickBooks.",
+  sent: null,
   minutes: 3,
   answer: { kind: "connect", connector: "qbo", tool: "QuickBooks", connected: true },
 };
@@ -71,7 +77,7 @@ function setupView(items: ClientSetupItem[]): ClientAgentSetup {
     lead: { name: "Ana Navarro" },
     items,
     summary: { open: 1, trialOpen: 1, trialTotal: 2, done: 1, total: 2, minutes: 1 },
-    viewer: { admin: true, canSign: true },
+    viewer: { admin: true, canSign: true, name: "Dana Reyes" },
   };
 }
 

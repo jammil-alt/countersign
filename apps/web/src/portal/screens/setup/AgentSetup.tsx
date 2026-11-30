@@ -317,6 +317,9 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
  */
 function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () => void }) {
   const { t } = useI18n();
+  const sloan = useSloanPanel();
+  // docs/plan.md §1.122: a client user limited to some agents has no Sloan.
+  const limited = useAssignedAgents() !== null;
   const [setup, setSetup] = useState(initial);
   useEffect(() => setSetup(initial), [initial]);
   const items = setup.items.filter((i) => i.sent?.toMe);
@@ -382,6 +385,20 @@ function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () =
             onOpen={() => setCurrent(item.id)}
             onLater={() => setCurrent(after(item.id))}
             onChanged={changed}
+            onAskSloan={
+              limited
+                ? null
+                : () =>
+                    sloan.open({
+                      about: {
+                        agentId: setup.agentId,
+                        itemId: item.id,
+                        item: item.what,
+                        agent: setup.name,
+                      },
+                      prefill: t("agentSetup.sloanPrefill"),
+                    })
+            }
             onSend={() => {}}
           />
         ))}
