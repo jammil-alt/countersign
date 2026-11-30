@@ -2,7 +2,8 @@
 // owner 2026-11-29), against the fake QuickBooks: a preview says what it would make and what is
 // already there; Apply, with the preview's token, makes each record once through its write tool as
 // an external action the operator signed, in order (accounts before the bills on them); a second
-// run makes nothing; Mezonas' sample vendors and bills are tied to their QuickBooks ids. Refused
+// run makes nothing; Mezonas' sample vendors and bills are tied to their QuickBooks ids; two
+// payments go in after the invoices (half of RB-1003; check 4521 for RB-1002, not applied). Refused
 // outside the Sandbox, to client roles, without a QuickBooks, and for a real company.
 
 import { createQboConnector, generateEncryptionKey } from "@countersign/connectors";
@@ -143,19 +144,27 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
     expect(p.applied).toBe(false);
     expect(qbo.apiCalls("POST")).toHaveLength(before);
     expect(p.counts).toMatchObject({ there: 0, created: 0, failed: 0 });
-    expect(p.counts.create).toBe(18 + 8 + 3 + 3 + 17 + 10 + 6);
+    expect(p.counts.create).toBe(18 + 8 + 3 + 3 + 17 + 10 + 6 + 2);
     expect(rowOf(p, "account:9205")).toMatchObject({
       status: "skip",
       name: "2000 Accounts payable",
     });
-    expect(rowOf(p, "payment:RB-1003")).toMatchObject({ status: "skip" });
+    // Two payments after the invoices: half of RB-1003, and check 4521 for RB-1002 not applied.
+    expect(rowOf(p, "payment:RB-1003")).toMatchObject({ kind: "payment", status: "create" });
+    expect(rowOf(p, "payment:RB-1002")).toMatchObject({
+      status: "create",
+      name: "Check 4521 for 25000.00, not applied (RB-1002 stays open)",
+    });
+    const order = p.rows.map((r) => r.key);
+    expect(order.indexOf("payment:RB-1003")).toBeGreaterThan(order.indexOf("invoice:RB-1006"));
     expect(rowOf(p, "job:hollis")).toMatchObject({
       kind: "job",
       name: "Hollis kitchen remodel, 418 Birch Lane",
       status: "create",
     });
     expect(rowOf(p, "bill:9301")?.note).toBeNull();
-    expect(p.notes.join(" ")).toContain("can't record a payment in QuickBooks yet");
+    expect(p.notes.join(" ")).not.toContain("can't record a payment");
+    expect(p.notes.join(" ")).toContain("check 4521 for all of it sits unapplied");
 
     // The connection's matrix with creating vendors and bills off: said before anything is tried.
     await H.t.db
@@ -185,7 +194,7 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
     );
     expect(blocked.counts.failed).toBe(8 + 7 + 3);
     // The rest went in: accounts, customers and their jobs, items, invoices.
-    expect(blocked.counts.created).toBe(18 + 3 + 3 + 17 + 6);
+    expect(blocked.counts.created).toBe(18 + 3 + 3 + 17 + 6 + 2);
     expect(qbo.apiCalls("POST", "vendor")).toHaveLength(0);
     expect(qbo.apiCalls("POST", "bill")).toHaveLength(0);
     // The customers made are tied to theirs in Mezonas' directory already.
@@ -205,7 +214,7 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
     );
     syncs.started.clear();
     const p = await preview();
-    expect(p.counts).toMatchObject({ create: 8 + 7 + 3, there: 18 + 3 + 3 + 17 + 6 });
+    expect(p.counts).toMatchObject({ create: 8 + 7 + 3, there: 18 + 3 + 3 + 17 + 6 + 2 });
     // A stale token is refused: Apply signs exactly the preview the operator saw.
     expect(
       (await call({ apply: true, confirm: "0".repeat(32), requestId: crypto.randomUUID() })).json
@@ -223,7 +232,7 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
       .select()
       .from(externalAction)
       .where(and(eq(externalAction.tenantId, sandbox), eq(externalAction.status, "done")));
-    expect(actions).toHaveLength(18 + 8 + 3 + 3 + 17 + 10 + 6);
+    expect(actions).toHaveLength(18 + 8 + 3 + 3 + 17 + 10 + 6 + 2);
     for (const a of actions) {
       expect(a).toMatchObject({ runId: null, agentVersionId: null, approvedBy: H.operator });
       expect(a.idempotencyKey).toMatch(/^signed:sample-qbo:/);
@@ -259,6 +268,31 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
       .map((r) => qbo.get("Invoice", r.qboId as string))
       .filter((i) => Date.parse(today) - Date.parse(String(i?.DueDate)) > 30 * 86_400_000);
     expect(overdue.map((i) => i?.DocNumber).sort()).toEqual(["RB-1001", "RB-1002", "RB-1003"]);
+    // RB-1003 half paid: still open and overdue, with a smaller balance.
+    const rb1003 = qbo.get("Invoice", rowOf(done, "invoice:RB-1003")?.qboId as string);
+    expect(rb1003).toMatchObject({ TotalAmt: 5450, Balance: 2725 });
+    const part = qbo.get("Payment", rowOf(done, "payment:RB-1003")?.qboId as string);
+    expect(part).toMatchObject({
+      CustomerRef: { value: rowOf(done, "job:lakeview")?.qboId },
+      TotalAmt: 2725,
+      UnappliedAmt: 0,
+      PaymentRefNum: "2207",
+      Line: [{ Amount: 2725, LinkedTxn: [{ TxnId: rb1003?.Id, TxnType: "Invoice" }] }],
+    });
+    // RB-1002 open in full while check 4521 for all of it sits unapplied on the customer's
+    // account, received a week ago: "we paid last week".
+    const rb1002 = qbo.get("Invoice", rowOf(done, "invoice:RB-1002")?.qboId as string);
+    expect(rb1002).toMatchObject({ TotalAmt: 25000, Balance: 25000 });
+    const check = qbo.get("Payment", rowOf(done, "payment:RB-1002")?.qboId as string);
+    expect(check).toMatchObject({
+      CustomerRef: { value: rowOf(done, "job:maplecourt")?.qboId },
+      TotalAmt: 25000,
+      UnappliedAmt: 25000,
+      PaymentRefNum: "4521",
+      Line: [],
+      TxnDate: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10),
+    });
+    expect(String(check?.PrivateNote)).toContain("[Mezonas ridgeline-payment-4521]");
     // A card purchase on the fuel card, marked so a second run finds it.
     const fuel = qbo.get("Purchase", rowOf(done, "purchase:9304")?.qboId as string);
     expect(fuel).toMatchObject({
@@ -308,7 +342,11 @@ describe.skipIf(!h)("the sample company in the Sandbox's QuickBooks", () => {
     // A second run finds everything there and makes nothing.
     const second = await preview();
     expect(second.counts.create).toBe(0);
-    expect(second.counts.there).toBe(18 + 8 + 3 + 3 + 17 + 10 + 6);
+    expect(second.counts.there).toBe(18 + 8 + 3 + 3 + 17 + 10 + 6 + 2);
+    expect(rowOf(second, "payment:RB-1002")).toMatchObject({
+      status: "there",
+      qboId: rowOf(done, "payment:RB-1002")?.qboId,
+    });
     expect(rowOf(second, "bill:9301")).toMatchObject({ status: "there", qboId: bill?.qboId });
     const twice = await apply(second.token);
     expect(twice.counts.created).toBe(0);
