@@ -184,7 +184,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
 
       <section>
         <SectionLabel>{t("materials.request.lines")}</SectionLabel>
-        <Card className="p-0">
+        <Card flush>
           <ul className="flex flex-col divide-y divide-line">
             {r.lines.map((l) => (
               <li
@@ -208,7 +208,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
       {r.quotes.length > 0 ? (
         <section>
           <SectionLabel>{t("materials.request.quotes")}</SectionLabel>
-          <Card className="p-0">
+          <Card flush>
             <ul className="flex flex-col divide-y divide-line">
               {r.quotes.map((q) => (
                 <li

@@ -131,7 +131,7 @@ function Stat({
   testId: string;
 }) {
   return (
-    <Card className="p-5" testId={testId}>
+    <Card testId={testId}>
       <p className="eyebrow text-ink-muted">{label}</p>
       <p className="mt-2 text-2xl font-medium tabular-nums text-ink">{value}</p>
       <p className="mt-1 text-sm text-ink-muted">{note}</p>

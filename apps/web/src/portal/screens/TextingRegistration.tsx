@@ -164,7 +164,7 @@ export function PortalTextingRegistration() {
           <EmptyState>{t("texting.notAvailable")}</EmptyState>
         ) : (
           <div className="flex flex-col gap-4" data-testid="portal-texting">
-            <Card pad title={t("texting.status")} testId="portal-texting-status">
+            <Card title={t("texting.status")} testId="portal-texting-status">
               <div className="flex flex-col gap-2">
                 <Badge tone={STAGE_TONE[reg.stage]} testId="portal-texting-stage">
                   {t(STAGE_WORDS[reg.stage])}
@@ -189,7 +189,7 @@ export function PortalTextingRegistration() {
                 onSubmit={save}
                 data-testid="portal-texting-form"
               >
-                <Card pad title={t("texting.business")}>
+                <Card title={t("texting.business")}>
                   <div className="flex flex-col gap-3">
                     <Field label={t("texting.legalName")} hint={t("texting.legalNameHelp")}>
                       <TextInput
@@ -269,7 +269,7 @@ export function PortalTextingRegistration() {
                     </Field>
                   </div>
                 </Card>
-                <Card pad title={t("texting.address")}>
+                <Card title={t("texting.address")}>
                   <div className="flex flex-wrap gap-3">
                     <Field label={t("texting.street")} className="min-w-64 flex-1">
                       <TextInput
@@ -308,7 +308,7 @@ export function PortalTextingRegistration() {
                     </Field>
                   </div>
                 </Card>
-                <Card pad title={t("texting.rep")}>
+                <Card title={t("texting.rep")}>
                   <div className="flex flex-wrap gap-3">
                     <Field label={t("texting.firstName")} className="min-w-40 flex-1">
                       <TextInput
@@ -367,7 +367,7 @@ export function PortalTextingRegistration() {
                     </Field>
                   </div>
                 </Card>
-                <Card pad title={t("texting.texts")}>
+                <Card title={t("texting.texts")}>
                   <div className="flex flex-col gap-3">
                     <Field label={t("texting.volume")} className="max-w-xs">
                       <Select

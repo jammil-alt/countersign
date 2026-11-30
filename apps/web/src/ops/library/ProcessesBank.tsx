@@ -104,7 +104,7 @@ export function ProcessesBank() {
 function TemplateCard({ process: p }: { process: LibraryProcess }) {
   const draft = p.liveVersion === null;
   return (
-    <Card dashed={draft} testId={`process-${p.slug}`}>
+    <Card flush dashed={draft} testId={`process-${p.slug}`}>
       <div className="flex flex-col gap-4 px-6 pt-5 pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">

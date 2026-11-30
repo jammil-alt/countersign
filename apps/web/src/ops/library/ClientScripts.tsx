@@ -33,6 +33,7 @@ export function ClientScriptTools() {
   };
   return (
     <Card
+      flush
       testId="tools-group-browser-scripts"
       title={
         <span className="flex items-center gap-3">

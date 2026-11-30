@@ -36,7 +36,7 @@ describe("page layout", () => {
 
   it("gives a card a head, a padded body and a foot", () => {
     render(
-      <Card title="About this run" meta="All" footer={<button type="button">Open</button>} pad>
+      <Card title="About this run" meta="All" footer={<button type="button">Open</button>}>
         <p>body</p>
       </Card>,
     );

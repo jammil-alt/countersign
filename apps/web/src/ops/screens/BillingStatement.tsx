@@ -85,6 +85,7 @@ export function OpsStatementCard({
 
   return (
     <Card
+      flush
       testId={testId}
       title={
         <span className="flex flex-col">

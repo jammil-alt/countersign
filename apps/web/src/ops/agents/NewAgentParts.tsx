@@ -214,7 +214,7 @@ export function WorkflowPreview({
       return [...trigger, ...body];
     }) ?? [];
   return (
-    <Card className="p-5" testId="new-agent-preview">
+    <Card testId="new-agent-preview">
       <SectionLabel>
         {title}
         {bundle ? ` · ${steps.length} ${steps.length === 1 ? "step" : "steps"}` : ""}

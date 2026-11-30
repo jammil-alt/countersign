@@ -16,7 +16,7 @@ export function Stat({
   testId?: string;
 }) {
   return (
-    <Card className="flex flex-col gap-2 p-5" {...(testId ? { testId } : {})}>
+    <Card bodyClassName="flex flex-col gap-2" {...(testId ? { testId } : {})}>
       <span className="eyebrow text-ink-muted">{label}</span>
       <span className="flex items-baseline gap-2">
         <span className="text-[30px] leading-[1.15] font-medium text-ink figures">{value}</span>

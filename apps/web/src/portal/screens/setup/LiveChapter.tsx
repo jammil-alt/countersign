@@ -38,7 +38,7 @@ function Live({ view, agentId }: { view: GettingStartedView; agentId: string | n
       {view.agents.length > 1 ? (
         <nav className="flex flex-col gap-2" aria-label={t("setup.live.pick")}>
           {picked ? null : <p className="text-ink-muted">{t("setup.live.pick")}</p>}
-          <Card>
+          <Card flush>
             {view.agents.map((a) => {
               const unsigned = a.left.some((l) => l.key === "scope");
               const current = a.agentId === picked;
@@ -126,7 +126,7 @@ function Scope({ initial, leadName }: { initial: ScopeView; leadName: string | n
 
   return (
     <div className="flex flex-col gap-6">
-      <Card pad testId="start-live-scope">
+      <Card testId="start-live-scope">
         <p className="ds-eyebrow mb-4">
           {t("setup.live.eyebrow", { agent: view.name, version: String(view.version) })}
         </p>

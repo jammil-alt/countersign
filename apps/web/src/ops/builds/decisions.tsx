@@ -126,6 +126,7 @@ export function DecisionsCard({
   };
   return (
     <Card
+      flush
       testId="build-decisions"
       title="Decisions"
       fold={fold}

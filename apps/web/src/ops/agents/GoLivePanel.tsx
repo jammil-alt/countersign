@@ -50,7 +50,7 @@ export function GoLivePanel({
   if (agent.testCopy || agent.kind !== "client") return null;
   if (!g) {
     return state.error ? (
-      <Card className="p-5" testId="agent-go-live">
+      <Card testId="agent-go-live">
         <Notice tone="warning">The go-live stage could not be loaded.</Notice>
       </Card>
     ) : null;
@@ -91,7 +91,7 @@ export function GoLivePanel({
   }
 
   return (
-    <Card className="p-5" testId="agent-go-live">
+    <Card testId="agent-go-live">
       <SectionLabel>
         <span className="flex items-center gap-2">
           Go-live stage

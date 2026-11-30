@@ -282,7 +282,7 @@ export function Conversation({
     }
   }
 
-  const Frame = bare ? BareFrame : Card;
+  const Frame = bare ? BareFrame : FlushCard;
   return (
     <Frame testId="portal-sloan-conversation">
       <div className={cx("flex flex-col gap-6", !bare && "ui-card__body", bare && "flex-1")}>
@@ -514,7 +514,7 @@ function SloanRail() {
           </Link>
         }
       >
-        <Card testId="portal-sloan-can">
+        <Card flush testId="portal-sloan-can">
           {CAN.map(([k, yes]) => (
             <ActivityRow
               key={k}
@@ -528,7 +528,7 @@ function SloanRail() {
 
       {reach.data && (reach.data.email || reach.data.phone) ? (
         <Section title={t("sloan.reach.title")}>
-          <Card testId="portal-sloan-reach">
+          <Card flush testId="portal-sloan-reach">
             {reach.data.email ? (
               <ActivityRow badge={<Icon name="email" className="text-ink-muted" />}>
                 <span className="text-sm">
@@ -564,7 +564,7 @@ function SloanRail() {
 
       {overview.data && overview.data.services.length > 0 ? (
         <Section title={t("sloan.team")}>
-          <Card testId="portal-sloan-team">
+          <Card flush testId="portal-sloan-team">
             {overview.data.services.map((s) => (
               <ActivityRow
                 key={s.id}
@@ -587,4 +587,9 @@ function SloanRail() {
       ) : null}
     </>
   );
+}
+
+/** The card this frame is when not bare: its content pads itself (`flush`). */
+function FlushCard(props: Omit<Parameters<typeof Card>[0], "flush">) {
+  return <Card flush {...props} />;
 }

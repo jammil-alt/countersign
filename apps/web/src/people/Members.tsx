@@ -39,7 +39,7 @@ export function MemberList({
   const { t } = useI18n();
   if (members.length === 0) return <EmptyState>{t("people.none")}</EmptyState>;
   return (
-    <Card className="overflow-hidden" testId={testId}>
+    <Card flush className="overflow-hidden" testId={testId}>
       <ul>
         {members.map((m) => (
           <MemberRow
@@ -204,7 +204,7 @@ export function InviteForm({
   }
 
   return (
-    <Card className="mt-3 p-5" testId={testId}>
+    <Card className="mt-3" testId={testId}>
       <form
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {

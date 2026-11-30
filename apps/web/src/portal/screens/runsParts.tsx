@@ -46,6 +46,7 @@ export function RunsPerDayChart({ days, testId }: { days: RunsPerDay; testId: st
   const dayText = (day: string) => fmt.date(`${day}T12:00:00Z`);
   return (
     <Card
+      flush
       title={t("runsPage.perDay")}
       meta={
         <span className="flex flex-wrap items-center gap-4 text-sm">

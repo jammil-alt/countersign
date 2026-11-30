@@ -158,7 +158,7 @@ export function AccountReportView({
         ) : null}
       </Columns>
 
-      <Card title={w("connections")} titleAbove testId="account-report-connections">
+      <Card flush title={w("connections")} titleAbove testId="account-report-connections">
         {report.connections.length === 0 ? (
           <p className="ui-card__body text-sm text-ink-muted">{w("connectionsNone")}</p>
         ) : (
@@ -186,7 +186,7 @@ export function AccountReportView({
       </Card>
 
       {report.agents.length > 0 ? (
-        <Card title={w("agents")} titleAbove testId="account-report-agents">
+        <Card flush title={w("agents")} titleAbove testId="account-report-agents">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>

@@ -25,9 +25,7 @@ function Frame({ children }: { children: ReactNode }) {
       data-testid="text-signup"
     >
       <Logo height={22} />
-      <Card className="w-full max-w-md" pad>
-        {children}
-      </Card>
+      <Card className="w-full max-w-md">{children}</Card>
       <p className="max-w-md text-center text-sm text-ink-muted">
         {w("footer")}{" "}
         <a className="ui-link underline" href={TERMS_URL}>

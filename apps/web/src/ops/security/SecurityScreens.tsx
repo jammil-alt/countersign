@@ -165,7 +165,7 @@ function FrameworkCard({ summary }: { summary: ReturnType<typeof frameworkSummar
   const { framework, controls, counts, references } = summary;
   const done = pct(counts.in_place, controls);
   return (
-    <Card pad testId={`ops-security-framework-${framework}`}>
+    <Card testId={`ops-security-framework-${framework}`}>
       <p className="eyebrow text-ink-muted">{FRAMEWORK_NAMES[framework]}</p>
       <p className="type-title mt-1 text-ink figures">{done}%</p>
       <p
@@ -311,7 +311,7 @@ function ControlAreaCard({
   framework: Framework | null;
 }) {
   return (
-    <Card titleAbove title={CONTROL_AREA_NAMES[area]} testId={`ops-security-area-${area}`}>
+    <Card flush titleAbove title={CONTROL_AREA_NAMES[area]} testId={`ops-security-area-${area}`}>
       <ul className="divide-y divide-line">
         {controls.map((c) => (
           <ControlRow key={c.id} control={c} framework={framework} />
@@ -681,7 +681,7 @@ function ClientSummary({ client, data }: { client: SecurityClientRow; data: Secu
           />
         </KpiStrip>
 
-        <Card pad title="How your data is protected">
+        <Card title="How your data is protected">
           <ul className="flex list-disc flex-col gap-2 pl-5 text-ink">
             <li>
               Your data is walled off from every other client's in the database, by row-level
@@ -743,7 +743,7 @@ function ClientSummary({ client, data }: { client: SecurityClientRow; data: Secu
           </table>
         </TableCard>
 
-        <Card titleAbove title="Controls" meta={`${controls.length}`}>
+        <Card flush titleAbove title="Controls" meta={`${controls.length}`}>
           <ul className="divide-y divide-line">
             {controls.map((c) => (
               <ControlRow key={c.id} control={c} framework={null} showEvidence={false} />

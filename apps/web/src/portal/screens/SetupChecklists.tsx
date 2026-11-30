@@ -80,7 +80,7 @@ function AgentSetup({
   const { setup } = agent;
   const waiting = setup.holds.trial || setup.holds.live;
   return (
-    <Card className="p-5" testId={`start-setup-${agent.agentId}`}>
+    <Card testId={`start-setup-${agent.agentId}`}>
       <SectionLabel>
         <span className="flex flex-wrap items-center gap-2">
           {agent.name}

@@ -72,7 +72,7 @@ export function WebhookSetup({ connectionId }: { connectionId: string }) {
       ) : null}
       {data ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card className="flex flex-col gap-3 p-4">
+          <Card compact bodyClassName="flex flex-col gap-3">
             <div>
               <p className="font-medium text-ink">{t("webhook.inTitle")}</p>
               <p className="text-sm text-ink-muted">{t("webhook.inHelp")}</p>
@@ -148,7 +148,7 @@ export function WebhookSetup({ connectionId }: { connectionId: string }) {
             </form>
           </Card>
 
-          <Card className="flex flex-col gap-3 p-4">
+          <Card compact bodyClassName="flex flex-col gap-3">
             <div>
               <p className="font-medium text-ink">{t("webhook.outTitle")}</p>
               <p className="text-sm text-ink-muted">{t("webhook.outHelp")}</p>

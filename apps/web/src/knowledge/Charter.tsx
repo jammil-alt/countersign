@@ -116,7 +116,7 @@ export function CharterCard({
       ? entry.inUseVersion
       : null;
   return (
-    <Card className="p-5" testId={`${area}-charter`}>
+    <Card testId={`${area}-charter`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="font-medium text-ink">{entry.title}</p>
         {confirmed ? (
@@ -163,7 +163,7 @@ export function CharterCard({
 export function HowAgentsWork({ testId }: { testId: string }) {
   const { t } = useI18n();
   return (
-    <Card className="p-5" testId={testId}>
+    <Card testId={testId}>
       <p className="font-medium text-ink">{t("howAgentsWork.title")}</p>
       <p className="mt-1 text-sm text-ink-muted">{t("howAgentsWork.intro")}</p>
       <ul className="mt-3 flex flex-col gap-3">

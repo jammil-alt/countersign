@@ -259,7 +259,7 @@ function SkillPageBody({
         ) : tab === "tests" ? (
           <TestsPanel skill={skill} tests={tests} onChanged={tests.reload} />
         ) : tab === "versions" ? (
-          <Card testId="skill-versions">
+          <Card flush testId="skill-versions">
             <ul className="divide-y divide-line">
               {versions.map((v) => (
                 <li key={v.id} className="flex items-start justify-between gap-3 px-6 py-3.5">
@@ -300,7 +300,7 @@ function SkillPageBody({
           </Card>
         ) : (
           <Columns count={2}>
-            <Card title="Agents that use it" testId="skill-used-by" pad>
+            <Card title="Agents that use it" testId="skill-used-by">
               {usedBy.length === 0 ? (
                 <p className="text-sm text-ink-muted">No agent uses it yet.</p>
               ) : (
@@ -413,7 +413,7 @@ function DefinitionTab({
         slugLocked
         onChange={setForm}
       />
-      <Card title="Save as a draft" pad>
+      <Card title="Save as a draft">
         <Field label="Change note" hint="What changed, for the version history.">
           <TextInput
             data-testid="skill-change-note-input"
@@ -506,7 +506,7 @@ function AssignCard({ skill, onAssigned }: { skill: SkillListItem; onAssigned():
   }
 
   return (
-    <Card title="Add to an agent" pad testId="skill-assign">
+    <Card title="Add to an agent" testId="skill-assign">
       {!skill.liveVersion ? (
         <p className="text-sm text-ink-muted">Publish a version first.</p>
       ) : (

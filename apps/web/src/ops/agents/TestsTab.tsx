@@ -120,7 +120,7 @@ export function TestsTab({
           bundle={(detail.latest ?? detail.live)?.bundle ?? null}
         />
       ) : (
-        <Card title="Test bench" pad>
+        <Card title="Test bench">
           <p className="text-sm text-ink-muted">
             Test cases belong to a template or a skill. This agent was written for this client from
             no template, so it has none: test it with test runs below, or promote it into a
@@ -187,6 +187,7 @@ function TestBench({
           <div className="flex flex-col gap-6">
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
               <Card
+                flush
                 titleAbove
                 title="Suite runs"
                 testId="agent-test-suite-runs"
@@ -266,7 +267,7 @@ function TestBench({
                   </div>
                 )}
               </Card>
-              <Card title="Latest" pad>
+              <Card title="Latest">
                 <SuiteSummary cases={cases.length} run={latestRun} testId="agent-tests-summary" />
               </Card>
             </div>
@@ -288,7 +289,7 @@ function TestBench({
 function SuiteResults({ id }: { id: string }) {
   const res = useApi(apiRoutes.opsTestSuiteRun, { params: { id } });
   return (
-    <Card titleAbove title="What each case got" testId="agent-test-results">
+    <Card flush titleAbove title="What each case got" testId="agent-test-results">
       {res.error ? (
         <div className="px-6 py-4">
           <ErrorNotice error={res.error} onRetry={res.reload} />
@@ -363,6 +364,7 @@ function CasesCard({
   const archive = useAction();
   return (
     <Card
+      flush
       titleAbove
       title={`Cases · ${cases.length}`}
       testId="agent-test-cases"
@@ -607,6 +609,7 @@ function TestRunsCard({
   const runs = useApi(apiRoutes.opsRuns, { query: { agent: agent.id, mode: "test", limit: 20 } });
   return (
     <Card
+      flush
       titleAbove
       title="Test runs"
       testId="agent-test-runs"

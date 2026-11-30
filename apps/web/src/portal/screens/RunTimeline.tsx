@@ -136,7 +136,7 @@ export function PortalRunScreen() {
             </Skeleton>
           )}
           {first ? (
-            <Card pad testId="portal-run-approve">
+            <Card testId="portal-run-approve">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-medium text-ink">
@@ -173,7 +173,7 @@ export function PortalRunScreen() {
                   name={run?.service.name ?? ""}
                   current={id}
                 />
-                <Card pad testId="portal-run-ask-sloan">
+                <Card testId="portal-run-ask-sloan">
                   <p className="text-sm text-ink-muted">{t("runDetail.askSloan.prompt")}</p>
                   <Link
                     to={`${PORTAL_PATHS.sloan}?ask=${encodeURIComponent(t("runDetail.askSloan.text", { id: short }))}`}
@@ -412,6 +412,7 @@ function RunBody({
     // Its cards sit in the page's main column, spaced by it.
     <div className="contents">
       <Card
+        flush
         title={t("run.whatHappened")}
         meta={
           <span className="figures">
@@ -447,7 +448,7 @@ function RunBody({
 
       <WaitingChanges items={waiting} />
 
-      <Card titleAbove title={t("run.changes")} meta={data.actions.length || null}>
+      <Card flush titleAbove title={t("run.changes")} meta={data.actions.length || null}>
         {data.actions.length === 0 ? (
           <p className="ui-card__body text-ink-muted">{t("run.noChanges")}</p>
         ) : (
@@ -472,7 +473,7 @@ function RunBody({
         )}
       </Card>
 
-      <Card titleAbove title={t("run.approvals")}>
+      <Card flush titleAbove title={t("run.approvals")}>
         {data.approvals.length === 0 ? (
           <p className="ui-card__body text-ink-muted">{t("run.noApprovals")}</p>
         ) : (
@@ -534,7 +535,7 @@ function AboutRun({ data }: { data: RunData }) {
   const open = data.approvals.filter((a) => a.status === "open").length;
   const made = data.actions.filter((a) => a.status === "done").length;
   return (
-    <Card title={t("runDetail.about")} testId="portal-run-about">
+    <Card flush title={t("runDetail.about")} testId="portal-run-about">
       <dl className="ui-facts ui-card__body">
         <dt>{t("runsPage.col.agent")}</dt>
         <dd>{run.service.name}</dd>
@@ -592,6 +593,7 @@ function OtherRuns({
   }
   return (
     <Card
+      flush
       titleAbove
       title={t("runDetail.otherRuns", { name })}
       meta={
@@ -644,6 +646,7 @@ function WaitingChanges({ items }: { items: InboxItem[] }) {
   if (!first) return null;
   return (
     <Card
+      flush
       titleAbove
       title={t("runDetail.waitingChanges")}
       meta={<StatusChip state="waiting">{t("common.waitingOnYou")}</StatusChip>}
@@ -697,6 +700,7 @@ function AuditTrail({ runId }: { runId: string }) {
   const state = useApi(apiRoutes.portalRunAudit, { params: { id: runId } });
   return (
     <Card
+      flush
       titleAbove
       title={t("runDetail.audit")}
       meta={t("runDetail.audit.meta")}

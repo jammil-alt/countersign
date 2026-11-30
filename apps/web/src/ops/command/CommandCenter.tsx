@@ -175,7 +175,7 @@ function ListCardSkeleton({
   rows: number;
 }) {
   return (
-    <Card titleAbove title={title}>
+    <Card flush titleAbove title={title}>
       <ListRowsSkeleton kind={kind} rows={rows} />
     </Card>
   );
@@ -437,6 +437,7 @@ function NeedsUs({
 
   return (
     <Card
+      flush
       titleAbove
       title="Needs us"
       meta={filters}
@@ -598,6 +599,7 @@ function AllAgents({ agents, behind }: { agents: Agent[]; behind: Map<string, nu
 
   return (
     <Card
+      flush
       titleAbove
       title="All agents"
       testId="ops-command-agents"
@@ -961,6 +963,7 @@ function RecentRuns() {
 
   return (
     <Card
+      flush
       titleAbove
       title="Recent runs"
       meta={filters}
@@ -1058,6 +1061,7 @@ function ClientHealth({ data }: { data: CommandCenter }) {
   const intent = usePrefetchOnIntent();
   return (
     <Card
+      flush
       titleAbove
       title="Client health"
       testId="ops-command-health"
@@ -1181,7 +1185,7 @@ function SupervisorFindings({ clientId }: { clientId: string }) {
 function LowConfidence({ data }: { data: CommandCenter }) {
   if (data.lowConfidence.length === 0) return null;
   return (
-    <Card titleAbove title="Low confidence today" testId="ops-command-low-confidence">
+    <Card flush titleAbove title="Low confidence today" testId="ops-command-low-confidence">
       {data.lowConfidence.map((l) => {
         const share = percent(Number(l.threshold));
         return (
@@ -1208,6 +1212,7 @@ function Oversight({ data }: { data: CommandCenter["oversight"] }) {
   const { totals, decisions } = data;
   return (
     <Card
+      flush
       titleAbove
       title="Run oversight"
       meta={`${plural(totals.count, "decision", "decisions")} · ${usd(totals.costUsd)}`}

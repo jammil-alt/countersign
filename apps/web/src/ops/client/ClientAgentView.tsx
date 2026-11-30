@@ -136,7 +136,7 @@ export function ClientAgentViewScreen() {
               <WaitingOnThem agentId={id ?? null} name={name} waiting={detail ? waiting : null} />
             }
           >
-            <Card titleAbove title={t("agent.recentRuns")} testId="agent-recent">
+            <Card flush titleAbove title={t("agent.recentRuns")} testId="agent-recent">
               <Loaded state={view} skeleton={<SkeletonRows rows={4} columns={2} />}>
                 {(data) =>
                   data.recentRuns.length === 0 ? (
@@ -200,7 +200,7 @@ function WaitingOnThem({
 }) {
   const { t } = useI18n();
   return (
-    <Card titleAbove title={t("agent.actionItems")} testId="agent-actions">
+    <Card flush titleAbove title={t("agent.actionItems")} testId="agent-actions">
       {waiting === null ? (
         <SkeletonRows rows={2} columns={1} />
       ) : waiting === 0 ? (

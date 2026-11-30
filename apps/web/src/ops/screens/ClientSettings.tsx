@@ -240,7 +240,7 @@ function SettingsForm({
         created={
           // A new client opens here: what was set up, and whether its admin was invited.
           created ? (
-            <Card className="p-5" testId="ops-client-created">
+            <Card testId="ops-client-created">
               <div className="flex flex-wrap items-center gap-3">
                 <Badge tone="positive">Created</Badge>
                 <span className="font-medium text-ink">{created.name} is set up.</span>
@@ -308,7 +308,7 @@ function OursSetting({ settings, onSave }: { settings: OpsClientSettings; onSave
   }
 
   return (
-    <Card title="One of ours" pad testId="ops-client-settings-internal">
+    <Card title="One of ours" testId="ops-client-settings-internal">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="min-w-0 flex-1 text-ink">
           {saved
@@ -379,7 +379,7 @@ function Details({ settings, onSave }: { settings: OpsClientSettings; onSave: Sa
   const changed =
     name.trim() !== settings.client.name || timezone.trim() !== settings.client.timezone;
   return (
-    <Card title="Client" pad testId="ops-client-settings-details">
+    <Card title="Client" testId="ops-client-settings-details">
       <div className="flex flex-wrap gap-4">
         <Field label="Name" className="min-w-0 flex-1 basis-64">
           <TextInput
@@ -441,7 +441,7 @@ function Approvals({ settings, onSave }: { settings: OpsClientSettings; onSave: 
   }
 
   return (
-    <Card title="Who approves by default" pad testId="ops-client-settings-default-approver">
+    <Card title="Who approves by default" testId="ops-client-settings-default-approver">
       <ApproverChoice value={choice} onChange={setChoice} name="ops-client-approvals" />
       <p className="mt-2 text-sm text-ink-muted">
         A client agent's own approver, and each step's, still come first. Their admin can always
@@ -575,7 +575,7 @@ function People({
           </p>
         ) : null}
       </div>
-      <Card title="Emails" pad testId="ops-client-settings-emails">
+      <Card title="Emails" testId="ops-client-settings-emails">
         <p className="text-ink">
           {settings.notifications.itemsWaiting ? "Emails" : "No emails"} when something waits on
           them; {settings.notifications.weeklyDigest ? "a" : "no"} weekly summary.

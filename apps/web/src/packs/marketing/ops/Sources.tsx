@@ -238,6 +238,7 @@ function CampaignCard({
   const kept = useKeptQuery();
   return (
     <Card
+      flush
       title={`Campaign: ${c.name}`}
       meta={
         <Button
@@ -318,6 +319,7 @@ function ReferrerCard({
   const kept = useKeptQuery();
   return (
     <Card
+      flush
       title={f.host}
       meta={
         <Button
