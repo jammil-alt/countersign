@@ -632,7 +632,13 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
   .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; margin-top: var(--space-3); }
   .state { font-size: 13px; color: var(--ink-muted); margin-top: var(--space-2); }
   .tick { padding-top: 2px; cursor: pointer; display: inline-flex; }
-  .item.done .actions, .item.done .hide-done, .item.waiting .actions, .item.waiting .hide-done, .item.waiting .tick { display: none; }
+  .item.done .actions, .item.done .hide-done, .item.waiting .actions, .item.waiting .hide-done { display: none; }
+  .item.done .tick, .item.waiting .tick, .tick--none { visibility: hidden; }
+  .item__side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); }
+  .tick, .tick--none { width: 16px; height: 16px; padding-top: 2px; }
+  .sloan-btn { gap: var(--space-1-5); white-space: nowrap; }
+  .sloan-dot { width: 16px; height: 16px; border-radius: var(--radius-pill); background: var(--slate); color: var(--on-slate);
+    display: inline-grid; place-items: center; font-size: 10px; font-weight: 600; }
   .item:not(.waiting) .show-waiting { display: none; }
   .ds-check[aria-checked="true"]::after, [aria-checked="true"] > .ds-check::after { content: "✓"; }
   .fixline.sentnote { display: none; margin-bottom: var(--space-4); } .fixline.sentnote.on { display: flex; }
@@ -687,7 +693,8 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
     .switch > * { flex: none; }
     .side-panel { position: fixed; right: 0; top: 0; height: 100vh; width: 100%; max-width: 440px; z-index: 30; }
     .item { grid-template-columns: 24px 1fr; }
-    .item .tick { display: none; }
+    .item .tick, .item .tick--none { display: none; }
+    .item__side { grid-column: 2; align-items: flex-start; }
     .kv, .grid2 { grid-template-columns: 1fr; }
   }
 </style>
@@ -926,14 +933,13 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
 
     <div class="item done"><span class="item__mark"><span>1</span></span><div>
       <div class="item__head"><h3>Connect QuickBooks</h3></div>
-      <p class="state">Done by you, 28 Nov · Hartley Millwork LLC</p></div><span></span></div>
+      <p class="state">Done by you, 28 Nov · Hartley Millwork LLC</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-text" data-mail="Connect text messages. It takes about 3 minutes."><span class="item__mark"><span>2</span></span><div>
       <div class="item__head"><h3>Connect text messages</h3><span class="ds-tag">About 3 minutes</span></div>
       <p class="why">So your team can text a photo of a receipt to one number. You register the number once; we never see your password.</p>
-      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-text">Connect</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="text">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-done">Done by you, just now · (555) 0142</p></div>
-      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-text">Connect</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">Done by you, just now · (555) 0142</p></div><div class="item__side"><label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item current" id="c-approver"><span class="item__mark"><span>3</span></span><div>
       <div class="item__head"><h3>Who approves new purchases in QuickBooks?</h3><span class="ds-tag">Only you can fill this</span></div>
@@ -944,22 +950,20 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
           <label class="ds-field"><span class="ds-label">If they're away</span><span class="ds-selectwrap"><select class="ds-select"><option>No backup</option><option>Dana Reyes (you)</option><option>Luis Ortega</option></select></span></label>
         </div>
       </div>
-      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-approver">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="approver">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-done" id="approverDone">Luis Ortega, backup Dana Reyes · done by you</p></div><span></span></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-approver">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done" id="approverDone">Luis Ortega, backup Dana Reyes · done by you</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-senders" data-mail="Say who on the team sends receipts."><span class="item__mark"><span>4</span></span><div>
       <div class="item__head"><h3>Who sends receipts?</h3><span class="ds-tag hide-done">About 2 minutes</span><span class="ds-pill ds-pill--warning ds-pill--sm show-waiting">Waiting on Mark</span></div>
       <p class="why">The agent only takes receipts from the people you pick here. They're marked as employees who send receipts.</p>
-      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm">Pick people</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="senders">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today · <button class="ds-btn ds-btn--link">Send again</button> · <button class="ds-btn ds-btn--link">Do it yourself</button></p></div>
-      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm">Pick people</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today · <button class="ds-btn ds-btn--link">Send again</button> · <button class="ds-btn ds-btn--link">Do it yourself</button></p></div><div class="item__side"><label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-inbound" data-mail="Send one test receipt to receipts@hartley.mezonas.com. A photo of any receipt will do."><span class="item__mark"><span>5</span></span><div>
       <div class="item__head"><h3>Send one test receipt</h3><span class="ds-tag hide-done">About 2 minutes</span><span class="ds-pill ds-pill--warning ds-pill--sm show-waiting">Waiting on Mark</span></div>
       <p class="why">Email a photo of any receipt to receipts@hartley.mezonas.com. We'll show you what we read from it.</p>
-      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm">I've sent it</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="inbound">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today</p></div>
-      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm">I've sent it</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-waiting">You sent it to <span class="person">Mark Lee</span> today</p></div><div class="item__side"><label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-consent" data-mail="Ask Luis and Tom whether it's okay to text them."><span class="item__mark"><span>6</span></span><div>
       <div class="item__head"><h3>Okay to text Mark, Luis and Tom?</h3><span class="ds-tag">About 1 minute</span></div>
@@ -969,29 +973,27 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
         <div class="fixline"><span class="grow">Luis Ortega · (555) 0121</span><button class="ds-btn ds-btn--secondary ds-btn--sm">Ask him by text</button></div>
         <div class="fixline"><span class="grow">Tom Baker · (555) 0188</span><button class="ds-btn ds-btn--secondary ds-btn--sm">Ask him by text</button></div>
       </div></div>
-      <div class="actions"><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="consent">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div></div>
-      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div></div><div class="item__side"><label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-meals" data-mail="Say which account client meals go to."><span class="item__mark"><span>7</span></span><div>
       <div class="item__head"><h3>Which account do client meals go to?</h3><span class="ds-tag">About 1 minute</span></div>
       <p class="why">Receipts from restaurants are coded here unless the sender says otherwise.</p>
       <div class="answer hide-done"><label class="ds-field" style="max-width:360px"><span class="ds-selectwrap"><select class="ds-select"><option>Pick from your chart of accounts</option><option>6420 Meals and entertainment</option><option>6430 Travel meals</option></select></span></label></div>
-      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-meals">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="meals">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-done">6420 Meals and entertainment · done by you</p></div>
-      <label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="c-meals">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-send-one>Send to someone else</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">6420 Meals and entertainment · done by you</p></div><div class="item__side"><label class="tick"><span class="ds-check" role="checkbox" aria-checked="false" data-tick></span></label><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="c-scope"><span class="item__mark"><span>8</span></span><div>
       <div class="item__head"><h3>Read and sign what it will do</h3><span class="ds-tag">About 5 minutes</span></div>
       <p class="why">One page in your words: what it reads, what it may change (asking first), who signs, your choices. Open once the items above are done.</p>
-      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="c-scope">Read and sign</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="scope">Ask Sloan</button></div>
-      <p class="state show-done">Signed by you, just now</p></div><span></span></div>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="c-scope">Read and sign</button></div>
+      <p class="state show-done">Signed by you, just now</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="doc__group"><h2>Optional</h2><span class="small muted">Holds nothing</span></div>
     <div class="item" id="c-try"><span class="item__mark"><span>9</span></span><div>
       <div class="item__head"><h3>Try it on a real receipt</h3></div>
       <p class="why">Pick one of your receipts and watch each step. It writes nothing and asks nobody.</p>
       <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="c-try">Try it</button></div>
-      <p class="state show-done">Tried on "Lumber Liquidators, $412.60" · every step marked right</p></div><span></span></div>
+      <p class="state show-done">Tried on "Lumber Liquidators, $412.60" · every step marked right</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
   </div>
   <div class="row" style="margin-top:var(--space-6);justify-content:flex-end"><button class="ds-btn ds-btn--primary" data-go="done">Next</button></div>
 </div>
@@ -1034,14 +1036,14 @@ a.ds-kpi--signal:hover { border-color: var(--signal); }
         <button class="opt" role="checkbox" aria-checked="true"><span class="ds-check"></span><span class="grow">Mark Lee (you)</span></button>
         <button class="ds-btn ds-btn--link" style="align-self:flex-start">Someone who isn't listed</button>
       </div></div>
-      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="m-senders">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="senders">Ask Sloan</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
-      <p class="state show-done">Tom Baker, Jess Kim and you · done by you</p></div><span></span></div>
+      <div class="actions"><button class="ds-btn ds-btn--primary ds-btn--sm" data-done="m-senders">Done</button><button class="ds-btn ds-btn--ghost ds-btn--sm">Later</button></div>
+      <p class="state show-done">Tom Baker, Jess Kim and you · done by you</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
 
     <div class="item" id="m-inbound"><span class="item__mark"><span>2</span></span><div>
       <div class="item__head"><h3>Send one test receipt</h3></div>
       <p class="why">Email a photo of any receipt to <b>receipts@hartley.mezonas.com</b>. We'll show what we read from it here.</p>
-      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="m-inbound">I've sent it</button><button class="ds-btn ds-btn--ghost ds-btn--sm" data-sloan="inbound">Ask Sloan</button></div>
-      <p class="state show-done">We got it: Home Depot, $84.12, 28 Nov · it reached us from you</p></div><span></span></div>
+      <div class="actions"><button class="ds-btn ds-btn--secondary ds-btn--sm" data-done="m-inbound">I've sent it</button></div>
+      <p class="state show-done">We got it: Home Depot, $84.12, 28 Nov · it reached us from you</p></div><div class="item__side"><span class="tick tick--none" aria-hidden="true"></span><button class="ds-btn ds-btn--secondary ds-btn--sm sloan-btn" data-sloan><span class="sloan-dot" aria-hidden="true">S</span>Ask Sloan</button></div></div>
   </div>
   <div class="box" id="markThanks" style="display:none;margin-top:var(--space-6)"><h3>Thanks, Mark</h3><p class="muted" style="margin-top:var(--space-1)">Dana can see it's done. Nothing else is needed from you.</p></div>
 </div>
