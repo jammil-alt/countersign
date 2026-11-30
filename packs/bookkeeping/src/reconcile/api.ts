@@ -3,7 +3,13 @@
 // reject a proposal, match or unmatch items, relabel, add what one side is missing, and sign off
 // once nothing is unexplained. A test run's card changes nothing.
 
-import { type Tx, withTenant } from "@countersign/db";
+import {
+  RECONCILIATION_LABELS,
+  RECONCILIATION_SIDES,
+  reconciliation,
+  type Tx,
+  withTenant,
+} from "@countersign/db";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -12,7 +18,6 @@ import {
   type PackReportHandler,
   type PackReviewHandler,
 } from "../pack";
-import { RECONCILIATION_LABELS, RECONCILIATION_SIDES, reconciliation } from "../schema";
 import { decideReconciliation, type PersonDecision, ReconMoney, reconciliationView } from "./store";
 
 export const RECONCILIATION_REVIEW = "bookkeeping.reconciliation";

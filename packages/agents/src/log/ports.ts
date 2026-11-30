@@ -21,6 +21,7 @@ import { dbKnowledgePort } from "./knowledge-port";
 import { dbLedgerPort } from "./ledger-port";
 // B3 (docs/builder-plan.md §8, tier 3)
 import { dbManualsPort } from "./manuals-port";
+import { dbMatchRulesPort } from "./match-rules-port";
 import type { ModelCallPort } from "./model-calls";
 import { dbPlatformStore } from "./platform-store";
 import { dbRunLog } from "./run-log";
@@ -70,6 +71,8 @@ export function createDbPorts(db: Db, options: DbPortsOptions = {}): RuntimePort
     directory: dbDirectoryPort(db),
     // B-2: the client's ledger.
     ledger: dbLedgerPort(db),
+    // Reconcile (2026-11-28): the client's saved match rules.
+    matchRules: dbMatchRulesPort(db),
     health: dbHealthPort(db, options.connectorName ? { connectorName: options.connectorName } : {}),
     findings: dbFindingsPort(db, emit),
     attention: dbConnectionAttention(db, emit),

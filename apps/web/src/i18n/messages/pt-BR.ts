@@ -1429,7 +1429,8 @@ export const ptBR: Messages = {
   "contacts.status.no-answer": "não atendeu",
   "contacts.add": "Adicionar um contato",
   "contacts.name": "Nome",
-  "contacts.phoneHint": "Com o código do país, ex.: +55 11 91234 5678.",
+  "contacts.phoneHint":
+    "10 dígitos para um número dos EUA, ex.: 512 555 0177; outros com o código do país, ex.: +55 11 91234 5678.",
   "contacts.whatsappHint": "Deixe vazio se a pessoa não usa WhatsApp.",
   "contacts.agreedToHear": "Concordou em receber contato seu nestes números e neste endereço",
   "contacts.addContact": "Adicionar contato",
@@ -1627,7 +1628,8 @@ export const ptBR: Messages = {
   "directory.person.added": "Adicionada.",
   "directory.person.needsAddress":
     "Informe um e-mail ou um telefone para que seus agentes possam falar com ela.",
-  "directory.person.phoneHint": "No formato internacional, por exemplo +15551234567.",
+  "directory.person.phoneHint":
+    "10 dígitos para um número dos EUA, ex.: 512 555 0177; outros com o código do país, ex.: +55 11 91234 5678.",
   "directory.person.addressNote":
     "Um endereço novo precisa de consentimento de novo: o do anterior não passa para ele.",
   "directory.edit": "Editar",

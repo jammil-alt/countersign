@@ -25,6 +25,11 @@ export interface CatalogAction {
   kind: ActionKind;
   input: Field[];
   output: Field[];
+  /**
+   * The connector whose feed fills what it reads from our own records (`ToolSpec.feed`: the bank
+   * feed, Plaid, for the Bookkeeping import), for its mark on a step only (docs/plan.md §1.221).
+   */
+  feed?: { id: string; name: string };
 }
 
 export interface CatalogGroup {
@@ -252,6 +257,9 @@ export function buildActionCatalog(
       kind: actionKind(spec),
       input: fieldsFromSchema(spec.input),
       output: fieldsFromSchema(spec.output),
+      ...(spec.feed
+        ? { feed: { id: spec.feed, name: names.connectors[spec.feed] ?? spec.feed } }
+        : {}),
     });
     groups.set(key, group);
   }

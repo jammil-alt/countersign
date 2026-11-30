@@ -4,7 +4,7 @@
 // (`GET /api/ops/clients/:id/hours`); the client admin sets them in the portal. The account's
 // channels are ours to set (`PUT /api/ops/clients/:id/channels`); an agent's own stay on the
 // agent's page. Back-office words are English.
-import type { ChannelLine } from "@countersign/core";
+import { type ChannelLine, formatPhone } from "@countersign/core";
 import { Link } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
@@ -105,7 +105,11 @@ function SloanReachCard({ clientId }: { clientId: string }) {
             </p>
             <p data-testid="ops-client-sloan-reach-phone">
               Text:{" "}
-              {reach.phone ?? <span className="text-ink-muted">no number that can text yet</span>}
+              {reach.phone ? (
+                formatPhone(reach.phone)
+              ) : (
+                <span className="text-ink-muted">no number that can text yet</span>
+              )}
             </p>
             <p className="text-ink-muted">
               Their people only: email from their sign-in address, texts from the number they signed
