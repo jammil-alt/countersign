@@ -75,6 +75,16 @@ Next:
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
+- [ ] **Autonomy sign-off on Go live** [decision]: the owner asked that "the autonomy tab" be signed with the scope;
+  no per-agent autonomy setting exists yet (only per contact), so nothing is signed (`docs/plan.md` §1.252).
+- [ ] **Builder conversation on a typed list** [code]: on Check the steps for a list typed by hand, Build it drafts from
+  the list's words, not the Builder conversation's own draft; the conversation can't take attachments on a turn;
+  "Back to the description" drops attached files (§1.252).
+- [ ] **New strings need a fluent review** [check]: de, es, fr, it and pt-BR for the go-live checklist and steps,
+  area descriptions, the notes hint, Same as phone and the reject reason (§1.252).
+- [ ] **Account consistency across bills** (QA2 WR7) [code]: the same items coded to different accounts on two bills.
+- [ ] **About tab's skill list** [code]: `skillNamesOf` lists `definition.skills`, more than the steps use and the header counts.
+- [ ] **Vendors' clients** [code]: Security > Vendors can't tie our own mail, push or the MCP connector to a client.
 - [ ] **Run item summaries in the client's language** [code]: written in English for now
   (`apps/api/src/runs/item-summaries.ts`, `docs/plan.md` §1.251).
 - [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged

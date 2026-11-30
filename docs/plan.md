@@ -6386,6 +6386,18 @@ action, not just mark it... if it is an issue, just because I say it is closed d
 | Not built | The client as an owner: no step yet sends an item to the client and closes it by their answer (the requirements request asks the intake form's fields, not an item). Until there is one, "Client" is only set by the fit-gap's preconditions. |
 | Checked | `apps/api/src/build-settled-by-step.test.ts` (done by hand refused, a drop, a note done, the Builder's close left out; a put-off gap given to engineering then the Builder, closed by its change and opened by its undo; a test closed by a full passing run and not by a failing or partial one), `apps/web/src/ops/builds/closeout.test.tsx` and `builds.test.tsx` (no selects; Put off, Drop it, Reopen; Take it up on a put-off gap). The skill build's go-live closing has no test of its own. |
 
+### 1.252 Cards pad by default, and the staging feedback of 21–30 Nov closed (owner, 2026-11-30; no migration)
+
+| | |
+|---|---|
+| Cards | `Card` pads its body by default (`ui-card__body`); `flush` for a table or list of rows that pads itself, `compact` for a small card, `bodyClassName` for the body's layout. Every card was marked as it looked (a codemod on the parsed source: `pad` dropped, `p-N` moved to the body, the rest `flush`), except four that lacked padding (the work statement's total, Books health's findings, two SOC 2 cards). `apps/web/src/ui/cards.test.ts` refuses padding utilities on a card. Why it kept coming up: three ways to pad (the prop, utility classes, none) and none the default. // DECISION |
+| Agent page | A pack's reports show on an agent's page only when the agent works in the pack's area or its live version names the pack's tools (`agentPacks`); embedded, a report is a section of the page (`EmbeddedPage`) and ignores the page's `:id` (`useScreenId`). Contact details read label over value with Copy. |
+| Go live (portal) | The setup cards are an "Agent go-live checklist" under Needs you; "Steps to go live" lists only what is tracked (no day-7 check-in); each agent is its own sign-off; "What it does" is narrated from the workflow (`doesOf`, `apps/api/src/setup/scope.ts`), the Builder's request only when there are no steps. |
+| Back office | Six run figures in one row on a laptop (`KpiStrip even`); the price form lined up; skills counted the same on the agent page and the Library (`steps.skillCount`); Security > Vendors rows open in place (what sends them data, the BAA, which clients); Usage names models ("Claude Sonnet 4.5"); Reject asks why (optional) and keeps it (`resolutionNote`). |
+| Lab | Ask the Builder on Check the steps (`opsSyncBuilderSession` takes a typed `workflow` for a new agent's conversation); Describe it attaches documents that go with the words to the Builder (`files` on draft-now). |
+| Portal | Each area owner's card says what the area covers; Knowledge says Sloan saves no notes, so add them here (D2). |
+| Directory | WhatsApp is editable ("Same as phone"); a phone change moves a matching WhatsApp. |
+
 ### 1.251 Clickable things look clickable; run items lead with a summary (owner, 2026-11-30; migration 0108)
 
 The owner found clickable text that read as plain text, and run items (the Changes tab, the Desk)
