@@ -1,15 +1,17 @@
 // Which agent this is, at a glance, under the agent bar's title (the owner's review: "two Bill
 // clerks"). A client agent says whose copy of which template it is, with links to the template
-// and to "Update from template" (the merge view) when it is behind; a template says that editing
+// and, when the version an update builds on (a draft included) is behind, "Take vN" (nothing of
+// its own to merge) or "Review the merge" (the merge view); a template says that editing
 // it changes no client's agent until each merges it in, and lists its client copies; a template's
 // test copy points back at the template, where it should be edited.
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { ResponseOf } from "../../api/client";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import type { ApiState } from "../../api/useApi";
 import { useApi } from "../../api/useApi";
-import { Badge } from "../../ui/primitives";
-import { plural } from "./ui";
+import { Badge, Button } from "../../ui/primitives";
+import { errorText, notifyAgentsChanged, plural, useAction } from "./ui";
 
 type AgentDetail = ResponseOf<typeof apiRoutes.opsAgent>;
 
@@ -39,12 +41,15 @@ export function AgentLineage({
   detail,
   clientName,
   template,
+  onChanged,
 }: {
   view: AgentSummary;
   detail: Pick<AgentDetail, "live" | "latest" | "update">;
   clientName: string | undefined;
   /** The client agent's template (GET /api/ops/agents/:templateId), fetched by the page. */
   template: ApiState<AgentDetail> | null;
+  /** A new version was made here (the template's update taken): the page reloads the agent. */
+  onChanged?: () => void;
 }) {
   if (view.kind === "template") return <TemplateLineage view={view} />;
 
@@ -88,7 +93,7 @@ export function AgentLineage({
 
   const update = detail.update;
   return (
-    <p
+    <div
       className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted"
       data-testid="agent-lineage-line"
     >
@@ -99,15 +104,101 @@ export function AgentLineage({
           : "Detached: it takes no template updates."}
       </span>
       {view.linked && update?.available ? (
-        <Link
-          to={`/ops/agents/${view.id}/merge?mode=update`}
-          className="text-link hover:underline"
-          data-testid="agent-lineage-update-link"
-        >
-          Update from template ({plural(update.behind, "version")} behind)
-        </Link>
+        <TemplateUpdate
+          agentId={view.id}
+          update={update}
+          liveNumber={
+            update.templateLiveVersion ??
+            template?.data?.versions.find((v) => v.id === update.templateLiveVersionId)?.version ??
+            null
+          }
+          onTaken={onChanged}
+        />
       ) : null}
-    </p>
+    </div>
+  );
+}
+
+/**
+ * AS3 (docs/agent-setup-plan.md §3.2 item 4): the template moved on since the version an update
+ * builds on (a draft included). A copy with no changes of its own takes the new version in one
+ * click ("Take v24": a new version holding the template's, nothing to merge); otherwise the merge
+ * view reviews the three-way merge.
+ */
+function TemplateUpdate({
+  agentId,
+  update,
+  liveNumber,
+  onTaken,
+}: {
+  agentId: string;
+  update: NonNullable<AgentDetail["update"]>;
+  /** The template's live version number, when it is known. */
+  liveNumber: number | null;
+  onTaken: (() => void) | undefined;
+}) {
+  const action = useAction();
+  const [taken, setTaken] = useState<number | null>(null);
+  const out = liveNumber ? `Template v${liveNumber} is out` : "A newer template version is out";
+  const behind = `${plural(update.behind, "version")} behind`;
+  const merge = `/ops/agents/${agentId}/merge?mode=update`;
+  async function take() {
+    // The update route re-copies when there is nothing of the client's to merge.
+    const res = await action.call(apiRoutes.opsUpdate, {
+      params: { id: agentId },
+      body: { resolutions: [] },
+    });
+    if (!res.ok) return;
+    setTaken(res.data.version.version);
+    if (onTaken) onTaken();
+    else notifyAgentsChanged();
+  }
+  if (taken !== null) {
+    return (
+      <span data-testid="agent-lineage-taken">
+        {liveNumber ? `Now on template v${liveNumber}` : "Copied in"}, as this copy's v{taken}.
+      </span>
+    );
+  }
+  if (update.recopy) {
+    return (
+      <>
+        <span>
+          {out} ({behind}). This copy has no changes of its own, so it is copied in as a new
+          version, with nothing to merge.
+        </span>
+        <Button
+          size="sm"
+          working={action.busy}
+          onClick={() => void take()}
+          data-testid="agent-lineage-recopy"
+        >
+          {liveNumber ? `Take v${liveNumber}` : "Take it"}
+        </Button>
+        <Link to={merge} className="text-link hover:underline" data-testid="agent-lineage-changes">
+          See the changes
+        </Link>
+        {action.error ? (
+          <span className="text-risk" role="alert" data-testid="agent-lineage-error">
+            {errorText(action.error)}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <>
+      <span>
+        {out} ({behind}).
+      </span>
+      <Link
+        to={merge}
+        className="text-link hover:underline"
+        data-testid="agent-lineage-update-link"
+      >
+        Review the merge
+      </Link>
+    </>
   );
 }
 

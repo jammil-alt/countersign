@@ -7,7 +7,7 @@ import { useApi, useApiClient } from "../../api/useApi";
 import { Button, ErrorNotice, Loading } from "../../ui/primitives";
 import { Field, Select } from "./ui";
 
-const AREAS = [
+export const AREAS = [
   ["purchasing", "Purchasing"],
   ["sales", "Sales"],
   ["receivables", "Receivables"],
@@ -15,7 +15,7 @@ const AREAS = [
   ["marketing", "Marketing"],
   ["general", "General"],
 ] as const;
-type AreaId = (typeof AREAS)[number][0];
+export type AreaId = (typeof AREAS)[number][0];
 
 const AREA_WORDS = Object.fromEntries(AREAS) as Record<AreaId, string>;
 

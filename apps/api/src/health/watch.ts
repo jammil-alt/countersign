@@ -149,14 +149,16 @@ export async function platformHealthTick(
   // v0.19 O8: the owners' suggestions, once a day at the same hour, whatever Sloan's version.
   const suggested =
     local.hour === DAILY_CHECK_AT.hour && local.minute === DAILY_CHECK_AT.minute
-      ? await ownerSuggestions({ db: deps.db, catalog: deps.runtime.catalog }, tenantId, at).catch(
-          (error: unknown) => {
-            console.warn(
-              `owner suggestions failed: ${error instanceof Error ? error.message : String(error)}`,
-            );
-            return 0;
-          },
-        )
+      ? await ownerSuggestions(
+          { db: deps.db, catalog: deps.runtime.catalog, tools: deps.runtime.tools },
+          tenantId,
+          at,
+        ).catch((error: unknown) => {
+          console.warn(
+            `owner suggestions failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          return 0;
+        })
       : 0;
   return { reported, checked: due, suggested };
 }
