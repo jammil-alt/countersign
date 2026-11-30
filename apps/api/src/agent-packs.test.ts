@@ -22,7 +22,11 @@ describe.skipIf(!h)("an agent's page shows only its own packs' reports", () => {
   const owner = H.t.db;
   const ids = {} as Record<"buyer" | "expenses" | "uses", string>;
 
-  async function addAgent(slug: string, area: string | null, bundleText = "") {
+  async function addAgent(
+    slug: string,
+    area: (typeof agent.$inferInsert)["area"],
+    bundleText = "",
+  ) {
     const tenantId = H.A.tenantId;
     const [a] = await owner
       .insert(agent)
