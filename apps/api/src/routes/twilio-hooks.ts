@@ -78,6 +78,7 @@ import { translateLater, translationDepsFor } from "../translate/service";
 // v0.12 W2-E: inbound dispatch to agents' message triggers
 import { routeInboundText } from "../triggers/inbound-text";
 import { type InboundReply, replyDepsFromEnv, sendReplies } from "../triggers/replies";
+import { heldMediaIndexes } from "../triggers/text-hold";
 
 const Params = z.object({ tenantId: z.uuid() });
 /** An inbound text consumed by a human release: kept without its text, once per SID. */
@@ -156,6 +157,8 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
       let capture: CaptureParams | null = null;
       // P-3: a reach-out reply's files, fetched after the commit as their own job.
       let replyMedia: CaptureParams | null = null;
+      // Owner, 2026-11-30: a held text's files and release, as its own job after the commit.
+      let heldJob: CaptureParams | null = null;
       // P-7: a new message to translate once this transaction commits (docs/plan.md §1.69).
       let translate = false;
       await withTenant(services.db, tenantId, async (tx) => {
@@ -393,6 +396,11 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
               ? await sloanTextSender(tx, tenantId, contactRow)
               : null;
           const taken = { value: false };
+          // Owner, 2026-11-30: a text an agent takes is held a moment, its files filed meanwhile.
+          const hold =
+            msg.channel === "sms"
+              ? { wanted: heldMediaIndexes(msg.media), held: [] as string[] }
+              : null;
           replies = await routeInboundText(tx, {
             tenantId,
             connectionId: row.id,
@@ -410,7 +418,20 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
             skipAgentId: setting && kept ? captureAgentOf(setting, kept.wanted) : null,
             sloanTakesTheRest: sloanPerson !== null,
             taken,
+            ...(hold ? { hold } : {}),
           });
+          if (hold && hold.held.length > 0) {
+            heldJob = {
+              tenantId,
+              connectionId: row.id,
+              rawRecordId: stored.id,
+              messageSid: msg.sid,
+              indexes: hold.wanted,
+              reason: "held",
+              contactId: contactRow.id,
+              channel: "sms",
+            };
+          }
           if (sloanPerson && !taken.value) {
             await postToSloan(tx, {
               tenantId,
@@ -449,6 +470,21 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
       // P-3: a reach-out reply's PDFs and images, after the reply is matched (docs/plan.md §1.65).
       if (replyMedia) {
         const params: CaptureParams = replyMedia;
+        c.get("req").deferred.push(() =>
+          captureJobsFor(
+            services.env,
+            captureDepsFor({
+              db: services.db,
+              env: services.env,
+              deps: services.deps,
+              platform: services.platform,
+            }),
+          ).start(params),
+        );
+      }
+      // Owner, 2026-11-30: a held text's files, then its release (../triggers/text-hold.ts).
+      if (heldJob) {
+        const params: CaptureParams = heldJob;
         c.get("req").deferred.push(() =>
           captureJobsFor(
             services.env,
