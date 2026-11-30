@@ -2862,7 +2862,9 @@ it, which redoes only that turn.
 
 **Sending.** Each message to a contact is a reach-out of its own: a `reach_out` row with the
 message as fixed text in the contact's language, the conversation's one channel, and the reply wait.
-So everything reach out checks holds per message: opt-out, consent, the binding's conditions, the
+So everything reach out checks holds per message: opt-out, consent (AS8, owner 2026-11-30: the
+client's own employees and users count as agreeing to email and keep it when their address changes;
+outside contacts need it recorded, and texts always do), the binding's conditions, the
 person's autonomy (`off`), the agent's bound channel, the matrix (`off` refuses) and grant, a human
 release, quiet hours (a message is held until they end) and the idempotency key
 (`<run>:<node>:m<n>:reach:0`, sent once). A conversation counts once toward the person's daily cap.

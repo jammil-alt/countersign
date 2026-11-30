@@ -103,6 +103,7 @@ import {
   type ContactRow,
   contactLanguage,
   contactThread,
+  reachContactFor,
   reachContactOf,
   type ThreadMessageBody,
 } from "../messaging/contacts";
@@ -824,7 +825,8 @@ export function reachPort(deps: ReachDeps): ReachPort {
             continue;
           }
           const plan = planReachOut({
-            contact: reachContactOf(who),
+            // AS8: the client's own people count as agreeing to email.
+            contact: await reachContactFor(tx, who),
             conditions,
             roleChannels: loaded.roleChannels,
             urgency: input.urgency,
@@ -1286,7 +1288,8 @@ export async function attemptFrom(
       return sentNow;
     }
     const channel = plan.channels[index] as ReachChannel;
-    const reach = reachContactOf(who);
+    // AS8: the client's own people count as agreeing to email, read again at each attempt.
+    const reach = await withTenant(db, tenantId, (tx) => reachContactFor(tx, who));
     if (reach.optedOutAt) {
       const ended = await withTenant(db, tenantId, (tx) =>
         endReachOut(tx, row, { outcome: "opted_out", reason: "the contact opted out" }, t),
@@ -1367,8 +1370,10 @@ export async function attemptFrom(
       // DECISION: the test person's own contact in the Sandbox, when there is one, holds too: their
       // opt-out and consent for the channel (it only tightens). Without one, their "Ask me" is
       // their say-so for their own test messages. The named person's checks above still hold.
-      const own = await withTenant(db, tenantId, (tx) => testPersonContact(tx, tenantId, to));
-      const ownReach = own ? reachContactOf(own) : null;
+      const ownReach = await withTenant(db, tenantId, async (tx) => {
+        const own = await testPersonContact(tx, tenantId, to);
+        return own ? reachContactFor(tx, own) : null;
+      });
       const ownBlock = ownReach
         ? ownReach.optedOutAt
           ? "you opted out of messages as the test person"

@@ -77,7 +77,12 @@ import type {
 } from "@countersign/workflows";
 import { and, asc, eq, gte, ne, sql } from "drizzle-orm";
 import { accountBindings, channelFor, sendingChannels } from "../channels/resolve";
-import { type ContactRow, contactLanguage, reachContactOf } from "../messaging/contacts";
+import {
+  type ContactRow,
+  contactLanguage,
+  reachContactFor,
+  reachContactOf,
+} from "../messaging/contacts";
 import { lastInboundAt } from "../messaging/services";
 import {
   attemptFrom,
@@ -1059,7 +1064,8 @@ export function conversePort(deps: ConverseDeps): ConversePort {
               ),
             );
           const plan = planReachOut({
-            contact: reachContactOf(c),
+            // AS8: the client's own people count as agreeing to email.
+            contact: await reachContactFor(tx, c),
             // The conversation's one channel, under the binding's other conditions.
             conditions: { ...conditions, urgency: { ...conditions.urgency, normal: [channel] } },
             roleChannels,

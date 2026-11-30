@@ -30,7 +30,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   contactThread,
   getContact,
-  reachContactOf,
+  reachContactFor,
   type ThreadMessageBody,
 } from "../messaging/contacts";
 import { meter } from "../metering";
@@ -119,7 +119,8 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
           .from(contact)
           .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
         if (!c) return { ok: false, message: "that address is not one of this client's contacts" };
-        const block = consentBlockFor(reachContactOf(c), "email");
+        // AS8: the client's own people (employees and users) count as agreeing to email.
+        const block = consentBlockFor(await reachContactFor(tx, c), "email");
         if (block && block in BLOCK_WORDS) {
           return { ok: false, message: BLOCK_WORDS[block as keyof typeof BLOCK_WORDS] };
         }
