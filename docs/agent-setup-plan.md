@@ -294,11 +294,34 @@ the client's side is a checklist asked item by item, not a gated wizard; Sloan o
 the client clicks one in; the last screen is what happens next only; a colleague sees only their
 items; sending drafts the email with the items listed.
 
-Open for the owner:
+Open for the owner, with the defaults the build wave of 2026-11-30 uses (the owner asked for it
+to be built that night; each default is a `// DECISION:` in the code and can be changed):
 
-1. Does a client's own passing try count as the test run the trial needs?
+1. Does a client's own passing try count as the test run the trial needs? **Default: yes**, when it
+   is a passing test run of the same version at the client.
 2. With two connected connections of a kind, who picks: the client (in the account check) or us?
+   **Default: we pick, on the "Get it live" list** (as drawn); the client's pick is left for later.
 3. Copy into a client: straight to the list, with the Builder as a choice (as drawn), or always
-   through a build from a template?
+   through a build from a template? **Default: as drawn.**
 4. In the Sandbox, who plays the client: the operator signed in as its admin, or Answer on a call?
-5. #748 merges before AS3.
+   **Default: the operator signed in as the Sandbox's client admin** (no code).
+5. #748 merges before AS3. **Default: AS3 is built on `main` and rebased if #748 conflicts.**
+
+## 12. The build wave (2026-11-30)
+
+Built by parallel workers, each in its own branch and draft PR, stacked on this plan's PR so the
+plan travels with them. Nothing is merged, marked ready or deployed by the wave; the owner reviews.
+
+| Worker | Steps | Branch (prefix `claude/fervent-hamilton-qszvl8-`) | Starts from |
+|---|---|---|---|
+| A | AS1 | `as1-list` | this plan's branch |
+| B | AS2 | `as2-filled` | this plan's branch |
+| C | AS3 | `as3-current` | this plan's branch |
+| D | AS8 and the Sandbox trial minimums, generic questions dropped (three PRs) | `as8-consent`, `as8-test-sends`, `as8-sandbox` | this plan's branch |
+| E | AS4 | `as4-button` | A's branch |
+| F | AS5 | `as5-client` | A's branch |
+| G | AS6 | `as6-sloan` | F's branch |
+| H | AS7 | `as7-send` | F's branch |
+
+Workers don't edit `docs/plan.md` or `docs/open.md`; each PR carries its plan entry and its "For
+open.md" lines, and the coordinator adds them to this branch when the wave ends.
