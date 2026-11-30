@@ -668,3 +668,38 @@ export function ShowAll({ text, chars = 280 }: { text: string; chars?: number })
     </>
   );
 }
+
+/**
+ * Copy a value in one click (owner, 2026-11-30: an agent's email address and numbers). Says
+ * "Copied" for two seconds after.
+ */
+export function CopyButton({
+  text,
+  testId,
+  label,
+}: {
+  text: string;
+  testId?: string;
+  /** What is copied, for screen readers ("Copy the email address"). */
+  label?: string;
+}) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={buttonClass("secondary", "shrink-0 gap-1", "sm")}
+      data-testid={testId}
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        });
+      }}
+    >
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied ? t("common.copied") : t("common.copy")}
+    </button>
+  );
+}

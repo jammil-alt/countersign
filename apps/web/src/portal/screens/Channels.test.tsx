@@ -84,10 +84,10 @@ describe("channels in the portal", () => {
     });
     const lines = await screen.findByTestId("portal-channels-account-lines");
     expect(within(lines).getByTestId("portal-channels-account-lines-email")).toHaveTextContent(
-      "Emailoffice@demo.mezonas.email",
+      "Emailoffice@demo.mezonas.emailCopy",
     );
     expect(within(lines).getByTestId("portal-channels-account-lines-sms")).toHaveTextContent(
-      "Text+15125550100",
+      "Text(512) 555-0100Copy",
     );
     // A number not ready yet says so.
     expect(within(lines).getByTestId("portal-channels-account-lines-voice")).toHaveTextContent(
@@ -96,7 +96,7 @@ describe("channels in the portal", () => {
     // An agent with its own address: its own marked apart from the account's.
     const pia = screen.getByTestId(`portal-channels-agent-${PIA}-lines`);
     expect(within(pia).getByTestId(`portal-channels-agent-${PIA}-lines-email`)).toHaveTextContent(
-      "pia@demo.mezonas.emailIts own",
+      "EmailIts ownpia@demo.mezonas.emailCopy",
     );
     expect(within(pia).getByTestId(`portal-channels-agent-${PIA}-lines-sms`)).toHaveTextContent(
       "Your account's",

@@ -45,6 +45,7 @@ import {
   Button,
   buttonClass,
   Card,
+  CopyButton,
   EmbeddedPage,
   EmptyState,
   ErrorNotice,
@@ -663,11 +664,14 @@ function HowToReach({
             ) : null}
             {commandName ? (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-3 first:border-t-0 max-sm:px-4"
+                className="flex flex-col gap-1.5 border-t border-line px-6 py-3 first:border-t-0 max-sm:px-4"
                 data-testid="agent-contact-command"
               >
-                <span className="w-28 shrink-0 text-sm text-ink-muted">{t("agent.thread")}</span>
-                <span className="min-w-0 flex-1 font-mono text-sm text-ink">/{commandName}</span>
+                <span className="text-sm text-ink-muted">{t("agent.thread")}</span>
+                <span className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 font-mono text-sm text-ink">/{commandName}</span>
+                  <CopyButton text={`/${commandName}`} testId="agent-contact-command-copy" />
+                </span>
               </div>
             ) : null}
             {lines.length === 0 && !commandName && name !== null ? (
