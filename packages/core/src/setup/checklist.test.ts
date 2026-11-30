@@ -6,6 +6,8 @@ import type { SkillDefinition } from "../schemas/skill";
 import {
   applySetupSetting,
   buildSetupItems,
+  currentSetupItems,
+  isRetiredSetupItem,
   matchConnector,
   readSetupAnswer,
   settingForDecision,
@@ -171,7 +173,7 @@ describe("setup checklist: built from a template build", () => {
     expect(settingForDecision(dec("c", { stepId: "match", value: "9" }), draft, SKILLS)).toBeNull();
   });
 
-  it("makes the form, the client_setup decisions and the writing items, with stable ids", () => {
+  it("makes the form, the client_setup decisions and a connect item per tool, with stable ids", () => {
     const decisions = [
       dec("tolerance", { stepId: "match", value: "2%" }),
       dec("signer", { risk: "high", what: "Who approves bills over the limit" }),
@@ -197,33 +199,34 @@ describe("setup checklist: built from a template build", () => {
       ["decision-tolerance", "answer", "setup"],
       ["decision-signer", "answer", "trial"],
       ["connect-gmail", "connect", "setup"],
-      ["write-start-qbo", "confirm", "trial"],
-      ["write-start-accounting", "confirm", "trial"],
-      ["write-start-gmail", "confirm", "trial"],
-      ["write-sign-qbo-create-bill", "confirm", "trial"],
-      ["write-sign-accounting-create-vendor", "confirm", "trial"],
-      ["write-sign-gmail-send-records", "confirm", "trial"],
     ]);
+    // AS8: no generic "When do we start writing" or "Who signs" questions.
+    expect(items.some((i) => isRetiredSetupItem(i.id))).toBe(false);
     const byId = new Map(items.map((i) => [i.id, i]));
     expect(byId.get("form-books")?.connector).toBe("qbo");
     expect(byId.get("decision-tolerance")).toMatchObject({
       suggested: "2%",
       setting: { parameter: "tolerance" },
     });
-    expect(byId.get("write-start-qbo")?.label).toBe(
-      "When do we start writing into QuickBooks Online?",
-    );
-    expect(byId.get("write-start-gmail")?.label).toBe(
-      "When do we start sending messages through Gmail?",
-    );
-    expect(byId.get("write-sign-qbo-create-bill")?.label).toBe(
-      "Who signs new bills in QuickBooks Online?",
-    );
-    expect(byId.get("write-sign-accounting-create-vendor")?.label).toBe(
-      "Who signs new vendors in your accounting system?",
-    );
     // Every item is a valid checklist row.
     expect(SetupChecklist.safeParse(items).success).toBe(true);
+  });
+});
+
+describe("setup checklist: the generic questions AS8 dropped", () => {
+  it("knows them by id and skips them in a stored list", () => {
+    expect(isRetiredSetupItem("write-start-qbo")).toBe(true);
+    expect(isRetiredSetupItem("write-sign-qbo-create-bill")).toBe(true);
+    for (const id of ["connect-qbo", "form-write-start", "decision-write-sign", "write-off"]) {
+      expect(isRetiredSetupItem(id)).toBe(false);
+    }
+    const stored = [
+      { id: "connect-qbo" },
+      { id: "write-start-qbo" },
+      { id: "decision-x" },
+      { id: "write-sign-qbo-create-bill" },
+    ];
+    expect(currentSetupItems(stored).map((i) => i.id)).toEqual(["connect-qbo", "decision-x"]);
   });
 });
 

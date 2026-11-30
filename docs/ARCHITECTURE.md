@@ -2667,7 +2667,7 @@ A client agent's `stage` (§5.5): **bench** → **trial** → **signoff** → **
 | Stage | Runs | Writes | Leaves when |
 |---|---|---|---|
 | bench | Test runs only (`run_status` draft or testing); Sandbox or the client's data, never writing | Never | The activation check passes (bindings, a live version, a passing test run since the last publish) and the operator starts the trial (today's Activate) |
-| trial | Live runs on the client's data | **Every write needs a signature**, whatever the step, matrix or mode say: the gate treats the agent as `suggest_only` | At least `minDays` (default 14) **and** at least `minRuns` (default 25) finished live runs since the trial started (whichever comes later); the operator may change both, logged. Then the hourly pass moves it to signoff |
+| trial | Live runs on the client's data | **Every write needs a signature**, whatever the step, matrix or mode say: the gate treats the agent as `suggest_only` | At least `minDays` (default 14) **and** at least `minRuns` (default 25) finished live runs since the trial started (whichever comes later); in the Sandbox client the defaults are 0 days and 1 run (AS8, owner 2026-11-30); the operator may change both, logged. Then the hourly pass moves it to signoff |
 | signoff | As trial | As trial | The client admin approves "<agent> going live" on the Desk (a summary: runs, changes made, signed, rejected). A rejection sends it back to trial with the reason, to the lead |
 | live | Live runs | As the step, matrix, grant and mode say | — |
 
@@ -3780,9 +3780,11 @@ read another agent's manual for the same client with `manual.read` when it is gi
 
 #### The setup checklist
 
-A template build's client intake form, its `client_setup` decisions and, by code, its writes ("When
-do we start writing into QuickBooks?", "Who signs new bills in QuickBooks?") become the template's
-checklist; each copy is set up by it. Items connect a tool, answer a question, send a file or
+A template build's client intake form, its `client_setup` decisions and, by code, a connect item per
+tool it writes into become the template's checklist; each copy is set up by it. (AS8, owner
+2026-11-30: the generic "When do we start writing into QuickBooks?" and "Who signs new bills in
+QuickBooks?" items are gone: the trial and the seats answer them, and a version that still carries
+them skips them by id.) Items connect a tool, answer a question, send a file or
 confirm a decision point, and each guards a stage: setup and trial items hold the trial's start,
 every item holds sign-off and live, and an operator's reason never skips them (§10.9). An answer
 that sets a value becomes a new version of the copy by code: the client settings class (§10.15).
