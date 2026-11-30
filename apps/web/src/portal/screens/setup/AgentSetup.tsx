@@ -7,6 +7,9 @@
 // lead starts it, never by itself. Read from `GET /api/getting-started/agents/:id`; answered
 // through Getting started's own routes (connect, the account check, seats, the checklist, the
 // try, the scope) and "Who sends it work?". The client's words only (invariant 11).
+// AS6 (§6): "Ask Sloan" in each item's right column, under the tick box, on every item, opens the
+// chat about that item; an answer chosen there reads again here, and "Someone else" in the chat
+// opens the item (`?item=`).
 import {
   type ClientAgentSetup,
   type ClientSetupGroup,
@@ -18,10 +21,11 @@ import {
   setupRoutes,
 } from "@countersign/core";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { attachToMessage } from "../../../api/upload";
 import { useApi, useApiClient } from "../../../api/useApi";
 import { useI18n } from "../../../i18n/i18n";
+import { useAssignedAgents } from "../../../session/session";
 import { Field, Select, TextInput } from "../../../ui/forms";
 import { Loaded, Page } from "../../../ui/page";
 import {
@@ -34,6 +38,8 @@ import {
   Tag,
 } from "../../../ui/primitives";
 import { PORTAL_PATHS } from "../../paths";
+import { SETUP_ANSWERED_EVENT } from "../../SetupOffer";
+import { useSloanPanel } from "../../SloanPanel";
 import { SeatEditor } from "./PeopleChapter";
 
 // DECISION (AS5): Send to someone else and Send these are drawn, disabled, until AS7 wires them.
@@ -69,10 +75,35 @@ export function AgentSetupScreen({ last = false }: { last?: boolean }) {
 function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () => void }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const sloan = useSloanPanel();
+  // docs/plan.md §1.122: a client user limited to some agents has no Sloan.
+  const limited = useAssignedAgents() !== null;
+  const [params] = useSearchParams();
+  const asked = params.get("item");
   const [setup, setSetup] = useState(initial);
-  const [current, setCurrent] = useState<string | null>(() => openIds(initial)[0] ?? null);
+  const [current, setCurrent] = useState<string | null>(
+    () =>
+      (asked && initial.items.some((i) => i.id === asked) ? asked : null) ??
+      openIds(initial)[0] ??
+      null,
+  );
   const [ticked, setTicked] = useState<string[]>([]);
   useEffect(() => setSetup(initial), [initial]);
+  // "Someone else" in the chat opens the item here.
+  useEffect(() => {
+    if (!asked) return;
+    setCurrent(asked);
+    document.getElementById(`agent-setup-item-${asked}`)?.scrollIntoView?.({ block: "center" });
+  }, [asked]);
+  // An answer chosen in a chat with Sloan reads again here.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const detail = (e as CustomEvent<{ agentId?: string }>).detail;
+      if (!detail?.agentId || detail.agentId === initial.agentId) reload();
+    };
+    window.addEventListener(SETUP_ANSWERED_EVENT, on);
+    return () => window.removeEventListener(SETUP_ANSWERED_EVENT, on);
+  }, [initial.agentId, reload]);
   const needsPeople = setup.items.some(
     (i) => isOpen(i) && i.canAnswer && (i.kind === "seat" || i.kind === "senders"),
   );
@@ -178,6 +209,20 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
                   onOpen={() => setCurrent(item.id)}
                   onLater={() => setCurrent(after(item.id))}
                   onChanged={changed}
+                  onAskSloan={
+                    limited
+                      ? null
+                      : () =>
+                          sloan.open({
+                            about: {
+                              agentId: setup.agentId,
+                              itemId: item.id,
+                              item: item.what,
+                              agent: setup.name,
+                            },
+                            prefill: t("agentSetup.sloanPrefill"),
+                          })
+                  }
                 />
               ))}
             </section>
@@ -203,6 +248,7 @@ function StateLine({ item }: { item: ClientSetupItem }) {
   const { t, fmt } = useI18n();
   const s = item.state;
   let words: string | null = null;
+  const viaSloan = s.is === "done" && s.how === "sloan";
   if (s.is === "done") {
     if (s.by === "platform") words = t("agentSetup.state.platform");
     else if (s.by === "us") words = t("agentSetup.state.us");
@@ -222,7 +268,7 @@ function StateLine({ item }: { item: ClientSetupItem }) {
       className={s.is === "waiting" ? "text-sm text-copper-ink" : "text-sm text-ink-muted"}
       data-testid={`agent-setup-state-${item.id}`}
     >
-      {words}
+      {viaSloan ? `${words} · ${t("agentSetup.state.viaSloan")}` : words}
     </p>
   );
 }
@@ -238,6 +284,7 @@ function Item({
   onOpen,
   onLater,
   onChanged,
+  onAskSloan,
 }: {
   n: number;
   agentId: string;
@@ -249,6 +296,8 @@ function Item({
   onOpen(): void;
   onLater(): void;
   onChanged(fresh?: ClientAgentSetup): void;
+  /** Null: this person has no Sloan. */
+  onAskSloan: (() => void) | null;
 }) {
   const { t } = useI18n();
   const open = isOpen(item);
@@ -310,8 +359,20 @@ function Item({
         ) : (
           <span className="size-4" aria-hidden="true" />
         )}
-        {/* AS6 fills this with Ask Sloan, told which item and which agent. */}
-        <div data-testid={`agent-setup-sloan-${item.id}`} data-sloan-item={item.id} />
+        {/* AS6: Ask Sloan, told which item and which agent; the same place on every item. */}
+        <div data-testid={`agent-setup-sloan-${item.id}`} data-sloan-item={item.id}>
+          {onAskSloan ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={onAskSloan}
+              aria-label={t("agentSetup.askSloanAbout", { item: item.what })}
+              data-testid={`agent-setup-ask-sloan-${item.id}`}
+            >
+              {t("agentSetup.askSloan")}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </article>
   );
