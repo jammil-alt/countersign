@@ -806,6 +806,33 @@ a.ui-stat--link:focus-visible {
 .ui-sheet__tabs {
   padding: 0 var(--space-5);
 }
+/* §1.253: a one-row head (What if), so the conversation has the height. */
+.ui-sheet--compact .ui-sheet__head {
+  align-items: center;
+  padding: var(--space-2-5) var(--space-3) var(--space-2-5) var(--space-5);
+}
+.ui-sheet--compact .ui-sheet__body {
+  padding: var(--space-4) var(--space-5);
+}
+.ui-sheet--compact .ui-sheet__foot {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+/* A select that reads as a word in a head (What if's version and stage). */
+.ui-quiet-select {
+  height: 32px;
+  max-width: 11rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  font: 500 13px / 1 var(--font-sans);
+  cursor: pointer;
+}
+.ui-quiet-select:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
 @media (max-width: 767.98px) {
   .ui-sheet {
     width: 100%;

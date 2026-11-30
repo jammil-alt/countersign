@@ -82,6 +82,9 @@ const ReportTab = lazy(() => import("./ReportTab").then((m) => ({ default: m.Rep
 const SecurityTab = lazy(() => import("./SecurityTab").then((m) => ({ default: m.SecurityTab })));
 // docs/sop-plan.md §2: a client agent's SOP, as its client reads it; its own chunk.
 const SopTab = lazy(() => import("./SopTab").then((m) => ({ default: m.SopTab })));
+// §1.253: the Autonomy tab and What if are their own chunks.
+const AutonomyTab = lazy(() => import("./AutonomyTab").then((m) => ({ default: m.AutonomyTab })));
+const WhatIfSheet = lazy(() => import("./WhatIfSheet").then((m) => ({ default: m.WhatIfSheet })));
 
 /** The page's tabs; the Workflow tab opens the builder on `workflow` (its first workflow). */
 function AgentTabs({
@@ -150,6 +153,9 @@ function AgentTabs({
             label: "Workflow",
             active: workflowActive || stepsActive,
           },
+          // docs/plan.md §1.253: what waits for a person and what it does on its own, from its
+          // first draft to live. A template has no client's people or connections to read.
+          ...(isClient ? [{ to: `${base}/autonomy${keep}`, label: "Autonomy" }] : []),
           // DECISION (owner, 2026-11-22, staging feedback: "Steps is basically just the list view
           // below… let's get rid of this up here"): no Steps tab. The builder's own Chart and List
           // switch shows the steps as a list; `/steps/:workflow` still opens it that way, with the
@@ -655,6 +661,22 @@ export function AgentScreen({
             }
           />
           <Route
+            path="autonomy"
+            element={
+              <Suspense fallback={<Loading />}>
+                <AutonomyTab
+                  agentId={view.id}
+                  isClient={isClient}
+                  live={live}
+                  draft={draft}
+                  stepLink={(id) =>
+                    `${base}/workflows/${builderStart}#step-${encodeURIComponent(id)}`
+                  }
+                />
+              </Suspense>
+            }
+          />
+          <Route
             path="tests"
             element={
               <TestsTab
@@ -868,6 +890,7 @@ function AgentActions({
 }) {
   const action = useAction();
   const [published, setPublished] = useState<number | null>(null);
+  const [whatIf, setWhatIf] = useState(false);
   const { live, draft } = liveAndDraft(view, detail.versions);
   const active = view.status === "active";
   const liveTemplate = view.kind === "template" && live !== null && active;
@@ -922,6 +945,18 @@ function AgentActions({
         >
           Try it
         </Link>
+        {/* §1.253: what it would do in a scenario, without a run; a client agent's only. */}
+        {view.kind === "client" && (live || draft) ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="agent-what-if"
+            aria-haspopup="dialog"
+            onClick={() => setWhatIf(true)}
+          >
+            What if
+          </Button>
+        ) : null}
         <Link
           to={`${base}/workflows/${workflow}`}
           className={buttonClass("secondary", undefined, "sm")}
@@ -944,6 +979,18 @@ function AgentActions({
         ) : null}
         <MoreActions>{more}</MoreActions>
       </span>
+      {whatIf ? (
+        <Suspense fallback={null}>
+          <WhatIfSheet
+            agentId={view.id}
+            agentLive={view.stage === "live"}
+            live={live}
+            draft={draft}
+            stepLinks={(id) => `${base}/workflows/${workflow}#step-${encodeURIComponent(id)}`}
+            onClose={() => setWhatIf(false)}
+          />
+        </Suspense>
+      ) : null}
       {published !== null ? (
         <Notice tone="positive" testId="agent-publish-done">
           v{published} is live.

@@ -137,7 +137,7 @@ describe("app", () => {
       within(tabs)
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Get it live", "Runs", "Workflow", "Tests", "Versions2", "Settings"]);
+    ).toEqual(["Get it live", "Runs", "Workflow", "Autonomy", "Tests", "Versions2", "Settings"]);
     // Not live yet: it opens on its Get it live list (AS1); how it works is Settings' About.
     expect(await screen.findByTestId(/^agent-get-live(-loading|-error)?$/)).toBeInTheDocument();
     await user.click(within(tabs).getByRole("link", { name: "Settings" }));

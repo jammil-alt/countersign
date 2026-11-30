@@ -39,6 +39,8 @@ export function SideSheet({
   testId,
   wide,
   tabs,
+  actions,
+  compact,
 }: {
   title: ReactNode;
   /** Above the title: what kind of thing this is (a category tag, a status). */
@@ -52,6 +54,10 @@ export function SideSheet({
   wide?: boolean;
   /** Under the head, above the body: the sheet's own tabs. */
   tabs?: ReactNode;
+  /** In the head's row, before Close: the sheet's own small controls (§1.253, What if). */
+  actions?: ReactNode;
+  /** A one-row head, for a sheet whose body needs the height (a conversation). */
+  compact?: boolean;
 }) {
   const { t } = useI18n();
   const titleId = useId();
@@ -88,7 +94,11 @@ export function SideSheet({
         aria-labelledby={titleId}
         data-testid={testId}
         ref={dialog}
-        className={cx("ds-sheet ui-sheet", wide && "ui-sheet--wide")}
+        className={cx(
+          "ds-sheet ui-sheet",
+          wide && "ui-sheet--wide",
+          compact && "ui-sheet--compact",
+        )}
       >
         <div className="ui-sheet__head">
           <div className="flex min-w-0 flex-col gap-2">
@@ -102,6 +112,7 @@ export function SideSheet({
               {title}
             </h2>
           </div>
+          {actions ? <div className="flex min-w-0 flex-1 items-center gap-1">{actions}</div> : null}
           <Button
             variant="ghost"
             className="ds-btn--icon shrink-0"

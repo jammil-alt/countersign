@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { isUuid } from "../ids";
+import { AutonomyView } from "../sop/autonomy";
 import { SopList } from "../sop/list";
 import { SopView } from "../sop/view";
+import { WhatIfBody, WhatIfResult } from "../sop/what-if";
 import { defineRoute } from "./contract";
 
 // The agent's SOP (docs/sop-plan.md): the portal's SOP tab and the back office's view of it. Both
@@ -43,5 +45,28 @@ export const sopRoutes = {
     summary: "A client agent's SOP, as its client reads it",
     params: IdParams,
     response: SopView,
+  }),
+  // docs/plan.md §1.253: the agent's Autonomy tab and What if, from its first draft to live.
+  opsAgentAutonomy: defineRoute({
+    method: "GET",
+    path: "/api/ops/agents/:id/autonomy",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "What a client agent's version waits for a person on, does on its own and never does: now, at its stage, and once live",
+    params: IdParams,
+    query: z.object({ version: z.coerce.number().int().min(1).optional() }),
+    response: AutonomyView,
+  }),
+  opsAgentWhatIf: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/what-if",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "What a client agent's version would do in a scenario, walked through its steps by a model without a run: nothing is read or written",
+    params: IdParams,
+    body: WhatIfBody,
+    response: WhatIfResult,
   }),
 };

@@ -69,6 +69,7 @@ import { assuranceEnv, assuranceRouteHandlers } from "./routes/assurance";
 import { assuranceEvidenceRouteHandlers } from "./routes/assurance-evidence";
 import { auditExportRoutes } from "./routes/audit-export";
 // §1.124 back office work: Reggie and Autopilot
+import { autonomyRouteHandlers } from "./routes/autonomy";
 import { autopilotRoutes } from "./routes/autopilot";
 // v0.12 bankfeed
 import { bankfeedRoutes } from "./routes/bankfeed";
@@ -448,6 +449,7 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   // docs/builder-plan.md §5 (B3): the agent manual
   manualRouteHandlers(app);
   sopRouteHandlers(app);
+  autonomyRouteHandlers(app);
   assuranceRouteHandlers(app);
   // §1.231.3: the evidence export and the rollup.
   assuranceEvidenceRouteHandlers(app);

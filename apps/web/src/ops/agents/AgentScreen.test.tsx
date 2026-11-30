@@ -194,7 +194,7 @@ describe("AgentScreen", () => {
       within(within(bar).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Get it live", "Runs", "Workflow", "Tests", "Versions2", "Settings"]);
+    ).toEqual(["Get it live", "Runs", "Workflow", "Autonomy", "Tests", "Versions2", "Settings"]);
     // One line of actions: Try it opens the builder with Try it open, as it did; no Test run.
     expect(within(bar).getByTestId("agent-try")).toHaveAttribute(
       "href",
@@ -205,6 +205,8 @@ describe("AgentScreen", () => {
       expect.stringMatching(new RegExp(`^${BASE}/workflows/[^/]+$`)),
     );
     expect(within(bar).queryByTestId("agent-test-run")).toBeNull();
+    // §1.253: What if beside Try it, on a client agent.
+    expect(within(bar).getByTestId("agent-what-if")).toHaveTextContent("What if");
     // The rest under More: Request an action is there, not on the bar.
     expect(within(bar).queryByTestId("agent-request-action-open")).toBeNull();
     await user.click(within(bar).getByTestId("agent-more"));
@@ -671,7 +673,7 @@ describe("AgentScreen", () => {
       within(within(bar).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent?.replace(/\d+$/, "")),
-    ).toEqual(["Runs", "Workflow", "Tests", "Versions", "Settings"]);
+    ).toEqual(["Runs", "Workflow", "Autonomy", "Tests", "Versions", "Settings"]);
     const banner = await screen.findByTestId("agent-build-banner");
     expect(banner).toHaveTextContent("Material costs");
     expect(within(banner).getByTestId("agent-build-open")).toHaveAttribute(
@@ -709,7 +711,7 @@ describe("AgentScreen", () => {
       within(within(frame).getByRole("navigation"))
         .getAllByRole("link")
         .map((l) => l.textContent),
-    ).toEqual(["Runs", "Workflow", "Tests", "Versions", "Settings"]);
+    ).toEqual(["Runs", "Workflow", "Autonomy", "Tests", "Versions", "Settings"]);
     answer(AGENT_DETAIL);
     expect(await screen.findByTestId("agent-bar")).toBeInTheDocument();
   });

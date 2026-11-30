@@ -12,7 +12,7 @@ import type { Context } from "hono";
 import { auditInTx } from "./audit";
 import { HttpError } from "./http";
 
-export type MeteredKind = "runs.ask" | "transcribe" | "assist.draft";
+export type MeteredKind = "runs.ask" | "transcribe" | "assist.draft" | "what_if";
 
 /**
  * Each person's allowance per client: a short burst, then a rolling day.
@@ -31,6 +31,8 @@ export const METERED_LIMITS: Record<MeteredKind, { perMinute: number; perDay: nu
   // DECISION (§1.168): more a minute for Draft than for questions, since a brief has nine fields
   // drafted one after another, each with a Try again; a script is still stopped within a minute.
   "assist.draft": { perMinute: 20, perDay: 300 },
+  // DECISION (§1.253): What if as questions are: a person asks by hand, a script is stopped.
+  what_if: { perMinute: 10, perDay: 200 },
 };
 
 export const meteredAction = (kind: MeteredKind) => `metered ${kind}`;
