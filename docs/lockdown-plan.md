@@ -1,5 +1,7 @@
 # Lockdown: one switch that stops everything for a client, or for every client
 
+> **Status (2026-11-29): Done.** Built (#668, #666, #705) and merged. The owner's steps and what's left: `docs/open.md` §14.5.
+
 Owner, 2026-11-24: "a kill switch that locks down the account, stops all writes and reads."
 The entry in `docs/plan.md` is §1.243. Every stream is built: K0 (the migration, #668), K1–K3 and K5 (#666), K4 (the edge rule, #705). Outside ARCHITECTURE v0.15's v1 scope by the
 owner's decision.
