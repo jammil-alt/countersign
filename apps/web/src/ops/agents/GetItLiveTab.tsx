@@ -101,7 +101,13 @@ export function GetItLiveTab({
   onChanged(): void;
 }) {
   const list = useApi(setupRoutes.opsAgentSetupList, { params: { id: agentId } });
-  if (list.error) return <ErrorNotice error={list.error} onRetry={list.reload} />;
+  if (list.error) {
+    return (
+      <div data-testid="agent-get-live-error">
+        <ErrorNotice error={list.error} onRetry={list.reload} />
+      </div>
+    );
+  }
   if (!list.data) {
     return (
       <div data-testid="agent-get-live-loading">

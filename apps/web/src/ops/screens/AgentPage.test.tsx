@@ -36,7 +36,7 @@ function setup(entry: string | { pathname: string; state: unknown }) {
 describe("AgentPage", () => {
   it("finds the agent by its slug in the client's list", async () => {
     const api = setup(PATH);
-    await screen.findByTestId("agent-runs-tab");
+    await screen.findByTestId(/^agent-get-live(-loading|-error)?$/);
     const bar = screen.getByTestId("agent-bar");
     expect(within(bar).getByRole("heading", { name: "Material costs" })).toBeInTheDocument();
     // Its client is the first step of the bar's breadcrumb (the agent switcher follows it).
@@ -86,14 +86,14 @@ describe("AgentPage", () => {
         </ApiProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
+    expect(await screen.findByTestId(/^agent-get-live(-loading|-error)?$/)).toBeInTheDocument();
     expect(api.calls).toContain(`GET /api/ops/clients/${CLIENT}/agents`);
   });
 
   it("shows a handed-over agent at once, without looking it up", async () => {
     const api = setup({ pathname: PATH, state: { agent: AGENT_DETAIL } });
     expect(screen.getByTestId("agent-bar")).toBeInTheDocument();
-    await screen.findByTestId("agent-runs-tab");
+    await screen.findByTestId(/^agent-get-live(-loading|-error)?$/);
     expect(api.calls).not.toContain(`GET /api/ops/clients/${CLIENT}/agents`);
   });
 
