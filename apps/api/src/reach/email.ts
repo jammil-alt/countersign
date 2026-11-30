@@ -261,6 +261,8 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
               // Owner, 2026-11-29: where the Sandbox sent it, and the tag its reply comes back with.
               ...(m.deliveredTo ? { redirectedTo: m.deliveredTo.toLowerCase() } : {}),
               ...(m.replyTag ? { replyTag: m.replyTag } : {}),
+              // Owner, 2026-11-30: kept in the Sandbox (the persona inbox).
+              ...(m.kept ? { kept: true } : {}),
             },
             syncedAt: m.sentAt,
           })

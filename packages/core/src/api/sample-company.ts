@@ -157,6 +157,73 @@ export const SampleQboResult = z.object({
 });
 export type SampleQboResult = z.infer<typeof SampleQboResult>;
 
+// ── Personas (owner, 2026-11-30) ─────────────────────────────────────────────────────────────────
+
+/** A Sandbox persona: one of its made-up people, and who they are (the contact's notes). */
+export const PersonaView = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  whoTheyAre: z.string().nullable(),
+});
+
+const PersonaAttachmentView = z.object({
+  documentId: z.string().nullable(),
+  filename: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().nullable(),
+  sha256: z.string().optional(),
+});
+
+/** A message in the persona inbox: kept (never sent), sent (to the real persona), or real. */
+export const PersonaMessageView = z.object({
+  id: z.string(),
+  at: z.string(),
+  channel: z.enum(["email", "sms", "whatsapp"]),
+  contact: z.object({ id: z.string(), name: z.string() }).nullable(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  replyTo: z.string().nullable(),
+  subject: z.string().nullable(),
+  text: z.string(),
+  attachments: z.array(PersonaAttachmentView),
+  via: z.enum(["kept", "real", "sent"]),
+  runId: z.string().nullable(),
+  agentId: z.string().nullable(),
+});
+
+export const PersonaReplyBody = z.strictObject({
+  /** The persona (a Sandbox contact) who writes. */
+  contact: Id,
+  channel: z.enum(["email", "sms", "whatsapp"]),
+  text: z.string().trim().min(1).max(4000),
+  subject: z.string().trim().min(1).max(300).optional(),
+  /** The inbox message answered: the answer goes to its sender, the way it came. */
+  answers: Id.optional(),
+  /** Where a first message goes (an agent's address or number) when it answers nothing. */
+  to: z.string().trim().min(3).max(254).optional(),
+  files: z
+    .array(
+      z.strictObject({
+        filename: z.string().trim().min(1).max(200),
+        mimeType: z.string().trim().min(3).max(100),
+        contentBase64: z.string().min(1).max(14_000_000),
+      }),
+    )
+    .max(5)
+    .default([]),
+});
+
+export const PersonaReplyResult = z.object({
+  via: z.enum(["kept", "real"]),
+  channel: z.enum(["email", "sms", "whatsapp"]),
+  from: z.string(),
+  to: z.string(),
+  detail: z.string(),
+});
+
 export const sampleCompanyRoutes = {
   opsSandboxSampleCompany: defineRoute({
     method: "POST",
@@ -179,6 +246,41 @@ export const sampleCompanyRoutes = {
     params: z.object({ id: Id }),
     body: SampleQboBody,
     response: SampleQboResult,
+  }),
+  opsPersonas: defineRoute({
+    method: "GET",
+    path: "/api/ops/clients/:id/personas",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "The Sandbox's personas (its people with a made-up address or number, and who they are), and where its messages to them go: kept when no delivery is set, else the real persona's address and number (422 not_sandbox in any other client)",
+    params: z.object({ id: Id }),
+    response: z.object({ personas: z.array(PersonaView), delivery: SandboxDeliveryView }),
+  }),
+  opsPersonaInbox: defineRoute({
+    method: "GET",
+    path: "/api/ops/clients/:id/personas/inbox",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "The persona inbox, newest first: every email and text the Sandbox sent its people (kept, or sent to the real persona) and what reached the real persona, with its run and files (422 not_sandbox in any other client)",
+    params: z.object({ id: Id }),
+    query: z.object({
+      contact: Id.optional(),
+      limit: z.coerce.number().int().min(1).max(100).default(30),
+    }),
+    response: z.object({ messages: z.array(PersonaMessageView) }),
+  }),
+  opsPersonaReply: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/personas/reply",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "A persona writes: an answer to an inbox message goes the way it came (to a kept one, in through Mezonas' inbound mail or Twilio webhook; to one the real persona got, out for real through Resend or Twilio), files included; a first message goes in to `to` (422 not_sandbox in any other client)",
+    params: z.object({ id: Id }),
+    body: PersonaReplyBody,
+    response: PersonaReplyResult,
   }),
   opsSandboxDelivery: defineRoute({
     method: "GET",

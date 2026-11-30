@@ -18,13 +18,93 @@ import {
 import { contact, type Tx, tenant } from "@countersign/db";
 import { and, eq, or } from "drizzle-orm";
 import type { Hono } from "hono";
-import { type AppEnv, ensureClient, HttpError, mount, mountLong, notFound } from "../http";
+import {
+  type AppContext,
+  type AppEnv,
+  ensureClient,
+  HttpError,
+  mount,
+  mountLong,
+  notFound,
+} from "../http";
+import { personaInbox, personaReply } from "../sandbox/personas";
 import { SAMPLE_COMPANY, seedSampleCompany } from "../sandbox/sample-company";
 import { sampleQuickBooks } from "../sandbox/sample-quickbooks";
 import { isSandbox, sandboxClient } from "./ops-clients";
 import { qboSyncFor, startQboSync } from "./qbo";
 
 export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
+  // Owner, 2026-11-30: the Sandbox's personas, their inbox and their replies (../sandbox/personas.ts).
+  mount(app, routes.opsPersonas, async (ctx) => {
+    const t = await deliveryClient(ctx, ctx.params.id);
+    const people = await ctx.tx
+      .select()
+      .from(contact)
+      .where(eq(contact.tenantId, t.id))
+      .orderBy(contact.name);
+    return {
+      personas: people
+        .filter(
+          (p) =>
+            (p.email && isMadeUpEmail(p.email)) ||
+            (p.phone && isMadeUpPhone(p.phone)) ||
+            (p.whatsapp && isMadeUpPhone(p.whatsapp)),
+        )
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          email: p.email,
+          phone: p.phone,
+          whatsapp: p.whatsapp,
+          whoTheyAre: p.notes,
+        })),
+      delivery: readSandboxDelivery(t.settings),
+    };
+  });
+
+  mount(app, routes.opsPersonaInbox, async (ctx) => {
+    const t = await deliveryClient(ctx, ctx.params.id);
+    const messages = await personaInbox(ctx.tx, t.id, {
+      ...(ctx.query.contact ? { contactId: ctx.query.contact } : {}),
+      limit: ctx.query.limit,
+    });
+    return { messages };
+  });
+
+  mountLong(app, routes.opsPersonaReply, async (ctx) => {
+    const { params, body, services } = ctx;
+    ensureClient(ctx, params.id);
+    const files = body.files.map((f) => {
+      let bytes: Uint8Array;
+      try {
+        bytes = Uint8Array.from(atob(f.contentBase64), (ch) => ch.charCodeAt(0));
+      } catch {
+        throw new HttpError(422, "invalid_file", `${f.filename} isn't base64`);
+      }
+      return { filename: f.filename, mimeType: f.mimeType, bytes };
+    });
+    return personaReply(
+      {
+        app,
+        env: services.env,
+        deps: services.deps,
+        db: services.db,
+        defer: ctx.defer,
+        ...executionCtxOf(ctx.c),
+      },
+      params.id,
+      {
+        contactId: body.contact,
+        channel: body.channel,
+        text: body.text,
+        ...(body.subject ? { subject: body.subject } : {}),
+        ...(body.answers ? { answers: body.answers } : {}),
+        ...(body.to ? { to: body.to } : {}),
+        files,
+      },
+    );
+  });
+
   mount(app, routes.opsSandboxSampleCompany, async (ctx) => {
     const t = await sandboxClient(
       ctx,
@@ -107,6 +187,15 @@ export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
       .where(eq(tenant.id, t.id));
     return { email, phone };
   });
+}
+
+/** The Worker's execution context, when there is one (none in a plain `app.request`). */
+function executionCtxOf(c: AppContext): { executionCtx?: AppContext["executionCtx"] } {
+  try {
+    return { executionCtx: c.executionCtx };
+  } catch {
+    return {};
+  }
 }
 
 /** The Sandbox client for its delivery setting: 404 unless served, 422 for any other client. */

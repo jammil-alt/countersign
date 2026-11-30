@@ -327,6 +327,8 @@ export interface EmailServices {
     /** Owner, 2026-11-29: where a Sandbox redirect sent it, and the reply tag it went with. */
     deliveredTo?: string;
     replyTag?: string;
+    /** Owner, 2026-11-30: kept in the Sandbox, handed to no provider. */
+    kept?: true;
   }): Promise<void>;
 }
 
@@ -337,9 +339,9 @@ export interface EmailServices {
  */
 export function redirectedReply(
   stepTag: string | undefined,
-  delivery: { to: string; replyTag?: string } | null,
+  delivery: { to: string; replyTag?: string } | { keep: true } | null,
 ): { replyTag: string | undefined; record: { deliveredTo?: string; replyTag?: string } } {
-  if (!delivery) return { replyTag: stepTag, record: {} };
+  if (!delivery || "keep" in delivery) return { replyTag: stepTag, record: {} };
   const own = stepTag === undefined ? delivery.replyTag : undefined;
   return {
     replyTag: stepTag ?? own,
@@ -451,51 +453,57 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
               name: check.contact.name,
               idempotencyKey: ctx.idempotencyKey,
             })) ?? null;
-          if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
-          const deliverTo = delivery ? delivery.to : input.to;
+          // Owner, 2026-11-30: kept in the Sandbox (no delivery address set): recorded as sent to
+          // the contact, never handed to Resend.
+          const kept = delivery !== null && "keep" in delivery;
+          const redirect = delivery && "to" in delivery ? delivery : null;
+          const deliverTo = redirect ? redirect.to : input.to;
           const redirected = redirectedReply(input.replyTag, delivery);
-          const subject = delivery
+          const subject = redirect
             ? redirectedSubject(input.subject, check.contact.name)
             : input.subject;
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
-          const creds = ResendCredentials.parse(await requireCredentials(ctx.credentials));
           const from = fromAddress(config);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
           const messageId = `<${ctx.idempotencyKey.replace(/[^A-Za-z0-9.-]/g, ".")}@${config.sendingDomain}>`;
-          const res = z.object({ id: z.string() }).parse(
-            await resendRequest(
-              doFetch(),
-              creds.apiKey,
-              "POST",
-              "/emails",
-              {
-                from: from.header,
-                to: [deliverTo],
-                subject,
-                text: input.text,
-                ...(replyTo ? { reply_to: replyTo } : {}),
-                headers: { "Message-ID": messageId },
-                // P-3: base64 content with the record's name and type (NOTES.md: `content_type`).
-                ...(files.length
-                  ? {
-                      attachments: files.map((f) => ({
-                        filename: f.filename,
-                        content: toBase64(f.bytes),
-                        content_type: f.mimeType,
-                      })),
-                    }
-                  : {}),
-              },
-              // DECISION: Resend's idempotency key is the external action's key, so a retried send
-              // inside Resend's window is not sent twice (NOTES.md: the header's name and window).
-              { "Idempotency-Key": ctx.idempotencyKey },
-              options.sleep ? { sleep: options.sleep } : {},
-            ),
-          );
+          const res = kept ? { id: `kept-${ctx.idempotencyKey}` } : await sendWithResend();
+          async function sendWithResend() {
+            const creds = ResendCredentials.parse(await requireCredentials(ctx.credentials));
+            return z.object({ id: z.string() }).parse(
+              await resendRequest(
+                doFetch(),
+                creds.apiKey,
+                "POST",
+                "/emails",
+                {
+                  from: from.header,
+                  to: [deliverTo],
+                  subject,
+                  text: input.text,
+                  ...(replyTo ? { reply_to: replyTo } : {}),
+                  headers: { "Message-ID": messageId },
+                  // P-3: base64 content with the record's name and type (NOTES.md: `content_type`).
+                  ...(files.length
+                    ? {
+                        attachments: files.map((f) => ({
+                          filename: f.filename,
+                          content: toBase64(f.bytes),
+                          content_type: f.mimeType,
+                        })),
+                      }
+                    : {}),
+                },
+                // DECISION: Resend's idempotency key is the external action's key, so a retried send
+                // inside Resend's window is not sent twice (NOTES.md: the header's name and window).
+                { "Idempotency-Key": ctx.idempotencyKey },
+                options.sleep ? { sleep: options.sleep } : {},
+              ),
+            );
+          }
           const output = {
             id: res.id,
             to: input.to,
@@ -514,6 +522,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
             ...redirected.record,
+            ...(kept ? { kept: true as const } : {}),
           });
           return output;
         },

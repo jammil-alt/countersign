@@ -475,6 +475,12 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   scenario may be answered from the step's purpose alone [decision]; keep a walk-through as a
   test case ("Save as a test case") [code]; the Builder's chat answering "what would happen
   if…" during a build with the same call [code]; look at both on staging [check].
+- Sandbox personas and the channel test (`docs/plan.md` §1.34, 2026-11-30): run the channel test
+  live on staging once, with the Sandbox's delivery set to a real persona address on
+  `in.staging.mezonas.com` and one of its Twilio numbers; it needs P1 (Email Routing) and our
+  Resend sending from that domain, else the persona's email answers aren't proven [check]; a
+  kept persona's text can't carry files (Twilio hosts them), only the real persona's [decision];
+  a kept message from a client's own Gmail or Outlook is refused, as before, not kept [code].
 
 ## 12. Run quality: the verifier, evals, metering and costs
 

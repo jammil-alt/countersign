@@ -459,6 +459,9 @@ async function recordOutboundTx(
         idempotencyKey: m.idempotencyKey,
         // Owner, 2026-11-29: where the Sandbox sent it, so a text back from there is the contact's.
         ...(m.deliveredTo ? { redirectedTo: m.deliveredTo } : {}),
+        // Owner, 2026-11-30: kept in the Sandbox (the persona inbox), and the files it carried.
+        ...(m.kept ? { kept: true } : {}),
+        ...(m.attachments?.length ? { attachments: m.attachments } : {}),
       },
       syncedAt: m.sentAt,
     })

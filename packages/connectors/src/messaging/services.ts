@@ -4,7 +4,12 @@
 // a message the provider accepted. apps/api implements it over the client's contacts inside withTenant; the
 // connector never reads the database itself.
 
-import type { AttachmentView, MessagingChannel, SendBlock } from "@countersign/core";
+import type {
+  AttachmentSummary,
+  AttachmentView,
+  MessagingChannel,
+  SendBlock,
+} from "@countersign/core";
 
 export interface SendCheckInput {
   channel: MessagingChannel;
@@ -60,6 +65,10 @@ export interface OutboundMessage {
    * reply from there answers as the contact it was for.
    */
   deliveredTo?: string;
+  /** Owner, 2026-11-30: kept in the Sandbox, handed to no provider (`SendDelivery` keep). */
+  kept?: true;
+  /** The files it carried (their records), for the persona inbox. */
+  attachments?: AttachmentSummary[];
 }
 
 export interface SentRecord {
@@ -112,11 +121,12 @@ export function sendRefused(status: number | null): boolean {
 
 /**
  * Owner, 2026-11-29: where a send really goes. The Sandbox is sealed: a message to anyone but its
- * own people goes to its delivery address or number instead (core `sandboxRedirect`), or is
- * refused in words when none is set. Null: as addressed. A redirected email carries a reply tag,
- * kept for its key, so the operator's reply answers as the contact it was for.
+ * own people goes to its delivery address or number instead (core `sandboxRedirect`). Null: as
+ * addressed. A redirected email carries a reply tag, kept for its key, so the operator's reply
+ * answers as the contact it was for. Owner, 2026-11-30: with no delivery set, `keep`: the send is
+ * recorded as made to the contact and handed to no provider (their persona inbox shows it).
  */
-export type SendDelivery = { to: string; replyTag?: string } | { refused: string };
+export type SendDelivery = { to: string; replyTag?: string } | { keep: true };
 
 export interface MessagingServices {
   checkSend(input: SendCheckInput): Promise<SendCheck>;

@@ -10,7 +10,9 @@
 // First publish, go-live stages, turning an approval off and letting an agent act are allowed
 // here now, each behind that confirm (it replaces the 2026-11-24 hold).
 
-import { type RouteSpec, routes } from "@countersign/core";
+import { isUuid, type RouteSpec, routes } from "@countersign/core";
+import { inboxItem, tenant, withTenants } from "@countersign/db";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, invokeRoute } from "../http";
 import { CONFIRM_ARG } from "./confirm";
@@ -47,6 +49,10 @@ const WRITE_PREFIXES = [
   "/api/ops/clients/:id/uploads/json",
   "/api/ops/browser-scripts",
   "/api/ops/browser-sites",
+  // Owner, 2026-11-30: the Sandbox's personas, and the people a client's agents reach.
+  "/api/ops/clients/:id/personas",
+  "/api/ops/clients/:id/contacts",
+  "/api/ops/inbox/",
 ] as const;
 
 /** Writes that change only a draft, a check or a test: no confirm. */
@@ -66,6 +72,23 @@ const DRAFT_ONLY: ReadonlySet<Name> = new Set<Name>([
   "opsSaveSkillVersion",
 ]);
 
+/**
+ * Writes with no confirm in the Sandbox only (owner, 2026-11-30: tests play its people): a
+ * persona's reply, its people, and the Sandbox's inbox items answered as the person. Anywhere else
+ * they take the confirm, and an inbox item is answered only in the Sandbox (`SANDBOX_ONLY`).
+ */
+const SANDBOX_FREE: ReadonlySet<Name> = new Set<Name>([
+  "opsPersonaReply",
+  "opsCreateContact",
+  "opsUpdateContact",
+  "opsResolveInbox",
+  "opsSandboxTestMessage",
+  "opsSandboxSender",
+]);
+
+/** Writes refused here outside the Sandbox: approving a client's real write is a person's click. */
+const SANDBOX_ONLY: ReadonlySet<Name> = new Set<Name>(["opsResolveInbox"]);
+
 export function isWrite(spec: RouteSpec): boolean {
   return spec.method !== "GET" && !spec.readOnly;
 }
@@ -83,6 +106,41 @@ export function reachable(): [Name, RouteSpec][] {
 
 function needsConfirm(name: Name, spec: RouteSpec): boolean {
   return isWrite(spec) && !DRAFT_ONLY.has(name);
+}
+
+/**
+ * Whether a SANDBOX_FREE call is in the Sandbox: the client in its path, or its inbox item's
+ * client. The Sandbox's test messages and senders refuse any other client themselves (422).
+ */
+async function inSandbox(
+  ctx: OpsToolCtx,
+  name: Name,
+  spec: RouteSpec,
+  params: Record<string, string>,
+): Promise<boolean> {
+  if (name === "opsSandboxTestMessage" || name === "opsSandboxSender") return true;
+  const db = ctx.c.get("req").services().db;
+  let clientId: string | null = spec.path.startsWith("/api/ops/clients/:id/")
+    ? (params.id ?? null)
+    : null;
+  if (name === "opsResolveInbox" && params.id && isUuid(params.id)) {
+    const served = ctx.session.servedTenantIds;
+    const [item] = served.length
+      ? await withTenants(db, served, (tx) =>
+          tx
+            .select({ tenantId: inboxItem.tenantId })
+            .from(inboxItem)
+            .where(and(eq(inboxItem.id, params.id as string), inArray(inboxItem.tenantId, served))),
+        )
+      : [];
+    clientId = item?.tenantId ?? null;
+  }
+  if (!clientId || !isUuid(clientId)) return false;
+  const [t] = await db
+    .select({ settings: tenant.settings })
+    .from(tenant)
+    .where(eq(tenant.id, clientId));
+  return (t?.settings as { sandbox?: unknown } | null)?.sandbox === true;
 }
 
 function schemaOf(t: z.ZodType | undefined): unknown {
@@ -126,6 +184,8 @@ const opsRoutes: Tool<OpsToolCtx> = {
         summary: s.summary,
         write: isWrite(s),
         confirm: needsConfirm(name, s),
+        ...(SANDBOX_FREE.has(name) ? { noConfirmInSandbox: true } : {}),
+        ...(SANDBOX_ONLY.has(name) ? { sandboxOnly: true } : {}),
         params: schemaOf(s.params),
         query: schemaOf(s.query),
         body: schemaOf(s.body),
@@ -158,7 +218,7 @@ const opsCall: Tool<OpsToolCtx> = {
   name: "ops_call",
   title: "Call a back-office route",
   description:
-    "Call one back-office route by name (ops_routes finds it and its input) as you, with params (the path's :names), query and body. A read answers at once. A write that only changes a draft, a check or a test is done at once too; any other write takes two steps: call it without confirm_token to see what it will call and get a token, then again with the same arguments and that token.",
+    "Call one back-office route by name (ops_routes finds it and its input) as you, with params (the path's :names), query and body. A read answers at once. A write that only changes a draft, a check or a test is done at once too, and so is a persona's reply, a Sandbox person or test message, or a Sandbox inbox item answered as the person (inbox items only in the Sandbox); any other write takes two steps: call it without confirm_token to see what it will call and get a token, then again with the same arguments and that token.",
   input: z.strictObject({
     route: RouteName,
     params: Values.optional(),
@@ -195,7 +255,15 @@ const opsCall: Tool<OpsToolCtx> = {
       ? Object.fromEntries(Object.entries(a.query).map(([k, v]) => [k, String(v)]))
       : undefined;
     ctx.audit.target = { route: name, ...params };
-    if (needsConfirm(name, spec)) {
+    const sandbox = SANDBOX_FREE.has(name) ? await inSandbox(ctx, name, spec, params) : false;
+    if (SANDBOX_ONLY.has(name) && !sandbox) {
+      throw new HttpError(
+        403,
+        "sandbox_only",
+        "an item is answered as the person from here in the Sandbox only; a client's own approval is their click, or yours in the back office",
+      );
+    }
+    if (needsConfirm(name, spec) && !sandbox) {
       const bound = { route: name, params, query: query ?? null, body: a.body ?? null };
       const token = a[CONFIRM_ARG];
       if (!token) {

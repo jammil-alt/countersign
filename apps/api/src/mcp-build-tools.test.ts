@@ -820,7 +820,17 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(r.data().agentId).toBe(clientAgent);
     expect((await tool("ops_call", { ...area, confirm_token: t })).isError).toBe(true);
 
-    // Outside agents' set-up, and unknown names: refused.
+    // Owner, 2026-11-30: a persona's reply needs no confirm in the Sandbox; an inbox item is
+    // answered as the person from here only there.
+    r = await ok("ops_routes", { route: "opsPersonaReply" });
+    expect(r.data()).toMatchObject({ confirm: true, noConfirmInSandbox: true });
+    const resolve = await tool("ops_call", {
+      route: "opsResolveInbox",
+      params: { id: crypto.randomUUID() },
+      body: { decision: "approve" },
+    });
+    expect(resolve.text).toContain("sandbox_only");
+
     for (const route of ["opsCreateClient", "drop_tables"]) {
       const out = await tool("ops_call", { route, body: {} });
       expect(out.isError).toBe(true);

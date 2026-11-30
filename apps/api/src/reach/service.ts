@@ -1398,8 +1398,9 @@ export async function attemptFrom(
             ? await withTenant(db, tenantId, (tx) => sandboxOwnAddresses(tx, tenantId, channel))
             : [],
         });
-    if (redirect.kind === "refused") {
-      await failed(redirect.reason);
+    // Owner, 2026-11-30: a kept message is recorded by the connector; a call can't be kept.
+    if (redirect.kind === "keep" && channel === "voice") {
+      await failed(`the Sandbox doesn't call ${who.name}: set its delivery phone to take calls`);
       continue;
     }
     if (

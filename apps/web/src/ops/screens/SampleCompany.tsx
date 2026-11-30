@@ -348,7 +348,8 @@ export function SampleQuickBooks({ clientId }: { clientId: string }) {
 
 /**
  * Owner, 2026-11-27: where the Sandbox's messages to its made-up people go instead (core
- * `sandboxRedirect`), so the operator can answer as them. Unset, those messages aren't sent.
+ * `sandboxRedirect`), so the operator can answer as them. Unset, those messages are kept, not
+ * sent (owner, 2026-11-30: the persona inbox).
  */
 export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
   const api = useApiClient();
@@ -394,7 +395,8 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
         When a Sandbox agent runs live and emails or texts one of the sample company's made-up
         people (an example.com address or a 555-01xx number), we send it to you instead, marked with
         their name, so you can answer as them. Use your own email and phone as the sample company
-        has them. With nothing set, those messages aren't sent.
+        has them. With nothing set, they aren't sent: we keep them in each person's inbox, where you
+        or Claude can answer as them.
       </p>
       {error ? (
         <div className="mt-3">
