@@ -53,9 +53,9 @@ management policy (§5, from merge to production).
 1. **Staging deploys are not tested by this policy.** Merges to `main` and quick deploys of a branch
    reach staging as they do now, with no pentest, gate or wait.
 2. **A full release** (a `vX.Y.0` tag) deploys to production only with a passing report for its
-   exact commit: every catalog case ran on that commit, by a pentest whose last calibration passed,
-   the security officer signed it, and no
-   critical or high finding is open in what it ships, unless accepted as an exception (§10).
+   exact commit: every catalog case ran on that commit, by a pentest whose last calibration
+   passed; the security officer signed it; and no critical or high finding is open in what it
+   ships, unless accepted as an exception (§10).
 3. **A quick fix** (a `vX.Y.Z` tag, Z of 1 or more) doesn't wait for a full pentest. It is a fix
    to a bug, a security finding or an incident in what production runs, with no new feature and no
    migration. It is built from the production release tag, goes through a pull request with its
