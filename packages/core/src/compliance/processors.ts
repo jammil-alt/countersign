@@ -245,6 +245,18 @@ export const ITEM_SUMMARY_FEATURE = {
 } as const;
 
 /**
+ * What if (docs/plan.md §1.253): a client agent's outline, made by code from its SOP (its steps,
+ * paths, approvals and the names of the people who sign), and the operator's scenario go to the
+ * model's vendor, Anthropic on Mezonas' key. A client in HIPAA mode is refused it until
+ * `anthropic` is covered.
+ */
+export const WHAT_IF_FEATURE = {
+  id: "backoffice.what_if",
+  what: "What if",
+  processors: ["anthropic"] as readonly Processor[],
+} as const;
+
+/**
  * §1.190 (docs/hipaa-plan.md T1): the back office's MCP connector. An operator's Claude reads
  * what its tools return, so a client's data reaches Anthropic through claude.ai. A client in HIPAA
  * mode is held out of it until `claude_ai` is covered: a call about that client is refused, a

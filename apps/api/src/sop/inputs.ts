@@ -28,6 +28,7 @@ import {
 import {
   agent,
   agentGrant,
+  type agentVersion,
   appUser,
   areaOwner,
   areaOwnerVersion,
@@ -43,6 +44,7 @@ import { clientBusinessHours } from "../hours/hours";
 import type { Platform } from "../platform";
 
 type AgentRow = typeof agent.$inferSelect;
+type AgentVersionRow = typeof agentVersion.$inferSelect;
 
 const DAY_WORDS: Record<string, string> = {
   mon: "Monday",
@@ -108,6 +110,11 @@ export interface SopInputOptions {
   measures: SopInput["measures"];
   settings: SopInput["settings"];
   asOf: Date;
+  /**
+   * The version to read (the Autonomy tab and What if read the one on the page, a draft
+   * included); the version that runs, else the latest, when absent.
+   */
+  version?: AgentVersionRow;
 }
 
 /**
@@ -125,8 +132,8 @@ export async function sopInputFor(
   versionNumber: number;
 } | null> {
   const tenantId = a.tenantId as string;
-  const v = await sopVersion(tx, a);
-  if (!v) return null;
+  const v = options.version ?? (await sopVersion(tx, a));
+  if (!v || v.agentId !== a.id) return null;
   const bundle = v.bundle as AgentBundle;
   const definition = bundle.definition as AgentBundle["definition"] & {
     area?: string;
