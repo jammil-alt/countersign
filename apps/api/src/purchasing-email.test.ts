@@ -80,6 +80,9 @@ import { cloudflareStepRunner } from "./runs/step-runner";
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 type J = any;
+// The materials are needed 30 days from today, so every vendor's lead time makes it, whatever the
+// date the test runs (a fixed 2026-12-01 stopped Keystone's 2 days making it on 2026-11-30).
+const NEEDED_BY = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 const j = (v: unknown) => v as J;
 
 const ENCRYPTION_KEY = generateEncryptionKey();
@@ -710,7 +713,7 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
                 candidates: [],
               },
             ],
-            neededBy: "2026-12-01",
+            neededBy: NEEDED_BY,
             fulfillment: "pickup",
             deliverTo: null,
             notes: null,
@@ -1092,7 +1095,7 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
     expect(opened.request).toMatchObject({
       channel: "email",
       requestedByContactId: ids.dana,
-      neededBy: "2026-12-01",
+      neededBy: NEEDED_BY,
       fulfillment: "pickup",
     });
     expect(opened.request.rawRecordId).toBe(out("msg").sources[0]);
