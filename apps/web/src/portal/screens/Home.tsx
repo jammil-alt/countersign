@@ -852,6 +852,11 @@ function Owners({ owners }: { owners: TableView["owners"] }) {
               <AgentBadge name={o.name} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-ink">{o.name}</p>
+                {/* Owner feedback (2026-11-30): a name alone says nothing; say which area it
+                    looks after and what that covers, under the client's chosen name. */}
+                <p className="text-sm text-ink-muted" data-testid={`home-owner-covers-${o.area}`}>
+                  {t(`home.owner.covers.${o.area}`)}
+                </p>
               </div>
               <Badge tone={HEALTH_TONE[o.health]}>{t(`home.owner.health.${o.health}`)}</Badge>
             </div>

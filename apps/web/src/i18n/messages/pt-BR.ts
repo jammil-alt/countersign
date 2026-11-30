@@ -1237,6 +1237,8 @@ export const ptBR: Messages = {
   "knowledge.empty":
     "Nada aqui ainda. Adicione pelo formulário uma pergunta que fazem com frequência, ou uma política.",
   "knowledge.add": "Adicionar",
+  "knowledge.notesHint":
+    "O Sloan não salva notas por você, então adicione-as aqui. Uma informação como o início do seu ano fiscal entra como política. Nossos agentes a usam a partir de então.",
   "knowledge.us": "nós",
   "knowledge.yourTeam": "sua equipe",
   "knowledge.byline": "Versão {version} · {who} · {date}",
@@ -2140,6 +2142,13 @@ export const ptBR: Messages = {
   "home.owner.health.paused": "Pausado",
   "home.owner.week": "Execuções nesta semana: {runs}. Corrigidas e repetidas: {corrected}.",
   "home.owner.ask": "Perguntar a {name}",
+  "home.owner.covers.purchasing": "Compras · fornecedores, cotações, preços e contas",
+  "home.owner.covers.sales": "Vendas · cotações, acompanhamentos e seu CRM",
+  "home.owner.covers.receivables": "Recebimentos · faturas vencidas e datas prometidas",
+  "home.owner.covers.bookkeeping":
+    "Contabilidade · transações de banco e cartão, seus livros e a conciliação",
+  "home.owner.covers.marketing": "Marketing · seu site, busca e conteúdo",
+  "home.owner.covers.general": "Operações · lembretes, horas trabalhadas e tarefas entre áreas",
   "home.ideas": "Ideias para você",
   "home.ideas.ask": "Fale conosco sobre isso",
   "home.ideas.prompt": "Conte-me mais sobre {title}.",

@@ -745,6 +745,10 @@ describe("Home's account check", () => {
     renderAt("/", api);
     const card = await screen.findByTestId("home-owner-purchasing");
     expect(card).toHaveTextContent("Pia");
+    // Owner feedback: the card says which area the owner looks after, and what it covers.
+    expect(within(card).getByTestId("home-owner-covers-purchasing")).toHaveTextContent(
+      "Purchasing · vendors, quotes, prices and bills",
+    );
     expect(card).toHaveTextContent("Needs you");
     expect(card).toHaveTextContent("Runs this week: 21. Corrected and tried again: 3.");
     expect(card).toHaveTextContent("Pia corrected the vendor name and tried again");
