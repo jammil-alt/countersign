@@ -24,14 +24,17 @@ import {
   type PermissionEntity,
   type PermissionMatrix,
   parseSkillRef,
+  placeLabel,
   processes,
   REVOKED_GRANT,
   type RecordType,
   type SkillDefinition,
   skillTools,
+  stepPlaces,
   steps,
   type ValidationCode,
   type ValidationError,
+  withoutIds,
 } from "@countersign/core";
 import {
   agent,
@@ -63,6 +66,7 @@ import {
   snapshotSharedSkills,
   untestedLoopReason,
 } from "./skills";
+import { stepSkillRef } from "./step-skills";
 import type { ToolRegistry } from "./tools";
 
 export type AgentRow = typeof agent.$inferSelect;
@@ -1198,6 +1202,42 @@ export async function requiredPacks(
   return packsOf(skills);
 }
 
+/** Why a client agent can't become active, by kind: what the agent page's setup list reads. */
+export type ActivationIssueCode =
+  | "not_client"
+  | "test_copy"
+  | "retired"
+  | "discarded"
+  | "no_live_version"
+  | "skill_missing"
+  | "automation_missing"
+  | "connector_unbound"
+  | "connection_unusable"
+  | "pack_off"
+  | "role_empty"
+  | "invalid"
+  | "no_test_run";
+
+/** One reason a client agent can't become active, with the words `activationProblems` says. */
+export interface ActivationIssue {
+  code: ActivationIssueCode;
+  message: string;
+  /** The connector it is about (`connector_unbound`, `connection_unusable`). */
+  connector?: string;
+  /** `connection_unusable`: the connection's status. */
+  status?: string;
+  /** `pack_off`: the pack. */
+  pack?: string;
+  /** `role_empty`: the role or seat. */
+  role?: string;
+  /** `skill_missing`, `automation_missing`: the reference. */
+  ref?: string;
+  /** `invalid`: the validator's error. */
+  error?: ValidationError;
+  /** The version it is about (`invalid`, `no_test_run`). */
+  version?: number;
+}
+
 /**
  * Why a client agent can't become active (docs/plan.md §1.2 "Client agent activation"): every
  * required connector bound to a usable connection of this client, the skills' packs enabled, a
@@ -1218,29 +1258,66 @@ export async function activationProblems(
     requireTestRun?: boolean | undefined;
   },
 ): Promise<string[]> {
+  return (await activationIssues(tx, input)).map((i) => i.message);
+}
+
+/**
+ * `activationProblems` with each reason's kind (docs/agent-setup-plan.md AS1). With `versionId`,
+ * the check reads that version of the agent as if it were live: the agent page's setup list
+ * checks the draft it would publish, before it is published.
+ */
+// DECISION: with `versionId`, the agent's own state (retired, discarded, a test copy) still
+// counts, but "no live version" doesn't: the version asked about is the one going live.
+export async function activationIssues(
+  tx: Tx,
+  input: {
+    agentId: string;
+    ctx: RegistryContext;
+    requireTestRun?: boolean | undefined;
+    versionId?: string | undefined;
+  },
+): Promise<ActivationIssue[]> {
   const row = await getAgent(tx, input.agentId);
-  if (row.kind !== "client" || !row.tenantId) return ["only client agents run"];
-  if (row.testCopy) return ["a template's test copy only test-runs: fork the template to run it"];
-  if (row.runStatus === "retired") return ["the agent is retired"];
-  if (row.status === "disabled") return ["it was discarded: restore it first"];
-  if (!row.liveVersionId) return ["it has no live version: publish one first"];
-  const live = await getVersion(tx, row.liveVersionId);
-  const problems: string[] = [];
+  const one = (code: ActivationIssueCode, message: string): ActivationIssue[] => [
+    { code, message },
+  ];
+  if (row.kind !== "client" || !row.tenantId) return one("not_client", "only client agents run");
+  if (row.testCopy) {
+    return one("test_copy", "a template's test copy only test-runs: fork the template to run it");
+  }
+  if (row.runStatus === "retired") return one("retired", "the agent is retired");
+  if (row.status === "disabled") return one("discarded", "it was discarded: restore it first");
+  const versionId = input.versionId ?? row.liveVersionId;
+  if (!versionId) return one("no_live_version", "it has no live version: publish one first");
+  const live = await getVersion(tx, versionId);
+  if (live.agentId !== row.id) throw notFound("version");
+  const issues: ActivationIssue[] = [];
 
   const { skills, missing } = await skillContext(tx, {
     tenantId: row.tenantId,
     bundle: live.bundle,
     catalog: input.ctx.catalog,
   });
-  for (const ref of missing) problems.push(`skill ${ref} is not available to this client`);
+  for (const ref of missing) {
+    issues.push({
+      code: "skill_missing",
+      message: `skill ${ref} is not available to this client`,
+      ref,
+    });
+  }
   // v0.12 W2-B: the automations it pins, in this client (its own, or its copies of shared ones).
   const used = await automationContext(tx, {
     tenantId: row.tenantId,
     bundle: live.bundle,
     catalog: input.ctx.catalog,
   });
-  for (const ref of used.missing)
-    problems.push(`automation ${ref} is not available to this client`);
+  for (const ref of used.missing) {
+    issues.push({
+      code: "automation_missing",
+      message: `automation ${ref} is not available to this client`,
+      ref,
+    });
+  }
 
   const connectors = requiredConnectors(
     live.bundle,
@@ -1260,12 +1337,23 @@ export async function activationProblems(
     const id = row.bindings[c];
     const conn = rows.find((r) => r.id === id && r.connector === c);
     if (!id || !conn) {
-      problems.push(`connector ${c} is not bound`);
+      issues.push({
+        code: "connector_unbound",
+        message: `connector ${c} is not bound`,
+        connector: c,
+      });
       continue;
     }
     const auth = input.ctx.tools.connectors.get(c)?.manifest.auth;
     const usable = conn.status === "connected" || (conn.status === "pending" && auth === "none");
-    if (!usable) problems.push(`the ${c} connection is ${conn.status}`);
+    if (!usable) {
+      issues.push({
+        code: "connection_unusable",
+        message: `the ${c} connection is ${conn.status}`,
+        connector: c,
+        status: conn.status,
+      });
+    }
   }
 
   const packs = packsOf(skills);
@@ -1275,20 +1363,41 @@ export async function activationProblems(
       .from(tenantPack)
       .where(eq(tenantPack.tenantId, row.tenantId));
     for (const p of packs) {
-      if (!enabled.some((e) => e.pack === p)) problems.push(`pack ${p} is not enabled`);
+      if (!enabled.some((e) => e.pack === p)) {
+        issues.push({ code: "pack_off", message: `pack ${p} is not enabled`, pack: p });
+      }
     }
   }
 
   // A required role or seat with nobody in it (docs/plan.md §1.25; setup-plan §4.1).
   for (const role of missingRoles(live.bundle.people ?? [], row.people)) {
-    problems.push(`nobody is bound to the required role ${role}`);
+    issues.push({
+      code: "role_empty",
+      message: `nobody is bound to the required role ${role}`,
+      role,
+    });
   }
 
+  // AS1: a problem names its step by its name and place, never by id (the words people read).
+  const places = stepPlaces(live.bundle);
+  const many = new Set([...places.values()].map((p) => p.workflow)).size > 1;
+  const names = new Map<string, string>();
+  for (const [id, p] of places) {
+    names.set(id, p.name || "a step with no name");
+    names.set(stepSkillRef(row.id, id), p.name || "a step with no name");
+  }
   for (const e of await validateForPublish(tx, row, live.bundle, input.ctx)) {
-    problems.push(`v${live.version}${e.stepId ? ` step ${e.stepId}` : ""}: ${e.message}`);
+    const place = e.stepId ? places.get(e.stepId) : undefined;
+    const where = place ? `, ${placeLabel(place, many)}` : e.stepId ? ", a step" : "";
+    issues.push({
+      code: "invalid",
+      message: `v${live.version}${where}: ${withoutIds(e.message, names)}`,
+      error: e,
+      version: live.version,
+    });
   }
 
-  if (input.requireTestRun === false) return problems;
+  if (input.requireTestRun === false) return issues;
   const [passed] = await tx
     .select({ id: run.id })
     .from(run)
@@ -1302,8 +1411,14 @@ export async function activationProblems(
       ),
     )
     .limit(1);
-  if (!passed) problems.push(`v${live.version} has no passing test run on this client`);
-  return problems;
+  if (!passed) {
+    issues.push({
+      code: "no_test_run",
+      message: `v${live.version} has no passing test run on this client`,
+      version: live.version,
+    });
+  }
+  return issues;
 }
 
 async function setRunStatus(

@@ -72,11 +72,14 @@ export function OperationPanel({
   agent,
   live,
   liveBundle,
+  listPath,
   onChanged,
 }: {
   agent: AgentSummary;
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
+  /** AS1: the agent's Get it live list, which says what holds it instead of a list here. */
+  listPath?: string | undefined;
   onChanged(): void;
 }) {
   const activation = useApi(apiRoutes.opsActivation, { params: { id: agent.id } });
@@ -96,6 +99,7 @@ export function OperationPanel({
         activation={activation}
         live={live}
         liveBundle={liveBundle}
+        listPath={listPath}
         onChanged={() => {
           activation.reload();
           onChanged();
@@ -169,12 +173,14 @@ function StatusCard({
   activation,
   live,
   liveBundle,
+  listPath,
   onChanged,
 }: {
   agent: AgentSummary;
   activation: ApiState<ResponseOf<typeof apiRoutes.opsActivation>>;
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
+  listPath?: string | undefined;
   onChanged(): void;
 }) {
   const action = useAction();
@@ -265,6 +271,14 @@ function StatusCard({
         problems.length === 0 ? (
           <p className="text-ink" data-testid="agent-activation-ready">
             Ready to start: connections bound, live version valid and tested on this client.
+          </p>
+        ) : listPath ? (
+          // AS1: what holds it is said once, on the agent's Get it live list, by step name.
+          <p className="text-ink" data-testid="agent-activation-held">
+            Not ready to start yet.{" "}
+            <Link to={listPath} className="text-link underline" data-testid="agent-activation-list">
+              See what holds it on Get it live
+            </Link>
           </p>
         ) : (
           <div data-testid="agent-activation-problems">

@@ -56,6 +56,7 @@ import { AreaPart } from "./AreaPart";
 import { ReviseTab } from "./BuilderParts";
 import { DefinitionEditor, type SaveResult } from "./DefinitionEditor";
 import { canDiscard, DiscardButton, DiscardedNotice } from "./DiscardDraft";
+import { currentBuild, GetItLiveLine, GetItLiveTab, opensOnGetItLive } from "./GetItLiveTab";
 import { AgentLineage, agentKindBadge } from "./Lineage";
 import { OperationPanel, ServicePanel } from "./OperationPanel";
 import { OverviewTab } from "./OverviewTab";
@@ -92,6 +93,7 @@ function AgentTabs({
   stepsActive = false,
   agentId,
   isClient = false,
+  getLive = null,
 }: {
   base: string;
   keep: string;
@@ -104,6 +106,11 @@ function AgentTabs({
   agentId?: string | undefined;
   /** A client agent; a template's Runs and Versions tabs prefetch nothing. */
   isClient?: boolean;
+  /**
+   * AS1: a client agent's Get it live list. `opens`: the page opens on it (until the agent is
+   * live), so it is the page's own address and Runs moves to `/runs`. Null: no such tab.
+   */
+  getLive?: { opens: boolean } | null;
 }) {
   const intent = useIntent();
   // The tabs are shared links (ui/primitives' `Tabs`): which one the pointer or focus is on is
@@ -128,7 +135,16 @@ function AgentTabs({
           // Owner, 2026-11-29: a client agent opens on its runs; a template, which never runs for a
           // client, on its workflow. The Build tab became a banner on Runs, Overview became
           // Settings' About, Manual and Security moved into Settings, and Report's figures lead Runs.
-          ...(isClient ? [{ to: `${base}${keep}`, label: "Runs", end: true }] : []),
+          // AS1 (docs/agent-setup-plan.md §4.2): a client agent opens on its Get it live list
+          // until it is live; Runs takes over after.
+          ...(getLive?.opens ? [{ to: `${base}${keep}`, label: "Get it live", end: true }] : []),
+          ...(isClient
+            ? [
+                getLive?.opens
+                  ? { to: `${base}/runs${keep}`, label: "Runs" }
+                  : { to: `${base}${keep}`, label: "Runs", end: true },
+              ]
+            : []),
           {
             to: workflow ? `${base}/workflows/${workflow}` : `${base}/workflow`,
             label: "Workflow",
@@ -155,6 +171,8 @@ function AgentTabs({
 const TAB_PREFETCH: Record<string, (p: Prefetch, id: string) => void> = {
   // Runs, the page's own address.
   "": (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
+  // Runs, while the page opens on Get it live (AS1).
+  runs: (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
   workflow: prefetchWorkflowTab,
   workflows: prefetchWorkflowTab,
   versions: (p, id) => {
@@ -378,6 +396,11 @@ export function AgentScreen({
   const latestAny = latestAnyParsed?.ok ? latestAnyParsed.bundle : null;
   const builderStart = latestAny?.workflows[0]?.slug ?? "main";
   const isClient = view.kind === "client";
+  // AS1: a client's own agent has a Get it live list, and opens on it until it is live.
+  const withList = isClient && !view.testCopy;
+  const opensOnList = withList && opensOnGetItLive(view);
+  // The open build's banner only while the build is this agent's current draft.
+  const build = currentBuild(openBuild, view, versions);
   const tabs = (
     <AgentTabs
       base={base}
@@ -388,6 +411,18 @@ export function AgentScreen({
       stepsActive={stepsTab !== null}
       agentId={view.id}
       isClient={view.kind === "client"}
+      getLive={withList ? { opens: opensOnList } : null}
+    />
+  );
+  const runsTab = (
+    <RunsTab
+      agent={view}
+      detail={data}
+      bundle={liveBundle ?? latestAny}
+      base={base}
+      build={build}
+      connections={connections}
+      workflow={builderStart}
     />
   );
   const lineage = (
@@ -459,7 +494,13 @@ export function AgentScreen({
             <div className="flex flex-col gap-4" data-testid="agent-workflow-top">
               {/* Owner (2026-11-27): the build's one bar, Draft and what holds Publish; read again
                   with each version saved here. */}
-              {openBuild ? <StepsBuildBar key={latest.id} build={openBuild} /> : null}
+              {/* AS1: a client's agent says what holds it in one place, its Get it live list; a
+                  template's build keeps its bar. Either only while the build is the current draft. */}
+              {withList ? (
+                <GetItLiveLine key={latest.id} agentId={view.id} base={base} build={build} />
+              ) : build ? (
+                <StepsBuildBar key={latest.id} build={build} />
+              ) : null}
               <TriggersPanel
                 agent={view}
                 latest={latest}
@@ -516,16 +557,16 @@ export function AgentScreen({
           <Route
             index
             element={
-              isClient ? (
-                <RunsTab
-                  agent={view}
-                  detail={data}
-                  bundle={liveBundle ?? latestAny}
+              opensOnList ? (
+                <GetItLiveTab
+                  agentId={view.id}
+                  clientId={view.tenantId}
                   base={base}
-                  build={openBuild}
-                  connections={connections}
                   workflow={builderStart}
+                  onChanged={reload}
                 />
+              ) : isClient ? (
+                runsTab
               ) : (
                 // A template never runs for a client: it opens on its workflow.
                 <Navigate to={`${base}/workflows/${builderStart}`} replace />
@@ -548,7 +589,28 @@ export function AgentScreen({
           <Route path="steps" element={<Navigate to={`${base}/steps/${builderStart}`} replace />} />
           {/* The tabs that moved (owner, 2026-11-29): their old addresses open their new homes. */}
           <Route path="build" element={<Navigate to={`${base}${keep}`} replace />} />
-          <Route path="runs" element={<Navigate to={`${base}${keep}`} replace />} />
+          {/* AS1: Runs has its own address while the page opens on Get it live; the list has
+              one once the agent is live. */}
+          <Route
+            path="runs"
+            element={opensOnList ? runsTab : <Navigate to={`${base}${keep}`} replace />}
+          />
+          <Route
+            path="live"
+            element={
+              withList ? (
+                <GetItLiveTab
+                  agentId={view.id}
+                  clientId={view.tenantId}
+                  base={base}
+                  workflow={builderStart}
+                  onChanged={reload}
+                />
+              ) : (
+                <Navigate to={`${base}${keep}`} replace />
+              )
+            }
+          />
           <Route path="overview" element={<Navigate to={`${base}/settings/about`} replace />} />
           <Route
             path="manual"
@@ -614,6 +676,7 @@ export function AgentScreen({
                     agent={view}
                     live={live}
                     liveBundle={liveBundle}
+                    listPath={withList ? (opensOnList ? base : `${base}/live`) : undefined}
                     onChanged={reload}
                   />
                 ) : null}

@@ -33,6 +33,7 @@ import {
 import { goLiveView, moveStage, type StageActor, setTrialMinimums } from "../lifecycle/stages";
 import { turnOn, turnOnPreview } from "../lifecycle/turn-on";
 import { startAfterCommit } from "../runs/reconcile";
+import { agentSetupList } from "../setup/agent-list";
 import {
   agentSetupView,
   checklistOf,
@@ -166,6 +167,19 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
       for (const r of requests) await startAfterCommit(ctx.services, r);
     });
     return { runs: requests.map((r) => ({ runId: r.runId, workflow: r.workflowSlug })), left };
+  });
+
+  // docs/agent-setup-plan.md AS1: the agent's "Get it live" list, read only.
+  mount(app, setupRoutes.opsAgentSetupList, async (ctx) => {
+    const row = await clientAgentInScope(ctx, ctx.params.id);
+    if (row.testCopy) {
+      throw new HttpError(
+        422,
+        "test_copy",
+        "a template's test copy only test-runs: it has no list",
+      );
+    }
+    return agentSetupList(ctx, row);
   });
 
   // docs/builder-plan.md §6 (B4): the operator records a setup item for the client.
