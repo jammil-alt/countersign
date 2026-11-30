@@ -395,6 +395,9 @@ export function AgentScreen({
   const latestAnyParsed = data.latest ? parseBundle(data.latest) : null;
   const latestAny = latestAnyParsed?.ok ? latestAnyParsed.bundle : null;
   const builderStart = latestAny?.workflows[0]?.slug ?? "main";
+  // AS4: the latest version and its bundle, which Get it live's Test this version runs.
+  const listedVersion =
+    data.latest && latestAny ? { version: data.latest, bundle: latestAny } : null;
   const isClient = view.kind === "client";
   // AS1: a client's own agent has a Get it live list, and opens on it until it is live.
   const withList = isClient && !view.testCopy;
@@ -557,6 +560,8 @@ export function AgentScreen({
                   clientId={view.tenantId}
                   base={base}
                   workflow={builderStart}
+                  agent={view}
+                  latest={listedVersion}
                   onChanged={reload}
                 />
               ) : isClient ? (
@@ -598,6 +603,8 @@ export function AgentScreen({
                   clientId={view.tenantId}
                   base={base}
                   workflow={builderStart}
+                  agent={view}
+                  latest={listedVersion}
                   onChanged={reload}
                 />
               ) : (
