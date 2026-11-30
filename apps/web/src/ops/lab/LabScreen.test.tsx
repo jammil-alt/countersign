@@ -298,17 +298,69 @@ describe("a template's panels on its page", () => {
     );
   });
 
-  it("assigns a template to a client and opens the new agent", async () => {
+  // Agent setup AS2 (plan §4.1, mock-up screen 1): one form, with what the copy will do.
+  const preview = (area: string | null) => ({
+    [`GET /api/ops/templates/${TEMPLATE_ID}/fork-preview`]: () => ({
+      version: 1,
+      area,
+      connectors: [
+        {
+          connector: "qbo",
+          name: "QuickBooks Online",
+          will: "link",
+          connection: { id: "c1", name: "Ionic Order LLC" },
+          usable: 1,
+        },
+        { connector: "gmail", name: "Gmail", will: "pick", connection: null, usable: 2 },
+        { connector: "twilio", name: "Text messages", will: "client", connection: null, usable: 0 },
+      ],
+      packs: [
+        { pack: "materials", name: "Purchasing", will: "switch_on" },
+        { pack: "bookkeeping", name: "Bookkeeping", will: "on" },
+      ],
+    }),
+  });
+
+  it("copies a template into a client with its area, saying what it will do, and opens it", async () => {
     const { forks, user } = setup(
       "/ops/lab",
       <AssignToClient templateId={TEMPLATE_ID} version={1} />,
+      preview("purchasing"),
     );
     await user.click(await screen.findByTestId("lab-assign"));
     await screen.findByRole("option", { name: "Ionic Order" });
+    const said = await screen.findByTestId("lab-assign-preview");
+    await within(said).findByText(
+      "Link QuickBooks Online: Ionic Order LLC, the only one connected",
+    );
+    expect(said).toHaveTextContent("Gmail: 2 are connected. You'll pick which one on its page.");
+    expect(said).toHaveTextContent("Text messages isn't connected yet. Ionic Order connects it.");
+    expect(said).toHaveTextContent("Switch on Purchasing for Ionic Order");
+    // A pack already on says nothing.
+    expect(said).not.toHaveTextContent("Bookkeeping");
+    expect(screen.getByTestId("lab-assign-area-select")).toHaveValue("purchasing");
     await user.click(screen.getByTestId("lab-assign-confirm"));
-    expect(forks).toEqual([{ clientId: CLIENT_ID }]);
+    expect(forks).toEqual([{ clientId: CLIENT_ID, area: "purchasing" }]);
     expect(await screen.findByTestId("location")).toHaveTextContent(
       `/ops/clients/${CLIENT_ID}/agents/purchasing`,
+    );
+  });
+
+  it("asks for an area when the template names none, and can open the Builder", async () => {
+    const { forks, user } = setup(
+      "/ops/lab",
+      <AssignToClient templateId={TEMPLATE_ID} version={1} />,
+      preview(null),
+    );
+    await user.click(await screen.findByTestId("lab-assign"));
+    await within(await screen.findByTestId("lab-assign-preview")).findByText(/QuickBooks Online/);
+    expect(screen.getByTestId("lab-assign-confirm")).toBeDisabled();
+    await user.selectOptions(screen.getByTestId("lab-assign-area-select"), "sales");
+    await user.click(screen.getByTestId("lab-assign-then-builder"));
+    await user.click(screen.getByTestId("lab-assign-confirm"));
+    expect(forks).toEqual([{ clientId: CLIENT_ID, area: "sales" }]);
+    expect(await screen.findByTestId("location")).toHaveTextContent(
+      `/ops/clients/${CLIENT_ID}/agents/purchasing/revise`,
     );
   });
 

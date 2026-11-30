@@ -20,6 +20,7 @@ import {
   type EventTypeSpec,
   GrantLimits,
   isExternalTool,
+  type OwnerArea,
   type PermissionEntity,
   type PermissionMatrix,
   parseSkillRef,
@@ -994,6 +995,8 @@ export interface OperationalPatch {
   approver?: "client_admin" | "operator" | null;
   serviceName?: string | null;
   serviceDescription?: string | null;
+  /** The business area whose owner oversees it (v0.19); null reads it from its bundle again. */
+  area?: OwnerArea | null;
 }
 
 /** Changes operational fields of a client agent (not a new version) and logs the change. */
@@ -1094,6 +1097,31 @@ export async function relink(
 }
 
 // ── Activation ───────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The areas of the actions a bundle's enabled v5 workflows use (agent setup AS2), for
+ * `processArea`'s `actionAreas`: the step model's action catalog's owner of each action.
+ */
+export function bundleActionAreas(
+  bundle: { workflows?: readonly unknown[] } | null | undefined,
+  tools: ToolRegistry,
+): string[] {
+  // A stored bundle is read as it is: only entries with a v5 step list count.
+  const workflows = (bundle?.workflows ?? []).flatMap((w) => {
+    const entry = w as { enabled?: boolean; workflow?: { steps?: unknown; outputs?: unknown } };
+    const wf = entry?.workflow;
+    if (!wf || !Array.isArray(wf.steps)) return [];
+    return [
+      {
+        enabled: entry.enabled !== false,
+        workflow: { steps: wf.steps, outputs: Array.isArray(wf.outputs) ? wf.outputs : [] },
+      } as { enabled: boolean; workflow: Pick<steps.Workflow, "steps" | "outputs"> },
+    ];
+  });
+  if (workflows.length === 0) return [];
+  const connectors = new Set(tools.connectors.list().map((c) => c.manifest.id));
+  return steps.workflowActionAreas(workflows, (id) => tools.get(id)?.spec, connectors);
+}
 
 /**
  * The connectors a bundle needs bound: those its skills require, and the connectors of every
