@@ -1,0 +1,70 @@
+name: Tracking
+
+# Work tracking on the Mezonas GitHub Project (owner, 2026-11-30; scripts/tracking.mjs). docs/open.md
+# stays the one list. Each change to it on main, and every hour, mirrors its To do and §17 (For
+# later) to issues and places each on the board with its Status, Area and Kind, so nobody keeps the
+# board by hand. Every Monday the weekly review deletes branches with nothing main lacks and lists
+# what needs the owner. No commits, so nothing here deploys; it runs on no PR, so it adds no checks.
+#
+# PROJECT_TOKEN: a classic token with `project` and `repo` (the owner's, "Mezonas project sync",
+# expires 2027-11-30). GITHUB_TOKEN can't reach a project on a personal account. Without it the
+# issues still sync and the board is left as it is.
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/open.md, scripts/tracking.mjs]
+  schedule:
+    - cron: "41 * * * *"
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: tracking
+  cancel-in-progress: false
+
+env:
+  PROJECT_OWNER: jammil-alt
+  PROJECT_NUMBER: "4"
+
+jobs:
+  sync:
+    if: github.event.schedule != '17 13 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: open.md to issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/tracking.mjs sync
+      - name: Issues to the board
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: node scripts/tracking.mjs board
+
+  review:
+    if: github.event.schedule == '17 13 * * 1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Weekly review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/tracking.mjs review

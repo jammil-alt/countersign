@@ -24,6 +24,17 @@ matching, prices, alerts) is in v1.
 - Where the architecture says "open", pick the simplest option, record it in `docs/plan.md` §1, and
   leave a `// DECISION:` comment in the code.
 
+**Build small** (owner, 2026-11-30):
+- Build the smallest version that works. No extra abstraction, config options, retries or controls
+  unless asked. The invariants still hold: validating at boundaries is not extra.
+- Size a plan at 5 to 10 items: what changes, which files, how it's tested. Go past 10 only when
+  more is needed to reach a working first version.
+- Anything beyond that first version goes under "For later" in the PR description: what to consider
+  in the future, one line each, with why it might matter. The PR adds each to `docs/open.md` §17
+  (For later) with the date and PR. It is not built and not committed until the owner moves it to To do.
+- No new dependency without asking.
+- Edit existing code before adding files, modules or packages.
+
 Status (2026-11-08): everything in ARCHITECTURE v0.15's v1 scope is built and on staging, through M50 (`docs/plan.md` §4): the foundation and Track B, M5–M12, the owner's prototype (Waves 1–4, M13–M29), run oversight and a model per step (M30–M32), WhatsApp capture (M33), the Purchasing area and the P-streams (P-1–P-9, M34–M42, with purchasing end to end by email), the Marketing area (M43–M50) and the Bookkeeping area (M51–M57, with reconciliation), both outside v0.15 until ARCHITECTURE v0.16 is written; migrations through 0040. QuickBooks, Gmail and every provider are built against fakes. The UI is the owner's prototype (`docs/design/prototype.html`, `docs/ui-plan.md`). Production (`app.mezonas.com`) runs a hand-run deploy of `269a3b70` (2026-11-26, migrations through 0102) and has had no `v*` tag yet (`docs/operations.md`, "The first production release"). **The step model** (owner, 2026-11-25; `docs/step-model-plan.md`, ARCHITECTURE v0.24 §10.0) is built and released (#707): workflows stored as `schemaVersion: 5` in eight step kinds, Do steps run by done by and uses, connectors and areas, Match profiles, read-only Loops; v3 and v4 are gone, staging and production were purged once (`db:purge-agents`, 2026-11-25 and 26), and every pack's templates are to be rebuilt in v5. **What's still open** is one list, its To do on top in the owner's order: `docs/open.md`. **The platform is the product.** UI: the **Mezonas design system** in `packages/design-system` (tokens, component classes, logos, icons, Geist fonts; brand book in its README). Groundwork is retired. Stack matches Plenary Labs: Hono Worker + React/Vite app on Cloudflare, Cloudflare Workflows, Neon via Hyperdrive, R2, WorkOS.
 
 **Separate from Plenary Labs.** Mezonas follows Plenary Labs' stack, conventions and patterns for
@@ -98,11 +109,15 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
   docs PR per wave.
 - **Nothing left for later goes unrecorded** (owner, 2026-11-26). `docs/open.md`'s **To do** list
   is the one place for work we don't finish. In the same PR as the work: add an unticked item for
-  anything left out, cut, deferred to a v2, built against a fake only, or waiting on a key, an
-  account or an owner decision; tick or remove each item the PR finishes; and drop any item the
-  change makes moot. One line each, saying what is left and where the detail is. A worker in a
+  anything left out of the agreed work, cut, built against a fake only, or waiting on a key, an
+  account or an owner decision (ideas beyond the first version go to §17, For later, instead);
+  tick or remove each item the PR finishes; and drop any item the change makes moot. One line each, saying what is left and where the detail is. A worker in a
   parallel wave puts these lines under "For open.md" in its PR description instead, and the
   coordinator adds them. A session's closing summary names the items it added.
+- **The board follows `docs/open.md`** (owner, 2026-11-30). Each To do and §17 item has an issue on
+  the Mezonas GitHub Project, kept by `tracking.yml`, never by hand. A PR that works on an item says
+  "Part of #n" in its description (the issue labelled `open.md` with the item's title); its card
+  moves to In progress, and to Done once a PR removes the item from `open.md`.
 - **A migration merges only if** its number is higher than every migration on `main` and its journal
   `when` is newer than `main`'s latest. Otherwise renumber it and regenerate its snapshot and journal
   entry from `main`'s latest. Numbers are confirmed at merge time, not reserved ahead.

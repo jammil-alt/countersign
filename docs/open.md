@@ -587,7 +587,11 @@ next quarterly review, about February 2027 [owner].
   calls and texts (§9), agent accounts on third-party sites, the incident response notice periods
   (§14.2), the DPA (§14.4).
 
-## 17. Later, not started
+## 17. For later (not committed)
+
+Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Each line: what it is,
+why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
+to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
