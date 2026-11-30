@@ -553,7 +553,7 @@ describe("Home", () => {
 });
 
 describe("Home's agent being set up", () => {
-  it("shows the client admin what an agent not started yet needs, and opens its list", async () => {
+  it("lists it under Needs you as the agent go-live checklist, not at the top of the page", async () => {
     const AGENT = "00000000-0000-4000-8000-00000000b009";
     const api = fakeApi({
       ...base,
@@ -574,9 +574,19 @@ describe("Home's agent being set up", () => {
       }),
     });
     renderAt("/", api);
-    const cards = await screen.findByTestId("agent-setup-cards-home");
-    expect(within(cards).getByText(/Receipt coding/)).toBeInTheDocument();
-    expect(within(cards).getByTestId(`agent-setup-card-open-${AGENT}`)).toBeInTheDocument();
+    const list = await screen.findByTestId("home-golive");
+    // A section of Needs you, even with nothing else waiting there.
+    expect(screen.getByTestId("table-desk")).toContainElement(list);
+    expect(list).toHaveTextContent("Agent go-live checklist");
+    const row = within(list).getByTestId(`agent-setup-card-${AGENT}`);
+    expect(row).toHaveTextContent("Receipt coding");
+    expect(row).toHaveTextContent("Needs 3 things from you.");
+    expect(within(row).getByTestId(`agent-setup-card-open-${AGENT}`)).toHaveAttribute(
+      "href",
+      `/getting-started/agents/${AGENT}`,
+    );
+    // Not a card above the agents any more.
+    expect(screen.getByTestId("home-agents")).not.toContainElement(row);
   });
 });
 
@@ -745,6 +755,10 @@ describe("Home's account check", () => {
     renderAt("/", api);
     const card = await screen.findByTestId("home-owner-purchasing");
     expect(card).toHaveTextContent("Pia");
+    // Owner feedback: the card says which area the owner looks after, and what it covers.
+    expect(within(card).getByTestId("home-owner-covers-purchasing")).toHaveTextContent(
+      "Purchasing · vendors, quotes, prices and bills",
+    );
     expect(card).toHaveTextContent("Needs you");
     expect(card).toHaveTextContent("Runs this week: 21. Corrected and tried again: 3.");
     expect(card).toHaveTextContent("Pia corrected the vendor name and tried again");

@@ -186,7 +186,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
   const prev = r.previous;
   const firstError = r.errors[0];
   return (
-    <KpiStrip testId="agent-runs-figures">
+    <KpiStrip testId="agent-runs-figures" even>
       <StatTile
         label="Runs"
         value={total.toLocaleString("en-US")}
@@ -203,7 +203,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
         testId="agent-figure-done"
       />
       <StatTile
-        label="Waiting on someone"
+        label="Waiting"
         value={o.waiting.count}
         note={
           r.waitingOnPeople.medianMs !== null
@@ -251,6 +251,7 @@ function NeedsAttention({ agentId, since }: { agentId: string; since: string }) 
   const loading = !waiting.data || !failed.data;
   return (
     <Card
+      flush
       title={rows.length > 0 ? `Needs attention · ${rows.length}` : "Needs attention"}
       testId="agent-needs-attention"
       meta={
@@ -335,7 +336,7 @@ function WorkingParts({
   const names = useConnectorNames(agent.id, detail.names?.connectors);
   const bound = Object.entries(agent.bindings);
   return (
-    <Card title="Working parts" testId="agent-working-parts">
+    <Card flush title="Working parts" testId="agent-working-parts">
       <div className="flex flex-col px-5 pb-3">
         <p className="eyebrow pt-3 text-ink-muted">Starts when</p>
         {(bundle?.workflows ?? []).map((w) => {
@@ -421,6 +422,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
   const filtered = mode !== "all" || status !== "any" || words !== "";
   return (
     <Card
+      flush
       title="Runs"
       testId="agent-latest-runs"
       meta={

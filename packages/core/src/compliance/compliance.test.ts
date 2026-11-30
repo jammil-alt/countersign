@@ -16,6 +16,7 @@ import {
   processorForModel,
   processorsForOffer,
   processorsForTool,
+  processorUses,
   WORK_STATEMENT_EMAIL_FEATURE,
 } from "./processors";
 
@@ -332,5 +333,33 @@ describe("what HIPAA mode holds back (M50)", () => {
     expect(inboundHeld({ hipaa: false })).toBe(false);
     expect(inboundHeld(complianceOf({ compliance: { hipaa: true } }))).toBe(true);
     expect(inboundHeld(complianceOf(null))).toBe(false);
+  });
+});
+
+describe("what uses each vendor (QA2 SC1)", () => {
+  it("names at least one use for every vendor, in words", () => {
+    for (const p of PROCESSORS) {
+      const uses = processorUses(p);
+      expect(uses.length, p).toBeGreaterThan(0);
+      // A connector with no name would show its bare id; every one has a name.
+      for (const u of uses) expect(u, p).not.toMatch(/^[a-z_]+$/);
+    }
+  });
+
+  it("lists the features, connectors and models that send data to a vendor", () => {
+    expect(processorUses("neon")).toEqual(["Every client: the platform runs on it"]);
+    expect(processorUses("plaid")).toEqual(["Bank feed"]);
+    expect(processorUses("openai")).toEqual(
+      expect.arrayContaining([
+        "Agents' model calls on OpenAI models",
+        EMBEDDING_FEATURE.what,
+        "Voice typing",
+      ]),
+    );
+    expect(processorUses("resend")).toEqual(
+      expect.arrayContaining([ONBOARDING_EMAIL_FEATURE.what, WORK_STATEMENT_EMAIL_FEATURE.what]),
+    );
+    expect(processorUses("claude_ai")).toEqual([MCP_CONNECTOR_FEATURE.what]);
+    expect(processorUses("elevenlabs")).toContain("Texting and calls (Twilio connector)");
   });
 });

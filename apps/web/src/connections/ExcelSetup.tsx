@@ -68,7 +68,7 @@ export function ExcelSetup() {
         </div>
       ) : null}
       {data ? (
-        <Card className="flex flex-col gap-3 p-4">
+        <Card compact bodyClassName="flex flex-col gap-3">
           <p className="text-sm text-ink-muted">{t("excel.help")}</p>
           {data.workbooks.length === 0 ? (
             <EmptyState>{t("excel.none")}</EmptyState>

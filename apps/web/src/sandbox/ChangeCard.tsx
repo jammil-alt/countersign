@@ -20,7 +20,7 @@ export function ChangeCard({
 }) {
   const id = change.id;
   return (
-    <Card pad testId={`sandbox-change-${id}`}>
+    <Card testId={`sandbox-change-${id}`}>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

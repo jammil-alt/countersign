@@ -87,6 +87,10 @@ describe("portal knowledge", () => {
     renderAt("/knowledge", api);
     const card = await screen.findByTestId(`portal-knowledge-entry-${ENTRY}`);
     expect(card).toHaveTextContent("Version 1 · us");
+    // QA2 SN6 (D2): Sloan saves no note, so the page says notes are added here.
+    expect(screen.getByTestId("portal-knowledge-notes-hint")).toHaveTextContent(
+      "Sloan doesn't save notes for you, so add them here.",
+    );
     // Knowledge belongs to the back office: the page keeps its address, off the nav.
     expect(screen.queryByTestId("portal-nav-knowledge")).toBeNull();
 

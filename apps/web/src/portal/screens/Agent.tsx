@@ -354,7 +354,7 @@ function AgentRuns({ id }: { id: string }) {
   usePoll(runs.reload, runs.data?.runs.some((r) => runOpen(r)) ?? false, RUN_POLL_MS, runs.loading);
   useRememberRuns(runs.data?.runs);
   return (
-    <Card testId="portal-service-recent-runs">
+    <Card flush testId="portal-service-recent-runs">
       <RunStatusRow value={status} onChange={setStatus} area="agent-runs" />
       <Loaded state={runs} skeleton={<SkeletonRows rows={6} columns={3} />}>
         {(data) =>
@@ -415,7 +415,12 @@ function AgentSettings({
         />
       }
     >
-      <Card titleAbove title={named((n) => t("agent.about", { name: n }))} testId="agent-about">
+      <Card
+        flush
+        titleAbove
+        title={named((n) => t("agent.about", { name: n }))}
+        testId="agent-about"
+      >
         <div className="ui-card__body flex flex-col gap-4">
           <p className={description ? "text-ink" : "text-ink-muted"}>
             {description ?? (name !== null ? t("agent.aboutNone", { name }) : null)}
@@ -446,6 +451,7 @@ function AgentSettings({
         </div>
       </Card>
       <Card
+        flush
         titleAbove
         title={named((n) => t("agent.triggers", { name: n }))}
         testId="agent-triggers"
@@ -639,6 +645,7 @@ function HowToReach({
   const price = channels.data?.phoneLinePrice;
   return (
     <Card
+      flush
       titleAbove
       title={title}
       testId="agent-contact"
@@ -884,6 +891,7 @@ function RecentRuns({ id }: { id: string }) {
   useRememberRuns(runs.data?.runs);
   return (
     <Card
+      flush
       titleAbove
       title={t("agent.recentRuns")}
       meta={
@@ -950,6 +958,7 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
   const items = (inbox.data?.items ?? []).filter((i) => i.service?.id === id);
   return (
     <Card
+      flush
       titleAbove
       title={t("agent.actionItems")}
       meta={
@@ -1028,7 +1037,7 @@ function Reach({ id, name }: { id: string; name: string | null }) {
   }
   const items = reachOf(id, list.data);
   return (
-    <Card titleAbove title={t("agent.reach", { name })} testId="agent-reach">
+    <Card flush titleAbove title={t("agent.reach", { name })} testId="agent-reach">
       {items.length === 0 ? (
         <p className="ui-card__body text-ink-muted">{t("agent.reachNone", { name })}</p>
       ) : (
@@ -1110,7 +1119,7 @@ function RunNow({ id, name, forms }: { id: string; name: string; forms: FormList
   });
   if (usable.length === 0) return null;
   return (
-    <Card titleAbove title={t("agent.runNow")} testId="agent-run-now">
+    <Card flush titleAbove title={t("agent.runNow")} testId="agent-run-now">
       <div className="divide-y divide-line">
         {usable.map(({ form, fields }) => (
           <RunFormRow key={form.workflow} id={id} name={name} form={form} fields={fields} />

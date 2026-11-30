@@ -97,7 +97,7 @@ export function ConversationsPanel({ surface }: { surface: ConversationsSurface 
       {list.data && items.length === 0 ? <EmptyState>{t("conversations.empty")}</EmptyState> : null}
       <div className="space-y-2">
         {items.map((c) => (
-          <Card key={c.id} className="p-3" testId={`conversation-${c.id}`}>
+          <Card key={c.id} compact testId={`conversation-${c.id}`}>
             <div className="flex flex-wrap items-end gap-4">
               <div className="min-w-48 grow">
                 <div className="font-medium text-ink">{c.title}</div>

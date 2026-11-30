@@ -25,6 +25,7 @@ export function TableCard({
 }) {
   return (
     <Card
+      flush
       titleAbove
       title={title}
       meta={meta}

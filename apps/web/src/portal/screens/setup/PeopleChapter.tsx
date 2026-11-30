@@ -173,7 +173,7 @@ function SeatCard({
     .filter((m): m is SeatMember => !!m && !m.joined);
 
   return (
-    <Card pad testId={`start-seat-${seat.role}`}>
+    <Card testId={`start-seat-${seat.role}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow text-ink-muted">

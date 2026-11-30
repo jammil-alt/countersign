@@ -92,7 +92,7 @@ function AccountsTable({ rows }: { rows: OpsAccountRow[] }) {
     </th>
   );
   return (
-    <Card>
+    <Card flush>
       <div className="dt dt-ana overflow-x-auto">
         <table data-testid="ops-accounts-table">
           <thead>

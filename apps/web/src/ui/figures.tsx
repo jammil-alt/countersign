@@ -2,10 +2,11 @@
 // and a note; a progress bar; small bars of recent runs; a sparkline and the change from last time.
 // Marks use the data and status tokens only; every one carries words for people who can't see the
 // colour.
-import type { ReactNode } from "react";
+import { Children, type ReactNode, useRef } from "react";
 import { Link } from "react-router-dom";
 import { cx } from "./cx";
 import { CardGo } from "./primitives";
+import { useEvenColumns } from "./tileRows";
 
 /** A state colour for a tile, card or row's accent (brand book): always beside a word. */
 export type AccentTone = "signal" | "positive" | "risk" | "slate" | "copper";
@@ -77,9 +78,28 @@ export function StatTile({
 }
 
 /** A row of figures (at most four is the rule), folding to two at phone width. */
-export function KpiStrip({ children, testId }: { children: ReactNode; testId?: string }) {
+export function KpiStrip({
+  children,
+  testId,
+  even,
+}: {
+  children: ReactNode;
+  testId?: string;
+  /**
+   * Even rows (ui/tileRows.ts): every tile in one row where they fit, else rows shared out evenly,
+   * never one left alone (staging, 2026-11-30: an agent's six figures went 5 + 1 on a 14" screen).
+   */
+  even?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const columns = useEvenColumns(ref, Children.toArray(children).length);
   return (
-    <div className="ui-kpis" data-testid={testId}>
+    <div
+      ref={even ? ref : undefined}
+      className={cx("ui-kpis", even && "ui-kpis--even")}
+      style={even ? columns : undefined}
+      data-testid={testId}
+    >
       {children}
     </div>
   );

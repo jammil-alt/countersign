@@ -7,7 +7,12 @@ import {
   mayResolve,
 } from "@countersign/agents";
 import { normalizeMatrix } from "@countersign/connectors";
-import { itemFingerprint, OpsInboxItem, type PermissionMatrix } from "@countersign/core";
+import {
+  itemFingerprint,
+  OpsInboxItem,
+  type PermissionMatrix,
+  resolutionNoteOf,
+} from "@countersign/core";
 import type {
   connection,
   externalAction,
@@ -209,6 +214,8 @@ export function opsInboxItem(i: InboxRow, operator: Approver, platform: Registri
     deliverAfter: iso(i.deliverAfter),
     snoozedUntil: iso(i.snoozedUntil),
     batchKey: i.batchKey,
+    // QA2 WR7: the reason given with the decision.
+    resolutionNote: resolutionNoteOf(i.resolution),
   };
 }
 

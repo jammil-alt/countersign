@@ -206,7 +206,7 @@ export function AccessEditor({
   const [problem, setProblem] = useState<string | null>(null);
   const ready = accessReady(value);
   return (
-    <Card className="p-5" testId={testId}>
+    <Card testId={testId}>
       <h3 className="mb-3 font-medium text-ink">{t("access.title", { name })}</h3>
       <AccessFields value={value} onChange={setValue} agents={agents} testId={testId} />
       {!ready ? <p className="mt-2 text-sm text-ink-muted">{t("access.pickOne")}</p> : null}

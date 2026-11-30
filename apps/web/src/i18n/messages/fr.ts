@@ -283,6 +283,7 @@ export const fr: Messages = {
   "inbox.outcome.declinedBy": "Décliné par {name}",
   "inbox.outcome.resolved": "Résolu",
   "inbox.outcome.resolvedBy": "Résolu par {name}",
+  "inbox.outcome.reason": "Motif : {reason}",
   "inbox.status.needsApproval": "À approuver",
   "inbox.status.needsAnswer": "Réponse attendue",
   "inbox.yourAnswer": "Votre réponse",
@@ -314,6 +315,7 @@ export const fr: Messages = {
   "inbox.late.refused.other":
     "Nous n'avons pas pu l'annuler. Votre responsable Mezonas va s'en occuper.",
   "inbox.reject": "Refuser",
+  "inbox.rejectWhy": "Pourquoi (facultatif)",
   "inbox.sign": "Approuver",
   "inbox.findingSteps": "Que faire",
   "inbox.sentAs": "Tel qu'il partira",
@@ -1256,6 +1258,8 @@ export const fr: Messages = {
   "knowledge.empty":
     "Rien pour l'instant. Ajoutez avec le formulaire une question qu'on vous pose souvent, ou une règle.",
   "knowledge.add": "Ajouter",
+  "knowledge.notesHint":
+    "Sloan n'enregistre pas de notes pour vous : ajoutez-les ici. Une information comme le début de votre exercice fiscal s'ajoute comme politique. Nos agents l'utilisent dès lors.",
   "knowledge.us": "nous",
   "knowledge.yourTeam": "votre équipe",
   "knowledge.byline": "Version {version} · {who} · {date}",
@@ -1662,6 +1666,7 @@ export const fr: Messages = {
     "Indiquez un e-mail ou un téléphone pour que vos agents puissent la joindre.",
   "directory.person.phoneHint":
     "10 chiffres pour un numéro américain, p. ex. 512 555 0177 ; les autres avec l'indicatif du pays, p. ex. +33 6 12 34 56 78.",
+  "directory.person.whatsappSame": "Comme le téléphone",
   "directory.person.addressNote":
     "Une nouvelle adresse demande à nouveau son accord : celui de l'ancienne ne suit pas.",
   "directory.edit": "Modifier",
@@ -2175,6 +2180,14 @@ export const fr: Messages = {
   "home.owner.health.paused": "En pause",
   "home.owner.week": "Exécutions cette semaine : {runs}. Corrigées et relancées : {corrected}.",
   "home.owner.ask": "Demander à {name}",
+  "home.owner.covers.purchasing": "Achats · fournisseurs, devis, prix et factures",
+  "home.owner.covers.sales": "Ventes · devis, relances et votre CRM",
+  "home.owner.covers.receivables": "Encaissements · factures en retard et dates promises",
+  "home.owner.covers.bookkeeping":
+    "Comptabilité · opérations bancaires et de carte, vos comptes et le rapprochement",
+  "home.owner.covers.marketing": "Marketing · votre site web, la recherche et les contenus",
+  "home.owner.covers.general":
+    "Opérations · rappels, feuilles de temps et tâches entre les domaines",
   "home.ideas": "Idées pour vous",
   "home.ideas.ask": "Nous en parler",
   "home.ideas.prompt": "Dites-m'en plus sur {title}.",
@@ -2187,6 +2200,11 @@ export const fr: Messages = {
   "home.agents": "Vos agents",
   "home.needsYou": "Vous attend",
   "home.openInbox": "Ouvrir votre boîte de réception",
+  "home.goLive.title": "Liste de mise en service des agents",
+  "home.goLive.needs": {
+    one: "A besoin d'une chose de votre part.",
+    other: "A besoin de {count} choses de votre part.",
+  },
   "home.moreInInbox": {
     one: "{count} de plus dans votre boîte de réception",
     other: "{count} de plus dans votre boîte de réception",
@@ -4086,9 +4104,13 @@ export const fr: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Aucun agent n'attend sa mise en service.",
-  "setup.live.pick": "Choisissez un agent pour lire son périmètre.",
+  "setup.live.pick":
+    "Chaque agent a son propre périmètre, signé à part. Choisissez-en un pour le lire et le signer.",
   "setup.live.signed": "Signé",
   "setup.live.toSign": "À signer",
+  "setup.live.agents": "Vos agents",
+  "setup.live.others": "Vos autres agents",
+  "setup.live.signOff": "Validation de {agent}",
   "setup.live.eyebrow": "Périmètre · {agent} · version {version}",
   "setup.live.does": "Ce qu'il fait",
   "setup.live.reads": "Ce qu'il lit",
@@ -4110,19 +4132,20 @@ export const fr: Messages = {
   "setup.live.yourLead": "votre interlocuteur",
   "setup.live.checkedBy": "Vérifié par {lead}, votre interlocuteur",
   "setup.live.sign": "Signer",
-  "setup.live.next": "La suite",
-  "setup.live.next.today": "Aujourd'hui",
-  "setup.live.next.todayBody": "Vous signez le périmètre.",
-  "setup.live.next.start": "Ensuite",
+  "setup.live.next": "Étapes avant la mise en service",
+  "setup.live.next.sign": "Signer le périmètre",
+  "setup.live.next.signYou": "Vous le signez ci-dessus.",
+  "setup.live.next.signAdmin": "Votre administrateur le signe.",
+  "setup.live.next.signedBy": "Signé par {name}.",
+  "setup.live.next.you": "Vous",
+  "setup.live.next.start": "Lancer l'essai",
   "setup.live.next.startBody": "{lead} lance l'essai. Il ne démarre jamais tout seul.",
-  "setup.live.next.trial": "{days} jours",
+  "setup.live.next.trial": "Essai d'au moins {days} jours",
   "setup.live.next.trialBody":
     "Vous signez chaque changement sur votre bureau avant qu'il soit fait. Si quelque chose ne va pas, dites-le sur l'élément.",
-  "setup.live.next.checkin": "Jour 7",
-  "setup.live.next.checkinBody": "Un point avec {lead}.",
-  "setup.live.next.after": "Après l'essai",
+  "setup.live.next.after": "Mise en service",
   "setup.live.next.afterBody":
-    "Vous décidez de ce qui peut se faire sans vous demander. Les approbations restent actives sauf si vous les changez.",
+    "À la fin de l'essai, vous approuvez sa mise en service, ou son essai continue. Les approbations restent actives sauf si vous les changez.",
   "setup.live.fromCall": "De notre appel : merci de vérifier",
   // (end setup: live)
   // §1.216: books health

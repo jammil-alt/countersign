@@ -619,7 +619,7 @@ export function VendorCatalogView({ clientId }: { clientId?: string }) {
         <EmptyState>{t("materials.vendors.empty")}</EmptyState>
       ) : (
         <>
-          <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
+          <Card compact className="mb-4" bodyClassName="flex flex-wrap items-center gap-3">
             <select
               className="ds-select w-full sm:w-auto"
               aria-label={t("materials.vendors.pick")}

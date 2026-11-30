@@ -274,7 +274,7 @@ function AgentsWaiting({
   return (
     <section data-testid="ops-connections-agents">
       <SectionLabel>Agents waiting on connectors · {agents.length}</SectionLabel>
-      <Card>
+      <Card flush>
         <ul>
           {agents.map((a) => (
             <li
@@ -366,7 +366,7 @@ function ConnectorCards({
 
 function NotConnectedCard({ clientId, card }: { clientId: string; card: ConnectorCardView }) {
   return (
-    <Card testId={`ops-connector-${card.connector}`} className="flex flex-col p-4">
+    <Card testId={`ops-connector-${card.connector}`} compact bodyClassName="flex flex-col">
       <div className="flex items-start gap-3">
         <ConnectorMark name={card.name} connector={card.connector} />
         <div className="min-w-0">
@@ -406,7 +406,7 @@ function Recommended({
   return (
     <section data-testid="ops-connections-recommended">
       <SectionLabel>Recommended</SectionLabel>
-      <Card>
+      <Card flush>
         <ul>
           {cards.map((c) => {
             const who = needing(c.connector);
@@ -550,7 +550,7 @@ function ConnectionCard({
   const testEmail = sandbox && card.connector === "gmail" && c.status === "connected";
 
   return (
-    <Card testId={`ops-connection-${c.id}`} className="flex flex-col p-4">
+    <Card testId={`ops-connection-${c.id}`} compact bodyClassName="flex flex-col">
       <div className="flex items-start gap-3">
         <ConnectorMark name={name} connector={card.connector} />
         <div className="min-w-0">
@@ -713,7 +713,7 @@ function Offering({
           ? "Every connector the Sandbox hasn't connected. Recommended ones show first in its portal."
           : `Recommended connectors show first in ${clientName}'s portal. Listed: the ones we recommend now, and the ones their areas or agents need that they haven't connected.`}
       </p>
-      <Card testId="ops-connections-offering">
+      <Card flush testId="ops-connections-offering">
         <ul>
           {suggested.length === 0 && !data.sandbox ? (
             <li

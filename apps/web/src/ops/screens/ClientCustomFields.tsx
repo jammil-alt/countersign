@@ -284,11 +284,7 @@ function AddField({
   }
 
   return (
-    <Card
-      title={`Add a field to ${recordType.plural.toLowerCase()}`}
-      pad
-      testId="ops-custom-field-add"
-    >
+    <Card title={`Add a field to ${recordType.plural.toLowerCase()}`} testId="ops-custom-field-add">
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name" hint={label ? `Stored as ${name}` : "What a person reads"}>
           <TextInput

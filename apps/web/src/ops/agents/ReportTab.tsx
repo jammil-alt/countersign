@@ -21,7 +21,7 @@ function OpsExtras({ report }: { report: OpsAgentReport }) {
         {report.errors.length === 0 ? (
           <p className="text-sm text-ink-muted">No failed runs in this period.</p>
         ) : (
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>

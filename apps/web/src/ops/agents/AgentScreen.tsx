@@ -263,7 +263,7 @@ export function AgentFrameSkeleton({
             {`All ${clientName ?? "client"} agents`}
           </Link>
         ) : null}
-        <Card>
+        <Card flush>
           <div className="flex items-start gap-4 px-6 pt-5 pb-1" aria-hidden>
             <span className="ds-avatar ds-avatar--lg bg-surface-subtle" />
             <div className="flex flex-1 flex-col gap-2 pt-1">
@@ -765,9 +765,8 @@ function AgentBar({
     // S4.9: "18 steps in 3 workflows", one labelled count.
     stats ? stepCountWords(stats) : null,
     stats && stats.forks > 0 ? plural(stats.forks, "fork") : null,
-    bundle && bundle.definition.skills.length > 0
-      ? plural(bundle.definition.skills.length, "skill")
-      : null,
+    // QA2 LB4: the skills its steps use, as the Library's workflow card counts them.
+    stats && stats.skills > 0 ? plural(stats.skills, "skill") : null,
   ].filter(Boolean);
   const client = view.kind === "client" && view.tenantId ? view.tenantId : null;
   return (
@@ -783,7 +782,7 @@ function AgentBar({
         <Icon name="arrow" size={14} className="rotate-180" />
         {client ? `All ${clientName ?? "client"} agents` : "All agents"}
       </Link>
-      <Card testId="agent-bar">
+      <Card flush testId="agent-bar">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-6 pt-5 pb-1">
           <div className="flex min-w-0 items-start gap-4">
             <AgentBadge name={title} seed={view.id} size="lg" />
@@ -1264,7 +1263,7 @@ function PeoplePart({ agent }: { agent: AgentSummary }) {
         Who this agent reaches for each of its roles, and how. Applies at once. The client's admin
         can change these too; consent and opt-outs stay with each contact.
       </PartHeader>
-      <Card testId="agent-people" pad>
+      <Card testId="agent-people">
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
           <OpsPeopleSection agentId={agent.id} />
           <OpsChannelsSection agentId={agent.id} />
@@ -1346,7 +1345,7 @@ function DefinitionPart({
           onNoChange={() => setResult({ kind: "no_change", from: latest.version })}
         />
       ) : latest && parsed?.ok && !skills.error ? (
-        <Card className="p-5">
+        <Card>
           <Loading label="Loading skills…" />
         </Card>
       ) : null}

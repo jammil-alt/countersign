@@ -89,7 +89,7 @@ export function CheckSkill({
 
   return (
     <div className="flex flex-col gap-6" data-testid="check-skill">
-      <Card title="What it gets" meta="The fields the step hands it" pad>
+      <Card title="What it gets" meta="The fields the step hands it">
         <ShapeEditor side="input" fields={input} onChange={setInput} />
       </Card>
       <Card
@@ -99,7 +99,6 @@ export function CheckSkill({
             ? "Rule rows, no model"
             : `AI on ${definition.model?.id ?? "the agent's model"}`
         }
-        pad
       >
         <TextArea
           rows={6}
@@ -112,7 +111,7 @@ export function CheckSkill({
           Plain steps it follows, firm rules first. One rule a line reads best.
         </p>
       </Card>
-      <Card title="What it gives back" meta="The fields the next step reads" pad>
+      <Card title="What it gives back" meta="The fields the next step reads">
         <ShapeEditor side="output" fields={output} onChange={setOutput} />
       </Card>
       {dirty ? (
@@ -348,7 +347,7 @@ function TrySkill({
 
   const ready = way === "file" ? !!file : json.trim() !== "";
   return (
-    <Card title="Try it" meta="Runs once as a test: it never writes" pad testId="try-skill">
+    <Card title="Try it" meta="Runs once as a test: it never writes" testId="try-skill">
       <div className="flex flex-col gap-4">
         <fieldset className="ds-seg self-start" aria-label="Try it on">
           <button

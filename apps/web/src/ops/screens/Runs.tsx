@@ -492,7 +492,7 @@ export function OpsRunsScreen() {
                   </Button>
                 </div>
               ) : null}
-              <Card testId="ops-runs-card">
+              <Card flush testId="ops-runs-card">
                 <RunsTable
                   runs={runs}
                   clients={clients}

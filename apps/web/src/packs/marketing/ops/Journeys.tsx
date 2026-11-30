@@ -112,7 +112,7 @@ function JourneysBody({
     <div className="flex flex-col gap-6">
       <RangeLine range={r.range} />
       {r.best ? (
-        <Card title="Most often reaches a goal" pad testId="marketing-journeys-best">
+        <Card title="Most often reaches a goal" testId="marketing-journeys-best">
           <p className="break-words text-ink">{pathWords(r.best)}</p>
           <p className="mt-1 text-sm text-ink-muted">
             {countWords(r.best.goals)} of {countWords(r.best.visits)} visits reached a goal (

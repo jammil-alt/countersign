@@ -372,7 +372,7 @@ function ActionCard({
   }
 
   return (
-    <Card pad testId={`reggie-action-${a.id}`}>
+    <Card testId={`reggie-action-${a.id}`}>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium text-ink">{a.title}</span>

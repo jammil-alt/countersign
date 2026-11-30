@@ -37,6 +37,7 @@ import {
 } from "../inbox/InboxCard";
 import { LateAnswer } from "../inbox/LateAnswer";
 import { OwnerThreadHistory } from "../inbox/OwnerThread";
+import { DecisionReason, RejectReason } from "../inbox/RejectReason";
 import { itemTitle } from "../inbox/titles";
 import { UndiscussedLines } from "../inbox/Undiscussed";
 import { packReviewCard } from "../packs/reviews";
@@ -114,6 +115,8 @@ export function DeskDetail({
   const api = useApiClient();
   const [items, setItems] = useState(entry.items);
   const [decision, setDecision] = useState<Decision | null>(null);
+  // QA2 WR7: the reason this person gave with their rejection, until the item says it itself.
+  const [reason, setReason] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [picking, setPicking] = useState(false);
@@ -220,9 +223,10 @@ export function DeskDetail({
         setItems([res.item]);
       }
       setDecision(after);
+      setReason(body.decision === "reject" ? (body.note ?? null) : null);
     });
 
-  const resolveBatch = (decide: "approve" | "reject") =>
+  const resolveBatch = (decide: "approve" | "reject", note?: string) =>
     act(async () => {
       const signing = items.filter((i) => ticked.has(i.id) && i.status === "open");
       const ids = signing.map((i) => i.id);
@@ -231,6 +235,8 @@ export function DeskDetail({
           batchKey: lead.batchKey as string,
           approve: decide === "approve" ? ids : [],
           reject: decide === "reject" ? ids : [],
+          // QA2 WR7: the reason given with a rejection.
+          ...(decide === "reject" && note ? { note } : {}),
           // Audit 3.4: each item as it is on screen.
           fingerprints: Object.fromEntries(
             await Promise.all(signing.map(async (i) => [i.id, await itemFingerprint(i)] as const)),
@@ -245,6 +251,7 @@ export function DeskDetail({
         }),
       );
       setDecision(decide === "approve" ? "signed" : "rejected");
+      setReason(decide === "reject" ? (note ?? null) : null);
     });
 
   /**
@@ -562,6 +569,7 @@ export function DeskDetail({
             ) : !open || settled ? (
               <Outcome
                 items={items}
+                reason={lead.resolutionNote ?? reason}
                 decision={decision}
                 now={now}
                 busy={busy}
@@ -836,10 +844,12 @@ function Decide({
   canEdit: boolean;
   onEdit: () => void;
   onResolve: (body: ResolveInput, after: Decision) => void;
-  onBatch: (decide: "approve" | "reject") => void;
+  onBatch: (decide: "approve" | "reject", note?: string) => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
+  // QA2 WR7: Reject asks why (optional) before it goes.
+  const [rejecting, setRejecting] = useState(false);
   if (need === "code") return null;
   if (need === "request") {
     return (
@@ -897,6 +907,27 @@ function Decide({
       </>
     );
   }
+  if (rejecting) {
+    return (
+      <RejectReason
+        busy={busy}
+        label={
+          !batch
+            ? t("inbox.reject")
+            : ticked === total
+              ? t("desk.batch.rejectAll")
+              : t("desk.batch.rejectSome", { count: ticked })
+        }
+        testId="desk-reject-reason"
+        onCancel={() => setRejecting(false)}
+        onReject={(note) =>
+          batch
+            ? onBatch("reject", note)
+            : onResolve({ decision: "reject", ...(note ? { note } : {}) }, "rejected")
+        }
+      />
+    );
+  }
   if (batch) {
     return (
       <>
@@ -904,7 +935,7 @@ function Decide({
           variant="ghost"
           data-testid="desk-reject"
           disabled={busy || ticked === 0}
-          onClick={() => onBatch("reject")}
+          onClick={() => setRejecting(true)}
         >
           {ticked === total
             ? t("desk.batch.rejectAll")
@@ -929,7 +960,7 @@ function Decide({
         variant="ghost"
         data-testid="desk-reject"
         disabled={busy}
-        onClick={() => onResolve({ decision: "reject" }, "rejected")}
+        onClick={() => setRejecting(true)}
       >
         {t("inbox.reject")}
       </Button>
@@ -1006,6 +1037,7 @@ function Outcome({
   busy,
   inWindow,
   onUndo,
+  reason,
 }: {
   items: DeskItem[];
   decision: Decision | null;
@@ -1013,6 +1045,8 @@ function Outcome({
   busy: boolean;
   inWindow: DeskItem[];
   onUndo: () => void;
+  /** QA2 WR7: the reason given with the decision, shown under it. */
+  reason: string | null;
 }) {
   const { t, fmt } = useI18n();
   const lead = items[0] as DeskItem;
@@ -1055,6 +1089,7 @@ function Outcome({
           <span className="text-sm text-ink-muted">{fmt.time(lead.resolvedAt)}</span>
         ) : null}
       </div>
+      <DecisionReason note={reason} testId="desk-reason" className="w-full" />
       {typeof notDone === "string" && notDone ? (
         <p className="text-sm text-risk" data-testid="desk-not-done">
           {t("desk.notDone", { reason: notDone })}

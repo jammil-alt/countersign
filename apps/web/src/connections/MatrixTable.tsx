@@ -136,7 +136,7 @@ export function MatrixTable({
     }
   }
 
-  const Frame = bare ? BareFrame : Card;
+  const Frame = bare ? BareFrame : FlushCard;
   return (
     <Frame testId="matrix" className="overflow-hidden">
       {bare ? null : (
@@ -440,4 +440,9 @@ function LevelSelect({
       ))}
     </Select>
   );
+}
+
+/** The card this frame is when not bare: its content pads itself (`flush`). */
+function FlushCard(props: Omit<Parameters<typeof Card>[0], "flush">) {
+  return <Card flush {...props} />;
 }

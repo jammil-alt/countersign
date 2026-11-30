@@ -628,9 +628,11 @@ describe("the way in", () => {
         "GET /api/weekly": () => ({ table: null, weeks: [] }),
         "GET /api/getting-started/agents": () => ({ agents: [line] }),
       });
+      // On Home, a row of the agent go-live checklist under Needs you (owner, 2026-11-30).
       const card = await screen.findByTestId(`agent-setup-card-${AGENT}`);
-      expect(card).toHaveTextContent("Receipt coding needs 4 things from you");
-      expect(card).toHaveTextContent("Ana Navarro, your Mezonas lead, set it up for you.");
+      expect(screen.getByTestId("home-golive")).toContainElement(card);
+      expect(card).toHaveTextContent("Receipt coding");
+      expect(card).toHaveTextContent("Needs 4 things from you. About 11 minutes, in any order.");
       expect(within(card).getByTestId(`agent-setup-card-open-${AGENT}`)).toHaveAttribute(
         "href",
         `/getting-started/agents/${AGENT}`,

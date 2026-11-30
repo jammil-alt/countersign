@@ -37,6 +37,7 @@ export function ClientHoursSection({ clientId }: { clientId: string }) {
                 testId="ops-client-business-hours"
               />
               <Card
+                flush
                 title="People's own hours"
                 meta={`${own.length} of ${data.people.length}`}
                 testId="ops-client-people-hours"
@@ -92,7 +93,7 @@ function SloanReachCard({ clientId }: { clientId: string }) {
   const state = useApi(apiRoutes.opsSloanReach, { params: { id: clientId } });
   const reach = state.data;
   return (
-    <Card title="Sloan by email and text" testId="ops-client-sloan-reach">
+    <Card flush title="Sloan by email and text" testId="ops-client-sloan-reach">
       <div className="ui-card__body flex flex-col gap-1 text-sm">
         {!reach ? null : !reach.email && !reach.phone ? (
           <p className="text-ink-muted">
@@ -148,7 +149,7 @@ export function ClientChannelsSection({ clientId }: { clientId: string }) {
               }}
             />
             <SloanReachCard clientId={clientId} />
-            <Card title="In use" testId="ops-client-channels-account">
+            <Card flush title="In use" testId="ops-client-channels-account">
               {data.account.length === 0 ? (
                 <p className="ui-card__body text-sm text-ink-muted">
                   No connection of theirs can carry a channel yet.
@@ -161,7 +162,7 @@ export function ClientChannelsSection({ clientId }: { clientId: string }) {
                 />
               )}
             </Card>
-            <Card title="Each agent" testId="ops-client-channels-agents">
+            <Card flush title="Each agent" testId="ops-client-channels-agents">
               {data.agents.length === 0 ? (
                 <p className="ui-card__body text-sm text-ink-muted">No agents yet.</p>
               ) : (

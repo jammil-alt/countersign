@@ -100,7 +100,7 @@ export function ClientHealthSection({
         ) : null
       }
     >
-      <Card className="flex flex-col gap-3 p-5">
+      <Card bodyClassName="flex flex-col gap-3">
         {data.supervisor ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-ink" data-testid="ops-client-supervisor-line">
@@ -188,7 +188,7 @@ function SetAsideEvents({ clientId }: { clientId: string }) {
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-5" testId="ops-client-set-aside">
+    <Card bodyClassName="flex flex-col gap-3" testId="ops-client-set-aside">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="flex flex-wrap items-center gap-2">
           <Badge tone="risk">Set aside</Badge>
@@ -224,7 +224,7 @@ function SetAsideEvents({ clientId }: { clientId: string }) {
 function FindingCard({ finding: f }: { finding: OpsFinding }) {
   const lines = detailLines(f.details);
   return (
-    <Card className="flex flex-col gap-2 p-5" testId={`ops-finding-${f.id}`}>
+    <Card bodyClassName="flex flex-col gap-2" testId={`ops-finding-${f.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2">
           <Badge tone={f.audience === "client_admin" ? "person" : "warning"}>

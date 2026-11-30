@@ -281,6 +281,7 @@ export const it: Messages = {
   "inbox.outcome.declinedBy": "Declinato da {name}",
   "inbox.outcome.resolved": "Risolto",
   "inbox.outcome.resolvedBy": "Risolto da {name}",
+  "inbox.outcome.reason": "Motivo: {reason}",
   "inbox.status.needsApproval": "Da approvare",
   "inbox.status.needsAnswer": "Serve una risposta",
   "inbox.yourAnswer": "La tua risposta",
@@ -312,6 +313,7 @@ export const it: Messages = {
   "inbox.late.refused.other":
     "Non siamo riusciti ad annullarla. Il tuo referente Mezonas se ne occuperà.",
   "inbox.reject": "Rifiuta",
+  "inbox.rejectWhy": "Perché (facoltativo)",
   "inbox.sign": "Approva",
   "inbox.findingSteps": "Cosa fare",
   "inbox.sentAs": "Come partirà",
@@ -1243,6 +1245,8 @@ export const it: Messages = {
   "knowledge.empty":
     "Ancora niente. Aggiungi con il modulo una domanda che ti fanno spesso, o una regola.",
   "knowledge.add": "Aggiungi",
+  "knowledge.notesHint":
+    "Sloan non salva note per lei, quindi le aggiunga qui. Un dato come l'inizio del suo anno fiscale si aggiunge come policy. I nostri agenti lo usano da quel momento.",
   "knowledge.us": "noi",
   "knowledge.yourTeam": "il tuo team",
   "knowledge.byline": "Versione {version} · {who} · {date}",
@@ -1647,6 +1651,7 @@ export const it: Messages = {
     "Indichi un'email o un telefono, così i suoi agenti possono contattarla.",
   "directory.person.phoneHint":
     "10 cifre per un numero USA, es. 512 555 0177; altri con il prefisso internazionale, es. +39 312 345 6789.",
+  "directory.person.whatsappSame": "Come il telefono",
   "directory.person.addressNote":
     "Un nuovo indirizzo richiede di nuovo il consenso: quello del vecchio non vale.",
   "directory.edit": "Modifica",
@@ -2150,6 +2155,13 @@ export const it: Messages = {
   "home.owner.health.paused": "In pausa",
   "home.owner.week": "Esecuzioni questa settimana: {runs}. Corrette e riprovate: {corrected}.",
   "home.owner.ask": "Chiedi a {name}",
+  "home.owner.covers.purchasing": "Acquisti · fornitori, preventivi, prezzi e fatture",
+  "home.owner.covers.sales": "Vendite · preventivi, solleciti e il suo CRM",
+  "home.owner.covers.receivables": "Incassi · fatture scadute e date promesse",
+  "home.owner.covers.bookkeeping":
+    "Contabilità · movimenti di banca e carta, i suoi libri e la riconciliazione",
+  "home.owner.covers.marketing": "Marketing · il suo sito, la ricerca e i contenuti",
+  "home.owner.covers.general": "Operazioni · promemoria, fogli ore e attività tra le aree",
   "home.ideas": "Idee per te",
   "home.ideas.ask": "Chiedici di questo",
   "home.ideas.prompt": "Dimmi di più su {title}.",
@@ -2162,6 +2174,11 @@ export const it: Messages = {
   "home.agents": "I tuoi agenti",
   "home.needsYou": "Serve a te",
   "home.openInbox": "Apri la posta in arrivo",
+  "home.goLive.title": "Lista per mettere in produzione gli agenti",
+  "home.goLive.needs": {
+    one: "Ha bisogno di 1 cosa da lei.",
+    other: "Ha bisogno di {count} cose da lei.",
+  },
   "home.moreInInbox": {
     one: "{count} in più nella posta in arrivo",
     other: "{count} in più nella posta in arrivo",
@@ -4038,9 +4055,13 @@ export const it: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Nessun agente è in attesa della messa in funzione.",
-  "setup.live.pick": "Scelga un agente per leggerne l'ambito.",
+  "setup.live.pick":
+    "Ogni agente ha il suo ambito e si firma a parte. Ne scelga uno per leggerlo e firmarlo.",
   "setup.live.signed": "Firmato",
   "setup.live.toSign": "Da firmare",
+  "setup.live.agents": "I suoi agenti",
+  "setup.live.others": "I suoi altri agenti",
+  "setup.live.signOff": "Approvazione di {agent}",
   "setup.live.eyebrow": "Ambito · {agent} · versione {version}",
   "setup.live.does": "Cosa fa",
   "setup.live.reads": "Cosa legge",
@@ -4062,19 +4083,20 @@ export const it: Messages = {
   "setup.live.yourLead": "il suo referente",
   "setup.live.checkedBy": "Controllato da {lead}, il suo referente",
   "setup.live.sign": "Firma",
-  "setup.live.next": "Cosa succede dopo",
-  "setup.live.next.today": "Oggi",
-  "setup.live.next.todayBody": "Lei firma l'ambito.",
-  "setup.live.next.start": "Poi",
+  "setup.live.next": "Passi per entrare in produzione",
+  "setup.live.next.sign": "Firmare l'ambito",
+  "setup.live.next.signYou": "Lo firma lei qui sopra.",
+  "setup.live.next.signAdmin": "Lo firma il suo amministratore.",
+  "setup.live.next.signedBy": "Firmato da {name}.",
+  "setup.live.next.you": "Lei",
+  "setup.live.next.start": "Avviare la prova",
   "setup.live.next.startBody": "{lead} avvia la prova. Non parte mai da sola.",
-  "setup.live.next.trial": "{days} giorni",
+  "setup.live.next.trial": "Prova di almeno {days} giorni",
   "setup.live.next.trialBody":
     "Lei firma ogni modifica sulla sua scrivania prima che venga fatta. Se qualcosa non va, lo dica sull'elemento.",
-  "setup.live.next.checkin": "Giorno 7",
-  "setup.live.next.checkinBody": "Un punto della situazione con {lead}.",
-  "setup.live.next.after": "Dopo la prova",
+  "setup.live.next.after": "Entrata in produzione",
   "setup.live.next.afterBody":
-    "Lei decide cosa può andare senza chiedere. Le approvazioni restano attive a meno che non le cambi.",
+    "Alla fine della prova, lei approva l'entrata in produzione, oppure la prova continua. Le approvazioni restano attive a meno che non le cambi.",
   "setup.live.fromCall": "Dalla nostra chiamata: controlli, per favore",
   // (end setup: live)
   // §1.216: books health

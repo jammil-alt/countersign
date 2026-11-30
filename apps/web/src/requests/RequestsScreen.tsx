@@ -115,7 +115,7 @@ function NewRequest({ onRaised }: { onRaised: () => void }) {
     }
   }
   return (
-    <Card title={t("requests.new")} pad testId="portal-new-request">
+    <Card title={t("requests.new")} testId="portal-new-request">
       <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)}>
         <Field label={t("requests.kindQuestion")}>
           <Select

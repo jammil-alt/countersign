@@ -107,7 +107,7 @@ export function A2pRegistrationPanel({
       ) : null}
 
       {r.issues.length > 0 ? (
-        <Card className="p-4" testId="ops-a2p-issues">
+        <Card compact testId="ops-a2p-issues">
           <SectionLabel>What Twilio said</SectionLabel>
           <ul className="list-disc pl-5 text-sm">
             {r.issues.map((i) => (
@@ -157,7 +157,7 @@ export function A2pRegistrationPanel({
       ) : null}
 
       {r.stage === "draft" || r.stage === "needs_changes" ? (
-        <Card className="p-4" testId="ops-a2p-fees">
+        <Card compact testId="ops-a2p-fees">
           <SectionLabel>
             What this submit charges (Twilio's fees, passed to the client)
           </SectionLabel>

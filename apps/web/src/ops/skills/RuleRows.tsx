@@ -542,7 +542,7 @@ export function RuleRowsEditor({
           set(i, next.length ? { ...rest, conditions: next } : rest);
         };
         return (
-          <Card key={row.id} className="flex flex-col gap-3 p-3" testId={`skill-rule-${i}`}>
+          <Card key={row.id} compact bodyClassName="flex flex-col gap-3" testId={`skill-rule-${i}`}>
             <div className="flex flex-wrap items-center gap-2">
               <TextInput
                 aria-label="Row name"

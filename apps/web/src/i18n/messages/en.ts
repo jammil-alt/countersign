@@ -271,6 +271,7 @@ export const en = {
   "inbox.outcome.declinedBy": "Declined by {name}",
   "inbox.outcome.resolved": "Resolved",
   "inbox.outcome.resolvedBy": "Resolved by {name}",
+  "inbox.outcome.reason": "Why: {reason}",
   "inbox.status.needsApproval": "Needs approval",
   "inbox.status.needsAnswer": "Needs an answer",
   "inbox.yourAnswer": "Your answer",
@@ -298,6 +299,7 @@ export const en = {
   "inbox.late.refused.already_undone": "It's already back as it was.",
   "inbox.late.refused.other": "We couldn't undo it. Your Mezonas lead will look at it.",
   "inbox.reject": "Reject",
+  "inbox.rejectWhy": "Why (optional)",
   "inbox.sign": "Approve",
   "inbox.findingSteps": "What to do",
   "inbox.sentAs": "As it will go",
@@ -1198,6 +1200,8 @@ export const en = {
   "knowledge.empty":
     "Nothing here yet. Add a question you're often asked, or a policy, with the form.",
   "knowledge.add": "Add",
+  "knowledge.notesHint":
+    "Sloan doesn't save notes for you, so add them here. A fact such as when your fiscal year starts goes in as a policy. Our agents use it from then on.",
   "knowledge.us": "us",
   "knowledge.yourTeam": "your team",
   "knowledge.byline": "Version {version} · {who} · {date}",
@@ -1588,6 +1592,7 @@ export const en = {
   "directory.person.needsAddress": "Give an email or a phone, so your agents can reach them.",
   "directory.person.phoneHint":
     "10 digits for a US number, e.g. 512 555 0177; another with its country code, e.g. +44 20 7946 0958.",
+  "directory.person.whatsappSame": "Same as phone",
   "directory.person.addressNote":
     "A new address needs their consent again: consent for the old one doesn't carry over.",
   "directory.edit": "Edit",
@@ -2082,6 +2087,13 @@ export const en = {
   "home.owner.health.paused": "Paused",
   "home.owner.week": "Runs this week: {runs}. Corrected and tried again: {corrected}.",
   "home.owner.ask": "Ask {name}",
+  "home.owner.covers.purchasing": "Purchasing · vendors, quotes, prices and bills",
+  "home.owner.covers.sales": "Sales · quotes, follow-ups and your CRM",
+  "home.owner.covers.receivables": "Getting paid · overdue invoices and promised dates",
+  "home.owner.covers.bookkeeping":
+    "Bookkeeping · bank and card transactions, your books and reconciling",
+  "home.owner.covers.marketing": "Marketing · your website, search and content",
+  "home.owner.covers.general": "Operations · reminders, timesheets and jobs between areas",
   "home.ideas": "Ideas for you",
   "home.ideas.ask": "Ask us about this",
   "home.ideas.prompt": "Tell me more about {title}.",
@@ -2094,6 +2106,11 @@ export const en = {
   "home.agents": "Your agents",
   "home.needsYou": "Needs you",
   "home.openInbox": "Open your inbox",
+  "home.goLive.title": "Agent go-live checklist",
+  "home.goLive.needs": {
+    one: "Needs 1 thing from you.",
+    other: "Needs {count} things from you.",
+  },
   "home.moreInInbox": { one: "{count} more in your inbox", other: "{count} more in your inbox" },
   "home.card.now": "Now: {step}",
   "home.card.lastRun": "Last run {time}",
@@ -3919,9 +3936,13 @@ export const en = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "No agent is waiting to go live.",
-  "setup.live.pick": "Pick an agent to read its scope.",
+  "setup.live.pick":
+    "Each agent has its own scope, signed on its own. Pick one to read and sign it.",
   "setup.live.signed": "Signed",
   "setup.live.toSign": "To sign",
+  "setup.live.agents": "Your agents",
+  "setup.live.others": "Your other agents",
+  "setup.live.signOff": "Sign-off for {agent}",
   "setup.live.eyebrow": "Scope · {agent} · version {version}",
   "setup.live.does": "What it does",
   "setup.live.reads": "What it reads",
@@ -3943,19 +3964,20 @@ export const en = {
   "setup.live.yourLead": "your lead",
   "setup.live.checkedBy": "Checked by {lead}, your lead",
   "setup.live.sign": "Sign",
-  "setup.live.next": "What happens next",
-  "setup.live.next.today": "Today",
-  "setup.live.next.todayBody": "You sign the scope.",
-  "setup.live.next.start": "Then",
+  "setup.live.next": "Steps to go live",
+  "setup.live.next.sign": "Sign the scope",
+  "setup.live.next.signYou": "You sign it above.",
+  "setup.live.next.signAdmin": "Your admin signs it.",
+  "setup.live.next.signedBy": "Signed by {name}.",
+  "setup.live.next.you": "You",
+  "setup.live.next.start": "Start the trial",
   "setup.live.next.startBody": "{lead} starts the trial. It never starts by itself.",
-  "setup.live.next.trial": "{days} days",
+  "setup.live.next.trial": "Trial of at least {days} days",
   "setup.live.next.trialBody":
     "You sign every change on your Desk before it is made. If something is wrong, say so on the item.",
-  "setup.live.next.checkin": "Day 7",
-  "setup.live.next.checkinBody": "A check-in with {lead}.",
-  "setup.live.next.after": "After the trial",
+  "setup.live.next.after": "Go live",
   "setup.live.next.afterBody":
-    "You decide what can run without asking. Approvals stay on unless you change them.",
+    "At the end of the trial, you approve it going live, or its trial goes on. Approvals stay on unless you change them.",
   "setup.live.fromCall": "From our call: please check",
   // (end setup: live)
   // §1.216: books health

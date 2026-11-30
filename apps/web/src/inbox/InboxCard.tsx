@@ -38,6 +38,7 @@ import { changeHeading, connectorName, connectorOf, fieldLabel, formatValue } fr
 import { LateAnswer } from "./LateAnswer";
 import { LATE_KEYS } from "./late";
 import { OwnerThreadHistory } from "./OwnerThread";
+import { DecisionReason, RejectReason } from "./RejectReason";
 import { itemTitle } from "./titles";
 import { UndiscussedLines } from "./Undiscussed";
 
@@ -95,6 +96,8 @@ export interface InboxCardItem {
   ownerThread?: OwnerThread | undefined;
   /** Owner, 2026-11-30: the item in a sentence or two, written after it was made (the API's). */
   summary?: string | null | undefined;
+  /** QA2 WR7: the reason given with its decision (a rejection's "why"), shown under the outcome. */
+  resolutionNote?: string | null | undefined;
 }
 
 /** v0.12 W1-D: a question's quick answers (`payload.choices`), or null. */
@@ -704,6 +707,13 @@ export function InboxCard({
               ? `${outcome}${item.resolvedAt ? ` · ${shortTime(item.resolvedAt, undefined, i18n)}` : ""}`
               : null}
         </p>
+        {open ? null : (
+          <DecisionReason
+            note={item.resolutionNote}
+            testId="inbox-item-reason"
+            className="w-full"
+          />
+        )}
         {undoable ? (
           <div className="flex items-center gap-2">
             <span className="text-sm text-ink-muted">{t("inbox.undoWindow")}</span>
@@ -779,6 +789,8 @@ function Actions({
   onResolve: (body: ResolveInput) => void;
 }) {
   const { t } = useI18n();
+  // QA2 WR7: Reject asks why (optional) before it goes.
+  const [rejecting, setRejecting] = useState(false);
   if (kind === "change_request") {
     return (
       <Link to="/ops/build/issues" className="ui-link text-sm text-link underline">
@@ -827,13 +839,24 @@ function Actions({
       </div>
     );
   }
+  if (rejecting) {
+    return (
+      <RejectReason
+        busy={busy}
+        label={t("inbox.reject")}
+        testId="inbox-item-reject-reason"
+        onCancel={() => setRejecting(false)}
+        onReject={(note) => onResolve({ decision: "reject", ...(note ? { note } : {}) })}
+      />
+    );
+  }
   return (
     <div className="flex gap-2">
       <Button
         data-testid="inbox-item-reject"
         variant="ghost"
         disabled={busy}
-        onClick={() => onResolve({ decision: "reject" })}
+        onClick={() => setRejecting(true)}
       >
         {t("inbox.reject")}
       </Button>

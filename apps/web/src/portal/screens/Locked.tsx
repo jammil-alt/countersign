@@ -39,7 +39,7 @@ export function LockedPage() {
   const ours = lock?.side !== "client";
   return (
     <div className="mx-auto max-w-xl py-10" data-testid="portal-locked">
-      <Card pad>
+      <Card>
         <h1 className="text-lg font-semibold text-ink">{t("lockdown.title")}</h1>
         <p className="mt-3 text-ink" data-testid="portal-locked-body">
           {ours
@@ -111,7 +111,7 @@ export function LockAccountCard() {
   }
 
   return (
-    <Card pad testId="portal-settings-lock" title={t("lockdown.settingsTitle")}>
+    <Card testId="portal-settings-lock" title={t("lockdown.settingsTitle")}>
       <p className="text-sm text-ink-muted">{t("lockdown.settingsBody")}</p>
       <div className="mt-3 flex flex-col gap-3">
         <Field label={t("lockdown.reasonLabel")}>

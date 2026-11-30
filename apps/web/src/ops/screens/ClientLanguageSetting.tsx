@@ -41,7 +41,7 @@ export function ClientLanguageSetting({
   }
 
   return (
-    <Card title="Language" pad testId="ops-client-language">
+    <Card title="Language" testId="ops-client-language">
       <div className="flex flex-col gap-3">
         <Field
           label="The client's language"

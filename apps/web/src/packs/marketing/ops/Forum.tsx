@@ -108,7 +108,7 @@ function Waiting({
     }
   };
   return (
-    <Card testId="marketing-forum-waiting-row" pad>
+    <Card testId="marketing-forum-waiting-row">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ThreadLink thread={reply.thread} />
@@ -202,7 +202,7 @@ function ToPost({ reply, onDone }: { reply: ForumReplyRow; onDone: () => void })
     }
   };
   return (
-    <Card testId="marketing-forum-topost-row" pad>
+    <Card testId="marketing-forum-topost-row">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ThreadLink thread={reply.thread} />
@@ -258,7 +258,7 @@ function AddThread({ onDone }: { onDone: () => void }) {
     }
   };
   return (
-    <Card title="Add a thread for the watch" testId="marketing-forum-add" pad>
+    <Card title="Add a thread for the watch" testId="marketing-forum-add">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field
           label="Link"

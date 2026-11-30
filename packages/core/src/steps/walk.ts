@@ -74,6 +74,24 @@ export function stepModelSkills(workflow: Pick<Workflow, "steps">): string[] {
   return out;
 }
 
+/**
+ * QA2 LB4: how many skills a workflow (or an agent's workflows) uses: the distinct skills its steps
+ * name (a Do's skill, a saved Loop), one per skill whatever its pinned version. The agent page's
+ * header and the Library's workflow card both count this, so they never disagree. Not the
+ * bundle's `definition.skills`: that also pins the skills that only store a Rules or AI step's own
+ * text, which no one picks and the Library never lists.
+ */
+export function skillCount(workflows: readonly Pick<Workflow, "steps">[]): number {
+  const ids = new Set<string>();
+  for (const w of workflows) {
+    for (const ref of stepModelSkills(w)) {
+      const at = ref.lastIndexOf("@");
+      ids.add(at === -1 ? ref : ref.slice(0, at));
+    }
+  }
+  return ids.size;
+}
+
 /** A step and where it sits: its pointer from the workflow root, e.g. ["steps", 2, "paths", 0, "steps", 1]. */
 export interface StepAt {
   step: Step;
