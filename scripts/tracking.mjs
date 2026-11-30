@@ -5,9 +5,16 @@
 //   node scripts/tracking.mjs sync     To do (Now, Next) and §17 (For later) → one issue each, labelled
 //                                      `open.md` plus now / next / later and the item's marks. An item
 //                                      gone from the file closes its issue. Labels added by hand stay.
+//   node scripts/tracking.mjs board    Those issues on the Project (PROJECT_OWNER, PROJECT_NUMBER),
+//                                      with Status, Area and Kind set from the facts: closed → Done,
+//                                      §17 → Later, named by an open PR ("Part of #12", "Closes #12")
+//                                      → In progress,
+//                                      else To do. Needs PROJECT_TOKEN (a token with `project`), since
+//                                      Projects are GraphQL only and GITHUB_TOKEN can't reach a user's.
 //   node scripts/tracking.mjs review   The weekly review, as one issue labelled `weekly-review`:
-//                                      branches with no open PR, PRs idle 7 days, For later items
-//                                      older than 30 days.
+//                                      deletes branches with nothing main lacks and no PR, then lists
+//                                      branches with work and no open PR, PRs idle 7 days, and For
+//                                      later items older than 30 days.
 //
 // `--dry-run` prints what would change. An item is matched to its issue by its bold title, kept in a
 // marker in the issue's body: renaming an item in open.md closes the old issue and opens a new one.
@@ -132,12 +139,14 @@ export function plan({ items, issues }) {
   return { open, update, close };
 }
 
-/** The weekly review's body. Pure. */
-export function reviewBody({ branches, pulls, later, now }) {
+/** Branches the review looks at: not main, not Dependabot's, with no open PR. Pure. */
+export function orphansOf(branches, pulls) {
   const heads = new Set(pulls.map((p) => p.head.ref));
-  const orphans = branches.filter(
-    (b) => b !== "main" && !b.startsWith("dependabot/") && !heads.has(b),
-  );
+  return branches.filter((b) => b !== "main" && !b.startsWith("dependabot/") && !heads.has(b));
+}
+
+/** The weekly review's body. `orphans` hold work main lacks; `deleted` held none. Pure. */
+export function reviewBody({ orphans, deleted = [], pulls, later, now }) {
   const idle = pulls.filter((p) => now - Date.parse(p.updated_at) > 7 * DAY);
   const old = later.filter((i) => now - Date.parse(i.created_at) > 30 * DAY);
   const ymd = new Date(now).toISOString().slice(0, 10);
@@ -146,11 +155,14 @@ export function reviewBody({ branches, pulls, later, now }) {
     `Weekly review, ${ymd}. Updated every Monday by \`scripts/tracking.mjs\`.`,
     "",
     `## Branches with no open PR (${orphans.length})`,
-    "Merge, finish or delete each.",
+    "Each holds work main lacks: merge, finish or delete it.",
     list(
       orphans.map((b) => `- \`${b}\``),
       "None.",
     ),
+    ...(deleted.length
+      ? ["", `Deleted, with nothing main lacks: ${deleted.map((b) => `\`${b}\``).join(", ")}.`]
+      : []),
     "",
     `## PRs idle 7 days or more (${idle.length})`,
     list(
@@ -226,13 +238,162 @@ async function sync(token, repo, dry) {
   }
 }
 
+// ── The Project board ───────────────────────────────────────────────────────────────────────────
+
+const AREA_OPTION = {
+  platform: "Platform",
+  purchasing: "Purchasing",
+  bookkeeping: "Bookkeeping",
+  marketing: "Marketing",
+  mobile: "Mobile",
+  desktop: "Desktop",
+  ops: "Ops",
+  security: "Security",
+};
+// One Kind per card: what waits on the owner first.
+const KIND_ORDER = ["decision", "owner", "check", "code"];
+
+/**
+ * Status, Area and Kind for each tracked issue, and which differ from the board. `values` maps an
+ * issue number to its card { itemId, Status, Area, Kind } (option names); a missing card is added.
+ * Area and Kind are only set, never cleared, so a hand-set one stays. Pure.
+ */
+export function boardPlan({ issues, pulls, values }) {
+  const named = new Set();
+  for (const p of pulls) {
+    const text = `${p.title}\n${p.body ?? ""}`;
+    for (const m of text.matchAll(/\b(?:part of|closes|fixes|resolves)\s+#(\d+)\b/gi)) {
+      named.add(Number(m[1]));
+    }
+  }
+  const out = [];
+  for (const issue of issues) {
+    const labels = issue.labels.map((l) => l.name ?? l);
+    const want = {
+      Status:
+        issue.state !== "open"
+          ? "Done"
+          : labels.includes("later")
+            ? "Later"
+            : named.has(issue.number)
+              ? "In progress"
+              : "To do",
+    };
+    const area = labels.find((l) => l.startsWith("area: "))?.slice(6);
+    if (AREA_OPTION[area]) want.Area = AREA_OPTION[area];
+    const kind = KIND_ORDER.find((k) => labels.includes(`kind: ${k}`));
+    if (kind) want.Kind = kind[0].toUpperCase() + kind.slice(1);
+    const card = values.get(issue.number);
+    const set = Object.entries(want).filter(([field, option]) => card?.[field] !== option);
+    if (!card || set.length) out.push({ issue, itemId: card?.itemId ?? null, set });
+  }
+  return out;
+}
+
+async function graphql(token, query, variables) {
+  const res = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  const json = await res.json();
+  if (!res.ok || json.errors)
+    throw new Error(`GraphQL: ${res.status} ${JSON.stringify(json.errors)}`);
+  return json.data;
+}
+
+const PROJECT = `query($owner: String!, $number: Int!, $after: String) {
+  user(login: $owner) { projectV2(number: $number) {
+    id
+    fields(first: 50) { nodes { ... on ProjectV2SingleSelectField { id name options { id name } } } }
+    items(first: 100, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { id
+        content { ... on Issue { number repository { nameWithOwner } } }
+        fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
+          name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }`;
+
+async function board(token, projectToken, repo, dry) {
+  const owner = process.env.PROJECT_OWNER;
+  const number = Number(process.env.PROJECT_NUMBER);
+  if (!projectToken || !owner || !number) {
+    console.log(
+      "PROJECT_TOKEN, PROJECT_OWNER or PROJECT_NUMBER missing: the board is left as it is.",
+    );
+    return;
+  }
+  let project = null;
+  const values = new Map();
+  let after = null;
+  do {
+    const p = (await graphql(projectToken, PROJECT, { owner, number, after })).user.projectV2;
+    project ??= p;
+    for (const item of p.items.nodes) {
+      if (item.content?.repository?.nameWithOwner !== repo) continue;
+      const card = { itemId: item.id };
+      for (const v of item.fieldValues.nodes) if (v.field?.name) card[v.field.name] = v.name;
+      values.set(item.content.number, card);
+    }
+    after = p.items.pageInfo.hasNextPage ? p.items.pageInfo.endCursor : null;
+  } while (after);
+  const fields = new Map(project.fields.nodes.filter((f) => f.options).map((f) => [f.name, f]));
+
+  const issues = [];
+  for (const label of [SYNCED, REVIEW]) {
+    for (const i of await all(token, `/repos/${repo}/issues?state=all&labels=${label}`)) {
+      if (!i.pull_request) issues.push(i);
+    }
+  }
+  const pulls = await all(token, `/repos/${repo}/pulls?state=open`);
+  const changes = boardPlan({ issues, pulls, values });
+  console.log(`Board: ${changes.length} cards to add or change${dry ? " (dry run)" : ""}.`);
+  for (const c of changes) {
+    console.log(`#${c.issue.number} ${c.set.map(([f, o]) => `${f}=${o}`).join(", ")}`);
+    if (dry) continue;
+    let itemId = c.itemId;
+    if (!itemId) {
+      const added = await graphql(
+        projectToken,
+        `mutation($p: ID!, $c: ID!) { addProjectV2ItemById(input: {projectId: $p, contentId: $c}) { item { id } } }`,
+        { p: project.id, c: c.issue.node_id },
+      );
+      itemId = added.addProjectV2ItemById.item.id;
+    }
+    for (const [name, option] of c.set) {
+      const field = fields.get(name);
+      const optionId = field?.options.find((o) => o.name === option)?.id;
+      if (!optionId) {
+        console.log(`  no ${name} option "${option}" on the board: skipped`);
+        continue;
+      }
+      await graphql(
+        projectToken,
+        `mutation($p: ID!, $i: ID!, $f: ID!, $o: String!) { updateProjectV2ItemFieldValue(input: {projectId: $p, itemId: $i, fieldId: $f, value: {singleSelectOptionId: $o}}) { projectV2Item { id } } }`,
+        { p: project.id, i: itemId, f: field.id, o: optionId },
+      );
+    }
+  }
+}
+
 async function review(token, repo, dry) {
   const branches = (await all(token, `/repos/${repo}/branches`)).map((b) => b.name);
   const pulls = await all(token, `/repos/${repo}/pulls?state=open`);
   const later = (await all(token, `/repos/${repo}/issues?state=open&labels=later`)).filter(
     (i) => !i.pull_request,
   );
-  const body = reviewBody({ branches, pulls, later, now: Date.now() });
+  const orphans = [];
+  const deleted = [];
+  for (const b of orphansOf(branches, pulls)) {
+    const ref = encodeURIComponent(b);
+    const { json } = await github(token, `/repos/${repo}/compare/main...${ref}`);
+    if (json.ahead_by > 0) {
+      orphans.push(b);
+      continue;
+    }
+    if (!dry) await github(token, `/repos/${repo}/git/refs/heads/${ref}`, { method: "DELETE" });
+    deleted.push(b);
+  }
+  const body = reviewBody({ orphans, deleted, pulls, later, now: Date.now() });
   console.log(body);
   if (dry) return;
   const [issue] = await all(token, `/repos/${repo}/issues?state=open&labels=${REVIEW}`);
@@ -256,7 +417,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } else {
     if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GITHUB_TOKEN are needed");
     if (mode === "sync") await sync(token, repo, dry);
+    else if (mode === "board") await board(token, process.env.PROJECT_TOKEN, repo, dry);
     else if (mode === "review") await review(token, repo, dry);
-    else throw new Error("usage: tracking.mjs sync|review|parse [--dry-run]");
+    else throw new Error("usage: tracking.mjs sync|board|review|parse [--dry-run]");
   }
 }

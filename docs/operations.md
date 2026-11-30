@@ -1635,6 +1635,12 @@ are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
 - **Dependabot** (`.github/dependabot.yml`): security updates as GitHub learns of them; npm and
   Actions version updates monthly, one grouped pull request each, majors included. Turn on Dependabot alerts and security updates, and
   secret scanning with push protection, in the repository's Settings → Code security.
+- **`tracking.yml`**: work tracking on the Mezonas GitHub Project (github.com/users/jammil-alt/projects/4,
+  owner 2026-11-30). On each change to `docs/open.md` on main and hourly, each To do and §17 item gets
+  one issue (labelled `open.md`) and a card with Status, Area and Kind set from the facts; Mondays,
+  the weekly review issue (`weekly-review`) deletes branches with nothing main lacks and lists the
+  rest. **Owner setting:** the `PROJECT_TOKEN` secret, a classic token with `project` and `repo`
+  (expires 2027-11-30); without it the issues sync and the board is left as it is.
 - **`bootstrap.yml`**: by hand only; creates or updates the Neon project, branches and roles, Hyperdrive
   configs and R2 buckets (§1). Safe to re-run; it rotates `cs_worker`'s passwords only when asked.
   Waits for the `production` environment's approval, as do **Add operator** and **Remove operator**

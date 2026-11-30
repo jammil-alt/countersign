@@ -2,7 +2,7 @@
 // the weekly review.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parse, plan, reviewBody } from "./tracking.mjs";
+import { boardPlan, orphansOf, parse, plan, reviewBody } from "./tracking.mjs";
 
 const MD = `# What's open
 
@@ -104,21 +104,59 @@ test("plan: an issue already matching its item is left alone", () => {
   assert.deepEqual(p, { open: [], update: [], close: [] });
 });
 
-test("review: orphaned branches, idle PRs and old For later items", () => {
+test("review: orphaned branches with work, deleted empty ones, idle PRs and old For later items", () => {
   const now = Date.parse("2026-12-07T00:00:00Z");
+  const pulls = [
+    { number: 5, title: "Fresh", head: { ref: "claude/a" }, updated_at: "2026-12-06T00:00:00Z" },
+    { number: 6, title: "Stale", head: { ref: "claude/c" }, updated_at: "2026-11-20T00:00:00Z" },
+  ];
+  assert.deepEqual(
+    orphansOf(["main", "dependabot/npm/x", "claude/a", "claude/b", "claude/d"], pulls),
+    ["claude/b", "claude/d"],
+  );
   const body = reviewBody({
     now,
-    branches: ["main", "dependabot/npm/x", "claude/a", "claude/b"],
-    pulls: [
-      { number: 5, title: "Fresh", head: { ref: "claude/a" }, updated_at: "2026-12-06T00:00:00Z" },
-      { number: 6, title: "Stale", head: { ref: "claude/c" }, updated_at: "2026-11-20T00:00:00Z" },
-    ],
+    orphans: ["claude/b"],
+    deleted: ["claude/d"],
+    pulls,
     later: [
       { number: 7, title: "Old idea", created_at: "2026-10-01T00:00:00Z" },
       { number: 8, title: "New idea", created_at: "2026-12-01T00:00:00Z" },
     ],
   });
   assert.match(body, /Branches with no open PR \(1\)\n.*\n- `claude\/b`/);
+  assert.match(body, /Deleted, with nothing main lacks: `claude\/d`/);
   assert.match(body, /PRs idle 7 days or more \(1\)\n- #6 Stale/);
   assert.match(body, /older than 30 days \(1\)\n.*\n- #7 Old idea/);
+});
+
+test("board: Status from the facts, Area and Kind from labels, only what differs", () => {
+  const i = (number, labels, state = "open") => ({
+    number,
+    state,
+    node_id: `I_${number}`,
+    labels: labels.map((name) => ({ name })),
+  });
+  const issues = [
+    i(1, ["open.md", "now", "kind: code", "kind: owner", "area: mobile"]),
+    i(2, ["open.md", "later"]),
+    i(3, ["open.md", "next", "kind: check"]),
+    i(4, ["open.md", "now"], "closed"),
+    i(5, ["open.md", "now", "area: ops"]),
+  ];
+  const pulls = [{ title: "Phone app flags", body: "Part of #3. Mentions #5 in passing." }];
+  const values = new Map([
+    [2, { itemId: "P2", Status: "Later" }],
+    [4, { itemId: "P4", Status: "To do" }],
+    [5, { itemId: "P5", Status: "To do", Area: "Ops" }],
+  ]);
+  const changes = boardPlan({ issues, pulls, values });
+  assert.deepEqual(
+    changes.map((c) => [c.issue.number, c.itemId, Object.fromEntries(c.set)]),
+    [
+      [1, null, { Status: "To do", Area: "Mobile", Kind: "Owner" }],
+      [3, null, { Status: "In progress", Kind: "Check" }],
+      [4, "P4", { Status: "Done" }],
+    ],
+  );
 });
