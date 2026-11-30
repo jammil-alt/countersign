@@ -6,8 +6,10 @@ import { validateBundle } from "../process/bundle";
 import { AgentBundle } from "../schemas/agent";
 import { bundle, edit } from "../testing/fixtures";
 import {
+  consentBlockFor,
   emailSubjectFrom,
   nextEscalation,
+  ownForEmail,
   type PlanInput,
   pickMessage,
   planReachOut,
@@ -339,5 +341,41 @@ describe("emailSubjectFrom", () => {
       "Your receipt from Hicks Hardware",
     );
     expect(emailSubjectFrom("  Invoice 1042\n")).toBe("Invoice 1042");
+  });
+});
+
+// AS8 (docs/agent-setup-plan.md §8): the client's own people count as agreeing to email.
+describe("email consent for the client's own people", () => {
+  it("counts employees and users, and nobody else", () => {
+    expect(ownForEmail({ relationship: "employee" })).toBe(true);
+    expect(ownForEmail({ relationship: "vendor", member: true })).toBe(true);
+    expect(ownForEmail({ relationship: null, member: true })).toBe(true);
+    for (const relationship of ["contractor", "customer", "vendor", "partner", "other", null]) {
+      expect(ownForEmail({ relationship })).toBe(false);
+    }
+  });
+
+  it("lets an own person be emailed with no consent recorded, never texted", () => {
+    const own = contact({ consent: {}, ownPerson: true });
+    expect(consentBlockFor(own, "email")).toBeNull();
+    expect(consentBlockFor(own, "sms")).toBe("no_consent");
+    expect(consentBlockFor(own, "whatsapp")).toBe("no_consent");
+    expect(consentBlockFor(own, "voice")).toBe("no_consent");
+    // An outside contact still needs it recorded.
+    expect(consentBlockFor(contact({ consent: {} }), "email")).toBe("no_consent");
+  });
+
+  it("still stops at an opt-out and a missing address", () => {
+    expect(
+      consentBlockFor(contact({ consent: {}, ownPerson: true, optedOutAt: DAY }), "email"),
+    ).toBe("opted_out");
+    expect(consentBlockFor(contact({ consent: {}, ownPerson: true, email: null }), "email")).toBe(
+      "no_address",
+    );
+  });
+
+  it("plans an email to an own person with no consent recorded", () => {
+    const p = plan({ contact: contact({ consent: {}, ownPerson: true }), urgency: "fyi" });
+    expect(p.ok && p.channels).toEqual(["email"]);
   });
 });

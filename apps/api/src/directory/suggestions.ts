@@ -2,8 +2,9 @@
 // item for the client admin (packages/agents, log/directory-port.ts); this reads them for the
 // screens and applies one when it is accepted, through the same contact and organization edits
 // people make, logged with the suggestion and the agent. A suggested email or phone applies only
-// here, on acceptance; consent follows the contact rules (a new address needs consent again) and
-// an opt-out is never touched.
+// here, on acceptance; consent follows the contact rules (an outside contact's new address needs
+// consent again; the client's own employees and users keep email, AS8) and an opt-out is never
+// touched.
 
 import {
   DIRECTORY_SUGGESTION_SUBJECT,
