@@ -3,8 +3,10 @@ name: Tracking
 # Work tracking on the Mezonas GitHub Project (owner, 2026-11-30; scripts/tracking.mjs). docs/open.md
 # stays the one list. Each change to it on main, and every hour, mirrors its To do and §17 (For
 # later) to issues and places each on the board with its Status, Area and Kind, so nobody keeps the
-# board by hand. Every Monday the weekly review deletes branches with nothing main lacks and lists
-# what needs the owner. No commits, so nothing here deploys; it runs on no PR, so it adds no checks.
+# board by hand. Each open PR is a card too, moved as the PR opens and closes (pull_request_target:
+# main's copy of this file and script, never the PR's code; it blocks nothing). Every Monday the weekly
+# review deletes branches with nothing main lacks and lists what needs the owner. No commits, so
+# nothing here deploys.
 #
 # PROJECT_TOKEN: a classic token with `project` and `repo` (the owner's, "Mezonas project sync",
 # expires 2027-11-30). GITHUB_TOKEN can't reach a project on a personal account. Without it the
@@ -17,6 +19,8 @@ on:
   schedule:
     - cron: "41 * * * *"
     - cron: "17 13 * * 1"
+  pull_request_target:
+    types: [opened, reopened, closed, edited]
   workflow_dispatch:
 
 concurrency:
@@ -29,7 +33,7 @@ env:
 
 jobs:
   sync:
-    if: github.event.schedule != '17 13 * * 1'
+    if: github.event_name != 'pull_request_target' && github.event.schedule != '17 13 * * 1'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -46,6 +50,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/tracking.mjs sync
       - name: Issues to the board
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        run: node scripts/tracking.mjs board
+
+  pulls:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Issues and PRs to the board
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
