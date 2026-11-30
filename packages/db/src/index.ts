@@ -42,6 +42,7 @@ export {
   userMemberships,
   userWithMemberships,
 } from "./queries";
+export * from "./reconciliations";
 // Step model §10f: a record type's store over one table.
 export * from "./records";
 export * from "./schema";
