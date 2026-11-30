@@ -17,6 +17,7 @@ import {
 import { createRun, finishRun } from "../log/run-log";
 import {
   activate,
+  activationIssues,
   activationProblems,
   createTemplate,
   createVersion,
@@ -239,6 +240,14 @@ describe.skipIf(!harness)("agent registry", () => {
     });
     const problems0 = await h.ops((tx) => activationProblems(tx, { agentId: a.id, ctx: h.ctx }));
     expect(problems0.join()).toContain("no live version");
+    // AS1: the same check, by kind, of the draft as it would go live.
+    const draftIssues = await h.ops((tx) =>
+      activationIssues(tx, { agentId: a.id, ctx: h.ctx, versionId: version.id }),
+    );
+    expect(draftIssues.map((i) => i.code)).toEqual(
+      expect.arrayContaining(["connector_unbound", "no_test_run"]),
+    );
+    expect(draftIssues.find((i) => i.code === "connector_unbound")?.connector).toBe("testkit");
 
     // Publishing an unbound client agent fails: its action step needs the testkit connection.
     expect(
