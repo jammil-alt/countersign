@@ -44,7 +44,7 @@ import { browserScriptRoutes } from "./browser-scripts";
 // docs/plan.md §1.108: builds
 import { buildRoutes } from "./build";
 // v0.12 W3-A: the Builder as a conversation
-import { builderRoutes } from "./builder";
+import { builderRoutes, DraftFiles } from "./builder";
 import { callRoutes } from "./calls";
 // docs/plan.md §1.149: onboarding v1
 // v0.12 W2-G: KPIs and the client view, credits running out, the client's audit export
@@ -2459,6 +2459,8 @@ export const opsRoutes = {
        * does it in this version (a person step, never a missing step), and the part is a gap.
        */
       worksFirst: z.boolean().optional(),
+      /** Documents the Builder reads with the description (`DraftFiles`), never stored. */
+      files: DraftFiles.optional(),
     }),
     response: BuilderOutcome.extend({
       agent: AgentSummary,

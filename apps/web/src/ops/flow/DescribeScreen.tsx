@@ -12,12 +12,24 @@
 // based on the description… make it editable"): once the words are written it is named from them
 // (Draft's `build.name` field, docs/plan.md §1.168), in the Name field, where it can be changed.
 // A name someone typed is never replaced.
-import { assistRoutes } from "@countersign/core";
+//
+// Documents (owner, 2026-11-30: "we should be able to upload documents"): an invoice, a price list,
+// a form it fills, attached with the chat composers' Attach button and kept here until the draft.
+// They go with the words to the Builder, which reads them as a skill's sample is read (a
+// spreadsheet's columns and first rows, a PDF or an image as it is); nothing of them is stored.
+// List the steps myself carries them to Check the steps, for its Build it.
+import {
+  assistRoutes,
+  type BuilderSampleFile,
+  DRAFT_FILES_MAX,
+  SAMPLE_FILE_BASE64_MAX,
+} from "@countersign/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApiClient } from "../../api/useApi";
 import { voiceFor } from "../../api/voice";
+import { ATTACH_ACCEPT, AttachButton, FileChip } from "../../ui/attach";
 import { joinWords } from "../../ui/dictation";
 import { ErrorNotice } from "../../ui/ErrorState";
 import { Field, TextArea, TextInput } from "../../ui/forms";
@@ -51,6 +63,48 @@ export function tidyName(text: string): string {
 /** Router state Check the steps reads: the words the draft was made from, for its quote. */
 export interface CheckStepsState {
   words: string;
+  /** The documents attached on Describe it, for Build it's draft (never stored). */
+  files?: File[];
+}
+
+/** The most bytes one attached document may have (a skill's sample's limit). */
+export const FILE_BYTES_MAX = (SAMPLE_FILE_BASE64_MAX / 4) * 3;
+
+function base64Of(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(out);
+}
+
+/** The attached documents as the draft's request sends them. */
+export async function draftFiles(files: readonly File[]): Promise<BuilderSampleFile[]> {
+  return Promise.all(
+    files.map(async (f) => ({
+      filename: f.name,
+      mimeType: f.type,
+      base64: base64Of(await f.arrayBuffer()),
+    })),
+  );
+}
+
+/** Adds picked files to the attached ones: too big or past the limit, it says why. */
+export function addFiles(
+  had: readonly File[],
+  picked: readonly File[],
+): { files: File[]; refused: string | null } {
+  const files = [...had];
+  const refused: string[] = [];
+  for (const f of picked) {
+    if (files.some((x) => x.name === f.name && x.size === f.size)) continue;
+    if (f.size > FILE_BYTES_MAX) refused.push(`${f.name} is over 5 MB.`);
+    else if (files.length >= DRAFT_FILES_MAX)
+      refused.push(`Attach up to ${DRAFT_FILES_MAX} documents.`);
+    else files.push(f);
+  }
+  return { files, refused: refused.length ? [...new Set(refused)].join(" ") : null };
 }
 
 /**
@@ -209,6 +263,9 @@ export function DescribeScreen({
   const [naming, setNaming] = useState(false);
   // While dictating: what the recorder is doing, shown under the words.
   const [live, setLive] = useState<VoiceLive | null>(null);
+  // The documents attached, kept here until the draft.
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [nameFailed, setNameFailed] = useState(false);
   const namedFrom = useRef<string | null>(null);
   const namingNow = useRef<Promise<string> | null>(null);
@@ -284,7 +341,10 @@ export function DescribeScreen({
       const id = await ensureBuild();
       const out = await api.call(apiRoutes.opsDraftBuildNow, {
         params: { id },
-        body: { description: said },
+        body: {
+          description: said,
+          ...(files.length ? { files: await draftFiles(files) } : {}),
+        },
       });
       const agentId = out.draft?.agentId ?? out.build.agentId;
       navigate(agentId ? OPS_PATHS.agentSteps(agentId) : OPS_PATHS.build(id));
@@ -299,7 +359,9 @@ export function DescribeScreen({
     setError(null);
     try {
       const id = await ensureBuild();
-      navigate(OPS_PATHS.buildCheck(id), { state: { words: said } satisfies CheckStepsState });
+      navigate(OPS_PATHS.buildCheck(id), {
+        state: { words: said, ...(files.length ? { files } : {}) } satisfies CheckStepsState,
+      });
     } catch (e) {
       setError(e);
       setBusy(null);
@@ -371,6 +433,56 @@ export function DescribeScreen({
             data-testid="flow-describe-words"
           />
         </Field>
+        {/* Owner, 2026-11-30 ("add dictation to this. Also we should be able to upload
+            documents"): say it instead of typing it, and attach what it works from, both at the
+            words. Spoken words are added to what is there, up to the draft's limit. */}
+        <div className="flex flex-col gap-2" data-testid="flow-describe-tools">
+          <div className="flex flex-wrap items-center gap-2">
+            <VoiceButton
+              voice={voiceFor("ops", kind === "client" ? (clientId ?? null) : null)}
+              disabled={busy !== null}
+              testId="flow-describe-voice"
+              onText={(spoken) => setWords((w) => joinWords(w, spoken).slice(0, WORDS_MAX))}
+              onLive={setLive}
+            />
+            <AttachButton
+              attach={{ accept: ATTACH_ACCEPT, words: { attach: "Attach documents" } }}
+              disabled={busy !== null || files.length >= DRAFT_FILES_MAX}
+              testId="flow-describe-attach"
+              onFiles={(picked) => {
+                const out = addFiles(files, picked);
+                setFiles(out.files);
+                setFileError(out.refused);
+              }}
+            />
+            <span className="text-sm text-ink-muted">
+              An invoice, a price list, a form it fills: up to {DRAFT_FILES_MAX}, 5 MB each.
+            </span>
+          </div>
+          {files.length ? (
+            <div className="ui-chat-files" data-testid="flow-describe-files">
+              {files.map((f) => (
+                <FileChip
+                  key={`${f.name}:${f.size}`}
+                  file={f}
+                  onRemove={
+                    busy === null
+                      ? () => {
+                          setFiles((had) => had.filter((x) => x !== f));
+                          setFileError(null);
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+          {fileError ? (
+            <p className="ds-error text-sm" role="alert" data-testid="flow-describe-file-error">
+              {fileError}
+            </p>
+          ) : null}
+        </div>
         {live ? (
           <p className="text-sm text-ink-muted" role="status" data-testid="flow-describe-live">
             {live.status}
@@ -400,15 +512,6 @@ export function DescribeScreen({
               >
                 List the steps myself
               </Button>
-              {/* Owner, 2026-11-21 (staging feedback: "add dictation to this"): say it instead of
-                  typing it. The words are added to what is there, up to the draft's limit. */}
-              <VoiceButton
-                voice={voiceFor("ops", kind === "client" ? (clientId ?? null) : null)}
-                disabled={busy !== null}
-                testId="flow-describe-voice"
-                onText={(spoken) => setWords((w) => joinWords(w, spoken).slice(0, WORDS_MAX))}
-                onLive={setLive}
-              />
               {onCancel ? (
                 <Button variant="ghost" onClick={onCancel} data-testid="flow-describe-cancel">
                   Cancel

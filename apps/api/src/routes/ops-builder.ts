@@ -508,6 +508,19 @@ export function opsBuilderRoutes(app: Hono<AppEnv>): void {
       kind: clientId ? "client" : "template",
       bindings: {},
     } as const;
+    // Owner, 2026-11-30: documents attached to the description, read here as a skill's sample is
+    // and seen by the Builder as data, never stored.
+    const files = (body.files ?? []).map((file) => {
+      const read = readSkillSample(file);
+      if (!read.forBuilder) {
+        throw new HttpError(
+          422,
+          "sample_unreadable",
+          read.view.failure ?? `${file.filename} couldn't be read`,
+        );
+      }
+      return read.forBuilder;
+    });
     // Every new draft is a v5 agent.
     const result = await draftStepAgent(
       {
@@ -515,6 +528,7 @@ export function opsBuilderRoutes(app: Hono<AppEnv>): void {
         ...(body.name ? { name: body.name } : {}),
         ...(body.role ? { role: body.role } : {}),
         ...(body.worksFirst ? { worksFirst: true } : {}),
+        ...(files.length ? { files } : {}),
         ctx: bctx,
       },
       {
@@ -1548,14 +1562,44 @@ function builderSessionRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsSyncBuilderSession, async (ctx) => {
     const s = await lockSession(ctx, ctx.params.id);
     refuseClosed(s);
-    if (s.kind !== "agent" || !s.agentId) {
+    const { workflow, fromVersionId } = ctx.body;
+    // Check the steps (owner, 2026-11-30: "work with the builder in this stage"): a list typed by
+    // hand has no agent yet, so a new agent's conversation carries on from the steps on screen.
+    // DECISION: only the draft's first workflow is replaced (the one Check the steps shows); the
+    // rest of the draft stays the conversation's, and nothing is saved until the build is drafted.
+    if (workflow) {
+      if (s.kind !== "agent" || s.agentId) {
+        throw new HttpError(
+          422,
+          "invalid_request",
+          "only a new agent's conversation follows the steps on screen; an agent's follows a saved version",
+        );
+      }
+      const draft = asDraft(s.bundle);
+      const [first, ...rest] = draft.workflows;
+      const bundle = asDraft({
+        ...draft,
+        workflows: [
+          first ? { ...first, workflow } : { slug: "main", name: "Main", workflow },
+          ...rest,
+        ],
+      });
+      await updateSession(ctx.tx, s.id, { bundle });
+      await addTurn(ctx.tx, s, {
+        role: "builder",
+        text: "You changed the steps yourself. I'm working from them now.",
+        bundle,
+      });
+      return sessionDetail(ctx, await readSession(ctx, s.id));
+    }
+    if (s.kind !== "agent" || !s.agentId || !fromVersionId) {
       throw new HttpError(
         422,
         "invalid_request",
         "only an existing agent's conversation follows a saved version",
       );
     }
-    const v = await getVersion(ctx.tx, ctx.body.fromVersionId);
+    const v = await getVersion(ctx.tx, fromVersionId);
     if (v.agentId !== s.agentId) throw notFound("version");
     const bundle = asDraft(v.bundle);
     await updateSession(ctx.tx, s.id, { bundle });

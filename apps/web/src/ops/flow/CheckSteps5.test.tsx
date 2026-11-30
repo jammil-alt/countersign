@@ -16,6 +16,7 @@ import {
   DRAFT_AGENT_ID,
   DRAFT_VERSION,
   draftBundle5,
+  draftWorkflow5,
   SAVED_VERSION,
   SESSION_ID,
   savedVersion,
@@ -43,14 +44,14 @@ function ids() {
   return () => `n-${++n}`;
 }
 
-function renderCheck(api: ReturnType<typeof fakeApi>, words: string = WORDS) {
+function renderCheck(api: ReturnType<typeof fakeApi>, words: string = WORDS, files?: File[]) {
   render(
     <MemoryRouter initialEntries={[`/ops/lab/check/${BUILD_ID}`]}>
       <ApiProvider client={api.client}>
         <Routes>
           <Route
             path="/ops/lab/check/:id"
-            element={<CheckSteps buildId={BUILD_ID} words={words} newId={ids()} />}
+            element={<CheckSteps buildId={BUILD_ID} words={words} newId={ids()} files={files} />}
           />
           <Route path="*" element={<Landed />} />
         </Routes>
@@ -280,6 +281,133 @@ describe("Check the steps over a v5 draft", () => {
       {
         description: "It starts: When a document arrives. 1. Read the invoice. 2. Create the bill.",
       },
+    ]);
+  });
+
+  // Owner, 2026-11-30: "we need the ability to work with the builder in this stage".
+  it("asks the Builder to change the draft's steps, from the draft as it is", async () => {
+    const started: unknown[] = [];
+    const filed = draftWorkflow5();
+    filed.steps.splice(3, 0, {
+      id: "s-file",
+      kind: "do",
+      name: "File the invoice",
+      input: {},
+      uses: { type: "missing", need: "File the invoice" },
+    });
+    const { api, saved, turns } = routes({
+      "POST /api/ops/builder/sessions": ({ init }: { init: RequestInit }) => {
+        started.push(JSON.parse(String(init.body)));
+        return sessionDetail();
+      },
+      [`POST /api/ops/builder/sessions/${SESSION_ID}/turns`]: ({ init }: { init: RequestInit }) => {
+        turns.push(JSON.parse(String(init.body)));
+        const t = sessionTurn();
+        return { ...t, session: { ...t.session, bundle: draftBundle5(filed) } };
+      },
+    });
+    const user = renderCheck(api);
+    await screen.findByTestId("flow-check");
+    await user.click(screen.getByTestId("flow-check-ask-builder"));
+    const chat = await screen.findByTestId("builder-chat");
+    expect(chat).toHaveTextContent("It changes the steps on this list");
+    await user.type(
+      within(chat).getByTestId("builder-chat-composer-input"),
+      "Add a step that files the invoice",
+    );
+    await user.click(within(chat).getByTestId("builder-chat-composer-send"));
+    // The Builder's step lands on the list; the list was unchanged, so nothing was saved first.
+    await waitFor(() => expect(lineIds()).toEqual(["s-read", "s-dup", "s-bill", "s-file"]));
+    expect(started).toEqual([
+      { kind: "agent", agentId: DRAFT_AGENT_ID, fromVersionId: DRAFT_VERSION },
+    ]);
+    expect(turns).toEqual([{ text: "Add a step that files the invoice" }]);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("asks the Builder about a list typed by hand, as a new agent's conversation", async () => {
+    const started: unknown[] = [];
+    const synced: { workflow: steps.Workflow }[] = [];
+    const answer = draftWorkflow5();
+    answer.steps = [
+      {
+        id: "b-read",
+        kind: "do",
+        name: "Read the invoice",
+        input: {},
+        uses: { type: "missing", need: "Read the invoice" },
+      },
+      {
+        id: "b-check",
+        kind: "do",
+        name: "Check the vendor is known",
+        input: {},
+        uses: { type: "missing", need: "Check the vendor is known" },
+      },
+      { id: "b-end", kind: "end", name: "End", outputs: ["o-bill"], status: "succeeded" },
+    ];
+    const session = (bundle: unknown) => {
+      const d = sessionDetail();
+      return { ...d, session: { ...d.session, agentId: null, baseVersionId: null, bundle } };
+    };
+    const api = fakeApi({
+      [`GET /api/ops/builds/${BUILD_ID}`]: () => buildDetail(),
+      ...stepsCatalog(),
+      "POST /api/ops/builder/sessions": ({ init }: { init: RequestInit }) => {
+        started.push(JSON.parse(String(init.body)));
+        return session(draftBundle5());
+      },
+      [`POST /api/ops/builder/sessions/${SESSION_ID}/sync`]: ({ init }: { init: RequestInit }) => {
+        const body = JSON.parse(String(init.body));
+        synced.push(body);
+        return session(draftBundle5(body.workflow));
+      },
+      [`POST /api/ops/builder/sessions/${SESSION_ID}/turns`]: () => ({
+        ...session(draftBundle5(answer)),
+        turn: sessionTurn().turn,
+      }),
+    } as never);
+    const user = renderCheck(api, "");
+    await screen.findByTestId("flow-check");
+    await user.type(screen.getByTestId("flow-check-line-input"), "Read the invoice");
+    await user.click(screen.getByTestId("flow-check-ask-builder"));
+    const chat = await screen.findByTestId("builder-chat");
+    // A new agent has no past conversations to list.
+    expect(within(chat).queryByTestId("builder-chat-past")).toBeNull();
+    await user.type(
+      within(chat).getByTestId("builder-chat-composer-input"),
+      "Check the vendor first",
+    );
+    await user.click(within(chat).getByTestId("builder-chat-composer-send"));
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId("flow-check-line-input").map((i) => (i as HTMLInputElement).value),
+      ).toEqual(["Read the invoice", "Check the vendor is known"]),
+    );
+    // Started as a new template's conversation, carried on from the line typed here.
+    expect(started).toEqual([{ kind: "agent", name: "Invoice intake" }]);
+    expect(synced).toHaveLength(1);
+    expect(synced[0]?.workflow.steps.map((x) => x.name)).toContain("Read the invoice");
+  });
+
+  it("drafts a list typed by hand with the documents attached on Describe it", async () => {
+    const asked: { files?: unknown[] }[] = [];
+    const api = fakeApi({
+      [`GET /api/ops/builds/${BUILD_ID}`]: () => buildDetail(),
+      [`POST /api/ops/builds/${BUILD_ID}/draft-now`]: ({ init }: { init: RequestInit }) => {
+        asked.push(JSON.parse(String(init.body)));
+        return buildDetail({ agentId: DRAFT_AGENT_ID });
+      },
+      ...stepsCatalog(),
+    } as never);
+    const pdf = new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" });
+    const user = renderCheck(api, "", [pdf]);
+    await screen.findByTestId("flow-check");
+    await user.type(screen.getByTestId("flow-check-line-input"), "Read the invoice");
+    await user.click(screen.getByTestId("flow-check-build"));
+    await screen.findByTestId("landed");
+    expect(asked[0]?.files).toEqual([
+      { filename: "invoice.pdf", mimeType: "application/pdf", base64: btoa("%PDF-1.4") },
     ]);
   });
 
