@@ -5,7 +5,7 @@
 import {
   type AgentRow,
   activate,
-  automationContext,
+  bundleActionAreas,
   copyClientAgent,
   createClientAgent,
   createTemplate,
@@ -24,7 +24,6 @@ import {
   pause,
   publish,
   publishStepSkills,
-  requiredConnectors,
   requiredPacks,
   restoreAgent,
   rollback,
@@ -35,8 +34,18 @@ import {
   updateOperational,
   validateForPublish,
 } from "@countersign/agents";
-import { type AgentBundle, routes, steps, TestPeople, testPersonAddress } from "@countersign/core";
-import { contact, tenant } from "@countersign/db";
+import {
+  type AgentBundle,
+  connectionAccountName,
+  DEFAULT_OWNER_AREA,
+  OwnerArea,
+  processArea,
+  routes,
+  steps,
+  TestPeople,
+  testPersonAddress,
+} from "@countersign/core";
+import { connection, contact, tenant, tenantPack } from "@countersign/db";
 import {
   EventPayloadError,
   type EventTypeRegistry,
@@ -54,7 +63,8 @@ import { liveOnPublish } from "../build/live";
 import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
 import { markOperatorPause } from "../lifecycle/pause";
 import { afterActivate } from "../lifecycle/stages";
-import { connectionsToBind } from "../runs/bind-connections";
+import { ensureAreaOwner } from "../owners/store";
+import { connectionsToBind, neededConnectors, usableConnection } from "../runs/bind-connections";
 import { createRunRow } from "../runs/dispatch";
 import type { RunParams } from "../runs/instances";
 import { startAfterCommit } from "../runs/reconcile";
@@ -162,14 +172,16 @@ function contactChannels(workflow: unknown): Set<"email" | "sms" | "whatsapp"> {
 
 /**
  * Binds a test copy's unbound required connectors to its client's connection for each, when the
- * client has one (a client has at most one connection per connector). Logged as any binding is.
+ * client has exactly one usable connection of it (`connectionsToBind`; agent setup AS2). Logged as
+ * any binding is.
  */
 // DECISION: a template's test copy is bound to its client's connections on each test run where
 // it is not bound yet, so a test run on the Sandbox or a chosen client reaches that client's tools
 // without a trip to the copy's Settings. Bindings the operator set are kept (docs/plan.md §1.16).
 // DECISION (docs/plan.md §1.165): a client agent drafted by its build is bound the same way, as
-// the operator who builds it for that client would bind it: the client has one connection per
-// connector, so there is nothing to choose. What the agent may do there is still the connection's
+// the operator who builds it for that client would bind it: where the client has one usable
+// connection of a connector there is nothing to choose (two or more: the operator picks, AS2).
+// What the agent may do there is still the connection's
 // own settings, the grant and the gate (invariants 8 and 13); a binding gives no access by itself.
 export async function bindTestCopy(
   ctx: Pick<HandlerCtx<never>, "tx" | "services" | "session">,
@@ -196,23 +208,13 @@ export async function bindingsToAdd(
   options: { rebind?: boolean } = {},
 ): Promise<Record<string, string>> {
   const tenantId = copy.tenantId as string;
-  const { skills } = await skillContext(ctx.tx, {
-    tenantId,
-    bundle,
-    catalog: ctx.services.platform.catalog,
-  });
-  // v0.12 W2-B: and the connectors of the automations it uses.
-  const used = await automationContext(ctx.tx, {
-    tenantId,
-    bundle,
-    catalog: ctx.services.platform.catalog,
-  });
-  const needed = requiredConnectors(bundle, skills, ctx.services.platform.tools, used.automations);
+  const needed = await neededConnectors(ctx.tx, ctx.services.platform, tenantId, bundle);
   return connectionsToBind(ctx.tx, {
     tenantId,
     needed,
     bindings: copy.bindings,
     rebind: options.rebind === true,
+    connectors: ctx.services.platform.connectors,
   });
 }
 
@@ -377,9 +379,109 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
       catalog: ctx.services.platform.ctx.catalog,
     });
     const packs = await switchOnPacks(tx, ctx.services, body.clientId, needed, session.user.id);
+    // Agent setup AS2 (plan §8 "Linking", "Area"): each tool the copy needs is linked where the
+    // client has exactly one usable connection of it, and the area asked at copy is kept on the
+    // row; both in one operational change (agent_change), as the operator's own edit would be.
+    const bindings = await bindingsToAdd(ctx, created.agent, created.version.bundle);
+    const patch: OperationalPatch = {
+      ...(Object.keys(bindings).length > 0
+        ? { bindings: { ...created.agent.bindings, ...bindings } }
+        : {}),
+      ...(body.area ? { area: body.area } : {}),
+    };
+    const row =
+      Object.keys(patch).length > 0
+        ? await updateOperational(tx, {
+            agentId: created.agent.id,
+            actorId: session.user.id,
+            patch,
+          })
+        : created.agent;
+    if (body.area) await ensureAreaOwner(tx, body.clientId, body.area);
     return {
-      agent: agentSummary(created.agent),
+      agent: agentSummary(row),
       version: versionSummary(created.version),
+      packs,
+    };
+  });
+
+  // Agent setup AS2 (plan §4.1): the Copy into a client sheet's "What we'll do for you". It reads
+  // what the fork would do and changes nothing.
+  mount(app, routes.opsForkPreview, async (ctx) => {
+    const { tx, params, query, services } = ctx;
+    ensureClient(ctx, query.clientId);
+    const template = await agentInScope(ctx, params.id);
+    if (template.kind !== "template") throw new HttpError(422, "not_a_template", "not a template");
+    const versionId = query.versionId ?? template.liveVersionId;
+    if (!versionId) throw new HttpError(409, "no_live_version", "publish the template first");
+    const version = await getVersion(tx, versionId);
+    if (version.agentId !== template.id) throw notFound("version");
+    const bundle = version.bundle;
+    const tenantId = query.clientId;
+    const needed = await neededConnectors(tx, services.platform, tenantId, bundle);
+    const rows = needed.length
+      ? await tx
+          .select()
+          .from(connection)
+          .where(and(eq(connection.tenantId, tenantId), inArray(connection.connector, needed)))
+          .orderBy(connection.createdAt)
+      : [];
+    const connectors = needed.map((c) => {
+      const manifest = services.platform.connectors.get(c)?.manifest;
+      const usable = rows.filter(
+        (r) => r.connector === c && usableConnection(r.status, manifest?.auth),
+      );
+      const one = usable.length === 1 ? usable[0] : undefined;
+      return {
+        connector: c,
+        name: manifest?.name ?? c,
+        will: one ? ("link" as const) : usable.length > 1 ? ("pick" as const) : ("client" as const),
+        connection: one ? { id: one.id, name: connectionAccountName(one.config) ?? null } : null,
+        usable: usable.length,
+      };
+    });
+    const packIds = await requiredPacks(tx, {
+      tenantId,
+      bundle,
+      catalog: services.platform.ctx.catalog,
+    });
+    const on = new Set(
+      packIds.length
+        ? (
+            await tx
+              .select({ pack: tenantPack.pack })
+              .from(tenantPack)
+              .where(and(eq(tenantPack.tenantId, tenantId), inArray(tenantPack.pack, packIds)))
+          ).map((r) => r.pack)
+        : [],
+    );
+    // DECISION: a pack the deployment has is shown as switched on; one whose settings refuse it
+    // is only found when the copy is made, and the fork's answer says so (`needsSetup`).
+    const packs = packIds.map((id) => {
+      const pack = services.platform.packs.find((p) => p.manifest.id === id);
+      if (on.has(id)) return { pack: id, name: pack?.manifest.name ?? id, will: "on" as const };
+      if (!pack) {
+        return {
+          pack: id,
+          name: id,
+          will: "needs_setup" as const,
+          reason: "this deployment doesn't have the pack",
+        };
+      }
+      return { pack: id, name: pack.manifest.name, will: "switch_on" as const };
+    });
+    // The template's area as the copy would read it with nothing set on its row. General, unless
+    // the template declares it, reads as none found: the sheet asks for one.
+    const declared = OwnerArea.safeParse(bundle.definition.area);
+    const area = processArea({
+      declared: bundle.definition.area,
+      requiresPacks: packIds,
+      actionAreas: bundleActionAreas(bundle, services.platform.tools),
+    });
+    return {
+      version: version.version,
+      area: area === DEFAULT_OWNER_AREA && !declared.success ? null : area,
+      connectors,
       packs,
     };
   });
@@ -451,6 +553,8 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
         behind: info.behind,
         baseVersionId: info.base?.id ?? null,
         templateLiveVersionId: info.templateLive?.id ?? null,
+        templateLiveVersion: info.templateLive?.version ?? null,
+        recopy: info.recopy,
         releaseNote: info.releaseNote,
       };
     }

@@ -429,7 +429,13 @@ export function AgentScreen({
     />
   );
   const lineage = (
-    <AgentLineage view={view} detail={data} clientName={clientName} template={template} />
+    <AgentLineage
+      view={view}
+      detail={data}
+      clientName={clientName}
+      template={template}
+      onChanged={reload}
+    />
   );
 
   if (builder) {

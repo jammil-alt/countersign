@@ -1,13 +1,10 @@
 # Incident response policy
 
 **Twelve Thirty-Four Consulting LLC, doing business as Mezonas**
-**Draft for the owner to adopt.** Version 0.1 · Drafted 2026-11-22 · Owner: Jammil, Founder & CEO (security officer) · Not yet adopted
+Version 1.0 · Adopted 2026-11-30 · Owner: Jammil, Founder & CEO (security officer) · Next review: 2027-11-30
 
-> This is a draft (docs/plan.md §1.218). It expands the information security policy's §9 into the
-> procedure SOC 2 CC7.3–CC7.5 asks for. It takes effect when the owner adopts it: set the version
-> to 1.0, the adoption date and the next review in the header, in the Record below and in
-> `POLICIES` (`packages/core/src/compliance/controls.ts`). Notice periods are our commitments as
-> written today; counsel should confirm them against client contracts and the law before adoption.
+It expands the information security policy's §9 into the procedure SOC 2 CC7.3–CC7.5 asks for
+(docs/plan.md §1.218).
 
 ## 1. Purpose and scope
 
@@ -106,3 +103,4 @@ date.
 | Date | Version | Change | Approved |
 |---|---|---|---|
 | 2026-11-22 | 0.1 | First draft, for the owner to adopt | Not yet |
+| 2026-11-30 | 1.0 | Adopted, with locking down as the first containment step (`docs/lockdown-plan.md`) | Jammil, security officer |
