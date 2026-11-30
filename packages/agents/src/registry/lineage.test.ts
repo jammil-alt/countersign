@@ -28,6 +28,7 @@ import {
   previewPromotion,
   previewUpdate,
   updateInfo,
+  versionsBehind,
 } from "./lineage";
 
 const harness = await createHarness();
@@ -103,9 +104,121 @@ describe.skipIf(!harness)("template updates and promotion", () => {
     expect(version.parentVersionId).toBe(preview.ours.id);
     expect(step(version.bundle, LOOKUP_STEP).name).toBe("Look it up for A");
     expect(step(version.bundle, UPDATE_STEP).name).toBe("Update the record");
-    // Nothing published: the client's live version is unchanged until the operator publishes.
+    expect(preview.recopy).toBe(false);
+    // Nothing published: the client's live version is unchanged until the operator publishes; the
+    // draft it would publish is up to date (AS3: "behind" is read from the newest version).
     const after = await h.ops((tx) => updateInfo(tx, { agentId: a.id }));
-    expect(after.available).toBe(true);
+    expect(after.current?.id).toBe(version.id);
+    expect(after.available).toBe(false);
+  });
+
+  // AS3 (docs/agent-setup-plan.md §3.2 item 4): up to date before publishing.
+  describe("from the newest version, a draft included", () => {
+    /** A template's live version, with its instructions changed (`n` keeps them apart). */
+    async function publishTemplate(tplId: string, from: AgentBundle, n: number) {
+      return h.ops(async (tx) => {
+        const v = await createVersion(tx, {
+          agentId: tplId,
+          bundle: edit(from, (b) => {
+            b.definition.instructions = `Template change ${n}.`;
+          }),
+        });
+        return publish(tx, { agentId: tplId, versionId: v.id, ctx: h.ctx });
+      });
+    }
+
+    it("counts a draft-only copy as behind its template", async () => {
+      const { tpl, t1, a, c1 } = await h.ops(async (tx) => {
+        const { agent: tpl, version: t1 } = await createTemplate(tx, {
+          slug: "behind-draft",
+          bundle: makeBundle(),
+        });
+        await publish(tx, { agentId: tpl.id, versionId: t1.id, ctx: h.ctx });
+        const { agent: a, version: c1 } = await fork(tx, {
+          tenantId: h.A.tenantId,
+          slug: "behind-draft",
+          templateVersionId: t1.id,
+        });
+        return { tpl, t1, a, c1 };
+      });
+      expect(c1.status).toBe("draft");
+      let last = t1;
+      for (const n of [2, 3, 4]) last = await publishTemplate(tpl.id, last.bundle, n);
+
+      const info = await h.ops((tx) => updateInfo(tx, { agentId: a.id }));
+      expect(info.current?.id).toBe(c1.id);
+      expect(info.base?.id).toBe(t1.id);
+      expect(info.templateLive?.id).toBe(last.id);
+      expect(info.behind).toBe(3);
+      expect(info.available).toBe(true);
+      expect(info.recopy).toBe(true);
+      const counts = await h.ops((tx) => versionsBehind(tx, [a.id]));
+      expect(counts.get(a.id)).toBe(3);
+    });
+
+    it("re-copies a copy with no changes of its own, with nothing to merge", async () => {
+      const { tpl, t1, a, c1 } = await setup("recopy");
+      const t2 = await publishTemplate(tpl.id, t1.bundle, 2);
+      const preview = await h.ops((tx) => previewUpdate(tx, { agentId: a.id }));
+      expect(preview.recopy).toBe(true);
+      expect(preview.result.clean).toBe(true);
+      expect(preview.result.bundle).toEqual(t2.bundle);
+
+      const { version } = await h.ops((tx) =>
+        createUpdateDraft(tx, { agentId: a.id, actorId: h.operatorId, ctx: h.ctx }),
+      );
+      expect(version.status).toBe("draft");
+      expect(version.bundle).toEqual(t2.bundle);
+      expect(version.bundleHash).toBe(t2.bundleHash);
+      expect(version.parentVersionId).toBe(c1.id);
+      expect(version.basedOnTemplateVersionId).toBe(t2.id);
+      expect(version.mergedFromVersionIds).toEqual([t2.id]);
+      expect(version.authorType).toBe("merge");
+      expect(version.changeNote).toBe("Copied in template v2 (no changes of its own to merge)");
+      // c1 itself is untouched (invariant 3): the copy is a new version.
+      const after = await h.ops((tx) => updateInfo(tx, { agentId: a.id }));
+      expect(after.available).toBe(false);
+      expect(after.behind).toBe(0);
+      expect((await h.ops((tx) => versionsBehind(tx, [a.id]))).has(a.id)).toBe(false);
+    });
+
+    it("merges onto the copy's own draft when it has changes of its own", async () => {
+      const { tpl, t1, a, c1 } = await setup("merge-draft");
+      // The client's own change, saved as a draft and not published.
+      const c2 = await h.ops((tx) =>
+        createVersion(tx, {
+          agentId: a.id,
+          bundle: edit(c1.bundle, (b) => {
+            step(b, LOOKUP_STEP).name = "Look it up for A";
+          }),
+        }),
+      );
+      const t2 = await h.ops(async (tx) => {
+        const v = await createVersion(tx, {
+          agentId: tpl.id,
+          bundle: edit(t1.bundle, (b) => {
+            step(b, UPDATE_STEP).name = "Update the record";
+          }),
+        });
+        return publish(tx, { agentId: tpl.id, versionId: v.id, ctx: h.ctx });
+      });
+      const info = await h.ops((tx) => updateInfo(tx, { agentId: a.id }));
+      expect(info.current?.id).toBe(c2.id);
+      expect(info.behind).toBe(1);
+      expect(info.recopy).toBe(false);
+
+      const { version, preview } = await h.ops((tx) =>
+        createUpdateDraft(tx, { agentId: a.id, actorId: h.operatorId, ctx: h.ctx }),
+      );
+      expect(preview.recopy).toBe(false);
+      expect(preview.ours.id).toBe(c2.id);
+      expect(version.parentVersionId).toBe(c2.id);
+      expect(version.basedOnTemplateVersionId).toBe(t2.id);
+      expect(version.changeNote).toBe("Update from template v2");
+      // Both sides kept: the draft's own change and the template's.
+      expect(step(version.bundle, LOOKUP_STEP).name).toBe("Look it up for A");
+      expect(step(version.bundle, UPDATE_STEP).name).toBe("Update the record");
+    });
   });
 
   it("reports conflicts, refuses the draft until they are resolved", async () => {
