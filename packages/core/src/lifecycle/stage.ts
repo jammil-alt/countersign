@@ -19,6 +19,21 @@ export type AgentStage = z.infer<typeof AgentStage>;
 export const DEFAULT_TRIAL_MIN_DAYS = 14;
 /** …and at least this many finished live runs, whichever comes later. */
 export const DEFAULT_TRIAL_MIN_RUNS = 25;
+/**
+ * The Sandbox client's trial (AS8, owner 2026-11-30, docs/agent-setup-plan.md §8): no days and one
+ * finished live run, so trying an agent end to end there doesn't wait two weeks. Every write in it
+ * is still signed; real clients keep 14 days and 25 runs.
+ */
+export const SANDBOX_TRIAL_MIN_DAYS = 0;
+export const SANDBOX_TRIAL_MIN_RUNS = 1;
+
+/** A new trial's minimums for a client: the Sandbox's, else the defaults. */
+export function trialMinimumsFor(sandbox: boolean): Pick<TrialState, "minDays" | "minRuns"> {
+  return sandbox
+    ? { minDays: SANDBOX_TRIAL_MIN_DAYS, minRuns: SANDBOX_TRIAL_MIN_RUNS }
+    : { minDays: DEFAULT_TRIAL_MIN_DAYS, minRuns: DEFAULT_TRIAL_MIN_RUNS };
+}
+
 /** The bounds the operator may set (a year; a thousand runs). */
 export const MAX_TRIAL_MIN_DAYS = 365;
 export const MAX_TRIAL_MIN_RUNS = 1000;
@@ -187,16 +202,20 @@ export function stagesPassed(from: AgentStage, to: AgentStage): AgentStage[] {
   return b > a ? AGENT_STAGES.slice(a + 1, b) : [];
 }
 
-/** A fresh trial starting at `at`, keeping the minimums of an earlier one if there was one. */
+/**
+ * A fresh trial starting at `at`, keeping the minimums of an earlier one if there was one, else
+ * `defaults` (the client's, `trialMinimumsFor`; the platform's 14 days and 25 runs when absent).
+ */
 export function startTrial(
   at: Date,
   setBy: string | null,
   previous?: Pick<TrialState, "minDays" | "minRuns"> | undefined,
+  defaults: Pick<TrialState, "minDays" | "minRuns"> = trialMinimumsFor(false),
 ): TrialState {
   return {
     startedAt: at.toISOString(),
-    minDays: previous?.minDays ?? DEFAULT_TRIAL_MIN_DAYS,
-    minRuns: previous?.minRuns ?? DEFAULT_TRIAL_MIN_RUNS,
+    minDays: previous?.minDays ?? defaults.minDays,
+    minRuns: previous?.minRuns ?? defaults.minRuns,
     setBy,
   };
 }

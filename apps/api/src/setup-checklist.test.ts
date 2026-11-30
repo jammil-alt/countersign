@@ -136,8 +136,16 @@ const ITEMS: SetupItem[] = [
   },
   { id: "form-list", label: "Your record list", kind: "file", hint: "", guards: "setup" },
   {
-    id: "write-start-testkit",
-    label: "When do we start writing into Testkit?",
+    id: "form-start",
+    label: "When should we start on your records?",
+    kind: "confirm",
+    hint: "",
+    guards: "trial",
+  },
+  // AS8: a generic question a version made before then carries: skipped by id, it holds nothing.
+  {
+    id: "write-sign-testkit-update-record",
+    label: "Who signs changes to records in Testkit?",
     kind: "confirm",
     hint: "",
     guards: "trial",
@@ -241,14 +249,10 @@ describe.skipIf(!h)("the setup checklist", () => {
       ["form-list", "file", "setup"],
       // A high-risk decision guards the trial; the assumption isn't on the checklist.
       ["decision-tol", "answer", "trial"],
-      ["write-start-testkit", "confirm", "trial"],
-      ["write-sign-testkit-update-record", "confirm", "trial"],
+      // AS8: no generic "When do we start writing" or "Who signs" items.
     ]);
     expect(setup[0]?.connector).toBe("testkit");
     expect(setup.find((i) => i.id === "decision-tol")?.suggested).toBe("0%");
-    expect(setup.find((i) => i.id === "write-sign-testkit-update-record")?.label).toBe(
-      "Who signs changes to records in Testkit?",
-    );
     // The build writes the agent's manual in the same version (B3).
     expect(latest?.changeNote).toBe("The manual and setup checklist, written from the build");
     const before = latest?.version;
@@ -299,6 +303,22 @@ describe.skipIf(!h)("the setup checklist", () => {
     expect(mine).toMatchObject({ name: "Record checks", stage: "bench" });
     expect(mine.setup.done).toBe(0);
     expect(mine.setup.total).toBe(5);
+    // AS8: the stored generic question is skipped: not listed, never answerable.
+    expect(mine.setup.items.some((i: Json) => i.id === "write-sign-testkit-update-record")).toBe(
+      false,
+    );
+    expect(
+      (
+        await status(
+          admin("a"),
+          "POST",
+          `/api/setup/${id}/items/write-sign-testkit-update-record`,
+          {
+            value: "Dana",
+          },
+        )
+      ).status,
+    ).toBe(404);
     expect(mine.setup.holds.trial).toBe(
       "The setup checklist isn't done: Connect Testkit; How sure must a check be; Your record list; and 1 more.",
     );
@@ -412,7 +432,7 @@ describe.skipIf(!h)("the setup checklist", () => {
     };
     const listFile = () => new File(["name,amount\nA,1\n"], "records.csv", { type: "text/csv" });
     expect((await sendFiles(admin("a"), "form-list", [listFile()])).status).toBe(403);
-    expect((await sendFiles(OPERATOR, "write-start-testkit", [listFile()])).status).toBe(422);
+    expect((await sendFiles(OPERATOR, "form-start", [listFile()])).status).toBe(422);
     const sent = await sendFiles(OPERATOR, "form-list", [listFile()]);
     expect(sent.status, JSON.stringify(sent.json)).toBe(200);
     expect(sent.json.refused).toEqual([]);
@@ -439,7 +459,7 @@ describe.skipIf(!h)("the setup checklist", () => {
       byConnection: true,
     });
     expect(g.setup.holds.trial).toBe(
-      "The setup checklist isn't done: When do we start writing into Testkit.",
+      "The setup checklist isn't done: When should we start on your records.",
     );
 
     // Published and tested, Activate still waits on the trial's item, and says which.
@@ -455,7 +475,7 @@ describe.skipIf(!h)("the setup checklist", () => {
     const held = await status(OPERATOR, "POST", `/api/ops/agents/${id}/activate`);
     expect(held.status).toBe(409);
     expect(held.json.error.code).toBe("setup_not_done");
-    expect(held.json.error.message).toContain("When do we start writing into Testkit");
+    expect(held.json.error.message).toContain("When should we start on your records");
     expect((await row(id)).runStatus).not.toBe("active");
     // The operator's move with a reason is held the same way.
     const moved = await status(OPERATOR, "POST", `/api/ops/agents/${id}/stage`, {
@@ -466,15 +486,15 @@ describe.skipIf(!h)("the setup checklist", () => {
 
     // We record the confirm for the client: the back office says who; the portal says "us".
     g = (
-      await ok(OPERATOR, "POST", `/api/ops/agents/${id}/setup/write-start-testkit`, {
+      await ok(OPERATOR, "POST", `/api/ops/agents/${id}/setup/form-start`, {
         value: "From the trial, every change signed",
       })
     ).goLive;
-    const confirm = g.setup.items.find((i: Json) => i.id === "write-start-testkit");
+    const confirm = g.setup.items.find((i: Json) => i.id === "form-start");
     expect(confirm).toMatchObject({ done: true, side: "operator", byName: expect.any(String) });
     portal = await ok(admin("a"), "GET", "/api/setup");
     mine = portal.agents.find((a: Json) => a.agentId === id);
-    expect(mine.setup.items.find((i: Json) => i.id === "write-start-testkit")).toMatchObject({
+    expect(mine.setup.items.find((i: Json) => i.id === "form-start")).toMatchObject({
       done: true,
       side: "operator",
       byName: null,
@@ -482,8 +502,7 @@ describe.skipIf(!h)("the setup checklist", () => {
     expect(mine.setup.holds.trial).toBe("");
     // Only operators reach the back office's route.
     expect(
-      (await status(admin("a"), "POST", `/api/ops/agents/${id}/setup/write-start-testkit`, {}))
-        .status,
+      (await status(admin("a"), "POST", `/api/ops/agents/${id}/setup/form-start`, {})).status,
     ).toBe(403);
 
     // Now the trial starts.
@@ -555,7 +574,7 @@ describe.skipIf(!h)("the setup checklist", () => {
       "decision-floor",
       "form-list",
       "form-list",
-      "write-start-testkit",
+      "form-start",
       "decision-floor",
       "decision-floor",
       "go-date",

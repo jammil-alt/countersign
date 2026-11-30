@@ -24,6 +24,7 @@ import {
   grantsOfClient,
   latestVersion,
   publish,
+  stepSkillRef,
   validateForPublish,
 } from "@countersign/agents";
 import {
@@ -32,19 +33,22 @@ import {
   DECISION_CATEGORY_WORDS,
   decisionReviewed,
   type GrantLimits,
+  placeLabel,
   type RouteSpec,
   readFitGap,
   readStageState,
   type SetupFacts,
   setupHolds,
   setupView,
+  stepPlaces,
   type TurnOnAnswer,
   type TurnOnBody,
   type TurnOnItem,
   withDecisionRisk,
+  withoutIds,
 } from "@countersign/core";
 import { agent, agentVersion, build, connection, run, type Tx, tenant } from "@countersign/db";
-import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import { freeSlug, type TrialBlock } from "../build/client-test";
 import { liveOnPublish } from "../build/live";
 import { type BuildRow, draftWritingSteps } from "../build/store";
@@ -181,19 +185,44 @@ async function triedAt(
     ...(input.templateId ? [eq(agent.templateId, input.templateId)] : []),
   ];
   if (input.hashes.length === 0 || lineage.length === 0) return { passed: false, failed: false };
+  return testRuns(
+    tx,
+    input.clientId,
+    and(inArray(agentVersion.bundleHash, input.hashes), or(...lineage)),
+  );
+}
+
+/**
+ * A client's own agent (AS4): tried when a test run of its own of this exact version passed, as
+ * the activation check and the agent's Get it live list read it. A client's own try counts: it is
+ * a test run of the agent's version at its client (docs/agent-setup-plan.md §11, default 1).
+ */
+// DECISION (AS4): a client's agent is no longer counted tried by a run of another version, or of
+// its template's test copy, with the same bundle: the list's item 6 and Activate read this
+// version's own runs, so Turn on reads them too and the three agree. A template keeps the lineage
+// rule above (its copy at the client is made by Turn on itself, after the try).
+async function triedAsVersion(
+  tx: Tx,
+  input: { clientId: string; agentId: string; versionId: string },
+): Promise<{ passed: boolean; failed: boolean }> {
+  return testRuns(
+    tx,
+    input.clientId,
+    and(eq(run.agentId, input.agentId), eq(run.agentVersionId, input.versionId)),
+  );
+}
+
+async function testRuns(
+  tx: Tx,
+  clientId: string,
+  which: SQL | undefined,
+): Promise<{ passed: boolean; failed: boolean }> {
   const runs = await tx
     .select({ status: run.status })
     .from(run)
     .innerJoin(agentVersion, eq(agentVersion.id, run.agentVersionId))
     .innerJoin(agent, eq(agent.id, run.agentId))
-    .where(
-      and(
-        eq(run.tenantId, input.clientId),
-        eq(run.mode, "test"),
-        inArray(agentVersion.bundleHash, input.hashes),
-        or(...lineage),
-      ),
-    )
+    .where(and(eq(run.tenantId, clientId), eq(run.mode, "test"), which))
     .orderBy(desc(run.createdAt))
     .limit(50);
   return {
@@ -208,6 +237,33 @@ async function triedAt(
 const CLIENT_CODES: ReadonlySet<string> = new Set(["connection_missing", "verb_off"]);
 
 const lower = (s: string) => (s ? `${s[0]?.toLowerCase()}${s.slice(1)}` : s);
+
+/**
+ * Words people read name a step by its name and place, never its id (AS4, as the Get it live list
+ * says them): "Reply to the employee (step 8): …". The agents' own step skills are named too, for
+ * each agent id given (a template and its copy at the client share step ids, not skill refs).
+ */
+function stepNamer(bundle: AgentBundle, agentIds: readonly string[]) {
+  const places = stepPlaces(bundle);
+  const many = new Set([...places.values()].map((p) => p.workflow)).size > 1;
+  const names = new Map<string, string>();
+  for (const [id, p] of places) {
+    const label = p.name || "a step with no name";
+    names.set(id, label);
+    for (const agentId of agentIds) names.set(stepSkillRef(agentId, id), label);
+  }
+  const words = (message: string) => withoutIds(message, names);
+  return {
+    words,
+    problem(message: string, stepId: string | null | undefined): string {
+      const place = stepId ? places.get(stepId) : undefined;
+      if (!place) return words(message);
+      // The validator's "Step <id>: …" is said once, as the place.
+      const rest = words(message).replace(/^step "[^"]*":\s*/i, "");
+      return `${placeLabel(place, many)}: ${rest}`;
+    },
+  };
+}
 
 /** The list, high-risk decisions first, then ours, then the client's. */
 async function itemsOf(ctx: Ctx, s: Subject, hashes: string[]): Promise<TurnOnItem[]> {
@@ -240,12 +296,18 @@ async function itemsOf(ctx: Ctx, s: Subject, hashes: string[]): Promise<TurnOnIt
   }
 
   // 2. Ours: tried at the client, and the validator's errors.
-  const tried = await triedAt(tx, {
-    clientId: s.clientId,
-    hashes,
-    agentIds: s.running ? [s.running.id] : [],
-    templateId: s.template ? s.row.id : s.row.templateId,
-  });
+  const tried = s.template
+    ? await triedAt(tx, {
+        clientId: s.clientId,
+        hashes,
+        agentIds: s.running ? [s.running.id] : [],
+        templateId: s.row.id,
+      })
+    : await triedAsVersion(tx, {
+        clientId: s.clientId,
+        agentId: s.row.id,
+        versionId: s.version.id,
+      });
   items.push(
     tried.passed
       ? {
@@ -277,11 +339,12 @@ async function itemsOf(ctx: Ctx, s: Subject, hashes: string[]): Promise<TurnOnIt
       previous: await existingBundle(tx, s.version),
     })
   ).filter((e) => !CLIENT_CODES.has(e.code));
+  const named = stepNamer(s.bundle, [s.row.id, ...(s.running ? [s.running.id] : [])]);
   errors.slice(0, 20).forEach((e, n) => {
     items.push({
       key: `invalid:${n}`,
       kind: "invalid",
-      title: e.message,
+      title: named.problem(e.message, e.stepId),
       owner: "operator",
       holds: true,
       ...(e.stepId ? { stepId: e.stepId } : {}),
@@ -608,13 +671,16 @@ export async function turnOn(ctx: Ctx, id: string, body: TurnOnBody): Promise<Tu
     // version at the client. A template's fresh copy has none of its own, though the same bundle
     // was tried there as the template's test copy; that run counts, and only that one (the same
     // bundle hash, at this client, of this agent or a copy of its template). Anything else the
-    // check asks for (connections, roles, packs, the setup checklist) it still asks for.
-    const sameBundle = await triedAt(tx, {
-      clientId: s.clientId,
-      hashes: [live.bundleHash],
-      agentIds: [running.id],
-      templateId: s.template ? s.row.id : s.row.templateId,
-    });
+    // check asks for (connections, roles, packs, the setup checklist) it still asks for. A
+    // client's own agent is read by the check itself: its own run of this version (AS4).
+    const sameBundle = s.template
+      ? await triedAt(tx, {
+          clientId: s.clientId,
+          hashes: [live.bundleHash],
+          agentIds: [running.id],
+          templateId: s.row.id,
+        })
+      : { passed: false };
     const target = running;
     const activated = await attempt(tx, (sp) =>
       activateAgent({ ...ctx, tx: sp }, target, sameBundle.passed ? { requireTestRun: false } : {}),
@@ -662,9 +728,11 @@ export async function turnOn(ctx: Ctx, id: string, body: TurnOnBody): Promise<Tu
   const items = await itemsOf(ctx, after, [
     ...new Set([s.version.bundleHash, ...(live ? [live.bundleHash] : [])]),
   ]);
+  // The refusals' words name steps by name, as the list does (AS4).
+  const named = stepNamer(s.bundle, [s.row.id, running.id]);
   return answer(after, items, {
     running,
     ...(live ? { versionId: live.id, version: live.version } : {}),
-    refused,
+    refused: refused.map(named.words),
   });
 }

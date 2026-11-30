@@ -10,6 +10,11 @@
 // AS6 (§6): "Ask Sloan" in each item's right column, under the tick box, on every item, opens the
 // chat about that item; an answer chosen there reads again here, and "Someone else" in the chat
 // opens the item (`?item=`).
+//
+// AS7 (docs/agent-setup-plan.md §7; mock-up screens 4 to 6): Send to someone else on an item, or
+// tick several and Send these, opens the send sheet; the list then says "Waiting on Mark · sent
+// today", "Send again" after two days, and "Done by Mark". The colleague's link opens their items
+// only (`/mine`): Done and Later on each, then "Thanks. Dana can see it's done."
 import {
   type ClientAgentSetup,
   type ClientSetupGroup,
@@ -41,9 +46,7 @@ import { PORTAL_PATHS } from "../../paths";
 import { SETUP_ANSWERED_EVENT } from "../../SetupOffer";
 import { useSloanPanel } from "../../SloanPanel";
 import { SeatEditor } from "./PeopleChapter";
-
-// DECISION (AS5): Send to someone else and Send these are drawn, disabled, until AS7 wires them.
-const SENDING_BUILT = false;
+import { SendSheet } from "./SendSheet";
 
 const GROUPS: readonly ClientSetupGroup[] = ["trial", "live", "optional"];
 
@@ -54,15 +57,27 @@ function openIds(setup: ClientAgentSetup): string[] {
   return setup.items.filter((i) => isOpen(i) && i.canAnswer).map((i) => i.id);
 }
 
-export function AgentSetupScreen({ last = false }: { last?: boolean }) {
+export function AgentSetupScreen({
+  last = false,
+  mine = false,
+}: {
+  last?: boolean;
+  /** AS7: only the items sent to the person reading (their email's link). */
+  mine?: boolean;
+}) {
   const { agentId = "" } = useParams();
   const state = useApi(setupRoutes.portalAgentSetup, { params: { id: agentId } });
   return (
-    <Page width="narrow" testId={last ? "agent-setup-next" : "agent-setup"}>
+    <Page
+      width="narrow"
+      testId={last ? "agent-setup-next" : mine ? "agent-setup-mine" : "agent-setup"}
+    >
       <Loaded state={state}>
         {(d) =>
           last ? (
             <WhatNext setup={d.setup} />
+          ) : mine ? (
+            <MineList initial={d.setup} reload={state.reload} />
           ) : (
             <SetupList initial={d.setup} reload={state.reload} />
           )
@@ -70,6 +85,15 @@ export function AgentSetupScreen({ last = false }: { last?: boolean }) {
       </Loaded>
     </Page>
   );
+}
+
+/** "today", else the day. */
+function useWhen() {
+  const { t, fmt } = useI18n();
+  return (iso: string) =>
+    new Date(iso).toDateString() === new Date().toDateString()
+      ? t("agentSetup.today")
+      : fmt.day(iso);
 }
 
 function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () => void }) {
@@ -88,6 +112,8 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
       null,
   );
   const [ticked, setTicked] = useState<string[]>([]);
+  const [sending, setSending] = useState<string[] | null>(null);
+  const [sentWords, setSentWords] = useState<string | null>(null);
   useEffect(() => setSetup(initial), [initial]);
   // "Someone else" in the chat opens the item here.
   useEffect(() => {
@@ -132,6 +158,9 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
   };
 
   const s = setup.summary;
+  const canSendAny = setup.items.some((i) => i.canSend);
+  const mineCount = setup.items.filter((i) => i.sent?.toMe && isOpen(i)).length;
+  const toSend = sending ? setup.items.filter((i) => sending.includes(i.id)) : [];
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -157,7 +186,22 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
         </Card>
       ) : null}
 
-      {setup.viewer.admin ? (
+      {sentWords ? (
+        <p className="text-sm text-ink" role="status" data-testid="agent-setup-sent-note">
+          {sentWords}
+        </p>
+      ) : null}
+
+      {!setup.viewer.admin && mineCount > 0 ? (
+        <p className="text-sm text-ink" data-testid="agent-setup-yours">
+          {t("agentSetup.mine.yours", { count: mineCount })}{" "}
+          <Link className="text-link" to={PORTAL_PATHS.agentSetupMine(setup.agentId)}>
+            {t("agentSetup.mine.open")}
+          </Link>
+        </p>
+      ) : null}
+
+      {setup.viewer.admin || canSendAny ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm text-ink-muted" data-testid="agent-setup-ticked">
             {ticked.length > 0
@@ -166,11 +210,13 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
           </span>
           <Button
             size="sm"
-            disabled={!SENDING_BUILT || ticked.length === 0}
-            title={SENDING_BUILT ? undefined : t("agentSetup.sendSoon")}
+            disabled={ticked.length === 0}
+            onClick={() => setSending(ticked)}
             data-testid="agent-setup-send-these"
           >
-            {t("agentSetup.sendThese")}
+            {ticked.length > 0
+              ? t("agentSetup.sendCount", { count: ticked.length })
+              : t("agentSetup.sendThese")}
           </Button>
         </div>
       ) : (
@@ -223,6 +269,7 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
                             prefill: t("agentSetup.sloanPrefill"),
                           })
                   }
+                  onSend={() => setSending([item.id])}
                 />
               ))}
             </section>
@@ -240,12 +287,124 @@ function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () 
           {t("agentSetup.next")}
         </Button>
       </div>
+
+      {sending && toSend.length > 0 ? (
+        <SendSheet
+          setup={setup}
+          items={toSend}
+          onClose={() => setSending(null)}
+          onSent={(fresh, sent) => {
+            setSending(null);
+            setTicked([]);
+            setSetup(fresh);
+            setCurrent(after(current, fresh));
+            setSentWords(
+              t(sent.invited ? "agentSetup.sentInvited" : "agentSetup.sent", {
+                count: sent.count,
+                name: sent.to,
+              }) + (sent.emailed ? "" : ` ${t("agentSetup.sentNoEmail", { name: sent.to })}`),
+            );
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * AS7 (mock-up screen 6): the items sent to the person reading, alone: "Help set up <agent>", the
+ * first open one current, each with Done and Later; then "Thanks. Dana can see it's done."
+ */
+function MineList({ initial, reload }: { initial: ClientAgentSetup; reload: () => void }) {
+  const { t } = useI18n();
+  const [setup, setSetup] = useState(initial);
+  useEffect(() => setSetup(initial), [initial]);
+  const items = setup.items.filter((i) => i.sent?.toMe);
+  const open = items.filter((i) => isOpen(i) && i.canAnswer);
+  const [current, setCurrent] = useState<string | null>(() => open[0]?.id ?? null);
+  const needsPeople = open.some((i) => i.kind === "seat" || i.kind === "senders");
+  const people = useApi(gettingStartedRoutes.portalSetupPeople, needsPeople ? {} : null);
+  const by = items.find((i) => i.sent?.by)?.sent?.by ?? null;
+  const byFirst = by?.split(/\s+/)[0] ?? null;
+  const me = setup.viewer.name?.split(/\s+/)[0] ?? null;
+  const after = (from: string | null, list = setup) => {
+    const ids = list.items.filter((i) => i.sent?.toMe && isOpen(i) && i.canAnswer).map((i) => i.id);
+    const rest = ids.filter((id) => id !== from);
+    const at = from ? ids.indexOf(from) : -1;
+    return rest.find((id) => ids.indexOf(id) > at) ?? rest[0] ?? null;
+  };
+  const changed = (fresh?: ClientAgentSetup) => {
+    if (fresh) {
+      setSetup(fresh);
+      setCurrent(after(current, fresh));
+    } else reload();
+  };
+
+  if (items.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title={t("agentSetup.mine.title", { agent: setup.name })} />
+        <Card pad testId="agent-setup-mine-none">
+          <p className="text-ink">{t("agentSetup.mine.none")}</p>
+          <Link className="text-sm text-link" to={PORTAL_PATHS.agentSetup(setup.agentId)}>
+            {t("agentSetup.mine.all")}
+          </Link>
+        </Card>
+      </div>
+    );
+  }
+  const minutes = open.reduce((n, i) => n + i.minutes, 0);
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={t("agentSetup.mine.title", { agent: setup.name })}
+        subtitle={
+          open.length > 0
+            ? t(byFirst ? "agentSetup.mine.sub" : "agentSetup.mine.subNoOne", {
+                count: open.length,
+                name: byFirst ?? "",
+                minutes: Math.max(1, minutes),
+              })
+            : undefined
+        }
+      />
+      <Card testId="agent-setup-mine-items">
+        {items.map((item, n) => (
+          <Item
+            key={item.id}
+            n={n + 1}
+            agentId={setup.agentId}
+            item={{ ...item, canSend: false }}
+            current={item.id === current}
+            people={people.data?.people ?? null}
+            ticked={false}
+            onTick={() => {}}
+            onOpen={() => setCurrent(item.id)}
+            onLater={() => setCurrent(after(item.id))}
+            onChanged={changed}
+            onSend={() => {}}
+          />
+        ))}
+      </Card>
+      {open.length === 0 ? (
+        <Card pad testId="agent-setup-mine-thanks">
+          <h2 className="text-ink">
+            {me ? t("agentSetup.mine.thanksName", { name: me }) : t("agentSetup.mine.thanks")}
+          </h2>
+          <p className="mt-1 text-ink-muted">
+            {byFirst
+              ? t("agentSetup.mine.seen", { name: byFirst })
+              : t("agentSetup.mine.seenNoOne")}
+          </p>
+        </Card>
+      ) : null}
     </div>
   );
 }
 
 function StateLine({ item }: { item: ClientSetupItem }) {
   const { t, fmt } = useI18n();
+  const when = useWhen();
   const s = item.state;
   let words: string | null = null;
   const viaSloan = s.is === "done" && s.how === "sloan";
@@ -258,6 +417,8 @@ function StateLine({ item }: { item: ClientSetupItem }) {
         : t("agentSetup.state.doneByName", { name: s.who });
     else words = t("agentSetup.state.done");
   } else if (s.is === "not_needed") words = t("agentSetup.state.notNeeded");
+  else if (s.is === "waiting" && item.sent && !item.sent.toMe)
+    words = t("agentSetup.state.sent", { name: item.sent.to, date: when(item.sent.at) });
   else if (s.is === "waiting" && s.waitingOn)
     words = s.since
       ? t("agentSetup.state.waitingSince", { name: s.waitingOn, date: fmt.date(s.since) })
@@ -285,6 +446,7 @@ function Item({
   onLater,
   onChanged,
   onAskSloan,
+  onSend,
 }: {
   n: number;
   agentId: string;
@@ -298,6 +460,7 @@ function Item({
   onChanged(fresh?: ClientAgentSetup): void;
   /** Null: this person has no Sloan. */
   onAskSloan: (() => void) | null;
+  onSend(): void;
 }) {
   const { t } = useI18n();
   const open = isOpen(item);
@@ -343,8 +506,20 @@ function Item({
           onOpen={onOpen}
           onLater={onLater}
           onChanged={onChanged}
+          onSend={onSend}
         />
         <StateLine item={item} />
+        {item.sent?.again && item.canSend ? (
+          <Button
+            size="sm"
+            variant="link"
+            className="self-start"
+            onClick={onSend}
+            data-testid={`agent-setup-send-again-${item.id}`}
+          >
+            {t("agentSetup.sendAgain")}
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-col items-end gap-2">
         {item.canSend ? (
@@ -383,10 +558,12 @@ function Actions({
   item,
   children,
   onLater,
+  onSend,
 }: {
   item: ClientSetupItem;
   children?: ReactNode;
   onLater(): void;
+  onSend(): void;
 }) {
   const { t } = useI18n();
   return (
@@ -396,8 +573,7 @@ function Actions({
         <Button
           size="sm"
           variant="ghost"
-          disabled={!SENDING_BUILT}
-          title={SENDING_BUILT ? undefined : t("agentSetup.sendSoon")}
+          onClick={onSend}
           data-testid={`agent-setup-send-${item.id}`}
         >
           {t("agentSetup.send")}
@@ -423,6 +599,7 @@ function Answer({
   onOpen,
   onLater,
   onChanged,
+  onSend,
 }: {
   agentId: string;
   item: ClientSetupItem;
@@ -431,6 +608,7 @@ function Answer({
   onOpen(): void;
   onLater(): void;
   onChanged(fresh?: ClientAgentSetup): void;
+  onSend(): void;
 }) {
   const { t, fmt } = useI18n();
   const api = useApiClient();
@@ -503,7 +681,7 @@ function Answer({
   switch (a.kind) {
     case "connect":
       return shown(
-        <Actions item={item} onLater={onLater}>
+        <Actions item={item} onLater={onLater} onSend={onSend}>
           <Link
             className={buttonClass("primary", undefined, "sm")}
             to={PORTAL_PATHS.connector(a.connector, agentId)}
@@ -515,7 +693,7 @@ function Answer({
       );
     case "account":
       return shown(
-        <Actions item={item} onLater={onLater}>
+        <Actions item={item} onLater={onLater} onSend={onSend}>
           <Button
             size="sm"
             variant="primary"
@@ -545,7 +723,7 @@ function Answer({
       const seat = people?.seats.find((s) => s.role === a.role) ?? null;
       if (!current || !seat || !people) {
         return (
-          <Actions item={item} onLater={onLater}>
+          <Actions item={item} onLater={onLater} onSend={onSend}>
             <Button
               size="sm"
               variant="primary"
@@ -585,7 +763,7 @@ function Answer({
                 {t("agentSetup.senders.now", { count: a.matches, names: a.people.join(", ") })}
               </p>
             ) : null}
-            <Actions item={item} onLater={onLater}>
+            <Actions item={item} onLater={onLater} onSend={onSend}>
               <Button
                 size="sm"
                 variant="primary"
@@ -604,6 +782,7 @@ function Answer({
           view={people}
           busy={busy}
           onLater={onLater}
+          onSend={onSend}
           onSave={(body) =>
             run(async () => {
               const out = await api.call(setupRoutes.portalAgentSetupSenders, {
@@ -618,7 +797,7 @@ function Answer({
     case "inbound":
       if (!a.address) return null;
       return shown(
-        <Actions item={item} onLater={onLater}>
+        <Actions item={item} onLater={onLater} onSend={onSend}>
           <Button
             size="sm"
             working={busy}
@@ -644,13 +823,14 @@ function Answer({
           agentId={agentId}
           item={item}
           onLater={onLater}
+          onSend={onSend}
           onDone={() => onChanged()}
           onError={setError}
         />,
       );
     case "try":
       return (
-        <Actions item={item} onLater={onLater}>
+        <Actions item={item} onLater={onLater} onSend={onSend}>
           <Link
             className={buttonClass("secondary", undefined, "sm")}
             to={PORTAL_PATHS.startSee(agentId)}
@@ -662,7 +842,7 @@ function Answer({
       );
     case "scope":
       return (
-        <Actions item={item} onLater={onLater}>
+        <Actions item={item} onLater={onLater} onSend={onSend}>
           <Link
             className={buttonClass("secondary", undefined, "sm")}
             to={PORTAL_PATHS.startLive(agentId)}
@@ -713,12 +893,14 @@ function SendersAnswer({
   view,
   busy,
   onLater,
+  onSend,
   onSave,
 }: {
   item: ClientSetupItem;
   view: PeopleChapterView;
   busy: boolean;
   onLater(): void;
+  onSend(): void;
   onSave(body: { contactIds?: string[]; userIds?: string[] }): Promise<void>;
 }) {
   const { t } = useI18n();
@@ -787,7 +969,7 @@ function SendersAnswer({
           ) : null}
         </Select>
       </Field>
-      <Actions item={item} onLater={onLater}>
+      <Actions item={item} onLater={onLater} onSend={onSend}>
         <Button
           size="sm"
           variant="primary"
@@ -813,12 +995,14 @@ function QuestionAnswer({
   agentId,
   item,
   onLater,
+  onSend,
   onDone,
   onError,
 }: {
   agentId: string;
   item: ClientSetupItem;
   onLater(): void;
+  onSend(): void;
   onDone(): void;
   onError(e: unknown): void;
 }) {
@@ -890,7 +1074,7 @@ function QuestionAnswer({
           {t("start.setup.suggested", { value: row.suggested })}
         </p>
       ) : null}
-      <Actions item={item} onLater={onLater}>
+      <Actions item={item} onLater={onLater} onSend={onSend}>
         {row.kind === "file" ? (
           <label className={buttonClass("primary", undefined, "sm")}>
             {t("start.setup.addFile")}

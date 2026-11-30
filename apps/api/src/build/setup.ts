@@ -1,8 +1,9 @@
 // A template build's setup checklist (docs/builder-plan.md §6, B4): the client intake form, the
-// build's `client_setup` decisions and, by code, the draft's writes ("When do we start writing into
-// QuickBooks?", "Who signs new bills in QuickBooks?") become the draft's `definition.setup` when the
-// draft is made and when it moves to the POC test. A client copy forked from the template carries
-// it; each client's progress is the copy's (`apps/api/src/setup/checklist.ts`).
+// build's `client_setup` decisions and, by code, a connect item per tool the draft writes into
+// (AS8 dropped the generic "when do we start" and "who signs" questions) become the draft's
+// `definition.setup` when the draft is made and when it moves to the POC test. A client copy forked
+// from the template carries it; each client's progress is the copy's
+// (`apps/api/src/setup/checklist.ts`).
 
 import {
   AgentBundle,

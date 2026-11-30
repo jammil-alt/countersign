@@ -90,8 +90,13 @@ export const SetupListFix = z.discriminatedUnion("kind", [
     label: z.string(),
   }),
   z.object({ kind: z.literal("item"), item: z.string(), label: z.string() }),
-  /** `record`: the setup checklist's own answer, recorded for the client (who did it is kept). */
-  z.object({ kind: z.literal("action"), action: z.literal("record"), label: z.string() }),
+  /**
+   * `record`: the setup checklist's own answer, recorded for the client (who did it is kept).
+   * `test` (AS4): a test run of the listed version on the client's data, started in place.
+   */
+  z.object({ kind: z.literal("action"), action: z.enum(["record", "test"]), label: z.string() }),
+  /** A run to open: the test run that passed, failed or is going. */
+  z.object({ kind: z.literal("run"), runId: z.string(), label: z.string() }),
 ]);
 export type SetupListFix = z.infer<typeof SetupListFix>;
 
@@ -104,6 +109,19 @@ export const SetupListLine = z.object({
   fix: SetupListFix.nullable(),
 });
 export type SetupListLine = z.infer<typeof SetupListLine>;
+
+/**
+ * Item 6, "Tested on <client>'s data" (AS4): `tested` when a passing test run of the listed version
+ * exists; `changed` when only an earlier version passed (a newer version came after it).
+ */
+export const SetupListTest = z.object({
+  is: z.enum(["tested", "going", "failed", "changed", "untested"]),
+  version: z.number().int().nullable(),
+  /** The run it is about: the one that passed, is going or failed last. */
+  runId: z.string().nullable(),
+  at: z.string().nullable(),
+});
+export type SetupListTest = z.infer<typeof SetupListTest>;
 
 export const SetupListItem = z.object({
   /** Stable across versions, so progress survives a new version. */
@@ -123,6 +141,8 @@ export const SetupListItem = z.object({
   lines: z.array(SetupListLine),
   /** A `question` from the setup checklist: its row, so it can be recorded in place. */
   setup: SetupRowView.nullable(),
+  /** The `test` item only: where the listed version's test stands, for its pill. */
+  test: SetupListTest.optional(),
 });
 export type SetupListItem = z.infer<typeof SetupListItem>;
 
@@ -254,6 +274,11 @@ export interface ToolFact {
   } | null;
   /** Who in the client was asked to connect it, and when. */
   askedOf: { name: string; at: string } | null;
+  /**
+   * AS7: a tool a client user connects for their own account (Gmail); any other only an admin
+   * connects, so only an admin may be sent it.
+   */
+  personal?: boolean;
 }
 
 export interface SeatFact {
@@ -362,6 +387,17 @@ export interface AgentSetupFacts {
    * a done item of the client's with one reads "chosen in a chat with Sloan".
    */
   chosen?: Readonly<Record<string, { byName: string | null; at: string }>>;
+  /** AS7: the client's items sent to a colleague, by item id. */
+  sent?: Readonly<Record<string, SentFact>>;
+}
+
+/** AS7: an item sent to a colleague: to whom (their user id and name) and when. */
+export interface SentFact {
+  userId: string;
+  name: string;
+  at: string;
+  /** Who sent it, by name. */
+  byName: string | null;
 }
 
 /** An item as a builder makes it: `before` defaults to what it holds (set where it differs). */
@@ -608,9 +644,19 @@ function ours(facts: AgentSetupFacts): Draft[] {
     });
   }
 
-  // 6. Tested on this client: a passing test run of this exact version.
+  // 6. Tested on this client: a passing test run of this exact version (AS4).
   const t = facts.test;
   const v = t.version !== null ? `v${t.version}` : "this version";
+  const test: SetupListTest = t.passed
+    ? { is: "tested", version: t.version, runId: t.passed.runId, at: t.passed.at }
+    : t.going
+      ? { is: "going", version: t.version, runId: t.going.runId, at: null }
+      : t.failed
+        ? { is: "failed", version: t.version, runId: t.failed.runId, at: null }
+        : t.earlier
+          ? { is: "changed", version: t.version, runId: null, at: null }
+          : { is: "untested", version: t.version, runId: null, at: null };
+  const never = "Test runs never write to the client's tools.";
   items.push({
     id: "test",
     side: "ours",
@@ -619,23 +665,37 @@ function ours(facts: AgentSetupFacts): Draft[] {
     words: {
       what: `Tested on ${clientPossessive(facts.clientName)} data`,
       why: t.passed
-        ? `${v} passed a test run here. Test runs never write to the client's tools.`
+        ? `${v} passed a test run here. ${never}`
         : t.going
-          ? `A test run of ${v} is going.`
+          ? `A test run of ${v} is going. ${never}`
           : t.failed
-            ? `The last test run of ${v} failed. Try it again once it is fixed.`
+            ? `The last test run of ${v} failed. Test it again once it is fixed.`
             : t.earlier
-              ? `Changed since its test: run ${v} once on a real example. It never writes.`
-              : `Run ${v} once on a real example. It never writes to the client's tools.`,
+              ? `Changed since its test: ${v} came after the version that passed. Test ${v} once on a real example. ${never}`
+              : `Test ${v} once on a real example. ${never}`,
     },
     state: t.passed
       ? state("done", { at: t.passed.at, how: "item" })
       : t.going
         ? state("waiting", { waitingOn: "the test run" })
         : state("todo"),
-    fix: t.passed ? null : link("try", "Test this version", wf),
-    lines: [],
+    // DECISION (AS4): the test starts in place, on the list, for the listed version (a draft
+    // included); the run it is about opens from its line.
+    fix:
+      t.passed || t.going ? null : { kind: "action", action: "test", label: "Test this version" },
+    lines:
+      test.runId !== null
+        ? [
+            {
+              label: test.is === "tested" ? "Passed" : test.is === "going" ? "Going" : "Failed",
+              words: `The test run of ${v}`,
+              done: test.is === "tested",
+              fix: { kind: "run", runId: test.runId, label: "Open the run" },
+            },
+          ]
+        : [],
     setup: null,
+    test,
   });
   return items;
 }
@@ -923,6 +983,19 @@ export function buildAgentSetupItems(facts: AgentSetupFacts): SetupListItem[] {
       who: i.state.who ?? c.byName,
       at: i.state.at ?? c.at,
     };
+  }
+  // AS7: a client's item sent to a colleague waits on them; once done, it is theirs unless the
+  // item itself says who did it.
+  // DECISION: an item done since it was sent, with nobody recorded on it (a seat filled, people
+  // marked, a tool connected), is credited to the colleague it was sent to.
+  for (const i of all) {
+    const sent = i.side === "client" ? facts.sent?.[i.id] : undefined;
+    if (!sent) continue;
+    if (i.state.is === "done" && !i.state.who) {
+      i.state = { ...i.state, who: sent.name, by: "client", how: "item" };
+    } else if (i.state.is === "todo" || i.state.is === "waiting") {
+      i.state = state("waiting", { waitingOn: sent.name, since: sent.at });
+    }
   }
   const seen = new Set<string>();
   return all.filter((i) => !seen.has(i.id) && seen.add(i.id));

@@ -82,6 +82,26 @@ export type SetupItem = z.infer<typeof SetupItem>;
 export const SetupChecklist = z.array(SetupItem).max(SETUP_ITEMS_MAX);
 export type SetupChecklist = z.infer<typeof SetupChecklist>;
 
+/**
+ * docs/agent-setup-plan.md §7 (AS7): an item sent to a colleague, kept with its progress: to whom,
+ * by whom and when, and the line the email listed it with (the item's own words, written by code)
+ * and the sender's note, so the email is rendered at send from here.
+ */
+export const SetupSent = z.object({
+  /** The colleague's user id, and their name as it was then. */
+  to: z.string().min(1),
+  toName: z.string().max(200),
+  /** Who sent it. */
+  by: z.string().min(1),
+  byName: z.string().max(200).nullable(),
+  at: z.string().min(1),
+  /** One send (one email) for every item sent together. */
+  send: z.string().min(1).max(64),
+  line: z.string().max(400),
+  note: z.string().max(2000).optional(),
+});
+export type SetupSent = z.infer<typeof SetupSent>;
+
 /** One item's progress on a client copy (`agent.stage_state.setup[itemId]`). */
 export const SetupProgress = z.object({
   done: z.boolean(),
@@ -98,5 +118,10 @@ export const SetupProgress = z.object({
   files: z.array(z.string().min(1).max(64)).max(20).optional(),
   /** The version the answer's setting was written into. */
   versionId: z.string().optional(),
+  /**
+   * AS7: sent to a colleague. An item that only carries this (`done: false`, nobody yet) was sent
+   * before anyone answered it; an answer keeps it, so "Done by Mark" survives.
+   */
+  sent: SetupSent.optional(),
 });
 export type SetupProgress = z.infer<typeof SetupProgress>;

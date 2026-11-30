@@ -48,7 +48,7 @@ import {
 import { and, asc, desc, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { type AppEnv, ensureClient, HttpError, mount, notFound } from "../http";
-import { reachContactOf } from "../messaging/contacts";
+import { clientMemberEmails, reachContactOf } from "../messaging/contacts";
 import { withForwardingAddress } from "../reach/forwarding";
 import { forwardingAddress } from "../reach/replies";
 import { cipherFor, connectionCredentials } from "../secrets";
@@ -59,6 +59,8 @@ async function peopleView(tx: Tx, row: AgentRow): Promise<AgentPeople> {
   const people = (row.people ?? {}) as PeopleBindings;
   // The client's directory: people with their organization (docs/plan.md §1.27).
   const contacts = (await directoryPeople(tx, row.tenantId as string)).slice(0, 2000);
+  // AS8: the client's users count as agreeing to email.
+  const members = await clientMemberEmails(tx, row.tenantId as string);
   return {
     agentId: row.id,
     agentName: row.serviceName ?? row.name,
@@ -66,7 +68,7 @@ async function peopleView(tx: Tx, row: AgentRow): Promise<AgentPeople> {
     people,
     missing: missingRoles(roles, people),
     contacts: contacts.map(({ person: c, organization }) => {
-      const reach = reachContactOf(c);
+      const reach = reachContactOf(c, members);
       return {
         id: c.id,
         name: c.name,

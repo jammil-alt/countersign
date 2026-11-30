@@ -10,7 +10,8 @@ import {
   routes,
   setupRoutes,
 } from "@countersign/core";
-import { narrowToTenant } from "@countersign/db";
+import { agent, membership, narrowToTenant } from "@countersign/db";
+import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { ensureSeesAgent } from "../assigned";
 import { type AppEnv, type HandlerCtx, HttpError, mount, notFound } from "../http";
@@ -43,6 +44,7 @@ import {
   shownVersion,
 } from "../setup/checklist";
 import { noteSetupChoice } from "../setup/sloan";
+import { ensureMayAnswer } from "../setup/send";
 import { receiveUploads } from "./documents";
 
 /** A client agent of a client this operator serves. */
@@ -248,6 +250,23 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
   mount(app, setupRoutes.portalSetupItem, async (ctx) => {
     const tenantId = ctx.tenantIds[0] as string;
     ensureSeesAgent(ctx.agents, ctx.params.id);
+    // AS7 (docs/agent-setup-plan.md §7): a client user answers only what was sent to them.
+    if (ctx.role !== "client_admin") {
+      const [a] = await ctx.tx
+        .select({ stageState: agent.stageState })
+        .from(agent)
+        .where(and(eq(agent.id, ctx.params.id), eq(agent.tenantId, tenantId)));
+      if (!a) throw notFound("agent");
+      const [m] = await ctx.tx
+        .select({ canSign: membership.canSign })
+        .from(membership)
+        .where(and(eq(membership.tenantId, tenantId), eq(membership.userId, ctx.session.user.id)));
+      ensureMayAnswer(
+        { role: "client_user", userId: ctx.session.user.id, canSign: m?.canSign ?? false },
+        a.stageState,
+        ctx.params.itemId,
+      );
+    }
     const updated = await recordSetupItem(ctx.tx, {
       agentId: ctx.params.id,
       tenantId,

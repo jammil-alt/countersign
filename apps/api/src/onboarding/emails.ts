@@ -28,14 +28,17 @@ import {
   parseLocale,
   processingRefusal,
   type RenderedEmail,
+  readStageState,
   readTenantGuide,
   renderColleagueEmail,
   renderInviteEmail,
   renderMoreQuestionsEmail,
   renderSetupNudgeEmail,
+  renderSetupSendEmail,
   userLanguage,
 } from "@countersign/core";
 import {
+  agent,
   appUser,
   type Db,
   intake,
@@ -372,7 +375,12 @@ export async function prepareOnboardingEmail(
   const skip = (reason: string, intakeId: string | null = null, personId: string | null = null) =>
     ({ kind: "skip", reason, intakeId, personId }) as const;
   if (!isOnboardingNotificationKind(row.kind)) return skip("not_onboarding");
-  if (row.kind === "intake_reminder") return prepareSetupNudge(tx, t, row, deps);
+  if (row.kind === "intake_reminder") {
+    // AS7: setup items sent to a colleague go as this kind too, told apart by their key.
+    return isSetupSendKey(row.dedupeKey)
+      ? prepareSetupSend(tx, t, row, deps)
+      : prepareSetupNudge(tx, t, row, deps);
+  }
   if (
     row.kind !== "intake_invite" &&
     row.kind !== "intake_colleague" &&
@@ -563,6 +571,90 @@ async function prepareSetupNudge(
       html: rendered.html,
       from: { name: from?.name ?? "Mezonas", localPart: HELLO_LOCAL_PART },
       ...(from?.email ? { replyTo: from.email } : {}),
+    },
+  };
+}
+
+/**
+ * AS7 (docs/agent-setup-plan.md §7): the outbox key of setup items sent to a colleague, written as
+ * `intake_reminder` (the setup nudge's kind, which 0066 allows: no migration), one per send.
+ */
+export const SETUP_SEND_KEY = "intake_reminder:send:";
+export const setupSendKey = (agentId: string, sendId: string) =>
+  `${SETUP_SEND_KEY}${agentId}:${sendId}`;
+export const isSetupSendKey = (key: string) => key.startsWith(SETUP_SEND_KEY);
+
+/**
+ * The email for setup items sent to a colleague: from the client's lead, listing each item in the
+ * line the sender saw in the sheet (kept with the item's progress, `stage_state.setup[id].sent`),
+ * with their note and one button to their own items. A colleague who left the client, or a send
+ * whose items are gone, gets nothing.
+ */
+// DECISION: no welcome link: the button opens the colleague's items in the portal, and signing in
+// there with the invited address finishes their invitation, as every invitation does.
+async function prepareSetupSend(
+  tx: Tx,
+  t: typeof tenantTable.$inferSelect,
+  row: NotificationRow,
+  deps: OnboardingSendDeps,
+): Promise<PreparedOnboardingEmail> {
+  const skip = (reason: string) =>
+    ({ kind: "skip", reason, intakeId: null, personId: null }) as const;
+  const [agentId, sendId] = row.dedupeKey.slice(SETUP_SEND_KEY.length).split(":");
+  if (!row.userId || !agentId || !sendId) return skip("not_found");
+  const [member] = await tx
+    .select({ name: appUser.name, email: appUser.email })
+    .from(membership)
+    .innerJoin(appUser, eq(appUser.id, membership.userId))
+    .where(
+      and(
+        eq(membership.tenantId, t.id),
+        eq(membership.userId, row.userId),
+        inArray(membership.role, ["client_admin", "client_user"]),
+      ),
+    );
+  if (!member) return skip("not_a_member");
+  const settings = (t.settings ?? {}) as Record<string, unknown>;
+  // HIPAA mode (§1.35): the email names the client, the person and the items to Resend.
+  if (onboardingEmailRefusal(settings, deps.covered)) return skip("hipaa");
+  if (!deps.mailerConfigured) return skip("not_configured");
+  const [a] = await tx
+    .select()
+    .from(agent)
+    .where(and(eq(agent.id, agentId), eq(agent.tenantId, t.id)));
+  if (!a) return skip("not_found");
+  const items = Object.values(readStageState(a.stageState).setup ?? {}).flatMap((p) =>
+    p.sent?.send === sendId ? [p.sent] : [],
+  );
+  const first = items[0];
+  if (!first) return skip("nothing_left");
+  const lead = await leadOf(tx, t.id);
+  const from = lead ? { name: leadDisplayName(lead), email: lead.email } : null;
+  const rendered = renderSetupSendEmail({
+    locale: userLanguage(settings, row.userId) ?? clientLanguage(settings) ?? "en",
+    askedBy: first.byName ?? t.name,
+    to: member.name?.trim() || member.email,
+    agent: a.serviceName ?? a.name,
+    about: a.serviceDescription?.trim() || null,
+    lines: items.map((i) => i.line),
+    minutes: row.counts.minutes ?? items.length,
+    note: first.note ?? null,
+    lead: from?.name ?? null,
+    link: row.link,
+    origin: deps.origin,
+  });
+  return {
+    kind: "send",
+    intakeId: null,
+    personId: null,
+    message: {
+      to: member.email,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      from: { name: from?.name ?? "Mezonas", localPart: HELLO_LOCAL_PART },
+      ...(from?.email ? { replyTo: from.email } : {}),
+      tags: { [ONBOARDING_TAG_TENANT]: t.id, [ONBOARDING_TAG_NOTIFICATION]: row.id },
     },
   };
 }

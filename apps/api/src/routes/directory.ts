@@ -41,7 +41,7 @@ import {
 import { listSuggestions, openSuggestionCount, suggestionViews } from "../directory/suggestions";
 import { type AppEnv, ensureClient, type HandlerCtx, mount, notFound } from "../http";
 import { resolveInboxItem, sendResolution } from "../inbox";
-import { contactView } from "../messaging/contacts";
+import { clientMemberEmails, contactView } from "../messaging/contacts";
 import { refusePhoneSession } from "../mobile/devices";
 import { dispatchEvents } from "../runs/dispatch";
 import { knowsSignIns, membersOf } from "./onboarding";
@@ -63,6 +63,8 @@ export async function directoryList(
     q.relationship === undefined &&
     q.role === undefined &&
     q.organizationId === undefined;
+  // AS8: the client's users count as agreeing to email (`canEmail`).
+  const members = wantPeople ? await clientMemberEmails(tx, tenantId) : undefined;
   const people = wantPeople
     ? rankPeople(
         await directoryPeople(tx, tenantId, {
@@ -73,7 +75,7 @@ export async function directoryList(
         }),
         q.q,
         DIRECTORY_LIST_MAX,
-      ).map((r) => contactView(r.item.person, r.item.organization, client))
+      ).map((r) => contactView(r.item.person, r.item.organization, client, members))
     : [];
   if (access && people.length > 0) {
     // DECISION: the status comes from the members the API already lists (an invite is a
