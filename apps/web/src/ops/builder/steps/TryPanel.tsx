@@ -218,6 +218,21 @@ export interface TryPanelProps {
   onClose(): void;
 }
 
+/**
+ * Whether a trigger's input names something to run on (owner, 2026-11-30: "no point in running it
+ * if it will just fail"): a JSON trigger always does; a message's or a document's needs a document,
+ * a message or a record named in it, as making one up or attaching a file fills in.
+ */
+export function triggerHasData(kind: TryPanelProps["triggerKind"], payload: unknown): boolean {
+  if (kind === "json") return true;
+  if (!payload || typeof payload !== "object") return false;
+  return Object.entries(payload as Record<string, unknown>).some(([k, v]) => {
+    if (Array.isArray(v)) return /^documents?$|Ids$/.test(k) && v.length > 0;
+    if (typeof v === "string") return /Id$/.test(k) ? v.trim() !== "" : false;
+    return false;
+  });
+}
+
 export function TryPanel(props: TryPanelProps) {
   const api = useApiClient();
   const clients = useOpsClients();
@@ -280,6 +295,9 @@ export function TryPanel(props: TryPanelProps) {
     else givenBad = e.name;
   }
   const rangeProblem = needs?.problems[0] ?? null;
+  // A run from a later step is handed its input by the steps given; one from the start needs data.
+  const fromStart = !range || range.from === (top[0]?.id ?? "");
+  const noData = fromStart && parsed.ok && !triggerHasData(props.triggerKind, parsed.value);
   const fromField = useId();
   const toField = useId();
   // A made-up document is kept in the Sandbox only (the API refuses one for a client's agent,
@@ -919,12 +937,20 @@ export function TryPanel(props: TryPanelProps) {
             !parsed.ok ||
             !!rangeProblem ||
             !!givenBad ||
+            noData ||
             (props.agent.kind === "template" && !where)
           }
           onClick={() => void start()}
         >
           {last ? "Run it again" : "Run the test"}
         </Button>
+        {noData && !busy ? (
+          <span className="text-sm text-ink-muted" data-testid="steps-try-needs-data">
+            {props.triggerKind === "message"
+              ? "Make up an email or attach your files first."
+              : "Make up a document or attach yours first."}
+          </span>
+        ) : null}
         {liveMessage ? (
           <Button
             size="sm"
