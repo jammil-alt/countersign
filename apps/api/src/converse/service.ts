@@ -21,6 +21,7 @@ import {
 import { newReplyTag } from "@countersign/connectors";
 import {
   type AgentBundle,
+  CONVERSATION_SUBJECT_MAX,
   CONVERSE_CHANNEL_WORDS,
   CONVERSE_FIXED_INPUTS,
   type ConverseAnswer,
@@ -1276,7 +1277,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         message: { template: { en: opening, [setup.language]: opening } },
         // One short line from the goal (staging, 2026-11-27: the whole compiled goal, line breaks
         // and all, went over the send tool's 200 characters with a test's label and was refused).
-        emailSubject: emailSubjectFrom(input.goal),
+        // Owner, 2026-11-30: the whole goal read like spam. The subject an earlier step wrote
+        // for it (`prepared.subject`, e.g. a request for a quote's), else a short line of the goal.
+        emailSubject: emailSubjectFrom(
+          preparedSubject(input.data) ?? input.goal,
+          CONVERSATION_SUBJECT_MAX,
+        ),
         expectReply: true,
         timeout: input.limits.waitPerReply,
         urgentOutsideHours: false,
@@ -1642,4 +1648,11 @@ function refusedOutput(
     reason,
     costUsd: "0.0000",
   };
+}
+
+/** The subject an earlier step prepared for a conversation's email (`data.prepared.subject`). */
+export function preparedSubject(data: unknown): string | null {
+  const prepared = (data as { prepared?: { subject?: unknown } } | null | undefined)?.prepared;
+  const subject = prepared?.subject;
+  return typeof subject === "string" && subject.trim() ? subject : null;
 }

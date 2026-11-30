@@ -27,6 +27,8 @@ import {
   type ReachChannel,
   type ReachReply,
   type ReplyAttachmentRefusal,
+  reachRef,
+  reachRefKey,
   redactCardNumbers,
   uuidv7,
 } from "@countersign/core";
@@ -42,7 +44,7 @@ import {
 } from "@countersign/db";
 import { DocumentError, storeDocument } from "@countersign/documents";
 import type { EventRow } from "@countersign/senses";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 // R7
 import { conversationEventOfSubject, sendWithConversation } from "../converse/wake";
 import { type ContactRow, contactThread, type ThreadMessageBody } from "../messaging/contacts";
@@ -275,14 +277,22 @@ export async function forwardingAddress(tx: Tx, tenantId: string): Promise<strin
   return conn ? (forwardingOf(conn).address ?? null) : null;
 }
 
-/** Where an email reply was sent: the reply address, or the forwarding address with a tag. */
+/**
+ * Where an email reply was sent: the reply address, the forwarding address with a tag, or the
+ * forwarding address itself (`untagged`: a reply only if it names one of ours, else forwarded mail).
+ */
 type ReplyTarget =
   | { form: "reply"; tenantId: string; tag: string | null }
-  | { form: "forwarding"; tenantId: string; tag: string; bare: string };
+  | { form: "forwarding"; tenantId: string; tag: string; bare: string }
+  | { form: "untagged"; tenantId: string; bare: string };
 
 function replyTarget(to: string, domain: string): ReplyTarget | null {
   const reply = parseReplyAddress(to, domain);
   if (reply) return { form: "reply", ...reply };
+  if (!to.includes("+")) {
+    const own = parseForwardingAddress(to, domain);
+    return own ? { form: "untagged", tenantId: own.tenantId, bare: to } : null;
+  }
   // Reach-outs sent before reply addresses: `<forwarding address>+<id in hex>`.
   const plus = /^([^@+]+)\+([a-z0-9]{6,40})@(.+)$/.exec(to);
   if (!plus) return null;
@@ -347,7 +357,8 @@ export async function receiveReachOutReply(
     fresh: [] as string[],
     keptOnly: false,
   });
-  const reachOutId = target.tag ? replyTagReachOutId(target.tag) : null;
+  const reachOutId =
+    target.form !== "untagged" && target.tag ? replyTagReachOutId(target.tag) : null;
   const parsed = await parseReplyEmail(mail.raw, { envelopeFrom: mail.from }).catch(() => null);
   if (!parsed) return target.form === "reply" ? handled() : null;
   const filed: { events: EventRow[]; fresh: string[]; keptOnly: boolean } = {
@@ -356,16 +367,24 @@ export async function receiveReachOutReply(
     keptOnly: false,
   };
   const woken = await withTenant(db, target.tenantId, async (tx) => {
-    if (target.form === "forwarding") {
+    if (target.form === "forwarding" || target.form === "untagged") {
       const stored = await options.forwardingAddress(tx, target.tenantId);
       if (!stored || !sameAddress(stored, target.bare)) return null;
-      if (!/^[0-9a-f]{32}$/.test(target.tag)) return null;
+      if (target.form === "forwarding" && !/^[0-9a-f]{32}$/.test(target.tag)) return null;
     }
-    if (!reachOutId) return [];
-    const [tagged] = await tx
-      .select()
-      .from(reachOut)
-      .where(and(eq(reachOut.id, reachOutId), eq(reachOut.tenantId, target.tenantId)));
+    // Owner, 2026-11-30: a reply that lost its reply address (a new email, a forward, a mail
+    // system that drops Reply-To) is matched by our Message-ID in its headers or our reference
+    // (`M-…`) in its words, only among the reach-outs of a contact it claims to be from; the
+    // sender checks below then decide as for a tagged reply. Mail to the forwarding address that
+    // names none of ours is forwarded mail, as before.
+    const byReference = !reachOutId;
+    const [tagged] = reachOutId
+      ? await tx
+          .select()
+          .from(reachOut)
+          .where(and(eq(reachOut.id, reachOutId), eq(reachOut.tenantId, target.tenantId)))
+      : [await reachOutByReference(tx, target.tenantId, mail.from, parsed)];
+    if (!tagged && byReference) return target.form === "untagged" ? null : [];
     if (!tagged) {
       // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; its reply
       // from where it went is the contact's (./sandbox-replies.ts). Answers no reach-out.
@@ -386,7 +405,7 @@ export async function receiveReachOutReply(
       return [];
     }
     // The reply address's tag must be the one this reach-out sent (its id alone is not enough).
-    if (target.form === "reply") {
+    if (target.form === "reply" && !byReference) {
       const sent = (tagged.plan as { replyTag?: unknown } | null)?.replyTag;
       if (typeof sent !== "string" || !sameTag(sent, target.tag as string)) return [];
     }
@@ -558,6 +577,50 @@ export async function receiveReachOutReply(
   });
   if (woken === null) return null;
   return { tenantId: target.tenantId, woken, ...filed };
+}
+
+/**
+ * The reach-out a reply without a tag names: among the reach-outs of the contacts whose address it
+ * comes from (From or the envelope, proven or not: the caller checks), the one whose Message-ID its
+ * In-Reply-To or References carries, else the newest whose reference (`M-…`) it writes.
+ */
+async function reachOutByReference(
+  tx: Tx,
+  tenantId: string,
+  envelopeFrom: string,
+  parsed: ReplyEmail,
+): Promise<ReachOutRow | undefined> {
+  const senders = [
+    ...new Set([parsed.from, envelopeFrom.trim().toLowerCase()].filter((a): a is string => !!a)),
+  ];
+  const headers = [parsed.inReplyTo, ...parsed.references].filter((h): h is string => !!h);
+  if (senders.length === 0 || (headers.length === 0 && parsed.refs.length === 0)) return undefined;
+  const people = await tx
+    .select({ id: contact.id })
+    .from(contact)
+    .where(and(eq(contact.tenantId, tenantId), inArray(sql`lower(${contact.email})`, senders)));
+  if (people.length === 0) return undefined;
+  const rows = await tx
+    .select()
+    .from(reachOut)
+    .where(
+      and(
+        eq(reachOut.tenantId, tenantId),
+        inArray(
+          reachOut.contactId,
+          people.map((p) => p.id),
+        ),
+      ),
+    )
+    .orderBy(desc(reachOut.createdAt))
+    .limit(200);
+  // The resend connector's Message-ID is its idempotency key (`<run>:<node>:reach:<n>`, ./service).
+  const sent = (row: ReachOutRow) =>
+    `<${`${row.runId}:${row.nodeId}:reach:`.replace(/[^A-Za-z0-9.-]/g, ".")}`;
+  return (
+    rows.find((row) => headers.some((h) => h.startsWith(sent(row)))) ??
+    rows.find((row) => parsed.refs.includes(reachRef(reachRefKey(row))))
+  );
 }
 
 // ── P-3: an email reply's attachments (docs/plan.md §1.65) ─────────────────────────────────────
