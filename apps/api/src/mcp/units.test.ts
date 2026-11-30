@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Bindings } from "../env";
+import { setStepSetting } from "./agent-tools";
 import { authKitServer } from "./authorization-server";
 import { mcpStateOf } from "./config";
 import {
@@ -205,5 +206,18 @@ describe("configuration", () => {
       "misconfigured",
     );
     expect(mcpStateOf({ ...on, WORKOS_AUTHKIT_DOMAIN: "not a url" }).state).toBe("misconfigured");
+  });
+});
+
+describe("agent_step_update's settings", () => {
+  it("sets a fork path's rule and name by index, never its id or steps", () => {
+    const when = { match: "all", rules: [{ op: "!=", field: "{{steps.s1.output.x}}", value: [] }] };
+    const step = { id: "f", kind: "fork", paths: [{ id: "p1", name: "A", when: {}, steps: [] }] };
+    expect(setStepSetting(step, "paths.0.when", when)).toBeNull();
+    expect(setStepSetting(step, "paths.0.name", "B")).toBeNull();
+    expect(step.paths[0]).toEqual({ id: "p1", name: "B", when, steps: [] });
+    expect(setStepSetting(step, "paths.1.when", when)).toBe("the step has no path 1");
+    expect(setStepSetting(step, "paths.0.when", null)).toBe("paths.0.when can't be removed");
+    expect(setStepSetting({ id: "d" }, "paths.0.when", when)).toBe("the step has no path 0");
   });
 });
