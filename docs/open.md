@@ -143,9 +143,6 @@ Next:
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
-- [ ] **Work tracking on a GitHub Project** (owner, 2026-11-30): the board's layout [decision], then
-  an Action mirroring To do and §17 to issues [code, own CI PR] and a weekly review of orphaned
-  branches, idle PRs and §17 items older than 30 days [code].
 
 ## Where things stand
 
