@@ -49,6 +49,12 @@ import {
 
 type Connection = ResponseOf<typeof apiRoutes.opsClient>["connections"][number];
 
+/** Whether an agent can work in it, as the API counts it (connected, else a no-sign-in tool's). */
+// DECISION: where the API leaves `usable` out, only a connected one counts.
+function usableConnection(c: Pick<Connection, "status" | "usable">): boolean {
+  return c.usable ?? c.status === "connected";
+}
+
 const RUN_STATUS_TONE: Record<string, Tone> = {
   active: "positive",
   paused: "neutral",
@@ -609,7 +615,12 @@ function ServiceForm({
         ) : (
           <div className="flex flex-col gap-2">
             {connectors.map((c) => {
-              const options = connections.filter((x) => keyOf(x) === c);
+              // Agent setup AS2: only connections an agent can work in are offered; one that is
+              // disconnected (or still waiting for its sign-in) shows only while it is the
+              // saved binding, marked with its status, so it can be changed.
+              const options = connections.filter(
+                (x) => keyOf(x) === c && (usableConnection(x) || agent.bindings[c] === x.id),
+              );
               return (
                 <div
                   key={c}
@@ -627,7 +638,11 @@ function ServiceForm({
                     onChange={(e) => setBindings((b) => ({ ...b, [c]: e.target.value }))}
                   >
                     <option value="">
-                      {options.length ? "Not bound" : "This client has no such connection yet"}
+                      {options.length
+                        ? "Not bound"
+                        : connections.some((x) => keyOf(x) === c)
+                          ? "Not connected: the client connects it"
+                          : "This client has no such connection yet"}
                     </option>
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>

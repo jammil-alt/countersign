@@ -14,7 +14,7 @@ import {
   PROCESS_BUNDLE,
   versionId,
 } from "../../test/fixtures";
-import { OperationPanel } from "./OperationPanel";
+import { OperationPanel, ServicePanel } from "./OperationPanel";
 
 const AGENT = { ...AGENT_SUMMARY, runStatus: "draft", status: "active" };
 const RUN = "00000000-0000-4000-8000-0000000a9001";
@@ -326,5 +326,67 @@ describe("activate and pause", () => {
     renderStatus({ ...AGENT, runStatus: "active" }, () => new Promise(() => {}));
     expect(await screen.findByTestId("agent-run-status")).toHaveTextContent("Active");
     expect(screen.queryByText("Checking activation…")).not.toBeInTheDocument();
+  });
+});
+
+// Agent setup AS2 (plan §8 "Linking"): the binding picker offers only connections an agent can
+// work in; a disconnected one shows only while it is the saved binding, marked disconnected.
+describe("the binding picker", () => {
+  const conn = (id: string, status: string, usable: boolean, name: string) => ({
+    id,
+    tenantId: AGENT.tenantId,
+    connector: "qbo",
+    status,
+    externalAccountId: null,
+    config: { accountName: name },
+    permissions: {},
+    lastSyncAt: null,
+    connectedBy: null,
+    createdAt: "2026-11-01T10:00:00.000Z",
+    usable,
+  });
+  const LIVE_ONE = conn("00000000-0000-4000-8000-0000000c1001", "connected", true, "Live books");
+  const DEAD = conn("00000000-0000-4000-8000-0000000c1002", "disconnected", false, "Old books");
+  const HALF = conn("00000000-0000-4000-8000-0000000c1003", "pending", false, "Half books");
+
+  function renderService(bindings: Record<string, string>) {
+    const api = fakeApi({
+      [`GET /api/ops/agents/${AGENT.id}/activation`]: () => ({
+        ...activation("succeeded"),
+        requiredConnectors: ["qbo"],
+      }),
+    });
+    render(
+      <ApiProvider client={api.client}>
+        <MemoryRouter>
+          <ServicePanel
+            agent={{ ...AGENT, bindings }}
+            connections={[LIVE_ONE, DEAD, HALF] as never}
+            onChanged={() => {}}
+          />
+        </MemoryRouter>
+      </ApiProvider>,
+    );
+  }
+
+  const options = async () => {
+    const select = await screen.findByTestId("agent-operation-binding-qbo-select");
+    return within(select)
+      .getAllByRole("option")
+      .map((o) => o.getAttribute("value"));
+  };
+
+  it("offers only the usable connection", async () => {
+    renderService({});
+    expect(await options()).toEqual(["", LIVE_ONE.id]);
+  });
+
+  it("keeps a disconnected one only while it is the binding, marked so", async () => {
+    renderService({ qbo: DEAD.id });
+    expect(await options()).toEqual(["", LIVE_ONE.id, DEAD.id]);
+    const select = screen.getByTestId("agent-operation-binding-qbo-select");
+    expect(within(select).getByRole("option", { name: /Old books · disconnected/ })).toHaveValue(
+      DEAD.id,
+    );
   });
 });
