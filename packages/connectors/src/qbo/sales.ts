@@ -1,5 +1,6 @@
 // The sales side of QuickBooks (owner, 2026-11-29, docs/plan.md §1 "Sample company in QuickBooks"):
-// a new customer (or a job under one), a new product or service, and a new invoice to a customer.
+// a new customer (or a job under one), a new product or service, a new invoice to a customer, and a
+// payment received from one (applied to its invoices, or left as a credit on its account).
 // Each is a write behind approval like every other (invariant 8), with no prior state; each is
 // refused when proposed, and again right before writing, if the same record is already there.
 // QuickBooks' `requestid` comes from the action's key, so a retried write is answered, not repeated.
@@ -19,7 +20,7 @@ import {
 import { z } from "zod";
 import { defineWriteTool, type ToolDefinition } from "../connector";
 import { QboApiError, type QboClient, qboLiteral, qboRequestId } from "./api";
-import { QboId, toAccount, toCustomer, toInvoice, toItem, wire } from "./records";
+import { QboId, toAccount, toCustomer, toInvoice, toItem, toPayment, wire } from "./records";
 import {
   addressLine,
   type ClientFor,
@@ -879,7 +880,508 @@ export function invoiceCreateTool(clientFor: ClientFor): ToolDefinition {
   });
 }
 
+// ── qbo.payment.create ──────────────────────────────────────────────────────────────────────────
+//
+// A payment received from a customer (owner, 2026-11-29): money in, applied to the customer's open
+// invoices line by line, and what isn't applied left on the customer's account as a credit (a
+// payment with no lines is all credit). Its private note carries the change's mark, as an
+// invoice's does: a payment of the customer's with the mark is this change's own earlier write
+// (reported done); any other with the mark, or with the same reference number (a check's number)
+// from the same customer, is a duplicate.
+
+/** The marker in a payment's private note that names the change it was written for. */
+export function paymentMark(reference: string): string {
+  return `[Mezonas ${reference}]`;
+}
+
+const Cents = (what: string) =>
+  DecimalString.refine((v) => dec(v).greaterThan(0), `${what} must be more than zero`).refine(
+    (v) => dec(v).equals(dec(v).toDecimalPlaces(2)),
+    `${what} has at most 2 decimals`,
+  );
+
+/** An invoice the payment pays, and how much of it. */
+export const PaymentLine = z.object({
+  /** One of the customer's open invoices, by its QuickBooks id. */
+  invoiceId: QboId,
+  /** What the payment pays on it: at most its open balance. */
+  amount: Cents("an amount applied"),
+});
+export type PaymentLine = z.infer<typeof PaymentLine>;
+
+export const PaymentCreateInput = z
+  .object({
+    /** The customer (or job) who paid, by its QuickBooks id: the one its invoices are to. */
+    customerId: QboId,
+    txnDate: IsoDate,
+    currency: CurrencyCode.optional(),
+    /** What was received. What the lines don't take stays a credit on the customer's account. */
+    totalAmount: Cents("a payment's total"),
+    /** How it was paid, by the name QuickBooks has for it ("Check", "Cash", "Visa"). */
+    paymentMethod: z.string().trim().min(1).max(31).optional(),
+    /** The payment's reference number, e.g. the check's number. */
+    referenceNumber: z.string().trim().min(1).max(21).optional(),
+    /** The bank or other current asset account it went to; QuickBooks' Undeposited Funds if none. */
+    depositToAccountId: QboId.optional(),
+    /** The private note, before the reference mark. */
+    privateNote: z.string().max(3900).optional(),
+    reference: Reference,
+    /** The invoices it pays; none for a payment left wholly as a credit. */
+    lines: z.array(PaymentLine).max(100),
+  })
+  .superRefine((p, ctx) => {
+    const seen = new Set<string>();
+    for (const l of p.lines) {
+      if (seen.has(l.invoiceId)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `invoice ${l.invoiceId} is listed twice; give it one line`,
+          path: ["lines"],
+        });
+      }
+      seen.add(l.invoiceId);
+    }
+  });
+export type PaymentCreateInput = z.infer<typeof PaymentCreateInput>;
+
+const P = {
+  payment: L(
+    "QuickBooks customer payment",
+    "Pago de cliente de QuickBooks",
+    "Paiement client QuickBooks",
+    "Pagamento de cliente do QuickBooks",
+    "Pagamento cliente QuickBooks",
+    "QuickBooks-Zahlungseingang",
+  ),
+  method: L(
+    "Payment method",
+    "Forma de pago",
+    "Mode de paiement",
+    "Forma de pagamento",
+    "Metodo di pagamento",
+    "Zahlungsart",
+  ),
+  referenceNumber: L(
+    "Reference number",
+    "Número de referencia",
+    "Numéro de référence",
+    "Número de referência",
+    "Numero di riferimento",
+    "Referenznummer",
+  ),
+  depositTo: L(
+    "Deposit to",
+    "Depositar en",
+    "Déposer sur",
+    "Depositar em",
+    "Deposita su",
+    "Einzahlen auf",
+  ),
+  applied: L(
+    "Applied to invoices",
+    "Aplicado a facturas",
+    "Imputé aux factures",
+    "Aplicado às faturas",
+    "Applicato alle fatture",
+    "Auf Rechnungen verrechnet",
+  ),
+  unapplied: L(
+    "Left as a credit",
+    "Queda como saldo a favor",
+    "Reste en avoir",
+    "Fica como crédito",
+    "Resta come credito",
+    "Bleibt als Guthaben",
+  ),
+};
+
+const paymentCreateDisplay: ToolDisplay = {
+  name: P.payment,
+  description: L(
+    "Record this payment from the customer in QuickBooks, applied to the invoices listed; what isn't applied stays as a credit on their account. Nothing is sent to them.",
+    "Registra este pago del cliente en QuickBooks, aplicado a las facturas indicadas; lo que no se aplica queda como saldo a favor en su cuenta. No se le envía nada.",
+    "Enregistre ce paiement du client dans QuickBooks, imputé aux factures indiquées ; ce qui n'est pas imputé reste en avoir sur son compte. Rien ne lui est envoyé.",
+    "Registra este pagamento do cliente no QuickBooks, aplicado às faturas indicadas; o que não for aplicado fica como crédito na conta dele. Nada é enviado a ele.",
+    "Registra questo pagamento del cliente in QuickBooks, applicato alle fatture indicate; ciò che non è applicato resta come credito sul suo conto. Non gli viene inviato nulla.",
+    "Erfasst diese Zahlung des Kunden in QuickBooks, verrechnet mit den genannten Rechnungen; was nicht verrechnet wird, bleibt als Guthaben auf seinem Konto. Ihm wird nichts gesendet.",
+  ),
+  number: "input.referenceNumber",
+  subject: "before.customer",
+  names: "before.names",
+  fields: [
+    { label: W.date, kind: "date", after: "input.txnDate" },
+    {
+      label: W.total,
+      kind: "money",
+      after: "input.totalAmount",
+      currencyPath: "input.currency",
+      currency: "USD",
+    },
+    { label: P.method, kind: "ref", after: "before.paymentMethod" },
+    { label: P.referenceNumber, kind: "text", after: "input.referenceNumber" },
+    { label: P.depositTo, kind: "text", after: "before.depositTo" },
+    {
+      label: P.applied,
+      kind: "lines",
+      after: "input.lines",
+      currencyPath: "input.currency",
+      columns: { amount: "amount", refs: [{ key: "invoiceId", names: "invoices" }] },
+    },
+    {
+      label: P.unapplied,
+      kind: "money",
+      after: "before.unapplied",
+      currencyPath: "input.currency",
+      currency: "USD",
+    },
+    { label: W.memo, kind: "text", after: "input.privateNote" },
+  ],
+};
+
+/** What the lines take, and what is left as a credit; refused when they take more than was paid. */
+function paymentSplit(input: PaymentCreateInput): { applied: string; unapplied: string } {
+  const applied = sum(input.lines.map((l) => l.amount));
+  if (dec(applied).greaterThan(dec(input.totalAmount))) {
+    throw new QboApiError(
+      422,
+      "OVER_APPLIED",
+      `the invoices take ${dec(applied).toFixed(2)}, more than the ${input.totalAmount} received`,
+      false,
+    );
+  }
+  return { applied, unapplied: sum([input.totalAmount, dec(applied).negated().toString()]) };
+}
+
+type Invoice = ReturnType<typeof toInvoice>;
+
+/**
+ * The invoices the lines pay: each the customer's, in the payment's currency, and (unless the
+ * payment is already made) open for at least what the line pays.
+ */
+async function paidInvoices(
+  client: QboClient,
+  input: PaymentCreateInput,
+  balances: boolean,
+): Promise<Invoice[]> {
+  if (input.lines.length === 0) return [];
+  const { rows } = await client.query(
+    `select * from Invoice where Id in (${input.lines.map((l) => qboLiteral(l.invoiceId)).join(", ")}) maxresults 1000`,
+    "Invoice",
+  );
+  const found = new Map(rows.map((r) => toInvoice(r)).map((i) => [i.id, i]));
+  const currencies = new Set<string>();
+  const out: Invoice[] = [];
+  for (const l of input.lines) {
+    const inv = found.get(l.invoiceId);
+    if (!inv) {
+      throw new QboApiError(
+        422,
+        "UNKNOWN_INVOICE",
+        `invoice ${l.invoiceId} isn't one of this company's invoices`,
+        false,
+      );
+    }
+    const name = inv.docNumber ?? inv.id;
+    if (inv.customer.id !== input.customerId) {
+      throw new QboApiError(
+        422,
+        "OTHER_CUSTOMER",
+        `invoice ${name} is to ${inv.customer.name ?? `customer ${inv.customer.id}`}, not to the customer who paid`,
+        false,
+      );
+    }
+    currencies.add(inv.currency.toUpperCase());
+    if (balances && dec(l.amount).greaterThan(dec(inv.balance))) {
+      throw new QboApiError(
+        422,
+        "OVER_BALANCE",
+        `${l.amount} is more than invoice ${name}'s open balance of ${dec(inv.balance).toFixed(2)}`,
+        false,
+      );
+    }
+    out.push(inv);
+  }
+  const currency = input.currency ?? [...currencies][0];
+  if (currencies.size > 1 || (currency && [...currencies].some((c) => c !== currency))) {
+    throw new QboApiError(
+      422,
+      "CURRENCY_MISMATCH",
+      "the invoices a payment pays must all be in the payment's currency",
+      false,
+    );
+  }
+  return out;
+}
+
+/** The payment method by the name QuickBooks has for it, active, or a refusal naming those it has. */
+async function paymentMethodNamed(
+  client: QboClient,
+  name: string,
+): Promise<{ id: string; name: string }> {
+  // UNCHECKED (NOTES.md): `select * from PaymentMethod` lists the company's methods (a short list).
+  const { rows } = await client.query(
+    "select * from PaymentMethod maxresults 1000",
+    "PaymentMethod",
+  );
+  const all = (rows as Record<string, unknown>[]).filter((r) => r.Active !== false);
+  const hit = all.find(
+    (r) => typeof r.Name === "string" && normalizeQboName(r.Name) === normalizeQboName(name),
+  );
+  if (!hit) {
+    const known = all.map((r) => String(r.Name)).join(", ");
+    throw new QboApiError(
+      422,
+      "UNKNOWN_PAYMENT_METHOD",
+      `QuickBooks has no payment method "${name}"${known ? ` (it has ${known})` : ""}`,
+      false,
+    );
+  }
+  return { id: String(hit.Id), name: String(hit.Name) };
+}
+
+/** Where the money went: a bank or other current asset account of the company, active. */
+async function depositAccount(client: QboClient, id: string): Promise<string> {
+  const raw = await client.read("Account", id);
+  const a = raw ? toAccount(raw) : null;
+  if (!a?.active) {
+    throw new QboApiError(
+      422,
+      "UNKNOWN_ACCOUNT",
+      `account ${id} isn't one of this company's active accounts in QuickBooks`,
+      false,
+    );
+  }
+  // UNCHECKED (NOTES.md): a payment is deposited to a Bank or Other Current Asset account.
+  if (a.accountType !== "Bank" && a.accountType !== "Other Current Asset") {
+    throw new QboApiError(
+      422,
+      "WRONG_ACCOUNT_TYPE",
+      `${a.name} is a ${a.accountType ?? "non-bank"} account; a payment goes to a bank or other current asset account`,
+      false,
+    );
+  }
+  return a.fullyQualifiedName;
+}
+
+/** The customer's payments in QuickBooks now, as QuickBooks has them. */
+async function customerPayments(
+  client: QboClient,
+  customerId: string,
+): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  for (let p = 0; p < PAGES; p++) {
+    // UNCHECKED (NOTES.md): Payment filters on CustomerRef, as Invoice does.
+    const { rows } = await client.query(
+      `select * from Payment where CustomerRef = ${qboLiteral(customerId)} orderby Id startposition ${p * PAGE + 1} maxresults ${PAGE}`,
+      "Payment",
+    );
+    out.push(...(rows as Record<string, unknown>[]));
+    if (rows.length < PAGE) return out;
+  }
+  throw new QboApiError(
+    422,
+    "TOO_MANY_RECORDS",
+    "this customer has too many payments to check for a duplicate",
+    false,
+  );
+}
+
+const noteOf = (r: Record<string, unknown>) =>
+  typeof r.PrivateNote === "string" ? r.PrivateNote : "";
+const refNumber = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** This change's own payment: the customer's, with its mark and its total. */
+function ourPayment(r: Record<string, unknown>, input: PaymentCreateInput): boolean {
+  return (
+    noteOf(r).includes(paymentMark(input.reference)) &&
+    dec(toPayment(r).total).equals(dec(input.totalAmount))
+  );
+}
+
+/** Another payment of the customer's that this one would repeat: the same mark or number. */
+function duplicatePayment(
+  live: Record<string, unknown>[],
+  input: PaymentCreateInput,
+): QboDuplicateSalesError | null {
+  const marked = live.find((r) => noteOf(r).includes(paymentMark(input.reference)));
+  if (marked) {
+    return new QboDuplicateSalesError(
+      "DUPLICATE_PAYMENT",
+      `a payment marked ${input.reference} is already in QuickBooks (${String(marked.Id)})`,
+    );
+  }
+  const number = input.referenceNumber;
+  const same = number
+    ? live.find(
+        (r) =>
+          typeof r.PaymentRefNum === "string" && refNumber(r.PaymentRefNum) === refNumber(number),
+      )
+    : undefined;
+  if (same) {
+    const p = toPayment(same);
+    return new QboDuplicateSalesError(
+      "DUPLICATE_PAYMENT",
+      `a payment ${number} from this customer is already in QuickBooks (${p.id}, ${dec(p.total).toFixed(2)} on ${p.txnDate ?? "no date"})`,
+    );
+  }
+  return null;
+}
+
+// DECISION: what an agent names is the method's name, not an id: QuickBooks' payment methods are a
+// short list ("Cash", "Check", "Visa") with no read tool of their own, so the name is resolved to
+// the company's method here, and an unknown one is refused with the names it has.
+export function paymentCreateTool(clientFor: ClientFor): ToolDefinition {
+  /** Everything a person reads on the card; `balances` false when the payment is already made. */
+  const look = async (client: QboClient, input: PaymentCreateInput, balances: boolean) => {
+    const { unapplied } = paymentSplit(input);
+    const customer = await companyCustomer(client, input.customerId);
+    const invoices = await paidInvoices(client, input, balances);
+    const paymentMethod = input.paymentMethod
+      ? await paymentMethodNamed(client, input.paymentMethod)
+      : null;
+    const depositTo = input.depositToAccountId
+      ? await depositAccount(client, input.depositToAccountId)
+      : // UNCHECKED (NOTES.md): with no DepositToAccountRef, QuickBooks puts it in Undeposited Funds.
+        "Undeposited Funds";
+    return {
+      customer,
+      paymentMethod,
+      depositTo,
+      invoices: invoices.map((i) => ({ id: i.id, docNumber: i.docNumber, balance: i.balance })),
+      unapplied,
+      names: { invoices: Object.fromEntries(invoices.map((i) => [i.id, i.docNumber ?? i.id])) },
+    };
+  };
+  return defineWriteTool({
+    id: QBO_TOOLS.paymentCreate,
+    entity: "payment",
+    description:
+      "Record a payment received from a customer in QuickBooks: the customer or job, date, total received, payment method (by name, e.g. Check), reference number (e.g. the check's number), the account it was deposited to (Undeposited Funds if none) and the invoices it pays with the amount on each, with a reference marked in its private note. What the lines don't take stays a credit on the customer's account; no lines records it wholly as a credit. Refused if the lines take more than was received or more than an invoice's open balance, an invoice is another customer's, or a payment with the same mark or reference number from the customer is there. Sends nothing to the customer.",
+    verb: "create",
+    // R5: none until a qbo.payment.void tool is registered; delete stays off (docs/plan.md §9).
+    undo: { kind: "none" },
+    summary: "Recorded a payment of {{total}} from a customer",
+    amount: { path: "totalAmount", currencyPath: "currency", currency: "USD" },
+    display: paymentCreateDisplay,
+    counterparty: { kind: "customer", path: "before.customer" },
+    input: PaymentCreateInput,
+    output: z.object({
+      id: z.string(),
+      syncToken: z.string(),
+      total: DecimalString,
+      unapplied: DecimalString,
+      applied: z.array(z.object({ invoiceId: z.string(), amount: DecimalString })),
+      alreadyDone: z.boolean(),
+    }),
+    testOutput: (input) => ({
+      ...QBO_STAND_IN,
+      total: input.totalAmount,
+      unapplied: paymentSplit(input).unapplied,
+      applied: input.lines,
+    }),
+    // DECISION: a new payment has no prior state; `before` keeps what the card names (the
+    // customer, the method, where it went, each invoice's open balance before it, the credit left).
+    beforeSchema: z.object({
+      customer: Named,
+      paymentMethod: Named.nullable(),
+      depositTo: z.string(),
+      invoices: z.array(
+        z.object({ id: z.string(), docNumber: z.string().nullable(), balance: DecimalString }),
+      ),
+      unapplied: DecimalString,
+      names: z.object({ invoices: z.record(z.string(), z.string()) }),
+    }),
+    async before(input, ctx) {
+      const client = await clientFor(ctx);
+      paymentSplit(input);
+      const live = await customerPayments(client, input.customerId);
+      // As for a new invoice: only right before writing (the action's key) can a payment with the
+      // mark be this change's own earlier write, whose invoices it has already paid down.
+      const ours = "idempotencyKey" in ctx && live.some((r) => ourPayment(r, input));
+      if (!ours) {
+        const dup = duplicatePayment(live, input);
+        if (dup) throw dup;
+      }
+      return look(client, input, !ours);
+    },
+    async run(input, ctx) {
+      const client = await clientFor(ctx);
+      paymentSplit(input);
+      const live = await customerPayments(client, input.customerId);
+      const out = (raw: unknown, alreadyDone: boolean) => {
+        const p = toPayment(raw);
+        return {
+          id: p.id,
+          syncToken: p.syncToken,
+          total: p.total,
+          unapplied:
+            p.unapplied ??
+            sum([
+              p.total,
+              dec(sum(p.applied.map((a) => a.amount)))
+                .negated()
+                .toString(),
+            ]),
+          applied: p.applied,
+          alreadyDone,
+        };
+      };
+      const ours = live.find((r) => ourPayment(r, input));
+      if (ours) {
+        ctx.logger.info("payment already recorded", { id: String(ours.Id) });
+        return out(ours, true);
+      }
+      const dup = duplicatePayment(live, input);
+      if (dup) throw dup;
+      const { paymentMethod } = await look(client, input, true);
+      const body = {
+        CustomerRef: { value: input.customerId },
+        TxnDate: input.txnDate,
+        TotalAmt: wire(input.totalAmount),
+        ...(input.currency ? { CurrencyRef: { value: input.currency } } : {}),
+        ...(paymentMethod ? { PaymentMethodRef: { value: paymentMethod.id } } : {}),
+        ...(input.referenceNumber ? { PaymentRefNum: input.referenceNumber } : {}),
+        ...(input.depositToAccountId
+          ? { DepositToAccountRef: { value: input.depositToAccountId } }
+          : {}),
+        // The same mark as an invoice's (`paymentMark` is `invoiceMark`'s form).
+        PrivateNote: invoiceNote(input.privateNote, input.reference),
+        // UNCHECKED (NOTES.md): a payment with no lines is left unapplied (a credit), never
+        // applied to the customer's open invoices by QuickBooks itself.
+        Line: input.lines.map((l) => ({
+          Amount: wire(l.amount),
+          LinkedTxn: [{ TxnId: l.invoiceId, TxnType: "Invoice" }],
+        })),
+      };
+      ctx.logger.info("recording a payment", { lines: input.lines.length });
+      const answer = (await client.post("/payment", body, {
+        requestid: await qboRequestId(ctx.idempotencyKey),
+      })) as Record<string, unknown>;
+      const made = out(answer.Payment, false);
+      const asked = new Map(input.lines.map((l) => [l.invoiceId, dec(l.amount)]));
+      const appliedAsAsked =
+        made.applied.length === asked.size &&
+        made.applied.every((a) => asked.get(a.invoiceId)?.equals(dec(a.amount)) === true);
+      if (!dec(made.total).equals(dec(input.totalAmount)) || !appliedAsAsked) {
+        // QuickBooks applied the payment otherwise than asked: a person looks at it.
+        throw new QboApiError(
+          502,
+          "PAYMENT_CHANGED",
+          `QuickBooks recorded payment ${made.id} for ${made.total} applied otherwise than asked; check it`,
+          false,
+        );
+      }
+      return made;
+    },
+  });
+}
+
 /** The sales writes (owner, 2026-11-29). */
 export function qboSalesTools(clientFor: ClientFor): ToolDefinition[] {
-  return [customerCreateTool(clientFor), itemCreateTool(clientFor), invoiceCreateTool(clientFor)];
+  return [
+    customerCreateTool(clientFor),
+    itemCreateTool(clientFor),
+    invoiceCreateTool(clientFor),
+    paymentCreateTool(clientFor),
+  ];
 }
