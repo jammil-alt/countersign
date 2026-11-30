@@ -378,6 +378,59 @@ describe("back office directory", () => {
     expect(screen.getByTestId("directory-tab-import")).toBeInTheDocument();
   });
 
+  // Owner, 2026-11-30: a made-up person's inbox in the Sandbox: what its agents sent them.
+  it("shows a persona's inbox on their card", async () => {
+    const api = fakeApi({
+      "GET /api/session": () => OPERATOR_SESSION,
+      [`GET /api/ops/clients/${DEMO}`]: () => ({
+        client: { id: DEMO, name: "Sandbox", timezone: "America/Chicago" },
+        agents: [],
+      }),
+      [`GET /api/ops/clients/${DEMO}/directory`]: () => ({
+        people: [pat],
+        organizations: [birch()],
+        pendingSuggestions: 0,
+      }),
+      [`GET /api/ops/clients/${DEMO}/personas/inbox`]: () => ({
+        messages: [
+          {
+            id: "00000000-0000-4000-8000-0000000d0001",
+            at: "2026-11-30T10:00:00.000Z",
+            channel: "email",
+            contact: { id: PAT, name: "Pat Lee" },
+            from: "orders@ridgeline.example",
+            to: "pat@birch.example.com",
+            replyTo: "r-demo+tag@in.mezonas.test",
+            subject: "Friday's delivery",
+            text: "Can you confirm Friday's delivery?",
+            attachments: [
+              {
+                documentId: null,
+                filename: "order.pdf",
+                mimeType: "application/pdf",
+                sizeBytes: 9,
+              },
+            ],
+            via: "kept",
+            runId: "00000000-0000-4000-8000-0000000d0002",
+            agentId: null,
+          },
+        ],
+      }),
+    });
+    renderAt(`/ops/clients/${DEMO}/directory`, api);
+    const toggle = await screen.findByTestId(`directory-person-${PAT}-inbox-toggle`);
+    await userEvent.click(toggle);
+    const list = await screen.findByTestId(`directory-person-${PAT}-inbox`);
+    expect(list).toHaveTextContent("Friday's delivery");
+    expect(list).toHaveTextContent("Kept, not sent");
+    expect(list).toHaveTextContent("Attached: order.pdf");
+    expect(within(list).getByRole("link", { name: "Its run" })).toHaveAttribute(
+      "href",
+      "/ops/runs/00000000-0000-4000-8000-0000000d0002",
+    );
+  });
+
   it("searches the client's directory once typing stops", async () => {
     const queries: string[] = [];
     const api = fakeApi({
