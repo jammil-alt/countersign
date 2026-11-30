@@ -17,6 +17,7 @@ import {
   EMAIL_SEND_TOOL,
   EmailBlockedError,
   type EmailServices,
+  redirectedReply,
   taggedReplyTo,
 } from "./index";
 
@@ -226,6 +227,26 @@ describe("resend connector", () => {
       inReplyTo: "<run.reach.0@mail.mezonas.test>",
       references: ["<run.reach.0@mail.mezonas.test>"],
       text: "Works for us.",
+    });
+  });
+});
+
+describe("a Sandbox redirect's reply tag (owner, 2026-11-29)", () => {
+  const TAG = "abcdefghijklmnopqrstuvwxyz23456723";
+  it("goes as addressed, with the step's own tag, when nothing redirects", () => {
+    expect(redirectedReply(undefined, null)).toEqual({ replyTag: undefined, record: {} });
+    expect(redirectedReply("ownTag1", null)).toEqual({ replyTag: "ownTag1", record: {} });
+  });
+  it("carries the redirect's tag on a plain send and records where it went", () => {
+    expect(redirectedReply(undefined, { to: "me@realmail.co", replyTag: TAG })).toEqual({
+      replyTag: TAG,
+      record: { deliveredTo: "me@realmail.co", replyTag: TAG },
+    });
+  });
+  it("keeps a reach-out's own tag: its reply answers the reach-out, as before", () => {
+    expect(redirectedReply("ownTag1", { to: "me@realmail.co", replyTag: TAG })).toEqual({
+      replyTag: "ownTag1",
+      record: { deliveredTo: "me@realmail.co" },
     });
   });
 });

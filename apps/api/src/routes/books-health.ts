@@ -90,6 +90,8 @@ async function reconciledThrough(
     .where(
       and(
         eq(reconciliation.tenantId, tenantId),
+        // Owner, 2026-11-28: Bookkeeping's own; another area's never says an account is reconciled.
+        eq(reconciliation.area, "bookkeeping"),
         eq(reconciliation.status, "signed_off"),
         sql`strpos(${reconciliation.pairKey}, ${marker}) > 0`,
       ),

@@ -70,6 +70,7 @@ import {
 import { meter } from "../metering";
 // P-3: attachments both ways
 import { replyMediaJob } from "../reach/reply-media";
+import { redirectedTextContact } from "../reach/sandbox-replies";
 import { dispatchEvents } from "../runs/dispatch";
 import { connectionCredentials } from "../secrets";
 // P-7: message translation
@@ -293,7 +294,7 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
 
         let contactRow = await findContactByNumber(tx, tenantId, msg.channel, msg.from);
         // v0.14 capture: a WhatsApp contact made above for this message is still a stranger.
-        const knownContact = knownBefore ?? contactRow !== null;
+        let knownContact = knownBefore ?? contactRow !== null;
         if (!contactRow) {
           // DECISION: someone not yet a contact becomes one, with no consent, so their thread and
           // any STOP are kept; consent still has to be given before anyone texts them.
@@ -310,6 +311,16 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
         }
         const keyword = keywordOfInbound(msg);
         if (keyword) contactRow = await applyKeyword(tx, contactRow, keyword, msg.channel, now);
+        // Owner, 2026-11-29: in the Sandbox, a text from where a plain send was redirected is the
+        // contact's it was for (the operator plays them), unless a redirected reach-out claims it.
+        // A keyword (STOP, START, HELP) stays the sender's own.
+        const playing = keyword
+          ? null
+          : await redirectedTextContact(tx, tenantId, { from: msg.from, channel: msg.channel });
+        if (playing) {
+          contactRow = playing;
+          knownContact = true;
+        }
         // P-3: a reply to an open reach-out keeps its PDFs and images (docs/plan.md §1.65).
         replyMedia = await replyMediaJob(tx, {
           tenantId,

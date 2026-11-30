@@ -288,8 +288,15 @@ export function refusalReason(error: unknown): string {
 export interface EmailServices {
   /** The contact with this address, with email consent, not opted out. */
   checkSend(input: { to: string; now: Date }): Promise<EmailSendCheck>;
-  /** Owner, 2026-11-29: where this send goes instead (the Sandbox); absent or null: as addressed. */
-  deliverTo?(input: { to: string; name: string }): Promise<SendDelivery | null>;
+  /**
+   * Owner, 2026-11-29: where this send goes instead (the Sandbox); absent or null: as addressed.
+   * With the action's key, a redirect carries the reply tag kept for it.
+   */
+  deliverTo?(input: {
+    to: string;
+    name: string;
+    idempotencyKey?: string;
+  }): Promise<SendDelivery | null>;
   /** Records that a send is starting, before the provider is called; the first per key stands. */
   startAttempt?(attempt: EmailSendAttempt): Promise<void>;
   /** The newest send started under this key, if any, with `attempt` and `refused`. */
@@ -317,7 +324,27 @@ export interface EmailServices {
     text: string;
     idempotencyKey: string;
     sentAt: Date;
+    /** Owner, 2026-11-29: where a Sandbox redirect sent it, and the reply tag it went with. */
+    deliveredTo?: string;
+    replyTag?: string;
   }): Promise<void>;
+}
+
+/**
+ * The reply tag a send goes with, and what its record keeps of a Sandbox redirect: the step's own
+ * tag (a reach-out's) when it has one, else the redirect's, so the operator's reply to a plain send
+ * comes back tagged and answers as the contact it was for.
+ */
+export function redirectedReply(
+  stepTag: string | undefined,
+  delivery: { to: string; replyTag?: string } | null,
+): { replyTag: string | undefined; record: { deliveredTo?: string; replyTag?: string } } {
+  if (!delivery) return { replyTag: stepTag, record: {} };
+  const own = stepTag === undefined ? delivery.replyTag : undefined;
+  return {
+    replyTag: stepTag ?? own,
+    record: { deliveredTo: delivery.to, ...(own ? { replyTag: own } : {}) },
+  };
 }
 
 export class EmailBlockedError extends Error {
@@ -419,9 +446,14 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
           // to its delivery address instead, its subject naming who it was for.
           const delivery =
-            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+            (await services.deliverTo?.({
+              to: input.to,
+              name: check.contact.name,
+              idempotencyKey: ctx.idempotencyKey,
+            })) ?? null;
           if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
           const deliverTo = delivery ? delivery.to : input.to;
+          const redirected = redirectedReply(input.replyTag, delivery);
           const subject = delivery
             ? redirectedSubject(input.subject, check.contact.name)
             : input.subject;
@@ -431,7 +463,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const creds = ResendCredentials.parse(await requireCredentials(ctx.credentials));
           const from = fromAddress(config);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
-          const replyTo = reachReplyTo(config.replyTo, input.replyTag);
+          const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
           const messageId = `<${ctx.idempotencyKey.replace(/[^A-Za-z0-9.-]/g, ".")}@${config.sendingDomain}>`;
           const res = z.object({ id: z.string() }).parse(
@@ -481,6 +513,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
             text: input.text,
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
+            ...redirected.record,
           });
           return output;
         },

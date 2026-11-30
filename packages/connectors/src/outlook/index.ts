@@ -49,6 +49,7 @@ import {
   EmailSendInput,
   EmailSendOutput,
   type EmailServices,
+  redirectedReply,
   refusalReason,
   sendRefusedStatus,
 } from "../resend/index";
@@ -375,10 +376,15 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
           // Owner, 2026-11-29: the Sandbox is sealed: to anyone but its own people, the email goes
           // to its delivery address instead, its subject naming who it was for.
           const delivery =
-            (await services.deliverTo?.({ to: input.to, name: check.contact.name })) ?? null;
+            (await services.deliverTo?.({
+              to: input.to,
+              name: check.contact.name,
+              idempotencyKey: ctx.idempotencyKey,
+            })) ?? null;
           if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
+          const redirected = redirectedReply(input.replyTag, delivery);
           const from = await senderOf(ctx);
-          const replyTo = await replyToFor(services, input.replyTag);
+          const replyTo = await replyToFor(services, redirected.replyTag);
           const ref = await outlookRef(ctx.idempotencyKey);
           // P-3: read from storage for this one send; refused before anything is started.
           const files = await loadOutbound(ctx, input.attachments, OUTLOOK_ATTACHMENT_LIMITS);
@@ -439,6 +445,7 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
             text: input.text,
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
+            ...redirected.record,
           });
           return output;
         },

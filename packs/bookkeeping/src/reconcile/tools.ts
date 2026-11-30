@@ -10,6 +10,7 @@ import { z } from "zod";
 import { defineTool, type PackTool } from "../pack";
 import { bankAccountLink } from "../schema";
 import {
+  BOOKKEEPING_AREA,
   clientTimezone,
   monthPeriod,
   proposeMatch,
@@ -104,6 +105,7 @@ export const pairsTool = defineTool({
           .where(
             and(
               eq(reconciliation.tenantId, ctx.tenantId),
+              eq(reconciliation.area, BOOKKEEPING_AREA),
               eq(reconciliation.pairKey, pairKey),
               ne(reconciliation.status, "superseded"),
             ),

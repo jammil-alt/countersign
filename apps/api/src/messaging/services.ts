@@ -457,6 +457,8 @@ async function recordOutboundTx(
         segments: m.segments,
         contactId: m.contactId,
         idempotencyKey: m.idempotencyKey,
+        // Owner, 2026-11-29: where the Sandbox sent it, so a text back from there is the contact's.
+        ...(m.deliveredTo ? { redirectedTo: m.deliveredTo } : {}),
       },
       syncedAt: m.sentAt,
     })
