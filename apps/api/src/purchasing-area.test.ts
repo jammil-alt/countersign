@@ -482,6 +482,7 @@ describe.skipIf(!h)("the Purchasing area on the platform", () => {
             deliverTo: null,
             notes: null,
             questions: ["Delivery or pickup?"],
+            unreadDocuments: [],
             sources: ["msg-1", bb],
           },
         },
@@ -541,6 +542,7 @@ describe.skipIf(!h)("the Purchasing area on the platform", () => {
     expect(JSON.stringify(first?.messages[2])).toContain(injected);
     // P-9: with no text in its input it can read the run's message (inbound.get).
     expect(first?.tools?.map((t) => (t as { name: string }).name).sort()).toEqual([
+      "docs__get",
       "finish",
       "inbound__get",
       "materials__catalog__match-text",

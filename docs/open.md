@@ -174,6 +174,14 @@ Next:
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
+- [ ] **A takeoff attached to a request to buy** (run R-ce676d, 2026-11-30): Read a request to
+  buy now takes an attachment's lines from its saved reading (`docs.get`).
+  - [ ] The Sandbox's "Material quotes from vendors": its "Takeoff attached?" fork goes to the
+    person only when the read step's `unreadDocuments` isn't empty [check].
+  - [ ] A takeoff that arrives by email is saved and shown as an invoice (vendor = the requester,
+    its number as the invoice number) [code].
+  - [ ] The request's notes repeat the read step's "No purchase request was opened" after the
+    request is opened [code].
 
 ## Where things stand
 
@@ -591,6 +599,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
+- **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
+  instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
+  (2026-11-30, R-ce676d).
 
 ## 18. Docs housekeeping
 
