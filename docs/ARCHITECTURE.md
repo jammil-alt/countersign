@@ -1857,7 +1857,8 @@ runAgent({ tenantId, agentVersionId, skill | task, input, threadId?, runContext 
    approver, showing now / after this change; the step waits for `inbox.resolved`, and on approval the
    action executes once by idempotency key, with its before state. Automatic writes record the same
    action and before state. Test runs (§10.4) never execute external actions, but for a Sandbox test
-   run's message to its test person.
+   run's message to its test person, which (AS8, owner 2026-11-30) goes with nobody's signature when
+   every recipient of the send is the test person, checked as it is sent.
 6. Log `step_run`, `tool_call`, tokens, cost. Outputs of skills with `producesAlerts` must include
    `sources`; outputs without them are rejected.
 
@@ -2513,16 +2514,23 @@ messages go. It is kept on the run's trigger (`trigger.testPeople`, with the ope
   person only, whoever the step names (made up or real): `[Test · For <name>]` before an email's
   subject, `Test · For <name>: ` before a text. Every live check holds (the named person's consent,
   opt-out, autonomy and quiet hours, the test person's own contact's opt-out and consent where there is
-  one, the message's approval). The send is the only external action a test run may execute: the
-  runtime allows it only for a send whose recipient is the test person (`executeAction`). The run
-  waits for the reply as a live run does, and the reply (matched by the address's tag, or by the number
-  the message went to) is that person's answer.
+  one). The send is the only external action a test run may execute: the runtime allows it only for a
+  send whose recipient is the test person (`executeAction`). The run waits for the reply as a live run
+  does, and the reply (matched by the address's tag, or by the number the message went to) is that
+  person's answer.
+- **Test sends go unsigned (AS8, owner 2026-11-30, `docs/agent-setup-plan.md` §8).** A message that
+  goes only to the test person needs nobody's click: the test person is the one who would have
+  clicked. A Contact step's messages all go to the test person, so none is signed (when the test
+  person has no address for the channel, it is signed as before and then not sent). A Send step's
+  email or text goes out unsigned when its every recipient is the test person, decided by code when it
+  is proposed and checked again as it is sent; to anyone else it is held as below and never sent. The
+  gate's refusals (a matrix or grant `off`, the person's autonomy `off`) still hold.
 - **Approvals and decisions.** A write a live run would have asked a person to sign waits for the test
   person's decision on a card of its own in their Your call (never an external action's card); person
-  steps and a conversation's signatures and hand-overs go to them too. A no takes the reject path. A
-  yes is **still not written**: the step records what it would have written, as any test run's write.
-- Test runs never write to a client's tools, and a client agent's test run in a real client never
-  sends, with or without the flag (invariant 8).
+  steps and a conversation's hand-overs go to them too. A no takes the reject path. A yes is **still
+  not written**: the step records what it would have written, as any test run's write.
+- Test runs never write to a client's tools, but for the test sends above, and a client agent's test
+  run in a real client never sends, with or without the flag (invariant 8).
 
 ### 10.5 The workflow builder, run view and merge view (back office)
 
