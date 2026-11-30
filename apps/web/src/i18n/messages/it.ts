@@ -1243,6 +1243,8 @@ export const it: Messages = {
   "knowledge.empty":
     "Ancora niente. Aggiungi con il modulo una domanda che ti fanno spesso, o una regola.",
   "knowledge.add": "Aggiungi",
+  "knowledge.notesHint":
+    "Sloan non salva note per lei, quindi le aggiunga qui. Un dato come l'inizio del suo anno fiscale si aggiunge come policy. I nostri agenti lo usano da quel momento.",
   "knowledge.us": "noi",
   "knowledge.yourTeam": "il tuo team",
   "knowledge.byline": "Versione {version} · {who} · {date}",
@@ -2150,6 +2152,13 @@ export const it: Messages = {
   "home.owner.health.paused": "In pausa",
   "home.owner.week": "Esecuzioni questa settimana: {runs}. Corrette e riprovate: {corrected}.",
   "home.owner.ask": "Chiedi a {name}",
+  "home.owner.covers.purchasing": "Acquisti · fornitori, preventivi, prezzi e fatture",
+  "home.owner.covers.sales": "Vendite · preventivi, solleciti e il suo CRM",
+  "home.owner.covers.receivables": "Incassi · fatture scadute e date promesse",
+  "home.owner.covers.bookkeeping":
+    "Contabilità · movimenti di banca e carta, i suoi libri e la riconciliazione",
+  "home.owner.covers.marketing": "Marketing · il suo sito, la ricerca e i contenuti",
+  "home.owner.covers.general": "Operazioni · promemoria, fogli ore e attività tra le aree",
   "home.ideas": "Idee per te",
   "home.ideas.ask": "Chiedici di questo",
   "home.ideas.prompt": "Dimmi di più su {title}.",

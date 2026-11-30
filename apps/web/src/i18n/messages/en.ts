@@ -1198,6 +1198,8 @@ export const en = {
   "knowledge.empty":
     "Nothing here yet. Add a question you're often asked, or a policy, with the form.",
   "knowledge.add": "Add",
+  "knowledge.notesHint":
+    "Sloan doesn't save notes for you, so add them here. A fact such as when your fiscal year starts goes in as a policy. Our agents use it from then on.",
   "knowledge.us": "us",
   "knowledge.yourTeam": "your team",
   "knowledge.byline": "Version {version} · {who} · {date}",
@@ -2082,6 +2084,13 @@ export const en = {
   "home.owner.health.paused": "Paused",
   "home.owner.week": "Runs this week: {runs}. Corrected and tried again: {corrected}.",
   "home.owner.ask": "Ask {name}",
+  "home.owner.covers.purchasing": "Purchasing · vendors, quotes, prices and bills",
+  "home.owner.covers.sales": "Sales · quotes, follow-ups and your CRM",
+  "home.owner.covers.receivables": "Getting paid · overdue invoices and promised dates",
+  "home.owner.covers.bookkeeping":
+    "Bookkeeping · bank and card transactions, your books and reconciling",
+  "home.owner.covers.marketing": "Marketing · your website, search and content",
+  "home.owner.covers.general": "Operations · reminders, timesheets and jobs between areas",
   "home.ideas": "Ideas for you",
   "home.ideas.ask": "Ask us about this",
   "home.ideas.prompt": "Tell me more about {title}.",
