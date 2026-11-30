@@ -1588,8 +1588,10 @@ page, never ours.
 
 **Unusual activity alerts** (`docs/plan.md` §1.245). Every 5 minutes the audit log's last hour is
 checked: a person past 1,000 reads of a client in an hour, 150 document reads, or 3 exports in a
-day raises a to-do ("Unusual activity: …") for the operators who serve the client, an email to the
-security officer and a Sentry warning, once an hour at most. Open Security → Audit log for that
+day (starting a client data export, or downloading the accountant export or the audit log; looking
+at the exports list isn't one) raises a to-do ("Unusual activity: …") for the operators who serve
+the client, an email to the security officer and a Sentry warning, once an hour at most for reads
+and once a day for exports. The Sandbox client is left out: its data is made up. Open Security → Audit log for that
 person. If it isn't expected, lock the client down (above) and remove the person's access (§1.3 for
 an operator; the client's admin, or Team, for one of theirs). Nothing is locked for you. The limits
 are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
