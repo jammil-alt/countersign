@@ -456,6 +456,12 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   (until then `no_training` is In review on every AI agent) [code]; confirm our Gemini key is on a
   billed project [owner]; accept that Intuit grants what we ask, or leave K21 open [decision];
   adopt the two retention rows as policy [owner].
+- Autonomy and What if (`docs/plan.md` §1.253): on a template too, read against no client
+  (each step's own settings, the client's connections only able to tighten) [code]; What if
+  reads the SOP's outline, not a step's own rules or a skill's instructions, so a rule-level
+  scenario may be answered from the step's purpose alone [decision]; keep a walk-through as a
+  test case ("Save as a test case") [code]; the Builder's chat answering "what would happen
+  if…" during a build with the same call [code]; look at both on staging [check].
 
 ## 12. Run quality: the verifier, evals, metering and costs
 

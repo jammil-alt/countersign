@@ -250,7 +250,12 @@ function Body(
     enabled: offer === null,
   });
   useLeaveGuard(dirty);
-  const [selection, setSelection] = useState<string | null>(null);
+  // §1.253: `#step-<id>` (the Autonomy tab's Open step) opens with that step's settings open.
+  const [selection, setSelection] = useState<string | null>(() =>
+    typeof window !== "undefined" && window.location.hash.startsWith("#step-")
+      ? decodeURIComponent(window.location.hash.slice("#step-".length))
+      : null,
+  );
   const [addAt, setAddAt] = useState<InsertPoint | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const [view, setView] = useState<FlowView>(props.view === "steps" ? "list" : "chart");
