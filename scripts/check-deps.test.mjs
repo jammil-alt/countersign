@@ -279,33 +279,35 @@ test("nothing may depend on apps/desktop", () => {
   assert.match(r.out, /the desktop app, not a library/);
 });
 
-const pentest = (deps, src = 'import { routes } from "@countersign/core";\n') => ({
+const pentest = (deps, src = 'import { z } from "zod";\n') => ({
   "tools/pentest/package.json": { name: "@countersign/pentest", dependencies: deps },
   "tools/pentest/src/index.ts": src,
 });
 
-test("tools/pentest may depend on core", () => {
-  const r = check({ ...core, ...pentest({ "@countersign/core": "workspace:*" }) });
+test("tools/pentest may use outside packages", () => {
+  const r = check({ ...core, ...pentest({ zod: "^4" }) });
   assert.equal(r.ok, true, r.out);
 });
 
-test("tools/pentest may not depend on the database or any other workspace package", () => {
+test("tools/pentest may not depend on any workspace package", () => {
   const r = check({
     ...core,
-    ...db,
     ...pentest(
-      { "@countersign/core": "workspace:*", "@countersign/db": "workspace:*" },
-      'import { withTenant } from "@countersign/db";\n',
+      { "@countersign/core": "workspace:*" },
+      'import { routes } from "@countersign/core";\n',
     ),
   });
   assert.equal(r.ok, false);
-  assert.match(r.out, /tools\/pentest\/package.json: may depend only on @countersign\/core/);
+  assert.match(
+    r.out,
+    /tools\/pentest\/package.json: may depend on no workspace package, not @countersign\/core/,
+  );
 });
 
 test("nothing may depend on tools/pentest", () => {
   const r = check({
     ...core,
-    ...pentest({ "@countersign/core": "workspace:*" }),
+    ...pentest({ zod: "^4" }),
     "packages/agents/package.json": {
       name: "@countersign/agents",
       dependencies: { "@countersign/pentest": "workspace:*" },

@@ -13,7 +13,8 @@
       "!fixtures/llm",
       "!docs/design",
       "!packages/design-system",
-      "!apps/site/src/logos"
+      "!apps/site/src/logos",
+      "!apps/api/route-list.json"
     ]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

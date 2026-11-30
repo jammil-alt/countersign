@@ -2,7 +2,6 @@ packages:
   - apps/*
   - packages/*
   - packs/*
-  - tools/*
 allowBuilds:
   esbuild: true
   workerd: true
