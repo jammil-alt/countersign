@@ -5,7 +5,8 @@
 // (`activationIssues`), the setup checklist and its progress, the connections and what the agent
 // still needs on them (`gapsOf`), the test runs of the version, the template's newer version
 // (`updateInfo`), the triggers' people filters and channels, the seats and the scope's signature.
-// Read only: it changes nothing.
+// Read only: it changes nothing. AS5: the client's side reads the same facts (`agentSetupFacts` with
+// `client`), without ours, in the portal's transaction.
 
 import {
   type AgentRow,
@@ -34,7 +35,9 @@ import {
   type CheckProblem,
   connectionLabel,
   DEFAULT_OWNER_AREA,
+  documentEventsOf,
   type GrantLimits,
+  INBOUND_MESSAGE_EVENT,
   type InboundFact,
   OwnerArea,
   type PeopleFilter,
@@ -43,7 +46,9 @@ import {
   readAgentGuide,
   readStageState,
   readTenantGuide,
+  SETUP_TRIES_MAX,
   type SendersFact,
+  seatKindOf,
   seatLabelOf,
   setupView,
   stepPlaces,
@@ -55,12 +60,13 @@ import {
   appUser,
   connection,
   contact,
+  event,
   membership,
   run,
   type Tx,
   tenant,
 } from "@countersign/db";
-import { and, desc, eq, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, or, type SQL, sql } from "drizzle-orm";
 import { bundleNeeds, connectorName, gapsOf, gapWords } from "../connector-access/service";
 import type { HandlerCtx } from "../http";
 import { agentAddresses } from "../triggers/list";
@@ -141,8 +147,12 @@ function senderWords(from: PeopleFilter): string[] {
   return out;
 }
 
-/** How many of the client's people a trigger's filter matches (contacts and members). */
-async function sendersMatching(tx: Tx, tenantId: string, from: PeopleFilter): Promise<number> {
+/** How many of the client's people the filter matches, and the first few contacts' names. */
+async function sendersMatching(
+  tx: Tx,
+  tenantId: string,
+  from: PeopleFilter,
+): Promise<{ n: number; people: string[] }> {
   const terms: SQL[] = [];
   if (from.contactIds?.length) terms.push(inArray(contact.id, from.contactIds));
   if (from.relationships?.length) terms.push(inArray(contact.relationship, from.relationships));
@@ -156,12 +166,20 @@ async function sendersMatching(tx: Tx, tenantId: string, from: PeopleFilter): Pr
     );
   }
   let n = 0;
+  const people: string[] = [];
   if (terms.length > 0) {
-    const [row] = await tx
-      .select({ n: sql<number>`count(*)::int` })
-      .from(contact)
-      .where(and(eq(contact.tenantId, tenantId), or(...terms)));
+    const where = and(eq(contact.tenantId, tenantId), or(...terms));
+    const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(contact).where(where);
     n += row?.n ?? 0;
+    if (n > 0) {
+      const named = await tx
+        .select({ name: contact.name })
+        .from(contact)
+        .where(where)
+        .orderBy(contact.name)
+        .limit(SENDER_NAMES);
+      people.push(...named.map((c) => c.name));
+    }
   }
   if (from.clientRoles?.length) {
     const [row] = await tx
@@ -170,7 +188,23 @@ async function sendersMatching(tx: Tx, tenantId: string, from: PeopleFilter): Pr
       .where(and(eq(membership.tenantId, tenantId), inArray(membership.role, from.clientRoles)));
     n += row?.n ?? 0;
   }
-  return n;
+  return { n, people };
+}
+
+/** How many names "Who sends it work?" shows. */
+const SENDER_NAMES = 8;
+
+/**
+ * AS5: what the client marks someone with so the filter takes them: its first tag (which keeps
+ * the person's relationship), else its first relationship; null when it names neither.
+ */
+// DECISION: a tag first: adding one changes nothing else about the person, where setting a
+// relationship replaces theirs.
+export function senderMarks(from: PeopleFilter): { tag: string } | { relationship: string } | null {
+  const tag = from.tags?.map((t) => t.trim()).find(Boolean);
+  if (tag) return { tag };
+  const relationship = from.relationships?.[0];
+  return relationship ? { relationship } : null;
 }
 
 /** The tools the version needs, and where each stands at the client. */
@@ -392,11 +426,68 @@ async function inboundFacts(
       });
     }
   }
+  for (const i of out) {
+    if (i.ready === "yes") i.received = await firstReceived(tx, row, i.channel);
+  }
   return out;
+}
+
+/**
+ * AS5: the first message to the agent on a channel from one of the client's people since the item
+ * was asked: an `inbound.message` the agent took from a known contact (a message from anyone else
+ * is never stored, ./triggers/inbound-email.ts).
+ */
+// DECISION: the item counts as asked from when the agent was put in the client (its row's
+// creation): the list asks for the test message from then on, and nothing else records a time.
+async function firstReceived(
+  tx: Tx,
+  row: AgentRow,
+  channel: InboundFact["channel"],
+): Promise<NonNullable<InboundFact["received"]> | null> {
+  const tenantId = row.tenantId as string;
+  const [hit] = await tx
+    .select({ at: event.createdAt, contactId: sql<string | null>`${event.payload}->>'contactId'` })
+    .from(event)
+    .where(
+      and(
+        eq(event.tenantId, tenantId),
+        eq(event.type, INBOUND_MESSAGE_EVENT),
+        gte(event.createdAt, row.createdAt),
+        sql`${event.payload}->>'agentId' = ${row.id}`,
+        sql`${event.payload}->>'channel' = ${channel}`,
+        sql`${event.payload}->>'contactId' is not null`,
+      ),
+    )
+    .orderBy(event.createdAt)
+    .limit(1);
+  if (!hit) return null;
+  const names = hit.contactId ? await peopleNames(tx, tenantId, [], [hit.contactId]) : new Map();
+  return {
+    at: hit.at.toISOString(),
+    fromName: (hit.contactId && names.get(hit.contactId)) || null,
+  };
 }
 
 /** The whole list for one client agent. */
 export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetupList> {
+  const { facts, head } = await agentSetupFacts(ctx, row);
+  return buildAgentSetupList(facts, head);
+}
+
+/**
+ * The facts the list is made from. `client`: only what the client's side reads (AS5), in the
+ * portal's transaction: ours (the template, the publish and activation checks, the test runs and
+ * the area) is left at a value that shows nothing, and never read there.
+ */
+export async function agentSetupFacts(
+  ctx: Ctx,
+  row: AgentRow,
+  opts: { client?: boolean } = {},
+): Promise<{
+  facts: AgentSetupFacts;
+  head: Pick<AgentSetupList, "agentId" | "stage" | "version">;
+}> {
+  const ours = !opts.client;
   const { tx, services } = ctx;
   const { platform } = services;
   const tenantId = row.tenantId as string;
@@ -415,9 +506,10 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
   const bundle = v ? (v.bundle as AgentBundle) : null;
 
   // The template, its version this copy came from, and the newer one, if any.
+  // (A template isn't the client's: the portal's transaction can't read it, and doesn't try.)
   let template: AgentRow | null = null;
-  if (row.templateId) template = await getAgent(tx, row.templateId).catch(() => null);
-  const baseId = v?.basedOnTemplateVersionId ?? null;
+  if (row.templateId && ours) template = await getAgent(tx, row.templateId).catch(() => null);
+  const baseId = ours ? (v?.basedOnTemplateVersionId ?? null) : null;
   const base = baseId ? await getVersion(tx, baseId).catch(() => null) : null;
   let current: AgentSetupFacts["current"] = null;
   if (template) {
@@ -434,14 +526,15 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
 
   // The activation check of the listed version, by kind: packs, and what the publish check
   // doesn't say (a skill or automation the client can't reach).
-  const issues = v
-    ? await activationIssues(tx, {
-        agentId: row.id,
-        ctx: platform.ctx,
-        versionId: v.id,
-        requireTestRun: false,
-      })
-    : [];
+  const issues =
+    v && ours
+      ? await activationIssues(tx, {
+          agentId: row.id,
+          ctx: platform.ctx,
+          versionId: v.id,
+          requireTestRun: false,
+        })
+      : [];
   const packsOff = issues.flatMap((i) =>
     i.code === "pack_off" && i.pack
       ? [platform.packs.find((p) => p.manifest.id === i.pack)?.manifest.name ?? i.pack]
@@ -452,15 +545,16 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
     .map((i) => i.message);
 
   // The area: set by us, else the template's, else its skills' packs; never General unseen.
-  const packs = bundle
-    ? [
-        ...new Set(
-          Object.values(
-            (await skillContext(tx, { tenantId, bundle, catalog: platform.catalog })).skills,
-          ).flatMap((s) => s.requiresPacks),
-        ),
-      ]
-    : [];
+  const packs =
+    bundle && ours
+      ? [
+          ...new Set(
+            Object.values(
+              (await skillContext(tx, { tenantId, bundle, catalog: platform.catalog })).skills,
+            ).flatMap((s) => s.requiresPacks),
+          ),
+        ]
+      : [];
   const area = processArea({
     set: row.area,
     declared: bundle?.definition.area,
@@ -491,6 +585,8 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
       role: r.role,
       label: seatLabelOf(r),
       required: r.required,
+      kind: seatKindOf(r),
+      description: r.description?.trim() || null,
       who: [...who, ...backups.map((n) => `backup ${n}`)],
     };
   });
@@ -505,12 +601,15 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
       for (const c of t.on.channels) channels.add(c);
       // A command or a question to Sloan comes from the client's own team: nobody to name.
       if (!t.on.channels.some((c) => c === "email" || c === "sms" || c === "whatsapp")) continue;
+      const matching = await sendersMatching(tx, tenantId, t.on.from);
       senders.push({
         id: `${w.slug}.${t.id}`,
         workflow: w.slug,
         workflowName: w.name,
         who: senderWords(t.on.from),
-        matches: await sendersMatching(tx, tenantId, t.on.from),
+        matches: matching.n,
+        marks: senderMarks(t.on.from),
+        people: matching.people,
       });
     }
   }
@@ -524,7 +623,22 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
           await setupFacts(tx, row, platform.ctx, v?.bundle),
         )
       : null;
-  const signed = readAgentGuide(row.stageState).scope;
+  const guide = readAgentGuide(row.stageState);
+  const signed = guide.scope;
+  // AS5: Try it on a real one, for an agent that starts from a document (See it work tries it on
+  // one), or one tried already.
+  const tried = [...(guide.tries ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+  const triable = bundle !== null && documentEventsOf(bundle).length > 0;
+  const tries: AgentSetupFacts["tries"] =
+    triable || tried.length > 0
+      ? {
+          count: tried.length,
+          max: SETUP_TRIES_MAX,
+          last: tried[0]
+            ? { title: tried[0].title, at: tried[0].at, byName: tried[0].byName }
+            : null,
+        }
+      : undefined;
   // The scope is signed for the version the portal's SOP reads: the live one, else the latest.
   const scopeVersion = row.liveVersionId
     ? row.liveVersionId === v?.id
@@ -546,8 +660,9 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
     tools: bundle ? await toolFacts(ctx, row, bundle, client?.settings) : [],
     packsOff,
     current,
-    checks:
-      v && bundle
+    checks: !ours
+      ? { problems: [], steps: 0 }
+      : v && bundle
         ? await checkProblems(ctx, row, v, bundle, extra)
         : {
             problems: [
@@ -555,9 +670,10 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
             ],
             steps: 0,
           },
-    test: v
-      ? await testFacts(tx, row, v)
-      : { version: null, passed: null, going: null, failed: null, earlier: false },
+    test:
+      v && ours
+        ? await testFacts(tx, row, v)
+        : { version: null, passed: null, going: null, failed: null, earlier: false },
     seats,
     senders,
     inbound: await inboundFacts(ctx, row, channels),
@@ -566,6 +682,7 @@ export async function agentSetupList(ctx: Ctx, row: AgentRow): Promise<AgentSetu
       version: scopeVersion,
       signed: signed ? { byName: signed.byName, at: signed.at, version: signed.version } : null,
     },
+    ...(tries ? { tries } : {}),
   };
-  return buildAgentSetupList(facts, head);
+  return { facts, head };
 }

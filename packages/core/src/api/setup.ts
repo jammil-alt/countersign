@@ -8,6 +8,7 @@ import { z } from "zod";
 import { isUuid } from "../ids";
 import { AgentStage } from "../lifecycle/stage";
 import { AgentSetupList } from "../setup/agent-list";
+import { ClientAgentSetup, ClientSetupLine } from "../setup/client-list";
 import { SetupItemId } from "../setup/item";
 import { SetupView } from "../setup/view";
 import { defineRoute } from "./contract";
@@ -40,7 +41,52 @@ export const SetupItemBody = z.strictObject({
 });
 export type SetupItemBody = z.infer<typeof SetupItemBody>;
 
+/**
+ * AS5: "Who sends it work?": people picked from the client's team and directory, marked so the
+ * trigger takes them (its tag, else its relationship). A team member with no contact gets one.
+ */
+export const SetupSendersBody = z
+  .strictObject({
+    contactIds: z.array(Id).max(50).optional(),
+    userIds: z.array(Id).max(50).optional(),
+  })
+  .refine((b) => (b.contactIds?.length ?? 0) + (b.userIds?.length ?? 0) > 0, "pick someone");
+export type SetupSendersBody = z.infer<typeof SetupSendersBody>;
+
 export const setupRoutes = {
+  // docs/agent-setup-plan.md AS5: the client's side of an agent's setup list. Its own path, under
+  // Getting started, so no portal route reads the back office's list.
+  portalAgentSetups: defineRoute({
+    method: "GET",
+    path: "/api/getting-started/agents",
+    auth: "session",
+    roles: CLIENT,
+    summary:
+      "Each agent being set up with how many things it needs from you, for Home's card and the Inbox",
+    response: z.object({ agents: z.array(ClientSetupLine) }),
+  }),
+  portalAgentSetup: defineRoute({
+    method: "GET",
+    path: "/api/getting-started/agents/:id",
+    auth: "session",
+    roles: CLIENT,
+    summary:
+      "Get an agent ready: what it needs from you, one item under the other with its answer in place, who did it and what waits on it",
+    params: z.object({ id: Id }),
+    response: z.object({ setup: ClientAgentSetup }),
+  }),
+  portalAgentSetupSenders: defineRoute({
+    method: "POST",
+    path: "/api/getting-started/agents/:id/senders/:itemId",
+    auth: "session",
+    roles: CLIENT_ADMIN,
+    summary:
+      "Who sends it work: mark the people you pick (your team and directory) so it takes work from them",
+    params: ItemParams,
+    body: SetupSendersBody,
+    response: z.object({ setup: ClientAgentSetup }),
+  }),
+
   // docs/agent-setup-plan.md AS1: the agent's "Get it live" list, operator only. The client's side
   // (AS5) reads its own items through a portal route of its own, never this one.
   opsAgentSetupList: defineRoute({
