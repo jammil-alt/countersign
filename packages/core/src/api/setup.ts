@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { isUuid } from "../ids";
 import { AgentStage } from "../lifecycle/stage";
+import { AgentSetupList } from "../setup/agent-list";
 import { SetupItemId } from "../setup/item";
 import { SetupView } from "../setup/view";
 import { defineRoute } from "./contract";
@@ -40,6 +41,18 @@ export const SetupItemBody = z.strictObject({
 export type SetupItemBody = z.infer<typeof SetupItemBody>;
 
 export const setupRoutes = {
+  // docs/agent-setup-plan.md AS1: the agent's "Get it live" list, operator only. The client's side
+  // (AS5) reads its own items through a portal route of its own, never this one.
+  opsAgentSetupList: defineRoute({
+    method: "GET",
+    path: "/api/ops/agents/:id/setup-list",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "A client agent's Get it live list: every item ours and the client's, with what waits on it, where it stands and where it is fixed; errors name steps by their names",
+    params: z.object({ id: Id }),
+    response: AgentSetupList,
+  }),
   portalSetup: defineRoute({
     method: "GET",
     path: "/api/setup",

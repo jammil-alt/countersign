@@ -9,7 +9,6 @@ import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { EN } from "../../i18n/i18n";
 import { Badge, Button, Card, SectionLabel, type Tone } from "../../ui/primitives";
-import { SetupChecklist } from "./SetupChecklist";
 import { recentEventLabel, triggerEventType, useRecentEvents } from "./TestPayload";
 import { errorText, Field, Notice, plural, Select, TextInput, useAction } from "./ui";
 
@@ -157,16 +156,8 @@ export function GoLivePanel({
         </ul>
       ) : null}
 
-      {g.setup ? (
-        <SetupChecklist
-          agentId={agent.id}
-          setup={g.setup}
-          onChanged={() => {
-            state.reload();
-            onChanged();
-          }}
-        />
-      ) : null}
+      {/* AS1: the setup checklist is on the agent's Get it live list, with the rest of what
+          holds the trial. */}
 
       {action.error ? (
         <div className="mt-3">

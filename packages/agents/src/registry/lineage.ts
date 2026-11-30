@@ -1,7 +1,9 @@
 // Template updates and promotion, the data side (ARCHITECTURE §9.3, docs/plan.md §1.2 "Updates
 // and promotion"). Both are core's three-way merge over whole bundles:
-// - update:    base = the client's base template version, ours = the client's live version,
-//              theirs = the template's live version → a client draft (author_type 'merge');
+// - update:    base = the client's base template version, ours = the client's newest version (a
+//              draft included, AS3), theirs = the template's live version → a client draft
+//              (author_type 'merge'); a copy with no changes of its own since its base is
+//              re-copied: the draft holds the template's live bundle, nothing merged;
 // - promotion: base = the client's base template version, ours = the template's live version,
 //              theirs = the client version with client-specific values stripped → a template
 //              draft (author_type 'promote').
@@ -26,7 +28,7 @@ import {
 } from "@countersign/core";
 import { agent, agentVersion, type Tx } from "@countersign/db";
 import { knownModelIds } from "@countersign/llm";
-import { aliasedTable, and, eq, inArray } from "drizzle-orm";
+import { aliasedTable, and, desc, eq, inArray } from "drizzle-orm";
 import { AgentsError } from "../errors";
 import {
   type AgentRow,
@@ -34,6 +36,7 @@ import {
   createVersion,
   getAgent,
   getVersion,
+  latestVersion,
   type RegistryContext,
   resolveVersion,
 } from "./agents";
@@ -41,13 +44,23 @@ import { skillContext } from "./skills";
 
 export interface UpdateInfo {
   linked: boolean;
-  /** The client live version's base template version. */
+  /**
+   * The version an update would build on: the client agent's newest version, a draft included
+   * (AS3, docs/agent-setup-plan.md §3.2 item 4). Null when it has none.
+   */
+  current: AgentVersionRow | null;
+  /** `current`'s base template version. */
   base: AgentVersionRow | null;
   /** The template's live version. */
   templateLive: AgentVersionRow | null;
   /** Template versions published since the base (by version number). */
   behind: number;
   available: boolean;
+  /**
+   * The copy has no changes of its own since its base (its bundle hashes the same as the base's):
+   * taking the update copies the template's live version in, with nothing to merge.
+   */
+  recopy: boolean;
   releaseNote: string | null;
 }
 
@@ -65,48 +78,74 @@ async function templateLive(tx: Tx, row: AgentRow): Promise<AgentVersionRow | nu
 }
 
 /**
- * "Update available": a linked client agent whose live version's base template version is older
- * than the template's live version (operator sessions: templates are visible only there).
+ * "Update available": a linked client agent whose newest version's base template version is
+ * older than the template's live version (operator sessions: templates are visible only there).
  */
+// DECISION (AS3): "behind" is read from the version an update would build on, the newest one (a
+// draft included), not the live one: a copy whose only version is a draft forked from template
+// v20 shows "3 behind" when the template is at v23, so nothing out of date is published first.
 export async function updateInfo(tx: Tx, input: { agentId: string }): Promise<UpdateInfo> {
   const row = await clientAgent(tx, input.agentId);
-  const live = row.liveVersionId ? await getVersion(tx, row.liveVersionId) : null;
-  const base = live?.basedOnTemplateVersionId
-    ? await getVersion(tx, live.basedOnTemplateVersionId)
+  const current = await latestVersion(tx, row.id);
+  const base = current?.basedOnTemplateVersionId
+    ? await getVersion(tx, current.basedOnTemplateVersionId)
     : null;
   const tLive = await templateLive(tx, row);
   const behind = base && tLive ? Math.max(0, tLive.version - base.version) : 0;
+  const available = row.linked && behind > 0;
   return {
     linked: row.linked,
+    current,
     base,
     templateLive: tLive,
     behind,
-    available: row.linked && behind > 0,
+    available,
+    recopy: available && current !== null && base !== null && unchangedSince(current, base),
     releaseNote: tLive?.releaseNote ?? null,
   };
 }
 
 /**
+ * Whether a client version holds nothing of the client's since its base template version: its
+ * bundle hashes the same (as a fork's first version does, and as a test copy is matched).
+ */
+function unchangedSince(
+  version: Pick<AgentVersionRow, "bundleHash">,
+  base: Pick<AgentVersionRow, "bundleHash">,
+): boolean {
+  return version.bundleHash === base.bundleHash;
+}
+
+/**
  * `updateInfo`'s `behind` for many client agents in one query: for each linked agent whose
- * template has moved on since its live version's base, how many versions. Agents with no update
- * (up to date, detached, no live version or no base) are left out.
+ * template has moved on since its newest version's base, how many versions. Agents with no update
+ * (up to date, detached, no version or no base) are left out.
  */
 // DECISION: the command center shows "N versions behind" for its whole agents table; asking
 // updateInfo per agent was four queries each, loading whole bundles for two numbers (§1.84).
+// AS3: read from each agent's newest version (a draft included), as updateInfo is.
 export async function versionsBehind(
   tx: Tx,
   agentIds: readonly string[],
 ): Promise<Map<string, number>> {
   if (agentIds.length === 0) return new Map();
-  const live = aliasedTable(agentVersion, "live");
+  const newest = tx
+    .selectDistinctOn([agentVersion.agentId], {
+      agentId: agentVersion.agentId,
+      basedOn: agentVersion.basedOnTemplateVersionId,
+    })
+    .from(agentVersion)
+    .where(inArray(agentVersion.agentId, [...agentIds]))
+    .orderBy(agentVersion.agentId, desc(agentVersion.version))
+    .as("newest");
   const base = aliasedTable(agentVersion, "base");
   const template = aliasedTable(agent, "template");
   const templateLive = aliasedTable(agentVersion, "template_live");
   const rows = await tx
     .select({ id: agent.id, base: base.version, latest: templateLive.version })
     .from(agent)
-    .innerJoin(live, eq(live.id, agent.liveVersionId))
-    .innerJoin(base, eq(base.id, live.basedOnTemplateVersionId))
+    .innerJoin(newest, eq(newest.agentId, agent.id))
+    .innerJoin(base, eq(base.id, newest.basedOn))
     .innerJoin(template, eq(template.id, agent.templateId))
     .innerJoin(templateLive, eq(templateLive.id, template.liveVersionId))
     .where(and(inArray(agent.id, [...agentIds]), eq(agent.kind, "client"), eq(agent.linked, true)));
@@ -122,29 +161,48 @@ export interface MergePreview {
   result: MergeResult<AgentBundle>;
 }
 
-/** The merged result of applying the template's live version to a client agent, with conflicts. */
+export interface UpdatePreview extends MergePreview {
+  /** Nothing of the client's to merge: the result is the template's live bundle as it is. */
+  recopy: boolean;
+}
+
+/**
+ * The merged result of applying the template's live version to a client agent's newest version
+ * (a draft included), with conflicts. A copy with no changes of its own since its base takes the
+ * template's live bundle as it is (`recopy`).
+ */
 export async function previewUpdate(
   tx: Tx,
   input: {
     agentId: string;
     resolutions?: readonly Resolution[];
   },
-): Promise<MergePreview> {
+): Promise<UpdatePreview> {
   const row = await clientAgent(tx, input.agentId);
   if (!row.linked) throw new AgentsError("not_linked", `${row.slug} is detached from its template`);
   const info = await updateInfo(tx, { agentId: row.id });
-  const ours = await resolveVersion(tx, { agentId: row.id });
-  if (!info.base || !info.templateLive) {
+  const ours = info.current;
+  if (!ours || !info.base || !info.templateLive) {
     throw new AgentsError("no_update", `${row.slug} has no template version to update from`);
   }
   if (!info.available) throw new AgentsError("no_update", `${row.slug} is up to date`);
-  const result = mergeBundles(
-    info.base.bundle,
-    ours.bundle,
-    info.templateLive.bundle,
-    input.resolutions ?? [],
-  );
-  return { base: info.base, ours, theirs: info.templateLive, result };
+  // DECISION (AS3): a re-copy is the template's live bundle exactly (step and path ids as they
+  // are, invariant 3), not a merge's rebuild of it; a merge onto an unchanged base gives the same
+  // values, but nothing here should depend on that.
+  const result: MergeResult<AgentBundle> = info.recopy
+    ? {
+        bundle: cloneJson(info.templateLive.bundle),
+        conflicts: [],
+        clean: true,
+        unusedResolutions: (input.resolutions ?? []).map((r) => r.path),
+      }
+    : mergeBundles(
+        info.base.bundle,
+        ours.bundle,
+        info.templateLive.bundle,
+        input.resolutions ?? [],
+      );
+  return { base: info.base, ours, theirs: info.templateLive, result, recopy: info.recopy };
 }
 
 async function requireMergeable(
@@ -178,8 +236,10 @@ async function requireMergeable(
 }
 
 /**
- * Saves the update as a client draft (author_type 'merge', based on the template's live version).
- * Every conflict must be resolved and the merged bundle must validate.
+ * Saves the update as a client draft (author_type 'merge', based on the template's live version),
+ * made on the client agent's newest version. Every conflict must be resolved and the merged bundle
+ * must validate. A copy with no changes of its own since its base is re-copied instead: the new
+ * version holds the template's live bundle, with nothing to review.
  */
 export async function createUpdateDraft(
   tx: Tx,
@@ -190,19 +250,27 @@ export async function createUpdateDraft(
     changeNote?: string | null;
     ctx: RegistryContext;
   },
-): Promise<{ version: AgentVersionRow; preview: MergePreview }> {
+): Promise<{ version: AgentVersionRow; preview: UpdatePreview }> {
   const preview = await previewUpdate(tx, input);
   const row = await getAgent(tx, input.agentId);
-  await requireMergeable(tx, row.tenantId, preview.result, input.ctx);
+  // DECISION (AS3): a re-copy is checked as a fork is (the template version was checked when it
+  // was published, and this client's publish checks it again); a merge is validated as before.
+  if (!preview.recopy) await requireMergeable(tx, row.tenantId, preview.result, input.ctx);
   const version = await createVersion(tx, {
     agentId: row.id,
     bundle: preview.result.bundle,
+    // AS3: made on the newest version (a draft included), so its parent is the latest: a save
+    // that came in after the preview is refused (`stale_parent`), never dropped.
     parentVersionId: preview.ours.id,
-    // A three-way merge onto the live version, as before STATE-7 (its own preview shows it).
-    fromOlder: true,
+    // DECISION (AS3): a re-copy keeps author_type 'merge' (no new author type, no migration); its
+    // change note says it was copied in.
     authorType: "merge",
     authorId: input.actorId ?? null,
-    changeNote: input.changeNote ?? `Update from template v${preview.theirs.version}`,
+    changeNote:
+      input.changeNote ??
+      (preview.recopy
+        ? `Copied in template v${preview.theirs.version} (no changes of its own to merge)`
+        : `Update from template v${preview.theirs.version}`),
     basedOnTemplateVersionId: preview.theirs.id,
     mergedFromVersionIds: [preview.theirs.id],
   });
