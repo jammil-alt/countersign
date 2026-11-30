@@ -76,6 +76,7 @@ const testItem: SetupListItem = {
   id: "test",
   side: "ours",
   holds: "trial",
+  before: "trial",
   kind: "test",
   words: { what: "Tested on Harbor Millwork's data", why: "Test v2 once on a real example." },
   state: { ...nothing, is: "todo" },
