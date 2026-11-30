@@ -111,6 +111,11 @@ export const SetupListItem = z.object({
   side: SetupListSide,
   /** What waits on it; null: nothing (it is done, or it is only shown). */
   holds: SetupListHolds.nullable(),
+  /**
+   * AS5: what it holds until it is done, whatever its state now: the group the client's list
+   * shows it in ("Before the trial", "Before going live", "Optional"). Null: it never holds.
+   */
+  before: SetupListHolds.nullable(),
   kind: SetupListKind,
   words: z.object({ what: z.string(), why: z.string() }),
   state: SetupListState,
@@ -255,6 +260,10 @@ export interface SeatFact {
   role: string;
   label: string;
   required: boolean;
+  /** AS5: what the seat does (signs, answers, is told, is reached); absent reads as reached. */
+  kind?: "signs" | "answers" | "told" | "reached";
+  /** AS5: the seat's own description from the version, for the client's "why". */
+  description?: string | null;
   /** Who sits in it, by name. */
   who: string[];
 }
@@ -268,6 +277,13 @@ export interface SendersFact {
   who: string[];
   /** People in the client's directory and team the filter matches. */
   matches: number;
+  /**
+   * AS5: what the client can mark someone with so the filter takes them (its first tag, else its
+   * first relationship); null when the filter names neither (named people or members only).
+   */
+  marks?: { tag: string } | { relationship: string } | null;
+  /** AS5: the names of the first few people it matches. */
+  people?: string[];
 }
 
 export interface InboundFact {
@@ -276,6 +292,19 @@ export interface InboundFact {
   address: string | null;
   /** `yes`: it exists; `at_start`: it is made when the trial starts; `no`: none can be made yet. */
   ready: "yes" | "at_start" | "no";
+  /**
+   * AS5: the first message from one of the client's people that arrived there since the item was
+   * asked; null while none has (absent: not read).
+   */
+  received?: { at: string; fromName: string | null } | null;
+}
+
+/** AS5: the client's tries from See it work (Try it on a real one). */
+export interface TriesFact {
+  count: number;
+  max: number;
+  /** The newest try. */
+  last: { title: string; at: string; byName: string | null } | null;
 }
 
 export interface CheckProblem {
@@ -326,7 +355,12 @@ export interface AgentSetupFacts {
   setup: SetupView | null;
   /** The scope the client admin signs; null when nothing is to sign yet (no version). */
   scope: { version: number; signed: { byName: string | null; at: string; version: number } | null };
+  /** AS5: the client's tries; absent: no try item. */
+  tries?: TriesFact;
 }
+
+/** An item as a builder makes it: `before` defaults to what it holds (set where it differs). */
+type Draft = Omit<SetupListItem, "before"> & { before?: SetupListHolds | null };
 
 const state = (is: SetupListStateIs, rest: Partial<SetupListState> = {}): SetupListState => ({
   is,
@@ -360,8 +394,8 @@ function waitingFor(facts: AgentSetupFacts, asked?: { name: string; at: string }
   });
 }
 
-function ours(facts: AgentSetupFacts): SetupListItem[] {
-  const items: SetupListItem[] = [];
+function ours(facts: AgentSetupFacts): Draft[] {
+  const items: Draft[] = [];
   const wf = facts.firstWorkflow;
 
   // 1. Copied from the template (or built for the client).
@@ -601,12 +635,20 @@ function ours(facts: AgentSetupFacts): SetupListItem[] {
   return items;
 }
 
+/** The senders item's id for a trigger, `<workflow>.<trigger id>`. */
+export function sendersItemId(id: string): string {
+  return `senders-${id}`
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, "-")
+    .slice(0, 80);
+}
+
 function connectId(t: Pick<ToolFact, "connector" | "checklist">): string {
   return t.checklist?.id ?? `connect-${t.connector}`;
 }
 
-function theirs(facts: AgentSetupFacts): SetupListItem[] {
-  const items: SetupListItem[] = [];
+function theirs(facts: AgentSetupFacts): Draft[] {
+  const items: Draft[] = [];
   const done = (rest: Partial<SetupListState> = {}) =>
     state("done", { by: "client", how: "item", ...rest });
 
@@ -619,6 +661,7 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
       id: connectId(t),
       side: "client",
       holds: ok ? null : "trial",
+      before: "trial",
       kind: "connect",
       words: {
         what:
@@ -644,6 +687,7 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
         id: `account-${t.connector}`,
         side: "client",
         holds: confirmed ? null : "trial",
+        before: "trial",
         kind: "account",
         words: {
           what: `Right company: ${t.account.name}`,
@@ -664,6 +708,7 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
       id: `seat-${s.role}`,
       side: "client",
       holds: filled || !s.required ? null : "trial",
+      before: s.required ? "trial" : null,
       kind: "seat",
       words: {
         what: filled ? `${s.label}: ${s.who.join(", ")}` : s.label,
@@ -682,14 +727,12 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
   for (const s of facts.senders) {
     const nobody = s.who.length === 0;
     items.push({
-      id: `senders-${s.id}`
-        .toLowerCase()
-        .replace(/[^a-z0-9_.-]+/g, "-")
-        .slice(0, 80),
+      id: sendersItemId(s.id),
       // DECISION: a trigger that names nobody is ours to fix (the operator says who in the
       // trigger); one that names people the client doesn't have yet is theirs.
       side: nobody ? "ours" : "client",
       holds: s.matches > 0 ? null : "trial",
+      before: "trial",
       kind: "senders",
       words: {
         what: nobody
@@ -715,6 +758,35 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
 
   // 11. Where work comes in.
   for (const i of facts.inbound) {
+    // AS5: once the address or number exists, the client sends one test message to it; done when
+    // one from their people has arrived there.
+    // DECISION: the test message holds nothing (it is shown as optional): an agent takes messages
+    // only once it is active with a live version (`commandCandidates`), so before the trial no
+    // message can arrive and holding the trial on it would never end.
+    if (i.ready === "yes" && i.address && i.received !== undefined) {
+      const kind =
+        i.channel === "email" ? "email" : i.channel === "sms" ? "text" : "WhatsApp message";
+      items.push({
+        id: `inbound-${i.channel}`,
+        side: "client",
+        holds: null,
+        before: null,
+        kind: "inbound",
+        words: {
+          what: `Send one test ${kind}`,
+          why: i.received
+            ? `Work sent to ${i.address} starts it. One arrived from ${i.received.fromName ?? "their team"}.`
+            : `Work sent to ${i.address} starts it. One from ${clientPossessive(facts.clientName)} people shows it arrives.`,
+        },
+        state: i.received
+          ? done({ who: i.received.fromName, at: i.received.at })
+          : waitingFor(facts),
+        fix: null,
+        lines: [],
+        setup: null,
+      });
+      continue;
+    }
     const what =
       i.channel === "email"
         ? "Its email address"
@@ -756,6 +828,7 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
       id: r.id,
       side: "client",
       holds: r.done ? null : r.guards === "live" ? "live" : "trial",
+      before: r.guards === "live" ? "live" : "trial",
       kind: "question",
       words: { what: r.label, why: r.hint || "A question from the template, for the client." },
       state: r.done
@@ -779,6 +852,7 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
     id: "scope",
     side: "client",
     holds: signed ? null : "trial",
+    before: "trial",
     kind: "scope",
     words: {
       what: "Read and sign the scope",
@@ -793,12 +867,41 @@ function theirs(facts: AgentSetupFacts): SetupListItem[] {
     lines: [],
     setup: null,
   });
+
+  // 14. Try it on a real one: See it work's try, optional (it holds nothing).
+  const tries = facts.tries;
+  if (tries) {
+    items.push({
+      id: "try",
+      side: "client",
+      holds: null,
+      before: null,
+      kind: "try",
+      words: {
+        what: "Try it on a real one",
+        why: tries.last
+          ? `Tried on "${tries.last.title}" (${tries.count} of ${tries.max} tries).`
+          : "On one of their own documents. It writes nothing and asks nobody.",
+      },
+      state: tries.last
+        ? done({ who: tries.last.byName, at: tries.last.at })
+        : // Optional: nobody is waited on.
+          state("todo"),
+      fix: null,
+      lines: [],
+      setup: null,
+    });
+  }
   return items;
 }
 
 /** Every item of a client agent's setup list, ours first, then the client's. */
 export function buildAgentSetupItems(facts: AgentSetupFacts): SetupListItem[] {
-  const all = [...ours(facts), ...theirs(facts)];
+  const all: SetupListItem[] = [...ours(facts), ...theirs(facts)].map((i) => ({
+    ...i,
+    // What it would hold while open; set by the builders where it differs from `holds`.
+    before: i.before === undefined ? i.holds : i.before,
+  }));
   // A done item holds nothing.
   for (const i of all) if (i.state.is === "done" || i.state.is === "not_needed") i.holds = null;
   const seen = new Set<string>();

@@ -403,6 +403,7 @@ export * from "./setup/adjust";
 export * from "./setup/adjustable";
 export * from "./setup/agent-list";
 export * from "./setup/checklist";
+export * from "./setup/client-list";
 export * from "./setup/guide";
 export * from "./setup/item";
 export * from "./setup/view";
