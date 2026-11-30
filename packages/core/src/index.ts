@@ -408,8 +408,8 @@ export * from "./setup/checklist";
 export * from "./setup/client-list";
 export * from "./setup/guide";
 export * from "./setup/item";
-export * from "./setup/sloan";
 export * from "./setup/send";
+export * from "./setup/sloan";
 export * from "./setup/view";
 export * from "./skills/index";
 // docs/sop-plan.md: the agent's SOP, made by code from its setup, and its revisions

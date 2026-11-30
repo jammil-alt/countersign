@@ -24,8 +24,8 @@ import {
   tellLeadSeatChanged,
 } from "../setup/people-chapter";
 import { scopeView, signScope } from "../setup/scope";
-import { noteSetupChoice } from "../setup/sloan";
 import { sendPeople, sendSetupItems } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { askToolOf, confirmTool, toolsChapter } from "../setup/tools-chapter";
 import { startTry, tryVerdict, tryView } from "../setup/try";
 import { markStep, walkthrough } from "../setup/walkthrough";

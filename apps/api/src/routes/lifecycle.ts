@@ -43,8 +43,8 @@ import {
   recordSetupItem,
   shownVersion,
 } from "../setup/checklist";
-import { noteSetupChoice } from "../setup/sloan";
 import { ensureMayAnswer } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { receiveUploads } from "./documents";
 
 /** A client agent of a client this operator serves. */
