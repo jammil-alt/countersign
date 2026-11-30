@@ -1,7 +1,7 @@
 # Putting an agent in a client: one setup list, two sides (design, 2026-11-30)
 
-> **Status (2026-11-30, after the build wave): AS1–AS5 and AS8 are built and merged to `main`
-> (on staging, not production); AS6 (#770, draft) and AS7 (#768) are built and wait for review.**
+> **Status (2026-11-30, after the build wave): AS1–AS8 are built and merged to `main` (on staging,
+> not production).**
 > One list per client agent (`GET /api/ops/agents/:id/setup-list`) replaces the back office's
 > readiness views; tools link by code where exactly one usable connection exists; "behind" reads
 > the newest version and an unchanged copy is re-copied; Test this version and Publish and start
@@ -351,5 +351,5 @@ and `main` went to staging. The workers' `pnpm check` runs here failed only on
 | AS8 Sandbox trial at 0 days and 1 run; generic questions gone | [#763](https://github.com/jammil-alt/countersign/pull/763) | Merged; CI green |
 | AS4 One button | [#765](https://github.com/jammil-alt/countersign/pull/765) | Merged; CI green |
 | AS5 The client's list | [#766](https://github.com/jammil-alt/countersign/pull/766) | Merged; CI green. Consent for texts (item 12) not on the list |
-| AS6 Sloan on each item | [#770](https://github.com/jammil-alt/countersign/pull/770) | Draft, open; merges cleanly onto `main`; CI not run (draft) |
-| AS7 Send to a colleague | [#768](https://github.com/jammil-alt/countersign/pull/768) | Open, ready; CI check green. Conflicts with AS6 in 13 files: rebase after AS6 merges |
+| AS7 Send to a colleague | [#768](https://github.com/jammil-alt/countersign/pull/768) | Merged; CI green. An invited colleague sees only the agent whose items they were sent |
+| AS6 Sloan on each item | [#770](https://github.com/jammil-alt/countersign/pull/770) | Merged after AS7 (their 13 overlapping files kept both sides); CI green. Ask Sloan also on the colleague's list |

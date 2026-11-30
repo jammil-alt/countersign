@@ -72,9 +72,8 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS5, AS7 and
-  AS8 merged 2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768). What's left:
-  - [ ] Merge AS6 (#770): main and AS7 merged into it, its 13 overlapping files resolved [code].
+- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
+  2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
   - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an
     item) and sees only the agent whose items they were sent; whether they should be able to
     approve that agent's writes too (`apps/api/src/setup/send.ts`) [decision].
