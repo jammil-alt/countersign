@@ -14,7 +14,10 @@
 // 8. apps/mobile (the phone app) depends on @countersign/core and the design system's tokens only,
 //    and nothing depends on it (plan §1.116);
 // 9. apps/desktop (the desktop app) depends on @countersign/core and the design system only, and
-//    nothing depends on it (plan §1.151).
+//    nothing depends on it (plan §1.151);
+// 10. tools/pentest (the AI pentest's tester) is outside the workspace and has no code link to the
+//     product: it depends on no workspace package, and nothing depends on it. It reads the API's
+//     routes from apps/api/route-list.json (docs/pentest-plan.md §11).
 // Pass a directory to check another tree (scripts/check-deps.test.mjs does).
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -40,6 +43,9 @@ const APP_ALLOWED = {
   "apps/mobile": new Set(["@countersign/core", "@countersign/design-system"]),
   // §1.151: the desktop app, likewise: the API through core's contract, the look from the system.
   "apps/desktop": new Set(["@countersign/core", "@countersign/design-system"]),
+  // The pentest's tester: no workspace package at all; it attacks the product from outside
+  // (docs/pentest-plan.md §11).
+  "tools/pentest": new Set(),
 };
 /**
  * Apps whose runtime dependencies are a fixed list: the code service keeps no database, storage or
@@ -67,6 +73,7 @@ const NO_DEPENDENTS = new Map([
   ["@countersign/browser", "reached only by service binding"],
   ["@countersign/mobile", "the phone app, not a library"],
   ["@countersign/desktop", "the desktop app, not a library"],
+  ["@countersign/pentest", "the pentest's tester, not a library"],
 ]);
 
 function* files(dir) {
@@ -79,7 +86,7 @@ function* files(dir) {
   }
 }
 
-const pkgDirs = ["packages", "packs", "apps"]
+const pkgDirs = ["packages", "packs", "apps", "tools"]
   .flatMap((group) =>
     existsSync(join(root, group)) ? readdirSync(join(root, group)).map((d) => join(group, d)) : [],
   )
@@ -99,7 +106,9 @@ for (const dir of pkgDirs) {
   if (appAllowed) {
     for (const dep of workspaceDeps.filter((d) => !appAllowed.has(d))) {
       errors.push(
-        `${dir}/package.json: may depend only on ${[...appAllowed].join(", ")}, not ${dep}`,
+        appAllowed.size
+          ? `${dir}/package.json: may depend only on ${[...appAllowed].join(", ")}, not ${dep}`
+          : `${dir}/package.json: may depend on no workspace package, not ${dep}`,
       );
     }
   }

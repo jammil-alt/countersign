@@ -1,0 +1,6222 @@
+{
+  "routes": [
+    {
+      "key": "accountLock",
+      "method": "GET",
+      "path": "/api/account/lock",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "accountLockSet",
+      "method": "POST",
+      "path": "/api/account/lock",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "accountUnlock",
+      "method": "POST",
+      "path": "/api/account/unlock",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "authProvider",
+      "method": "GET",
+      "path": "/api/auth/provider",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "bankfeedWebhook",
+      "method": "POST",
+      "path": "/api/connections/bankfeed/webhook/:tenantId",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "claudeConnection",
+      "method": "GET",
+      "path": "/api/auth/claude-connections/:code",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "claudeConnectionApprove",
+      "method": "POST",
+      "path": "/api/auth/claude-connections/:code/approve",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "connectors",
+      "method": "GET",
+      "path": "/api/connectors",
+      "auth": "session",
+      "roles": [
+        "operator",
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "devSignIn",
+      "method": "POST",
+      "path": "/api/auth/dev/sign-in",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "devUsers",
+      "method": "GET",
+      "path": "/api/auth/dev/users",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "documentFile",
+      "method": "GET",
+      "path": "/api/files/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "elevenlabsPostCall",
+      "method": "POST",
+      "path": "/api/elevenlabs/post-call",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "formFile",
+      "method": "POST",
+      "path": "/api/forms/:token/files",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "formSave",
+      "method": "PUT",
+      "path": "/api/forms/:token/draft",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "formSubmit",
+      "method": "POST",
+      "path": "/api/forms/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "formView",
+      "method": "GET",
+      "path": "/api/forms/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "gchatEvents",
+      "method": "POST",
+      "path": "/api/hooks/gchat",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "health",
+      "method": "GET",
+      "path": "/api/health",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "inboundHook",
+      "method": "POST",
+      "path": "/api/hooks/:tenantId/:hookId",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "metaWebhook",
+      "method": "POST",
+      "path": "/api/hooks/whatsapp_meta",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "metaWebhookVerify",
+      "method": "GET",
+      "path": "/api/hooks/whatsapp_meta",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileHandoff",
+      "method": "GET",
+      "path": "/api/mobile/handoff",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileHandoffConfirm",
+      "method": "POST",
+      "path": "/api/mobile/handoff",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileHandoffPending",
+      "method": "GET",
+      "path": "/api/mobile/handoff/pending",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileSession",
+      "method": "POST",
+      "path": "/api/mobile/session",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileSignIn",
+      "method": "GET",
+      "path": "/api/mobile/sign-in",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileSignInApprovalDecide",
+      "method": "POST",
+      "path": "/api/mobile/sign-in-approvals/:id/decide",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "mobileSignInApprovals",
+      "method": "POST",
+      "path": "/api/mobile/sign-in-approvals",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "myDevices",
+      "method": "GET",
+      "path": "/api/me/devices",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "myPush",
+      "method": "GET",
+      "path": "/api/settings/my-push",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "opsA2pSubmit",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/a2p/submit",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAccessReview",
+      "method": "GET",
+      "path": "/api/ops/access-review",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsActionCatalog",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/action-catalog",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsActivate",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/activate",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsActivation",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/activation",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAddAdjustment",
+      "method": "POST",
+      "path": "/api/ops/billing/statements/:id/adjustments",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAddBuildItem",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/items",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAddDealPerson",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/people",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAddSupervisor",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/supervisor",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgent",
+      "method": "GET",
+      "path": "/api/ops/agents/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentAddress",
+      "method": "PUT",
+      "path": "/api/ops/agents/:id/address",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentArea",
+      "method": "PATCH",
+      "path": "/api/ops/agents/:id/area",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentChannels",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/channels",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentClientView",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/client-view",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentGoLive",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/go-live",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentGrants",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/grants",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentPeople",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/people",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentPrice",
+      "method": "GET",
+      "path": "/api/ops/billing/agents/:id/price",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentSkills",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/skills",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentStage",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/stage",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentTrial",
+      "method": "PUT",
+      "path": "/api/ops/agents/:id/trial",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentTriggers",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/triggers",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentTurnOn",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/turn-on",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentTurnOnPreview",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/turn-on",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAgentVersion",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/versions/:vid",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsApproverRules",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/approver-rules",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsArchiveTest",
+      "method": "DELETE",
+      "path": "/api/ops/tests/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAsks",
+      "method": "GET",
+      "path": "/api/ops/asks",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAudit",
+      "method": "GET",
+      "path": "/api/ops/audit",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAuditQueue",
+      "method": "GET",
+      "path": "/api/ops/run-audit/queue",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAuditSettings",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/run-audit",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAuditStats",
+      "method": "GET",
+      "path": "/api/ops/run-audit/stats",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAutomation",
+      "method": "GET",
+      "path": "/api/ops/automations/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAutomationBuilderCatalog",
+      "method": "GET",
+      "path": "/api/ops/automations/:id/builder-catalog",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAutomations",
+      "method": "GET",
+      "path": "/api/ops/automations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsAutopilot",
+      "method": "GET",
+      "path": "/api/ops/autopilot",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBilling",
+      "method": "GET",
+      "path": "/api/ops/billing",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBillingClient",
+      "method": "GET",
+      "path": "/api/ops/billing/clients/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBillingSettings",
+      "method": "PUT",
+      "path": "/api/ops/billing/settings",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBillingSetup",
+      "method": "POST",
+      "path": "/api/ops/billing/clients/:id/setup",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBrowserScriptAction",
+      "method": "POST",
+      "path": "/api/ops/browser-scripts/:id/actions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBrowserScripts",
+      "method": "GET",
+      "path": "/api/ops/browser-scripts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBrowserSites",
+      "method": "GET",
+      "path": "/api/ops/browser-sites",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuild",
+      "method": "GET",
+      "path": "/api/ops/builds/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildCases",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/cases",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildClientTest",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/client-test",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildDecision",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/decision",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildDecisionStatus",
+      "method": "PATCH",
+      "path": "/api/ops/builds/:id/decisions/:decisionId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildDecisionWords",
+      "method": "PUT",
+      "path": "/api/ops/builds/:id/decisions/:decisionId/words",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderCatalog",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/builder-catalog",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderSave",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/save",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderSession",
+      "method": "GET",
+      "path": "/api/ops/builder/sessions/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderSessions",
+      "method": "GET",
+      "path": "/api/ops/builder/sessions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderSkillEdit",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/skill",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderSkillTry",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/try",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderTurn",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/turns",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilderUndo",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/undo",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildProposal",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/messages/:messageId/proposal",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildQa",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/qa",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildRunTests",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/run-tests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuilds",
+      "method": "GET",
+      "path": "/api/ops/builds",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildTry",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/tries",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildTryDecide",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/tries/:caseId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildTurn",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/turns",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsBuildVerdict",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/verdicts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCalls",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/calls",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCallsNumber",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/calls/numbers/:sid",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCallsSettings",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/calls",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCancelRun",
+      "method": "POST",
+      "path": "/api/ops/runs/:id/cancel",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCaptureDefault",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/conversations/default",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClearDrafts",
+      "method": "POST",
+      "path": "/api/ops/lab/drafts/clear",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClearDraftsPreview",
+      "method": "GET",
+      "path": "/api/ops/lab/drafts/clear",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClient",
+      "method": "GET",
+      "path": "/api/ops/clients/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientAccountantExport",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/exports/accountant",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientActivity",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/activity",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientAgents",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/agents",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientAgentView",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/agents/:agentId/client-view",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientBooksHealth",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/books-health",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientBrowserScriptTools",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/browser-scripts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientChannels",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/channels",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientCompliance",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/compliance",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientComplianceSet",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/compliance",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientConnections",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/connections",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientDocument",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/documents/:documentId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientDocuments",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/documents",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientEvents",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/events",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientExports",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/exports",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientExportStart",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/exports",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientFeedback",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/feedback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientHandoffAgents",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/handoff-agents",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientHealth",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/health",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientHours",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/hours",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientLedger",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/ledger",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientLedgerChange",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/ledger/changes",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientOwners",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/owners",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPackAction",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/packs/:pack/actions/:action",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPackPreview",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/packs/:pack/previews",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPackReport",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/reports/:pack/:report",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPackReportCsv",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/reports/:pack/:report/csv",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPackReportItem",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/reports/:pack/:report/items/:itemId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientPacks",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/packs",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientRecord",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/records/:recordId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientRecordRuns",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/records/:recordId/runs",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientRecords",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/records",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientRetire",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/retire",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClients",
+      "method": "GET",
+      "path": "/api/ops/clients",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientSettings",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/settings",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsClientWork",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/work",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCloneSkill",
+      "method": "POST",
+      "path": "/api/ops/skills/:id/clone",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCloseBuilderSession",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/close",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCloseIssue",
+      "method": "POST",
+      "path": "/api/ops/issues/:id/close",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCollectSample",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/collect/sample",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCommandCenter",
+      "method": "GET",
+      "path": "/api/ops/command-center",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConnectionSync",
+      "method": "POST",
+      "path": "/api/ops/connections/:id/sync",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConnectors",
+      "method": "GET",
+      "path": "/api/ops/connectors",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConnectSandbox",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/connections/:connector/connect",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactAutonomy",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/contacts/:contactId/autonomy",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactConsent",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/contacts/:contactId/consent",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactInvite",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/contacts/:contactId/invite",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactMessages",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/contacts/:contactId/messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContacts",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/contacts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactsRelationship",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/contacts/consent/relationship",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsContactTranslation",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/contacts/:contactId/translation",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConversationChanges",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/conversations/:conversationId/changes",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConversationControl",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/runs/:runId/conversations/:stepRunId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConversationMessages",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/conversations/:conversationId/messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConversations",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/conversations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsConvertIssue",
+      "method": "POST",
+      "path": "/api/ops/issues/:id/convert",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCounts",
+      "method": "GET",
+      "path": "/api/ops/counts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateAsk",
+      "method": "POST",
+      "path": "/api/ops/asks",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateAutomation",
+      "method": "POST",
+      "path": "/api/ops/automations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateBrowserSite",
+      "method": "POST",
+      "path": "/api/ops/browser-sites",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateClient",
+      "method": "POST",
+      "path": "/api/ops/clients",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateClientAgent",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/agents",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateContact",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/contacts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateDeal",
+      "method": "POST",
+      "path": "/api/ops/deals",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateEnhancement",
+      "method": "POST",
+      "path": "/api/ops/enhancements",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateIssue",
+      "method": "POST",
+      "path": "/api/ops/issues",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateSavedView",
+      "method": "POST",
+      "path": "/api/ops/saved-views",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateSkill",
+      "method": "POST",
+      "path": "/api/ops/skills",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateTemplate",
+      "method": "POST",
+      "path": "/api/ops/templates",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateTest",
+      "method": "POST",
+      "path": "/api/ops/tests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCreateTodo",
+      "method": "POST",
+      "path": "/api/ops/todos",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCustomFieldCreate",
+      "method": "POST",
+      "path": "/api/ops/custom-fields",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCustomFieldUpdate",
+      "method": "PATCH",
+      "path": "/api/ops/custom-fields/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsCustomizations",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/customizations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDeal",
+      "method": "GET",
+      "path": "/api/ops/deals/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealActivity",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/activity",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealEmail",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/email",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealOpenBuilds",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/open-builds",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealOutcome",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/outcome",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDeals",
+      "method": "GET",
+      "path": "/api/ops/deals",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealSetup",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/setup",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealSignedCopy",
+      "method": "GET",
+      "path": "/api/ops/deals/:id/terms/signed-copy",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealTerms",
+      "method": "POST",
+      "path": "/api/ops/deals/:id/terms",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDealUploadSignedCopy",
+      "method": "PUT",
+      "path": "/api/ops/deals/:id/terms/signed-copy",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDecideEnhancement",
+      "method": "POST",
+      "path": "/api/ops/enhancements/:id/decide",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDeleteSavedView",
+      "method": "DELETE",
+      "path": "/api/ops/saved-views/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDeskSettings",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/desk",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDetach",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/detach",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectory",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/directory",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectoryImportApply",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/import/apply",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectoryImportConnector",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/import/connector",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectoryImportCsv",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/import/csv",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectoryImportSources",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/directory/import/sources",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectorySuggestionResolve",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/suggestions/:suggestionId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDirectorySuggestions",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/directory/suggestions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDiscardAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/discard",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDownloadNow",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/conversations/:conversationId/messages/:rawRecordId/download",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDraftAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/draft",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsDraftBuildNow",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/draft-now",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEditBrowserScript",
+      "method": "PUT",
+      "path": "/api/ops/browser-scripts/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEmail",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/email",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEmailConnect",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/email",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEmailVerify",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/email/verify",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEnableClientPack",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/packs/:pack/enable",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEnhancement",
+      "method": "GET",
+      "path": "/api/ops/enhancements/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsEventCatalog",
+      "method": "GET",
+      "path": "/api/ops/catalog/events",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFeed",
+      "method": "GET",
+      "path": "/api/ops/feed",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFeedback",
+      "method": "GET",
+      "path": "/api/ops/feedback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFeedbackScreenshot",
+      "method": "GET",
+      "path": "/api/ops/feedback/:id/screenshot",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFeedbackUploadScreenshot",
+      "method": "PUT",
+      "path": "/api/ops/feedback/:id/screenshot",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFlagPlay",
+      "method": "POST",
+      "path": "/api/ops/play-log/:id/flag",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsFork",
+      "method": "POST",
+      "path": "/api/ops/templates/:id/fork",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsForkPreview",
+      "method": "GET",
+      "path": "/api/ops/templates/:id/fork-preview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsGroupAsk",
+      "method": "POST",
+      "path": "/api/ops/asks/:id/group",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsHoldAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/hold",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsHolds",
+      "method": "GET",
+      "path": "/api/ops/holds",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsInbox",
+      "method": "GET",
+      "path": "/api/ops/inbox",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsInstallClientPack",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/packs/:pack/install",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsInstallPlatformTemplate",
+      "method": "POST",
+      "path": "/api/ops/platform-templates/:slug/install",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsIntakeReports",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/intake/reports",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsInvite",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/invites",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsInviteOperator",
+      "method": "POST",
+      "path": "/api/ops/operators",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsIssue",
+      "method": "GET",
+      "path": "/api/ops/issues/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsIssueMessage",
+      "method": "POST",
+      "path": "/api/ops/issues/:id/messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsIssueRead",
+      "method": "POST",
+      "path": "/api/ops/issues/:id/read",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledge",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/knowledge",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeArchive",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/knowledge/entries/:entryId/archive",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeCharterDraft",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/knowledge/charter/draft",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeCreate",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/knowledge/entries",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeEdit",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/knowledge/entries/:entryId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeSearch",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/knowledge/search",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsKnowledgeVersions",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/knowledge/entries/:entryId/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLab",
+      "method": "GET",
+      "path": "/api/ops/lab",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLeadRequestCreate",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/lead-requests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLeadRequests",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/lead-requests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLibrary",
+      "method": "GET",
+      "path": "/api/ops/library",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLibraryConditions",
+      "method": "GET",
+      "path": "/api/ops/library/conditions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLibraryProcesses",
+      "method": "GET",
+      "path": "/api/ops/library/processes",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLibraryRecordTypes",
+      "method": "GET",
+      "path": "/api/ops/library/record-types",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLibraryTools",
+      "method": "GET",
+      "path": "/api/ops/library/tools",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLockClient",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/lock",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLockdown",
+      "method": "GET",
+      "path": "/api/ops/lockdown",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLockEverything",
+      "method": "POST",
+      "path": "/api/ops/lockdown/lock",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsLoopTry",
+      "method": "POST",
+      "path": "/api/ops/skills/:id/try-loop",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMarkRunAudit",
+      "method": "POST",
+      "path": "/api/ops/runs/:id/audit-marks",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMatchRules",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/match-rules",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMessaging",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/messaging",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMessagingSettings",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/messaging",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMissedEvents",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/missed-events",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsModelCall",
+      "method": "GET",
+      "path": "/api/ops/model-calls/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsModels",
+      "method": "GET",
+      "path": "/api/ops/models",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMoveBuild",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/phase",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsMoveWork",
+      "method": "POST",
+      "path": "/api/ops/work/move",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsNeedsUs",
+      "method": "GET",
+      "path": "/api/ops/needs-us",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsNewBrowserSiteVersion",
+      "method": "POST",
+      "path": "/api/ops/browser-sites/:slug/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOfferConnectors",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/connectors",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOperation",
+      "method": "PATCH",
+      "path": "/api/ops/agents/:id/operation",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOperators",
+      "method": "GET",
+      "path": "/api/ops/operators",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOrganizationCreate",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/organizations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOrganizationLinkVendor",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/directory/organizations/:organizationId/vendor",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOrganizationUnlinkVendor",
+      "method": "DELETE",
+      "path": "/api/ops/clients/:id/directory/organizations/:organizationId/vendor",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOrganizationUpdate",
+      "method": "PATCH",
+      "path": "/api/ops/clients/:id/directory/organizations/:organizationId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOversight",
+      "method": "GET",
+      "path": "/api/ops/oversight",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOverview",
+      "method": "GET",
+      "path": "/api/ops/overview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOwner",
+      "method": "GET",
+      "path": "/api/ops/owners/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOwnerForget",
+      "method": "DELETE",
+      "path": "/api/ops/owners/:id/memory/:noteId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOwnerRename",
+      "method": "PATCH",
+      "path": "/api/ops/owners/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsOwnerVersion",
+      "method": "POST",
+      "path": "/api/ops/owners/:id/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPackReview",
+      "method": "GET",
+      "path": "/api/ops/inbox/:id/pack-review",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPackReviewDecide",
+      "method": "POST",
+      "path": "/api/ops/inbox/:id/pack-review",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPackReviewLookup",
+      "method": "GET",
+      "path": "/api/ops/inbox/:id/pack-review/lookup",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPacks",
+      "method": "GET",
+      "path": "/api/ops/packs",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPause",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/pause",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPostMessage",
+      "method": "POST",
+      "path": "/api/ops/threads/:id/messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPromote",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/promote",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPromotePreview",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/promote-preview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsProposeIntakeReport",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/intake/reports/propose",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPublish",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/versions/:vid/publish",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPublishAutomation",
+      "method": "POST",
+      "path": "/api/ops/automations/:id/versions/:vid/publish",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPublishBrowserScript",
+      "method": "POST",
+      "path": "/api/ops/browser-scripts/:id/versions/:version/publish",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPublishBuild",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/publish",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsPublishSkill",
+      "method": "POST",
+      "path": "/api/ops/skills/:id/versions/:vid/publish",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReachOuts",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/reach-outs",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReadTableSample",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/read-table/sample",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReadThread",
+      "method": "POST",
+      "path": "/api/ops/threads/:id/read",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRecordTypes",
+      "method": "GET",
+      "path": "/api/ops/record-types",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieActionCancel",
+      "method": "POST",
+      "path": "/api/ops/reggie/actions/:id/cancel",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieActionConfirm",
+      "method": "POST",
+      "path": "/api/ops/reggie/actions/:id/confirm",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieConversation",
+      "method": "GET",
+      "path": "/api/ops/reggie/conversations/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieConversations",
+      "method": "GET",
+      "path": "/api/ops/reggie/conversations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieConversationStart",
+      "method": "POST",
+      "path": "/api/ops/reggie/conversations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReggieTurn",
+      "method": "POST",
+      "path": "/api/ops/reggie/conversations/:id/turns",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRelease",
+      "method": "GET",
+      "path": "/api/ops/clients/:clientId/connections/:connectionId/release",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReleaseAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/release",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRelink",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/relink",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRemindConnection",
+      "method": "POST",
+      "path": "/api/ops/connections/:id/remind",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRemoveAdjustment",
+      "method": "DELETE",
+      "path": "/api/ops/billing/statements/:id/adjustments/:lineId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRemoveMember",
+      "method": "DELETE",
+      "path": "/api/ops/clients/:id/members/:userId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRemoveOperator",
+      "method": "DELETE",
+      "path": "/api/ops/operators/:userId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReopenFeedback",
+      "method": "POST",
+      "path": "/api/ops/feedback/:id/reopen",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReopenIssue",
+      "method": "POST",
+      "path": "/api/ops/issues/:id/reopen",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReplayRun",
+      "method": "POST",
+      "path": "/api/ops/runs/:id/replay",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRequests",
+      "method": "GET",
+      "path": "/api/ops/requests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReshapePropose",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/reshape/propose",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReshapeSample",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/reshape/sample",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsResolveFeedback",
+      "method": "POST",
+      "path": "/api/ops/feedback/:id/resolve",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsResolveInbox",
+      "method": "POST",
+      "path": "/api/ops/inbox/:id/resolve",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsResolveRequest",
+      "method": "POST",
+      "path": "/api/ops/requests/:id/resolve",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRestoreAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/restore",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRetire",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/retire",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRetireMatchRule",
+      "method": "DELETE",
+      "path": "/api/ops/clients/:id/match-rules/:ruleId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRetryRun",
+      "method": "POST",
+      "path": "/api/ops/runs/:id/retry",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRetrySetAsideEvents",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/events/set-aside/retry",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsReviseAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/revise",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRollback",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/rollback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRollbackAutomation",
+      "method": "POST",
+      "path": "/api/ops/automations/:id/rollback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRollbackSkill",
+      "method": "POST",
+      "path": "/api/ops/skills/:id/rollback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRun",
+      "method": "GET",
+      "path": "/api/ops/runs/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunAgent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/run",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunExport",
+      "method": "GET",
+      "path": "/api/ops/runs/:id/export",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunMissedEvents",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/missed-events/run",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunModelCalls",
+      "method": "GET",
+      "path": "/api/ops/runs/:id/model-calls",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunOnEvent",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/run-event",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunOwnerFeedback",
+      "method": "POST",
+      "path": "/api/ops/runs/:id/owner-feedback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRuns",
+      "method": "GET",
+      "path": "/api/ops/runs",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunsAsk",
+      "method": "POST",
+      "path": "/api/ops/runs/ask",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunsCsv",
+      "method": "GET",
+      "path": "/api/ops/runs.csv",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunStatus",
+      "method": "GET",
+      "path": "/api/ops/runs/:id/status",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsRunTests",
+      "method": "POST",
+      "path": "/api/ops/tests/run",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandbox",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/sandbox",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxAuthorize",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/connections/:connector/authorize",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxAuthorizeCallback",
+      "method": "POST",
+      "path": "/api/ops/connections/:connector/callback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxDelivery",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/sandbox-delivery",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxDisconnect",
+      "method": "DELETE",
+      "path": "/api/ops/clients/:id/connections/:connectionId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxGmailTestSend",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/connections/gmail/test-send",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxRun",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/sandbox/runs/:runId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxSampleCompany",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/sample-company",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxSampleQuickBooks",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/sample-company/quickbooks",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxSend",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/sandbox/runs/:runId/changes/:changeId/send",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxSender",
+      "method": "POST",
+      "path": "/api/ops/sandbox/senders",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxTestMessage",
+      "method": "POST",
+      "path": "/api/ops/sandbox/test-messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxUploads",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/uploads",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSandboxUploadsJson",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/uploads/json",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveApproverRules",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/approver-rules",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveAutomationVersion",
+      "method": "POST",
+      "path": "/api/ops/automations/:id/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveBrowserScript",
+      "method": "POST",
+      "path": "/api/ops/browser-scripts/:id/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSavedViews",
+      "method": "GET",
+      "path": "/api/ops/saved-views",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveIntakeReports",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/intake/reports",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveMatchRule",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/match-rules",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveSkillVersion",
+      "method": "POST",
+      "path": "/api/ops/skills/:id/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSaveVersion",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/versions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSearch",
+      "method": "GET",
+      "path": "/api/ops/search",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSecondFactorReset",
+      "method": "POST",
+      "path": "/api/ops/users/:id/second-factor/reset",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSecurity",
+      "method": "GET",
+      "path": "/api/ops/security",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSendDrafts",
+      "method": "POST",
+      "path": "/api/ops/billing/statements/send-drafts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSendFeedback",
+      "method": "POST",
+      "path": "/api/ops/feedback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSendRequirements",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/requirements",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSendStatement",
+      "method": "POST",
+      "path": "/api/ops/billing/statements/:id/send",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAgentChannels",
+      "method": "PUT",
+      "path": "/api/ops/agents/:id/channels",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAgentGrant",
+      "method": "PUT",
+      "path": "/api/ops/agents/:id/grants/:connectionId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAgentPeople",
+      "method": "PUT",
+      "path": "/api/ops/agents/:id/people",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAgentPrice",
+      "method": "PUT",
+      "path": "/api/ops/billing/agents/:id/price",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAsideEvents",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/events/set-aside",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetAuditSettings",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/run-audit",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetBrowserSiteTier",
+      "method": "PUT",
+      "path": "/api/ops/browser-sites/:slug/tier",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetCapture",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/conversations/:conversationId/capture",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetCaptureDefault",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/conversations/default",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetClientChannels",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/channels",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetClientFeedback",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/feedback",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetClientLanguage",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/language",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetConnector",
+      "method": "PUT",
+      "path": "/api/ops/connectors/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetLead",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/lead",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetPlay",
+      "method": "PUT",
+      "path": "/api/ops/autopilot/:flow/:stage/:play",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetRelease",
+      "method": "PUT",
+      "path": "/api/ops/clients/:clientId/connections/:connectionId/release",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetSandboxDelivery",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/sandbox-delivery",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetTranslation",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/translation",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetupBoard",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/setup",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetupCallAnswers",
+      "method": "POST",
+      "path": "/api/ops/intakes/:id/call-answers",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSetupNudge",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/setup/nudge",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSkill",
+      "method": "GET",
+      "path": "/api/ops/skills/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSkillRequireTests",
+      "method": "PUT",
+      "path": "/api/ops/skills/:id/require-tests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSkills",
+      "method": "GET",
+      "path": "/api/ops/skills",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSkillSample",
+      "method": "POST",
+      "path": "/api/ops/skills/sample",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSkillStepMove",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/skill-move",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSloanReach",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/sloan/reach",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStartBrowserScript",
+      "method": "POST",
+      "path": "/api/ops/browser-scripts",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStartBuild",
+      "method": "POST",
+      "path": "/api/ops/builds",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStartBuilderSession",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStepInInbox",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/inbox/:itemId/step-in",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStepPromptPreview",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/prompt-preview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStepSaveAsSkill",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/save-as-skill",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStepSkillsStore",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/step-skills",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStepSuggest",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/suggest",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsStopBuild",
+      "method": "POST",
+      "path": "/api/ops/builds/:id/stop",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsSyncBuilderSession",
+      "method": "POST",
+      "path": "/api/ops/builder/sessions/:id/sync",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTemplates",
+      "method": "GET",
+      "path": "/api/ops/templates",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTestBrowserScript",
+      "method": "POST",
+      "path": "/api/ops/browser-scripts/:id/test",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTestRun",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/versions/:vid/test-run",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTests",
+      "method": "GET",
+      "path": "/api/ops/tests",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTestSuiteRun",
+      "method": "GET",
+      "path": "/api/ops/tests/runs/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTextInvitations",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/contacts/text-invitations",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTextSignupLink",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/texting/signup-link",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsThreadMessages",
+      "method": "GET",
+      "path": "/api/ops/threads/:id/messages",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsThreads",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/threads",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoAct",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/act",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoDone",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/done",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoRemind",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/remind",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodos",
+      "method": "GET",
+      "path": "/api/ops/todos",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodosDoneToday",
+      "method": "GET",
+      "path": "/api/ops/todos/done-today",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoSnooze",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/snooze",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodosSnoozed",
+      "method": "GET",
+      "path": "/api/ops/todos/snoozed",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoTake",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/take",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTodoWake",
+      "method": "POST",
+      "path": "/api/ops/todos/:id/wake",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsToldEnhancement",
+      "method": "POST",
+      "path": "/api/ops/enhancements/:id/told",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTranscribe",
+      "method": "POST",
+      "path": "/api/ops/transcribe",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTranslation",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/translation",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioA2p",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/messaging/a2p",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioA2pRefresh",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/a2p/refresh",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioAvailableNumbers",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/messaging/numbers/available",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioBuyNumber",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/numbers",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioCalling",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/calling",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioCallingRefresh",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/calling/refresh",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioNumberAgent",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/messaging/numbers/:sid/agent",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioNumberWhatsApp",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/messaging/numbers/:sid/whatsapp",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioProvision",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/messaging/twilio",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsTwilioReleaseNumber",
+      "method": "DELETE",
+      "path": "/api/ops/clients/:id/messaging/numbers/:sid",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUndoChange",
+      "method": "POST",
+      "path": "/api/ops/inbox/:id/undo-change",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUndoInbox",
+      "method": "POST",
+      "path": "/api/ops/inbox/:id/undo",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUnlockClient",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/unlock",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUnlockEverything",
+      "method": "POST",
+      "path": "/api/ops/lockdown/unlock",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdate",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/update",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateBuild",
+      "method": "PATCH",
+      "path": "/api/ops/builds/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateBuildItem",
+      "method": "PATCH",
+      "path": "/api/ops/builds/:id/items/:itemId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateClientSettings",
+      "method": "PATCH",
+      "path": "/api/ops/clients/:id/settings",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateConnection",
+      "method": "PATCH",
+      "path": "/api/ops/connections/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateContact",
+      "method": "PATCH",
+      "path": "/api/ops/clients/:id/contacts/:contactId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateDeal",
+      "method": "PATCH",
+      "path": "/api/ops/deals/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateDealPerson",
+      "method": "PATCH",
+      "path": "/api/ops/deals/:id/people/:personId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateEnhancement",
+      "method": "PATCH",
+      "path": "/api/ops/enhancements/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateIssue",
+      "method": "PATCH",
+      "path": "/api/ops/issues/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateMember",
+      "method": "PATCH",
+      "path": "/api/ops/clients/:id/members/:userId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdatePackTemplates",
+      "method": "POST",
+      "path": "/api/ops/packs/:pack/templates/update",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdatePreview",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/update-preview",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateTest",
+      "method": "PUT",
+      "path": "/api/ops/tests/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUpdateTodo",
+      "method": "PATCH",
+      "path": "/api/ops/todos/:id",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUsage",
+      "method": "GET",
+      "path": "/api/ops/usage",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUsageTokens",
+      "method": "GET",
+      "path": "/api/ops/usage/tokens",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsUsedBy",
+      "method": "GET",
+      "path": "/api/ops/templates/:id/used-by",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVersionDiff",
+      "method": "GET",
+      "path": "/api/ops/agents/:id/versions/:vid/diff",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVoiceSampleArchive",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/knowledge/voice-samples/:entryId/archive",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVoiceSampleCreate",
+      "method": "POST",
+      "path": "/api/ops/clients/:id/knowledge/voice-samples",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVoiceSampleEdit",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/knowledge/voice-samples/:entryId",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVoiceSamples",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/knowledge/voice-samples",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsVoidStatement",
+      "method": "POST",
+      "path": "/api/ops/billing/statements/:id/void",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsWeekly",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/weekly",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsWeeklyEdit",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/weekly/:weekStart",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsWhatsappGroups",
+      "method": "PUT",
+      "path": "/api/ops/clients/:id/messaging/whatsapp-groups",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsWork",
+      "method": "GET",
+      "path": "/api/ops/work",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsWorkflowCheck",
+      "method": "POST",
+      "path": "/api/ops/agents/:id/workflow-check",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "opsZohoFields",
+      "method": "GET",
+      "path": "/api/ops/clients/:id/connections/:connectionId/zoho-fields",
+      "auth": "session",
+      "roles": [
+        "operator"
+      ]
+    },
+    {
+      "key": "ownerRename",
+      "method": "PATCH",
+      "path": "/api/owners/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "owners",
+      "method": "GET",
+      "path": "/api/owners",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "packInbound",
+      "method": "POST",
+      "path": "/api/in/:pack/:tenantId/:target",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "packPreview",
+      "method": "GET",
+      "path": "/api/preview/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "portalAccess",
+      "method": "GET",
+      "path": "/api/access",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalAccountantExport",
+      "method": "GET",
+      "path": "/api/exports/accountant",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalActivityReport",
+      "method": "GET",
+      "path": "/api/reports/activity",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalAgentPeople",
+      "method": "GET",
+      "path": "/api/people",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalAgentTriggers",
+      "method": "GET",
+      "path": "/api/services/:id/triggers",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalApproverRules",
+      "method": "GET",
+      "path": "/api/approver-rules",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalAuditExportCsv",
+      "method": "GET",
+      "path": "/api/audit/export.csv",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalAuthorize",
+      "method": "POST",
+      "path": "/api/connections/:connector/authorize",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalAuthorizeCallback",
+      "method": "POST",
+      "path": "/api/connections/:connector/callback",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalBatchResolve",
+      "method": "POST",
+      "path": "/api/inbox/batch/resolve",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalBilling",
+      "method": "GET",
+      "path": "/api/billing",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalBooksHealth",
+      "method": "GET",
+      "path": "/api/books-health",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalBrowserScriptAction",
+      "method": "POST",
+      "path": "/api/access/browser-scripts/:id/actions",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalBrowserScripts",
+      "method": "GET",
+      "path": "/api/access/browser-scripts",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalBusinessHours",
+      "method": "GET",
+      "path": "/api/settings/business-hours",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalChannels",
+      "method": "GET",
+      "path": "/api/settings/channels",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalConfirmFix",
+      "method": "POST",
+      "path": "/api/issues/:id/confirm",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalConnections",
+      "method": "GET",
+      "path": "/api/connections",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalContactAutonomy",
+      "method": "PUT",
+      "path": "/api/contacts/:id/autonomy",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContactConsent",
+      "method": "POST",
+      "path": "/api/contacts/:id/consent",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContactInvite",
+      "method": "POST",
+      "path": "/api/contacts/:id/invite",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContactMessages",
+      "method": "GET",
+      "path": "/api/contacts/:id/messages",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContacts",
+      "method": "GET",
+      "path": "/api/contacts",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContactsRelationship",
+      "method": "POST",
+      "path": "/api/contacts/consent/relationship",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalContactTranslation",
+      "method": "PUT",
+      "path": "/api/contacts/:id/translation",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalConversationChanges",
+      "method": "GET",
+      "path": "/api/conversations/:id/changes",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalConversationControl",
+      "method": "POST",
+      "path": "/api/runs/:id/conversations/:stepRunId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalConversationMessages",
+      "method": "GET",
+      "path": "/api/conversations/:id/messages",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalConversations",
+      "method": "GET",
+      "path": "/api/conversations",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalCreateContact",
+      "method": "POST",
+      "path": "/api/contacts",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalCreditsOut",
+      "method": "GET",
+      "path": "/api/billing/credits-out",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDeskSettings",
+      "method": "PUT",
+      "path": "/api/desk/settings",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectory",
+      "method": "GET",
+      "path": "/api/directory",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalDirectoryImportApply",
+      "method": "POST",
+      "path": "/api/directory/import/apply",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectoryImportConnector",
+      "method": "POST",
+      "path": "/api/directory/import/connector",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectoryImportCsv",
+      "method": "POST",
+      "path": "/api/directory/import/csv",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectoryImportSources",
+      "method": "GET",
+      "path": "/api/directory/import/sources",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectorySuggestionResolve",
+      "method": "POST",
+      "path": "/api/directory/suggestions/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDirectorySuggestions",
+      "method": "GET",
+      "path": "/api/directory/suggestions",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalDisconnect",
+      "method": "DELETE",
+      "path": "/api/connections/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalDocument",
+      "method": "GET",
+      "path": "/api/documents/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalDocuments",
+      "method": "GET",
+      "path": "/api/documents",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalDownloadNow",
+      "method": "POST",
+      "path": "/api/conversations/:id/messages/:rawRecordId/download",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalEditBrowserScript",
+      "method": "PUT",
+      "path": "/api/access/browser-scripts/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalEditInbox",
+      "method": "PUT",
+      "path": "/api/inbox/:id/edit",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalEnterReleaseCode",
+      "method": "POST",
+      "path": "/api/access/requests/:id/code",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalExcelPicker",
+      "method": "GET",
+      "path": "/api/connections/excel/picker",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalExcelSearch",
+      "method": "GET",
+      "path": "/api/connections/excel/search",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalExcelWorkbooks",
+      "method": "PUT",
+      "path": "/api/connections/excel/workbooks",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalFeedbackScreenshot",
+      "method": "PUT",
+      "path": "/api/feedback/:id/screenshot",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalFeedbackStatus",
+      "method": "GET",
+      "path": "/api/feedback/status",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalForwarding",
+      "method": "GET",
+      "path": "/api/connections/upload/forwarding",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalForwardingSenders",
+      "method": "PUT",
+      "path": "/api/connections/upload/senders",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalGchat",
+      "method": "GET",
+      "path": "/api/connections/:id/gchat",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalGchatCode",
+      "method": "POST",
+      "path": "/api/connections/:id/gchat/code",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalGchatUnbind",
+      "method": "DELETE",
+      "path": "/api/connections/:id/gchat/spaces/:spaceId",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalGettingStarted",
+      "method": "GET",
+      "path": "/api/getting-started",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalGmailTestSend",
+      "method": "POST",
+      "path": "/api/connections/gmail/test-send",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalGsheetsPicker",
+      "method": "GET",
+      "path": "/api/connections/gsheets/picker",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalGsheetsSheets",
+      "method": "PUT",
+      "path": "/api/connections/gsheets/sheets",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalInbox",
+      "method": "GET",
+      "path": "/api/inbox",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalInvite",
+      "method": "POST",
+      "path": "/api/users",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalKnowledge",
+      "method": "GET",
+      "path": "/api/knowledge",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalKnowledgeArchive",
+      "method": "POST",
+      "path": "/api/knowledge/entries/:id/archive",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalKnowledgeConfirm",
+      "method": "POST",
+      "path": "/api/knowledge/entries/:id/confirm",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalKnowledgeCreate",
+      "method": "POST",
+      "path": "/api/knowledge/entries",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalKnowledgeEdit",
+      "method": "PUT",
+      "path": "/api/knowledge/entries/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalMyHours",
+      "method": "GET",
+      "path": "/api/settings/my-hours",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalMyNotifications",
+      "method": "GET",
+      "path": "/api/settings/my-notifications",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalNotifications",
+      "method": "PATCH",
+      "path": "/api/settings/notifications",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalOrganizationCreate",
+      "method": "POST",
+      "path": "/api/directory/organizations",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalOrganizationLinkVendor",
+      "method": "POST",
+      "path": "/api/directory/organizations/:id/vendor",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalOrganizationUnlinkVendor",
+      "method": "DELETE",
+      "path": "/api/directory/organizations/:id/vendor",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalOrganizationUpdate",
+      "method": "PATCH",
+      "path": "/api/directory/organizations/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalOverview",
+      "method": "GET",
+      "path": "/api/overview",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReport",
+      "method": "GET",
+      "path": "/api/reports/:pack/:report",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReportCsv",
+      "method": "GET",
+      "path": "/api/reports/:pack/:report/csv",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReportItem",
+      "method": "GET",
+      "path": "/api/reports/:pack/:report/items/:itemId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReview",
+      "method": "GET",
+      "path": "/api/inbox/:id/pack-review",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReviewDecide",
+      "method": "POST",
+      "path": "/api/inbox/:id/pack-review",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPackReviewLookup",
+      "method": "GET",
+      "path": "/api/inbox/:id/pack-review/lookup",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPacks",
+      "method": "GET",
+      "path": "/api/packs",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalPauseAll",
+      "method": "POST",
+      "path": "/api/services/pause-all",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalPauseService",
+      "method": "POST",
+      "path": "/api/services/:id/pause",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalPeopleHours",
+      "method": "GET",
+      "path": "/api/settings/people-hours",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalPostMessage",
+      "method": "POST",
+      "path": "/api/threads/:id/messages",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRaiseRequest",
+      "method": "POST",
+      "path": "/api/requests",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalReadThread",
+      "method": "POST",
+      "path": "/api/threads/:id/read",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRecord",
+      "method": "GET",
+      "path": "/api/records/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRecordRuns",
+      "method": "GET",
+      "path": "/api/records/:id/runs",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRecords",
+      "method": "GET",
+      "path": "/api/records",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalReleaseRequest",
+      "method": "GET",
+      "path": "/api/access/requests/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalReleases",
+      "method": "GET",
+      "path": "/api/access/releases",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRemoveUser",
+      "method": "DELETE",
+      "path": "/api/users/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalReopenRequest",
+      "method": "POST",
+      "path": "/api/issues/:id/reopen",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRequests",
+      "method": "GET",
+      "path": "/api/requests",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRequirements",
+      "method": "GET",
+      "path": "/api/requirements/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalResendReleaseCode",
+      "method": "POST",
+      "path": "/api/access/requests/:id/resend",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalResolveAccountChange",
+      "method": "POST",
+      "path": "/api/account-changes/:id/resolve",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalResolveInbox",
+      "method": "POST",
+      "path": "/api/inbox/:id/resolve",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalResumeAll",
+      "method": "POST",
+      "path": "/api/services/resume-all",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalResumeService",
+      "method": "POST",
+      "path": "/api/services/:id/resume",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalRevokeRelease",
+      "method": "POST",
+      "path": "/api/access/releases/:id/revoke",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalRun",
+      "method": "GET",
+      "path": "/api/runs/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRunAudit",
+      "method": "GET",
+      "path": "/api/runs/:id/audit",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRunForms",
+      "method": "GET",
+      "path": "/api/services/:id/run-forms",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRunNow",
+      "method": "POST",
+      "path": "/api/services/:id/workflows/:slug/run",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRuns",
+      "method": "GET",
+      "path": "/api/runs",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRunsAsk",
+      "method": "POST",
+      "path": "/api/runs/ask",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalRunStatus",
+      "method": "GET",
+      "path": "/api/runs/:id/status",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSandbox",
+      "method": "GET",
+      "path": "/api/sandbox",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSandboxRun",
+      "method": "GET",
+      "path": "/api/sandbox/runs/:runId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSandboxSend",
+      "method": "POST",
+      "path": "/api/sandbox/runs/:runId/changes/:changeId/send",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSandboxStart",
+      "method": "POST",
+      "path": "/api/sandbox/runs",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSaveApproverRules",
+      "method": "PUT",
+      "path": "/api/approver-rules",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSaveBrowserScript",
+      "method": "POST",
+      "path": "/api/access/browser-scripts/:id/versions",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSaveRequirements",
+      "method": "PUT",
+      "path": "/api/requirements/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSaveTextingRegistration",
+      "method": "PUT",
+      "path": "/api/texting-registration",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSearch",
+      "method": "GET",
+      "path": "/api/search",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSendFeedback",
+      "method": "POST",
+      "path": "/api/feedback",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalService",
+      "method": "GET",
+      "path": "/api/services/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalServiceControls",
+      "method": "GET",
+      "path": "/api/controls",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalServiceView",
+      "method": "GET",
+      "path": "/api/services/:id/view",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetAgentPeople",
+      "method": "PUT",
+      "path": "/api/people/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetBrowserStricter",
+      "method": "PUT",
+      "path": "/api/access/browser/:connectionId",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetBusinessHours",
+      "method": "PUT",
+      "path": "/api/settings/business-hours",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetCapture",
+      "method": "PUT",
+      "path": "/api/conversations/:id/capture",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetClientLanguage",
+      "method": "PUT",
+      "path": "/api/client/language",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetContactHours",
+      "method": "PUT",
+      "path": "/api/settings/people-hours/contacts/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetCredentials",
+      "method": "PUT",
+      "path": "/api/connections/:connector/credentials",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetCreditsOut",
+      "method": "PUT",
+      "path": "/api/billing/credits-out",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetGrant",
+      "method": "PUT",
+      "path": "/api/access/agents/:agentId/connections/:connectionId",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetMyHours",
+      "method": "PUT",
+      "path": "/api/settings/my-hours",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetMyLanguage",
+      "method": "PUT",
+      "path": "/api/me/language",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetMyNotifications",
+      "method": "PUT",
+      "path": "/api/settings/my-notifications",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetRelease",
+      "method": "PUT",
+      "path": "/api/access/connections/:connectionId/release",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSettings",
+      "method": "GET",
+      "path": "/api/settings",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetTranslation",
+      "method": "PUT",
+      "path": "/api/translation",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetUpBrowser",
+      "method": "POST",
+      "path": "/api/access/browser",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupPeople",
+      "method": "GET",
+      "path": "/api/getting-started/people",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupPeopleConfirm",
+      "method": "POST",
+      "path": "/api/getting-started/people/confirm",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupScope",
+      "method": "GET",
+      "path": "/api/getting-started/agents/:id/scope",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupScopeSign",
+      "method": "POST",
+      "path": "/api/getting-started/agents/:id/scope/sign",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupSeat",
+      "method": "PUT",
+      "path": "/api/getting-started/people/:role",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupToolAsk",
+      "method": "POST",
+      "path": "/api/getting-started/tools/:connector/ask",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupToolConfirm",
+      "method": "POST",
+      "path": "/api/getting-started/tools/:connector/confirm",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSetupTools",
+      "method": "GET",
+      "path": "/api/getting-started/tools",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupTry",
+      "method": "POST",
+      "path": "/api/getting-started/agents/:id/try",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupTryVerdict",
+      "method": "POST",
+      "path": "/api/getting-started/agents/:id/tries/:runId/steps/:stepId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupTryView",
+      "method": "GET",
+      "path": "/api/getting-started/agents/:id/tries/:runId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupWalkMark",
+      "method": "POST",
+      "path": "/api/getting-started/agents/:id/steps/:stepId",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetupWalkthrough",
+      "method": "GET",
+      "path": "/api/getting-started/agents/:id/walkthrough",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSetUserHours",
+      "method": "PUT",
+      "path": "/api/settings/people-hours/users/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSlackChannels",
+      "method": "GET",
+      "path": "/api/connections/slack/channels",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSlackPick",
+      "method": "PUT",
+      "path": "/api/connections/slack/channels",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalSloanReach",
+      "method": "GET",
+      "path": "/api/sloan/reach",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSnoozeInbox",
+      "method": "POST",
+      "path": "/api/inbox/:id/snooze",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalStartBrowserScript",
+      "method": "POST",
+      "path": "/api/access/browser-scripts",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalStartThread",
+      "method": "POST",
+      "path": "/api/threads",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalSubmitRequirements",
+      "method": "POST",
+      "path": "/api/requirements/:id/submit",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTable",
+      "method": "GET",
+      "path": "/api/table",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalTeam",
+      "method": "GET",
+      "path": "/api/team",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalTeams",
+      "method": "GET",
+      "path": "/api/connections/:id/teams",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTeamsCode",
+      "method": "POST",
+      "path": "/api/connections/:id/teams/code",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTeamsUnbind",
+      "method": "DELETE",
+      "path": "/api/connections/:id/teams/channels/:channelId",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTextingRegistration",
+      "method": "GET",
+      "path": "/api/texting-registration",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTextInvitations",
+      "method": "POST",
+      "path": "/api/contacts/text-invitations",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTextSignupLink",
+      "method": "GET",
+      "path": "/api/texting/signup-link",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTextSignupLinkReplace",
+      "method": "POST",
+      "path": "/api/texting/signup-link",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalThreadMessages",
+      "method": "GET",
+      "path": "/api/threads/:id/messages",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalThreads",
+      "method": "GET",
+      "path": "/api/threads",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalTightenPermissions",
+      "method": "PATCH",
+      "path": "/api/connections/:id/permissions",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalTranscribe",
+      "method": "POST",
+      "path": "/api/transcribe",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalTranslation",
+      "method": "GET",
+      "path": "/api/translation",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalUndoChange",
+      "method": "POST",
+      "path": "/api/inbox/:id/undo-change",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalUndoInbox",
+      "method": "POST",
+      "path": "/api/inbox/:id/undo",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalUpdateContact",
+      "method": "PATCH",
+      "path": "/api/contacts/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalUpdateUser",
+      "method": "PATCH",
+      "path": "/api/users/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalUploads",
+      "method": "POST",
+      "path": "/api/uploads",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalUsers",
+      "method": "GET",
+      "path": "/api/users",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalVoiceSampleArchive",
+      "method": "POST",
+      "path": "/api/knowledge/voice-samples/:id/archive",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalVoiceSampleCreate",
+      "method": "POST",
+      "path": "/api/knowledge/voice-samples",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalVoiceSampleEdit",
+      "method": "PUT",
+      "path": "/api/knowledge/voice-samples/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalVoiceSamples",
+      "method": "GET",
+      "path": "/api/knowledge/voice-samples",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalWebhook",
+      "method": "GET",
+      "path": "/api/connections/:id/webhook",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalWebhookAddHook",
+      "method": "POST",
+      "path": "/api/connections/:id/webhook/hooks",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalWebhookOutbound",
+      "method": "PUT",
+      "path": "/api/connections/:id/webhook/outbound",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalWebhookRemoveHook",
+      "method": "DELETE",
+      "path": "/api/connections/:id/webhook/hooks/:hookId",
+      "auth": "session",
+      "roles": [
+        "client_admin"
+      ]
+    },
+    {
+      "key": "portalWeekly",
+      "method": "GET",
+      "path": "/api/weekly",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalWeeklyPdf",
+      "method": "GET",
+      "path": "/api/weekly/:weekStart/pdf",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalWeeklyReply",
+      "method": "POST",
+      "path": "/api/weekly/:weekStart/decisions/:decisionId/reply",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalWorkRequest",
+      "method": "GET",
+      "path": "/api/issues/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalWorkRequestMessage",
+      "method": "POST",
+      "path": "/api/issues/:id/messages",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "portalWorkRequests",
+      "method": "GET",
+      "path": "/api/issues",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "qboWebhook",
+      "method": "POST",
+      "path": "/api/connections/qbo/webhook",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "ready",
+      "method": "GET",
+      "path": "/api/ready",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "registerDevice",
+      "method": "POST",
+      "path": "/api/me/devices",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "removeDevice",
+      "method": "DELETE",
+      "path": "/api/me/devices/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "secondFactorPhone",
+      "method": "POST",
+      "path": "/api/auth/second-factor/phone",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorPhoneCheck",
+      "method": "POST",
+      "path": "/api/auth/second-factor/phone/check",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorRecovery",
+      "method": "POST",
+      "path": "/api/auth/second-factor/recovery",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorSend",
+      "method": "POST",
+      "path": "/api/auth/second-factor/send",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorSetup",
+      "method": "POST",
+      "path": "/api/auth/second-factor/setup",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorSetupLink",
+      "method": "POST",
+      "path": "/api/auth/second-factor/setup-link",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorStatus",
+      "method": "GET",
+      "path": "/api/auth/second-factor",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "secondFactorVerify",
+      "method": "POST",
+      "path": "/api/auth/second-factor/verify",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "session",
+      "method": "GET",
+      "path": "/api/session",
+      "auth": "session",
+      "roles": [
+        "operator",
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "setMyPush",
+      "method": "PUT",
+      "path": "/api/settings/my-push",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "setupLinkSetup",
+      "method": "POST",
+      "path": "/api/auth/setup-link/:token/setup",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "setupLinkStatus",
+      "method": "GET",
+      "path": "/api/auth/setup-link/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "setupLinkVerify",
+      "method": "POST",
+      "path": "/api/auth/setup-link/:token/verify",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "signOut",
+      "method": "POST",
+      "path": "/api/auth/sign-out",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "stripeWebhook",
+      "method": "POST",
+      "path": "/api/billing/stripe/webhook",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "teamsEvents",
+      "method": "POST",
+      "path": "/api/hooks/teams",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "textSignupDecline",
+      "method": "POST",
+      "path": "/api/text-signup/:token/decline",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "textSignupSubmit",
+      "method": "POST",
+      "path": "/api/text-signup/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "textSignupView",
+      "method": "GET",
+      "path": "/api/text-signup/:token",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "twilioInboundMessage",
+      "method": "POST",
+      "path": "/api/twilio/:tenantId/messages",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "twilioMessageStatus",
+      "method": "POST",
+      "path": "/api/twilio/:tenantId/status",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "twilioVoiceAnswer",
+      "method": "POST",
+      "path": "/api/twilio/:tenantId/voice/answer",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "twilioVoiceInbound",
+      "method": "POST",
+      "path": "/api/twilio/:tenantId/voice",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "twilioVoiceStatus",
+      "method": "POST",
+      "path": "/api/twilio/:tenantId/voice/status",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "updateDevice",
+      "method": "PATCH",
+      "path": "/api/me/devices/:id",
+      "auth": "session",
+      "roles": [
+        "client_admin",
+        "client_user"
+      ]
+    },
+    {
+      "key": "voiceTool",
+      "method": "POST",
+      "path": "/api/voice/:tenantId/tools/:tool",
+      "auth": "public",
+      "roles": []
+    },
+    {
+      "key": "zohoNotify",
+      "method": "POST",
+      "path": "/api/hooks/zoho_crm/:tenantId/:connectionId",
+      "auth": "public",
+      "roles": []
+    }
+  ]
+}
