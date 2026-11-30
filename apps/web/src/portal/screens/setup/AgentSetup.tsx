@@ -1,0 +1,912 @@
+// "Get <agent> ready" (docs/agent-setup-plan.md §5, AS5; mock-up screens 4 and 7): the lead's
+// note, then what the agent needs from the client one item under the other like a short document,
+// each a question with its answer in place, Done, Send to someone else (AS7) and Later, a tick box
+// on the right for items that can be sent, and where it stands ("Waiting on Mark", "Done by
+// Dana"). Groups: before the trial, before going live, optional. Next opens the next open item;
+// nothing gates the order. The last screen says what happens next: the trial starts when the
+// lead starts it, never by itself. Read from `GET /api/getting-started/agents/:id`; answered
+// through Getting started's own routes (connect, the account check, seats, the checklist, the
+// try, the scope) and "Who sends it work?". The client's words only (invariant 11).
+import {
+  type ClientAgentSetup,
+  type ClientSetupGroup,
+  type ClientSetupItem,
+  gettingStartedRoutes,
+  type PeopleChapterView,
+  type SeatBody,
+  type SeatView,
+  setupRoutes,
+} from "@countersign/core";
+import { type ReactNode, useEffect, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { attachToMessage } from "../../../api/upload";
+import { useApi, useApiClient } from "../../../api/useApi";
+import { useI18n } from "../../../i18n/i18n";
+import { Field, Select, TextInput } from "../../../ui/forms";
+import { Loaded, Page } from "../../../ui/page";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  ErrorNotice,
+  PageHeader,
+  Tag,
+} from "../../../ui/primitives";
+import { PORTAL_PATHS } from "../../paths";
+import { SeatEditor } from "./PeopleChapter";
+
+// DECISION (AS5): Send to someone else and Send these are drawn, disabled, until AS7 wires them.
+const SENDING_BUILT = false;
+
+const GROUPS: readonly ClientSetupGroup[] = ["trial", "live", "optional"];
+
+const isOpen = (i: ClientSetupItem) => i.state.is !== "done" && i.state.is !== "not_needed";
+
+/** The open items in reading order, for Next. */
+function openIds(setup: ClientAgentSetup): string[] {
+  return setup.items.filter((i) => isOpen(i) && i.canAnswer).map((i) => i.id);
+}
+
+export function AgentSetupScreen({ last = false }: { last?: boolean }) {
+  const { agentId = "" } = useParams();
+  const state = useApi(setupRoutes.portalAgentSetup, { params: { id: agentId } });
+  return (
+    <Page width="narrow" testId={last ? "agent-setup-next" : "agent-setup"}>
+      <Loaded state={state}>
+        {(d) =>
+          last ? (
+            <WhatNext setup={d.setup} />
+          ) : (
+            <SetupList initial={d.setup} reload={state.reload} />
+          )
+        }
+      </Loaded>
+    </Page>
+  );
+}
+
+function SetupList({ initial, reload }: { initial: ClientAgentSetup; reload: () => void }) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [setup, setSetup] = useState(initial);
+  const [current, setCurrent] = useState<string | null>(() => openIds(initial)[0] ?? null);
+  const [ticked, setTicked] = useState<string[]>([]);
+  useEffect(() => setSetup(initial), [initial]);
+  const needsPeople = setup.items.some(
+    (i) => isOpen(i) && i.canAnswer && (i.kind === "seat" || i.kind === "senders"),
+  );
+  const people = useApi(gettingStartedRoutes.portalSetupPeople, needsPeople ? {} : null);
+
+  /** The next open item after `from`, wrapping round; null when none is left. */
+  const after = (from: string | null, list = setup): string | null => {
+    const open = openIds(list).filter((id) => id !== from);
+    if (open.length === 0) return null;
+    const order = list.items.map((i) => i.id);
+    const at = from ? order.indexOf(from) : -1;
+    return open.find((id) => order.indexOf(id) > at) ?? open[0] ?? null;
+  };
+  const next = () => {
+    const n = after(current);
+    if (n) {
+      setCurrent(n);
+      document.getElementById(`agent-setup-item-${n}`)?.scrollIntoView?.({ block: "center" });
+    } else navigate(PORTAL_PATHS.agentSetupNext(setup.agentId));
+  };
+  const changed = (fresh?: ClientAgentSetup) => {
+    if (fresh) {
+      setSetup(fresh);
+      setCurrent(after(current, fresh));
+    } else reload();
+  };
+
+  const s = setup.summary;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={t("agentSetup.title", { agent: setup.name })}
+        subtitle={
+          s.open > 0
+            ? t("agentSetup.sub", { count: s.open, minutes: Math.max(1, s.minutes) })
+            : t("agentSetup.subDone")
+        }
+      />
+
+      {setup.about || setup.lead ? (
+        <Card pad testId="agent-setup-lead">
+          <div className="border-l-2 border-copper pl-4">
+            {setup.about ? <p className="text-ink">{setup.about}</p> : null}
+            <p className="text-ink">{t("agentSetup.leadAsk")}</p>
+            {setup.lead ? (
+              <p className="mt-2 text-sm text-copper-ink">
+                {t("agentSetup.lead", { name: setup.lead.name })}
+              </p>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {setup.viewer.admin ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm text-ink-muted" data-testid="agent-setup-ticked">
+            {ticked.length > 0
+              ? t("agentSetup.ticked", { count: ticked.length })
+              : t("agentSetup.tickHint")}
+          </span>
+          <Button
+            size="sm"
+            disabled={!SENDING_BUILT || ticked.length === 0}
+            title={SENDING_BUILT ? undefined : t("agentSetup.sendSoon")}
+            data-testid="agent-setup-send-these"
+          >
+            {t("agentSetup.sendThese")}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-sm text-ink-muted" data-testid="agent-setup-read-only">
+          {t("agentSetup.readOnly")}
+        </p>
+      )}
+
+      <Card testId="agent-setup-items">
+        {GROUPS.map((g) => {
+          const items = setup.items.filter((i) => i.group === g);
+          if (items.length === 0) return null;
+          const left = items.filter(isOpen).length;
+          return (
+            <section key={g} data-testid={`agent-setup-group-${g}`}>
+              <div className="flex items-baseline justify-between gap-4 border-t border-line bg-surface-subtle px-5 py-3 first:border-t-0">
+                <h2 className="text-ink">{t(`agentSetup.group.${g}`)}</h2>
+                <span className="text-sm text-ink-muted">
+                  {g === "optional"
+                    ? t("agentSetup.holdsNothing")
+                    : t("agentSetup.left", { left, total: items.length })}
+                </span>
+              </div>
+              {items.map((item) => (
+                <Item
+                  key={item.id}
+                  n={setup.items.indexOf(item) + 1}
+                  agentId={setup.agentId}
+                  item={item}
+                  current={item.id === current}
+                  people={people.data?.people ?? null}
+                  ticked={ticked.includes(item.id)}
+                  onTick={(on) =>
+                    setTicked(on ? [...ticked, item.id] : ticked.filter((x) => x !== item.id))
+                  }
+                  onOpen={() => setCurrent(item.id)}
+                  onLater={() => setCurrent(after(item.id))}
+                  onChanged={changed}
+                />
+              ))}
+            </section>
+          );
+        })}
+      </Card>
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {s.trialOpen === 0 ? (
+          <span className="text-sm text-ink-muted" data-testid="agent-setup-all-done">
+            {t("agentSetup.allDone")}
+          </span>
+        ) : null}
+        <Button variant="primary" onClick={next} data-testid="agent-setup-next-button">
+          {t("agentSetup.next")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function StateLine({ item }: { item: ClientSetupItem }) {
+  const { t, fmt } = useI18n();
+  const s = item.state;
+  let words: string | null = null;
+  if (s.is === "done") {
+    if (s.by === "platform") words = t("agentSetup.state.platform");
+    else if (s.by === "us") words = t("agentSetup.state.us");
+    else if (s.who)
+      words = s.at
+        ? t("agentSetup.state.doneBy", { name: s.who, date: fmt.date(s.at) })
+        : t("agentSetup.state.doneByName", { name: s.who });
+    else words = t("agentSetup.state.done");
+  } else if (s.is === "not_needed") words = t("agentSetup.state.notNeeded");
+  else if (s.is === "waiting" && s.waitingOn)
+    words = s.since
+      ? t("agentSetup.state.waitingSince", { name: s.waitingOn, date: fmt.date(s.since) })
+      : t("agentSetup.state.waiting", { name: s.waitingOn });
+  if (!words) return null;
+  return (
+    <p
+      className={s.is === "waiting" ? "text-sm text-copper-ink" : "text-sm text-ink-muted"}
+      data-testid={`agent-setup-state-${item.id}`}
+    >
+      {words}
+    </p>
+  );
+}
+
+function Item({
+  n,
+  agentId,
+  item,
+  current,
+  people,
+  ticked,
+  onTick,
+  onOpen,
+  onLater,
+  onChanged,
+}: {
+  n: number;
+  agentId: string;
+  item: ClientSetupItem;
+  current: boolean;
+  people: PeopleChapterView | null;
+  ticked: boolean;
+  onTick(on: boolean): void;
+  onOpen(): void;
+  onLater(): void;
+  onChanged(fresh?: ClientAgentSetup): void;
+}) {
+  const { t } = useI18n();
+  const open = isOpen(item);
+  const done = item.state.is === "done";
+  return (
+    <article
+      id={`agent-setup-item-${item.id}`}
+      data-testid={`agent-setup-item-${item.id}`}
+      aria-current={current ? "step" : undefined}
+      className={`grid grid-cols-[28px_minmax(0,1fr)_auto] gap-4 border-t border-line p-5 ${
+        current ? "border-l-2 border-l-slate" : ""
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 grid size-6 place-items-center rounded-full border text-xs ${
+          done
+            ? "border-positive bg-positive text-on-slate"
+            : "border-line-strong bg-surface text-ink-muted"
+        }`}
+      >
+        {done ? "✓" : n}
+      </span>
+      <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-ink">{item.what}</h3>
+          {open && item.adminOnly ? <Tag>{t("agentSetup.adminOnly")}</Tag> : null}
+          {open && !item.adminOnly ? (
+            <Tag>{t("agentSetup.minutes", { count: item.minutes })}</Tag>
+          ) : null}
+          {item.state.is === "waiting" && item.state.waitingOn ? (
+            <Badge tone="warning">
+              {t("agentSetup.state.waiting", { name: item.state.waitingOn })}
+            </Badge>
+          ) : null}
+        </div>
+        {item.why ? <p className="text-sm text-ink-muted">{item.why}</p> : null}
+        <Answer
+          agentId={agentId}
+          item={item}
+          current={current}
+          people={people}
+          onOpen={onOpen}
+          onLater={onLater}
+          onChanged={onChanged}
+        />
+        <StateLine item={item} />
+      </div>
+      <div className="flex flex-col items-end gap-2">
+        {item.canSend ? (
+          <input
+            type="checkbox"
+            className="size-4 accent-slate"
+            aria-label={t("agentSetup.tick", { item: item.what })}
+            checked={ticked}
+            onChange={(e) => onTick(e.target.checked)}
+            data-testid={`agent-setup-tick-${item.id}`}
+          />
+        ) : (
+          <span className="size-4" aria-hidden="true" />
+        )}
+        {/* AS6 fills this with Ask Sloan, told which item and which agent. */}
+        <div data-testid={`agent-setup-sloan-${item.id}`} data-sloan-item={item.id} />
+      </div>
+    </article>
+  );
+}
+
+/** The buttons under an item: its own first, then Send to someone else and Later. */
+function Actions({
+  item,
+  children,
+  onLater,
+}: {
+  item: ClientSetupItem;
+  children?: ReactNode;
+  onLater(): void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {item.canSend ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!SENDING_BUILT}
+          title={SENDING_BUILT ? undefined : t("agentSetup.sendSoon")}
+          data-testid={`agent-setup-send-${item.id}`}
+        >
+          {t("agentSetup.send")}
+        </Button>
+      ) : null}
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={onLater}
+        data-testid={`agent-setup-later-${item.id}`}
+      >
+        {t("agentSetup.later")}
+      </Button>
+    </div>
+  );
+}
+
+function Answer({
+  agentId,
+  item,
+  current,
+  people,
+  onOpen,
+  onLater,
+  onChanged,
+}: {
+  agentId: string;
+  item: ClientSetupItem;
+  current: boolean;
+  people: PeopleChapterView | null;
+  onOpen(): void;
+  onLater(): void;
+  onChanged(fresh?: ClientAgentSetup): void;
+}) {
+  const { t, fmt } = useI18n();
+  const api = useApiClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const a = item.answer;
+  const open = isOpen(item);
+
+  async function run(call: () => Promise<ClientAgentSetup | undefined>) {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      onChanged(await call());
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const err = error ? <ErrorNotice error={error} /> : null;
+  const shown = (body: ReactNode) => (
+    <>
+      {body}
+      {note ? (
+        <p className="text-sm text-ink-muted" data-testid={`agent-setup-note-${item.id}`}>
+          {note}
+        </p>
+      ) : null}
+      {err}
+    </>
+  );
+
+  // What is done reads as done; anything open the person may not answer reads only.
+  if (!item.canAnswer || !open) {
+    if (a.kind === "inbound" && a.received) {
+      return (
+        <p className="text-sm text-ink">
+          {t("agentSetup.inbound.arrived", {
+            name: a.received.fromName ?? t("agentSetup.someone"),
+            date: fmt.date(a.received.at),
+          })}
+        </p>
+      );
+    }
+    if (a.kind === "try" && a.last) {
+      return (
+        <p className="text-sm text-ink">{t("agentSetup.try.last", { title: a.last.title })}</p>
+      );
+    }
+    if (a.kind === "senders" && a.matches > 0) {
+      return (
+        <p className="text-sm text-ink">
+          {t("agentSetup.senders.now", { count: a.matches, names: a.people.join(", ") })}
+        </p>
+      );
+    }
+    if (a.kind === "scope" && done(item)) {
+      return (
+        <Link className="text-sm text-link" to={PORTAL_PATHS.startLive(agentId)}>
+          {t("agentSetup.scope.read")}
+        </Link>
+      );
+    }
+    return null;
+  }
+
+  switch (a.kind) {
+    case "connect":
+      return shown(
+        <Actions item={item} onLater={onLater}>
+          <Link
+            className={buttonClass("primary", undefined, "sm")}
+            to={PORTAL_PATHS.connector(a.connector, agentId)}
+            data-testid={`agent-setup-connect-${item.id}`}
+          >
+            {t("agentSetup.connect")}
+          </Link>
+        </Actions>,
+      );
+    case "account":
+      return shown(
+        <Actions item={item} onLater={onLater}>
+          <Button
+            size="sm"
+            variant="primary"
+            working={busy}
+            data-testid={`agent-setup-account-yes-${item.id}`}
+            onClick={() =>
+              void run(async () => {
+                await api.call(gettingStartedRoutes.portalSetupToolConfirm, {
+                  params: { connector: a.connector },
+                  body: { what: "account" },
+                });
+                return undefined;
+              })
+            }
+          >
+            {t("agentSetup.account.yes")}
+          </Button>
+          <Link
+            className={buttonClass("secondary", undefined, "sm")}
+            to={PORTAL_PATHS.connector(a.connector, agentId)}
+          >
+            {t("agentSetup.account.change")}
+          </Link>
+        </Actions>,
+      );
+    case "seat": {
+      const seat = people?.seats.find((s) => s.role === a.role) ?? null;
+      if (!current || !seat || !people) {
+        return (
+          <Actions item={item} onLater={onLater}>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={onOpen}
+              data-testid={`agent-setup-open-${item.id}`}
+            >
+              {t("agentSetup.pickPeople")}
+            </Button>
+          </Actions>
+        );
+      }
+      return shown(
+        <SeatAnswer
+          seat={seat}
+          view={people}
+          busy={busy}
+          onCancel={onLater}
+          onSave={(body) =>
+            run(async () => {
+              await api.call(gettingStartedRoutes.portalSetupSeat, {
+                params: { role: a.role },
+                body,
+              });
+              return undefined;
+            })
+          }
+        />,
+      );
+    }
+    case "senders":
+      if (!a.pickable) return null;
+      if (!current || !people) {
+        return (
+          <>
+            {a.matches > 0 ? (
+              <p className="text-sm text-ink">
+                {t("agentSetup.senders.now", { count: a.matches, names: a.people.join(", ") })}
+              </p>
+            ) : null}
+            <Actions item={item} onLater={onLater}>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={onOpen}
+                data-testid={`agent-setup-open-${item.id}`}
+              >
+                {t("agentSetup.pickPeople")}
+              </Button>
+            </Actions>
+          </>
+        );
+      }
+      return shown(
+        <SendersAnswer
+          item={item}
+          view={people}
+          busy={busy}
+          onLater={onLater}
+          onSave={(body) =>
+            run(async () => {
+              const out = await api.call(setupRoutes.portalAgentSetupSenders, {
+                params: { id: agentId, itemId: item.id },
+                body,
+              });
+              return out.setup;
+            })
+          }
+        />,
+      );
+    case "inbound":
+      if (!a.address) return null;
+      return shown(
+        <Actions item={item} onLater={onLater}>
+          <Button
+            size="sm"
+            working={busy}
+            data-testid={`agent-setup-sent-${item.id}`}
+            onClick={() =>
+              void run(async () => {
+                const out = await api.call(setupRoutes.portalAgentSetup, {
+                  params: { id: agentId },
+                });
+                const again = out.setup.items.find((i) => i.id === item.id);
+                if (again && isOpen(again)) setNote(t("agentSetup.inbound.notYet"));
+                return out.setup;
+              })
+            }
+          >
+            {t("agentSetup.inbound.sent")}
+          </Button>
+        </Actions>,
+      );
+    case "question":
+      return shown(
+        <QuestionAnswer
+          agentId={agentId}
+          item={item}
+          onLater={onLater}
+          onDone={() => onChanged()}
+          onError={setError}
+        />,
+      );
+    case "try":
+      return (
+        <Actions item={item} onLater={onLater}>
+          <Link
+            className={buttonClass("secondary", undefined, "sm")}
+            to={PORTAL_PATHS.startSee(agentId)}
+            data-testid={`agent-setup-try-${item.id}`}
+          >
+            {t("agentSetup.try.open")}
+          </Link>
+        </Actions>
+      );
+    case "scope":
+      return (
+        <Actions item={item} onLater={onLater}>
+          <Link
+            className={buttonClass("secondary", undefined, "sm")}
+            to={PORTAL_PATHS.startLive(agentId)}
+            data-testid={`agent-setup-scope-${item.id}`}
+          >
+            {t("agentSetup.scope.open")}
+          </Link>
+        </Actions>
+      );
+  }
+}
+
+const done = (i: ClientSetupItem) => i.state.is === "done";
+
+/** A seat, picked in place with People's own editor. */
+function SeatAnswer({
+  seat,
+  view,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  seat: SeatView;
+  view: PeopleChapterView;
+  busy: boolean;
+  onCancel(): void;
+  onSave(body: SeatBody): Promise<void>;
+}) {
+  const members = new Map(view.members.map((m) => [m.userId, m]));
+  const contacts = new Map(view.contacts.map((c) => [c.id, c]));
+  const nameOf = (id: string) =>
+    members.get(id)?.name ?? members.get(id)?.email ?? contacts.get(id)?.name ?? id;
+  return (
+    <SeatEditor
+      seat={seat}
+      view={view}
+      busy={busy}
+      nameOf={nameOf}
+      onCancel={onCancel}
+      onSave={onSave}
+    />
+  );
+}
+
+/** "Who sends it work?": people from the team and the directory, picked and saved. */
+function SendersAnswer({
+  item,
+  view,
+  busy,
+  onLater,
+  onSave,
+}: {
+  item: ClientSetupItem;
+  view: PeopleChapterView;
+  busy: boolean;
+  onLater(): void;
+  onSave(body: { contactIds?: string[]; userIds?: string[] }): Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [picked, setPicked] = useState<{ id: string; user: boolean; name: string }[]>([]);
+  const chosen = new Set(picked.map((p) => p.id));
+  const team = view.members.filter((m) => !chosen.has(m.userId));
+  const directory = view.contacts.filter((c) => !chosen.has(c.id));
+  const a = item.answer;
+  return (
+    <div className="flex flex-col gap-3" data-testid={`agent-setup-senders-${item.id}`}>
+      {a.kind === "senders" && a.matches > 0 ? (
+        <p className="text-sm text-ink">
+          {t("agentSetup.senders.now", { count: a.matches, names: a.people.join(", ") })}
+        </p>
+      ) : null}
+      {picked.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {picked.map((p) => (
+            <span
+              key={p.id}
+              className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-sm text-copper-ink"
+            >
+              {p.name}
+              <button
+                type="button"
+                className="text-ink-muted hover:text-ink"
+                aria-label={t("setup.people.remove", { name: p.name })}
+                onClick={() => setPicked(picked.filter((x) => x.id !== p.id))}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <Field label={t("agentSetup.senders.add")}>
+        <Select
+          value=""
+          data-testid={`agent-setup-senders-add-${item.id}`}
+          onChange={(e) => {
+            const id = e.target.value;
+            const m = team.find((x) => x.userId === id);
+            const c = directory.find((x) => x.id === id);
+            if (m) setPicked([...picked, { id, user: true, name: m.name ?? m.email }]);
+            else if (c) setPicked([...picked, { id, user: false, name: c.name }]);
+          }}
+        >
+          <option value="">{t("setup.people.choose")}</option>
+          {team.length > 0 ? (
+            <optgroup label={t("agentSetup.senders.team")}>
+              {team.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name ?? m.email}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          {directory.length > 0 ? (
+            <optgroup label={t("agentSetup.senders.directory")}>
+              {directory.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+        </Select>
+      </Field>
+      <Actions item={item} onLater={onLater}>
+        <Button
+          size="sm"
+          variant="primary"
+          working={busy}
+          disabled={picked.length === 0}
+          data-testid={`agent-setup-done-${item.id}`}
+          onClick={() =>
+            void onSave({
+              contactIds: picked.filter((p) => !p.user).map((p) => p.id),
+              userIds: picked.filter((p) => p.user).map((p) => p.id),
+            })
+          }
+        >
+          {t("agentSetup.done")}
+        </Button>
+      </Actions>
+    </div>
+  );
+}
+
+/** A question of the template's: an answer, a confirm or a file, as the checklist takes them. */
+function QuestionAnswer({
+  agentId,
+  item,
+  onLater,
+  onDone,
+  onError,
+}: {
+  agentId: string;
+  item: ClientSetupItem;
+  onLater(): void;
+  onDone(): void;
+  onError(e: unknown): void;
+}) {
+  const { t } = useI18n();
+  const api = useApiClient();
+  const row = item.answer.kind === "question" ? item.answer.row : null;
+  const [value, setValue] = useState(row?.value ?? row?.suggested ?? "");
+  const [busy, setBusy] = useState(false);
+  if (!row) return null;
+
+  async function send(body: { value?: string; files?: string[] }) {
+    if (!row) return;
+    setBusy(true);
+    onError(null);
+    try {
+      await api.call(setupRoutes.portalSetupItem, {
+        params: { id: agentId, itemId: row.id },
+        body,
+      });
+      onDone();
+    } catch (e) {
+      onError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    try {
+      const out = await attachToMessage(files);
+      if (out.files.length > 0) await send({ files: out.files.map((f) => f.id) });
+      if (out.refused.length > 0) onError(new Error(out.refused.join(" ")));
+    } catch (e) {
+      onError(e);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {row.kind === "file" ? null : row.options ? (
+        <Select
+          className="max-w-sm"
+          aria-label={row.label}
+          data-testid={`agent-setup-input-${item.id}`}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        >
+          <option value="" />
+          {row.options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </Select>
+      ) : (
+        <TextInput
+          className="max-w-sm"
+          aria-label={row.label}
+          data-testid={`agent-setup-input-${item.id}`}
+          value={value}
+          maxLength={2000}
+          placeholder={row.kind === "answer" ? t("start.setup.answer") : t("start.setup.note")}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      )}
+      {row.suggested && !row.done ? (
+        <p className="text-sm text-ink-muted">
+          {t("start.setup.suggested", { value: row.suggested })}
+        </p>
+      ) : null}
+      <Actions item={item} onLater={onLater}>
+        {row.kind === "file" ? (
+          <label className={buttonClass("primary", undefined, "sm")}>
+            {t("start.setup.addFile")}
+            <input
+              type="file"
+              className="sr-only"
+              multiple
+              disabled={busy}
+              data-testid={`agent-setup-file-${item.id}`}
+              onChange={(e) => void addFiles([...(e.target.files ?? [])])}
+            />
+          </label>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            working={busy}
+            disabled={row.kind === "answer" && !value.trim()}
+            data-testid={`agent-setup-done-${item.id}`}
+            onClick={() => void send(value.trim() ? { value: value.trim() } : {})}
+          >
+            {t("agentSetup.done")}
+          </Button>
+        )}
+      </Actions>
+    </div>
+  );
+}
+
+/** The last screen (mock-up screen 7): what happens next, and only that. */
+function WhatNext({ setup }: { setup: ClientAgentSetup }) {
+  const { t } = useI18n();
+  const ready = setup.summary.trialOpen === 0;
+  const signers = setup.items.flatMap((i) =>
+    i.answer.kind === "seat" && i.answer.seat === "signs"
+      ? i.answer.who.filter((w) => !w.startsWith("backup "))
+      : [],
+  );
+  const started = setup.stage !== null && setup.stage !== "bench";
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={
+          ready ? t("agentSetup.last.title", { agent: setup.name }) : t("agentSetup.last.titleOpen")
+        }
+        subtitle={
+          ready
+            ? t("agentSetup.last.sub", { client: setup.clientName })
+            : t("agentSetup.last.subOpen", { count: setup.summary.trialOpen })
+        }
+      />
+      <Card pad testId="agent-setup-what-next">
+        <div className="flex flex-col gap-4">
+          <h2 className="text-ink">{t("agentSetup.last.heading")}</h2>
+          <p className="text-ink">
+            {started
+              ? t("agentSetup.last.started")
+              : setup.lead
+                ? t("agentSetup.last.start", { lead: setup.lead.name })
+                : t("agentSetup.last.startNoLead")}
+          </p>
+          <p className="text-ink">
+            {signers.length > 0
+              ? t("agentSetup.last.signsBy", { names: signers.join(", ") })
+              : t("agentSetup.last.signs")}
+          </p>
+          <p className="text-ink">{t("agentSetup.last.end")}</p>
+        </div>
+      </Card>
+      <div>
+        <Link
+          className={buttonClass("ghost", undefined, "sm")}
+          to={PORTAL_PATHS.agentSetup(setup.agentId)}
+        >
+          {t("agentSetup.last.back")}
+        </Link>
+      </div>
+    </div>
+  );
+}

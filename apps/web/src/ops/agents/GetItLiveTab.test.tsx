@@ -17,6 +17,7 @@ const question: SetupListItem = {
   id: "decision-floor",
   side: "client",
   holds: "trial",
+  before: "trial",
   kind: "question",
   words: { what: "How sure must a check be?", why: "A question from the template." },
   state: { ...nothing, is: "waiting", waitingOn: "Harbor Millwork" },

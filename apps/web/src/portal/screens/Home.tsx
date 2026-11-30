@@ -46,6 +46,10 @@ import { agentChip, runChip, runOpen } from "../status";
 const OpenIntakeRedirect = lazy(() =>
   import("./OpenIntakeRedirect").then((m) => ({ default: m.OpenIntakeRedirect })),
 );
+// docs/agent-setup-plan.md AS5: "<agent> needs N things from you", for an agent being set up.
+const AgentSetupCards = lazy(() =>
+  import("./setup/SetupCards").then((m) => ({ default: m.AgentSetupCards })),
+);
 
 type Service = TableView["services"][number];
 type DeskItem = TableView["desk"]["top"][number];
@@ -111,6 +115,15 @@ export function HomeScreen() {
     data !== undefined && !data.services.some((s) => s.stage === "live" && !s.accountAgent);
   const findings = overview.data?.health?.findings ?? [];
   const sent = weekly.data?.table ?? null;
+  // AS5: the client admin's way in to an agent being set up, whether or not an intake is open.
+  // DECISION: asked only when the table shows an agent being set up (no stage yet, or on the
+  // bench) and the person is the client admin, so Home's calls don't go up for anyone else.
+  const isAdmin =
+    (session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0])?.role ===
+    "client_admin";
+  const settingUp =
+    isAdmin &&
+    !!data?.services.some((s) => !s.accountAgent && (s.stage === null || s.stage === "bench"));
 
   return (
     <Page testId="portal-home">
@@ -168,6 +181,11 @@ export function HomeScreen() {
           )
         }
       >
+        {settingUp ? (
+          <Suspense fallback={null}>
+            <AgentSetupCards place="home" />
+          </Suspense>
+        ) : null}
         {data && data.owners.length > 0 ? <Owners owners={data.owners} /> : null}
         <Section title={t("home.agents")} testId="home-agents">
           <Loaded state={table} skeleton={<AgentsSkeleton />}>

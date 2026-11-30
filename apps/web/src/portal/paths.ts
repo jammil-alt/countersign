@@ -13,6 +13,9 @@ export const PORTAL_PATHS = {
     agentId ? `/getting-started/see/${agentId}` : "/getting-started/see",
   startLive: (agentId?: string | null) =>
     agentId ? `/getting-started/live/${agentId}` : "/getting-started/live",
+  // docs/agent-setup-plan.md AS5: one agent's setup list, and what happens next.
+  agentSetup: (agentId: string) => `/getting-started/agents/${agentId}`,
+  agentSetupNext: (agentId: string) => `/getting-started/agents/${agentId}/next`,
   inbox: "/inbox",
   runs: "/runs",
   // docs/plan.md §1.243: the sandbox, an agent run on your own data that writes nothing; one run.
