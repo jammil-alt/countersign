@@ -59,6 +59,7 @@ import {
 import { withCanSign } from "../inbox";
 import { refusePhoneSession } from "../mobile/devices";
 import type { PackReportHandler, RegisteredPack } from "../packs";
+import { PLATFORM_REVIEWS } from "../reviews/reconciliation";
 import { signedWriteFor } from "../signed-writes";
 import { portalInboxFilter } from "./portal";
 
@@ -523,6 +524,9 @@ function reviewKey(item: InboxRow): string | null {
 }
 
 function reviewHandler(services: Services, key: string) {
+  // Owner, 2026-11-28: the platform's own cards (the reconciliation card) first, then the packs'.
+  const own = PLATFORM_REVIEWS[key];
+  if (own) return own;
   for (const p of services.platform.packs) {
     const h = p.reviews?.[key];
     if (h) return h;
