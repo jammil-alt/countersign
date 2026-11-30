@@ -2,13 +2,20 @@
 // (the owner's v1 KPI tiles, design pass: runs done, changes, waiting on you, documents read), then
 // each agent and how it stands (name, what it does, state in its colour, the tools it works in,
 // its week's runs and changes, its last run in a line), and beside them what needs you: the top of
-// the Inbox and the supervisor's findings. A weekly summary card when a Weekly Table was sent, the
+// the Inbox, the supervisor's findings and, for the client admin, the agent go-live checklist (each
+// agent being set up and what it still needs from you). A weekly summary card when a Weekly Table was sent, the
 // lead's latest message and the latest work when there is any. Each fact once: what waits on you is
 // the gold tile (and the sidebar's badge), not a count on "Needs you" too; empty figures and
 // sections are left out. Read from `GET /api/table` (and
 // `/api/overview` for the findings, `/api/access` for each agent's tools, `/api/weekly` for the
 // summary). Never a bundle, an instruction, a prompt or a cost (invariant 11).
-import type { PortalAccessView, PortalFinding, TableView } from "@countersign/core";
+import {
+  type ClientSetupLine,
+  type PortalAccessView,
+  type PortalFinding,
+  setupRoutes,
+  type TableView,
+} from "@countersign/core";
 import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ResponseOf } from "../../api/client";
@@ -46,10 +53,6 @@ import { agentChip, runChip, runOpen } from "../status";
 
 const OpenIntakeRedirect = lazy(() =>
   import("./OpenIntakeRedirect").then((m) => ({ default: m.OpenIntakeRedirect })),
-);
-// docs/agent-setup-plan.md AS5: "<agent> needs N things from you", for an agent being set up.
-const AgentSetupCards = lazy(() =>
-  import("./setup/SetupCards").then((m) => ({ default: m.AgentSetupCards })),
 );
 
 type Service = TableView["services"][number];
@@ -126,6 +129,10 @@ export function HomeScreen() {
   // set up. The table says so (`settingUp`): its services are only agents started (active or
   // paused), so an agent not started yet, the very one being set up, is never among them.
   const settingUp = isAdmin && data?.settingUp === true;
+  // The agent go-live checklist under "Needs you" (owner, 2026-11-30: a section there, not the
+  // first thing on the page): each agent being set up that needs something from this person.
+  const setups = useApi(setupRoutes.portalAgentSetups, settingUp ? {} : null);
+  const goLive = settingUp ? (setups.data?.agents ?? []).filter((a) => a.needs > 0) : [];
 
   return (
     <Page testId="portal-home">
@@ -163,10 +170,11 @@ export function HomeScreen() {
         rail={
           data ? (
             <>
-              {data.desk.open > 0 || findings.length > 0 ? (
+              {data.desk.open > 0 || findings.length > 0 || goLive.length > 0 ? (
                 <NeedsYou
                   desk={data.desk}
                   findings={findings}
+                  goLive={goLive}
                   tz={data.client.timezone}
                   onChange={table.reload}
                 />
@@ -183,11 +191,6 @@ export function HomeScreen() {
           )
         }
       >
-        {settingUp ? (
-          <Suspense fallback={null}>
-            <AgentSetupCards place="home" />
-          </Suspense>
-        ) : null}
         {data && data.owners.length > 0 ? <Owners owners={data.owners} /> : null}
         <Section title={t("home.agents")} testId="home-agents">
           <Loaded state={table} skeleton={<AgentsSkeleton />}>
@@ -541,11 +544,14 @@ export const NEEDS_YOU_ROWS = 3;
 function NeedsYou({
   desk,
   findings,
+  goLive,
   tz,
   onChange,
 }: {
   desk: TableView["desk"];
   findings: PortalFinding[];
+  /** The agents being set up that need something from this person (AS5). */
+  goLive: readonly ClientSetupLine[];
   tz: string;
   onChange: () => void;
 }) {
@@ -621,7 +627,47 @@ function NeedsYou({
           <FindingRow key={f.id} finding={f} />
         ))}
       </div>
+      {goLive.length > 0 ? <GoLiveChecklist agents={goLive} /> : null}
     </Card>
+  );
+}
+
+/**
+ * "Agent go-live checklist" (docs/agent-setup-plan.md AS5; owner, 2026-11-30): a section of
+ * "Needs you", one row per agent being set up with what it still needs from you, each opening
+ * "Get <agent> ready".
+ */
+function GoLiveChecklist({ agents }: { agents: readonly ClientSetupLine[] }) {
+  const { t } = useI18n();
+  return (
+    <section className="border-t border-line" data-testid="home-golive">
+      <h4 className="eyebrow px-6 pt-3 text-ink-muted">{t("home.goLive.title")}</h4>
+      <div className="divide-y divide-line">
+        {agents.map((a) => (
+          <div
+            key={a.agentId}
+            className="ui-accent ui-accent--left flex flex-col gap-2 px-6 py-3"
+            data-tone="signal"
+            data-testid={`agent-setup-card-${a.agentId}`}
+          >
+            <p className="font-medium text-ink">{a.name}</p>
+            <p className="text-sm text-ink-muted">
+              {t("home.goLive.needs", { count: a.needs })}{" "}
+              {t("agentSetup.card.minutes", { count: Math.max(1, a.minutes) })}
+            </p>
+            <span>
+              <Link
+                to={PORTAL_PATHS.agentSetup(a.agentId)}
+                className={buttonClass("primary", undefined, "sm")}
+                data-testid={`agent-setup-card-open-${a.agentId}`}
+              >
+                {t("agentSetup.card.open")}
+              </Link>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 

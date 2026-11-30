@@ -1,7 +1,8 @@
-// Go live (docs/setup-plan.md §7; docs/plan.md §1.206, SU6): with one agent it opens; the scope as
-// a list in the client's words; the sign card with Sign for the client admin; what happens next;
-// a version signed before asks again; someone who isn't the admin reads it only.
-import type { GettingStartedView, ScopeView } from "@countersign/core";
+// Go live (docs/setup-plan.md §7; docs/plan.md §1.206, SU6): with one agent it opens; with several,
+// each is its own sign-off; the scope as a list in the client's words; the sign card with Sign for
+// the client admin; the steps left to go live; a version signed before asks again; someone who
+// isn't the admin reads it only.
+import type { GettingStartedView, ScopeView, SetupAgentLine } from "@countersign/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -30,7 +31,9 @@ const line = (agentId: string, name: string, unsigned: boolean) => ({
     : [],
 });
 
-function overview(agents = [line(BILLS, "Bill clerk", true)]): GettingStartedView {
+function overview(
+  agents: SetupAgentLine[] = [line(BILLS, "Bill clerk", true)],
+): GettingStartedView {
   return {
     agents,
     chapters: [
@@ -121,12 +124,27 @@ describe("Go live", () => {
       expect(card).toHaveTextContent("Your Bill clerk is ready for its trial.");
       expect(card).toHaveTextContent("Sign the scope above and Ana Navarro starts the trial.");
       expect(card).toHaveTextContent("Checked by Ana Navarro, your lead");
+      // The steps left to go live, as they stand: nothing we don't track (no check-in).
       const next = screen.getByTestId("start-live-next");
-      expect(next).toHaveTextContent("You sign the scope.");
+      expect(next).toHaveTextContent("Steps to go live");
+      expect(
+        within(next)
+          .getAllByRole("listitem")
+          .map((li) => li.dataset.testid),
+      ).toEqual([
+        "start-live-step-scope",
+        "start-live-step-start",
+        "start-live-step-trial",
+        "start-live-step-live",
+      ]);
+      expect(screen.getByTestId("start-live-step-scope")).toHaveTextContent(
+        "Sign the scopeYou sign it above.",
+      );
       expect(next).toHaveTextContent("Ana Navarro starts the trial. It never starts by itself.");
-      expect(next).toHaveTextContent("14 days");
-      expect(next).toHaveTextContent("A check-in with Ana Navarro.");
+      expect(next).toHaveTextContent("Trial of at least 14 days");
+      expect(next).toHaveTextContent("you approve it going live");
       expect(next).toHaveTextContent("Approvals stay on unless you change them.");
+      expect(next).not.toHaveTextContent("check-in");
 
       await userEvent.click(screen.getByTestId("start-live-sign-button"));
       await waitFor(() => expect(sent).toEqual(["sign"]));
@@ -135,25 +153,83 @@ describe("Go live", () => {
         "Signed by Dana Ruiz on 22 Nov 2026. Ana Navarro starts the trial.",
       );
       expect(screen.queryByTestId("start-live-sign-button")).toBeNull();
+      expect(screen.getByTestId("start-live-step-scope")).toHaveTextContent("Signed by Dana Ruiz.");
     },
     SLOW,
   );
 
   it(
-    "picks among agents, each saying whether it is signed",
+    "lists first what is still left for that agent in the other chapters, with who it waits on",
+    async () => {
+      const bills = line(BILLS, "Bill clerk", true);
+      setup(
+        "/getting-started/live",
+        overview([
+          {
+            ...bills,
+            left: [
+              {
+                key: "tool:gmail",
+                chapter: "tools",
+                label: "Connect Gmail",
+                who: { userId: "u-luis", name: "Luis Ortega", me: false },
+              },
+              ...bills.left,
+            ],
+          },
+        ]),
+      );
+      const step = await screen.findByTestId("start-live-step-tool:gmail");
+      expect(step).toHaveTextContent("Connect GmailLuis Ortega");
+      expect(within(step).getByRole("link", { name: "Connect Gmail" })).toHaveAttribute(
+        "href",
+        "/getting-started/tools",
+      );
+      expect(
+        within(screen.getByTestId("start-live-next"))
+          .getAllByRole("listitem")
+          .map((li) => li.dataset.testid),
+      ).toEqual([
+        "start-live-step-tool:gmail",
+        "start-live-step-scope",
+        "start-live-step-start",
+        "start-live-step-trial",
+        "start-live-step-live",
+      ]);
+    },
+    SLOW,
+  );
+
+  it(
+    "shows each agent as its own sign-off: a card each, then the one picked under its own name",
     async () => {
       setup(
         "/getting-started/live",
         overview([line(BILLS, "Bill clerk", true), line(CONTRACTS, "Vendor contracts", false)]),
       );
-      expect(await screen.findByText("Pick an agent to read its scope.")).toBeInTheDocument();
+      expect(
+        await screen.findByText(
+          "Each agent has its own scope, signed on its own. Pick one to read and sign it.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Your agents" })).toBeInTheDocument();
       expect(screen.getByTestId(`start-live-agent-${BILLS}`)).toHaveTextContent("To sign");
       expect(screen.getByTestId(`start-live-agent-${CONTRACTS}`)).toHaveTextContent("Signed");
       expect(screen.queryByTestId("start-live-scope")).toBeNull();
       await userEvent.click(screen.getByTestId(`start-live-agent-${CONTRACTS}`));
-      expect(await screen.findByTestId("start-live-scope")).toHaveTextContent(
+      const picked = await screen.findByTestId("start-live-picked");
+      expect(
+        within(picked).getByRole("heading", { name: "Sign-off for Vendor contracts" }),
+      ).toBeInTheDocument();
+      expect(await within(picked).findByTestId("start-live-scope")).toHaveTextContent(
         "Scope · Vendor contracts · version 1",
       );
+      // The other agent comes after it, as its own card, not above it.
+      expect(within(picked).queryByTestId(`start-live-agent-${BILLS}`)).toBeNull();
+      expect(screen.queryByTestId(`start-live-agent-${CONTRACTS}`)).toBeNull();
+      const other = screen.getByTestId(`start-live-agent-${BILLS}`);
+      expect(screen.getByRole("heading", { name: "Your other agents" })).toBeInTheDocument();
+      expect(picked.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     },
     SLOW,
   );

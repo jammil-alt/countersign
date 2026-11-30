@@ -2094,6 +2094,11 @@ export const en = {
   "home.agents": "Your agents",
   "home.needsYou": "Needs you",
   "home.openInbox": "Open your inbox",
+  "home.goLive.title": "Agent go-live checklist",
+  "home.goLive.needs": {
+    one: "Needs 1 thing from you.",
+    other: "Needs {count} things from you.",
+  },
   "home.moreInInbox": { one: "{count} more in your inbox", other: "{count} more in your inbox" },
   "home.card.now": "Now: {step}",
   "home.card.lastRun": "Last run {time}",
@@ -3919,9 +3924,13 @@ export const en = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "No agent is waiting to go live.",
-  "setup.live.pick": "Pick an agent to read its scope.",
+  "setup.live.pick":
+    "Each agent has its own scope, signed on its own. Pick one to read and sign it.",
   "setup.live.signed": "Signed",
   "setup.live.toSign": "To sign",
+  "setup.live.agents": "Your agents",
+  "setup.live.others": "Your other agents",
+  "setup.live.signOff": "Sign-off for {agent}",
   "setup.live.eyebrow": "Scope · {agent} · version {version}",
   "setup.live.does": "What it does",
   "setup.live.reads": "What it reads",
@@ -3943,19 +3952,20 @@ export const en = {
   "setup.live.yourLead": "your lead",
   "setup.live.checkedBy": "Checked by {lead}, your lead",
   "setup.live.sign": "Sign",
-  "setup.live.next": "What happens next",
-  "setup.live.next.today": "Today",
-  "setup.live.next.todayBody": "You sign the scope.",
-  "setup.live.next.start": "Then",
+  "setup.live.next": "Steps to go live",
+  "setup.live.next.sign": "Sign the scope",
+  "setup.live.next.signYou": "You sign it above.",
+  "setup.live.next.signAdmin": "Your admin signs it.",
+  "setup.live.next.signedBy": "Signed by {name}.",
+  "setup.live.next.you": "You",
+  "setup.live.next.start": "Start the trial",
   "setup.live.next.startBody": "{lead} starts the trial. It never starts by itself.",
-  "setup.live.next.trial": "{days} days",
+  "setup.live.next.trial": "Trial of at least {days} days",
   "setup.live.next.trialBody":
     "You sign every change on your Desk before it is made. If something is wrong, say so on the item.",
-  "setup.live.next.checkin": "Day 7",
-  "setup.live.next.checkinBody": "A check-in with {lead}.",
-  "setup.live.next.after": "After the trial",
+  "setup.live.next.after": "Go live",
   "setup.live.next.afterBody":
-    "You decide what can run without asking. Approvals stay on unless you change them.",
+    "At the end of the trial, you approve it going live, or its trial goes on. Approvals stay on unless you change them.",
   "setup.live.fromCall": "From our call: please check",
   // (end setup: live)
   // §1.216: books health
