@@ -1728,6 +1728,15 @@ export const opsRoutes = {
           baseVersionId: z.string().nullable(),
           templateLiveVersionId: z.string().nullable(),
           releaseNote: z.string().nullable(),
+          // AS3 (docs/agent-setup-plan.md §3.2 item 4): read from the newest version, a draft
+          // included. Optional so older answers still parse.
+          /** The template's live version number ("Take v24"). */
+          templateLiveVersion: z.number().int().nullable().optional(),
+          /**
+           * The copy has no changes of its own since its base: taking the update copies the
+           * template's live version in, with no merge to review.
+           */
+          recopy: z.boolean().optional(),
         })
         .nullable(),
       // QA (2026-11-22): the Overview named a connection "Qbo" and its skills "Loading…" while

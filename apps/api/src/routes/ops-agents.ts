@@ -451,6 +451,8 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
         behind: info.behind,
         baseVersionId: info.base?.id ?? null,
         templateLiveVersionId: info.templateLive?.id ?? null,
+        templateLiveVersion: info.templateLive?.version ?? null,
+        recopy: info.recopy,
         releaseNote: info.releaseNote,
       };
     }
