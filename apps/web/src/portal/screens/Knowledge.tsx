@@ -46,7 +46,7 @@ function Knowledge({ embedded }: { embedded: boolean }) {
     <PageGrid
       rail={
         <div className="flex flex-col gap-6">
-          <Card title={t("knowledge.add")} pad testId="portal-knowledge-add">
+          <Card title={t("knowledge.add")} testId="portal-knowledge-add">
             {/* QA2 SN6, decision D2 (docs/qa/OVERNIGHT_FIXES.md): Sloan saves no note for the
                 client and points here, so the page says so where the client adds one. */}
             <p className="mb-3 text-sm text-ink-muted" data-testid="portal-knowledge-notes-hint">
