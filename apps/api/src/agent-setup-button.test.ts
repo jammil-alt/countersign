@@ -42,7 +42,7 @@ describe.skipIf(!h)("Get it live's one button", () => {
   const testItem = async (id: string) => (await list(id)).items.find((i) => i.id === "test");
 
   /** A test run of the version at client A: ours from the list, or the client's own try. */
-  async function testRun(agentId: string, versionId: string, status: string) {
+  async function testRun(agentId: string, versionId: string, status: "running" | "succeeded") {
     const [r] = await H.t.db
       .insert(run)
       .values({
