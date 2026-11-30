@@ -40,6 +40,7 @@ const OVERVIEW = {
   ],
   audit30d: { events: 1234, refused: 7 },
   generatedAt: "2026-11-14T12:00:00.000Z",
+  vendorClients: { neon: [ACME, CLINIC], cloudflare: [ACME, CLINIC], plaid: [ACME] },
 };
 
 function renderAt(path: string) {
@@ -108,6 +109,22 @@ describe("Security and compliance", () => {
     expect(
       within(screen.getByTestId("ops-security-vendor-anthropic")).getByText("Not signed"),
     ).toBeInTheDocument();
+  });
+
+  it("opens a vendor's row to what sends it data, its BAA and the clients using it (QA2 SC1)", async () => {
+    renderAt("/ops/security/vendors");
+    const plaid = await screen.findByTestId("ops-security-vendor-plaid-details");
+    await userEvent.click(within(plaid).getByTestId("ops-security-vendor-plaid-details-toggle"));
+    expect(within(plaid).getByText("Bank feed")).toBeVisible();
+    expect(within(plaid).getByText(/A regulated client's data never goes to it/)).toBeVisible();
+    const clients = within(plaid).getByTestId("ops-security-vendor-plaid-clients");
+    expect(within(clients).getByRole("link", { name: "Acme Supply" })).toHaveAttribute(
+      "href",
+      `/ops/security/clients/${ACME}`,
+    );
+    const neon = screen.getByTestId("ops-security-vendor-neon-details");
+    expect(within(neon).getByText(/2 clients/)).toBeInTheDocument();
+    expect(within(neon).getByText(/A regulated client's data may go to it/)).toBeInTheDocument();
   });
 
   it("gives a client's IT team a summary, with only covered vendors for a regulated client", async () => {

@@ -320,6 +320,57 @@ export function processorsForOffer(connectorId: string): Processor[] {
   return [...out];
 }
 
+// ── What uses each vendor (QA2 SC1: the Vendors tab's rows open to this) ──────────────────────────
+
+/** The connectors above, in words, for the Vendors tab (a test holds every one to a name). */
+export const PROCESSOR_CONNECTOR_NAMES: Record<string, string> = {
+  twilio: "Texting and calls (Twilio connector)",
+  resend: "Email from our sending service (Resend connector)",
+  elevenlabs: "Live calls (ElevenLabs connector)",
+  bankfeed: "Bank feed",
+  whatsapp_meta: "WhatsApp on the client's own number",
+  hackernews: "Hacker News search",
+  billcom: "BILL",
+};
+
+const PROCESSOR_FEATURES: readonly { what: string; processors: readonly Processor[] }[] = [
+  { ...EMBEDDING_FEATURE, processors: [processorForModel(EMBEDDING_FEATURE.model)] },
+  { ...CRM_EMBEDDING_FEATURE, processors: [processorForModel(CRM_EMBEDDING_FEATURE.model)] },
+  TEXT_INVITE_FEATURE,
+  SLOAN_EMAIL_FEATURE,
+  REGGIE_READ_FEATURE,
+  BACKOFFICE_EMAIL_FEATURE,
+  ONBOARDING_EMAIL_FEATURE,
+  WORK_STATEMENT_EMAIL_FEATURE,
+  VOICE_FEATURE,
+  DRAFT_ASSIST_FEATURE,
+  ITEM_SUMMARY_FEATURE,
+  MCP_CONNECTOR_FEATURE,
+];
+
+const MODEL_PROCESSORS: readonly Processor[] = ["anthropic", "openai", "xai", "google"];
+
+/**
+ * What sends a client's data to a vendor of ours, in words: the features, connectors and tools
+ * this file lists for it. The Vendors tab shows it when a vendor's row is opened.
+ */
+// DECISION (QA2 SC1): derived from this file's own lists rather than a second hand-kept table, so
+// a new feature or connector shows up on the Vendors tab once it is listed here.
+export function processorUses(p: Processor): string[] {
+  const out: string[] = [];
+  if (INFRASTRUCTURE_PROCESSORS.includes(p)) out.push("Every client: the platform runs on it");
+  if (MODEL_PROCESSORS.includes(p)) out.push(`Agents' model calls on ${PROCESSOR_NAMES[p]} models`);
+  if (p === "anthropic_web") out.push("Agents' web search and fetch tools");
+  if (p === "meta_whatsapp") out.push("Agents' WhatsApp tools");
+  if (p === "elevenlabs") out.push("Agents' call tools");
+  if (p === "expo_push") out.push("Phone notifications from the Mezonas app");
+  for (const f of PROCESSOR_FEATURES) if (f.processors.includes(p)) out.push(f.what);
+  for (const id of Object.keys(CONNECTOR_PROCESSORS)) {
+    if (processorsForOffer(id).includes(p)) out.push(PROCESSOR_CONNECTOR_NAMES[id] ?? id);
+  }
+  return [...new Set(out)];
+}
+
 // ── The client's profile ────────────────────────────────────────────────────────────────────────
 
 export const ComplianceProfile = z.object({

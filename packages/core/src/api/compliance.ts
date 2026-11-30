@@ -132,6 +132,13 @@ export const SecurityOverview = z.object({
   /** Audit rows in the last 30 days for the clients served, and how many were refused. */
   audit30d: z.object({ events: z.number().int(), refused: z.number().int() }),
   generatedAt: z.string(),
+  /**
+   * QA2 SC1: for each vendor, the clients served that use it: every client for the
+   * infrastructure, a client with a live connection whose connector sends to it, and a client
+   * whose agents called that model vendor in the last 30 days. Features we can't tie to a client
+   * (our mail, push, the MCP connector) list none. Optional: older answers.
+   */
+  vendorClients: z.record(z.string(), z.array(z.string())).optional(),
 });
 export type SecurityOverview = z.infer<typeof SecurityOverview>;
 

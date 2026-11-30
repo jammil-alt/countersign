@@ -26,10 +26,13 @@ import {
   FRAMEWORKS,
   type Framework,
   frameworkSummaries,
+  INFRASTRUCTURE_PROCESSORS,
   OUT_OF_SCOPE_VENDORS,
   POLICIES,
   PROCESSOR_NAMES,
   PROCESSOR_RECEIVES,
+  type Processor,
+  processorUses,
   ROUTINE_CADENCE_NAMES,
   ROUTINES,
   type SecurityClientRow,
@@ -44,7 +47,16 @@ import { EN } from "../../i18n/i18n";
 import { StatusFilter } from "../../inbox/StatusFilter";
 import { KpiStrip, StatTile } from "../../ui/figures";
 import { Columns, Loaded, Page } from "../../ui/page";
-import { Badge, Button, Card, EmptyState, PageHeader, Tag, type Tone } from "../../ui/primitives";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  MoreDetails,
+  PageHeader,
+  Tag,
+  type Tone,
+} from "../../ui/primitives";
 import { TableCard } from "../screens/business";
 import { SECURITY_PATHS } from "./paths";
 import { SecurityTabs } from "./SecurityTabs";
@@ -406,7 +418,10 @@ export function SecurityVendorsScreen() {
                     {VENDOR_ORDER.map((p) => (
                       <tr key={p} data-testid={`ops-security-vendor-${p}`}>
                         <td className="text-ink">{PROCESSOR_NAMES[p]}</td>
-                        <td>{PROCESSOR_RECEIVES[p]}</td>
+                        <td>
+                          {PROCESSOR_RECEIVES[p]}
+                          <VendorDetails processor={p} covered={covered.has(p)} data={data} />
+                        </td>
                         <td>
                           {covered.has(p) ? (
                             <Badge tone="positive">Signed</Badge>
@@ -446,6 +461,78 @@ export function SecurityVendorsScreen() {
         </p>
       </div>
     </SecurityPage>
+  );
+}
+
+/**
+ * QA2 SC1: a vendor's row opens in place to what sends it client data, what its BAA means, and
+ * which clients served use it.
+ */
+function VendorDetails({
+  processor,
+  covered,
+  data,
+}: {
+  processor: Processor;
+  covered: boolean;
+  data: SecurityOverview;
+}) {
+  const uses = processorUses(processor);
+  const ids = data.vendorClients?.[processor] ?? [];
+  const names = new Map(data.clients.map((c) => [c.id, c.name]));
+  const clients = ids.flatMap((id) => {
+    const name = names.get(id);
+    return name ? [{ id, name }] : [];
+  });
+  const infrastructure = INFRASTRUCTURE_PROCESSORS.includes(processor);
+  const baa = covered
+    ? "Signed. A regulated client's data may go to it."
+    : infrastructure
+      ? "Not signed. No client can be put in HIPAA mode until it is."
+      : "Not signed. A regulated client's data never goes to it; what uses it is refused for that client.";
+  return (
+    <MoreDetails
+      hint={clients.length === 1 ? "1 client" : `${clients.length} clients`}
+      testId={`ops-security-vendor-${processor}-details`}
+      className="mt-1"
+    >
+      <div className="flex flex-col gap-2 text-sm">
+        <div>
+          <div className="text-ink-muted">What sends it data</div>
+          <ul className="list-disc pl-5 text-ink">
+            {uses.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <div className="text-ink-muted">BAA</div>
+          <p className="text-ink">{baa}</p>
+        </div>
+        <div>
+          <div className="text-ink-muted">Clients that use it</div>
+          {clients.length ? (
+            <p className="text-ink" data-testid={`ops-security-vendor-${processor}-clients`}>
+              {clients.map((c, i) => (
+                <span key={c.id}>
+                  {i > 0 ? ", " : ""}
+                  <Link
+                    to={SECURITY_PATHS.client(c.id)}
+                    className="ui-link text-slate hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p className="text-ink-muted">
+              None through a connection or, in the last 30 days, a model call.
+            </p>
+          )}
+        </div>
+      </div>
+    </MoreDetails>
   );
 }
 
