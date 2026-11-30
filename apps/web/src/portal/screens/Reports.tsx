@@ -123,7 +123,11 @@ export function ActivityReportScreen() {
         }
         actions={
           admin ? (
-            <Link to="/books-health" className="text-sm" data-testid="portal-books-health-link">
+            <Link
+              to="/books-health"
+              className="ui-link text-sm"
+              data-testid="portal-books-health-link"
+            >
               {t("books.title")}
             </Link>
           ) : null
@@ -187,7 +191,7 @@ export function ActivityReportScreen() {
             {data.services.length === 0 ? (
               <EmptyState>{t("reports.noServices")}</EmptyState>
             ) : (
-              <Card>
+              <Card flush>
                 <div className="dt dt-ana overflow-x-auto">
                   <table data-testid="portal-report-services">
                     <thead>
@@ -215,7 +219,7 @@ export function ActivityReportScreen() {
                           <td>
                             <Link
                               to={`/agents/${s.id}`}
-                              className="font-medium text-ink hover:underline"
+                              className="ui-link font-medium text-ink hover:underline"
                             >
                               {s.name}
                             </Link>
@@ -261,7 +265,7 @@ function PackReportScreen() {
     return (
       <Page>
         <PageHeader title={t("nav.reports")} />
-        <Card pad>
+        <Card>
           <p className="text-ink">{t("reports.notAvailable")}</p>
           <Link to="/reports" className="ds-btn ds-btn--link mt-2 text-sm">
             {t("reports.seeActivity")}

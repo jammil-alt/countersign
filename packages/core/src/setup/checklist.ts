@@ -24,7 +24,7 @@ import {
 
 // ── Building it from a template build ──────────────────────────────────────────────────────────
 
-/** A connector the draft writes through, and what it writes: one "who signs" question each. */
+/** A connector the draft writes through, and what it writes: a connect item per connector. */
 export interface WriteUse {
   /** A connector id, or `accounting`, `email`, `sms` for an action not resolved yet. */
   connector: string;
@@ -215,12 +215,11 @@ export interface BuildSetupInput {
 /**
  * The checklist a template carries (docs/builder-plan.md §6): the client intake form, then each
  * `client_setup` decision, then by code for the draft's writes a connect item per connector not
- * on the form, "When do we start writing into <tool>?" per connector and "Who signs <what> in
- * <tool>?" per kind of write. Ids are stable, so a client's progress survives a new version.
+ * on the form. Ids are stable, so a client's progress survives a new version.
  */
-// DECISION: form fields and normal decisions guard setup; a high-risk decision and the writing and
-// signing items guard the trial (§6: "the trial: the writing and approval items"). Nothing made
-// from a build guards go-live yet: a `live` item is for the client-adjustable settings of B5.
+// DECISION: form fields and normal decisions guard setup; a high-risk decision guards the trial.
+// Nothing made from a build guards go-live yet: a `live` item is for the client-adjustable
+// settings of B5.
 export function buildSetupItems(input: BuildSetupInput): SetupItem[] {
   const connectors = input.connectors ?? [];
   const nameOf = (id: string) =>
@@ -273,31 +272,30 @@ export function buildSetupItems(input: BuildSetupInput): SetupItem[] {
       source: "write",
     });
   }
-  for (const c of connectorsWritten) {
-    const sends = input.writes.filter((w) => w.connector === c).every((w) => w.send);
-    out.push({
-      id: `write-start-${c}`,
-      label: sends
-        ? `When do we start sending messages through ${nameOf(c)}?`
-        : `When do we start writing into ${nameOf(c)}?`,
-      kind: "confirm",
-      hint: "During the trial every change waits for a person to approve it.",
-      guards: "trial",
-      source: "write",
-    });
-  }
-  for (const w of input.writes) {
-    out.push({
-      id: `write-sign-${w.connector}-${w.key}`.slice(0, 80),
-      label: `Who signs ${w.what} ${w.send ? "sent through" : "in"} ${nameOf(w.connector)}?`,
-      kind: "confirm",
-      hint: "The person who approves each one.",
-      guards: "trial",
-      source: "write",
-    });
-  }
+  // AS8 (owner 2026-11-30, docs/agent-setup-plan.md §8): no "When do we start writing into
+  // <tool>?" or "Who signs <what> in <tool>?" any more. The trial answers the first (every write
+  // is signed) and the agent's seats the second.
   const seen = new Set<string>();
   return out.filter((i) => !seen.has(i.id) && seen.add(i.id)).slice(0, SETUP_ITEMS_MAX);
+}
+
+/** The ids the dropped generic questions had: `write-start-<connector>`, `write-sign-<…>`. */
+const RETIRED_SETUP_ITEM = /^write-(start|sign)-/;
+
+/**
+ * Whether an item is one of the generic questions code made before AS8 ("When do we start writing
+ * into <tool>?", "Who signs <what> in <tool>?"). A version that still carries them skips them by
+ * id when its checklist is read, so they ask nothing and hold nothing.
+ */
+// DECISION: skipped on read, never removed from the version (versions are immutable); a client's
+// recorded answer to one stays in `stage_state.setup` and is simply not shown.
+export function isRetiredSetupItem(id: string): boolean {
+  return RETIRED_SETUP_ITEM.test(id);
+}
+
+/** A stored checklist without the retired generic questions (`isRetiredSetupItem`). */
+export function currentSetupItems<T extends { id: string }>(items: readonly T[]): T[] {
+  return items.filter((i) => !isRetiredSetupItem(i.id));
 }
 
 // ── A client copy's progress ────────────────────────────────────────────────────────────────────

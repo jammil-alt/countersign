@@ -18,7 +18,13 @@ import {
   type PackReportHandler,
   type PackReviewHandler,
 } from "../pack";
-import { decideReconciliation, type PersonDecision, ReconMoney, reconciliationView } from "./store";
+import {
+  BOOKKEEPING_AREA,
+  decideReconciliation,
+  type PersonDecision,
+  ReconMoney,
+  reconciliationView,
+} from "./store";
 
 export const RECONCILIATION_REVIEW = "bookkeeping.reconciliation";
 
@@ -90,7 +96,13 @@ async function reconciliationsReport(tx: Tx, tenantId: string) {
   const rows = await tx
     .select()
     .from(reconciliation)
-    .where(and(eq(reconciliation.tenantId, tenantId), ne(reconciliation.status, "superseded")))
+    .where(
+      and(
+        eq(reconciliation.tenantId, tenantId),
+        eq(reconciliation.area, BOOKKEEPING_AREA),
+        ne(reconciliation.status, "superseded"),
+      ),
+    )
     .orderBy(desc(reconciliation.asOf), desc(reconciliation.createdAt))
     .limit(REPORT_ROWS);
   return {

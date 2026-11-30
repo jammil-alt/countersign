@@ -4,9 +4,9 @@
 
 import { createTwilioConnector, MemoryObjectStore } from "@countersign/connectors";
 import { AUDIT_REFRESH_HEADER, parseCoveredProcessors } from "@countersign/core";
-import { appUser, auditEvent, tenant } from "@countersign/db";
+import { appUser, auditEvent, connection, tenant } from "@countersign/db";
 import type { LlmTransport } from "@countersign/llm";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { admin, createApiHarness, OPERATOR, OTHER_OPERATOR } from "./api.test-helper";
 import {
@@ -151,6 +151,30 @@ describe.skipIf(!h)("compliance", () => {
       expect(a?.admins).toBeGreaterThanOrEqual(1);
       expect(body.audit30d.events).toBeGreaterThan(0);
       expect(body.audit30d.refused).toBeLessThanOrEqual(body.audit30d.events);
+    });
+
+    it("says which clients served use each vendor (QA2 SC1)", async () => {
+      const made = await harness.t.db
+        .insert(connection)
+        .values([
+          { tenantId: A.tenantId, connector: "bankfeed", status: "connected" },
+          { tenantId: C.tenantId, connector: "billcom", status: "connected" },
+        ])
+        .returning({ id: connection.id });
+      const res = await call(OPERATOR, "GET", "/api/ops/security");
+      expect(res.status).toBe(200);
+      const vendors = (res.json as { vendorClients: Record<string, string[]> }).vendorClients;
+      expect(vendors.neon).toContain(A.tenantId);
+      expect(vendors.neon).not.toContain(C.tenantId);
+      expect(vendors.plaid).toContain(A.tenantId);
+      // Client C isn't served by this operator: its BILL connection isn't listed.
+      expect(vendors.billcom ?? []).not.toContain(C.tenantId);
+      await harness.t.db.delete(connection).where(
+        inArray(
+          connection.id,
+          made.map((m) => m.id),
+        ),
+      );
     });
 
     it("gives each client its people's last sign-in (sign-ins name no client)", async () => {

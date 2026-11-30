@@ -286,6 +286,9 @@ describe.skipIf(!h)("command center, search and questions", () => {
       .update(agent)
       .set({ bindings: { testkit: H.A.connectionId } })
       .where(eq(agent.id, ids.irisA));
+    // Agent setup AS2: a copy is linked to its client's only connection of a kind, so Iris in B
+    // came bound to B's; it is unbound here to keep B's connection unused.
+    await H.t.db.update(agent).set({ bindings: {} }).where(eq(agent.id, ids.irisB));
 
     // ── Documents and readings ──
     const doc = async (tenantId: string, filename: string, sha: string) => {

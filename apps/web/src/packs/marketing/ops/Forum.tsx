@@ -64,7 +64,7 @@ function ThreadLink({ thread }: { thread: ForumReplyRow["thread"] }) {
       href={thread.url}
       target="_blank"
       rel="noopener noreferrer nofollow"
-      className="font-medium text-link hover:underline"
+      className="ui-link font-medium text-link hover:underline"
     >
       {thread.title}
     </a>
@@ -108,7 +108,7 @@ function Waiting({
     }
   };
   return (
-    <Card testId="marketing-forum-waiting-row" pad>
+    <Card testId="marketing-forum-waiting-row">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ThreadLink thread={reply.thread} />
@@ -202,7 +202,7 @@ function ToPost({ reply, onDone }: { reply: ForumReplyRow; onDone: () => void })
     }
   };
   return (
-    <Card testId="marketing-forum-topost-row" pad>
+    <Card testId="marketing-forum-topost-row">
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ThreadLink thread={reply.thread} />
@@ -258,7 +258,7 @@ function AddThread({ onDone }: { onDone: () => void }) {
     }
   };
   return (
-    <Card title="Add a thread for the watch" testId="marketing-forum-add" pad>
+    <Card title="Add a thread for the watch" testId="marketing-forum-add">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field
           label="Link"
@@ -375,7 +375,7 @@ export function MarketingForumScreen() {
                       href={t.url}
                       target="_blank"
                       rel="noopener noreferrer nofollow"
-                      className="text-link hover:underline"
+                      className="ui-link text-link hover:underline"
                     >
                       {t.title}
                     </a>

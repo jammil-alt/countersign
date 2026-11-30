@@ -10,10 +10,11 @@ import {
   type EmailSendAttempt,
   type EmailServices,
   forwardingOf,
+  newReplyTag,
   RESEND_CONNECTOR_ID,
   UPLOAD_CONNECTOR_ID,
 } from "@countersign/connectors";
-import { consentBlockFor } from "@countersign/core";
+import { consentBlockFor, uuidv7 } from "@countersign/core";
 import {
   connection as connectionTable,
   contact,
@@ -22,13 +23,14 @@ import {
   message,
   rawRecord,
   run,
+  type Tx,
   withTenant,
 } from "@countersign/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   contactThread,
   getContact,
-  reachContactOf,
+  reachContactFor,
   type ThreadMessageBody,
 } from "../messaging/contacts";
 import { meter } from "../metering";
@@ -39,6 +41,8 @@ export const EMAIL_MESSAGE_ENTITY = "EmailMessage";
 export const EMAIL_ATTEMPT_ENTITY = "EmailAttempt";
 /** A started send the provider refused: it answered and sent nothing, so it may be tried again. */
 export const EMAIL_ATTEMPT_REFUSED_ENTITY = "EmailAttemptRefused";
+/** Owner, 2026-11-29: the reply tag a Sandbox-redirected send goes with, kept once per key. */
+export const SANDBOX_REPLY_TAG_ENTITY = "SandboxReplyTag";
 
 // DECISION: the first try keeps the record it always had (external version null), so a send
 // started before tries were numbered still stands; try n > 1 has version "n", and a refusal of
@@ -51,14 +55,62 @@ const BLOCK_WORDS = {
   no_consent: "this contact hasn't agreed to email",
 } as const;
 
+/**
+ * The reply tag for a Sandbox-redirected send under this key: made once and kept (a raw record on
+ * the connection, its id the tag's), so a retried send goes with the same tag.
+ */
+// DECISION (owner, 2026-11-29): a plain send has no reach-out to carry its tag, so the tag is kept
+// as its own raw record, made before the provider is called (Resend's retries under the same key
+// must carry the same Reply-To). The tag names the record by its id, as a reach-out's names the
+// reach-out, with 8 random characters a reply must match; no new table or column.
+async function sandboxReplyTag(
+  tx: Tx,
+  connection: ConnectionRef,
+  idempotencyKey: string,
+  now: Date,
+): Promise<string | null> {
+  const id = uuidv7();
+  await tx
+    .insert(rawRecord)
+    .values({
+      id,
+      tenantId: connection.tenantId,
+      connectionId: connection.id,
+      connector: connection.connector,
+      entityType: SANDBOX_REPLY_TAG_ENTITY,
+      externalId: idempotencyKey,
+      externalVersion: null,
+      payload: { idempotencyKey, replyTag: newReplyTag(id) },
+      syncedAt: now,
+    })
+    .onConflictDoNothing();
+  const [kept] = await tx
+    .select({ payload: rawRecord.payload })
+    .from(rawRecord)
+    .where(
+      and(
+        eq(rawRecord.tenantId, connection.tenantId),
+        eq(rawRecord.connectionId, connection.id),
+        eq(rawRecord.entityType, SANDBOX_REPLY_TAG_ENTITY),
+        eq(rawRecord.externalId, idempotencyKey),
+      ),
+    );
+  const tag = (kept?.payload as { replyTag?: unknown } | undefined)?.replyTag;
+  return typeof tag === "string" ? tag : null;
+}
+
 export function dbEmailServices(db: Db, connection: ConnectionRef): EmailServices {
   const tenantId = connection.tenantId;
   return {
-    // Owner, 2026-11-29: the Sandbox is sealed (`sandboxDeliverTo`).
-    deliverTo({ to, name }) {
-      return withTenant(db, tenantId, (tx) =>
-        sandboxDeliverTo(tx, tenantId, { channel: "email", to, name }),
-      );
+    // Owner, 2026-11-29: the Sandbox is sealed (`sandboxDeliverTo`); a redirected send goes with
+    // a reply tag, so the operator's reply answers as the contact it was for.
+    deliverTo({ to, name, idempotencyKey }) {
+      return withTenant(db, tenantId, async (tx) => {
+        const delivery = await sandboxDeliverTo(tx, tenantId, { channel: "email", to, name });
+        if (!delivery || !("to" in delivery) || !idempotencyKey) return delivery;
+        const replyTag = await sandboxReplyTag(tx, connection, idempotencyKey, new Date());
+        return replyTag ? { ...delivery, replyTag } : delivery;
+      });
     },
     checkSend({ to }) {
       return withTenant(db, tenantId, async (tx) => {
@@ -67,7 +119,8 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
           .from(contact)
           .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
         if (!c) return { ok: false, message: "that address is not one of this client's contacts" };
-        const block = consentBlockFor(reachContactOf(c), "email");
+        // AS8: the client's own people (employees and users) count as agreeing to email.
+        const block = consentBlockFor(await reachContactFor(tx, c), "email");
         if (block && block in BLOCK_WORDS) {
           return { ok: false, message: BLOCK_WORDS[block as keyof typeof BLOCK_WORDS] };
         }
@@ -205,6 +258,9 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
               text: m.text,
               contactId: m.contactId,
               idempotencyKey: m.idempotencyKey,
+              // Owner, 2026-11-29: where the Sandbox sent it, and the tag its reply comes back with.
+              ...(m.deliveredTo ? { redirectedTo: m.deliveredTo.toLowerCase() } : {}),
+              ...(m.replyTag ? { replyTag: m.replyTag } : {}),
             },
             syncedAt: m.sentAt,
           })

@@ -103,7 +103,7 @@ function JourneysBody({
   const pageLink = (path: string) => (
     <Link
       to={withKept(MARKETING_PATHS.page(clientId, path), kept)}
-      className="text-link hover:underline"
+      className="ui-link text-link hover:underline"
     >
       {path}
     </Link>
@@ -112,7 +112,7 @@ function JourneysBody({
     <div className="flex flex-col gap-6">
       <RangeLine range={r.range} />
       {r.best ? (
-        <Card title="Most often reaches a goal" pad testId="marketing-journeys-best">
+        <Card title="Most often reaches a goal" testId="marketing-journeys-best">
           <p className="break-words text-ink">{pathWords(r.best)}</p>
           <p className="mt-1 text-sm text-ink-muted">
             {countWords(r.best.goals)} of {countWords(r.best.visits)} visits reached a goal (
@@ -238,7 +238,7 @@ function JourneysBody({
                       entry: f.entry,
                       goal: "yes",
                     })}
-                    className="text-link hover:underline"
+                    className="ui-link text-link hover:underline"
                   >
                     {countWords(f.goals)}
                   </Link>

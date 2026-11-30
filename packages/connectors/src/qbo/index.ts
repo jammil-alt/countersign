@@ -135,7 +135,8 @@ export function createQboConnector(options: QboOptions = {}): QboConnector {
         ],
       },
       { id: "customer", label: "Customers", verbs: ["read", "create"] },
-      { id: "payment", label: "Payments", verbs: ["read"] },
+      // Owner, 2026-11-29: payments gain create (`qbo.payment.create`, ./sales.ts).
+      { id: "payment", label: "Payments", verbs: ["read", "create"] },
       { id: "attachment", label: "Attachments", verbs: ["read", "create"] },
       // P-2: QuickBooks ingredients (docs/plan.md §1.64).
       // The ledger's set-up (owner, 2026-11-08): accounts, classes and locations gain create and

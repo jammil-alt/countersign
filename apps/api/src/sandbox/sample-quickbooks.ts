@@ -3,15 +3,16 @@
 // Intuit's own sample business, while Mezonas' records hold Ridgeline Builders (./sample-company.ts),
 // so a run reading both would mix two businesses. This puts Ridgeline into that company: its
 // accounts (bank, card, income, cost and expense), vendors, customers with a job each, a product
-// for each master item and two services, its bills and card purchases, and invoices to its
-// customers, three of them more than 30 days overdue.
+// for each master item and two services, its bills and card purchases, invoices to its
+// customers, three of them more than 30 days overdue, and two payments from them (half of one
+// overdue invoice, and a check for another left unapplied on the customer's account).
 //
 // A preview reads the company and says, record by record, what it would make and what is already
-// there (by name, a bill's or invoice's number, a purchase's mark). Apply makes what the preview
-// named, in order (accounts, then vendors and customers, jobs, items, bills and purchases,
-// invoices), each one external action through its QuickBooks write tool, signed by the operator
-// (signed-writes.ts): their confirmation of the preview, which Apply sends back as its token, is
-// the approval (invariant 8). The connection's matrix still applies: a write it has off is
+// there (by name, a bill's or invoice's number, a purchase's or payment's mark). Apply makes what
+// the preview named, in order (accounts, then vendors and customers, jobs, items, bills and
+// purchases, invoices, payments), each one external action through its QuickBooks write tool,
+// signed by the operator (signed-writes.ts): their confirmation of the preview, which Apply sends
+// back as its token, is the approval (invariant 8). The connection's matrix still applies: a write it has off is
 // refused. A second run finds everything there and makes nothing. Mezonas' sample vendors,
 // organizations and bills are then tied to their QuickBooks ids, so a sync matches them.
 //
@@ -27,6 +28,7 @@ import {
   LEDGER_WRITE_TOOLS,
   noopLogger,
   normalizeQboName,
+  paymentMark,
   QBO_CONNECTOR_ID,
   QBO_TOOLS,
   type QboClient,
@@ -107,8 +109,6 @@ interface InvoiceSpec {
   daysAgo: number;
   termsDays: number;
   lines: { service: ServiceKey; text: string; qty: string; rate: string }[];
-  /** What the customer has paid on it, once a payment can be written. */
-  partlyPaid?: string;
 }
 
 /** Invoices to the customers' jobs: RB-1001, 1002 and 1003 are more than 30 days overdue. */
@@ -146,7 +146,6 @@ const INVOICES: InvoiceSpec[] = [
     customer: "lakeview",
     daysAgo: 50,
     termsDays: 15,
-    partlyPaid: "2000.00",
     lines: [
       {
         service: "construction",
@@ -199,11 +198,42 @@ const INVOICES: InvoiceSpec[] = [
   },
 ];
 
+interface PaymentSpec {
+  /** The invoice it goes with: paid on it, or (unapplied) the one the customer says it pays. */
+  invoice: string;
+  daysAgo: number;
+  /** What was received; the invoice's whole amount when none is given. */
+  amount?: string;
+  method: string;
+  referenceNumber: string;
+  /** False: left on the customer's account as a credit, the invoice still open. */
+  applied: boolean;
+}
+
+/**
+ * Payments from the customers, made after the invoices: half of RB-1003, so it stays open and
+ * overdue with a smaller balance; and check 4521 for all of RB-1002, received a week ago and not
+ * applied, so RB-1002 stays open and overdue while the money sits on the customer's account (a
+ * collections agent's "we paid last week, check 4521").
+ */
+const PAYMENTS: PaymentSpec[] = [
+  {
+    invoice: "RB-1003",
+    daysAgo: 21,
+    amount: "2725.00",
+    method: "Check",
+    referenceNumber: "2207",
+    applied: true,
+  },
+  { invoice: "RB-1002", daysAgo: 7, method: "Check", referenceNumber: "4521", applied: false },
+];
+
 /** A purchase's reference, marked in its private note (banking.ts `referenceMark`). */
 const purchaseReference = (t: TxnSpec) => `ridgeline-${t.id}`;
 const invoiceReference = (i: InvoiceSpec) => `ridgeline-${i.docNumber}`;
+const paymentReference = (p: PaymentSpec) => `ridgeline-payment-${p.referenceNumber}`;
 
-/** How far back bills, purchases and invoices are read for the sample's numbers and marks. */
+/** How far back bills, purchases, invoices and payments are read for the sample's numbers, marks. */
 // DECISION: three years, read in one paged query per kind rather than one per number, so a
 // preview costs a handful of the company's 500 calls a minute (Apply's writes need most of them).
 // The sample's records are at most 75 days old when made, so a run within three years finds them.
@@ -291,6 +321,7 @@ interface Company {
   bills: Map<string, Raw[]>;
   invoices: Map<string, Raw[]>;
   purchases: Raw[];
+  payments: Raw[];
 }
 
 async function every(client: QboClient, entity: string, where: string): Promise<Raw[]> {
@@ -330,6 +361,8 @@ async function readCompany(client: QboClient, today: string): Promise<Company> {
       INVOICES.map((i) => i.docNumber),
     ),
     purchases: await every(client, "Purchase", since),
+    // UNCHECKED (NOTES.md): `TxnDate >=` on Payment too.
+    payments: await every(client, "Payment", since),
   };
 }
 
@@ -657,23 +690,62 @@ export function planSampleQuickBooks(
             })),
           }),
     });
-    if (inv.partlyPaid) {
-      // DECISION: there is no payment write yet (`qbo.payment.create`), so the invoice stays open
-      // in full; the row says so rather than the payment being made some other way.
+  }
+
+  // Payments, after the invoices: found by the mark in their note.
+  for (const pay of PAYMENTS) {
+    const inv = INVOICES.find((i) => i.docNumber === pay.invoice);
+    if (!inv) throw new Error(`sample company: payment for ${pay.invoice} has no invoice`);
+    const invoiceKey = `invoice:${inv.docNumber}`;
+    // DECISION: a payment is from the customer the invoice is to, the job: QuickBooks applies a
+    // payment only to its own customer's invoices, and the job's credit sits beside its invoice.
+    const job = `job:${inv.customer}`;
+    const amount =
+      pay.amount ??
+      total(inv.lines.map((l) => dec(l.qty).times(l.rate).toDecimalPlaces(2).toFixed(2)));
+    const key = `payment:${inv.docNumber}`;
+    const name = pay.applied
+      ? `Payment of ${amount} on ${inv.docNumber}, check ${pay.referenceNumber}`
+      : `Check ${pay.referenceNumber} for ${amount}, not applied (${inv.docNumber} stays open)`;
+    const invoiceRow = planned.find((p) => p.row.key === invoiceKey)?.row;
+    if (invoiceRow?.status === "skip") {
       add({
         row: row(
           "payment",
-          `payment:${inv.docNumber}`,
-          `Payment of ${inv.partlyPaid} on ${inv.docNumber}`,
+          key,
+          name,
           "skip",
           null,
-          "Mezonas can't record a payment in QuickBooks yet, so this invoice stays open in full",
+          `${inv.docNumber} in QuickBooks isn't the sample's`,
         ),
         tool: null,
         needs: [],
         input: null,
       });
+      continue;
     }
+    const mark = paymentMark(paymentReference(pay));
+    const found = company.payments.find((p) => str(p.PrivateNote).includes(mark));
+    add({
+      row: there("payment", key, name, found),
+      tool: found ? null : QBO_TOOLS.paymentCreate,
+      needs: [job, invoiceKey],
+      input: found
+        ? null
+        : (got) => ({
+            customerId: need(got, job),
+            txnDate: addDays(today, -pay.daysAgo),
+            currency: "USD",
+            totalAmount: amount,
+            paymentMethod: pay.method,
+            referenceNumber: pay.referenceNumber,
+            privateNote: pay.applied
+              ? "Sample company"
+              : `Sample company: the customer's payment for ${inv.docNumber}, not applied`,
+            reference: paymentReference(pay),
+            lines: pay.applied ? [{ invoiceId: need(got, invoiceKey), amount }] : [],
+          }),
+    });
   }
   return { planned, ids };
 }
@@ -700,6 +772,7 @@ const WORDS: Record<string, string> = {
   [QBO_TOOLS.billCreate]: "creating bills",
   [BANKING_TOOLS.purchaseCreate]: "creating purchases",
   [QBO_TOOLS.invoiceCreate]: "creating invoices",
+  [QBO_TOOLS.paymentCreate]: "creating payments",
 };
 
 /** The tools the connection's matrix has off, with the words for each. */
@@ -777,7 +850,7 @@ export async function sampleQuickBooks(
   const notes = [
     ...new Set([
       ...blocked.values(),
-      ...planned.filter((p) => p.row.kind === "payment").map((p) => p.row.note as string),
+      "RB-1002 stays open and overdue while check 4521 for all of it sits unapplied on the customer's account: the customer says they paid last week",
       "QuickBooks keeps its own receivable, payable, sales tax and equity accounts; the sample uses those",
     ]),
   ];

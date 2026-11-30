@@ -606,3 +606,27 @@ describe("the Reconciliations screen", () => {
     expect(screen.getByText("1 waiting on you")).toBeInTheDocument();
   });
 });
+
+describe("the platform's reconciliation card (owner, 2026-11-28)", () => {
+  it("opens any area's reconciliation on the same card, a near match in words", async () => {
+    const view = recView("accepted");
+    view.review = "reconcile.reconciliation";
+    Object.assign(view.data.reconciliation, { aLabel: "Bills", bLabel: "Purchase orders" });
+    const [m] = view.data.reconciliation.matches;
+    if (m)
+      Object.assign(m, {
+        method: "similar",
+        reason: "The same order, the vendor spelled differently",
+      });
+    renderAt(
+      <InboxCard
+        item={item("reconcile.reconciliation", { reconciliationId: REC, area: "purchasing" })}
+        onResolve={async () => {}}
+      />,
+      { [`GET /api/inbox/${INBOX}/pack-review`]: () => view },
+    );
+    const card = await screen.findByTestId("reconciliation-review");
+    expect(within(card).getByTestId("reconciliation-numbers")).toHaveTextContent("Bills");
+    expect(card).toHaveTextContent("Names alike");
+  });
+});

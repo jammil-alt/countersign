@@ -415,7 +415,7 @@ function People({
         <ul className="flex flex-col gap-3" data-testid="directory-people">
           {people.map((p) => (
             <li key={p.id}>
-              <Card pad testId={`directory-person-${p.id}`}>
+              <Card testId={`directory-person-${p.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{p.name}</span>
@@ -495,7 +495,7 @@ function People({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.person.add")}</SectionLabel>
-          <Card pad>
+          <Card>
             <PersonForm
               person={null}
               organizations={organizations}
@@ -530,6 +530,18 @@ export function PersonForm({
   const [name, setName] = useState(person?.name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
   const [phone, setPhone] = useState(phoneForField(person?.phone));
+  // Owner, 2026-11-30 ("2 numbers? I tried to change it but it went in 2 times"): WhatsApp is the
+  // phone number unless said otherwise, so it moves with the phone; another number, or none, is
+  // set here and saved with the rest.
+  // DECISION: "Same as phone" is ticked for a new person, and for one whose WhatsApp number is
+  // their phone or who has neither; a person with a phone and no WhatsApp shows the field empty,
+  // so saving never adds a WhatsApp number they didn't have.
+  const [whatsappSame, setWhatsappSame] = useState(
+    !person || person.whatsapp === person.phone || (!person.whatsapp && !person.phone),
+  );
+  const [whatsapp, setWhatsapp] = useState(
+    person && person.whatsapp !== person.phone ? phoneForField(person.whatsapp) : "",
+  );
   const [title, setTitle] = useState(person?.title ?? "");
   const [relationship, setRelationship] = useState<Relationship | "">(person?.relationship ?? "");
   const [organizationId, setOrganizationId] = useState(person?.organization?.id ?? "");
@@ -544,7 +556,8 @@ export function PersonForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!person && !email.trim() && !phone.trim()) {
+    const whatsappSent = phoneForApi(whatsappSame ? phone : whatsapp);
+    if (!person && !email.trim() && !phone.trim() && !whatsappSent) {
       setMessage(t("directory.person.needsAddress"));
       return;
     }
@@ -559,6 +572,7 @@ export function PersonForm({
           name: name.trim(),
           email: email.trim() || null,
           phone: phoneForApi(phone) || null,
+          whatsapp: whatsappSent || null,
           title: title.trim() || null,
           relationship: relationship || null,
           organizationId: organizationId || null,
@@ -568,6 +582,7 @@ export function PersonForm({
           name: name.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
           ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
+          ...(whatsappSent ? { whatsapp: whatsappSent } : {}),
           ...(title.trim() ? { title: title.trim() } : {}),
           ...(relationship ? { relationship } : {}),
           ...(organizationId ? { organizationId } : {}),
@@ -582,6 +597,8 @@ export function PersonForm({
         setName("");
         setEmail("");
         setPhone("");
+        setWhatsappSame(true);
+        setWhatsapp("");
         setTitle("");
         setRelationship("");
         setOrganizationId("");
@@ -618,6 +635,33 @@ export function PersonForm({
       <Field label={t("directory.field.phone")} hint={t("directory.person.phoneHint")}>
         <PhoneInput value={phone} onChange={setPhone} data-testid={`${prefix}-phone`} />
       </Field>
+      <fieldset className="flex flex-col gap-2" data-testid={`${prefix}-whatsapp`}>
+        <legend className="mb-2 text-sm leading-tight font-medium text-ink">
+          {t("directory.field.whatsapp")}
+        </legend>
+        <label className="flex items-center gap-2 text-sm text-ink">
+          <input
+            type="checkbox"
+            className="size-4 accent-slate"
+            checked={whatsappSame}
+            onChange={(e) => setWhatsappSame(e.target.checked)}
+            data-testid={`${prefix}-whatsapp-same`}
+          />
+          {t("directory.person.whatsappSame")}
+        </label>
+        {whatsappSame ? null : (
+          <>
+            <PhoneInput
+              value={whatsapp}
+              onChange={setWhatsapp}
+              autoComplete="off"
+              aria-label={t("directory.field.whatsapp")}
+              data-testid={`${prefix}-whatsapp-number`}
+            />
+            <span className="ds-help text-sm">{t("contacts.whatsappHint")}</span>
+          </>
+        )}
+      </fieldset>
       <Field label={t("directory.field.title")}>
         <TextInput
           value={title}
@@ -779,7 +823,7 @@ function Organizations({
         <ul className="flex flex-col gap-3" data-testid="directory-organizations">
           {organizations.map((o) => (
             <li key={o.id}>
-              <Card pad testId={`directory-org-${o.id}`}>
+              <Card testId={`directory-org-${o.id}`}>
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <span className="block font-medium text-ink">{o.name}</span>
@@ -864,7 +908,7 @@ function Organizations({
       {canEdit ? (
         <div>
           <SectionLabel>{t("directory.org.add")}</SectionLabel>
-          <Card pad>
+          <Card>
             <OrganizationForm
               organization={null}
               onSubmit={async (body) => {
@@ -1122,7 +1166,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
   return (
     <div className="flex flex-col gap-6" data-testid="directory-import">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card pad>
+        <Card>
           <Field label={t("directory.import.kind")}>
             <Select
               value={kind}
@@ -1138,7 +1182,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           </Field>
           <p className="mt-3 text-sm text-ink-muted">{t("directory.import.note")}</p>
         </Card>
-        <Card pad>
+        <Card>
           <Field label={t("directory.import.csv")} hint={t("directory.import.csvHint")}>
             <input
               type="file"
@@ -1150,7 +1194,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
             />
           </Field>
         </Card>
-        <Card pad>
+        <Card>
           <SectionLabel>{t("directory.import.fromTool")}</SectionLabel>
           {sources.data && sources.data.sources.length === 0 ? (
             <p className="text-sm text-ink-muted">{t("directory.import.noTools")}</p>
@@ -1226,7 +1270,7 @@ function Import({ api, onApplied }: { api: DirectoryApi; onApplied: () => void }
           {pending.preview.more ? (
             <p className="mb-2 text-sm text-ink-muted">{t("directory.import.more")}</p>
           ) : null}
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>
@@ -1419,7 +1463,7 @@ function SuggestionList({
     <ul className="flex flex-col gap-3" data-testid="directory-suggestions">
       {items.map((s) => (
         <li key={s.id}>
-          <Card pad testId={`directory-suggestion-${s.id}`}>
+          <Card testId={`directory-suggestion-${s.id}`}>
             <div className="flex flex-wrap items-start gap-3">
               <div className="min-w-0 flex-1">
                 <span className="block text-sm text-ink-muted">

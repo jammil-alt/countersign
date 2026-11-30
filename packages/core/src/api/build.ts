@@ -31,7 +31,7 @@ import { STORABLE_TEXT_MESSAGE, storable, storableJson } from "../text";
 import { WorkBuildStage, WorkWaitingOn } from "../work/pipelines";
 import { RequirementsRequest } from "../work/requirements";
 import { Standing } from "../work/standing";
-import { BuilderSampleFile } from "./builder";
+import { BuilderSampleFile, DraftFiles } from "./builder";
 import { defineRoute } from "./contract";
 import { StepCodeRequest } from "./step-code-request";
 
@@ -371,6 +371,8 @@ export const DraftBuildNow = z.strictObject({
   description: storable(z.string().trim().min(1).max(4000)).optional(),
   /** A skill build: a sample of what the skill gets, for the Builder (never stored). */
   sample: BuilderSampleFile.optional(),
+  /** An agent build: documents the Builder reads with the description (never stored). */
+  files: DraftFiles.optional(),
 });
 
 /**

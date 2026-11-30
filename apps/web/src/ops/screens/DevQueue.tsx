@@ -199,7 +199,7 @@ function RequestList({ onOpen }: { onOpen(ref: string): void }) {
                         <td className="px-4 py-3">
                           <button
                             type="button"
-                            className="text-left font-medium text-ink hover:text-slate hover:underline"
+                            className="ui-link text-left font-medium text-ink hover:text-slate hover:underline"
                             data-testid={`dev-queue-open-${r.ref}`}
                             onClick={() => onOpen(r.ref)}
                           >
@@ -232,7 +232,7 @@ function RequestList({ onOpen }: { onOpen(ref: string): void }) {
                               href={r.prUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-slate hover:underline"
+                              className="ui-link text-slate hover:underline"
                             >
                               PR
                             </a>
@@ -337,7 +337,6 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
   return (
     <>
       <Card
-        pad
         testId="dev-queue-head"
         title={
           <span>
@@ -384,7 +383,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
                     href={r.prUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-slate hover:underline"
+                    className="ui-link text-slate hover:underline"
                   >
                     {r.prUrl.replace("https://github.com/", "")}
                   </a>
@@ -550,7 +549,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         </div>
       </Card>
 
-      <Card pad title="What it must do" testId="dev-queue-spec">
+      <Card title="What it must do" testId="dev-queue-spec">
         <div className="flex flex-col gap-3 text-sm">
           {r.spec.summary ? <p className="text-ink">{r.spec.summary}</p> : null}
           <SpecList label="Inputs" items={r.spec.inputs} />
@@ -561,7 +560,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         </div>
       </Card>
 
-      <Card pad title="Open questions" testId="dev-queue-questions">
+      <Card title="Open questions" testId="dev-queue-questions">
         {r.openQuestions.length === 0 ? (
           <p className="text-sm text-ink-muted">None.</p>
         ) : (
@@ -585,14 +584,17 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
       <ReuseCheckCard request={r} busy={busy} run={run} />
       <DecisionCard request={r} busy={busy} run={run} />
 
-      <Card pad title="Builds waiting on it" testId="dev-queue-links">
+      <Card title="Builds waiting on it" testId="dev-queue-links">
         {r.links.length === 0 ? (
           <p className="text-sm text-ink-muted">No build is linked.</p>
         ) : (
           <ul className="flex flex-col gap-2 text-sm">
             {r.links.map((l) => (
               <li key={l.id}>
-                <Link to={`/ops/builds/${l.buildId}`} className="text-slate hover:underline">
+                <Link
+                  to={`/ops/builds/${l.buildId}`}
+                  className="ui-link text-slate hover:underline"
+                >
                   {l.buildTitle}
                 </Link>
                 <span className="text-ink-muted">
@@ -607,7 +609,7 @@ function RequestBody({ request: r, onChanged }: { request: CodeRequestDetail; on
         )}
       </Card>
 
-      <Card pad title="Timeline" testId="dev-queue-events">
+      <Card title="Timeline" testId="dev-queue-events">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <Field label="Add a note" className="grow">
             <TextInput
@@ -722,7 +724,6 @@ function ReuseCheckCard({
   const triage = r.status === "triage";
   return (
     <Card
-      pad
       title="Reuse check"
       testId="dev-queue-reuse"
       meta={
@@ -873,7 +874,7 @@ function DecisionCard({
   const triage = r.status === "triage";
   const changed = decision !== (r.decision ?? "") || reason !== (r.decisionReason ?? "");
   return (
-    <Card pad title="Decision" testId="dev-queue-decision">
+    <Card title="Decision" testId="dev-queue-decision">
       <div className="flex flex-col gap-3 text-sm">
         <p className="text-ink-muted">
           Most reuse first. Each step down says why the step above won't do.

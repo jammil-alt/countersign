@@ -10,6 +10,7 @@ import { isPlainObject } from "../json";
 import { Step } from "../process/schema";
 import { AgentDefinition } from "../schemas/agent";
 import {
+  askItemTitle,
   changedFields,
   fieldLabel,
   inventedIds,
@@ -420,17 +421,41 @@ describe("the owner's call of another process", () => {
 
 describe("an owner's question over the limit (staging, R-bc155c)", () => {
   it("is cut at a word instead of throwing the decision away", () => {
-    const question = `${"Should Dana's receipts be booked to a reimbursement account ".repeat(10)}or not?`;
-    expect(question.length).toBeGreaterThan(500);
+    const question = `${"Should Dana's receipts be booked to a reimbursement account ".repeat(40)}or not?`;
+    expect(question.length).toBeGreaterThan(2000);
     const parsed = parseOversightDecision(
       { action: "ask", question, note: "Unclear how to book it." },
       "checkpoint",
     );
     expect(parsed.ok).toBe(true);
     if (!parsed.ok || parsed.decision.action !== "ask") return;
-    expect(parsed.decision.question.length).toBeLessThanOrEqual(500);
+    expect(parsed.decision.question.length).toBeLessThanOrEqual(2000);
     expect(parsed.decision.question.endsWith("…")).toBe(true);
     expect(question.startsWith(parsed.decision.question.slice(0, -1))).toBe(true);
+  });
+
+  // Staging, 2026-11-30: a question that set out its options (a), (b), (c) lost the last at 500.
+  it("keeps a long question whole, with its options", () => {
+    const question = `Dana paid for this $276.08 receipt on her personal card. ${"How should I book it? ".repeat(20)}Or (c) book it differently?`;
+    expect(question.length).toBeGreaterThan(500);
+    const parsed = parseOversightDecision({ action: "ask", question, note: "n" }, "checkpoint");
+    expect(parsed.ok && parsed.decision.action === "ask" && parsed.decision.question).toBe(
+      question,
+    );
+  });
+
+  it("titles the card with the question's first sentence, cut at a word", () => {
+    expect(
+      askItemTitle(
+        'Before we go on from "Code each receipt"',
+        "Dana paid for this $276.08 receipt on her card. How should I book it?",
+      ),
+    ).toBe(
+      'Before we go on from "Code each receipt": Dana paid for this $276.08 receipt on her card.',
+    );
+    const long = askItemTitle('Before we try "Code" again', `${"word ".repeat(80)}end.`);
+    expect(long.length).toBeLessThanOrEqual(200);
+    expect(long.endsWith(" word…") || long.endsWith("word…")).toBe(true);
   });
 
   it("leaves a question within the limit as it is", () => {

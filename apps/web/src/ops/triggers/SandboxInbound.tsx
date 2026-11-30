@@ -48,7 +48,7 @@ export function SandboxInbound({
   upload?: (file: File, clientId: string) => ReturnType<typeof uploadFiles>;
 }) {
   return (
-    <Card pad title="Try it with a message" testId="sandbox-inbound">
+    <Card title="Try it with a message" testId="sandbox-inbound">
       <div className="flex flex-col gap-6">
         <AddressField agentId={agentId} name={name} fired={fired} onChanged={onChanged} />
         <TestMessage agentId={agentId} clientId={clientId} name={name} upload={upload} />
@@ -319,7 +319,7 @@ function TestMessage({
               <span className="text-ink">{f.filename}</span>
               <button
                 type="button"
-                className="text-link hover:underline"
+                className="ui-link text-link hover:underline"
                 onClick={() => setFiles((was) => was.filter((x) => x.id !== f.id))}
               >
                 Remove
@@ -366,7 +366,7 @@ export function TestMessageResult({ answer, name }: { answer: TestMessageAnswer;
       {answer.status === "started" ? (
         <>
           {name} started a run.{" "}
-          <Link to={`/ops/runs/${answer.runId}`} className="text-link hover:underline">
+          <Link to={`/ops/runs/${answer.runId}`} className="ui-link text-link hover:underline">
             Open the run
           </Link>
         </>

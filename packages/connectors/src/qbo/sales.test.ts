@@ -1,7 +1,8 @@
 // The sales writes (owner, 2026-11-29) against the fake QuickBooks: a customer and a job under it,
-// a product or service with its accounts, and an invoice to a customer. Each reads its before state
-// when proposed, is written once (a retry of the same action is reported done), is refused when
-// the same record is already there, and an invoice whose lines don't add up is refused.
+// a product or service with its accounts, an invoice to a customer, and a payment from one. Each
+// reads its before state when proposed, is written once (a retry of the same action is reported
+// done), is refused when the same record is already there, and amounts that don't add up are
+// refused.
 
 import { DEFAULT_PERMISSIONS, type JsonObject, LOW_RISK_PERMISSIONS } from "@countersign/core";
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,7 @@ import type { ToolContext, WriteContext } from "../connector";
 import { memoryCredentials } from "../credentials-accessor";
 import { captureBefore, executeWrite, ToolCallError } from "../invoke";
 import { memoryLogger } from "../logger";
+import { connectionLevel } from "../permissions";
 import { FAKE_QBO_CLIENT, FAKE_QBO_REALM, fakeQbo } from "../testing";
 import { createQboConnector, QBO_TOOLS } from "./index";
 
@@ -89,6 +91,7 @@ describe("the sales writes", () => {
       [QBO_TOOLS.customerCreate, "customer"],
       [QBO_TOOLS.itemCreate, "item"],
       [QBO_TOOLS.invoiceCreate, "invoice"],
+      [QBO_TOOLS.paymentCreate, "payment"],
     ] as const) {
       const spec = connector.manifest.tools.find((t) => t.id === id);
       expect(spec, id).toMatchObject({ sideEffect: "external", verb: "create", entity });
@@ -97,10 +100,23 @@ describe("the sales writes", () => {
     }
     // A new connection starts with each of them off (Connectors C2).
     const declared = connector.manifest.permissionEntities ?? [];
-    for (const e of ["customer", "item", "invoice"]) {
+    for (const e of ["customer", "item", "invoice", "payment"]) {
       expect(declared.find((d) => d.id === e)?.verbs).toContain("create");
     }
     expect(LOW_RISK_PERMISSIONS.create).toBe("off");
+    expect(connector.manifest.defaultPermissions?.entities?.payment).toEqual({ create: "off" });
+    // A connection made before payments gained create keeps its own matrix: with creating at
+    // Needs approval, recording a payment needs approval too, never automatic.
+    const payment = connector.manifest.tools.find((t) => t.id === QBO_TOOLS.paymentCreate);
+    if (!payment) throw new Error("no payment tool");
+    const existing = {
+      read: "auto",
+      create: "approval",
+      update: "approval",
+      delete: "off",
+      entities: { invoice: { scope: { update: "notes_only" } } },
+    } as const;
+    expect(connectionLevel(connector.manifest, payment, existing)).toBe("approval");
   });
 
   it("are refused on a connection whose matrix has creating off", async () => {
@@ -347,5 +363,150 @@ describe("qbo.invoice.create", () => {
       await refusal(s.write(QBO_TOOLS.invoiceCreate, { ...input, docNumber: "1041" })),
     ).toContain("an invoice 1041 is already in QuickBooks");
     expect(s.qbo.apiCalls("POST", "invoice")).toHaveLength(0);
+  });
+});
+
+describe("qbo.payment.create", () => {
+  // Lakeside Builders (customer 8) owes invoices 1041 (id 130, 5100.00) and 1043 (id 132, 2280.50).
+  const payment = (lines: { invoiceId: string; amount: string }[], totalAmount = "2550.00") => ({
+    customerId: "8",
+    txnDate: "2026-11-20",
+    currency: "USD",
+    totalAmount,
+    paymentMethod: "check",
+    referenceNumber: "3318",
+    privateNote: "Sample company",
+    reference: "ridgeline-pay-3318",
+    lines,
+  });
+
+  it("records a payment on an invoice, once, and takes it off the invoice's balance", async () => {
+    const s = await setup();
+    const input = payment([{ invoiceId: "130", amount: "2550.00" }]);
+    const proposed = await s.before(QBO_TOOLS.paymentCreate, input);
+    expect(proposed.before).toEqual({
+      customer: { id: "8", name: "Lakeside Builders" },
+      paymentMethod: { id: "2", name: "Check" },
+      depositTo: "Undeposited Funds",
+      invoices: [{ id: "130", docNumber: "1041", balance: "5100.0000" }],
+      unapplied: "0.0000",
+      names: { invoices: { "130": "1041" } },
+    });
+    const out = await s.write(QBO_TOOLS.paymentCreate, input, "signed:pay-3318");
+    expect(out.output).toMatchObject({
+      total: "2550.0000",
+      unapplied: "0.0000",
+      applied: [{ invoiceId: "130", amount: "2550.0000" }],
+      alreadyDone: false,
+    });
+    const id = (out.output as { id: string }).id;
+    expect(s.qbo.get("Payment", id)).toMatchObject({
+      CustomerRef: { value: "8" },
+      TotalAmt: 2550,
+      PaymentRefNum: "3318",
+      PaymentMethodRef: { value: "2" },
+      PrivateNote: "Sample company [Mezonas ridgeline-pay-3318]",
+      Line: [{ Amount: 2550, LinkedTxn: [{ TxnId: "130", TxnType: "Invoice" }] }],
+    });
+    expect(s.qbo.get("Payment", id)?.DepositToAccountRef).toBeUndefined();
+    expect(s.qbo.get("Invoice", "130")).toMatchObject({ Balance: 2550, SyncToken: "2" });
+
+    // The same action again (its answer lost): its look sees its own payment, and the write is
+    // reported done without paying the invoice down twice.
+    const posts = s.qbo.apiCalls("POST", "payment").length;
+    const again = await s.write(QBO_TOOLS.paymentCreate, input, "signed:pay-3318");
+    expect(again.output).toMatchObject({ id, alreadyDone: true });
+    expect(s.qbo.apiCalls("POST", "payment")).toHaveLength(posts);
+    expect(s.qbo.get("Invoice", "130")).toMatchObject({ Balance: 2550 });
+    // Proposed again, or another change with the same check number: a duplicate.
+    expect(await refusal(s.before(QBO_TOOLS.paymentCreate, input))).toContain(
+      `a payment marked ridgeline-pay-3318 is already in QuickBooks (${id})`,
+    );
+    expect(
+      await refusal(
+        s.write(QBO_TOOLS.paymentCreate, { ...input, reference: "ridgeline-other" }, "signed:o"),
+      ),
+    ).toContain("a payment 3318 from this customer is already in QuickBooks");
+    expect(s.qbo.apiCalls("POST", "payment")).toHaveLength(posts);
+  });
+
+  it("records an unapplied payment, a credit on the customer's account, invoices untouched", async () => {
+    const s = await setup();
+    const input = {
+      ...payment([], "2280.50"),
+      referenceNumber: "4521",
+      reference: "ridgeline-4521",
+    };
+    expect((await s.before(QBO_TOOLS.paymentCreate, input)).before).toMatchObject({
+      invoices: [],
+      unapplied: "2280.5000",
+      names: { invoices: {} },
+    });
+    const out = await s.write(QBO_TOOLS.paymentCreate, input, "signed:pay-4521");
+    expect(out.output).toMatchObject({
+      total: "2280.5000",
+      unapplied: "2280.5000",
+      applied: [],
+      alreadyDone: false,
+    });
+    const id = (out.output as { id: string }).id;
+    expect(s.qbo.get("Payment", id)).toMatchObject({ UnappliedAmt: 2280.5, Line: [] });
+    // Invoice 1043, of the same amount, stays open in full.
+    expect(s.qbo.get("Invoice", "132")).toMatchObject({ Balance: 2280.5, SyncToken: "0" });
+    expect(s.qbo.get("Invoice", "130")).toMatchObject({ Balance: 5100 });
+  });
+
+  it("refuses amounts that don't add up, more than a balance, and another customer's invoice", async () => {
+    const s = await setup();
+    const refused = (input: unknown) => refusal(s.before(QBO_TOOLS.paymentCreate, input));
+    // The lines take more than was received.
+    expect(
+      await refused(
+        payment(
+          [
+            { invoiceId: "130", amount: "2000.00" },
+            { invoiceId: "132", amount: "1000.00" },
+          ],
+          "2500.00",
+        ),
+      ),
+    ).toContain("the invoices take 3000.00, more than the 2500.00 received");
+    // More than an invoice's open balance, refused again right before writing.
+    expect(
+      await refusal(
+        s.write(
+          QBO_TOOLS.paymentCreate,
+          payment([{ invoiceId: "132", amount: "2300.00" }], "2300.00"),
+        ),
+      ),
+    ).toContain("2300.00 is more than invoice 1043's open balance of 2280.50");
+    // Oak Street Dental's invoice, paid by Lakeside.
+    expect(await refused(payment([{ invoiceId: "133", amount: "100.00" }]))).toContain(
+      "invoice 1044 is to Oak Street Dental, not to the customer who paid",
+    );
+    // Bad amounts and an invoice listed twice never get past the input.
+    expect(await refused(payment([], "0.00"))).toContain(
+      "a payment's total must be more than zero",
+    );
+    expect(await refused(payment([{ invoiceId: "130", amount: "10.005" }]))).toContain(
+      "an amount applied has at most 2 decimals",
+    );
+    expect(
+      await refused(
+        payment([
+          { invoiceId: "130", amount: "10.00" },
+          { invoiceId: "130", amount: "20.00" },
+        ]),
+      ),
+    ).toContain("invoice 130 is listed twice");
+    // A method the company doesn't have, and an account a payment can't go to.
+    expect(await refused({ ...payment([]), paymentMethod: "Wire" })).toContain(
+      'QuickBooks has no payment method "Wire" (it has Cash, Check',
+    );
+    expect(await refused({ ...payment([]), depositToAccountId: "84" })).toContain(
+      "a payment goes to a bank or other current asset account",
+    );
+    expect(s.qbo.apiCalls("POST", "payment")).toHaveLength(0);
+    expect(s.qbo.get("Invoice", "130")).toMatchObject({ Balance: 5100, SyncToken: "1" });
   });
 });

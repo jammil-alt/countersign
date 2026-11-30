@@ -124,7 +124,7 @@ function StartForm({
       ) : agents.length === 0 || !chosen ? (
         <EmptyState compact line="The client has no agents to run in the sandbox yet." />
       ) : (
-        <Card pad>
+        <Card>
           <div className="flex flex-col gap-3">
             <Field label="Agent">
               <Select
@@ -350,7 +350,7 @@ function RunsTable({ clientId, runs }: { clientId: string; runs: SandboxRunSumma
                   <td>
                     <Link
                       to={OPS_PATHS.clientSandboxRun(clientId, r.runId)}
-                      className="text-ink hover:underline"
+                      className="ui-link text-ink hover:underline"
                     >
                       {r.title}
                     </Link>
@@ -403,7 +403,7 @@ export function OpsClientSandboxRunScreen() {
           <div className="min-w-0">
             <Link
               to={OPS_PATHS.clientSandbox(clientId)}
-              className="text-sm text-link hover:underline"
+              className="ui-link text-sm text-link hover:underline"
               data-testid="ops-sandbox-run-back"
             >
               Sandbox
@@ -424,7 +424,7 @@ export function OpsClientSandboxRunScreen() {
               </StatusChip>
             ) : null}
             {/* The full run, with what only we see. */}
-            <Link to={`/ops/runs/${runId}`} className="text-sm text-link hover:underline">
+            <Link to={`/ops/runs/${runId}`} className="ui-link text-sm text-link hover:underline">
               Open the full run
             </Link>
           </div>

@@ -125,7 +125,7 @@ function RaiseRequest({ onRaised }: { onRaised: () => void }) {
   }
 
   return (
-    <Card title={t("requests.askUs")} pad testId="portal-request-form">
+    <Card title={t("requests.askUs")} testId="portal-request-form">
       <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)}>
         <Field label={t("requests.about")}>
           <Select
@@ -193,6 +193,7 @@ function RequestCard({ item, showWho }: { item: PortalRequest; showWho: boolean 
   const status = REQUEST_STATUS[item.status];
   return (
     <Card
+      flush
       testId={`portal-request-${item.id}`}
       title={<span data-testid="portal-request-subject-text">{item.subject}</span>}
       meta={

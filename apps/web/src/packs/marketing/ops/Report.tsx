@@ -69,7 +69,7 @@ function EvidenceLinks({ evidence, domain }: { evidence: Evidence[]; domain: str
           <Link
             key={`${e.label}${e.href}`}
             to={e.href}
-            className="text-link hover:underline"
+            className="ui-link text-link hover:underline"
             data-testid="marketing-report-evidence-open"
           >
             {e.label}
@@ -80,7 +80,7 @@ function EvidenceLinks({ evidence, domain }: { evidence: Evidence[]; domain: str
             href={domain ? `https://${domain}${e.href}` : e.href}
             target="_blank"
             rel="noopener noreferrer nofollow"
-            className="text-link hover:underline"
+            className="ui-link text-link hover:underline"
           >
             {e.label} ({e.href})
           </a>
@@ -127,7 +127,7 @@ export function MarketingReportScreen() {
       }
       testId="marketing-report"
       actions={
-        <Link to={MARKETING_PATHS.reports(clientId)} className="text-link hover:underline">
+        <Link to={MARKETING_PATHS.reports(clientId)} className="ui-link text-link hover:underline">
           All reports
         </Link>
       }
@@ -146,7 +146,7 @@ export function MarketingReportScreen() {
       ) : null}
       {data?.report ? (
         <div className="flex flex-col gap-6">
-          <Card testId="marketing-report-summary" pad>
+          <Card testId="marketing-report-summary">
             <div className="flex flex-col gap-2">
               <p className="text-ink">{data.report.summary}</p>
               <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
@@ -203,7 +203,7 @@ export function MarketingReportScreen() {
             <ol className="flex flex-col gap-3">
               {data.actions.map((a) => (
                 <li key={a.id}>
-                  <Card testId="marketing-report-action" pad>
+                  <Card testId="marketing-report-action">
                     <div className="flex flex-col gap-2">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <span className="font-medium text-ink">{a.text}</span>

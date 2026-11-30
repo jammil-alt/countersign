@@ -175,7 +175,7 @@ function WebsiteBody({ r }: { r: PortalOverview }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Section title={t("marketing.website.pages")} testId="portal-marketing-pages">
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>
@@ -206,7 +206,7 @@ function WebsiteBody({ r }: { r: PortalOverview }) {
           </Card>
         </Section>
         <Section title={t("marketing.website.sources")} testId="portal-marketing-sources">
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>

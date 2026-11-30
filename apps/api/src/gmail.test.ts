@@ -36,6 +36,7 @@ import {
   FakeWorkflowStep,
   OPERATOR,
   publishStored,
+  refSubject,
   signatureOf,
   unsigned,
   user,
@@ -430,7 +431,7 @@ describe.skipIf(!h)("Gmail, send only, through the API", () => {
       const mail = await readSentEmail(sent?.message ?? "");
       expect(mail.from).toBe(MAILBOX);
       expect(mail.to).toEqual([MARIA]);
-      expect(mail.subject).toBe("Entrega del viernes: pedido nº PO-1042");
+      expect(mail.subject).toMatch(refSubject("Entrega del viernes: pedido nº PO-1042"));
       expect(unsigned(mail.text)?.trim()).toBe(SPANISH);
       // v0.19: signed by the area owner, in the client's language, with "Powered by" under it.
       expect(signatureOf(mail.text)[1]).toContain("mezonas.com");
@@ -499,7 +500,7 @@ describe.skipIf(!h)("Gmail, send only, through the API", () => {
       contact: { id: maria, name: "María Núñez" },
       to: MARIA,
       from: MAILBOX,
-      subject: "Entrega del viernes: pedido nº PO-1042",
+      subject: expect.stringMatching(refSubject("Entrega del viernes: pedido nº PO-1042")),
       // v0.19: what was sent, the area owner's signature included.
       text: expect.stringContaining(SPANISH),
     });

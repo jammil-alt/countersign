@@ -6824,6 +6824,52 @@ export const recordWrite = pgTable(
   ],
 );
 
+// ── Item summaries (owner, 2026-11-30; migration 0108) ──────────────────────────────────────────
+
+export const ITEM_SUMMARY_SUBJECTS = ["inbox_item", "external_action"] as const;
+export const ITEM_SUMMARY_STATUSES = ["done", "failed", "skipped"] as const;
+
+/**
+ * A run's change or question in a sentence or two, for the person who has to act on it: written by
+ * a small model in the background after the item is made, shown above the item's details. Display
+ * only: never read back by an agent, never part of what a signer's fingerprint covers. One row per
+ * item; `failed` is tried again after `next_try_at`, `skipped` (HIPAA mode, nothing to say) is not.
+ */
+export const itemSummary = pgTable(
+  "item_summary",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** The run the item belongs to: purging a run's rows takes its summaries with it. */
+    runId: uuid("run_id").notNull(),
+    subjectType: text("subject_type").$type<(typeof ITEM_SUMMARY_SUBJECTS)[number]>().notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    status: text("status").$type<(typeof ITEM_SUMMARY_STATUSES)[number]>().notNull(),
+    summary: text("summary"),
+    model: text("model"),
+    tries: integer("tries").notNull().default(1),
+    nextTryAt: ts("next_try_at"),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("item_summary_subject_key").on(t.tenantId, t.subjectType, t.subjectId),
+    index("item_summary_run_idx").on(t.tenantId, t.runId),
+    check("item_summary_subject_type_check", oneOf(t.subjectType, ITEM_SUMMARY_SUBJECTS)),
+    check("item_summary_status_check", oneOf(t.status, ITEM_SUMMARY_STATUSES)),
+    check("item_summary_done_check", sql`(${t.status} = 'done') = (${t.summary} is not null)`),
+    check(
+      "item_summary_length_check",
+      sql`${t.summary} is null or length(${t.summary}) between 1 and 1200`,
+    ),
+    foreignKey({
+      name: "item_summary_run_fk",
+      columns: [t.runId, t.tenantId],
+      foreignColumns: [run.id, run.tenantId],
+    }),
+  ],
+);
+
 /**
  * Onboarding's operator-only tables tied to a client (§1.149): an operator session reads only the
  * files about clients it serves or about none (prospects), and a fact only with its file. A
@@ -7173,6 +7219,8 @@ export const TENANT_TABLES = [
   // 0102: custom fields and the standard writes to records (step model §10f).
   "custom_field",
   "record_write",
+  // 0108: a run item's summary for the person acting on it (owner, 2026-11-30).
+  "item_summary",
 ] as const;
 export type TenantTable = (typeof TENANT_TABLES)[number];
 

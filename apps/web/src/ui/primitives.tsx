@@ -2,8 +2,14 @@
 // (ds-btn, ds-pill, ds-tag, ds-card, ds-avatar, ds-banner, ds-empty), so screens say `<Badge>` and
 // `<Button>` and get the brand. Colours come only from the token theme in styles.css (bg-surface,
 // text-ink-muted, border-line, …), never raw values.
-import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
+import {
+  type ButtonHTMLAttributes,
+  createContext,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react";
+import { Link, NavLink, useParams } from "react-router-dom";
 import { useI18n } from "../i18n/i18n";
 import { cx } from "./cx";
 import { Icon, type IconName } from "./icons";
@@ -117,6 +123,15 @@ export function Count({
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "link";
 
+/**
+ * The chevron that marks a whole card or tile as something to open (owner, 2026-11-30: everything
+ * clickable looks clickable). It sits at the card's top right, beside any status chip; the card
+ * itself carries `ui-cardlink`, which turns the chevron and the border slate on hover.
+ */
+export function CardGo({ className }: { className?: string }) {
+  return <Icon name="chevron-right" size={16} className={cx("ui-cardgo", className)} />;
+}
+
 /** For links that look like buttons (a <button> inside an <a> is invalid). */
 export function buttonClass(
   variant: ButtonVariant = "secondary",
@@ -174,7 +189,9 @@ export function Card({
   title,
   meta,
   footer,
-  pad,
+  flush,
+  compact,
+  bodyClassName,
   titleAbove,
   fold,
 }: {
@@ -185,7 +202,16 @@ export function Card({
   title?: ReactNode;
   meta?: ReactNode;
   footer?: ReactNode;
-  pad?: boolean;
+  /**
+   * Padding is the default (owner, 2026-11-30: cards kept turning up with their content against
+   * the border, because padding was something each screen had to remember). `flush` is for a
+   * table or a list of rows that pads itself, edge to edge; `compact` for a small card in a grid.
+   * Never pad a card with utility classes (`p-5` on `className`): `ui/cards.test.ts` holds it.
+   */
+  flush?: boolean;
+  compact?: boolean;
+  /** Layout for the padded body (`flex flex-col gap-3`): the body, not the card, lays it out. */
+  bodyClassName?: string;
   /**
    * A table or a list of rows: the title (and meta) sit above the card, not in a header band
    * inside it. `testId` goes on the whole group, `className` on the card.
@@ -207,7 +233,15 @@ export function Card({
           {meta ? <div className="ui-card__meta">{meta}</div> : null}
         </div>
         <div className={cx("ds-card", dashed && "border-dashed border-line-strong", className)}>
-          {pad ? <div className="ui-card__body">{children}</div> : children}
+          {flush ? (
+            children
+          ) : (
+            <div
+              className={cx("ui-card__body", compact && "ui-card__body--compact", bodyClassName)}
+            >
+              {children}
+            </div>
+          )}
           {footer ? <div className="ui-card__foot">{footer}</div> : null}
         </div>
       </section>
@@ -243,7 +277,13 @@ export function Card({
           {meta ? <div className="ui-card__meta">{meta}</div> : null}
         </div>
       ) : null}
-      {shut ? null : pad ? <div className="ui-card__body">{children}</div> : children}
+      {shut ? null : flush ? (
+        children
+      ) : (
+        <div className={cx("ui-card__body", compact && "ui-card__body--compact", bodyClassName)}>
+          {children}
+        </div>
+      )}
       {footer && !shut ? <div className="ui-card__foot">{footer}</div> : null}
     </div>
   );
@@ -257,6 +297,37 @@ export function SectionLabel({ children, action }: { children: ReactNode; action
       {action}
     </div>
   );
+}
+
+/**
+ * A whole screen shown as one section of another page (a pack's report on an agent's page): its
+ * PageHeader becomes a section head, so the page doesn't get a second page title, and the screen
+ * sits on the page as its other sections do, not squeezed inside a card (staging, 2026-11-30).
+ * `link` opens the screen on its own.
+ */
+const EmbeddedPageContext = createContext<{ link?: { to: string; label: string } } | null>(null);
+
+export function EmbeddedPage({
+  link,
+  children,
+}: {
+  link?: { to: string; label: string };
+  children: ReactNode;
+}) {
+  return (
+    <EmbeddedPageContext.Provider value={link ? { link } : {}}>
+      {children}
+    </EmbeddedPageContext.Provider>
+  );
+}
+
+/**
+ * The route's `:id` for a screen, or none when the screen is embedded in another page: there the
+ * id is the page's (an agent's), not the screen's (a vendor's, a request's).
+ */
+export function useScreenId(): string | undefined {
+  const { id } = useParams();
+  return useContext(EmbeddedPageContext) ? undefined : id;
 }
 
 export function PageHeader({
@@ -278,6 +349,28 @@ export function PageHeader({
   leading?: ReactNode;
   badge?: ReactNode;
 }) {
+  const embedded = useContext(EmbeddedPageContext);
+  if (embedded) {
+    return (
+      <header className="ui-section__head mb-4 flex-wrap gap-y-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="type-subheading text-ink">{title}</h2>
+            {badge}
+          </div>
+          {subtitle ? <p className="mt-0.5 text-sm text-ink-muted">{subtitle}</p> : null}
+        </div>
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-3">
+          {embedded.link ? (
+            <Link to={embedded.link.to} className="ui-link text-sm">
+              {embedded.link.label}
+            </Link>
+          ) : null}
+          {actions}
+        </div>
+      </header>
+    );
+  }
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div className="flex min-w-0 items-start gap-4">
@@ -541,5 +634,97 @@ export function EmptyState({
         )
       ) : null}
     </div>
+  );
+}
+
+/**
+ * "More details": the rest of an item, folded under its summary (owner, 2026-11-30: tell people
+ * what they need to see in simple terms, then let them drill into all the context). A text link
+ * with a chevron that turns when open; `hint` says in grey what is inside. The folded content
+ * stays in the page (a `<details>`), so search in the page still finds it.
+ */
+export function MoreDetails({
+  hint,
+  children,
+  defaultOpen = false,
+  testId,
+  className,
+}: {
+  hint?: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  testId?: string;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details
+      className={cx("ui-detail", className)}
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      data-testid={testId}
+    >
+      <summary data-testid={testId ? `${testId}-toggle` : undefined}>
+        <Icon name="chevron-right" size={14} className="ui-detail__chev" />
+        <span className="ui-link">{open ? t("ui.fewerDetails") : t("ui.moreDetails")}</span>
+        {hint && !open ? <span className="ui-detail__hint">· {hint}</span> : null}
+      </summary>
+      <div className="ui-detail__body">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Long words cut to `chars`, with "Show all" to read the rest in place (an agent's reasoning, an
+ * email's text). Short words show whole.
+ */
+export function ShowAll({ text, chars = 280 }: { text: string; chars?: number }) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
+  if (text.length <= chars + 40) return <>{text}</>;
+  const cut = text.slice(0, chars).replace(/\s+\S*$/, "");
+  return (
+    <>
+      {all ? text : `${cut} …`}{" "}
+      <button type="button" className="ui-link" onClick={() => setAll(!all)}>
+        {all ? t("ui.showLess") : t("ui.showAll")}
+      </button>
+    </>
+  );
+}
+
+/**
+ * Copy a value in one click (owner, 2026-11-30: an agent's email address and numbers). Says
+ * "Copied" for two seconds after.
+ */
+export function CopyButton({
+  text,
+  testId,
+  label,
+}: {
+  text: string;
+  testId?: string;
+  /** What is copied, for screen readers ("Copy the email address"). */
+  label?: string;
+}) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      className={buttonClass("secondary", "shrink-0 gap-1", "sm")}
+      data-testid={testId}
+      aria-label={label}
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        });
+      }}
+    >
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied ? t("common.copied") : t("common.copy")}
+    </button>
   );
 }

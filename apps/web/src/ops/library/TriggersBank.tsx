@@ -58,7 +58,7 @@ function UseLinks({ uses, testId }: { uses: readonly Use[]; testId: string }) {
           key={`${u.process.id}/${u.workflow}`}
           to={builderPath(u.process.slug, u.workflow)}
           state={{ agentId: u.process.id }}
-          className="text-ink hover:underline"
+          className="ui-link text-ink hover:underline"
         >
           {u.process.name}
         </Link>
@@ -96,7 +96,7 @@ export function TriggersBank() {
         ) : (
           <Columns count={3}>
             {kinds.map((k) => (
-              <Card key={k} testId={`trigger-kind-${k}`} className="flex flex-col">
+              <Card flush key={k} testId={`trigger-kind-${k}`} className="flex flex-col">
                 <div className="flex flex-1 flex-col gap-2 px-6 pt-5 pb-4">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="type-subheading text-ink">{KIND_TITLE[k]}</h3>
@@ -164,7 +164,7 @@ export function TriggersBank() {
               {shown.length === 0 ? (
                 <EmptyState>No event matches.</EmptyState>
               ) : (
-                <Card>
+                <Card flush>
                   <div className="dt dt-ana overflow-x-auto">
                     <table data-testid="trigger-events">
                       <thead>
@@ -184,7 +184,7 @@ export function TriggersBank() {
                                   onClick={() => setOpenType(e.type)}
                                   aria-haspopup="dialog"
                                   data-testid={`trigger-event-${e.type}-open`}
-                                  className="self-start text-left font-medium text-ink hover:underline"
+                                  className="ui-link self-start text-left font-medium text-ink hover:underline"
                                 >
                                   {eventTitle(e.type)}
                                 </button>

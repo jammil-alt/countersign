@@ -38,7 +38,7 @@ function Table({
   children: ReactNode;
 }) {
   return (
-    <Card>
+    <Card flush>
       <div className="dt dt-ana overflow-x-auto">
         <table data-testid={testId}>
           <thead>
@@ -96,7 +96,7 @@ export function AssuranceBody({
       <p className="mb-3 max-w-3xl text-sm text-ink-muted">
         {t("assurance.lede", { agent: view.agent.name })}
       </p>
-      <Card className="p-4">
+      <Card compact>
         <ArchitectureDiagram
           arch={view.architecture}
           label={t("assurance.diagramLabel", { agent: view.agent.name })}
@@ -114,19 +114,19 @@ export function AssuranceBody({
       </div>
 
       <div className="assure-stats">
-        <Card className="p-3">
+        <Card compact>
           <div className="text-xs text-ink-muted">{t("assurance.stat.checks")}</div>
           <div className="assure-stat">{view.counts.checks}</div>
         </Card>
-        <Card className="p-3">
+        <Card compact>
           <div className="text-xs text-ink-muted">{t("assurance.result.verified")}</div>
           <div className="assure-stat text-positive">{view.counts.verified}</div>
         </Card>
-        <Card className="p-3">
+        <Card compact>
           <div className="text-xs text-ink-muted">{t("assurance.result.in_review")}</div>
           <div className="assure-stat">{view.counts.inReview}</div>
         </Card>
-        <Card className="p-3">
+        <Card compact>
           <div className="text-xs text-ink-muted">{t("assurance.stat.lastChecked")}</div>
           <div className="assure-stat assure-stat--small">
             {view.lastChecked ? fmt.date(view.lastChecked) : t("assurance.stat.never")}
@@ -176,7 +176,7 @@ export function AssuranceBody({
                 </span>
               ) : null}
               {audience === "ops" && c.issueId && issueHref ? (
-                <Link className="block text-xs" to={issueHref(c.issueId)}>
+                <Link className="ui-link block text-xs" to={issueHref(c.issueId)}>
                   {t("assurance.openIssue")}
                 </Link>
               ) : null}
@@ -193,7 +193,7 @@ export function AssuranceBody({
       <p className="mb-3 text-sm text-ink-muted">{t("assurance.coverage.lede")}</p>
       <div className="assure-coverage" data-testid="assurance-coverage">
         {groups.map((g) => (
-          <Card key={g.state} className="p-4">
+          <Card key={g.state} compact>
             <h4 className="text-sm font-medium text-ink">
               {t(`assurance.state.${g.state}`)}{" "}
               <span className="text-ink-muted">{g.rows.length}</span>

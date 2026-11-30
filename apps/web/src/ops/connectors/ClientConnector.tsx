@@ -87,7 +87,7 @@ function ClientConnector({ clientId, connector }: { clientId: string; connector:
       <div>
         <Link
           to={`/ops/clients/${clientId}/connections`}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="ops-client-connector-back"
         >
           Connectors
@@ -119,7 +119,7 @@ function ClientConnector({ clientId, connector }: { clientId: string; connector:
       {data.forAgent ? <ForAgentStrip forAgent={data.forAgent} clientName={clientName} /> : null}
 
       {data.connections.length === 0 ? (
-        <Card pad testId="ops-client-connector-none">
+        <Card testId="ops-client-connector-none">
           <p className="text-ink">
             {clientName} hasn't connected {data.connector.name} yet.{" "}
             {data.sandbox
@@ -358,7 +358,7 @@ function ConnectionEditor({
   const testId = `ops-client-connection-${c.id}`;
 
   return (
-    <Card testId={testId} className="flex flex-col">
+    <Card flush testId={testId} className="flex flex-col">
       <div className="flex flex-wrap items-start gap-3 border-b border-line px-5 py-4">
         <div className="min-w-0 flex-1">
           <p className="font-medium text-ink" data-testid="ops-client-connection-account">

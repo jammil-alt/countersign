@@ -1,7 +1,7 @@
 // Getting started's chapters and the back office's Setup tab (docs/setup-plan.md; docs/plan.md
 // §1.206). Portal routes answer the client's own words and people only (invariant 11); the back
 // office's are the operator's. Every route goes through `mount()`, which writes the audit row.
-import { gettingStartedRoutes as routes } from "@countersign/core";
+import { gettingStartedRoutes as routes, setupRoutes } from "@countersign/core";
 import { membership, type Tx, tenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -10,6 +10,12 @@ import { type AppEnv, type HandlerCtx, HttpError, mount } from "../http";
 import { notifyDepsFromEnv, sendNow } from "../notify/tick";
 import { startAfterCommit } from "../runs/reconcile";
 import { callAnswers, nudge, setupBoard } from "../setup/board";
+import {
+  type ClientReader,
+  clientAgentSetup,
+  clientSetupLines,
+  markSenders,
+} from "../setup/client-list";
 import { gettingStarted } from "../setup/overview";
 import {
   confirmPeople,
@@ -18,6 +24,8 @@ import {
   tellLeadSeatChanged,
 } from "../setup/people-chapter";
 import { scopeView, signScope } from "../setup/scope";
+import { sendPeople, sendSetupItems } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { askToolOf, confirmTool, toolsChapter } from "../setup/tools-chapter";
 import { startTry, tryVerdict, tryView } from "../setup/try";
 import { markStep, walkthrough } from "../setup/walkthrough";
@@ -44,7 +52,61 @@ async function clientName(tx: Tx, tenantId: string): Promise<string> {
   return t?.name ?? "A client";
 }
 
+/** AS5: who reads an agent's setup list. */
+export async function readerOf(ctx: Ctx): Promise<ClientReader> {
+  const tenantId = ctx.tenantIds[0] as string;
+  return {
+    tenantId,
+    userId: ctx.session.user.id,
+    role: ctx.role === "client_admin" ? "client_admin" : "client_user",
+    canSign: await canSignHere(ctx, tenantId),
+    name: nameOf(ctx),
+    sees: ctx.agents,
+  };
+}
+
 export function gettingStartedRoutes(app: Hono<AppEnv>): void {
+  // ── Get an agent ready (docs/agent-setup-plan.md §5, AS5) ──────────────────────────────────
+
+  mount(app, setupRoutes.portalAgentSetups, async (ctx) => ({
+    agents: await clientSetupLines(ctx, await readerOf(ctx)),
+  }));
+
+  mount(app, setupRoutes.portalAgentSetup, async (ctx) => ({
+    setup: await clientAgentSetup(ctx, await readerOf(ctx), ctx.params.id),
+  }));
+
+  mount(app, setupRoutes.portalAgentSetupSenders, async (ctx) => {
+    const reader = await readerOf(ctx);
+    ensureSeesAgent(reader.sees, ctx.params.id);
+    // AS6: chosen in a chat with Sloan, or answered on the item (marked first, so the list
+    // the answer returns reads it).
+    await noteSetupChoice(ctx.tx, {
+      tenantId: reader.tenantId,
+      itemId: ctx.params.itemId,
+      agentIds: [ctx.params.id],
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: reader.userId, name: reader.name },
+    });
+    return {
+      setup: await markSenders(ctx, reader, {
+        agentId: ctx.params.id,
+        itemId: ctx.params.itemId,
+        body: ctx.body,
+      }),
+    };
+  });
+
+  // ── Send items to a colleague (docs/agent-setup-plan.md §7, AS7) ──────────────────────────
+
+  mount(app, setupRoutes.portalAgentSetupSendPeople, async (ctx) =>
+    sendPeople(ctx, await readerOf(ctx), ctx.params.id),
+  );
+
+  mount(app, setupRoutes.portalAgentSetupSend, async (ctx) =>
+    sendSetupItems(ctx, await readerOf(ctx), { agentId: ctx.params.id, body: ctx.body }),
+  );
+
   // ── Overview ───────────────────────────────────────────────────────────────────────────────
 
   mount(app, routes.portalGettingStarted, async (ctx) =>
@@ -75,6 +137,14 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
       role: ctx.params.role,
       body: ctx.body,
       actorId: ctx.session.user.id,
+    });
+    // AS6: a seat reaches every agent that has it; the mark goes on the one the chat was about.
+    await noteSetupChoice(ctx.tx, {
+      tenantId,
+      itemId: `seat-${ctx.params.role}`,
+      agentIds: "all",
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: ctx.session.user.id, name: nameOf(ctx) },
     });
     if (changed.changedLive.length) {
       const name = await clientName(ctx.tx, tenantId);
@@ -119,6 +189,16 @@ export function gettingStartedRoutes(app: Hono<AppEnv>): void {
       body: ctx.body,
       name: nameOf(ctx),
     });
+    // AS6: the right company, chosen in a chat with Sloan or on the item.
+    if (ctx.body.what === "account") {
+      await noteSetupChoice(ctx.tx, {
+        tenantId: ctx.tenantIds[0] as string,
+        itemId: `account-${ctx.params.connector}`,
+        agentIds: "all",
+        fromSloan: ctx.body.fromSloan,
+        who: { userId: ctx.session.user.id, name: nameOf(ctx) },
+      });
+    }
     return toolsChapter(ctx.tx, toolsInput(ctx));
   });
 

@@ -93,11 +93,11 @@ export function ClearDrafts({
 export function StoppedBuilds({ builds }: { builds: readonly BuildSummary[] }) {
   if (builds.length === 0) return null;
   return (
-    <Card titleAbove title={`Stopped builds · ${builds.length}`} testId="lab-stopped">
+    <Card flush titleAbove title={`Stopped builds · ${builds.length}`} testId="lab-stopped">
       <ul className="flex flex-col divide-y divide-line">
         {builds.map((b) => (
           <li key={b.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-6 py-2.5">
-            <Link to={buildPath(b.id)} className="text-sm text-link hover:underline">
+            <Link to={buildPath(b.id)} className="ui-link text-sm text-link hover:underline">
               {b.title}
             </Link>
             <span className="text-sm text-ink-muted">{buildKindLine(b)}</span>

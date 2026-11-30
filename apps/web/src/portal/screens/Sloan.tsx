@@ -31,6 +31,7 @@ import { StatusChip } from "../../ui/status";
 import { useRefreshInboxCount } from "../inboxCount";
 import { PORTAL_PATHS } from "../paths";
 import { type Backoff, useBackoffPoll } from "../poll";
+import { SetupOfferButtons } from "../SetupOffer";
 import { agentChip } from "../status";
 import { ChangeRequests } from "./Requests";
 
@@ -223,6 +224,7 @@ export function Conversation({
   onStarted,
   bare,
   prefill,
+  about,
 }: {
   threadId: string | null;
   start: () => Promise<string | null>;
@@ -231,6 +233,8 @@ export function Conversation({
   bare?: boolean;
   /** Text put in the box when the chat panel opens ("@Pia "; ARCHITECTURE v0.19 §10.15). */
   prefill?: string | undefined;
+  /** AS6: the setup item each message sent here is about (Ask Sloan on it). */
+  about?: { agentId: string; itemId: string } | undefined;
 }) {
   const { t } = useI18n();
   const api = useApiClient();
@@ -265,7 +269,7 @@ export function Conversation({
       if (!id) return false;
       await api.call(apiRoutes.portalPostMessage, {
         params: { id },
-        body: { text: body, documents: files.map((f) => f.id) },
+        body: { text: body, documents: files.map((f) => f.id), ...(about ? { about } : {}) },
       });
       if (threadId) messages.reload();
       else onStarted(id);
@@ -278,7 +282,7 @@ export function Conversation({
     }
   }
 
-  const Frame = bare ? BareFrame : Card;
+  const Frame = bare ? BareFrame : FlushCard;
   return (
     <Frame testId="portal-sloan-conversation">
       <div className={cx("flex flex-col gap-6", !bare && "ui-card__body", bare && "flex-1")}>
@@ -296,7 +300,7 @@ export function Conversation({
             testId="portal-sloan-messages"
           >
             {list.map((m) => (
-              <Message key={m.id} message={m} />
+              <Message key={m.id} message={m} onAnswered={messages.reload} />
             ))}
             {waitingForAnswer ? (
               <Thinking
@@ -399,7 +403,7 @@ function BareFrame({ children, testId }: { children: ReactNode; testId?: string 
   );
 }
 
-function Message({ message: m }: { message: PortalMessage }) {
+function Message({ message: m, onAnswered }: { message: PortalMessage; onAnswered: () => void }) {
   const { t, fmt } = useI18n();
   const you = m.sender.you;
   const name = m.sender.name ?? (m.sender.type === "agent" ? t("sloan.title") : t("sloan.mezonas"));
@@ -411,6 +415,11 @@ function Message({ message: m }: { message: PortalMessage }) {
   if (you) {
     return (
       <div className="flex flex-col items-end gap-1" data-testid={`portal-sloan-message-${m.id}`}>
+        {m.about ? (
+          <p className="text-xs text-ink-muted" data-testid={`portal-sloan-about-${m.id}`}>
+            {t("sloanPanel.about", { item: m.about.item, agent: m.about.agent })}
+          </p>
+        ) : null}
         <YouSaid text={m.text} above={above} mono={m.kind === "command"} />
         <MessageFiles
           files={m.documents}
@@ -439,6 +448,9 @@ function Message({ message: m }: { message: PortalMessage }) {
       testId={`portal-sloan-message-${m.id}`}
     >
       <MessageFiles files={m.documents} href={(id) => `/records/${id}`} />
+      {m.offer ? (
+        <SetupOfferButtons offer={m.offer} messageId={m.id} onAnswered={onAnswered} />
+      ) : null}
       {sources}
     </AgentSaid>
   );
@@ -495,14 +507,14 @@ function SloanRail() {
           // What Sloan passes to us lands under "Ask for a change", with our answers.
           <Link
             to={PORTAL_PATHS.sloanChange}
-            className="text-sm text-link hover:underline"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="portal-sloan-requests"
           >
             {t("sloan.requests")}
           </Link>
         }
       >
-        <Card testId="portal-sloan-can">
+        <Card flush testId="portal-sloan-can">
           {CAN.map(([k, yes]) => (
             <ActivityRow
               key={k}
@@ -516,14 +528,14 @@ function SloanRail() {
 
       {reach.data && (reach.data.email || reach.data.phone) ? (
         <Section title={t("sloan.reach.title")}>
-          <Card testId="portal-sloan-reach">
+          <Card flush testId="portal-sloan-reach">
             {reach.data.email ? (
               <ActivityRow badge={<Icon name="email" className="text-ink-muted" />}>
                 <span className="text-sm">
                   {t("sloan.reach.email")}{" "}
                   <a
                     href={`mailto:${reach.data.email}`}
-                    className="text-link hover:underline break-all"
+                    className="ui-link text-link hover:underline break-all"
                     data-testid="portal-sloan-reach-email"
                   >
                     {reach.data.email}
@@ -537,7 +549,7 @@ function SloanRail() {
                   {t("sloan.reach.text")}{" "}
                   <a
                     href={`sms:${reach.data.phone}`}
-                    className="text-link hover:underline"
+                    className="ui-link text-link hover:underline"
                     data-testid="portal-sloan-reach-phone"
                   >
                     {reach.data.phone}
@@ -552,7 +564,7 @@ function SloanRail() {
 
       {overview.data && overview.data.services.length > 0 ? (
         <Section title={t("sloan.team")}>
-          <Card testId="portal-sloan-team">
+          <Card flush testId="portal-sloan-team">
             {overview.data.services.map((s) => (
               <ActivityRow
                 key={s.id}
@@ -575,4 +587,9 @@ function SloanRail() {
       ) : null}
     </>
   );
+}
+
+/** The card this frame is when not bare: its content pads itself (`flush`). */
+function FlushCard(props: Omit<Parameters<typeof Card>[0], "flush">) {
+  return <Card flush {...props} />;
 }

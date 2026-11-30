@@ -595,7 +595,12 @@ describe("an agent's price", () => {
     expect(await screen.findByTestId("agent-price-current")).toHaveTextContent(
       "$300.00 a month, 3,000 credits included · Template's price",
     );
+    // Staging, 2026-11-29 ("Fix this alignment"): the card doesn't repeat the part's "Price"
+    // heading, and its fields line up at the top, "Why"'s hint under its own input.
+    expect(within(screen.getByTestId("agent-price")).queryByText("Price")).toBeNull();
     await userEvent.click(screen.getByTestId("agent-price-edit"));
+    expect(screen.getByTestId("agent-price-fields")).toHaveClass("items-start");
+    expect(screen.getByTestId("agent-price-fields")).not.toHaveClass("items-end");
     const monthly = screen.getByTestId("agent-price-monthly");
     await userEvent.clear(monthly);
     await userEvent.type(monthly, "249.50");

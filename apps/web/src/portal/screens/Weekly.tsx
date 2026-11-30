@@ -174,6 +174,7 @@ function WeeklyTable({
 
       {table.decisions.length > 0 || table.setup.items.length > 0 ? (
         <Card
+          flush
           titleAbove
           title={t("weekly.decisions")}
           meta={open > 0 ? <Count n={open} tone="warning" /> : null}
@@ -206,13 +207,16 @@ function WeeklyTable({
       ) : null}
 
       {stats.agents.length > 0 ? (
-        <Card titleAbove title={t("weekly.team")} testId="portal-weekly-team">
+        <Card flush titleAbove title={t("weekly.team")} testId="portal-weekly-team">
           {stats.agents.map((a) => (
             <ActivityRow
               key={a.id}
               badge={<AgentBadge name={a.name} seed={a.id} size="sm" />}
               end={
-                <Link to={PORTAL_PATHS.agent(a.id)} className="text-sm text-link hover:underline">
+                <Link
+                  to={PORTAL_PATHS.agent(a.id)}
+                  className="ui-link text-sm text-link hover:underline"
+                >
                   {t("weekly.details")}
                 </Link>
               }
@@ -235,7 +239,7 @@ function WeeklyTable({
 
       {table.nextWeek ? (
         <Section title={t("weekly.nextWeek")} testId="portal-weekly-next">
-          <Card pad>
+          <Card>
             <p className="whitespace-pre-wrap text-ink">{table.nextWeek}</p>
           </Card>
         </Section>

@@ -189,20 +189,20 @@ describe("client channels, from the back office", () => {
       within(screen.getByTestId("ops-client-channels-account-lines")).getByTestId(
         "ops-client-channels-account-lines-sms",
       ),
-    ).toHaveTextContent("+15125550100The default");
+    ).toHaveTextContent("TextThe default(512) 555-0100Copy");
 
     await userEvent.selectOptions(sms, TWILIO_2);
     await userEvent.click(within(editor).getByTestId("ops-client-channels-save"));
     await waitFor(() => expect(puts).toEqual([{ channels: { sms: TWILIO_2 } }]));
     await waitFor(() =>
       expect(screen.getByTestId("ops-client-channels-account-lines-sms")).toHaveTextContent(
-        "+15125550199The account's",
+        "TextThe account's(512) 555-0199Copy",
       ),
     );
     expect(within(editor).getByText("Saved.")).toBeInTheDocument();
     // Each agent: its own first; its own are set on its page.
     const pia = screen.getByTestId(`ops-client-channels-agent-${PIA}`);
-    expect(pia).toHaveTextContent("pia@demo.mezonas.emailIts own");
+    expect(pia).toHaveTextContent("EmailIts ownpia@demo.mezonas.emailCopy");
     expect(within(pia).getByRole("link")).toHaveAttribute("href", `/ops/agents/${PIA}`);
   });
 });

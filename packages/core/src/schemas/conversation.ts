@@ -80,7 +80,37 @@ const DOCUMENT_TYPES = new Map<string, { ext: string; magic: readonly number[][]
   ],
   // RIFF....WEBP: checked as RIFF here; the WEBP tag at offset 8 is checked below.
   ["image/webp", { ext: "webp", magic: [[0x52, 0x49, 0x46, 0x46]] }],
+  // Owner, 2026-11-30: an iPhone's photos. `ftyp` at offset 4 with a HEIF brand, checked below;
+  // filed as a JPEG (`needsConversion`), since a model reads only the four types above and PDF.
+  ["image/heic", { ext: "heic", magic: [] }],
+  ["image/heif", { ext: "heif", magic: [] }],
 ]);
+
+/** HEIF brands (ISO/IEC 23008-12): what an iPhone's and other phones' photos carry. */
+const HEIF_BRANDS = new Set([
+  "heic",
+  "heix",
+  "heim",
+  "heis",
+  "hevc",
+  "hevx",
+  "mif1",
+  "msf1",
+  "heif",
+]);
+
+function isHeif(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false;
+  const tag = String.fromCharCode(...bytes.subarray(4, 8));
+  const brand = String.fromCharCode(...bytes.subarray(8, 12));
+  return tag === "ftyp" && HEIF_BRANDS.has(brand);
+}
+
+/** Types a model can't read as they are: filed as a JPEG when they can be converted. */
+export function needsConversion(contentType: string): boolean {
+  const t = normalizeContentType(contentType);
+  return t === "image/heic" || t === "image/heif";
+}
 
 /** What `all` adds: voice notes, videos and common office files. Stored, not read. */
 // DECISION (plan §1.55): a fixed list; anything else, or an executable type, is refused.
@@ -103,7 +133,11 @@ const OTHER_TYPES = new Map<string, string>([
 export function normalizeContentType(raw: string | null | undefined): string {
   const base = (raw ?? "").split(";")[0] ?? "";
   const t = base.trim().toLowerCase();
-  return t === "image/jpg" ? "image/jpeg" : t;
+  if (t === "image/jpg" || t === "image/pjpeg") return "image/jpeg";
+  // A sequence (a burst or Live Photo) is read as its first image, like a still.
+  if (t === "image/heic-sequence") return "image/heic";
+  if (t === "image/heif-sequence") return "image/heif";
+  return t;
 }
 
 /** `document` (PDF or image), `other` (on the `all` list) or null (never downloaded). */
@@ -151,6 +185,7 @@ export function bytesMatchType(bytes: Uint8Array, contentType: string): boolean 
   // DECISION: a PDF's `%PDF-` may follow other bytes within the first 1024 (the PDF spec allows
   // it, and readers accept it), so it is looked for there, not only at the start.
   if (t === "application/pdf") return hasPdfHeader(bytes);
+  if (needsConversion(t)) return isHeif(bytes);
   const starts = known.magic.some((m) => m.every((b, i) => bytes[i] === b));
   if (!starts) return false;
   if (t === "image/webp") {

@@ -13,7 +13,8 @@
 // the tolerance (or a partial one) leaves its difference in the residual: it spares a person the
 // matching, never the explaining. Pure: no database, no model.
 
-import { type Decimal, dec, toNumeric } from "../money";
+import { z } from "zod";
+import { DECIMAL_RE, type Decimal, dec, toNumeric } from "../money";
 import type { MatchConfig, SavedMatchRule } from "./config";
 import { type EngineMatch, type MatchItem, matchItems } from "./engine";
 import { normalizeReference } from "./normalize";
@@ -94,10 +95,16 @@ function ownTotal(side: ReconcileSide): Decimal {
   return sum(side.items.filter((i) => !i.carried).map((i) => dec(i.amount)));
 }
 
-/** The side's closing: as given, else its opening (0 when unknown) plus its own items. */
+/**
+ * The side's closing: as given, else its opening (0 when unknown) plus its items, those carried in
+ * from the pair's last sign-off included: a list with no balance of its own (an invoice report) is
+ * the total of what is in play, so a carried item that clears this time explains nothing twice.
+ */
+// DECISION: a balance given (a bank's) already holds what was carried, so it is never added again.
 export function sideClosing(side: ReconcileSide): string {
   if (side.closing !== null) return toNumeric(dec(side.closing));
-  return toNumeric(dec(side.opening ?? "0").plus(ownTotal(side)));
+  const all = sum(side.items.map((i) => dec(i.amount)));
+  return toNumeric(dec(side.opening ?? "0").plus(all));
 }
 
 /** The side's roll-forward: opening + its own items (carried ones excluded) − closing. */
@@ -207,3 +214,57 @@ export function reconcilePair(
     rollForward: { a: rollForward(a), b: rollForward(b) },
   };
 }
+
+// ── The reconciliation card (owner, 2026-11-28): one card for every area's reconciliations ──────
+
+/** The platform's card for a kept reconciliation, any area (its payload names the reconciliation). */
+export const RECONCILIATION_CARD = "reconcile.reconciliation";
+
+const CardId = z.uuid();
+
+/** The card's payload: the reconciliation, and the area it must belong to when the step says. */
+export const ReconciliationCardPayload = z.object({
+  reconciliationId: CardId,
+  area: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,39}$/)
+    .optional(),
+});
+
+/** A person's decision on the card, as the route takes it. */
+export const ReconciliationDecision = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("accept"), input: z.strictObject({ matchId: CardId }) }),
+  z.strictObject({ action: z.literal("reject"), input: z.strictObject({ matchId: CardId }) }),
+  z.strictObject({
+    action: z.literal("match"),
+    input: z.strictObject({
+      aItemIds: z.array(CardId).min(1).max(50),
+      bItemIds: z.array(CardId).min(1).max(50),
+      reason: z.string().max(500).nullable().optional(),
+    }),
+  }),
+  z.strictObject({ action: z.literal("unmatch"), input: z.strictObject({ matchId: CardId }) }),
+  z.strictObject({
+    action: z.literal("label"),
+    input: z.strictObject({ itemId: CardId, label: z.enum(RECON_LABELS).nullable() }),
+  }),
+  z.strictObject({
+    action: z.literal("add_item"),
+    input: z.strictObject({
+      side: z.enum(["a", "b"]),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, "a date, yyyy-mm-dd")
+        .nullable()
+        .optional(),
+      // What `numeric(14,4)` holds.
+      effect: z.string().regex(DECIMAL_RE, "an amount of at most 10 digits before the point"),
+      description: z.string().min(1).max(500),
+    }),
+  }),
+  z.strictObject({
+    action: z.literal("sign_off"),
+    input: z.strictObject({ note: z.string().max(500).nullable().optional() }),
+  }),
+]);
+export type ReconciliationDecision = z.infer<typeof ReconciliationDecision>;

@@ -7,6 +7,7 @@
 
 import { EXECUTING_LEASE_MINUTES } from "@countersign/agents";
 import {
+  type ConnectionRef,
   createTwilioConnector,
   type FetchLike,
   formEncode,
@@ -44,6 +45,7 @@ import {
   user,
 } from "./api.test-helper";
 import { quietNever, quietNow } from "./quiet-hours.test-helper";
+import { dbEmailServices } from "./reach/email";
 import { credentialsFor, executeRun } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -1036,6 +1038,93 @@ describe.skipIf(!h)("texts and WhatsApp through the API", () => {
         "relationship",
         "relationship",
       ]);
+    });
+  });
+
+  // AS8 (docs/agent-setup-plan.md §8): the client's own employees and users count as agreeing to
+  // email, and keep it when their address changes; outside contacts and texts are unchanged.
+  describe("email consent for the client's own people", () => {
+    const make = async (body: Record<string, unknown>) => {
+      const res = await H.call(admin("a"), "POST", "/api/contacts", body);
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      return j(res.json).contact;
+    };
+    const emails = () =>
+      dbEmailServices(H.db, {
+        id: H.A.connectionId,
+        tenantId: A(),
+        connector: "resend",
+      } as ConnectionRef);
+
+    it("counts an employee as agreeing to email, never to texts, and keeps it on a new address", async () => {
+      const lu = await make({
+        name: "Luis Ortega",
+        email: "luis@own.example",
+        phone: "+15555550401",
+        relationship: "employee",
+      });
+      expect(lu).toMatchObject({ canEmail: true, canMessage: { sms: false }, consent: {} });
+      expect(await emails().checkSend({ to: "luis@own.example", now: new Date() })).toMatchObject({
+        ok: true,
+      });
+      const moved = await H.call(admin("a"), "PATCH", `/api/contacts/${lu.id}`, {
+        email: "luis+receipts@own.example",
+      });
+      expect(moved.status, JSON.stringify(moved.json)).toBe(200);
+      expect(j(moved.json).contact).toMatchObject({ canEmail: true });
+      // Consent recorded by hand is kept with the new address, not withdrawn.
+      const dana = await make({
+        name: "Dana Whitfield",
+        email: "dana@own.example",
+        relationship: "employee",
+        consent: { channels: ["email"], source: "signed the handbook" },
+      });
+      const plus = await H.call(admin("a"), "PATCH", `/api/contacts/${dana.id}`, {
+        email: "dana+test@own.example",
+      });
+      expect(j(plus.json).contact).toMatchObject({
+        canEmail: true,
+        consent: { email: { source: "signed the handbook" } },
+      });
+      const edits = await H.t.db
+        .select()
+        .from(contactChange)
+        .where(eq(contactChange.contactId, dana.id));
+      expect(edits.some((l) => "consentWithdrawn" in (l.change as object))).toBe(false);
+      // An opt-out still stops it.
+      await H.call(admin("a"), "POST", `/api/contacts/${lu.id}/consent`, { action: "opt_out" });
+      expect(
+        await emails().checkSend({ to: "luis+receipts@own.example", now: new Date() }),
+      ).toMatchObject({ ok: false, message: "this contact opted out of messages" });
+    });
+
+    it("counts a user of the client by their email, and only this client's", async () => {
+      const me = await make({ name: "A user", email: user("a") });
+      expect(me).toMatchObject({ canEmail: true, consent: {} });
+      // Client B's user is an outside contact to client A.
+      const other = await make({ name: "B's user", email: user("b") });
+      expect(other).toMatchObject({ canEmail: false });
+      expect(await emails().checkSend({ to: user("b"), now: new Date() })).toMatchObject({
+        ok: false,
+        message: "this contact hasn't agreed to email",
+      });
+    });
+
+    it("leaves an outside contact as it was: a new address needs consent again", async () => {
+      const vendor = await make({
+        name: "Vic Vendor",
+        email: "vic@vendor.example",
+        relationship: "vendor",
+        consent: { channels: ["email"], source: "order form" },
+      });
+      expect(vendor).toMatchObject({ canEmail: true });
+      const moved = await H.call(admin("a"), "PATCH", `/api/contacts/${vendor.id}`, {
+        email: "vic@vendor2.example",
+      });
+      expect(j(moved.json).contact).toMatchObject({ canEmail: false });
+      expect(j(moved.json).contact.consent.email).toBeUndefined();
+      const none = await make({ name: "No consent", email: "nc@customer.example" });
+      expect(none).toMatchObject({ canEmail: false });
     });
   });
 });

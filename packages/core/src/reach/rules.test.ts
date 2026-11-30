@@ -6,8 +6,10 @@ import { validateBundle } from "../process/bundle";
 import { AgentBundle } from "../schemas/agent";
 import { bundle, edit } from "../testing/fixtures";
 import {
+  consentBlockFor,
   emailSubjectFrom,
   nextEscalation,
+  ownForEmail,
   type PlanInput,
   pickMessage,
   planReachOut,
@@ -16,8 +18,13 @@ import {
   type ReachContact,
   ReachOutInput,
   reachLanguage,
+  reachRef,
+  reachRefKey,
+  reachRefsIn,
   reachSubject,
   SUBJECT_LINE_MAX,
+  subjectWithRef,
+  textWithRef,
 } from "./rules";
 
 const GRANTED = { grantedAt: "2026-11-01T00:00:00.000Z", source: "signed form" };
@@ -339,5 +346,62 @@ describe("emailSubjectFrom", () => {
       "Your receipt from Hicks Hardware",
     );
     expect(emailSubjectFrom("  Invoice 1042\n")).toBe("Invoice 1042");
+  });
+});
+
+describe("an email's reference", () => {
+  it("is short, the same for a conversation's messages, and found again in a reply", () => {
+    const conv = { id: "01a22e3c-0000-7000-8000-000000000001", subject: "converse:r1:s1" };
+    const later = { id: "01a22e3c-0000-7000-8000-000000000002", subject: "converse:r1:s1" };
+    const plain = { id: "01a22e3c-0000-7000-8000-000000000003", subject: "about:q1" };
+    const ref = reachRef(reachRefKey(conv));
+    expect(ref).toMatch(/^M-[0-9A-HJKMNP-TV-Z]{6}$/);
+    expect(reachRef(reachRefKey(later))).toBe(ref);
+    expect(reachRef(reachRefKey(plain))).not.toBe(ref);
+    const subject = subjectWithRef(
+      "Get a quote for the lines in this request for a quote that the vendor carries: the unit price",
+      ref,
+    );
+    expect(subject.length).toBeLessThanOrEqual(SUBJECT_LINE_MAX);
+    expect(subject.endsWith(` · Ref ${ref}`)).toBe(true);
+    expect(textWithRef("Thank you,\nSandbox\n", ref)).toBe(`Thank you,\nSandbox\n\nRef: ${ref}`);
+    expect(reachRefsIn(`RE: ${subject.toLowerCase()} and Ref: ${ref}`)).toEqual([ref]);
+    expect(reachRefsIn("Ref: M-ABCDEFG or M-ILOU12")).toEqual([]);
+  });
+});
+
+// AS8 (docs/agent-setup-plan.md §8): the client's own people count as agreeing to email.
+describe("email consent for the client's own people", () => {
+  it("counts employees and users, and nobody else", () => {
+    expect(ownForEmail({ relationship: "employee" })).toBe(true);
+    expect(ownForEmail({ relationship: "vendor", member: true })).toBe(true);
+    expect(ownForEmail({ relationship: null, member: true })).toBe(true);
+    for (const relationship of ["contractor", "customer", "vendor", "partner", "other", null]) {
+      expect(ownForEmail({ relationship })).toBe(false);
+    }
+  });
+
+  it("lets an own person be emailed with no consent recorded, never texted", () => {
+    const own = contact({ consent: {}, ownPerson: true });
+    expect(consentBlockFor(own, "email")).toBeNull();
+    expect(consentBlockFor(own, "sms")).toBe("no_consent");
+    expect(consentBlockFor(own, "whatsapp")).toBe("no_consent");
+    expect(consentBlockFor(own, "voice")).toBe("no_consent");
+    // An outside contact still needs it recorded.
+    expect(consentBlockFor(contact({ consent: {} }), "email")).toBe("no_consent");
+  });
+
+  it("still stops at an opt-out and a missing address", () => {
+    expect(
+      consentBlockFor(contact({ consent: {}, ownPerson: true, optedOutAt: DAY }), "email"),
+    ).toBe("opted_out");
+    expect(consentBlockFor(contact({ consent: {}, ownPerson: true, email: null }), "email")).toBe(
+      "no_address",
+    );
+  });
+
+  it("plans an email to an own person with no consent recorded", () => {
+    const p = plan({ contact: contact({ consent: {}, ownPerson: true }), urgency: "fyi" });
+    expect(p.ok && p.channels).toEqual(["email"]);
   });
 });

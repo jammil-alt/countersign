@@ -279,6 +279,7 @@ export function AutomationsCard({
 }) {
   return (
     <Card
+      flush
       titleAbove
       testId="automations"
       title={
@@ -327,7 +328,7 @@ function AutomationRow({ automation: a }: { automation: AutomationListItem }) {
     >
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <p className="flex flex-wrap items-baseline gap-2">
-          <Link to={automationPath(a.id)} className="font-medium text-ink hover:underline">
+          <Link to={automationPath(a.id)} className="ui-link font-medium text-ink hover:underline">
             {a.name}
           </Link>
           <span className="reference text-ink-muted">
@@ -477,6 +478,7 @@ function SkillCard({
   const draft = s.source !== "builtin" && s.liveVersion === null;
   return (
     <Card
+      flush
       dashed={draft}
       testId={`skills-card-${s.ref}`}
       className="flex overflow-hidden transition-colors hover:border-slate"
@@ -569,7 +571,7 @@ function SkillTable({
                         onClick={() => onOpen(s.id)}
                         aria-haspopup="dialog"
                         data-testid={`skills-row-${s.ref}-open`}
-                        className="text-left font-medium text-ink hover:underline"
+                        className="ui-link text-left font-medium text-ink hover:underline"
                       >
                         {s.name}
                       </button>

@@ -9,7 +9,6 @@ import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { EN } from "../../i18n/i18n";
 import { Badge, Button, Card, SectionLabel, type Tone } from "../../ui/primitives";
-import { SetupChecklist } from "./SetupChecklist";
 import { recentEventLabel, triggerEventType, useRecentEvents } from "./TestPayload";
 import { errorText, Field, Notice, plural, Select, TextInput, useAction } from "./ui";
 
@@ -51,7 +50,7 @@ export function GoLivePanel({
   if (agent.testCopy || agent.kind !== "client") return null;
   if (!g) {
     return state.error ? (
-      <Card className="p-5" testId="agent-go-live">
+      <Card testId="agent-go-live">
         <Notice tone="warning">The go-live stage could not be loaded.</Notice>
       </Card>
     ) : null;
@@ -92,7 +91,7 @@ export function GoLivePanel({
   }
 
   return (
-    <Card className="p-5" testId="agent-go-live">
+    <Card testId="agent-go-live">
       <SectionLabel>
         <span className="flex items-center gap-2">
           Go-live stage
@@ -157,16 +156,8 @@ export function GoLivePanel({
         </ul>
       ) : null}
 
-      {g.setup ? (
-        <SetupChecklist
-          agentId={agent.id}
-          setup={g.setup}
-          onChanged={() => {
-            state.reload();
-            onChanged();
-          }}
-        />
-      ) : null}
+      {/* AS1: the setup checklist is on the agent's Get it live list, with the rest of what
+          holds the trial. */}
 
       {action.error ? (
         <div className="mt-3">
@@ -381,7 +372,7 @@ function PastEventRun({
         <p className="mt-3 text-sm text-ink" data-testid="agent-run-event-started">
           Started.{" "}
           {started.map((id) => (
-            <Link key={id} to={`/ops/runs/${id}`} className="mr-2 text-link underline">
+            <Link key={id} to={`/ops/runs/${id}`} className="ui-link mr-2 text-link underline">
               Open the run
             </Link>
           ))}

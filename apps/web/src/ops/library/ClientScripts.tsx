@@ -33,6 +33,7 @@ export function ClientScriptTools() {
   };
   return (
     <Card
+      flush
       testId="tools-group-browser-scripts"
       title={
         <span className="flex items-center gap-3">
@@ -56,7 +57,10 @@ export function ClientScriptTools() {
             ))}
           </Select>
           {clientId ? <span>{counted(tools.length, "script")}</span> : null}
-          <Link to={`${LIBRARY_PATHS.browserSites}#scripts`} className="text-ink hover:underline">
+          <Link
+            to={`${LIBRARY_PATHS.browserSites}#scripts`}
+            className="ui-link text-ink hover:underline"
+          >
             Record or publish
           </Link>
         </>

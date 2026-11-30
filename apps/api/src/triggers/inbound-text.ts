@@ -17,6 +17,7 @@ import { tenantLocale } from "../routes/language";
 import { emitInboundMessage } from "./inbound-message";
 import { confirmReply, type InboundReply, noteStranger, strangerReply } from "./replies";
 import { contactFacts } from "./senders";
+import { holdText } from "./text-hold";
 
 export async function routeInboundText(
   tx: Tx,
@@ -46,6 +47,12 @@ export async function routeInboundText(
     sloanTakesTheRest?: boolean;
     /** Set to true when an agent takes the text (a new run or its reach-out's reply). */
     taken?: { value: boolean };
+    /**
+     * Owner, 2026-11-30: a text an agent takes is held a moment, with its PDFs and images filed,
+     * and released with the person's other texts in one run (./text-hold.ts). The caller starts
+     * the held text's job when `held` lists an agent. Without it, the run starts at once.
+     */
+    hold?: { wanted: number[]; held: string[] };
   },
 ): Promise<InboundReply[]> {
   const { tenantId } = input;
@@ -134,16 +141,30 @@ export async function routeInboundText(
       }
       continue;
     }
-    const ev = await emitInboundMessage(tx, input.registry, {
-      tenantId,
-      agentId: r.id,
-      channel: input.channel,
-      contactId: input.contact.id,
-      rawRecordId: input.rawRecordId,
-      documents: [],
-      now: input.now,
-    });
-    if (ev) input.collect.push(ev);
+    if (input.hold && input.channel === "sms") {
+      await holdText(tx, {
+        tenantId,
+        connectionId: input.connectionId,
+        agentId: r.id,
+        contactId: input.contact.id,
+        rawRecordId: input.rawRecordId,
+        sid: input.sid,
+        wanted: input.hold.wanted,
+        now: input.now,
+      });
+      input.hold.held.push(r.id);
+    } else {
+      const ev = await emitInboundMessage(tx, input.registry, {
+        tenantId,
+        agentId: r.id,
+        channel: input.channel,
+        contactId: input.contact.id,
+        rawRecordId: input.rawRecordId,
+        documents: [],
+        now: input.now,
+      });
+      if (ev) input.collect.push(ev);
+    }
     if (input.taken) input.taken.value = true;
     const confirm = accepting.find((t) => t.on.reply)?.on.reply?.confirm;
     // Never to an automated sender, and a few a day at most, so an auto-responder and an agent

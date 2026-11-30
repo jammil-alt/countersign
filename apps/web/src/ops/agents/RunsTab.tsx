@@ -1,14 +1,14 @@
-// A client agent's Runs tab, where its page opens (owner, 2026-11-29, staging feedback: "the build
-// and the overview are not all that relevant… the runs are. We should open to the runs with some
-// KPIs, maybe open items or other working parts"). The design agreed before it was built:
-// its open build as a banner, how far it is from live, the period's figures (the agent report's),
-// what needs someone (runs waiting on a person, and failed runs), its working parts (what starts
-// it, its connections, a template update) and its runs, filtered by live or test, status and text.
-// Each run opens the run page as before; the full report is a link away.
+// A client agent's Runs tab, where its page opens once it is live (owner, 2026-11-29, staging
+// feedback: "the build and the overview are not all that relevant… the runs are. We should open to
+// the runs with some KPIs, maybe open items or other working parts"). The design agreed before it
+// was built: its open build as a banner (only while it is the agent's current draft), the period's
+// figures (the agent report's), what needs someone (runs waiting on a person, and failed runs),
+// its working parts (what starts it, its connections, a template update) and its runs, filtered by
+// live or test, status and text. Each run opens the run page as before; the full report is a link
+// away. How far it is from live is its Get it live list (AS1), where the page opens until then.
 import { type AgentBundle, agentReportRoutes, allTriggers } from "@countersign/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { agentStage } from "../../agents/status";
 import type { ResponseOf } from "../../api/client";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
@@ -84,16 +84,11 @@ export function RunsTab({
   const param = search.get("period");
   const period: PeriodId = PERIODS.some((p) => p.id === param) ? (param as PeriodId) : "7d";
   const range = periodRange(period);
-  const stage = agentStage(agent);
-  const hasLive = detail.live !== null;
   const tryIt = `${base}/workflows/${workflow}#try`;
 
   return (
     <div className="flex flex-col gap-6" data-testid="agent-runs-tab">
       {build ? <BuildBanner build={build} /> : null}
-      {!hasLive || stage.key !== "live" ? (
-        <GettingLive base={base} build={build} hasLive={hasLive} stage={stage.key} tryIt={tryIt} />
-      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h2 className="type-subheading text-ink">
@@ -102,7 +97,11 @@ export function RunsTab({
           {detail.live ? (
             <span className="text-sm text-ink-muted">Live v{detail.live.version}</span>
           ) : null}
-          <Link to={`${base}/report`} className="text-sm text-link" data-testid="agent-full-report">
+          <Link
+            to={`${base}/report`}
+            className="ui-link text-sm text-link"
+            data-testid="agent-full-report"
+          >
             See the full report
           </Link>
         </div>
@@ -173,76 +172,6 @@ function BuildBanner({ build }: { build: Build }) {
   );
 }
 
-type StepState = "done" | "now" | "todo";
-
-/** How far the agent is from live: build, publish, trial, sign-off, live. */
-function GettingLive({
-  base,
-  build,
-  hasLive,
-  stage,
-  tryIt,
-}: {
-  base: string;
-  build: Build | null;
-  hasLive: boolean;
-  stage: ReturnType<typeof agentStage>["key"];
-  tryIt: string;
-}) {
-  if (stage === "paused" || stage === "retired") return null;
-  // DECISION: where it stands, from the build, the live version and the go-live stage.
-  // An open build comes first; then it needs a live version; then its go-live stage.
-  const at = build ? 0 : !hasLive ? 1 : stage === "trial" ? 3 : stage === "signoff" ? 4 : 2;
-  const steps: { title: string; words: string; link?: { to: string; label: string } }[] = [
-    {
-      title: "Build",
-      words: "Intake, fit-gap, then the Builder's draft.",
-      ...(build ? { link: { to: OPS_PATHS.build(build.id), label: "Open the build" } } : {}),
-    },
-    {
-      title: "Try it and publish",
-      words: "Test runs never write. Publish makes the draft the live version.",
-      link: { to: tryIt, label: "Try it" },
-    },
-    {
-      title: "Turn it on",
-      words: "Start its trial on the Versions tab.",
-      link: { to: `${base}/versions`, label: "Open Versions" },
-    },
-    { title: "Trial", words: "Real work, every write signed by a person." },
-    { title: "Client signs off", words: "Then writes follow the client's settings." },
-  ];
-  const state = (i: number): StepState => (i < at ? "done" : i === at ? "now" : "todo");
-  return (
-    <Card title="Getting it live" testId="agent-getting-live">
-      <ol className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 xl:grid-cols-5">
-        {steps.map((s, i) => (
-          <li
-            key={s.title}
-            data-testid={`agent-getting-live-${i}`}
-            data-state={state(i)}
-            className={`flex flex-col gap-1.5 rounded-md border bg-surface p-3.5 ${
-              state(i) === "now" ? "border-2 border-slate" : "border-line"
-            }`}
-          >
-            <span className={`eyebrow ${state(i) === "now" ? "text-slate" : "text-ink-muted"}`}>
-              {i + 1}
-              {state(i) === "now" ? " · Now" : state(i) === "done" ? " · Done" : ""}
-            </span>
-            <span className="font-semibold text-ink">{s.title}</span>
-            <span className="text-sm text-ink-muted">{s.words}</span>
-            {s.link && state(i) !== "done" ? (
-              <Link to={s.link.to} className="text-sm text-link">
-                {s.link.label}
-              </Link>
-            ) : null}
-          </li>
-        ))}
-      </ol>
-    </Card>
-  );
-}
-
 /** The period's figures, from the agent's report. */
 function Figures({ agentId, from, to }: { agentId: string; from: string; to: string }) {
   const report = useApi(agentReportRoutes.opsAgentReport, {
@@ -257,7 +186,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
   const prev = r.previous;
   const firstError = r.errors[0];
   return (
-    <KpiStrip testId="agent-runs-figures">
+    <KpiStrip testId="agent-runs-figures" even>
       <StatTile
         label="Runs"
         value={total.toLocaleString("en-US")}
@@ -274,7 +203,7 @@ function Figures({ agentId, from, to }: { agentId: string; from: string; to: str
         testId="agent-figure-done"
       />
       <StatTile
-        label="Waiting on someone"
+        label="Waiting"
         value={o.waiting.count}
         note={
           r.waitingOnPeople.medianMs !== null
@@ -322,10 +251,11 @@ function NeedsAttention({ agentId, since }: { agentId: string; since: string }) 
   const loading = !waiting.data || !failed.data;
   return (
     <Card
+      flush
       title={rows.length > 0 ? `Needs attention · ${rows.length}` : "Needs attention"}
       testId="agent-needs-attention"
       meta={
-        <Link to={OPS_PATHS.escalations} className="text-sm text-link">
+        <Link to={OPS_PATHS.escalations} className="ui-link text-sm text-link">
           Open Your call
         </Link>
       }
@@ -369,7 +299,7 @@ function AttentionRow({ run }: { run: Run }) {
       <Link
         to={`${OPS_PATHS.runs}/${run.id}`}
         state={{ run } satisfies RunLinkState}
-        className="min-w-0 flex-1 truncate text-ink hover:underline"
+        className="ui-link min-w-0 flex-1 truncate text-ink hover:underline"
         {...intent(run.id, (p) => prefetchRun(p, run.id))}
       >
         {failed
@@ -406,7 +336,7 @@ function WorkingParts({
   const names = useConnectorNames(agent.id, detail.names?.connectors);
   const bound = Object.entries(agent.bindings);
   return (
-    <Card title="Working parts" testId="agent-working-parts">
+    <Card flush title="Working parts" testId="agent-working-parts">
       <div className="flex flex-col px-5 pb-3">
         <p className="eyebrow pt-3 text-ink-muted">Starts when</p>
         {(bundle?.workflows ?? []).map((w) => {
@@ -451,7 +381,7 @@ function WorkingParts({
             <p className="eyebrow pt-4 text-ink-muted">Template</p>
             <div className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <span>A template update is out</span>
-              <Link to={`${base}/versions`} className="text-link">
+              <Link to={`${base}/versions`} className="ui-link text-link">
                 Review the merge
               </Link>
             </div>
@@ -492,6 +422,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
   const filtered = mode !== "all" || status !== "any" || words !== "";
   return (
     <Card
+      flush
       title="Runs"
       testId="agent-latest-runs"
       meta={
@@ -580,7 +511,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
                       <Link
                         to={`${OPS_PATHS.runs}/${r.id}`}
                         state={{ run: r } satisfies RunLinkState}
-                        className="hover:underline"
+                        className="ui-link hover:underline"
                         {...intent(r.id, (p) => prefetchRun(p, r.id))}
                       >
                         {opsRunTitle(r.subject, r.workflowName ?? r.workflowSlug)}

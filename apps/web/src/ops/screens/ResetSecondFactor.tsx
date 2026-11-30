@@ -55,7 +55,7 @@ export function ResetSecondFactor({ userId, name }: { userId: string; name: stri
     return (
       <button
         type="button"
-        className="text-sm text-link hover:underline"
+        className="ui-link text-sm text-link hover:underline"
         onClick={() => setOpen(true)}
         data-testid={`reset-2fa-${userId}`}
       >

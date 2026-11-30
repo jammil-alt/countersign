@@ -69,7 +69,7 @@ function readWorkflows(bundle: unknown): ReadWorkflow[] {
 /** The same for a workflow in the step model: its steps by the step model's kinds (`do`, `fork`). */
 function stepModelFacts(
   workflow: steps.Workflow,
-): Pick<LibraryProcessWorkflow, "triggers" | "steps" | "kinds" | "checks"> {
+): Pick<LibraryProcessWorkflow, "triggers" | "steps" | "kinds" | "skills" | "checks"> {
   const kinds: Record<string, number> = {};
   const checks = { confer: 0, approval: 0, notify: 0 };
   let count = 0;
@@ -88,6 +88,7 @@ function stepModelFacts(
     })),
     steps: count,
     kinds,
+    skills: steps.skillCount([workflow]),
     checks,
   };
 }

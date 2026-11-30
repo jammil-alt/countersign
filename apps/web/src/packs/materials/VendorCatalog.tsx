@@ -24,6 +24,7 @@ import {
   Loading,
   PageHeader,
   SectionLabel,
+  useScreenId,
 } from "../../ui/primitives";
 import { dayLabel } from "../../usage/format";
 import { CATEGORY_LABEL, UNIT_LABEL } from "./types";
@@ -381,7 +382,7 @@ export function MasterItemView({ clientId }: { clientId?: string }) {
       <div>
         <Link
           to={`${clientId ? `/ops/clients/${clientId}` : ""}/reports/${PACK}/catalog`}
-          className="text-sm text-ink-muted"
+          className="ui-link text-sm"
           data-testid="materials-master-item-back"
         >
           {t("materials.item.back")}
@@ -432,7 +433,7 @@ export function MasterItemView({ clientId }: { clientId?: string }) {
                         <td>
                           <Link
                             to={vendorCatalogPath(clientId, v.vendorId)}
-                            className="text-ink hover:underline"
+                            className="ui-link text-ink hover:underline"
                           >
                             {v.vendorName}
                           </Link>
@@ -553,7 +554,7 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
                       <td>
                         <Link
                           to={masterItemPath(v.catalogItemId, clientId)}
-                          className="text-ink hover:underline"
+                          className="ui-link text-ink hover:underline"
                           data-testid="vendor-catalog-master-link"
                         >
                           {v.catalogItemName ?? v.catalogItemId}
@@ -596,7 +597,8 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
  * (`…/vendor-catalog/<vendor id>`), else the first.
  */
 export function VendorCatalogView({ clientId }: { clientId?: string }) {
-  const { id } = useParams();
+  // Embedded on an agent's page, the route's id is the agent's, not a vendor's.
+  const id = useScreenId();
   const navigate = useNavigate();
   const { t, intl } = useI18n();
   const { report, error, loading, reload } = useVendorReport("vendor-catalog", clientId);
@@ -617,7 +619,7 @@ export function VendorCatalogView({ clientId }: { clientId?: string }) {
         <EmptyState>{t("materials.vendors.empty")}</EmptyState>
       ) : (
         <>
-          <Card className="mb-4 flex flex-wrap items-center gap-3 p-4">
+          <Card compact className="mb-4" bodyClassName="flex flex-wrap items-center gap-3">
             <select
               className="ds-select w-full sm:w-auto"
               aria-label={t("materials.vendors.pick")}

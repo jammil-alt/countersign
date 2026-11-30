@@ -73,6 +73,7 @@ export const BACK_OFFICE_SOURCES: readonly SpendSource[] = [
   "assist",
   "questions",
   "summaries",
+  "item_summaries",
   "dictation",
 ];
 
@@ -86,6 +87,7 @@ const METERED_MODEL_SOURCES = [
   "assist",
   "questions",
   "summaries",
+  "item_summaries",
   "dictation",
 ] as const;
 

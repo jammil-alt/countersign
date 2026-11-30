@@ -79,7 +79,7 @@ export function AccountReportView({
           <a
             href={csvHref}
             download
-            className="text-sm text-link hover:underline"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="account-report-csv"
           >
             {r("csv")}
@@ -158,7 +158,7 @@ export function AccountReportView({
         ) : null}
       </Columns>
 
-      <Card title={w("connections")} titleAbove testId="account-report-connections">
+      <Card flush title={w("connections")} titleAbove testId="account-report-connections">
         {report.connections.length === 0 ? (
           <p className="ui-card__body text-sm text-ink-muted">{w("connectionsNone")}</p>
         ) : (
@@ -168,7 +168,7 @@ export function AccountReportView({
               return (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-3">
                   {href ? (
-                    <Link to={href} className="hover:underline">
+                    <Link to={href} className="ui-link hover:underline">
                       {c.name}
                     </Link>
                   ) : (
@@ -186,7 +186,7 @@ export function AccountReportView({
       </Card>
 
       {report.agents.length > 0 ? (
-        <Card title={w("agents")} titleAbove testId="account-report-agents">
+        <Card flush title={w("agents")} titleAbove testId="account-report-agents">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -206,7 +206,7 @@ export function AccountReportView({
                   const cell = (n: number, f: RunFilter | null) => {
                     const link = n > 0 ? to(f) : undefined;
                     return link ? (
-                      <Link to={link} className="hover:underline">
+                      <Link to={link} className="ui-link hover:underline">
                         {fmt.number(n)}
                       </Link>
                     ) : (
@@ -218,7 +218,7 @@ export function AccountReportView({
                     <tr key={a.service.id} data-testid={`account-report-agent-${a.service.id}`}>
                       <td>
                         {page ? (
-                          <Link to={page} className="hover:underline">
+                          <Link to={page} className="ui-link hover:underline">
                             {a.service.name}
                           </Link>
                         ) : (

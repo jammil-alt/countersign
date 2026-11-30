@@ -185,7 +185,7 @@ function Body({
       return (
         <Part title={title}>
           <NotificationsPart isAdmin={isAdmin} />
-          <Card pad testId="portal-settings-language" title={t("settingsPage.language")}>
+          <Card testId="portal-settings-language" title={t("settingsPage.language")}>
             <p className="text-sm text-ink-muted">{t("settingsPage.languageBody")}</p>
             <LanguageMenu />
           </Card>
@@ -200,7 +200,7 @@ function Body({
           {isAdmin ? (
             <WhoApproves />
           ) : (
-            <Card pad testId="portal-settings-approvals-member">
+            <Card testId="portal-settings-approvals-member">
               <p className="text-sm text-ink-muted">{t("settings.approvals.askAdmin")}</p>
             </Card>
           )}
@@ -293,14 +293,14 @@ function Part({
 function SloanCard() {
   const { t } = useI18n();
   return (
-    <Card pad testId="portal-settings-sloan" title={t("nav.sloan")}>
+    <Card testId="portal-settings-sloan" title={t("nav.sloan")}>
       <div className="flex items-start gap-3">
         <AgentBadge name="Sloan" size="sm" />
         <div className="flex min-w-0 flex-col gap-2">
           <p className="text-sm text-ink">{t("settingsPage.sloanBody")}</p>
           <Link
             to={PORTAL_PATHS.sloan}
-            className="text-sm text-link hover:underline"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="portal-settings-sloan-open"
           >
             {t("settingsPage.sloanOpen")}
@@ -338,7 +338,7 @@ function CreditsOut() {
   }
 
   return (
-    <Card title={t("settingsPage.creditsOut")} testId="portal-settings-credits-out">
+    <Card flush title={t("settingsPage.creditsOut")} testId="portal-settings-credits-out">
       <div className="ui-card__body">
         <Loaded state={state}>
           {(data) => (
@@ -399,7 +399,7 @@ function WhoApproves() {
   if (settings.error) return <ErrorNotice error={settings.error} onRetry={settings.reload} />;
   if (!settings.data) return null;
   return (
-    <Card pad testId="portal-settings-approvals">
+    <Card testId="portal-settings-approvals">
       <p className="text-ink">
         {settings.data.approvals === "operator"
           ? t("settings.approvals.byUs")
@@ -407,7 +407,7 @@ function WhoApproves() {
       </p>
       <p className="mt-1 text-sm text-ink-muted">
         {t("settings.approvals.howToChange")}{" "}
-        <Link to={PORTAL_PATHS.connectors} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.connectors} className="ui-link text-link hover:underline">
           {t("settings.approvals.accountsLink")}
         </Link>
       </p>
@@ -454,7 +454,7 @@ function MyNotificationsCard({ state }: { state: ApiState<MyNotifications> }) {
   }
 
   return (
-    <Card title={t("settingsPage.mine")} testId="portal-settings-mine">
+    <Card flush title={t("settingsPage.mine")} testId="portal-settings-mine">
       <div className="ui-card__body">
         {state.error ? <ErrorNotice error={state.error} onRetry={state.reload} /> : null}
         {view ? (
@@ -555,6 +555,7 @@ function Notifications({
 
   return (
     <Card
+      flush
       title={t("settingsPage.teamEmails")}
       meta={
         emailsOn ? null : (

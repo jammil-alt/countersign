@@ -76,7 +76,7 @@ export function MarketingVisitScreen() {
       subtitle={
         <Link
           to={withKept(MARKETING_PATHS.visits(clientId), kept)}
-          className="text-link hover:underline"
+          className="ui-link text-link hover:underline"
         >
           All visits
         </Link>
@@ -122,7 +122,7 @@ function VisitBody({ r, v }: { r: VisitReport; v: NonNullable<VisitReport["visit
   ];
   return (
     <div className="flex flex-col gap-6">
-      <Card pad testId="marketing-visit-summary">
+      <Card testId="marketing-visit-summary">
         <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
           {facts.map(([k, val]) => (
             <div key={k} className="flex min-w-0 flex-wrap gap-2">

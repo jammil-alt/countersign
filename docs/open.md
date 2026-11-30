@@ -72,12 +72,127 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
+- [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
+  pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
+  Desk shows no item summaries yet.
+- [ ] **Autonomy sign-off on Go live** [decision]: the owner asked that "the autonomy tab" be signed with the scope;
+  no per-agent autonomy setting exists yet (only per contact), so nothing is signed (`docs/plan.md` §1.252).
+- [ ] **Builder conversation on a typed list** [code]: on Check the steps for a list typed by hand, Build it drafts from
+  the list's words, not the Builder conversation's own draft; the conversation can't take attachments on a turn;
+  "Back to the description" drops attached files (§1.252).
+- [ ] **New strings need a fluent review** [check]: de, es, fr, it and pt-BR for the go-live checklist and steps,
+  area descriptions, the notes hint, Same as phone and the reject reason (§1.252).
+- [ ] **Account consistency across bills** (QA2 WR7) [code]: the same items coded to different accounts on two bills.
+- [ ] **About tab's skill list** [code]: `skillNamesOf` lists `definition.skills`, more than the steps use and the header counts.
+- [ ] **Vendors' clients** [code]: Security > Vendors can't tie our own mail, push or the MCP connector to a client.
+- [ ] **Run item summaries in the client's language** [code]: written in English for now
+  (`apps/api/src/runs/item-summaries.ts`, `docs/plan.md` §1.251).
+- [ ] **Receipts into QuickBooks** (owner, 2026-11-30; the receipt template's first live run on
+  staging booked one expense with every receipt line). `qbo.purchase.create` and
+  `qbo.bill.create` now take `detail` (`itemized`, `by_category`, `single`;
+  `packages/connectors/src/qbo/line-detail.ts`) and a purchase its `docNumber`. What's left:
+  - [ ] Ask each client how much detail they want on the setup list ("How much detail on
+    receipts in QuickBooks?") and set the booking step from the answer; today the template's step
+    sets it [code].
+  - [ ] Booking and attaching the receipt are two approvals per receipt; show them on one card
+    [code].
+  - [ ] A merchant that isn't a QuickBooks vendor is booked with no payee; creating the vendor
+    (another approved write) is the owner's call if wanted [decision].
+  - [ ] Texted photos are filed and a person's texts are held a minute and released as one run
+    (`apps/api/src/triggers/text-hold.ts`); an iPhone's HEIC photo is converted to JPEG only
+    with Cloudflare Images bound as `IMAGES` in `apps/api/wrangler.jsonc` (staging and
+    production), refused until then: turn Images on for the account, then bind it [owner, then
+    code].
+  - [ ] Staging's own mail domain, `mezonas-staging.com` (owner buying it, 2026-11-30): once its
+    Email Routing catch-all sends to `mezonas-staging`, switch staging's `EMAIL_FORWARDING_DOMAIN`
+    and `AGENT_EMAIL_DOMAIN` (and `apps/mfa`'s) to `in.` and `agents.` on it, so no staging
+    address needs its own rule (`docs/operations.md`, "A Sandbox agent's address on staging")
+    [owner, then code].
+- [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
+  2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
+  - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an
+    item) and sees only the agent whose items they were sent; whether they should be able to
+    approve that agent's writes too (`apps/api/src/setup/send.ts`) [decision].
+  - [ ] The Inbox's sidebar count leaves out the "<agent> needs N things from you" item at the
+    top of Waiting on you, so it can read 0 while setup waits on the admin [code].
+  - [ ] Ask Sloan is hidden for a client user limited to some agents (AS6, §1.122), so a colleague
+    invited by AS7, limited to one agent, gets none; give limited users Sloan for their agents [code].
+  - [ ] The screen sweep's phone-light walk sometimes times out clicking a template's tabs over the
+    workflow builder (`apps/web/e2e/walkthroughs.mjs`, "Agent, …"); seen on #761 and #768 in CI,
+    passed on re-run, never locally; find the cause [code].
+  - [ ] CLAUDE.md invariant 8 says the unsigned test send is a Sandbox test run's; the code allows
+    any test run with test people (only Sandbox runs have them today); align the two [check].
+  - [ ] A template's test copy still links the oldest of two connected connections
+    (`connectionsToBind`'s rebind rule); plan §8 said that should stop [decision].
+  - [ ] May a client user sent "Connect QuickBooks" connect it? Today only an admin connects a
+    tool other than Gmail, so it goes only to an admin (`askToolOf`, `apps/api/src/setup/send.ts`) [decision].
+  - [ ] With two connected connections of a kind, the client's own pick in the account check
+    (plan §11 question 2); we pick on the list today [decision].
+  - [ ] Email consent for contractors and people filed only under the client's own organization:
+    widen `ownForEmail` if wanted (`packages/core/src/reach/rules.ts`) [decision].
+  - [ ] Consent for texts (item 12) on both lists, listing only texts and outside contacts' email
+    now that the client's own people agree to email (`packages/core/src/setup/agent-list.ts`) [code].
+  - [ ] The test message (item 11) holds nothing, since a bench agent takes no messages; make it
+    hold the trial once a bench agent accepts test messages [code].
+  - [ ] Test sends: only Sandbox test runs started with Ask me have test people, so Test this
+    version at a real client sends nothing; say so on the item or give it a test person [code].
+  - [ ] A Send step's email to the test person isn't relabelled `[Test · For …]` as a Contact
+    step's is (`testPersonSubject`, `apps/api/src/reach/service.ts`) [code].
+  - [ ] Test this version opens Try it, which makes up the data (a receipt, a message); let it
+    also pick one of the client's real documents, as the portal's try does [code].
+  - [ ] Item 4 offers "Take the update" as a link to Versions; put Take vN in place on the list [code].
+  - [ ] The template's "Used by" (`apps/api/src/routes/ops-lineage.ts`) and the Lab's behind
+    count (`apps/api/src/routes/lab.ts`) still read the live version; read the newest, as
+    `updateInfo` does [code].
+  - [ ] A problem's fix opens the workflow builder, not the failing step [code].
+  - [ ] Fold the connector readiness panel (Settings > Access) into the list [code].
+  - [ ] Start trial on Versions doesn't check the scope or the account check that hold the trial
+    on the list; make the list the one gate [code].
+  - [ ] Once the trial runs, a newer draft is published from Versions; the list has no button for
+    it [code].
+  - [ ] Nudge and Answer on a call work only for setup checklist questions; the lead's email and
+    Nudge still link to Getting started, not the per-agent list [code].
+  - [ ] "We set this: change" shows only for where work comes in; the client can't change an
+    automatic link from the item [code].
+  - [ ] "Copied into" says when, not by whom; the agent row doesn't record who copied it [code].
+  - [ ] Copy into a client is on a template's page only; no Library card entry [code].
+  - [ ] Linking on connect skips Twilio and Resend provisioning and website logins
+    (`<connector>:<site>`): those still link by hand (`bindOnConnect`) [code].
+  - [ ] The billing work statement's area per agent doesn't read the actions' areas
+    (`apps/api/src/billing/work-statement.ts`) [code].
+  - [ ] The Turn on sheet says "14 days or 25 runs" in the Sandbox too (`TurnOnSheet.tsx`) [code].
+  - [ ] Sandbox agents whose trial minimums were stored before AS8 keep 14 and 25 until lowered
+    (`PUT /api/ops/agents/:id/trial`) [check].
+  - [ ] Delete the Sandbox's old disconnected QuickBooks connection [owner].
+  - [ ] Sloan (AS6): hand an item to the lead with the item linked, and draft "Send these to
+    Mark" with a Send button calling `POST /api/getting-started/agents/:id/send` [code].
+  - [ ] Sloan's setup tool lacks the counts from the first look at the client's tools (plan §6) [code].
+  - [ ] Record a model run of Sloan choosing `account.setup_item` and `account.setup_reply`
+    (`LLM_MODE=record`, needs a key); today only the fake model is tested [code].
+  - [ ] Ask Sloan is on the per-agent list and the colleague's list, not Getting started's
+    chapters [code].
+  - [ ] AS7's "Do it yourself" (take a sent item back) isn't built [code].
+  - [ ] The colleague's email and the item words are English only [code].
+  - [ ] The agentSetup words in de, es, fr, it and pt-BR (AS5–AS7) need a fluent review [check].
+  - [ ] Send to a colleague's email has run only against the Resend fake; send one on staging [check].
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
 - [ ] **The AI pentest, CHG-9** [decision, then code]: adopt `docs/policies/security-testing.md`,
   decide `docs/pentest-plan.md` §14, then build PT-1–PT-12 (§14.2).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
+- [ ] **A takeoff attached to a request to buy** (run R-ce676d, 2026-11-30): Read a request to
+  buy now takes an attachment's lines from its saved reading (`docs.get`).
+  - [ ] A takeoff that arrives by email is saved and shown as an invoice (vendor = the requester,
+    its number as the invoice number) [code].
+  - [ ] The request's notes repeat the read step's "No purchase request was opened" after the
+    request is opened [code].
+- [ ] **Production on a retired model** (2026-11-30): Anthropic retired `claude-sonnet-4-5`;
+  calls to it run on `claude-sonnet-5-5` once a release carries `currentModel`
+  (`packages/llm/src/models.ts`). Until then any production agent saved on it fails [owner].
+- [ ] **The Worker near its startup limit**: a staging quick deploy (2026-11-30, `abf72c1a`) was
+  refused for exceeding Cloudflare's startup limits (10021) and passed when run again; measure the
+  Worker's startup time before it fails a production deploy [check].
 
 ## Where things stand
 
@@ -360,6 +475,12 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   (until then `no_training` is In review on every AI agent) [code]; confirm our Gemini key is on a
   billed project [owner]; accept that Intuit grants what we ask, or leave K21 open [decision];
   adopt the two retention rows as policy [owner].
+- Autonomy and What if (`docs/plan.md` §1.253): on a template too, read against no client
+  (each step's own settings, the client's connections only able to tighten) [code]; What if
+  reads the SOP's outline, not a step's own rules or a skill's instructions, so a rule-level
+  scenario may be answered from the step's purpose alone [decision]; keep a walk-through as a
+  test case ("Save as a test case") [code]; the Builder's chat answering "what would happen
+  if…" during a build with the same call [code]; look at both on staging [check].
 
 ## 12. Run quality: the verifier, evals, metering and costs
 
@@ -496,12 +617,22 @@ next quarterly review, about February 2027 [owner].
   calls and texts (§9), agent accounts on third-party sites, the incident response notice periods
   (§14.2), the DPA (§14.4).
 
-## 17. Later, not started
+## 17. For later (not committed)
+
+Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Each line: what it is,
+why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
+to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
+- **A Sandbox test reply matched by its reference**: a reply without the reply address is matched
+  by our Message-ID or `M-…` reference only from the contact's own address, so a test person's
+  untagged reply in the Sandbox still isn't (2026-11-30).
+- **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
+  instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
+  (2026-11-30, R-ce676d).
 
 ## 18. Docs housekeeping
 

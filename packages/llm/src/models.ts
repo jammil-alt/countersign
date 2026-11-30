@@ -1,6 +1,8 @@
 // Default models (ARCHITECTURE §2). Agent versions and skills can name another model; these are
 // what a definition that names none gets.
 
+import { claudeModelName } from "@countersign/core";
+
 export const MODELS = {
   sonnet: "claude-sonnet-5-5",
   haiku: "claude-haiku-5-5",
@@ -51,9 +53,31 @@ export const DEFAULT_MODELS = {
   // DECISION: Sonnet, not the Builder's Opus: a draft is waited on in a sheet, and is a short
   // rewrite of the operator's own notes rather than a build.
   assist: MODELS.sonnet,
+  /**
+   * A run item's summary for the person acting on it (owner, 2026-11-30): one short call per
+   * change or question, in the background. The cheapest model: it restates one item it is given.
+   */
+  summary: MODELS.haiku,
 } as const;
 
 export const DEFAULT_MODEL: ModelId = DEFAULT_MODELS.reasoning;
+
+/**
+ * Claude models Anthropic has retired (by id without its snapshot date) and the model a call to one
+ * runs on instead. A version is never edited (invariant 3), so an agent saved with a retired id is
+ * answered at the call: `claude-sonnet-4-5` was retired on 2026-11-30 and every step still naming
+ * it failed with a 404 (staging run R-0f2e21).
+ */
+// DECISION: each retired id goes to the current model of its family; the call's record names the
+// model that answered, so its cost and the run show what really ran.
+export const RETIRED_MODELS: Readonly<Record<string, ModelId>> = {
+  "claude-sonnet-4-5": MODELS.sonnet,
+};
+
+/** The model a call runs on: the id given, or its successor when Anthropic has retired it. */
+export function currentModel(id: ModelId): ModelId {
+  return RETIRED_MODELS[id.replace(/[-@]\d{8}$/, "")] ?? id;
+}
 
 /**
  * A model's name as a client reads it in an agent's SOP (docs/sop-plan.md §3): its own name, which
@@ -71,10 +95,5 @@ export function clientModelName(id: string): string | null {
   const named = CLIENT_MODEL_NAMES[id];
   if (named) return named;
   // Claude: "claude-sonnet-5-5" → "Claude Sonnet 5.5", any version, so older ids keep a name.
-  const claude = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
-  if (claude) {
-    const [, family = "", major, minor] = claude;
-    return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
-  }
-  return null;
+  return claudeModelName(id);
 }

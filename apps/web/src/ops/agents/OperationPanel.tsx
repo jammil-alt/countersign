@@ -49,6 +49,12 @@ import {
 
 type Connection = ResponseOf<typeof apiRoutes.opsClient>["connections"][number];
 
+/** Whether an agent can work in it, as the API counts it (connected, else a no-sign-in tool's). */
+// DECISION: where the API leaves `usable` out, only a connected one counts.
+function usableConnection(c: Pick<Connection, "status" | "usable">): boolean {
+  return c.usable ?? c.status === "connected";
+}
+
 const RUN_STATUS_TONE: Record<string, Tone> = {
   active: "positive",
   paused: "neutral",
@@ -66,11 +72,14 @@ export function OperationPanel({
   agent,
   live,
   liveBundle,
+  listPath,
   onChanged,
 }: {
   agent: AgentSummary;
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
+  /** AS1: the agent's Get it live list, which says what holds it instead of a list here. */
+  listPath?: string | undefined;
   onChanged(): void;
 }) {
   const activation = useApi(apiRoutes.opsActivation, { params: { id: agent.id } });
@@ -90,6 +99,7 @@ export function OperationPanel({
         activation={activation}
         live={live}
         liveBundle={liveBundle}
+        listPath={listPath}
         onChanged={() => {
           activation.reload();
           onChanged();
@@ -163,12 +173,14 @@ function StatusCard({
   activation,
   live,
   liveBundle,
+  listPath,
   onChanged,
 }: {
   agent: AgentSummary;
   activation: ApiState<ResponseOf<typeof apiRoutes.opsActivation>>;
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
+  listPath?: string | undefined;
   onChanged(): void;
 }) {
   const action = useAction();
@@ -218,7 +230,7 @@ function StatusCard({
   const testRun = activation.data?.testRun ?? null;
   const testGoing = testRun ? isRunGoing(testRun.status) : false;
   return (
-    <Card className="p-5" testId="agent-operation-status">
+    <Card testId="agent-operation-status">
       <SectionLabel>
         <span className="flex items-center gap-2">
           Status
@@ -250,7 +262,7 @@ function StatusCard({
           {testGoing
             ? `A test run of v${live.version} is going. We check again when it finishes.`
             : `The last test run of v${live.version} failed.`}{" "}
-          <Link to={`/ops/runs/${testRun.id}`} className="text-link underline">
+          <Link to={`/ops/runs/${testRun.id}`} className="ui-link text-link underline">
             Open the run
           </Link>
         </p>
@@ -259,6 +271,18 @@ function StatusCard({
         problems.length === 0 ? (
           <p className="text-ink" data-testid="agent-activation-ready">
             Ready to start: connections bound, live version valid and tested on this client.
+          </p>
+        ) : listPath ? (
+          // AS1: what holds it is said once, on the agent's Get it live list, by step name.
+          <p className="text-ink" data-testid="agent-activation-held">
+            Not ready to start yet.{" "}
+            <Link
+              to={listPath}
+              className="ui-link text-link underline"
+              data-testid="agent-activation-list"
+            >
+              See what holds it on Get it live
+            </Link>
           </p>
         ) : (
           <div data-testid="agent-activation-problems">
@@ -342,12 +366,19 @@ export function TestRun({
   agent,
   live,
   liveBundle,
+  listed = false,
   onStarted,
 }: {
   agent: AgentSummary;
+  /** The version tested: the live one, or (`listed`) the one Get it live reads, a draft included. */
   live: VersionSummary | null;
   liveBundle: AgentBundle | null;
-  /** The activation check reloads, sees the run and polls it. */
+  /**
+   * AS4: the test of the Get it live list's item 6, for the version the list reads (the latest,
+   * a draft included): the test run of that version is what the trial asks for.
+   */
+  listed?: boolean;
+  /** The activation check (or the list) reloads, sees the run and polls it. */
   onStarted(): void;
 }) {
   const workflows = liveBundle?.workflows ?? [];
@@ -398,10 +429,15 @@ export function TestRun({
   }
 
   return (
-    <div className="mt-5 border-t border-line pt-4" data-testid="agent-test-run">
+    <div
+      className={listed ? "mt-2 flex flex-col" : "mt-5 border-t border-line pt-4"}
+      data-testid="agent-test-run"
+    >
       <p className="mb-3 text-sm text-ink-muted">
-        Test run of the live version v{live.version} on this client's data. It never changes the
-        client's tools: what it would do is recorded as proposed.
+        {listed
+          ? `Test run of v${live.version}${live.status === "draft" ? " (draft)" : ""} on this client's data.`
+          : `Test run of the live version v${live.version} on this client's data.`}{" "}
+        It never changes the client's tools: what it would do is recorded as proposed.
       </p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[220px_1fr] md:items-end">
         <Field label="Workflow">
@@ -463,10 +499,10 @@ export function TestRun({
       {started ? (
         <p className="mt-3 text-sm text-ink" data-testid="agent-test-run-started">
           Started.{" "}
-          <Link to={`/ops/runs/${started}`} className="text-link underline">
+          <Link to={`/ops/runs/${started}`} className="ui-link text-link underline">
             Open the run
           </Link>
-          . Activation updates when it finishes.
+          . {listed ? "The list updates when it finishes." : "Activation updates when it finishes."}
         </p>
       ) : null}
       {action.error ? (
@@ -565,7 +601,7 @@ function ServiceForm({
   }
 
   return (
-    <Card className="p-5" testId="agent-operation">
+    <Card testId="agent-operation">
       <SectionLabel>Service and connections</SectionLabel>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Service name" hint="What the client sees in the portal.">
@@ -609,7 +645,12 @@ function ServiceForm({
         ) : (
           <div className="flex flex-col gap-2">
             {connectors.map((c) => {
-              const options = connections.filter((x) => keyOf(x) === c);
+              // Agent setup AS2: only connections an agent can work in are offered; one that is
+              // disconnected (or still waiting for its sign-in) shows only while it is the
+              // saved binding, marked with its status, so it can be changed.
+              const options = connections.filter(
+                (x) => keyOf(x) === c && (usableConnection(x) || agent.bindings[c] === x.id),
+              );
               return (
                 <div
                   key={c}
@@ -627,7 +668,11 @@ function ServiceForm({
                     onChange={(e) => setBindings((b) => ({ ...b, [c]: e.target.value }))}
                   >
                     <option value="">
-                      {options.length ? "Not bound" : "This client has no such connection yet"}
+                      {options.length
+                        ? "Not bound"
+                        : connections.some((x) => keyOf(x) === c)
+                          ? "Not connected: the client connects it"
+                          : "This client has no such connection yet"}
                     </option>
                     {options.map((o) => (
                       <option key={o.id} value={o.id}>

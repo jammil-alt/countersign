@@ -11,7 +11,8 @@ import { ACTION_SPECS } from "../process/actions";
 import { CHANNEL_TOOLS } from "../reach/rules";
 import type { JsonSchema } from "../schemas/common";
 import type { ToolSpec } from "../schemas/tool";
-import type { Field, FieldType } from "./schema";
+import type { Field, FieldType, Workflow } from "./schema";
+import { stepModelActions } from "./walk";
 
 /** An action's kind: Get (reads), Save (to our records), Change (in an outside system), Send. */
 export const ACTION_KINDS = ["get", "save", "change", "send"] as const;
@@ -190,6 +191,31 @@ export function actionOwner(
   if (connectors.has(spec.source)) return { type: "connector", id: spec.source };
   if (spec.area) return { type: "area", id: spec.area };
   return { type: "area", id: spec.source === "platform" ? "shared" : spec.source };
+}
+
+/**
+ * The areas of the actions a bundle's enabled v5 workflows use (agent setup AS2): each action's
+ * area id (`purchasing`, `shared`) or the pack it comes from, as `actionOwner` reads it. A
+ * connector's action (QuickBooks', a merged Email's) has none. `processArea` reads the result.
+ */
+export function workflowActionAreas(
+  workflows: readonly { enabled?: boolean; workflow: Pick<Workflow, "outputs" | "steps"> }[],
+  spec: (id: string) => Pick<ToolSpec, "connector" | "area" | "source"> | undefined,
+  /** The registered connectors' ids, so a connector's read (no `connector`, its `source`) is its. */
+  connectors: ReadonlySet<string> = new Set(),
+): string[] {
+  const out = new Set<string>();
+  for (const w of workflows) {
+    if (w.enabled === false) continue;
+    for (const id of stepModelActions(w.workflow)) {
+      if (mergedAction(id)) continue;
+      const s = spec(id);
+      if (!s) continue;
+      const owner = actionOwner(s, connectors);
+      if (owner.type === "area") out.add(owner.id);
+    }
+  }
+  return [...out].sort();
 }
 
 /** A JSON schema's properties as fields, one level of lists and groups deep at a time. */

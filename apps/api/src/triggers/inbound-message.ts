@@ -67,10 +67,13 @@ export async function storeInboundMessage(
   return stored?.id ?? null;
 }
 
-/** Emits `inbound.message` for one agent about the raw record that keeps the message. */
+/**
+ * Emits `inbound.message` for one agent about the raw record that keeps the message (the platform's
+ * event types when no registry is given).
+ */
 export async function emitInboundMessage(
   tx: Tx,
-  registry: EventTypeRegistry,
+  registry: EventTypeRegistry | undefined,
   input: {
     tenantId: string;
     agentId: string;
@@ -99,6 +102,6 @@ export async function emitInboundMessage(
       subjectId: input.rawRecordId,
       payload,
     },
-    { registry },
+    registry ? { registry } : {},
   );
 }

@@ -596,6 +596,8 @@ describe("C5 Contacts: numbers given for business", () => {
         {
           name: "Rosa Gómez",
           phone: "+19725550100",
+          // WhatsApp is the phone unless said otherwise.
+          whatsapp: "+19725550100",
           consent: { basis: "relationship", source: "order form" },
         },
       ]),

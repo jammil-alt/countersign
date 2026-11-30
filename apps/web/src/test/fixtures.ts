@@ -68,6 +68,7 @@ export function tableView(over: Partial<TableView> = {}): TableView {
       to: "2026-11-09T00:00:00.000Z",
     },
     services: [],
+    settingUp: false,
     figures: { runsDone: 0, changes: { automatic: 0, signed: 0 } },
     recent: [],
     desk: { open: 0, top: [] },

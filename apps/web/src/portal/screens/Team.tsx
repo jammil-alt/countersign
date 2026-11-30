@@ -99,7 +99,7 @@ export function PortalTeamScreen({ embedded = false }: { embedded?: boolean } = 
     <Page testId="portal-team-page">
       <div>
         <p className="eyebrow mb-2 text-ink-muted">
-          <Link to={PORTAL_PATHS.settings} className="text-link hover:underline">
+          <Link to={PORTAL_PATHS.settings} className="ui-link text-link hover:underline">
             {t("nav.settings")}
           </Link>
         </p>
@@ -129,7 +129,7 @@ function MyHours() {
   const mine = useApi(apiRoutes.portalMyHours);
   const business = useApi(apiRoutes.portalBusinessHours);
   return (
-    <Card title={t("teamPage.yourHours")} testId="portal-my-hours">
+    <Card flush title={t("teamPage.yourHours")} testId="portal-my-hours">
       <div className="ui-card__body flex flex-col gap-4">
         <p className="text-sm text-ink-muted">{t("teamPage.yourHoursHelp")}</p>
         <Loaded state={mine}>
@@ -235,7 +235,7 @@ function AdminTeam({ team }: { team: ReturnType<typeof useApi<typeof apiRoutes.p
         <p className="mt-3 text-sm">
           <Link
             to={PORTAL_PATHS.contacts}
-            className="text-link hover:underline"
+            className="ui-link text-link hover:underline"
             data-testid="portal-invite-directory"
           >
             {t("people.fromDirectory.link")}
@@ -269,6 +269,7 @@ function TeamList({
   if (rows.length === 0) return <EmptyState>{t("people.none")}</EmptyState>;
   return (
     <Card
+      flush
       titleAbove
       title={t("teamPage.people")}
       meta={t("settings.peopleCount", { count: rows.length })}

@@ -548,6 +548,43 @@ describe("The Inbox: batches, not now, questions, edits", () => {
     expect(bodies.at(-1)).toEqual({ decision: "approve", fingerprint: await seen(changed) });
   });
 
+  it("asks why (optional) on Reject, sends the reason and shows it with the outcome (QA2 WR7)", async () => {
+    const bodies: { decision?: string; note?: string }[] = [];
+    const api = fakeApi({
+      ...base,
+      "GET /api/overview": () => overview(1),
+      "GET /api/inbox": inbox(() => ({ open: [ITEM] })),
+      [`POST /api/inbox/${ITEM.id}/resolve`]: ({ init }) => {
+        const body = JSON.parse(String(init.body)) as { decision?: string; note?: string };
+        bodies.push(body);
+        return {
+          item: {
+            ...ITEM,
+            status: "resolved",
+            resolvedAt: new Date().toISOString(),
+            resolutionNote: body.note ?? null,
+          },
+        };
+      },
+    });
+    renderAt("/desk", api);
+    const card = await screen.findByTestId("desk-detail");
+    await userEvent.click(within(card).getByTestId("desk-reject"));
+    expect(bodies).toHaveLength(0);
+    await userEvent.type(
+      within(card).getByTestId("desk-reject-reason-input"),
+      "Wrong vendor on this bill",
+    );
+    await userEvent.click(within(card).getByTestId("desk-reject-reason-confirm"));
+    expect(await within(card).findByTestId("desk-outcome")).toHaveTextContent("Rejected by you");
+    expect(bodies).toEqual([
+      { decision: "reject", note: "Wrong vendor on this bill", fingerprint: await seen(ITEM) },
+    ]);
+    expect(within(card).getByTestId("desk-reason")).toHaveTextContent(
+      "Why: Wrong vendor on this bill",
+    );
+  });
+
   it("shows a viewer the item without its buttons", async () => {
     const api = fakeApi({
       ...base,

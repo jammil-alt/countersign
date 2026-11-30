@@ -47,11 +47,10 @@ export function OverviewTab({
       <div className="flex flex-col gap-5">
         <Card
           testId="agent-how-it-works"
-          pad
           title={`How it works · ${stepCountWords(stats)}, ${plural(stats.forks, "fork")}`}
           meta={
             bundle.workflows.length > 0 ? (
-              <Link to={`${base}/workflow`} className="text-sm text-link">
+              <Link to={`${base}/workflow`} className="ui-link text-sm text-link">
                 Open workflow
               </Link>
             ) : null
@@ -64,7 +63,7 @@ export function OverviewTab({
           )}
         </Card>
         {mission ? (
-          <Card title="Mission" pad>
+          <Card title="Mission">
             <p className="text-lg text-ink">{mission}</p>
           </Card>
         ) : null}
@@ -80,7 +79,7 @@ export function OverviewTab({
           </>
         )}
       </div>
-      <Card className="h-fit" title="Works in" pad>
+      <Card className="h-fit" title="Works in">
         <div className="flex flex-col gap-4">
           {agent.kind === "client" ? (
             <Chips testId="agent-works-in" items={worksIn} empty="No connections bound yet." />
@@ -209,7 +208,7 @@ function Chips({ items, empty, testId }: { items: string[]; empty: string; testI
 
 function TemplateRunsNote() {
   return (
-    <Card title="Runs" pad>
+    <Card title="Runs">
       <p className="text-sm text-ink-muted">
         A template never runs for a client. Its test runs run as its test copy in the Sandbox
         client; each client's copy runs in its own client.

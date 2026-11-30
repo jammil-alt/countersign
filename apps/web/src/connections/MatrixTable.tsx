@@ -136,7 +136,7 @@ export function MatrixTable({
     }
   }
 
-  const Frame = bare ? BareFrame : Card;
+  const Frame = bare ? BareFrame : FlushCard;
   return (
     <Frame testId="matrix" className="overflow-hidden">
       {bare ? null : (
@@ -167,7 +167,7 @@ export function MatrixTable({
                     {(row.entities ?? []).length > 0 ? (
                       <button
                         type="button"
-                        className="mt-1 inline-flex items-center gap-1 text-sm font-normal text-link hover:underline"
+                        className="ui-link mt-1 inline-flex items-center gap-1 text-sm font-normal text-link hover:underline"
                         aria-expanded={expanded.has(row.id)}
                         onClick={() => toggle(row.id)}
                         data-testid={`matrix-entities-toggle-${row.id}`}
@@ -440,4 +440,9 @@ function LevelSelect({
       ))}
     </Select>
   );
+}
+
+/** The card this frame is when not bare: its content pads itself (`flush`). */
+function FlushCard(props: Omit<Parameters<typeof Card>[0], "flush">) {
+  return <Card flush {...props} />;
 }

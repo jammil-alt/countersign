@@ -79,7 +79,7 @@ export function NewSkillScreen() {
 function Breadcrumb() {
   return (
     <p className="mb-2 text-sm text-ink-muted">
-      <Link to={SKILLS_PATH} className="hover:underline">
+      <Link to={SKILLS_PATH} className="ui-link hover:underline">
         Library · Skills
       </Link>{" "}
       / New skill
@@ -368,7 +368,10 @@ function SkillConversation({ sessionId }: { sessionId: string }) {
             The Builder drafts the skill and its tests from what you tell it. A skill is one step:
             it does one job when an agent's workflow reaches it. Waiting for replies, reading them
             and updating a task are the steps after it, built in the agent's workflow in{" "}
-            <Link to={OPS_PATHS.labDrafts} className="font-medium text-slate hover:underline">
+            <Link
+              to={OPS_PATHS.labDrafts}
+              className="ui-link font-medium text-slate hover:underline"
+            >
               the Agent lab's drafts
             </Link>
             .
@@ -488,7 +491,6 @@ function SkillConversation({ sessionId }: { sessionId: string }) {
                     ? "Deterministic: rule rows, no model"
                     : `AI: instructions on ${def.model?.id ?? "the agent's model"}`
                 }
-                pad
               >
                 <p
                   className="text-sm whitespace-pre-wrap text-ink"
@@ -505,6 +507,7 @@ function SkillConversation({ sessionId }: { sessionId: string }) {
             </>
           ) : tab === "tests" ? (
             <Card
+              flush
               titleAbove
               title="Tests"
               meta={`${draft.cases.length} drafted`}
@@ -548,7 +551,7 @@ function SkillConversation({ sessionId }: { sessionId: string }) {
               )}
             </Card>
           ) : (
-            <Card title="Settings" meta="Each agent can change these" pad>
+            <Card title="Settings" meta="Each agent can change these">
               {def.settings.length === 0 ? (
                 <p className="text-sm text-ink-muted">No settings.</p>
               ) : (
@@ -688,7 +691,7 @@ function HandSkillForm() {
           />
         </div>
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
-          <Card title="Who can use it" pad>
+          <Card title="Who can use it">
             <Field
               label="Agents"
               hint="A client's own skill is used only by that client's agents and never shared."

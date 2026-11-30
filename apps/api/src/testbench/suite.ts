@@ -233,6 +233,7 @@ async function bindCopy(
     needed,
     bindings: copy.bindings,
     rebind: copy.testCopy === true,
+    connectors: deps.platform.connectors,
   });
   if (Object.keys(add).length === 0) return copy;
   return updateOperational(tx, {

@@ -5,6 +5,7 @@ import { type FetchLike, globalFetch } from "@countersign/connectors";
 import type { Db } from "@countersign/db";
 import type { Bindings } from "../env";
 import type { AppDeps } from "../http";
+import { jpegConverter } from "../images";
 import type { Platform } from "../platform";
 import { extractInBackground } from "../routes/documents";
 import { type CaptureJobs, captureJobs, inlineCaptureJobs } from "./instances";
@@ -26,6 +27,7 @@ export function captureDepsFor(input: {
     events: input.platform.events,
     instances: deps.instances(env),
     read: (tenantId, ids) => extractInBackground({ db, env, deps }, tenantId, ids),
+    ...(env.IMAGES ? { convertImage: jpegConverter(env.IMAGES) } : {}),
   };
 }
 

@@ -60,7 +60,7 @@ function RequestRow({ r }: { r: PortalWorkRequest }) {
   return (
     <li className="ds-card p-4" data-testid={`portal-work-request-${r.id}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link to={`/requests/${r.id}`} className="font-medium text-ink">
+        <Link to={`/requests/${r.id}`} className="ui-link font-medium text-ink">
           {r.number ? (
             <span className="mr-2 font-mono text-ink-muted" data-testid="request-number">
               #{r.number}
@@ -115,7 +115,7 @@ function NewRequest({ onRaised }: { onRaised: () => void }) {
     }
   }
   return (
-    <Card title={t("requests.new")} pad testId="portal-new-request">
+    <Card title={t("requests.new")} testId="portal-new-request">
       <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)}>
         <Field label={t("requests.kindQuestion")}>
           <Select

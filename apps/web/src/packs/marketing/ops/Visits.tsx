@@ -214,7 +214,7 @@ function VisitsBody({
                 <td className="whitespace-nowrap">
                   <Link
                     to={withKept(MARKETING_PATHS.visit(clientId, v.visit), kept, { day: v.day })}
-                    className="text-link hover:underline"
+                    className="ui-link text-link hover:underline"
                     data-testid={`marketing-visits-open-${v.visit}`}
                   >
                     {dayWords(v.day)}

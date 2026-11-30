@@ -120,7 +120,7 @@ function ToolCard({
   );
 
   return (
-    <Card pad testId={`start-tool-${c}`}>
+    <Card testId={`start-tool-${c}`}>
       <div className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 items-center gap-3">
           <ConnectorMark name={tool.name} connector={c} />
@@ -192,7 +192,7 @@ function ToolCard({
         <dd className="text-ink">{tool.never.join(", ")}</dd>
       </dl>
       <p className="mt-2 text-sm">
-        <Link className="text-link" to={page} data-testid={`start-tool-${c}-access`}>
+        <Link className="ui-link text-link" to={page} data-testid={`start-tool-${c}-access`}>
           {t("setup.tools.access", { tool: tool.name })}
         </Link>
       </p>
@@ -313,7 +313,7 @@ function AskSomeone({
     >
       {team.data && members.length === 0 ? (
         <p className="text-sm text-ink-muted">
-          <Link className="text-link" to={PORTAL_PATHS.team}>
+          <Link className="ui-link text-link" to={PORTAL_PATHS.team}>
             {t("setup.tools.noOne")}
           </Link>
         </p>

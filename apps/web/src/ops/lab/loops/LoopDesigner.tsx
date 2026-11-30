@@ -53,7 +53,7 @@ type Tab = (typeof TABS)[number];
 function Breadcrumb({ name }: { name: string }) {
   return (
     <p className="mb-2 text-sm text-ink-muted">
-      <Link to={OPS_PATHS.lab} className="hover:underline">
+      <Link to={OPS_PATHS.lab} className="ui-link hover:underline">
         Agent lab
       </Link>{" "}
       / Loop designer / {name}
@@ -111,7 +111,7 @@ export function NewLoopScreen() {
           />
         </div>
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
-          <Card title="Who can use it" pad>
+          <Card title="Who can use it">
             <Field
               label="Agents"
               hint="A client's own Loop is used only by that client's agents and never shared."
@@ -185,7 +185,7 @@ export function LoopPage() {
     return (
       <EmptyState testId="loop-not-a-loop">
         This skill isn't a Loop.{" "}
-        <Link to={`/ops/skills/${id}`} className="underline">
+        <Link to={`/ops/skills/${id}`} className="ui-link underline">
           Open it as a skill
         </Link>
         .
@@ -355,7 +355,7 @@ function LoopBody({
         ) : tab === "test" ? (
           <LoopTest skill={skill} version={latest} tests={tests} onChanged={tests.reload} />
         ) : (
-          <Card testId="loop-versions">
+          <Card flush testId="loop-versions">
             <ul className="divide-y divide-line">
               {versions.map((v) => (
                 <li key={v.id} className="flex items-start justify-between gap-3 px-6 py-3.5">
@@ -413,7 +413,7 @@ function DesignForm({
     onChange({ ...form, [key]: value });
   return (
     <div className="flex flex-col gap-5" data-testid="loop-design">
-      <Card className="p-5">
+      <Card>
         <SectionLabel>What it does</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label="Name" error={errors.name}>
@@ -473,7 +473,7 @@ function DesignForm({
         </div>
       </Card>
 
-      <Card className="p-5">
+      <Card>
         <SectionLabel>What it gets</SectionLabel>
         <FieldsEditor
           side="input"
@@ -483,7 +483,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card className="p-5">
+      <Card>
         <SectionLabel>What it hands back</SectionLabel>
         <FieldsEditor
           side="output"
@@ -493,7 +493,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card className="p-5">
+      <Card>
         <SectionLabel>What it may read with</SectionLabel>
         <p className="mb-3 text-sm text-ink-muted">
           Read actions only, through the client's connections and our areas. It never changes
@@ -508,7 +508,7 @@ function DesignForm({
         />
       </Card>
 
-      <Card className="p-5">
+      <Card>
         <SectionLabel>How it works</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field
@@ -550,7 +550,7 @@ function DesignForm({
         </div>
       </Card>
 
-      <Card className="p-5">
+      <Card>
         <SectionLabel>Checks</SectionLabel>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field

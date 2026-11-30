@@ -199,7 +199,7 @@ function ClientsTable({ data }: { data: OpsBilling }) {
                       <span className="flex flex-col py-1">
                         <Link
                           to={`/ops/clients/${c.id}`}
-                          className="font-medium text-ink hover:underline"
+                          className="ui-link font-medium text-ink hover:underline"
                         >
                           {c.name}
                         </Link>
@@ -274,7 +274,7 @@ function TemplatePrices({ data }: { data: OpsBilling }) {
                   <td>
                     <Link
                       to={`/ops/templates/${t.slug}/settings`}
-                      className="font-medium text-ink hover:underline"
+                      className="ui-link font-medium text-ink hover:underline"
                     >
                       {t.name}
                     </Link>
@@ -400,7 +400,7 @@ function SettingsForm({ data, onSaved }: { data: OpsBilling; onSaved: () => void
 
   return (
     <Section testId="ops-billing-settings" title="Settings">
-      <Card className="flex flex-col gap-6 p-5">
+      <Card bodyClassName="flex flex-col gap-6">
         <p className="text-sm text-ink-muted">
           These are placeholders until prices are set. Prices apply from the next day recorded; a
           month's statement keeps the prices each day had.

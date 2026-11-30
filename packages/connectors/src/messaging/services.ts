@@ -55,6 +55,11 @@ export interface OutboundMessage {
   /** The external action's key: one send per key. */
   idempotencyKey: string;
   sentAt: Date;
+  /**
+   * Owner, 2026-11-29: where it really went when the Sandbox redirected it (`deliverTo`), so a
+   * reply from there answers as the contact it was for.
+   */
+  deliveredTo?: string;
 }
 
 export interface SentRecord {
@@ -108,9 +113,10 @@ export function sendRefused(status: number | null): boolean {
 /**
  * Owner, 2026-11-29: where a send really goes. The Sandbox is sealed: a message to anyone but its
  * own people goes to its delivery address or number instead (core `sandboxRedirect`), or is
- * refused in words when none is set. Null: as addressed.
+ * refused in words when none is set. Null: as addressed. A redirected email carries a reply tag,
+ * kept for its key, so the operator's reply answers as the contact it was for.
  */
-export type SendDelivery = { to: string } | { refused: string };
+export type SendDelivery = { to: string; replyTag?: string } | { refused: string };
 
 export interface MessagingServices {
   checkSend(input: SendCheckInput): Promise<SendCheck>;

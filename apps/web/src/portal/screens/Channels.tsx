@@ -30,7 +30,7 @@ export function PortalChannels() {
     <Loaded state={state}>
       {(data) => (
         <div className="flex flex-col gap-6" data-testid="portal-channels">
-          <Card title={t("channels.account")} testId="portal-channels-account">
+          <Card flush title={t("channels.account")} testId="portal-channels-account">
             <p className="ui-card__body text-sm text-ink-muted">{t("channels.accountHelp")}</p>
             {data.account.length === 0 ? (
               <p
@@ -45,7 +45,7 @@ export function PortalChannels() {
               </div>
             )}
           </Card>
-          <Card title={t("channels.agents")} testId="portal-channels-agents">
+          <Card flush title={t("channels.agents")} testId="portal-channels-agents">
             {data.agents.length === 0 ? (
               <EmptyState>{t("channels.agentsNone")}</EmptyState>
             ) : (
@@ -91,7 +91,10 @@ export function PortalChannels() {
           </Card>
           <p className="text-sm text-ink-muted" data-testid="portal-channels-change">
             {t("channels.change")}{" "}
-            <Link to={askSloan(t("channels.changePrompt"))} className="text-link hover:underline">
+            <Link
+              to={askSloan(t("channels.changePrompt"))}
+              className="ui-link text-link hover:underline"
+            >
               {t("channels.changeLink")}
             </Link>
           </p>

@@ -94,6 +94,7 @@ const TOOLS: Record<string, string> = {
   "qbo.customer.create": "Add a customer",
   "qbo.item.create": "Add a product or service",
   "qbo.invoice.create": "Create an invoice",
+  "qbo.payment.create": "Record a customer payment",
   "webhook.event.send": "Send to the client's webhook",
   "zoho_crm.record.create": "Create a record",
   "zoho_crm.record.update": "Update a record",

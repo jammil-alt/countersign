@@ -53,7 +53,7 @@ export function GsheetsSetup() {
         </div>
       ) : null}
       {data ? (
-        <Card className="flex flex-col gap-3 p-4">
+        <Card compact bodyClassName="flex flex-col gap-3">
           <p className="text-sm text-ink-muted">{t("gsheets.help")}</p>
           {data.sheets.length === 0 ? (
             <EmptyState>{t("gsheets.none")}</EmptyState>
@@ -64,7 +64,7 @@ export function GsheetsSetup() {
                   <span className="min-w-0">
                     {s.url ? (
                       <a
-                        className="text-ink underline"
+                        className="ui-link text-ink underline"
                         href={s.url}
                         target="_blank"
                         rel="noreferrer"

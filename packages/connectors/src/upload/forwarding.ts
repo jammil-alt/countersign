@@ -8,6 +8,7 @@ import {
   type EmailAutomation,
   emailAutomation,
   isTableType,
+  reachRefsIn,
   readAuthentication,
   tableMimeType,
 } from "@countersign/core";
@@ -352,6 +353,11 @@ export interface ReplyEmail {
   references: string[];
   /** The reply's own words (quoted history cut), at most REPLY_TEXT_MAX: untrusted data. */
   text: string;
+  /**
+   * The references (`M-…`) anywhere in its words, quoted history included, where our own line
+   * comes back: read to match a reply that lost its reply address, never stored.
+   */
+  refs: string[];
 }
 
 export const REPLY_TEXT_MAX = 4000;
@@ -405,6 +411,7 @@ export async function parseReplyEmail(
     inReplyTo: email.inReplyTo ?? header("in-reply-to"),
     references: refs,
     text: replyText(email.text ?? ""),
+    refs: reachRefsIn(`${email.subject ?? ""}\n${(email.text ?? "").slice(0, 200_000)}`),
   };
 }
 

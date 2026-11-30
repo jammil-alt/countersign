@@ -568,4 +568,68 @@ describe.skipIf(!h)("directory routes", () => {
       }),
     ).rejects.toThrow(/no such person/);
   });
+
+  // Owner, 2026-11-30 ("2 numbers? I tried to change it but it went in 2 times").
+  it("a person's WhatsApp number is saved and cleared, and moves with the phone it was", async () => {
+    const path = (id: string) => `/api/ops/clients/${A()}/contacts/${id}`;
+    const made = await call(OPERATOR, "POST", `/api/ops/clients/${A()}/contacts`, {
+      name: "Lee Park",
+      phone: "+15125550177",
+      whatsapp: "+15125550177",
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const lee = (made.json as { contact: Person }).contact;
+
+    // A change naming only the phone takes the WhatsApp number that was the phone with it.
+    const moved = await call(OPERATOR, "PATCH", path(lee.id), { phone: "+15125550199" });
+    expect(moved.status, JSON.stringify(moved.json)).toBe(200);
+    expect((moved.json as { contact: Person }).contact).toMatchObject({
+      phone: "+15125550199",
+      whatsapp: "+15125550199",
+    });
+
+    // Both named, as the form sends them: another WhatsApp number, then none.
+    const other = await call(OPERATOR, "PATCH", path(lee.id), {
+      phone: "+15125550199",
+      whatsapp: "+15125550100",
+    });
+    expect((other.json as { contact: Person }).contact).toMatchObject({
+      phone: "+15125550199",
+      whatsapp: "+15125550100",
+    });
+    // A WhatsApp number of its own stays when the phone changes.
+    const kept = await call(OPERATOR, "PATCH", path(lee.id), { phone: "+15125550188" });
+    expect((kept.json as { contact: Person }).contact).toMatchObject({
+      phone: "+15125550188",
+      whatsapp: "+15125550100",
+    });
+    const cleared = await call(OPERATOR, "PATCH", path(lee.id), {
+      phone: "+15125550188",
+      whatsapp: null,
+    });
+    expect(cleared.status).toBe(200);
+    expect((cleared.json as { contact: Person }).contact).toMatchObject({
+      phone: "+15125550188",
+      whatsapp: null,
+    });
+    const [row] = await H.t.db.select().from(contact).where(eq(contact.id, lee.id));
+    expect(row).toMatchObject({ phone: "+15125550188", whatsapp: null });
+
+    // A phone removed leaves the WhatsApp number as it was.
+    await call(OPERATOR, "PATCH", path(lee.id), { whatsapp: "+15125550188" });
+    const noPhone = await call(OPERATOR, "PATCH", path(lee.id), { phone: null });
+    expect((noPhone.json as { contact: Person }).contact).toMatchObject({
+      phone: null,
+      whatsapp: "+15125550188",
+    });
+
+    const log = await H.t.db
+      .select()
+      .from(contactChange)
+      .where(eq(contactChange.contactId, lee.id));
+    expect((log[1]?.change as { changed: Json } | undefined)?.changed).toMatchObject({
+      phone: { before: "+15125550177", after: "+15125550199" },
+      whatsapp: { before: "+15125550177", after: "+15125550199" },
+    });
+  });
 });

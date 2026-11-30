@@ -97,7 +97,7 @@ function WebsiteCard({
     }
   };
   return (
-    <Card title="Where guides are published" testId="marketing-content-website" pad>
+    <Card title="Where guides are published" testId="marketing-content-website">
       <div className="flex flex-col gap-2">
         {!website.connected ? (
           <p className="text-ink-muted">
@@ -161,7 +161,7 @@ function NewGuide({ clientId, siteId }: { clientId: string; siteId: string }) {
     }
   };
   return (
-    <Card title="A new guide" testId="marketing-content-new" pad>
+    <Card title="A new guide" testId="marketing-content-new">
       <form onSubmit={submit} className="flex flex-col gap-3">
         <Field
           label="Address"
@@ -372,7 +372,7 @@ export function MarketingContentScreen() {
                           <td>
                             <Link
                               to={MARKETING_PATHS.contentPage(clientId, p.id)}
-                              className="font-medium text-ink hover:underline"
+                              className="ui-link font-medium text-ink hover:underline"
                               data-testid="marketing-content-row-open"
                             >
                               {p.title || "Untitled"}

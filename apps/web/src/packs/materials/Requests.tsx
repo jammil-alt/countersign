@@ -159,7 +159,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
   return (
     <div data-testid="materials-request" className="flex flex-col gap-6">
       <div>
-        <Link to={requestsPath(clientId)} className="text-sm text-ink-muted">
+        <Link to={requestsPath(clientId)} className="ui-link text-sm">
           {t("materials.request.back")}
         </Link>
         <PageHeader
@@ -184,7 +184,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
 
       <section>
         <SectionLabel>{t("materials.request.lines")}</SectionLabel>
-        <Card className="p-0">
+        <Card flush>
           <ul className="flex flex-col divide-y divide-line">
             {r.lines.map((l) => (
               <li
@@ -208,7 +208,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
       {r.quotes.length > 0 ? (
         <section>
           <SectionLabel>{t("materials.request.quotes")}</SectionLabel>
-          <Card className="p-0">
+          <Card flush>
             <ul className="flex flex-col divide-y divide-line">
               {r.quotes.map((q) => (
                 <li
@@ -268,7 +268,7 @@ export function RequestView({ clientId }: { clientId?: string }) {
           <ul className="flex flex-col gap-1">
             {r.documents.map((d) => (
               <li key={d.id} data-testid="materials-request-document">
-                <Link to={docHref(d.id)} className="text-sm text-ink underline">
+                <Link to={docHref(d.id)} className="ui-link text-sm text-ink underline">
                   {t(
                     d.kind === "purchase_order"
                       ? "materials.request.doc.purchase_order"

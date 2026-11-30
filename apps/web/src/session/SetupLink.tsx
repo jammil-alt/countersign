@@ -56,7 +56,7 @@ export function SetupLinkScreen() {
     return (
       <SignInFrame>
         <ErrorNotice error={error} />
-        <a href={BACK_TO_SIGN_IN} className="mt-4 block text-sm text-link hover:underline">
+        <a href={BACK_TO_SIGN_IN} className="ui-link mt-4 block text-sm text-link hover:underline">
           {t("setupLink.backToSignIn")}
         </a>
       </SignInFrame>
@@ -266,7 +266,7 @@ function NumberForm({
       <Button type="submit" variant="primary" disabled={busy} data-testid="setup-link-send">
         {t("secondStep.phone.send")}
       </Button>
-      <button type="button" className="text-sm text-link hover:underline" onClick={onBack}>
+      <button type="button" className="ui-link text-sm text-link hover:underline" onClick={onBack}>
         {t("setupLink.back")}
       </button>
     </form>
@@ -332,7 +332,7 @@ function CodeStep({
               <p className="mt-1 font-mono text-base break-all text-ink select-all">{secret}</p>
             </div>
           ) : null}
-          <a href={otpauthUri} className="text-sm text-link hover:underline">
+          <a href={otpauthUri} className="ui-link text-sm text-link hover:underline">
             {t("secondStep.totp.openApp")}
           </a>
           <p className="text-ink">{t("secondStep.totp.step2")}</p>
@@ -361,7 +361,7 @@ function CodeStep({
       <Button type="submit" variant="primary" disabled={busy} data-testid="setup-link-verify">
         {t("secondStep.verify")}
       </Button>
-      <button type="button" className="text-sm text-link hover:underline" onClick={onBack}>
+      <button type="button" className="ui-link text-sm text-link hover:underline" onClick={onBack}>
         {t("setupLink.back")}
       </button>
     </form>

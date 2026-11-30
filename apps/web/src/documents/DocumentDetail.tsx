@@ -79,7 +79,7 @@ export function DocumentDetailView({
           className="mb-6 rounded-sm border border-signal-tint bg-signal-tint px-3.5 py-3 text-sm text-signal-ink"
         >
           {documentHref ? (
-            <Link to={documentHref(doc.duplicateOf.documentId)} className="underline">
+            <Link to={documentHref(doc.duplicateOf.documentId)} className="ui-link underline">
               {t("document.duplicateOf", { filename: doc.duplicateOf.filename })}
             </Link>
           ) : (
@@ -116,7 +116,7 @@ export function DocumentDetailView({
             </div>
           ) : null}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="p-4 lg:col-span-2">
+            <Card compact className="lg:col-span-2">
               <SectionLabel>{t("document.whatItSays")}</SectionLabel>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm md:grid-cols-3">
                 <Fact label={t("document.vendor")} value={x.vendorName} />
@@ -134,7 +134,7 @@ export function DocumentDetailView({
                   {/* The whole sentence is the link: word order differs between languages. */}
                   <Link
                     to={transactionHref(doc.match.transactionId)}
-                    className="text-link underline"
+                    className="ui-link text-link underline"
                     data-testid={`${testPrefix}-transaction`}
                   >
                     {matchedWords(doc.match.kind, i18n)}
@@ -142,7 +142,7 @@ export function DocumentDetailView({
                 </p>
               ) : null}
             </Card>
-            <Card className="p-4" testId={`${testPrefix}-totals`}>
+            <Card compact testId={`${testPrefix}-totals`}>
               <SectionLabel>{t("document.totals")}</SectionLabel>
               <dl className="flex flex-col gap-1.5 text-sm figures">
                 <Amount label={t("document.lines")} value={money(x.linesSum, x.currency, i18n)} />

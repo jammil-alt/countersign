@@ -223,6 +223,8 @@ const ENTITY_PATHS: Record<string, string> = {
   department: "Department",
   // docs/plan.md §1.232
   journalentry: "JournalEntry",
+  // Owner, 2026-11-29: a payment's method.
+  paymentmethod: "PaymentMethod",
 };
 
 /** Objects in one CDC answer at most. */
@@ -284,6 +286,17 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
   seed("Class", classes.QueryResponse.Class);
   seed("PurchaseOrder", purchaseOrders.QueryResponse.PurchaseOrder);
   seed("Term", terms.QueryResponse.Term);
+  // The payment methods an Intuit sandbox company starts with (owner, 2026-11-29: payments).
+  seed(
+    "PaymentMethod",
+    ["Cash", "Check", "Visa", "MasterCard", "Discover", "American Express"].map((Name, i) => ({
+      Id: String(i + 1),
+      SyncToken: "0",
+      Name,
+      Active: true,
+      Type: i < 2 ? "NON_CREDIT_CARD" : "CREDIT_CARD",
+    })),
+  );
   let nextVendorId = 700;
   let nextPoId = 800;
   // B-4: purchases, deposits and transfers made from bank transactions.
@@ -820,9 +833,70 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     return response(200, { Invoice: clone(row), time: now().toISOString() });
   }
 
+  /**
+   * A payment received (POST /payment without an Id): each line pays one of the customer's
+   * invoices, at most its open balance, and the invoice's balance goes down by it (a new
+   * SyncToken); what the lines don't take is the payment's UnappliedAmt.
+   */
+  function createPayment(body: Entity & { CustomerRef?: { value?: string } }): HttpResponseLike {
+    const customer = table("Customer").get(String(body.CustomerRef?.value ?? ""));
+    if (!customer || customer.Active === false) throw invalidRef();
+    const method = body.PaymentMethodRef as { value?: string } | undefined;
+    if (method && !table("PaymentMethod").has(String(method.value))) throw invalidRef();
+    if (body.DepositToAccountRef) liveAccount(body.DepositToAccountRef);
+    const total = dec(String(body.TotalAmt ?? 0));
+    if (!total.greaterThan(0)) {
+      throw new FakeFault(400, "2020", "Required param missing, need to supply the required value");
+    }
+    const lines = (Array.isArray(body.Line) ? body.Line : []) as Record<string, unknown>[];
+    const paid: { invoice: Entity; amount: string }[] = [];
+    for (const l of lines) {
+      const linked = (l.LinkedTxn as { TxnId?: string; TxnType?: string }[] | undefined)?.[0];
+      const inv = linked?.TxnType === "Invoice" ? table("Invoice").get(String(linked.TxnId)) : null;
+      if (!inv) throw invalidRef();
+      if (String((inv.CustomerRef as { value?: string } | undefined)?.value) !== customer.Id) {
+        throw invalidRef();
+      }
+      const amount = String(l.Amount ?? 0);
+      if (dec(amount).greaterThan(dec(String(inv.Balance ?? 0)))) {
+        throw new FakeFault(400, "6000", "A business validation error has occurred");
+      }
+      paid.push({ invoice: inv, amount });
+    }
+    const applied = paid.reduce((s, p) => s.plus(dec(p.amount)), dec("0"));
+    if (applied.greaterThan(total)) {
+      throw new FakeFault(400, "6000", "A business validation error has occurred");
+    }
+    const row: Entity = {
+      ...clone(body),
+      Id: String(nextSalesId++),
+      SyncToken: "0",
+      domain: "QBO",
+      sparse: false,
+      CustomerRef: { value: customer.Id, name: customer.DisplayName },
+      CurrencyRef: (body.CurrencyRef as object | undefined) ?? { value: "USD" },
+      TotalAmt: Number(total.toString()),
+      UnappliedAmt: Number(total.minus(applied).toString()),
+      Line: lines.map((l) => clone(l)),
+    };
+    touch("Payment", row, true);
+    for (const p of paid) {
+      const next = clone(p.invoice);
+      next.Balance = Number(
+        dec(String(p.invoice.Balance ?? 0))
+          .minus(dec(p.amount))
+          .toString(),
+      );
+      next.SyncToken = String(Number(p.invoice.SyncToken ?? "0") + 1);
+      touch("Invoice", next);
+    }
+    return response(200, { Payment: clone(row), time: now().toISOString() });
+  }
+
   /** POST /<entity> without an Id: the entities the fake can create. */
   function create(first: string, body: Entity): HttpResponseLike | null {
     if (first === "customer") return createCustomer(body);
+    if (first === "payment") return createPayment(body);
     if (first === "item") return createItem(body);
     if (first === "invoice") return createInvoice(body);
     if (first === "account") return createLedger("Account", body);

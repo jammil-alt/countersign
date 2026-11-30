@@ -25,7 +25,7 @@ import { SourceLinks } from "../records/SourceLinks";
 import { shortTime } from "../runs/format";
 import type { AccentTone } from "../ui/figures";
 import { Icon } from "../ui/icons";
-import { Badge, Button, ErrorNotice, Tag, type Tone } from "../ui/primitives";
+import { Badge, Button, ErrorNotice, MoreDetails, ShowAll, Tag, type Tone } from "../ui/primitives";
 import {
   AskedFieldsForm,
   answerOf,
@@ -38,6 +38,7 @@ import { changeHeading, connectorName, connectorOf, fieldLabel, formatValue } fr
 import { LateAnswer } from "./LateAnswer";
 import { LATE_KEYS } from "./late";
 import { OwnerThreadHistory } from "./OwnerThread";
+import { DecisionReason, RejectReason } from "./RejectReason";
 import { itemTitle } from "./titles";
 import { UndiscussedLines } from "./Undiscussed";
 
@@ -93,6 +94,10 @@ export interface InboxCardItem {
   deliverAfter?: string | null | undefined;
   /** v0.25 (§10.26): the run's conversation with its area owner, when the item is part of it. */
   ownerThread?: OwnerThread | undefined;
+  /** Owner, 2026-11-30: the item in a sentence or two, written after it was made (the API's). */
+  summary?: string | null | undefined;
+  /** QA2 WR7: the reason given with its decision (a rejection's "why"), shown under the outcome. */
+  resolutionNote?: string | null | undefined;
 }
 
 /** v0.12 W1-D: a question's quick answers (`payload.choices`), or null. */
@@ -202,6 +207,60 @@ export function payloadFacts(payload: Record<string, unknown>): [string, string]
   return Object.entries(payload)
     .filter(([k, v]) => !PLUMBING.has(k) && v !== undefined)
     .map(([k, v]) => [fieldLabel(k), formatValue(v)]);
+}
+
+/**
+ * The item in a sentence or two (owner, 2026-11-30: summary first, the details folded under it),
+ * written by a small model shortly after the item was made; null until then, and for items made
+ * before or for a client in HIPAA mode, which show their details as before.
+ */
+export function itemSummary(item: Pick<InboxCardItem, "summary">): string | null {
+  const s = item.summary;
+  return typeof s === "string" && s.trim() !== "" ? s.trim() : null;
+}
+
+/**
+ * An agent's summary as it reads: its sentences, and any lines it wrote as "- …" as a list. What
+ * the agent wrote is data, shown as text.
+ */
+export function SummaryText({ text, testId }: { text: string; testId?: string }) {
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const blocks: ({ kind: "p"; text: string } | { kind: "ul"; items: string[] })[] = [];
+  for (const line of lines) {
+    const bullet = /^[-•*]\s+(.*)$/.exec(line);
+    const last = blocks[blocks.length - 1];
+    if (bullet?.[1]) {
+      if (last?.kind === "ul") last.items.push(bullet[1]);
+      else blocks.push({ kind: "ul", items: [bullet[1]] });
+    } else blocks.push({ kind: "p", text: line });
+  }
+  return (
+    <div className="flex flex-col gap-1.5 text-ink" data-testid={testId}>
+      {blocks.map((b, i) =>
+        b.kind === "p" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the summary's own order, fixed.
+          <p key={i}>{b.text}</p>
+        ) : (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the summary's own order, fixed.
+          <ul key={i} className="flex list-disc flex-col gap-1 pl-5">
+            {b.items.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** "From, Channel, Message, …": what More details holds, by its first labels. */
+export function factsHint(labels: string[]): string | null {
+  if (labels.length === 0) return null;
+  const shown = labels.slice(0, 3).join(", ");
+  return labels.length > 3 ? `${shown}, …` : shown;
 }
 
 /**
@@ -466,9 +525,49 @@ export function InboxCard({
         recordSaveFacts(item.payload, i18n) ??
         payloadFacts(item.payload));
   const steps = findingSteps(item.payload);
+  const summary = itemSummary(item);
   const sources = Array.isArray(item.payload.sources)
     ? item.payload.sources.filter((x): x is string => typeof x === "string")
     : [];
+
+  // What the item rests on and asks about, in full: under its summary when the agent wrote one.
+  const itemBody = (
+    <>
+      {showsChange ? (
+        <>
+          <ChangeTables
+            before={item.payload.before}
+            input={item.payload.input}
+            display={item.display?.tool}
+            names={item.display?.names}
+          />
+          <SentAs before={item.payload.before} />
+          {/* B3: the decisions its step rests on that nobody has discussed yet. */}
+          <UndiscussedLines payload={item.payload} />
+          {/* Round 4 D: what it rests on, and the second check. */}
+          <ChangeEvidence item={item} surface={surface} documentHref={documentHref ?? null} />
+        </>
+      ) : ReviewCard ? (
+        <ReviewCard
+          itemId={item.id}
+          surface={surface}
+          open={open}
+          onResolve={onResolve ? (body) => resolve(body) : null}
+        />
+      ) : facts.length > 0 ? (
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
+          {facts.map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-muted">{k}</dt>
+              <dd className="break-words whitespace-pre-line text-ink">
+                <ShowAll text={v} chars={400} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+    </>
+  );
 
   async function resolve(body: ResolveInput) {
     if (!onResolve) return;
@@ -523,37 +622,18 @@ export function InboxCard({
         testId="inbox-item-owner-thread"
       />
 
-      {showsChange ? (
-        <>
-          <ChangeTables
-            before={item.payload.before}
-            input={item.payload.input}
-            display={item.display?.tool}
-            names={item.display?.names}
-          />
-          <SentAs before={item.payload.before} />
-          {/* B3: the decisions its step rests on that nobody has discussed yet. */}
-          <UndiscussedLines payload={item.payload} />
-          {/* Round 4 D: what it rests on, and the second check. */}
-          <ChangeEvidence item={item} surface={surface} documentHref={documentHref ?? null} />
-        </>
-      ) : ReviewCard ? (
-        <ReviewCard
-          itemId={item.id}
-          surface={surface}
-          open={open}
-          onResolve={onResolve ? (body) => resolve(body) : null}
-        />
-      ) : facts.length > 0 ? (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-sm">
-          {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-ink-muted">{k}</dt>
-              <dd className="break-words whitespace-pre-line text-ink">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {summary ? <SummaryText text={summary} testId="inbox-item-summary" /> : null}
+
+      {summary && (showsChange || facts.length > 0) ? (
+        <MoreDetails
+          testId="inbox-item-details"
+          hint={showsChange ? null : factsHint(facts.map(([k]) => k))}
+        >
+          {itemBody}
+        </MoreDetails>
+      ) : (
+        itemBody
+      )}
 
       {steps && steps.length > 0 ? (
         <div className="flex flex-col gap-1.5" data-testid="inbox-item-steps">
@@ -627,6 +707,13 @@ export function InboxCard({
               ? `${outcome}${item.resolvedAt ? ` · ${shortTime(item.resolvedAt, undefined, i18n)}` : ""}`
               : null}
         </p>
+        {open ? null : (
+          <DecisionReason
+            note={item.resolutionNote}
+            testId="inbox-item-reason"
+            className="w-full"
+          />
+        )}
         {undoable ? (
           <div className="flex items-center gap-2">
             <span className="text-sm text-ink-muted">{t("inbox.undoWindow")}</span>
@@ -702,9 +789,11 @@ function Actions({
   onResolve: (body: ResolveInput) => void;
 }) {
   const { t } = useI18n();
+  // QA2 WR7: Reject asks why (optional) before it goes.
+  const [rejecting, setRejecting] = useState(false);
   if (kind === "change_request") {
     return (
-      <Link to="/ops/build/issues" className="text-sm text-link underline">
+      <Link to="/ops/build/issues" className="ui-link text-sm text-link underline">
         {t("inbox.openRequestsQueue")}
       </Link>
     );
@@ -750,13 +839,24 @@ function Actions({
       </div>
     );
   }
+  if (rejecting) {
+    return (
+      <RejectReason
+        busy={busy}
+        label={t("inbox.reject")}
+        testId="inbox-item-reject-reason"
+        onCancel={() => setRejecting(false)}
+        onReject={(note) => onResolve({ decision: "reject", ...(note ? { note } : {}) })}
+      />
+    );
+  }
   return (
     <div className="flex gap-2">
       <Button
         data-testid="inbox-item-reject"
         variant="ghost"
         disabled={busy}
-        onClick={() => onResolve({ decision: "reject" })}
+        onClick={() => setRejecting(true)}
       >
         {t("inbox.reject")}
       </Button>

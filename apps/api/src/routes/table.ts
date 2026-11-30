@@ -46,6 +46,7 @@ import type { Platform } from "../platform";
 import { at, clientState, countState, noRuns } from "../runs/client-status";
 import { dispatchEvents } from "../runs/dispatch";
 import { daysOf, runsByDay } from "../runs/figures";
+import { setupAgents } from "../setup/overview";
 import { paperFor, weeklyPdf } from "../weekly/pdf";
 import { clientDescription, isLiveService, serviceName } from "../weekly/stats";
 import { editWeek, replyToDecision, weeklyRow, weeklyRows, weeklyView } from "../weekly/tables";
@@ -338,6 +339,8 @@ export async function buildTable(
     owners: [],
     ideas: [],
     services: out,
+    // AS5: Home asks for the setup card only when an agent is being set up.
+    settingUp: (await setupAgents(tx, t.id, null)).length > 0,
     figures: {
       runsDone: counts.all.succeeded,
       runs: counts.all,
@@ -428,6 +431,7 @@ export function tableRouteHandlers(app: Hono<AppEnv>): void {
       since: new Date(table.week.from),
       locale: await tenantLocale(tx, t.id),
       catalog: services.platform.catalog,
+      tools: services.platform.tools,
     });
     if (agents === null) return { ...table, ...home };
     // §1.122: a client user limited to some agents sees their agents and their steps; the area

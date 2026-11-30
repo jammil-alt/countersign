@@ -9,11 +9,16 @@
 //   is the steps builder's own.
 // - The checks are core's `validateWorkflow`, in the steps builder's words and list. Build it waits
 //   only on the ending ones (no silent deaths); the rest are for the chart, the Builder and Publish.
+// - Ask the Builder (owner, 2026-11-30: "work with the builder in this stage to be able to modify
+//   these steps"): the step builder's own conversation in its side drawer. Its changes land on this
+//   list, each with its own Undo. On a draft it works as in the step builder (the list is saved as
+//   a draft version first); on a list typed by hand, which has no agent yet, it is a new agent's
+//   conversation carried on from the steps on screen, and nothing is saved until Build it.
 
 import { canonicalJson, steps } from "@countersign/core";
 import { DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApiClient } from "../../api/useApi";
@@ -23,7 +28,9 @@ import { Button, Loading } from "../../ui/primitives";
 import { Notice } from "../agents/ui";
 import type { NewId } from "../builder/model";
 import { NO_PEOPLE } from "../builder/people";
+import { BuilderChat, useBuilderSession } from "../builder/steps/BuilderChat";
 import { triggerFields, useStepsCatalog } from "../builder/steps/catalog";
+import { Drawer, DrawerTab } from "../builder/steps/Drawer";
 import type { StepFormEnv } from "../builder/steps/form-kit";
 import { workflowIssues } from "../builder/steps/issues";
 import { kindLabel, ROOT } from "../builder/steps/model";
@@ -96,6 +103,7 @@ import {
   useFocusLine,
   useStart,
 } from "./checkParts";
+import { draftFiles } from "./DescribeScreen";
 
 /** The catalog a draft's lines are matched against; none for a build with no draft yet. */
 export function CheckBody5(props: CheckBodyProps) {
@@ -151,6 +159,7 @@ function Body5({
   agent,
   words,
   newId,
+  files,
   uses,
   catalog,
 }: CheckBodyProps & { uses: UsesContext; catalog: ReturnType<typeof useStepsCatalog> | null }) {
@@ -179,6 +188,50 @@ function Body5({
   const issues = useMemo(() => workflowIssues(lines, uses), [lines, uses]);
   // No silent deaths (§9): a path that ends with nothing delivered waits on the operator.
   const blocking = issues.filter((i) => ENDING_CODES.has(i.code));
+  // The draft's version the list was last saved as (Build it and the Builder save on from it).
+  const saved = useRef(
+    agent?.latest && loaded.start
+      ? { id: agent.latest.id, bundle: agent.latest.bundle, workflow: loaded.start }
+      : null,
+  );
+  const [chat, setChat] = useState<"open" | "folded" | null>(null);
+
+  /** The list as a draft version (saved first when it changed); null with no draft to save to. */
+  async function saveList(changeNote: string): Promise<{ id: string; bundle: unknown } | null> {
+    const at = saved.current;
+    if (!agent || !loaded.slug || !at) return null;
+    if (canonicalJson(lines) === canonicalJson(at.workflow)) return at;
+    // Only this workflow changes; the rest of the bundle goes as stored.
+    const bundle = withWorkflow(at.bundle, loaded.slug, lines);
+    const out = await api.call(apiRoutes.opsSaveVersion, {
+      params: { id: agent.agent.id },
+      body: { bundle, parentVersionId: at.id, changeNote },
+    });
+    saved.current = { id: out.version.id, bundle, workflow: lines };
+    return saved.current;
+  }
+
+  const builder = useBuilderSession({
+    agent: mine ? null : (agent?.agent ?? null),
+    newAgent: mine
+      ? {
+          key: detail.build.id,
+          name: detail.build.title,
+          clientId: detail.build.client?.id ?? null,
+        }
+      : undefined,
+    slug: mine ? null : loaded.slug,
+    workflow: lines,
+    ensureSaved: async () => {
+      try {
+        return await saveList("Saved for the Builder");
+      } catch (e) {
+        setError(e);
+        return null;
+      }
+    },
+    onDraft: (next) => setWorkflow(readWorkflow(next, newId) ?? next),
+  });
 
   const edit = (fn: (w: Workflow) => Workflow) => setWorkflow((w) => fn(w));
   const add = (container: string, index: number, w = "") => {
@@ -202,26 +255,20 @@ function Body5({
         // List the steps myself: the build has no draft, so it is drafted from the list's words.
         const out = await api.call(apiRoutes.opsDraftBuildNow, {
           params: { id: detail.build.id },
-          body: { description: listWords(lines, start.said) },
+          body: {
+            description: listWords(lines, start.said),
+            // The documents attached on Describe it go with the list's words.
+            ...(files?.length ? { files: await draftFiles(files) } : {}),
+          },
         });
         const made = out.draft?.agentId ?? out.build.agentId;
         navigate(made ? `/ops/agents/${made}/workflow` : OPS_PATHS.build(detail.build.id));
         return;
       }
       if (!agent?.latest || !loaded.start || !loaded.slug) return;
-      let from = agent.latest.id;
-      if (canonicalJson(lines) !== canonicalJson(loaded.start)) {
-        const saved = await api.call(apiRoutes.opsSaveVersion, {
-          params: { id: agent.agent.id },
-          body: {
-            // Only this workflow changes; the rest of the bundle goes as stored.
-            bundle: withWorkflow(agent.latest.bundle, loaded.slug, lines),
-            parentVersionId: from,
-            changeNote: "Checked the steps",
-          },
-        });
-        from = saved.version.id;
-      }
+      const at = await saveList("Checked the steps");
+      if (!at) return;
+      const from = at.id;
       const waysInChanged = canonicalJson(lines.triggers) !== canonicalJson(loaded.start.triggers);
       const text = fillRequest({
         workflowName: loaded.workflowName,
@@ -319,6 +366,21 @@ function Body5({
         </Notice>
       ) : null}
       {start.section}
+
+      <div className="flex flex-wrap items-center gap-3" data-testid="flow-check-builder-row">
+        <Button
+          size="sm"
+          data-drawer-keep
+          onClick={() => setChat("open")}
+          data-testid="flow-check-ask-builder"
+        >
+          Ask the Builder
+        </Button>
+        <span className="text-sm text-ink-muted">
+          To add, change or remove steps in your words. Its changes land on this list, each with its
+          own Undo.
+        </span>
+      </div>
 
       <section className="flex flex-col gap-3 rounded-md border border-line bg-surface p-5">
         <LinesHelp />
@@ -489,6 +551,27 @@ function Body5({
         onQuestions={() => navigate(OPS_PATHS.build(detail.build.id))}
         onBlank={() => navigate(workflowHref() ?? OPS_PATHS.build(detail.build.id))}
       />
+      {/* The Builder stays mounted while folded, so a message being typed is kept. */}
+      {chat === "folded" ? (
+        <DrawerTab label="Builder" testId="flow-check-builder-tab" onOpen={() => setChat("open")} />
+      ) : null}
+      {chat ? (
+        <Drawer
+          label="Builder"
+          testId="flow-check-builder"
+          modal={false}
+          hidden={chat === "folded"}
+          onCollapse={() => setChat("folded")}
+          onClose={() => setChat(null)}
+        >
+          <BuilderChat
+            session={builder}
+            intro="It changes the steps on this list, each change with its own Undo."
+            undoOff="You've changed the steps since. Change them on the list."
+            onClose={() => setChat(null)}
+          />
+        </Drawer>
+      ) : null}
     </div>
   );
 }

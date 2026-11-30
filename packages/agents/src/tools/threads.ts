@@ -7,6 +7,7 @@
 // - `threads.read` (read) returns a thread's messages as data (invariant 9): what people wrote is
 //   in the tool result, never in instructions. The account agent sees only what the portal shows.
 
+import type { SetupOffer } from "@countersign/core";
 import { z } from "zod";
 import { defineInternalTool, type RunMode, type ToolInvocation } from "./types";
 
@@ -31,6 +32,11 @@ export interface ThreadsPostInput {
    * owners: the message is the account agent's, shown under the owner's name. Client audience only.
    */
   as?: { ownerId: string } | undefined;
+  /**
+   * AS6 (docs/agent-setup-plan.md §6): answers Sloan offers as buttons on one setup item, checked
+   * by the account port before the post. Client audience only.
+   */
+  offer?: SetupOffer | undefined;
 }
 
 /** A message as an agent reads it: who, when and what; the text is data. */
@@ -46,6 +52,8 @@ export interface ThreadMessageForTool {
   sources: string[];
   /** The files attached to it (§1.110): pass the message on and they go with it. */
   documents: { id: string; name: string }[];
+  /** AS6: the setup item a person asked about (Ask Sloan on it), by its agent and id. */
+  about?: { serviceId: string; itemId: string } | null;
 }
 
 export interface ThreadsReadInput {
@@ -145,6 +153,8 @@ const ReadMessage = z.object({
   sources: z.array(z.string()),
   /** Files attached to the message; the file name is data too. */
   documents: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+  /** AS6: the setup item the person asked about from its list; read it with account.setup_item. */
+  about: z.object({ serviceId: z.string(), itemId: z.string() }).nullable().default(null),
 });
 
 export const threadsRead = defineInternalTool({

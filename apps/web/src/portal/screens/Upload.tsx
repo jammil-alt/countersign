@@ -142,7 +142,7 @@ export function DropZone({
   }
 
   return (
-    <Card title={t("upload.title")} pad>
+    <Card title={t("upload.title")}>
       <p className="mt-1 text-sm text-ink-muted">{t("upload.help")}</p>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the drop target; the button inside is the keyboard path. */}
       <div
@@ -193,7 +193,7 @@ export function DropZone({
               <li key={r.key} className="flex items-start justify-between gap-3">
                 <span className="min-w-0 truncate text-ink">
                   {r.document ? (
-                    <Link to={documentHref(r.document.id)} className="hover:underline">
+                    <Link to={documentHref(r.document.id)} className="ui-link hover:underline">
                       {r.filename}
                     </Link>
                   ) : (
@@ -254,7 +254,7 @@ export function Forwarding({ isAdmin }: { isAdmin: boolean }) {
   }
 
   return (
-    <Card testId="portal-forwarding" title={t("forwarding.title")} pad>
+    <Card testId="portal-forwarding" title={t("forwarding.title")}>
       {loading && !data ? <Loading /> : null}
       {error ? <ErrorNotice error={error} onRetry={reload} /> : null}
       {f && !f.available ? (
@@ -367,7 +367,7 @@ export function RecentDocuments({
   const { t } = i18n;
   const rowLink = useRowLink();
   return (
-    <Card titleAbove title={t("documents.recent")} testId="portal-recent-documents">
+    <Card flush titleAbove title={t("documents.recent")} testId="portal-recent-documents">
       {loading && !data ? (
         <div className="ui-card__body">
           <Loading />
@@ -404,7 +404,7 @@ export function RecentDocuments({
                       <Link
                         to={`/documents/${d.id}`}
                         data-testid={`portal-document-${d.id}-open`}
-                        className="font-medium text-ink hover:underline"
+                        className="ui-link font-medium text-ink hover:underline"
                       >
                         {d.invoiceNumber
                           ? t("documents.invoiceNumber", { number: d.invoiceNumber })

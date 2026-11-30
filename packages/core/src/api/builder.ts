@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isUuid } from "../ids";
 import { JsonSchema, Slug } from "../schemas/common";
 import { TableColumn } from "../schemas/table";
+import { Workflow as StepWorkflow } from "../steps/schema";
 import { defineRoute } from "./contract";
 
 // v0.12 W3-A: the Builder as a conversation (ARCHITECTURE §9.6; docs/plan.md §1.51). A session holds
@@ -142,6 +143,15 @@ export const BuilderSampleFile = z.strictObject({
   base64: z.string().min(1).max(SAMPLE_FILE_BASE64_MAX),
 });
 export type BuilderSampleFile = z.infer<typeof BuilderSampleFile>;
+
+/**
+ * Owner, 2026-11-30 ("we should be able to upload documents"): documents the operator attaches to
+ * a new agent's description, which the Builder reads with the words for its first draft as a
+ * skill's sample is read (a spreadsheet's columns and first rows as data, a PDF or an image
+ * attached to the model call). Never stored. At most this many.
+ */
+export const DRAFT_FILES_MAX = 3;
+export const DraftFiles = z.array(BuilderSampleFile).max(DRAFT_FILES_MAX);
 
 /** The sample kinds: a table read in code, a document a model reads, or neither. */
 export const SAMPLE_KINDS = ["table", "document", "other"] as const;
@@ -393,9 +403,20 @@ export const builderRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "Carry an agent conversation on from a version the operator saved since (their edits outside the chat): the draft becomes that version's, the turns stay",
+      "Carry an agent conversation on from a version the operator saved since (their edits outside the chat): the draft becomes that version's, the turns stay. A new agent's conversation (no agent yet) carries on from the steps the operator typed instead",
     params: IdParams,
-    body: z.strictObject({ fromVersionId: Id }),
+    body: z
+      .strictObject({
+        fromVersionId: Id.optional(),
+        /**
+         * A new agent's conversation only (Check the steps, List the steps myself): the steps on
+         * the operator's screen, which become its draft's first workflow. Nothing is saved.
+         */
+        workflow: StepWorkflow.optional(),
+      })
+      .refine((b) => (b.fromVersionId === undefined) !== (b.workflow === undefined), {
+        message: "carry it on from a saved version or from the steps, one of the two",
+      }),
     response: SessionDetail,
   }),
   opsCloseBuilderSession: defineRoute({

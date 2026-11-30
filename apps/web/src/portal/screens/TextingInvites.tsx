@@ -105,7 +105,7 @@ export function TextingSignupLink() {
   }
 
   return (
-    <Card pad testId="people-signup-link">
+    <Card testId="people-signup-link">
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium text-ink">{t("peoplePage.signupLink")}</span>
         <span className="text-sm text-ink-muted">{t("peoplePage.signupLinkHint")}</span>

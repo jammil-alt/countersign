@@ -33,7 +33,7 @@ export function PortalDocumentScreen() {
     <div className="ui-page" data-testid="portal-document-page">
       <div>
         <p className="eyebrow mb-2 text-ink-muted">
-          <Link to={PORTAL_PATHS.upload} className="text-link hover:underline">
+          <Link to={PORTAL_PATHS.upload} className="ui-link text-link hover:underline">
             {t("uploadPage.documents")}
           </Link>
         </p>

@@ -24,10 +24,15 @@ import type { CheckStepsState } from "./DescribeScreen";
 export function CheckStepsScreen() {
   const { id = "" } = useParams();
   const location = useLocation();
-  const words = (location.state as Partial<CheckStepsState> | null)?.words;
+  const state = location.state as Partial<CheckStepsState> | null;
+  const words = state?.words;
+  // The documents attached on Describe it (in the page's history only, never stored).
+  const files = Array.isArray(state?.files)
+    ? state.files.filter((f): f is File => typeof File !== "undefined" && f instanceof File)
+    : undefined;
   return (
     <Page width="narrow" testId="flow-check-page">
-      <CheckSteps buildId={id} words={words} />
+      <CheckSteps buildId={id} words={words} files={files} />
     </Page>
   );
 }
@@ -38,10 +43,12 @@ export interface CheckStepsProps {
   words?: string | undefined;
   /** New ids (tests pass a counter); core's uuidv7 by default. */
   newId?: NewId | undefined;
+  /** The documents attached on Describe it, for a list typed by hand's draft. */
+  files?: File[] | undefined;
 }
 
 /** Loads the build and its draft's latest version, then the list over it. */
-export function CheckSteps({ buildId, words, newId }: CheckStepsProps) {
+export function CheckSteps({ buildId, words, newId, files }: CheckStepsProps) {
   const build = useApi(apiRoutes.opsBuild, { params: { id: buildId } });
   const agentId = build.data?.build.agentId ?? null;
   const agent = useApi(apiRoutes.opsAgent, agentId ? { params: { id: agentId } } : null);
@@ -64,6 +71,7 @@ export function CheckSteps({ buildId, words, newId }: CheckStepsProps) {
       agent={data}
       words={said}
       newId={newId}
+      files={files}
     />
   );
 }

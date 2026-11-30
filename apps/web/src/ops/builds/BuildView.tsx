@@ -824,7 +824,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
   return (
     <header className="flex flex-col gap-2" data-testid="build-header">
       <p className="eyebrow text-ink-muted">
-        <Link to="/ops/lab?tab=drafts" className="hover:underline">
+        <Link to="/ops/lab?tab=drafts" className="ui-link hover:underline">
           Agent lab · Drafts
         </Link>
       </p>
@@ -860,7 +860,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
             {" · "}
             <Link
               to={agentLink}
-              className="font-medium text-slate hover:underline"
+              className="ui-link font-medium text-slate hover:underline"
               data-testid="build-agent-link"
             >
               Open the agent
@@ -873,7 +873,7 @@ function BuildHeader({ detail }: { detail: BuildDetail }) {
           Started from the issue “{from.itemTitle}” in{" "}
           <Link
             to={`/ops/builds/${from.build.id}#build-item-${from.itemId}`}
-            className="font-medium text-slate hover:underline"
+            className="ui-link font-medium text-slate hover:underline"
             data-testid="build-started-from-link"
           >
             {from.build.title}
@@ -917,7 +917,7 @@ function IssueLinks({
           Its skill build:{" "}
           <Link
             to={`/ops/builds/${skillBuild.id}`}
-            className="font-medium text-slate hover:underline"
+            className="ui-link font-medium text-slate hover:underline"
             data-testid={`${testId}-skill`}
           >
             {skillBuild.title}
@@ -930,7 +930,7 @@ function IssueLinks({
           Needs code:{" "}
           <Link
             to={devQueuePath(waitingOn.ref)}
-            className="font-medium text-slate hover:underline"
+            className="ui-link font-medium text-slate hover:underline"
             data-testid={`${testId}-dev-queue`}
           >
             {waitingOn.ref} in the Dev queue
@@ -1255,6 +1255,7 @@ function IntakePanel({ detail, current, busy, act }: PanelProps) {
     }));
   return (
     <Card
+      flush
       testId="build-brief"
       title="The brief"
       meta={
@@ -1422,6 +1423,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
   return (
     <div className="flex flex-col gap-5">
       <Card
+        flush
         testId="build-fitgap"
         title="What we do, what we'd build, what we can't"
         meta={
@@ -1487,7 +1489,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
                 Showing the {plural(shown.length, `${FIT_WORDS[only].toLowerCase()} row`)}.{" "}
                 <button
                   type="button"
-                  className="font-medium text-slate hover:underline"
+                  className="ui-link font-medium text-slate hover:underline"
                   onClick={() => setOnly(null)}
                 >
                   Show all
@@ -1545,6 +1547,7 @@ function FitGapPanel({ detail, current, busy, act }: PanelProps) {
       ) : null}
       {fitgap.needsTrue.length > 0 && !(template && fitgap.setup.length > 0) ? (
         <Card
+          flush
           title="What needs to be true"
           meta={
             template
@@ -1678,6 +1681,7 @@ function SetupFormCard({
     onChange(fields.map((f) => (f.id === id ? { ...f, ...patch } : f)));
   return (
     <Card
+      flush
       testId="build-setup"
       title="Client intake form"
       meta={`What we get from each client to set up their copy · ${plural(asked, "field")}`}
@@ -1895,7 +1899,7 @@ function FitRowView({
             {current && !r.dropped && !r.challenge ? (
               <button
                 type="button"
-                className="text-xs font-medium text-slate hover:underline disabled:opacity-60"
+                className="ui-link text-xs font-medium text-slate hover:underline disabled:opacity-60"
                 disabled={locked && !changing}
                 title={locked && !changing ? "Save or undo your changes first" : undefined}
                 onClick={onChange}
@@ -1923,7 +1927,7 @@ function FitRowView({
           {r.dropped ? null : item ? (
             <button
               type="button"
-              className="mt-1 block text-xs font-medium text-slate hover:underline"
+              className="ui-link mt-1 block text-xs font-medium text-slate hover:underline"
               onClick={() =>
                 document
                   .getElementById(`build-item-${item.id}`)
@@ -2077,6 +2081,7 @@ function DraftPanel({ detail, busy, act }: PanelProps) {
         : null;
   return (
     <Card
+      flush
       testId="build-draft"
       title={d?.version ? `The draft · v${d.version}` : "The draft"}
       meta={
@@ -2109,7 +2114,7 @@ function DraftPanel({ detail, busy, act }: PanelProps) {
             ) : null}
             <Link
               to={link}
-              className="text-sm font-medium text-slate hover:underline"
+              className="ui-link text-sm font-medium text-slate hover:underline"
               data-testid="build-open-draft"
             >
               {b.kind === "skill" ? "Open the skill's conversation" : "Open the workflow"}
@@ -2463,6 +2468,7 @@ function ItemsPanel({
   };
   return (
     <Card
+      flush
       testId="build-items"
       title="Issues"
       fold={fold}

@@ -276,7 +276,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged(): void }) {
       {data.conversation.client ? (
         <p className="text-sm text-ink-muted">
           About{" "}
-          <Link className="underline" to={`/ops/clients/${data.conversation.client.id}`}>
+          <Link className="ui-link underline" to={`/ops/clients/${data.conversation.client.id}`}>
             {data.conversation.client.name}
           </Link>
         </p>
@@ -372,7 +372,7 @@ function ActionCard({
   }
 
   return (
-    <Card pad testId={`reggie-action-${a.id}`}>
+    <Card testId={`reggie-action-${a.id}`}>
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-medium text-ink">{a.title}</span>

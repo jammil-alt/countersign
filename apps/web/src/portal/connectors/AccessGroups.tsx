@@ -294,7 +294,10 @@ function Row({
               <ul className="flex flex-col gap-1">
                 {row.usedBy.map((a) => (
                   <li key={`u-${a.id}`}>
-                    <Link className="text-link hover:underline" to={PORTAL_PATHS.agent(a.id)}>
+                    <Link
+                      className="ui-link text-link hover:underline"
+                      to={PORTAL_PATHS.agent(a.id)}
+                    >
                       {a.name}
                     </Link>{" "}
                     <span className="text-ink-muted">{t("connectors.row.uses")}</span>
@@ -302,7 +305,10 @@ function Row({
                 ))}
                 {row.neededBy.map((a) => (
                   <li key={`n-${a.id}`}>
-                    <Link className="text-link hover:underline" to={PORTAL_PATHS.agent(a.id)}>
+                    <Link
+                      className="ui-link text-link hover:underline"
+                      to={PORTAL_PATHS.agent(a.id)}
+                    >
                       {a.name}
                     </Link>{" "}
                     <span className="text-signal-ink">{t("connectors.row.needsIt")}</span>

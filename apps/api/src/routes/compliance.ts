@@ -8,11 +8,13 @@ import {
   type ClientCompliance,
   complianceOf,
   hipaaReadiness,
+  INFRASTRUCTURE_PROCESSORS,
   isAuditRefresh,
   PROCESSOR_NAMES,
   PROCESSORS,
   type Processor,
   parseCoveredProcessors,
+  processorsForOffer,
   RETIREMENT_PURGE_DAYS,
   routes,
 } from "@countersign/core";
@@ -22,6 +24,7 @@ import {
   auditEvent,
   connection,
   membership,
+  modelCall,
   type Tx,
   tenant,
   tenantChange,
@@ -224,6 +227,31 @@ export function complianceRouteHandlers(app: Hono<AppEnv>): void {
       })
       .from(auditEvent)
       .where(and(inArray(auditEvent.tenantId, ids), gte(auditEvent.createdAt, since)));
+    // QA2 SC1: which clients use each vendor, from what we hold per client.
+    const connected = await tx
+      .selectDistinct({ tenantId: connection.tenantId, connector: connection.connector })
+      .from(connection)
+      .where(and(inArray(connection.tenantId, ids), ne(connection.status, "disconnected")));
+    const modelVendors = await tx
+      .selectDistinct({ tenantId: modelCall.tenantId, provider: modelCall.provider })
+      .from(modelCall)
+      .where(and(inArray(modelCall.tenantId, ids), gte(modelCall.createdAt, since)));
+    const users = new Map<Processor, Set<string>>();
+    const uses = (p: Processor, tenantId: string) => {
+      const set = users.get(p) ?? new Set<string>();
+      set.add(tenantId);
+      users.set(p, set);
+    };
+    for (const p of INFRASTRUCTURE_PROCESSORS) for (const t of tenants) uses(p, t.id);
+    for (const c of connected) for (const p of processorsForOffer(c.connector)) uses(p, c.tenantId);
+    const known = new Set<string>(PROCESSORS);
+    for (const m of modelVendors) {
+      if (known.has(m.provider)) uses(m.provider as Processor, m.tenantId);
+    }
+    // In the clients' order (by name).
+    const vendorClients = Object.fromEntries(
+      [...users].map(([p, set]) => [p, tenants.filter((t) => set.has(t.id)).map((t) => t.id)]),
+    );
     const lastSignIn = new Map(signIns.map((r) => [r.tenantId, r.at]));
     const peopleOf = (id: string, role: string) =>
       people.find((p) => p.tenantId === id && p.role === role)?.n ?? 0;
@@ -245,6 +273,7 @@ export function complianceRouteHandlers(app: Hono<AppEnv>): void {
       }),
       audit30d: { events: audit?.events ?? 0, refused: audit?.refused ?? 0 },
       generatedAt: generatedAt.toISOString(),
+      vendorClients,
     };
   });
 

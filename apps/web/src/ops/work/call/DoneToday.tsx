@@ -58,7 +58,11 @@ export function DoneToday() {
                   )}
                 </span>
                 <span className="flex items-center gap-3">
-                  {r.href ? <Link to={r.href}>Open</Link> : null}
+                  {r.href ? (
+                    <Link className="ui-link" to={r.href}>
+                      Open
+                    </Link>
+                  ) : null}
                   {r.flagged ? (
                     <span className="ds-pill ds-pill--risk ds-pill--sm">
                       {YOUR_CALL_WORDS.flagged}

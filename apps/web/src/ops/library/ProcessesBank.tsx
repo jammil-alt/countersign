@@ -104,12 +104,16 @@ export function ProcessesBank() {
 function TemplateCard({ process: p }: { process: LibraryProcess }) {
   const draft = p.liveVersion === null;
   return (
-    <Card dashed={draft} testId={`process-${p.slug}`}>
+    <Card flush dashed={draft} testId={`process-${p.slug}`}>
       <div className="flex flex-col gap-4 px-6 pt-5 pb-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <h3 className="flex flex-wrap items-center gap-2 type-subheading text-ink">
-              <Link to={templatePath(p.slug)} state={handOver(p.id)} className="hover:underline">
+              <Link
+                to={templatePath(p.slug)}
+                state={handOver(p.id)}
+                className="ui-link hover:underline"
+              >
                 {p.name}
               </Link>
               {draft ? (
@@ -189,6 +193,15 @@ function WorkflowRow({
         </p>
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <span className="text-ink figures">{counted(w.steps, "step")}</span>
+          {/* QA2 LB4: the skills its steps use, counted and worded as the agent page's header. */}
+          {w.skills > 0 ? (
+            <span
+              className="text-ink-muted figures"
+              data-testid={`process-${p.slug}-skills-${w.slug}`}
+            >
+              · {counted(w.skills, "skill")}
+            </span>
+          ) : null}
           {kinds.map((k) => (
             <StepKindTag key={k} kind={k} label={`${label(k)} ${w.kinds[k]}`} />
           ))}
@@ -228,7 +241,7 @@ function Versions({ process: p }: { process: LibraryProcess }) {
       <Link
         to={`${templatePath(p.slug)}/versions`}
         state={handOver(p.id)}
-        className="mt-2 inline-block text-ink underline"
+        className="ui-link mt-2 inline-block text-ink underline"
       >
         Compare and publish versions
       </Link>

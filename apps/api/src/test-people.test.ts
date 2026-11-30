@@ -1,10 +1,12 @@
 // People in a Sandbox test run (owner, 2026-11-27), against fake Resend and the testkit (nothing
 // live). "Ask me" is refused outside the Sandbox, and when a Contact step's channel has no address
 // for the test person. In the Sandbox, a Contact step's message goes to the operator who started
-// the run (never to the person it names), with "[Test · For Dana Whitfield]" on its subject, after
-// the operator signs it in their own Your call; the run waits, and their email reply by the tag is
-// Dana's answer. A write waits for the operator's decision: approved, it is still not written;
-// rejected, the step takes its reject path. Without "Ask me", nothing is sent or waited for.
+// the run (never to the person it names), with "[Test · For Dana Whitfield]" on its subject, with
+// nobody's click (AS8, owner 2026-11-30: every message goes to the test person); the run waits,
+// and their email reply by the tag is Dana's answer. A Send step's email to the test person goes
+// out with nobody's click; one to anyone else is held for the operator's decision and never sent.
+// A write waits for the operator's decision: approved, it is still not written; rejected, the step
+// takes its reject path. Without "Ask me", nothing is sent or waited for.
 
 import { createResendConnector, generateEncryptionKey } from "@countersign/connectors";
 import { FAKE_RESEND_MAIN, fakeResend } from "@countersign/connectors/testing";
@@ -31,6 +33,7 @@ import {
   ended,
   FakeWorkflowStep,
   OPERATOR,
+  refSubject,
   unsigned,
   v5Workflow,
 } from "./api.test-helper";
@@ -113,6 +116,17 @@ function contactStep(channel: "email" | "sms", id = "talk") {
   };
 }
 
+/** AS8: a Send step's email, signed by default like every send. */
+function sendStep(to: string, id = "mail") {
+  return doAction(
+    id,
+    "Email the receipt",
+    "email.send",
+    { to, subject: "Your receipt", body: "We coded your receipt." },
+    { doneBy: "rules" },
+  );
+}
+
 function bundle(): AgentBundle {
   return AgentBundle.parse({
     schemaVersion: 1,
@@ -135,6 +149,12 @@ function bundle(): AgentBundle {
         slug: "text",
         name: "Text",
         workflow: workflowOf("text", [contactStep("sms", "text-talk")]),
+      },
+      { slug: "mail-me", name: "Mail me", workflow: workflowOf("mail-me", [sendStep(OPERATOR)]) },
+      {
+        slug: "mail-dana",
+        name: "Mail Dana",
+        workflow: workflowOf("mail-dana", [sendStep(DANA, "mail-d")]),
       },
       {
         slug: "fix",
@@ -363,37 +383,37 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
       expect(type).toBe(conversation);
       const from = H.instances.events.length;
       const out = resend.emails.slice(before);
-      if (waits.length === 1) {
-        // Nothing goes before the operator signs it, in their own Your call.
-        expect(out).toHaveLength(0);
-        const item = await openItem(params.runId);
-        expect(item).toMatchObject({ assigneeRole: "operator", assigneeUserId: H.operator });
-        await decide(item.id, "approve");
-      } else {
-        const sent = out.at(-1);
-        // To the operator, never to Dana, marked as the test's.
-        expect(out.every((m) => m.to?.length === 1 && m.to[0] === OPERATOR)).toBe(true);
-        // One short line from the goal's first sentence, whatever the compiled goal adds after it
-        // (staging, 2026-11-27: the whole goal went over the send tool's 200 characters).
-        expect(sent?.subject).toBe(`[Test · For Dana Whitfield] ${GOAL.replace(/\.$/, "")}`);
-        expect(unsigned(sent?.text as string) ?? sent?.text).toContain(
-          waits.length === 2 ? OPENING : CONFIRM,
-        );
-        await replyAs(
-          OPERATOR,
-          sent?.reply_to as string,
-          sent?.subject as string,
-          waits.length === 2 ? "12 sheets, by Friday" : "Yes",
-          waits.length,
-        );
-      }
+      // AS8: every message goes to the test person, so nobody is asked to sign one.
+      const asked = await H.t.db
+        .select({ id: inboxItem.id })
+        .from(inboxItem)
+        .where(eq(inboxItem.runId, params.runId));
+      expect(asked).toHaveLength(0);
+      const sent = out.at(-1);
+      // To the operator, never to Dana, marked as the test's.
+      expect(out.every((m) => m.to?.length === 1 && m.to[0] === OPERATOR)).toBe(true);
+      // One short line from the goal's first sentence, whatever the compiled goal adds after it
+      // (staging, 2026-11-27: the whole goal went over the send tool's 200 characters).
+      expect(sent?.subject).toMatch(
+        refSubject(`[Test · For Dana Whitfield] ${GOAL.replace(/\.$/, "")}`),
+      );
+      expect(unsigned(sent?.text as string) ?? sent?.text).toContain(
+        waits.length === 1 ? OPENING : CONFIRM,
+      );
+      await replyAs(
+        OPERATOR,
+        sent?.reply_to as string,
+        sent?.subject as string,
+        waits.length === 1 ? "12 sheets, by Friday" : "Yes",
+        waits.length + 1,
+      );
       const woke = H.instances.events.slice(from).find((e) => e.event.type === conversation);
       if (!woke) throw new Error("the conversation's event wasn't sent");
       return woke.event.payload;
     });
     const result = await executeRun(deps(), params, cloudflareStepRunner(step));
     expect(result).toEqual(ended());
-    expect(waits).toHaveLength(3);
+    expect(waits).toHaveLength(2);
     const [row] = await H.t.db
       .select()
       .from(stepRun)
@@ -459,5 +479,77 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
     const no = await run("reject");
     expect(no.result).toMatchObject({ status: "cancelled", reason: "rejected", nodeId: "update" });
     expect(no.row).toMatchObject({ status: "skipped" });
+  });
+
+  // AS8 (owner 2026-11-30, docs/agent-setup-plan.md §8): a test run's send goes out unsigned only
+  // when, as it is made, its every recipient is the run's test person.
+  it("sends a Send step's email to the test person with nobody's click", async () => {
+    const res = await testRun("mail-me", { payload: {}, people: "ask_me" });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const params = H.instances.started.get(j(res.json).runId);
+    if (!params) throw new Error("no test run");
+    const before = resend.emails.length;
+    const step = new FakeWorkflowStep();
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    expect(step.waits).toHaveLength(0);
+    const asked = await H.t.db
+      .select({ id: inboxItem.id })
+      .from(inboxItem)
+      .where(eq(inboxItem.runId, params.runId));
+    expect(asked).toHaveLength(0);
+    const out = resend.emails.slice(before);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.to).toEqual([OPERATOR]);
+    const actions = await H.t.db
+      .select()
+      .from(externalAction)
+      .where(eq(externalAction.runId, params.runId));
+    expect(actions.map((a) => a.status)).toEqual(["done"]);
+    const [row] = await H.t.db
+      .select()
+      .from(stepRun)
+      .where(and(eq(stepRun.runId, params.runId), eq(stepRun.nodeId, "mail")));
+    expect(row).toMatchObject({ status: "succeeded" });
+  });
+
+  it("holds a Send step's email to anyone else, and never sends it", async () => {
+    const res = await testRun("mail-dana", { payload: {}, people: "ask_me" });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const params = H.instances.started.get(j(res.json).runId);
+    if (!params) throw new Error("no test run");
+    const before = resend.emails.length;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      const item = await openItem(params.runId);
+      expect(item).toMatchObject({ kind: "approval", assigneeUserId: H.operator });
+      expect(j(item.payload)).toMatchObject({ testRun: true, notWritten: true });
+      await decide(item.id, "approve");
+      return H.instances.events.find((e) => e.event.type === type)?.event.payload;
+    });
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    expect(step.waits).toHaveLength(1);
+    expect(resend.emails.length).toBe(before);
+    const actions = await H.t.db
+      .select()
+      .from(externalAction)
+      .where(eq(externalAction.runId, params.runId));
+    expect(actions.map((a) => a.status)).toEqual(["proposed"]);
+  });
+
+  it("holds a send to the test person in a test run without people in it", async () => {
+    const res = await testRun("mail-me", { payload: {} });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const params = H.instances.started.get(j(res.json).runId);
+    if (!params) throw new Error("no test run");
+    const before = resend.emails.length;
+    const result = await executeRun(deps(), params, cloudflareStepRunner(new FakeWorkflowStep()));
+    expect(result).toEqual(ended());
+    expect(resend.emails.length).toBe(before);
+    const actions = await H.t.db
+      .select()
+      .from(externalAction)
+      .where(eq(externalAction.runId, params.runId));
+    expect(actions.map((a) => a.status)).toEqual(["proposed"]);
   });
 });

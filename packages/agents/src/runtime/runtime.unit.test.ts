@@ -64,6 +64,8 @@ describe("tool registry", () => {
       "account.run",
       "account.runs",
       "account.services",
+      "account.setup_item",
+      "account.setup_reply",
       "account.waiting",
       "agents.ask",
       // P-4
@@ -115,6 +117,7 @@ describe("tool registry", () => {
       "memory.write",
       // Reconcile (2026-11-28)
       "reconcile.compare",
+      "reconcile.keep",
       // S2 (docs/sop-plan.md §6): Sloan reads an agent's SOP
       "sop.read",
       "supervisor.check",

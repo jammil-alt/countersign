@@ -3425,7 +3425,9 @@ class Executor {
       await log.update(created.stepRunId, { status: "succeeded", output, summary });
       return null;
     });
-    if (step.mode === "approve" && !approved && step.onReject === "stop") {
+    // A declined ask takes its onReject too (R-c1b84d, 2026-11-30): going on hands the next step
+    // an answer nobody gave.
+    if (!approved && step.onReject === "stop") {
       throw new RunEnd({ status: "cancelled", reason: "rejected", nodeId: name });
     }
     // Wave 5: answered, and the quick answer chosen (one of the step's own values) to route on.

@@ -25,7 +25,13 @@ export function captureJobs(binding: Workflow, suffix: () => string): CaptureJob
       // P-3: a reply's job is one per message too (`…-reply`), beside its capture job.
       const id = captureInstanceId(
         params,
-        params.reason === "inbound" ? undefined : params.reason === "reply" ? "reply" : suffix(),
+        params.reason === "inbound"
+          ? undefined
+          : params.reason === "reply"
+            ? "reply"
+            : params.reason === "held" && !params.again
+              ? "held"
+              : suffix(),
       );
       try {
         await binding.create({ id, params });

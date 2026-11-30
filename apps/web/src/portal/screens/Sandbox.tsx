@@ -141,7 +141,7 @@ function AgentStart({ agent, canStart }: { agent: SandboxAgent; canStart: boolea
         </p>
       ) : null}
       {agent.documents.length > 0 ? (
-        <Card titleAbove title={t("sandbox.documents")} testId="sandbox-documents">
+        <Card flush titleAbove title={t("sandbox.documents")} testId="sandbox-documents">
           {agent.documents.map((d) => (
             <div
               key={d.documentId}
@@ -165,7 +165,7 @@ function AgentStart({ agent, canStart }: { agent: SandboxAgent; canStart: boolea
         </Card>
       ) : null}
       {forms.length > 0 ? (
-        <Card titleAbove title={t("sandbox.forms")} testId="sandbox-forms">
+        <Card flush titleAbove title={t("sandbox.forms")} testId="sandbox-forms">
           <div className="divide-y divide-line">
             {forms.map(({ form, fields }) => (
               <SandboxForm
@@ -265,7 +265,7 @@ function RecentRuns({ runs, words }: { runs: SandboxRunSummary[]; words: Sandbox
       {runs.length === 0 ? (
         <EmptyState compact line={t("sandbox.noRuns")} />
       ) : (
-        <Card>
+        <Card flush>
           {runs.map((r) => (
             <Link
               key={r.runId}
@@ -321,7 +321,7 @@ export function PortalSandboxRunScreen() {
     <Page testId="portal-sandbox-run">
       <PageHeader
         eyebrow={
-          <Link to={PORTAL_PATHS.sandbox} className="hover:underline">
+          <Link to={PORTAL_PATHS.sandbox} className="ui-link hover:underline">
             {t("sandbox.title")}
           </Link>
         }

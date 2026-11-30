@@ -59,7 +59,7 @@ export function OwnerCheckLines({
                 {" · "}
                 <Link
                   to={`/ops/runs/${runId}?tab=details`}
-                  className="text-link underline"
+                  className="ui-link text-link underline"
                   data-testid={`ops-run-owner-check-decision-${c.id}`}
                 >
                   the owner's note
@@ -157,7 +157,6 @@ export function RunAuditCard({
     <Card
       title="Audit"
       meta={latest ? <VerdictBadge verdict={latest.verdict} testId="ops-run-audit-latest" /> : null}
-      pad
       testId="ops-run-audit"
     >
       <div className="flex flex-col gap-3">
@@ -183,7 +182,7 @@ export function RunAuditCard({
                 </span>
                 {m.note ? <span className="mt-1 block">{m.note}</span> : null}
                 {m.inboxItemId ? (
-                  <Link to="/ops/inbox" className="text-link underline">
+                  <Link to="/ops/inbox" className="ui-link text-link underline">
                     Its item in Escalations
                   </Link>
                 ) : null}
@@ -262,7 +261,7 @@ export function runExportHref(runId: string, format: "html" | "json", modelCalls
 export function RunExportCard({ runId }: { runId: string }) {
   const [modelCalls, setModelCalls] = useState(false);
   return (
-    <Card title="Export for an auditor" pad testId="ops-run-export">
+    <Card title="Export for an auditor" testId="ops-run-export">
       <div className="flex flex-col gap-3">
         <p className="text-sm text-ink-muted">
           The whole trail in one file: every step, its checks, the owner's decisions, the writes and

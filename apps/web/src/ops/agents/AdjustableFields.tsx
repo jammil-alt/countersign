@@ -179,7 +179,7 @@ export function ScheduleAdjustCard({
   const schedules = scheduleTargets(bundle);
   if (schedules.length === 0) return null;
   return (
-    <Card className="p-5" testId="adjust-schedules">
+    <Card testId="adjust-schedules">
       <SectionLabel>Schedules the client may change</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted">
         The client admin picks one of the times you list on the agent's Settings; any other time

@@ -34,7 +34,7 @@ export function ClientBillingSection({ clientId }: { clientId: string }) {
   return (
     <section data-testid="ops-client-billing">
       <div className="flex flex-col gap-4">
-        <Card className="flex flex-col gap-4 p-5">
+        <Card bodyClassName="flex flex-col gap-4">
           {c.setUp ? (
             <p className="text-ink" data-testid="ops-client-billing-setup-done">
               Billed through Stripe

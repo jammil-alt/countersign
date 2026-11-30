@@ -233,7 +233,10 @@ describe("ops usage", () => {
     );
 
     await userEvent.click(screen.getByTestId("ops-usage-token-view-filter-models"));
-    expect(await screen.findByTestId("ops-usage-token-row-xai:grok-4.7")).toHaveTextContent("xAI");
+    const grok = await screen.findByTestId("ops-usage-token-row-xai:grok-4.7");
+    expect(grok).toHaveTextContent("xAI");
+    // QA2 US1: by its name, the id as the tooltip.
+    expect(within(grok).getByText("Grok 4.7")).toHaveAttribute("title", "xai:grok-4.7");
 
     await userEvent.click(screen.getByTestId("ops-usage-token-view-filter-actions"));
     expect(await screen.findByTestId("ops-usage-token-row-question")).toHaveTextContent(
@@ -390,12 +393,13 @@ describe("ops usage", () => {
     );
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByTestId("ops-usage-chart-readout")).toHaveTextContent("$0.35 · 1 run");
-    // By vendor and by model, the model by its label.
+    // By vendor and by model, the model by its name (QA2 US1), not the builder's tier label.
     expect(screen.getByTestId("ops-usage-vendor-twilio")).toHaveTextContent(
       "Twilio (texts and WhatsApp)12 messagesabout $0.10",
     );
     expect(screen.getByTestId("ops-usage-vendor-anthropic")).toHaveTextContent("4 model calls");
-    expect(await screen.findByText("Best (Opus)")).toBeInTheDocument();
+    expect(screen.getByText("Claude Opus 5.5")).toHaveAttribute("title", "claude-opus-5-5");
+    expect(screen.queryByText("Best (Opus)")).toBeNull();
     expect(screen.getByTestId("ops-usage-model-claude-opus-5-5")).toHaveTextContent("$2.30");
   });
 
@@ -463,6 +467,12 @@ describe("ops usage", () => {
     // A dated model id with no price is flagged, not a silent $0.00.
     const sonnet = screen.getByTestId("ops-usage-model-claude-sonnet-4-5-20250929");
     expect(sonnet).toHaveTextContent("30 calls had no price, so they count as $0.00");
+    // QA2 US1: by its base model's name, the dated id only as the tooltip.
+    expect(within(sonnet).getByText("Claude Sonnet 4.5")).toHaveAttribute(
+      "title",
+      "claude-sonnet-4-5-20250929",
+    );
+    expect(sonnet).not.toHaveTextContent("claude-sonnet-4-5-20250929");
     expect(sonnet).toHaveTextContent("No price");
     // S4.8 (QA W7): failed calls are counted apart, not as calls with no tokens.
     expect(screen.getByTestId("ops-usage-model-claude-haiku-5-5")).toHaveTextContent(

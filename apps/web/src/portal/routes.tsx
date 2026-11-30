@@ -52,6 +52,10 @@ const PeopleChapterScreen = lazy(() =>
 const SeeChapterScreen = lazy(() =>
   import("./screens/setup/SeeChapter").then((m) => ({ default: m.SeeChapterScreen })),
 );
+// docs/agent-setup-plan.md AS5: one agent's setup list, for an agent added at any time.
+const AgentSetupScreen = lazy(() =>
+  import("./screens/setup/AgentSetup").then((m) => ({ default: m.AgentSetupScreen })),
+);
 const LiveChapterScreen = lazy(() =>
   import("./screens/setup/LiveChapter").then((m) => ({ default: m.LiveChapterScreen })),
 );
@@ -255,6 +259,32 @@ export const portalRoutes = (
       element={
         <OnDemand>
           <LiveChapterScreen />
+        </OnDemand>
+      }
+    />
+    {/* docs/agent-setup-plan.md AS5: Get <agent> ready, and what happens next */}
+    <Route
+      path="getting-started/agents/:agentId"
+      element={
+        <OnDemand>
+          <AgentSetupScreen />
+        </OnDemand>
+      }
+    />
+    <Route
+      path="getting-started/agents/:agentId/next"
+      element={
+        <OnDemand>
+          <AgentSetupScreen last />
+        </OnDemand>
+      }
+    />
+    {/* AS7: a colleague's own items, where their email's link lands */}
+    <Route
+      path="getting-started/agents/:agentId/mine"
+      element={
+        <OnDemand>
+          <AgentSetupScreen mine />
         </OnDemand>
       }
     />

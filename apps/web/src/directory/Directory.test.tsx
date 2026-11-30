@@ -489,4 +489,86 @@ describe("back office directory", () => {
     );
     expect(screen.queryByTestId(`directory-person-${SAM}-invite`)).toBeNull();
   });
+
+  // Owner, 2026-11-30 ("2 numbers? I tried to change it but it went in 2 times").
+  it("edits a person's WhatsApp number: same as the phone by default, another one, or none", async () => {
+    const LEE = "00000000-0000-4000-8000-0000000c0005";
+    const KIM = "00000000-0000-4000-8000-0000000c0006";
+    const lee = {
+      ...pat,
+      id: LEE,
+      name: "Lee Park",
+      phone: "+15125550177",
+      whatsapp: "+15125550177",
+    };
+    // Left with an old number after the phone changed: shown as its own, editable, removable.
+    const kim = {
+      ...pat,
+      id: KIM,
+      name: "Kim Diaz",
+      phone: "+15125550188",
+      whatsapp: "+15125550100",
+    };
+    const patches: Record<string, unknown[]> = { [LEE]: [], [KIM]: [] };
+    const patch =
+      (id: string, person: typeof lee) =>
+      ({ init }: { init: RequestInit }) => {
+        const body = JSON.parse(String(init.body));
+        patches[id]?.push(body);
+        return { contact: { ...person, ...body } };
+      };
+    const api = fakeApi({
+      "GET /api/session": () => OPERATOR_SESSION,
+      [`GET /api/ops/clients/${DEMO}`]: () => ({
+        client: { id: DEMO, name: "Demo client", timezone: "America/Chicago" },
+        agents: [],
+      }),
+      [`GET /api/ops/clients/${DEMO}/directory`]: () => ({
+        people: [lee, kim],
+        organizations: [birch()],
+        pendingSuggestions: 0,
+      }),
+      [`PATCH /api/ops/clients/${DEMO}/contacts/${LEE}`]: patch(LEE, lee),
+      [`PATCH /api/ops/clients/${DEMO}/contacts/${KIM}`]: patch(KIM, kim),
+    });
+    renderAt(`/ops/clients/${DEMO}/directory`, api);
+    // The same number shows once; a different one says it is WhatsApp's.
+    const leeCard = await screen.findByTestId(`directory-person-${LEE}`);
+    expect(leeCard).toHaveTextContent("(512) 555-0177");
+    expect(leeCard).not.toHaveTextContent("WhatsApp");
+    expect(screen.getByTestId(`directory-person-${KIM}`)).toHaveTextContent(
+      "WhatsApp number (512) 555-0100",
+    );
+
+    // A new phone takes WhatsApp with it.
+    await userEvent.click(screen.getByTestId(`directory-person-${LEE}-edit`));
+    const leeForm = `directory-person-${LEE}-form`;
+    expect(screen.getByTestId(`${leeForm}-whatsapp-same`)).toBeChecked();
+    expect(screen.queryByTestId(`${leeForm}-whatsapp-number`)).toBeNull();
+    const phone = screen.getByTestId(`${leeForm}-phone`);
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "512 555 0199");
+    await userEvent.click(screen.getByTestId(`${leeForm}-save`));
+    await waitFor(() => expect(patches[LEE]).toHaveLength(1));
+    expect(patches[LEE]?.[0]).toMatchObject({ phone: "+15125550199", whatsapp: "+15125550199" });
+
+    // The old WhatsApp number is in its own field, and clearing it removes it.
+    await userEvent.click(screen.getByTestId(`directory-person-${KIM}-edit`));
+    const kimForm = `directory-person-${KIM}-form`;
+    expect(screen.getByTestId(`${kimForm}-whatsapp-same`)).not.toBeChecked();
+    const whatsapp = screen.getByTestId(`${kimForm}-whatsapp-number`);
+    expect(whatsapp).toHaveValue("(512) 555-0100");
+    await userEvent.clear(whatsapp);
+    await userEvent.click(screen.getByTestId(`${kimForm}-save`));
+    await waitFor(() => expect(patches[KIM]).toHaveLength(1));
+    expect(patches[KIM]?.[0]).toMatchObject({ phone: "+15125550188", whatsapp: null });
+
+    // Or ticked back to the phone.
+    await userEvent.click(screen.getByTestId(`directory-person-${KIM}-edit`));
+    await userEvent.click(screen.getByTestId(`${kimForm}-whatsapp-same`));
+    expect(screen.queryByTestId(`${kimForm}-whatsapp-number`)).toBeNull();
+    await userEvent.click(screen.getByTestId(`${kimForm}-save`));
+    await waitFor(() => expect(patches[KIM]).toHaveLength(2));
+    expect(patches[KIM]?.[1]).toMatchObject({ phone: "+15125550188", whatsapp: "+15125550188" });
+  });
 });

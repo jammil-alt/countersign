@@ -113,6 +113,7 @@ function ToolGroup({
   const connector = tools[0]?.connector ?? null;
   return (
     <Card
+      flush
       testId={`tools-group-${tools[0]?.source ?? source}`}
       title={
         <span className="flex items-center gap-3">
@@ -124,7 +125,7 @@ function ToolGroup({
         <>
           <span>{counted(tools.length, "tool")}</span>
           {connector ? (
-            <Link to={LIBRARY_PATHS.connectors} className="text-ink hover:underline">
+            <Link to={LIBRARY_PATHS.connectors} className="ui-link text-ink hover:underline">
               Connector
             </Link>
           ) : null}
@@ -183,7 +184,7 @@ function ToolRow({ tool: t, onOpen }: { tool: LibraryTool; onOpen: () => void })
             onClick={onOpen}
             aria-haspopup="dialog"
             data-testid={`tool-${t.id}-open`}
-            className="self-start text-left font-medium text-ink hover:underline"
+            className="ui-link self-start text-left font-medium text-ink hover:underline"
           >
             {toolName(t.id)}
           </button>

@@ -299,7 +299,7 @@ function FrameView({
           <div>
             <PageHeader
               eyebrow={
-                <Link to={OPS_PATHS.clients} className="hover:underline">
+                <Link to={OPS_PATHS.clients} className="ui-link hover:underline">
                   Clients
                 </Link>
               }

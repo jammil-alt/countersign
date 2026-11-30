@@ -134,7 +134,7 @@ export function AgentReportView({
           <a
             href={csvHref}
             download
-            className="text-sm text-link hover:underline"
+            className="ui-link text-sm text-link hover:underline"
             data-testid="agent-report-csv"
           >
             {w("csv")}
@@ -211,7 +211,7 @@ export function AgentReportView({
       </Columns>
 
       {approvals.byPerson.length > 0 ? (
-        <Card title={w("approvals")} titleAbove testId="agent-report-approvers">
+        <Card flush title={w("approvals")} titleAbove testId="agent-report-approvers">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -230,7 +230,7 @@ export function AgentReportView({
                     <tr key={r.person?.id ?? (r.steppedIn ? "us" : "unknown")}>
                       <td>
                         {link ? (
-                          <Link to={link} className="hover:underline">
+                          <Link to={link} className="ui-link hover:underline">
                             {name}
                           </Link>
                         ) : (
@@ -250,7 +250,7 @@ export function AgentReportView({
       ) : null}
 
       {report.changes.byConnector.length > 0 ? (
-        <Card title={w("changes")} titleAbove testId="agent-report-tools">
+        <Card flush title={w("changes")} titleAbove testId="agent-report-tools">
           <div className="dt dt-ana overflow-x-auto">
             <table>
               <thead>
@@ -265,7 +265,7 @@ export function AgentReportView({
                   <tr key={c.connector}>
                     <td>
                       {c.filter ? (
-                        <Link to={runsLink(c.filter)} className="hover:underline">
+                        <Link to={runsLink(c.filter)} className="ui-link hover:underline">
                           {c.name}
                         </Link>
                       ) : (
@@ -295,8 +295,17 @@ export function AgentReportView({
               const title = w(`kind.${k.kind}` as ReportKey);
               return (
                 <Card
+                  flush
                   key={k.kind}
-                  title={link ? <Link to={link}>{title}</Link> : title}
+                  title={
+                    link ? (
+                      <Link to={link} className="ui-link">
+                        {title}
+                      </Link>
+                    ) : (
+                      title
+                    )
+                  }
                   meta={w("records", { count: fmt.number(k.records), runs: fmt.number(k.runs) })}
                 >
                   <ul className="ui-card__body flex flex-col gap-1 text-sm">
@@ -306,7 +315,7 @@ export function AgentReportView({
                       return (
                         <li key={r.id ?? words} className="flex justify-between gap-3">
                           {open ? (
-                            <Link to={open} className="truncate hover:underline">
+                            <Link to={open} className="ui-link truncate hover:underline">
                               {words}
                             </Link>
                           ) : (

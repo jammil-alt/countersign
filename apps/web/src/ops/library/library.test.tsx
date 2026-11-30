@@ -55,6 +55,7 @@ const BILL_KEEPER = {
       ],
       steps: 5,
       kinds: { do: 3, fork: 1, end: 1 },
+      skills: 2,
       checks: { confer: 1, approval: 2, notify: 0 },
     },
   ],
@@ -97,6 +98,7 @@ const COLLECTOR = {
       triggers: [{ id: "t1", kind: "schedule", event: null }],
       steps: 1,
       kinds: { do: 1 },
+      skills: 0,
       checks: { confer: 0, approval: 0, notify: 0 },
     },
   ],
@@ -354,6 +356,10 @@ describe("the Library", () => {
     const row = within(card).getByTestId("process-bill-keeper-workflow-enter-bills");
     expect(row).toHaveTextContent("Event: document.extracted · Manual");
     expect(row).toHaveTextContent("5 steps");
+    // QA2 LB4: the skills its steps use, counted and worded as the agent page's header does.
+    expect(within(row).getByTestId("process-bill-keeper-skills-enter-bills")).toHaveTextContent(
+      "2 skills",
+    );
     expect(within(row).getByText("Do 3")).toBeInTheDocument();
     expect(within(row).getByText("Fork 1")).toBeInTheDocument();
     expect(row).toHaveTextContent("1 confer · 2 approvals");
@@ -395,6 +401,7 @@ describe("the Library", () => {
           triggers: [{ id: "t1", kind: "event", event: "document.extraction_failed" }],
           steps: 5,
           kinds: { do: 3, fork: 1, end: 1 },
+          skills: 1,
           checks: { confer: 0, approval: 0, notify: 0 },
         },
       ],
@@ -409,6 +416,7 @@ describe("the Library", () => {
     expect(within(row).getByText("Do 3")).toBeInTheDocument();
     expect(within(row).getByText("Fork 1")).toBeInTheDocument();
     expect(within(row).getByText("End 1")).toBeInTheDocument();
+    expect(row).toHaveTextContent("1 skill");
     expect(row).not.toHaveTextContent("Stored as a v3 workflow");
   });
 

@@ -182,6 +182,12 @@ export interface ReachContact {
    * every plan; `approval` makes the plan wait for a person's sign. Absent: narrows nothing.
    */
   autonomy?: Partial<Record<ReachChannel, PermissionLevel>> | undefined;
+  /**
+   * One of the client's own people (`ownForEmail`): they count as agreeing to email, whatever
+   * consent is recorded, and keep it when their address changes (docs/agent-setup-plan.md §8).
+   * Absent: an outside contact, whose email takes recorded consent.
+   */
+  ownPerson?: boolean | undefined;
 }
 
 /** Why one channel can't be used for this contact now. */
@@ -210,10 +216,28 @@ export function channelAddress(c: ReachContact, channel: ReachChannel): string |
   }
 }
 
+/**
+ * Whether a person counts as agreeing to email because they are one of the client's own people:
+ * an employee in the directory, or a user of the client (a member who signs in to the portal).
+ */
+// DECISION (AS8, owner 2026-11-30, docs/agent-setup-plan.md §8): "the client's own people" is the
+// `employee` relationship or a client membership (client admin or client user), matched by email.
+// Contractors, and people only filed under the client's own organization, are left out: the owner
+// named employees and users, and a contractor is a business of their own. Texts, WhatsApp and
+// calls are unchanged: texts keep recorded express consent (US 10DLC, TCPA).
+export function ownForEmail(p: {
+  relationship?: string | null | undefined;
+  member?: boolean | undefined;
+}): boolean {
+  return p.relationship === "employee" || p.member === true;
+}
+
 /** Opt-out, address and consent: whether this contact may ever be reached on this channel. */
 export function consentBlockFor(c: ReachContact, channel: ReachChannel): ChannelBlock | null {
   if (c.optedOutAt) return "opted_out";
   if (!channelAddress(c, channel)) return "no_address";
+  // AS8: the client's own people count as agreeing to email; an opt-out still stops it.
+  if (channel === "email" && c.ownPerson === true) return null;
   if (!hasConsent(c.consent, channel)) return "no_consent";
   return null;
 }
@@ -599,7 +623,7 @@ export const SUBJECT_LINE_MAX = 90;
  * took its purpose's first 200 characters, and a conversation's purpose is its whole compiled
  * goal, line breaks and all, which Resend refused ("invalid input").
  */
-export function emailSubjectFrom(text: string): string {
+export function emailSubjectFrom(text: string, max = SUBJECT_LINE_MAX): string {
   const flat = text.replace(/\s+/g, " ").trim();
   const firstLine =
     text
@@ -608,8 +632,62 @@ export function emailSubjectFrom(text: string): string {
       ?.trim() ?? flat;
   const sentence = firstLine.replace(/\s+/g, " ").match(/^.*?[.!?](?=\s|$)/)?.[0] ?? firstLine;
   const one = sentence.replace(/[.]$/, "").trim() || flat;
-  if (one.length <= SUBJECT_LINE_MAX) return one;
-  const cut = one.slice(0, SUBJECT_LINE_MAX - 1);
+  if (one.length <= max) return one;
+  const cut = one.slice(0, max - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space > 40 ? cut.slice(0, space) : cut).replace(/[\s,;:–-]+$/, "")}…`;
+}
+
+// ── An email's reference (owner, 2026-11-30) ──────────────────────────────────────────────────
+
+/** How short a conversation's subject is kept, before its reference. */
+export const CONVERSATION_SUBJECT_MAX = 60;
+
+const REF_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/**
+ * What a reach-out's reference stands for: a conversation's, the same for all its messages (its
+ * `converse:` subject), else the reach-out's own id.
+ */
+export function reachRefKey(row: { id: string; subject: string }): string {
+  return row.subject.startsWith("converse:") ? row.subject : row.id;
+}
+
+/**
+ * An email's short reference, `M-` and six letters and digits, in its subject and under its text,
+ * so a reply that lost its reply address (a new email, a forward, a mail system that drops
+ * Reply-To) still finds its conversation. It is no secret: a reply is matched by it only when it
+ * comes from the contact's own address, and the secret reply tag still decides everything else.
+ */
+// DECISION: FNV-1a over the key, 30 bits in Crockford's alphabet. A reference is only ever looked
+// up among one contact's own reach-outs, so a few dozen, where a clash is about one in a billion.
+export function reachRef(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += REF_ALPHABET[h & 31];
+    h >>>= 5;
+  }
+  return `M-${out}`;
+}
+
+/** The references written in a text (a subject, an email's words), upper case, each once. */
+export function reachRefsIn(text: string): string[] {
+  const found = text.toUpperCase().match(/\bM-[0-9A-HJKMNP-TV-Z]{6}\b/g) ?? [];
+  return [...new Set(found)];
+}
+
+/** A subject with its reference after it, the subject cut to leave room for it. */
+export function subjectWithRef(subject: string, ref: string): string {
+  const tail = ` · Ref ${ref}`;
+  return `${emailSubjectFrom(subject, SUBJECT_LINE_MAX - tail.length)}${tail}`;
+}
+
+/** An email's text with its reference on the last line. */
+export function textWithRef(text: string, ref: string): string {
+  return `${text.trimEnd()}\n\nRef: ${ref}`;
 }

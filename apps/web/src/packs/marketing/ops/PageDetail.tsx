@@ -97,7 +97,7 @@ export function MarketingPageDetailScreen() {
       subtitle={
         <Link
           to={withKept(MARKETING_PATHS.pages(clientId), kept)}
-          className="text-link hover:underline"
+          className="ui-link text-link hover:underline"
         >
           All pages
         </Link>

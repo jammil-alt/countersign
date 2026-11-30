@@ -136,7 +136,11 @@ describe.skipIf(!h)("Go live", () => {
       choices: [],
       open: [],
     });
-    expect(scope.does).toEqual(expect.any(String));
+    // What it does, told from its workflow by code: what starts it, then each step in order;
+    // never the request the Builder was given (owner, 2026-11-30).
+    expect(scope.does).toBe(
+      "It runs when we start it. First a person answers “Which job?” Then it updates records in Testkit, after a person signs it.",
+    );
     expect(scope.signs).toEqual(["Approves bills: Client A user, with Client A admin as backup"]);
     expect(scope.answers).toEqual([
       "Answers questions about job codes: nobody yet, so your admin is asked",

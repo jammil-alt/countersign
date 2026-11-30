@@ -284,7 +284,7 @@ export function OpsPacksScreen() {
       ) : null}
       {data.packs.map((p) => (
         <section key={p.id} className="mb-8" data-testid={`ops-pack-${p.id}`}>
-          <Card className="p-5">
+          <Card>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-medium text-ink">{p.name}</h2>
@@ -299,7 +299,10 @@ export function OpsPacksScreen() {
                   {p.templates.map((t) => (
                     <li key={t.slug} className="flex items-center gap-2 text-sm">
                       {t.templateId ? (
-                        <Link to={`/ops/templates/${t.slug}`} className="text-ink hover:underline">
+                        <Link
+                          to={`/ops/templates/${t.slug}`}
+                          className="ui-link text-ink hover:underline"
+                        >
                           {t.name}
                         </Link>
                       ) : (
@@ -341,7 +344,10 @@ export function OpsPacksScreen() {
                       className="flex items-center justify-between gap-3 py-2 text-sm"
                       data-testid={`ops-pack-client-${c.id}`}
                     >
-                      <Link to={`/ops/clients/${c.id}`} className="text-ink hover:underline">
+                      <Link
+                        to={`/ops/clients/${c.id}`}
+                        className="ui-link text-ink hover:underline"
+                      >
                         {c.name}
                       </Link>
                       {c.enabled ? (

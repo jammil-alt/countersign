@@ -10,7 +10,8 @@ import {
   routes,
   setupRoutes,
 } from "@countersign/core";
-import { narrowToTenant } from "@countersign/db";
+import { agent, membership, narrowToTenant } from "@countersign/db";
+import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { ensureSeesAgent } from "../assigned";
 import { type AppEnv, type HandlerCtx, HttpError, mount, notFound } from "../http";
@@ -33,6 +34,7 @@ import {
 import { goLiveView, moveStage, type StageActor, setTrialMinimums } from "../lifecycle/stages";
 import { turnOn, turnOnPreview } from "../lifecycle/turn-on";
 import { startAfterCommit } from "../runs/reconcile";
+import { agentSetupList } from "../setup/agent-list";
 import {
   agentSetupView,
   checklistOf,
@@ -41,6 +43,8 @@ import {
   recordSetupItem,
   shownVersion,
 } from "../setup/checklist";
+import { ensureMayAnswer } from "../setup/send";
+import { noteSetupChoice } from "../setup/sloan";
 import { receiveUploads } from "./documents";
 
 /** A client agent of a client this operator serves. */
@@ -168,6 +172,19 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
     return { runs: requests.map((r) => ({ runId: r.runId, workflow: r.workflowSlug })), left };
   });
 
+  // docs/agent-setup-plan.md AS1: the agent's "Get it live" list, read only.
+  mount(app, setupRoutes.opsAgentSetupList, async (ctx) => {
+    const row = await clientAgentInScope(ctx, ctx.params.id);
+    if (row.testCopy) {
+      throw new HttpError(
+        422,
+        "test_copy",
+        "a template's test copy only test-runs: it has no list",
+      );
+    }
+    return agentSetupList(ctx, row);
+  });
+
   // docs/builder-plan.md §6 (B4): the operator records a setup item for the client.
   mount(app, setupRoutes.opsSetupItem, async (ctx) => {
     const row = await clientAgentInScope(ctx, ctx.params.id);
@@ -233,6 +250,23 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
   mount(app, setupRoutes.portalSetupItem, async (ctx) => {
     const tenantId = ctx.tenantIds[0] as string;
     ensureSeesAgent(ctx.agents, ctx.params.id);
+    // AS7 (docs/agent-setup-plan.md §7): a client user answers only what was sent to them.
+    if (ctx.role !== "client_admin") {
+      const [a] = await ctx.tx
+        .select({ stageState: agent.stageState })
+        .from(agent)
+        .where(and(eq(agent.id, ctx.params.id), eq(agent.tenantId, tenantId)));
+      if (!a) throw notFound("agent");
+      const [m] = await ctx.tx
+        .select({ canSign: membership.canSign })
+        .from(membership)
+        .where(and(eq(membership.tenantId, tenantId), eq(membership.userId, ctx.session.user.id)));
+      ensureMayAnswer(
+        { role: "client_user", userId: ctx.session.user.id, canSign: m?.canSign ?? false },
+        a.stageState,
+        ctx.params.itemId,
+      );
+    }
     const updated = await recordSetupItem(ctx.tx, {
       agentId: ctx.params.id,
       tenantId,
@@ -240,6 +274,14 @@ export function lifecycleRoutes(app: Hono<AppEnv>): void {
       body: ctx.body,
       actor: { userId: ctx.session.user.id, name: personName(ctx), side: "client" },
       ctx: ctx.services.platform.ctx,
+    });
+    // AS6: chosen in a chat with Sloan, or answered on the item.
+    await noteSetupChoice(ctx.tx, {
+      tenantId,
+      itemId: ctx.params.itemId,
+      agentIds: [ctx.params.id],
+      fromSloan: ctx.body.fromSloan,
+      who: { userId: ctx.session.user.id, name: personName(ctx) },
     });
     const setup = await agentSetupView(ctx.tx, updated, ctx.services.platform.ctx);
     if (!setup) throw notFound("setup checklist");

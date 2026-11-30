@@ -760,6 +760,8 @@ export interface CheckBodyProps {
   agent: AgentData | null;
   words: string;
   newId: NewId | undefined;
+  /** The documents attached on Describe it: they go with a list typed by hand's draft. */
+  files?: File[] | undefined;
 }
 
 /** Where the operator goes back to describe it again, with their words. */

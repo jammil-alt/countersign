@@ -52,11 +52,19 @@ export const NewLine = z
     customerId: QboId.optional(),
     /** Whether the customer is to be billed for it; only with `customerId`. */
     billable: z.boolean().optional(),
+    /**
+     * Sales tax on the other lines (an account line): spread over them by amount when the write
+     * books lines by category or as one (`./line-detail.ts`); written as it is when itemized.
+     */
+    tax: z.boolean().optional(),
   })
   .superRefine((l, ctx) => {
     // P-2: billable says how a customer's cost is billed, so it needs the customer.
     if (l.billable !== undefined && l.customerId === undefined) {
       ctx.addIssue({ code: "custom", message: "billable needs a customerId" });
+    }
+    if (l.tax === true && l.itemId !== undefined) {
+      ctx.addIssue({ code: "custom", message: "a tax line is an account line" });
     }
     if ((l.itemId === undefined) === (l.accountId === undefined)) {
       ctx.addIssue({ code: "custom", message: "give exactly one of itemId and accountId" });
@@ -356,6 +364,8 @@ export const QBO_TOOLS = {
   customerCreate: "qbo.customer.create",
   itemCreate: "qbo.item.create",
   invoiceCreate: "qbo.invoice.create",
+  // A customer's payment, applied to invoices or left as a credit (owner, 2026-11-29).
+  paymentCreate: "qbo.payment.create",
 } as const;
 
 /**

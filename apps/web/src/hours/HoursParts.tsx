@@ -544,7 +544,7 @@ export function BusinessHoursCard({
 
   if (!onSave) {
     return (
-      <Card title={title ?? t("hours.week")} meta={meta} pad testId={testId}>
+      <Card title={title ?? t("hours.week")} meta={meta} testId={testId}>
         <BusinessHoursSummary data={data} testId={`${testId}-summary`} />
         {zoneNote ? <div className="mt-2 text-sm text-ink-muted">{zoneNote}</div> : null}
       </Card>
@@ -577,7 +577,7 @@ export function BusinessHoursCard({
   }
 
   return (
-    <Card title={title ?? t("hours.week")} meta={meta} testId={testId}>
+    <Card flush title={title ?? t("hours.week")} meta={meta} testId={testId}>
       <div className="ui-card__body flex flex-col gap-5">
         <div>
           <p className="text-sm text-ink" data-testid={`${testId}-zone`}>

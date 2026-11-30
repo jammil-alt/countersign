@@ -163,6 +163,10 @@ export const de: Messages = {
   },
   "nav.connectors": "Konnektoren",
   "nav.lead": "Ihr Ansprechpartner bei Mezonas",
+  "ui.moreDetails": "Mehr Details",
+  "ui.fewerDetails": "Weniger Details",
+  "ui.showAll": "Alles zeigen",
+  "ui.showLess": "Weniger zeigen",
   "ui.step.done": "Erledigt",
   "ui.step.current": "In Arbeit",
   "ui.step.waiting": "Wartet auf Sie",
@@ -284,6 +288,7 @@ export const de: Messages = {
   "inbox.outcome.declinedBy": "Zurückgewiesen von {name}",
   "inbox.outcome.resolved": "Erledigt",
   "inbox.outcome.resolvedBy": "Erledigt von {name}",
+  "inbox.outcome.reason": "Grund: {reason}",
   "inbox.status.needsApproval": "Braucht Freigabe",
   "inbox.status.needsAnswer": "Braucht eine Antwort",
   "inbox.yourAnswer": "Ihre Antwort",
@@ -318,6 +323,7 @@ export const de: Messages = {
   "inbox.late.refused.other":
     "Wir konnten es nicht zurücknehmen. Ihre Ansprechperson bei Mezonas kümmert sich darum.",
   "inbox.reject": "Ablehnen",
+  "inbox.rejectWhy": "Warum (optional)",
   "inbox.sign": "Freigeben", // fluent review
   "inbox.findingSteps": "Was zu tun ist",
   "inbox.sentAs": "So geht sie raus",
@@ -1267,6 +1273,8 @@ export const de: Messages = {
   "knowledge.empty":
     "Noch nichts hier. Fügen Sie mit dem Formular eine Frage hinzu, die man Ihnen oft stellt, oder eine Richtlinie.",
   "knowledge.add": "Hinzufügen",
+  "knowledge.notesHint":
+    "Sloan speichert keine Notizen für Sie, fügen Sie sie also hier hinzu. Eine Angabe wie der Beginn Ihres Geschäftsjahres wird als Richtlinie eingetragen. Unsere Agenten nutzen sie ab dann.",
   "knowledge.us": "uns",
   "knowledge.yourTeam": "Ihr Team",
   "knowledge.byline": "Version {version} · {who} · {date}",
@@ -1669,6 +1677,7 @@ export const de: Messages = {
     "Geben Sie eine E-Mail oder ein Telefon an, damit Ihre Agenten die Person erreichen.",
   "directory.person.phoneHint":
     "10 Ziffern für eine US-Nummer, z. B. 512 555 0177; andere mit Ländervorwahl, z. B. +49 30 1234567.",
+  "directory.person.whatsappSame": "Wie Telefon",
   "directory.person.addressNote":
     "Eine neue Adresse braucht erneut die Einwilligung: die für die alte gilt nicht weiter.",
   "directory.edit": "Bearbeiten",
@@ -2184,6 +2193,14 @@ export const de: Messages = {
   "home.owner.health.paused": "Pausiert",
   "home.owner.week": "Läufe diese Woche: {runs}. Korrigiert und wiederholt: {corrected}.",
   "home.owner.ask": "{name} fragen",
+  "home.owner.covers.purchasing": "Einkauf · Lieferanten, Angebote, Preise und Rechnungen",
+  "home.owner.covers.sales": "Vertrieb · Angebote, Nachfassen und Ihr CRM",
+  "home.owner.covers.receivables": "Zahlungseingang · überfällige Rechnungen und zugesagte Termine",
+  "home.owner.covers.bookkeeping":
+    "Buchhaltung · Bank- und Kartenumsätze, Ihre Bücher und der Abgleich",
+  "home.owner.covers.marketing": "Marketing · Ihre Website, Suche und Inhalte",
+  "home.owner.covers.general":
+    "Betrieb · Erinnerungen, Zeiterfassung und Aufgaben zwischen den Bereichen",
   "home.ideas": "Ideen für Sie",
   "home.ideas.ask": "Fragen Sie uns dazu",
   "home.ideas.prompt": "Erzählen Sie mir mehr über {title}.",
@@ -2196,6 +2213,11 @@ export const de: Messages = {
   "home.agents": "Ihre Agenten",
   "home.needsYou": "Braucht Sie",
   "home.openInbox": "Posteingang öffnen",
+  "home.goLive.title": "Checkliste für den Livegang der Agenten",
+  "home.goLive.needs": {
+    one: "Braucht 1 Sache von Ihnen.",
+    other: "Braucht {count} Dinge von Ihnen.",
+  },
   "home.moreInInbox": {
     one: "{count} weiterer im Posteingang",
     other: "{count} weitere im Posteingang",
@@ -2636,6 +2658,7 @@ export const de: Messages = {
   "adjust.unchanged": "{label} ist bereits {value}.", // fluent review
   "adjust.requested":
     "Das geht über unsere Einrichtung hinaus, daher kam es als Anfrage Nr. {number} zu uns. Wir antworten dort.", // fluent review
+  "agent.openReport": "Ganzen Bericht öffnen",
   "agent.about": "Was {name} macht",
   "agent.aboutNone": "Für {name} gibt es noch keine Beschreibung.",
   "agent.status": "Status",
@@ -3310,6 +3333,9 @@ export const de: Messages = {
   "bookkeeping.recon.method.group": "Summe passt",
   "bookkeeping.recon.method.model": "Unser Vorschlag",
   "bookkeeping.recon.method.person": "Von Ihnen zugeordnet",
+  "bookkeeping.recon.method.counterparty": "Gleicher Partner und Betrag",
+  "bookkeeping.recon.method.partial": "Teilzahlung",
+  "bookkeeping.recon.method.similar": "Ähnliche Namen",
   "bookkeeping.recon.unmatch": "Rückgängig",
   "bookkeeping.recon.add": "Hinzufügen, was einer Seite fehlt",
   "bookkeeping.recon.addSide": "Seite",
@@ -4093,9 +4119,13 @@ export const de: Messages = {
 
   // ── setup: live ── Getting started: Go live (SU6)
   "setup.live.none": "Kein Agent wartet darauf, live zu gehen.",
-  "setup.live.pick": "Wählen Sie einen Agenten, um seinen Umfang zu lesen.",
+  "setup.live.pick":
+    "Jeder Agent hat seinen eigenen Umfang und wird einzeln unterschrieben. Wählen Sie einen, um ihn zu lesen und zu unterschreiben.",
   "setup.live.signed": "Unterschrieben",
   "setup.live.toSign": "Zu unterschreiben",
+  "setup.live.agents": "Ihre Agenten",
+  "setup.live.others": "Ihre anderen Agenten",
+  "setup.live.signOff": "Freigabe für {agent}",
   "setup.live.eyebrow": "Umfang · {agent} · Version {version}",
   "setup.live.does": "Was er tut",
   "setup.live.reads": "Was er liest",
@@ -4118,19 +4148,20 @@ export const de: Messages = {
   "setup.live.yourLead": "Ihr Ansprechpartner",
   "setup.live.checkedBy": "Geprüft von {lead}, Ihrem Ansprechpartner",
   "setup.live.sign": "Unterschreiben",
-  "setup.live.next": "Wie es weitergeht",
-  "setup.live.next.today": "Heute",
-  "setup.live.next.todayBody": "Sie unterschreiben den Umfang.",
-  "setup.live.next.start": "Danach",
+  "setup.live.next": "Schritte bis zum Livegang",
+  "setup.live.next.sign": "Umfang unterschreiben",
+  "setup.live.next.signYou": "Sie unterschreiben ihn oben.",
+  "setup.live.next.signAdmin": "Ihr Admin unterschreibt ihn.",
+  "setup.live.next.signedBy": "Unterschrieben von {name}.",
+  "setup.live.next.you": "Sie",
+  "setup.live.next.start": "Testphase starten",
   "setup.live.next.startBody": "{lead} startet die Testphase. Sie beginnt nie von selbst.",
-  "setup.live.next.trial": "{days} Tage",
+  "setup.live.next.trial": "Testphase von mindestens {days} Tagen",
   "setup.live.next.trialBody":
     "Sie unterschreiben jede Änderung auf Ihrem Schreibtisch, bevor sie gemacht wird. Stimmt etwas nicht, sagen Sie es direkt beim Eintrag.",
-  "setup.live.next.checkin": "Tag 7",
-  "setup.live.next.checkinBody": "Ein kurzes Gespräch mit {lead}.",
-  "setup.live.next.after": "Nach der Testphase",
+  "setup.live.next.after": "Live gehen",
   "setup.live.next.afterBody":
-    "Sie entscheiden, was ohne Rückfrage laufen darf. Freigaben bleiben aktiv, solange Sie sie nicht ändern.",
+    "Am Ende der Testphase geben Sie den Livegang frei, oder die Testphase geht weiter. Freigaben bleiben aktiv, solange Sie sie nicht ändern.",
   "setup.live.fromCall": "Aus unserem Gespräch: bitte prüfen",
   // (end setup: live)
   // §1.216: books health
@@ -4349,4 +4380,174 @@ export const de: Messages = {
   "lockdown.lock": "Unser Konto sperren",
   "lockdown.locking": "Wird gesperrt…",
   "lockdown.lockFailed": "Wir konnten es nicht sperren. Bitte versuchen Sie es noch einmal.",
+  // ── Einen Agenten bereit machen (docs/agent-setup-plan.md AS5) ──
+  "agentSetup.title": "{agent} bereit machen",
+  "agentSetup.sub": {
+    one: "1 Punkt, etwa {minutes} Minuten. In beliebiger Reihenfolge; Sie können hier jederzeit weitermachen.",
+    other:
+      "{count} Punkte, etwa {minutes} Minuten. In beliebiger Reihenfolge; Sie können hier jederzeit weitermachen.",
+  },
+  "agentSetup.subDone": "Alles, was er von Ihnen braucht, ist erledigt.",
+  "agentSetup.leadAsk":
+    "Meist geht es darum, wer was macht. Fragen Sie Sloan zu allem, was nicht klar ist.",
+  "agentSetup.lead": "{name}, Ihre Ansprechperson bei Mezonas",
+  "agentSetup.readOnly": "Ihr Admin beantwortet diese Punkte. Sie sehen, wo jeder einzelne steht.",
+  "agentSetup.tickHint": "Haken Sie Punkte an, um sie an jemand anderen zu senden.",
+  "agentSetup.ticked": { one: "1 Punkt angehakt.", other: "{count} Punkte angehakt." },
+  "agentSetup.tick": "„{item}“ an jemand anderen senden",
+  "agentSetup.sendThese": "Diese senden",
+  "agentSetup.send": "An jemand anderen senden",
+  "agentSetup.later": "Später",
+  "agentSetup.done": "Erledigt",
+  "agentSetup.next": "Weiter",
+  "agentSetup.group.trial": "Vor der Testphase",
+  "agentSetup.group.live": "Vor dem Livegang",
+  "agentSetup.group.optional": "Optional",
+  "agentSetup.left": "{left} von {total} offen",
+  "agentSetup.holdsNothing": "Hält nichts auf",
+  "agentSetup.minutes": { one: "Etwa 1 Minute", other: "Etwa {count} Minuten" },
+  "agentSetup.adminOnly": "Nur Ihr Admin kann das ausfüllen",
+  "agentSetup.allDone": "Alles vor der Testphase ist erledigt.",
+  "agentSetup.someone": "jemand aus Ihrem Team",
+  "agentSetup.state.done": "Erledigt",
+  "agentSetup.state.doneBy": "Erledigt von {name}, {date}",
+  "agentSetup.state.doneByName": "Erledigt von {name}",
+  "agentSetup.state.us": "Aus unserem Gespräch: bitte prüfen",
+  "agentSetup.state.platform": "Von uns eingestellt",
+  "agentSetup.state.notNeeded": "Nicht nötig",
+  "agentSetup.state.waiting": "Wartet auf {name}",
+  "agentSetup.state.waitingSince": "Wartet auf {name} · gefragt am {date}",
+  "agentSetup.connect": "Verbinden",
+  "agentSetup.account.yes": "Ja, das sind wir",
+  "agentSetup.account.change": "Nein, ändern",
+  "agentSetup.pickPeople": "Personen wählen",
+  "agentSetup.senders.add": "Jemanden hinzufügen",
+  "agentSetup.senders.team": "Ihr Team",
+  "agentSetup.senders.directory": "Ihr Verzeichnis",
+  "agentSetup.senders.now": {
+    one: "1 Person kann ihm Arbeit senden: {names}",
+    other: "{count} Personen können ihm Arbeit senden: {names}",
+  },
+  "agentSetup.inbound.sent": "Ich habe sie gesendet",
+  "agentSetup.inbound.notYet":
+    "Von Ihren Leuten ist dort noch nichts angekommen. Das kann eine Minute dauern.",
+  "agentSetup.inbound.arrived": "Angekommen von {name}, {date}",
+  "agentSetup.try.open": "Ausprobieren",
+  "agentSetup.try.last": "Ausprobiert an „{title}“",
+  "agentSetup.scope.open": "Lesen und unterschreiben",
+  "agentSetup.scope.read": "Noch einmal lesen",
+  "agentSetup.last.title": "{agent} ist bereit für die Testphase",
+  "agentSetup.last.titleOpen": "Wie es weitergeht",
+  "agentSetup.last.sub": "Alles, was er von {client} braucht, ist erledigt.",
+  "agentSetup.last.subOpen": {
+    one: "1 Punkt vor der Testphase ist noch offen.",
+    other: "{count} Punkte vor der Testphase sind noch offen.",
+  },
+  "agentSetup.last.heading": "Wie es weitergeht",
+  "agentSetup.last.start":
+    "{lead} startet die Testphase in den nächsten Tagen. Wir schreiben Ihnen, wenn sie beginnt.",
+  "agentSetup.last.startNoLead":
+    "Ihre Ansprechperson bei Mezonas startet die Testphase in den nächsten Tagen. Wir schreiben Ihnen, wenn sie beginnt.",
+  "agentSetup.last.started": "Die Testphase hat begonnen.",
+  "agentSetup.last.signs":
+    "In der Testphase wartet jede Änderung, die er vorbereitet, auf eine Unterschrift am Desk. Nichts erreicht Ihre Tools, bevor es unterschrieben ist. Die ersten erwarten Sie am Tag nach dem Start.",
+  "agentSetup.last.signsBy":
+    "In der Testphase wartet jede Änderung, die er vorbereitet, darauf, dass {names} sie am Desk unterschreibt. Nichts erreicht Ihre Tools, bevor es unterschrieben ist. Die ersten erwarten Sie am Tag nach dem Start.",
+  "agentSetup.last.end": "Am Ende der Testphase entscheiden Sie, ob er weitermacht.",
+  "agentSetup.last.back": "Zurück zur Liste",
+  "agentSetup.card.eyebrow": "Wird eingerichtet",
+  "agentSetup.card.title": {
+    one: "{agent} braucht 1 Punkt von Ihnen",
+    other: "{agent} braucht {count} Punkte von Ihnen",
+  },
+  "agentSetup.card.minutes": {
+    one: "Etwa 1 Minute, in beliebiger Reihenfolge.",
+    other: "Etwa {count} Minuten, in beliebiger Reihenfolge.",
+  },
+  "agentSetup.card.lead": "{name}, Ihre Ansprechperson bei Mezonas, hat ihn für Sie eingerichtet.",
+  "agentSetup.card.open": "Bereit machen",
+  // AS6: Sloan on each setup item.
+  "agentSetup.askSloan": "Sloan fragen",
+  "agentSetup.askSloanAbout": "Sloan zu „{item}“ fragen",
+  "agentSetup.sloanPrefill": "Was bedeutet das?",
+  "agentSetup.state.viaSloan": "Im Gespräch mit Sloan gewählt",
+  "sloanPanel.about": "Zu: {item} · {agent}",
+  "sloanOffer.label": "Ihre Auswahl",
+  "sloanOffer.backup": "{names}, Vertretung {backups}",
+  "sloanOffer.noBackup": "{names}, keine Vertretung",
+  "sloanOffer.someoneElse": "Jemand anderes",
+  "sloanOffer.somethingElse": "Etwas anderes",
+  "sloanOffer.yes": "Ja, das stimmt",
+  "sloanOffer.account": "Ja, es ist {account}",
+  "sloanOffer.settled": "Das ist erledigt. Sie können es in der Liste ändern.",
+  "sloanOffer.adminOnly": "Nur Ihr Admin kann das auswählen.",
+  "sloanOffer.readOnly": "Das beantwortet jemand anderes in Ihrem Team.",
+  // ── Send items to a colleague (docs/agent-setup-plan.md AS7) ──
+  "agentSetup.today": "heute",
+  "agentSetup.sendCount": { one: "1 Punkt senden", other: "{count} Punkte senden" },
+  "agentSetup.sendAgain": "Erneut senden",
+  "agentSetup.sent": {
+    one: "1 Punkt an {name} gesendet. Sie sehen hier, wenn er erledigt ist.",
+    other: "{count} Punkte an {name} gesendet. Sie sehen hier, wenn jeder erledigt ist.",
+  },
+  "agentSetup.sentInvited": {
+    one: "1 Punkt an {name} gesendet, mit einer Einladung. Sie sehen hier, wenn er erledigt ist.",
+    other:
+      "{count} Punkte an {name} gesendet, mit einer Einladung. Sie sehen hier, wenn jeder erledigt ist.",
+  },
+  "agentSetup.sentNoEmail":
+    "Wir konnten {name} von hier keine E-Mail senden. Sagen Sie ihnen, dass es auf ihrer Liste steht.",
+  "agentSetup.state.sent": "Wartet auf {name} · gesendet {date}",
+  "agentSetup.mine.yours": {
+    one: "1 davon wurde an Sie gesendet.",
+    other: "{count} davon wurden an Sie gesendet.",
+  },
+  "agentSetup.mine.open": "Nur Ihre ansehen",
+  "agentSetup.mine.title": "Helfen Sie, {agent} einzurichten",
+  "agentSetup.mine.sub": {
+    one: "{name} bittet Sie um 1 Sache, etwa {minutes} Minuten.",
+    other: "{name} bittet Sie um {count} Dinge, etwa {minutes} Minuten.",
+  },
+  "agentSetup.mine.subNoOne": {
+    one: "Sie wurden um 1 Sache gebeten, etwa {minutes} Minuten.",
+    other: "Sie wurden um {count} Dinge gebeten, etwa {minutes} Minuten.",
+  },
+  "agentSetup.mine.none": "Hier wurde Ihnen nichts gesendet.",
+  "agentSetup.mine.all": "Die ganze Liste ansehen",
+  "agentSetup.mine.thanks": "Danke",
+  "agentSetup.mine.thanksName": "Danke, {name}",
+  "agentSetup.mine.seen": "{name} sieht, dass es erledigt ist. Mehr brauchen wir nicht von Ihnen.",
+  "agentSetup.mine.seenNoOne":
+    "Ihr Team sieht, dass es erledigt ist. Mehr brauchen wir nicht von Ihnen.",
+  "agentSetup.sendSheet.only": "Sie sehen nur diese Punkte.",
+  "agentSetup.sendSheet.items": "Punkte",
+  "agentSetup.sendSheet.to": "An",
+  "agentSetup.sendSheet.notListed": "Jemand, der nicht aufgeführt ist",
+  "agentSetup.sendSheet.name": "Name",
+  "agentSetup.sendSheet.email": "E-Mail",
+  "agentSetup.sendSheet.note": "Eine Notiz (optional)",
+  "agentSetup.sendSheet.preview": "Die E-Mail",
+  "agentSetup.sendSheet.sendTo": "An {name} senden",
+  "agentSetup.sendSheet.sendIt": "Senden",
+  "agentSetup.sendSheet.askAdminNew":
+    "Bitten Sie {admin}, die Person einzuladen: Nur Ihr Admin lädt neue Personen ein.",
+  "agentSetup.sendSheet.askAdmin":
+    "Bitten Sie {admin}, {name} einzuladen: Nur Ihr Admin lädt neue Personen ein.",
+  "agentSetup.sendSheet.readOnly":
+    "{name} kann hier nur lesen und diese daher nicht beantworten. Ihr Admin kann das unter Team ändern.",
+  "agentSetup.sendSheet.onlyAdmins":
+    "Nur ein Admin kann {what} beantworten. Senden Sie es an einen Admin oder beantworten Sie es selbst.",
+  "agentSetup.sendSheet.newHelp":
+    "Wir fügen die Person als Mitarbeitende in Ihr Verzeichnis ein und laden sie zu Mezonas von {client} ein.",
+  "agentSetup.sendSheet.invites":
+    "{name} hat noch keinen Zugang. Mit dem Senden wird die Person zu Mezonas von {client} eingeladen (als Admin können Sie das).",
+  "agentSetup.sendSheet.canSignIn": "{name} kann sich anmelden.",
+  "agentSetup.sendSheet.invited":
+    "{name} ist eingeladen, hat sich aber noch nicht angemeldet. Der Link in der E-Mail schließt das ab.",
+  "agentSetup.sendSheet.role.admin": "Admin",
+  "agentSetup.sendSheet.role.team": "Team",
+  "agentSetup.sendSheet.role.employee": "Mitarbeitende",
+  "agentSetup.sendSheet.login.yes": "kann sich anmelden",
+  "agentSetup.sendSheet.login.invited": "eingeladen",
+  "agentSetup.sendSheet.login.no": "noch kein Zugang",
 };

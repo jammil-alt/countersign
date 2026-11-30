@@ -42,7 +42,7 @@ import { useApi, useApiClient } from "../../api/useApi";
 import { useI18n } from "../../i18n/i18n";
 import { ChangeTables } from "../../inbox/ChangePanel";
 import { changeHeading } from "../../inbox/change";
-import { InboxCard, type ResolveInput } from "../../inbox/InboxCard";
+import { InboxCard, type ResolveInput, SummaryText } from "../../inbox/InboxCard";
 import { SourceLinks, sourcesOf } from "../../records/SourceLinks";
 // P-6
 import { ConversationControls } from "../../runs/ConversationControls";
@@ -66,7 +66,16 @@ import { AgentBadge } from "../../ui/badges";
 import { ErrorBoundary } from "../../ui/ErrorBoundary";
 import { Progress } from "../../ui/motion";
 import { Loaded, Page, PageGrid, Section } from "../../ui/page";
-import { Badge, Button, Card, EmptyState, ErrorNotice, PageHeader, Tag } from "../../ui/primitives";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorNotice,
+  MoreDetails,
+  PageHeader,
+  Tag,
+} from "../../ui/primitives";
 import { SkeletonCard, SkeletonLine } from "../../ui/skeleton";
 import { StatusChip } from "../../ui/status";
 import { type StepItem, StepList, type StepState } from "../../ui/steps";
@@ -162,7 +171,11 @@ function RunFrameSkeleton({
     return (
       <Page testId="ops-run-skeleton">
         <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-          <Link to="/ops/runs" className="text-link hover:underline" data-testid="ops-run-back">
+          <Link
+            to="/ops/runs"
+            className="ui-link text-link hover:underline"
+            data-testid="ops-run-back"
+          >
             Runs
           </Link>
         </nav>
@@ -173,12 +186,16 @@ function RunFrameSkeleton({
   return (
     <Page testId="ops-run-skeleton">
       <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-        <Link to="/ops/runs" className="text-link hover:underline" data-testid="ops-run-back">
+        <Link
+          to="/ops/runs"
+          className="ui-link text-link hover:underline"
+          data-testid="ops-run-back"
+        >
           Runs
         </Link>
         <span aria-hidden>/</span>
         {row ? (
-          <Link to={`/ops/clients/${row.tenantId}`} className="hover:underline">
+          <Link to={`/ops/clients/${row.tenantId}`} className="ui-link hover:underline">
             {clientName ?? "Client"}
           </Link>
         ) : (
@@ -338,11 +355,15 @@ export function OpsRunScreen() {
   return (
     <Page testId="ops-run">
       <nav className="ds-crumbs flex-wrap" aria-label="Breadcrumb">
-        <Link to="/ops/runs" className="text-link hover:underline" data-testid="ops-run-back">
+        <Link
+          to="/ops/runs"
+          className="ui-link text-link hover:underline"
+          data-testid="ops-run-back"
+        >
           Runs
         </Link>
         <span aria-hidden>/</span>
-        <Link to={`/ops/clients/${run.tenantId}`} className="hover:underline">
+        <Link to={`/ops/clients/${run.tenantId}`} className="ui-link hover:underline">
           {clientName}
         </Link>
         <span aria-hidden>/</span>
@@ -554,7 +575,7 @@ function WaitingBlock({
   };
   const more = wait.items.length > 1 ? ` · ${plural(wait.items.length, "item", "items")}` : "";
   return (
-    <Card pad testId="ops-run-waiting" className="mb-4">
+    <Card testId="ops-run-waiting" className="mb-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
@@ -608,7 +629,7 @@ function WaitingBlock({
         ) : (
           <Link
             to={`/ops/inbox?assigned=all&client=${data.run.tenantId}`}
-            className="text-sm text-link underline"
+            className="ui-link text-sm text-link underline"
             data-testid="ops-run-waiting-where"
           >
             See it in Escalations
@@ -851,7 +872,7 @@ function Timeline({
           {handoffRunOf(s) ? (
             <Link
               to={`/ops/runs/${handoffRunOf(s)}`}
-              className="text-sm text-link hover:underline"
+              className="ui-link text-sm text-link hover:underline"
               data-testid={`ops-run-step-handoff-${r.key}`}
             >
               Open run {shortRunId(handoffRunOf(s) ?? "")}
@@ -951,7 +972,6 @@ function Timeline({
         </span>
       }
       testId="ops-run-checklist"
-      pad
     >
       {/* Agent motion (§1.106): while the run goes, how far through its steps it is. */}
       {run.status === "running" && stepRows.length > 0 ? (
@@ -1020,7 +1040,7 @@ function ToolCallsBlock({ calls }: { calls: RunDetail["toolCalls"] }) {
 function HandedOffFrom({ from }: { from: NonNullable<RunDetail["handedOffFrom"]> }) {
   return (
     <span data-testid="ops-run-handoff">
-      <Link to={`/ops/runs/${from.fromRunId}`} className="text-link hover:underline">
+      <Link to={`/ops/runs/${from.fromRunId}`} className="ui-link text-link hover:underline">
         Handed off from {from.fromAgent} (run {shortRunId(from.fromRunId)})
       </Link>
       {from.at ? ` · started at ${from.at}` : null}
@@ -1056,7 +1076,7 @@ function AboutRun({
         <Link
           key="agent"
           to={`/ops/clients/${run.tenantId}/agents/${agent.slug}`}
-          className="text-link hover:underline"
+          className="ui-link text-link hover:underline"
         >
           {agent.name}
           {data.version ? ` v${data.version}` : ""}
@@ -1087,7 +1107,7 @@ function AboutRun({
     ],
   ];
   return (
-    <Card title="About this run" pad testId="ops-run-about">
+    <Card title="About this run" testId="ops-run-about">
       <dl className="ops-facts">
         {facts.map(([label, value]) => (
           <div key={label} className="contents">
@@ -1110,11 +1130,11 @@ function NextStep({ run }: { run: RunDetail["run"] }) {
       ? "A browser login waits for a person at the client to release it."
       : "A tool's sign-in failed. Only the client can sign in again, from their portal. Nothing was written.";
   return (
-    <Card pad testId="ops-run-next">
+    <Card testId="ops-run-next">
       <p className="text-sm text-ink">{text}</p>
       <Link
         to={`/ops/clients/${run.tenantId}/connections`}
-        className="mt-2 inline-block text-sm text-link underline"
+        className="ui-link mt-2 inline-block text-sm text-link underline"
       >
         Open the client's connections
       </Link>
@@ -1140,6 +1160,7 @@ function SameError({ run }: { run: RunDetail["run"] }) {
   if (others.length === 0) return null;
   return (
     <Card
+      flush
       titleAbove
       title="Same error elsewhere"
       meta={errorKeyWords(key)}
@@ -1240,7 +1261,7 @@ function ActionPanel({
     text = `Approved ${shortTime(action.approvedAt)}${action.approvedBy ? "" : " automatically"}.`;
   else text = "";
   return (
-    <Card testId={`ops-run-action-${action.id}`}>
+    <Card flush testId={`ops-run-action-${action.id}`}>
       <div className="ui-card__head">
         <div className="min-w-0">
           <h3 className="font-medium text-ink">{heading.title}</h3>
@@ -1254,8 +1275,27 @@ function ActionPanel({
           {badge.label}
         </Badge>
       </div>
-      <div className="ui-card__body">
-        <ChangeTables before={action.before} input={action.input} display={action.display?.tool} />
+      <div className="ui-card__body flex flex-col gap-3">
+        {/* Owner, 2026-11-30: the change in a sentence or two, its fields folded under it. Until
+            the summary is written (a minute or so), or where none is, the fields show as before. */}
+        {action.summary ? (
+          <>
+            <SummaryText text={action.summary} testId="ops-run-action-summary" />
+            <MoreDetails testId="ops-run-action-details">
+              <ChangeTables
+                before={action.before}
+                input={action.input}
+                display={action.display?.tool}
+              />
+            </MoreDetails>
+          </>
+        ) : (
+          <ChangeTables
+            before={action.before}
+            input={action.input}
+            display={action.display?.tool}
+          />
+        )}
       </div>
       <div className="ui-card__foot justify-between">
         <p className="text-sm text-ink-muted">{text}</p>
@@ -1303,6 +1343,7 @@ function OversightList({
     <div className="flex flex-col gap-4" data-testid="ops-run-oversight">
       {decisions.map((d) => (
         <Card
+          flush
           key={d.id}
           title={`${OWNER_ACTION_WORDS[d.action]} ${OVERSIGHT_CAUSE_WORDS[d.cause]}`}
           meta={shortTime(d.createdAt)}
@@ -1326,7 +1367,7 @@ function OversightList({
             ) : null}
             {d.inboxItemId ? (
               <p className="text-sm">
-                <Link to="/ops/inbox" className="text-link underline">
+                <Link to="/ops/inbox" className="ui-link text-link underline">
                   It asked a person
                 </Link>
               </p>
@@ -1379,7 +1420,7 @@ export function failureText(error: unknown, names: StepNames): string | null {
 
 function RunLog({ data, names }: { data: RunDetail; names: StepNames }) {
   return (
-    <Card testId="ops-run-log">
+    <Card flush testId="ops-run-log">
       <details className="ops-row block">
         <summary className="cursor-pointer text-ink">Trigger</summary>
         <div className="mt-3">

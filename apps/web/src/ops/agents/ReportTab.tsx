@@ -21,7 +21,7 @@ function OpsExtras({ report }: { report: OpsAgentReport }) {
         {report.errors.length === 0 ? (
           <p className="text-sm text-ink-muted">No failed runs in this period.</p>
         ) : (
-          <Card>
+          <Card flush>
             <div className="dt dt-ana overflow-x-auto">
               <table>
                 <thead>
@@ -34,7 +34,7 @@ function OpsExtras({ report }: { report: OpsAgentReport }) {
                   {report.errors.map((e) => (
                     <tr key={e.key}>
                       <td>
-                        <Link to={runsLink(e.filter)} className="font-mono hover:underline">
+                        <Link to={runsLink(e.filter)} className="ui-link font-mono hover:underline">
                           {e.key}
                         </Link>
                       </td>

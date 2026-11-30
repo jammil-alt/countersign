@@ -69,7 +69,7 @@ export function RecordRuns({
         </EmptyState>
       ) : null}
       {data && data.runs.length > 0 ? (
-        <Card>
+        <Card flush>
           <ul>
             {data.runs.map((r) => (
               <RunLine key={r.id} run={r} href={runHref(r.id)} testId={`${testId}-${r.id}`} />
@@ -92,7 +92,10 @@ function RunLine({ run, href, testId }: { run: RecordRun; href: string; testId: 
         <div className="min-w-0">
           <Link
             to={href}
-            className={cx("font-medium text-ink hover:underline", !title && "font-mono text-sm")}
+            className={cx(
+              "ui-link font-medium text-ink hover:underline",
+              !title && "font-mono text-sm",
+            )}
           >
             {title ?? shortRunId(run.id)}
           </Link>

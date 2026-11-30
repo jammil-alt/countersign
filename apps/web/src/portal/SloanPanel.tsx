@@ -4,6 +4,9 @@
 // head always says who you are talking to (name, role, and that it is a Mezonas agent), so nobody
 // takes an agent for a person or one agent for another. Earlier conversations can be picked up,
 // and the full history is at /sloan.
+// AS6 (docs/agent-setup-plan.md §6): "Ask Sloan" on an item of an agent's setup list opens a new
+// conversation told which agent and item it is about, with a context line ("About: <item> ·
+// <agent>"); each message sent from it carries the item, so Sloan reads that item.
 
 import { AREA_OWNER_WORDS, type PortalThread } from "@countersign/core";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
@@ -18,11 +21,21 @@ import { SideSheet } from "../ui/sheet";
 import { PORTAL_PATHS } from "./paths";
 import { Conversation } from "./screens/Sloan";
 
+/** AS6: the setup item a conversation is about, with its names for the context line. */
+export interface SloanAbout {
+  agentId: string;
+  itemId: string;
+  item: string;
+  agent: string;
+}
+
 /** Who the panel opens on, and with what in the box. */
 export interface PanelOpen {
   /** One of the client's agents (an area owner); absent: Sloan. */
   ownerId?: string | undefined;
   prefill?: string | undefined;
+  /** AS6: opened from a setup item: a new conversation with Sloan about it. */
+  about?: SloanAbout | undefined;
 }
 
 interface PanelState {
@@ -31,6 +44,7 @@ interface PanelState {
   threadId: string | null;
   ownerId: string | null;
   prefill: string;
+  about: SloanAbout | null;
   /** Bumped on each open, so the box takes a new prefill. */
   key: number;
 }
@@ -53,6 +67,7 @@ export function SloanPanelProvider({ children }: { children: ReactNode }) {
     threadId: null,
     ownerId: null,
     prefill: "",
+    about: null,
     key: 0,
   });
   const open = useCallback((what: string | PanelOpen = {}) => {
@@ -60,8 +75,10 @@ export function SloanPanelProvider({ children }: { children: ReactNode }) {
     setState((s) => ({
       open: true,
       threadId: null,
-      ownerId: o.ownerId ?? null,
+      // A setup item's question goes to Sloan, never to an area owner.
+      ownerId: o.about ? null : (o.ownerId ?? null),
       prefill: o.prefill ?? "",
+      about: o.about ?? null,
       key: s.key + 1,
     }));
   }, []);
@@ -76,7 +93,17 @@ export function SloanPanelProvider({ children }: { children: ReactNode }) {
           threadId={state.threadId}
           ownerId={state.ownerId}
           prefill={state.prefill}
-          onPick={(threadId) => setState((s) => ({ ...s, threadId, key: s.key + 1, prefill: "" }))}
+          about={state.about}
+          onPick={(threadId, keepAbout = false) =>
+            setState((s) => ({
+              ...s,
+              threadId,
+              key: s.key + 1,
+              prefill: "",
+              // The conversation a setup item started stays about it; another picked is not.
+              about: keepAbout ? s.about : null,
+            }))
+          }
           onClose={close}
         />
       ) : null}
@@ -91,13 +118,15 @@ function SloanPanel({
   threadId,
   ownerId,
   prefill,
+  about,
   onPick,
   onClose,
 }: {
   threadId: string | null;
   ownerId: string | null;
   prefill: string;
-  onPick: (threadId: string | null) => void;
+  about: SloanAbout | null;
+  onPick: (threadId: string | null, keepAbout?: boolean) => void;
   onClose: () => void;
 }) {
   const { t, fmt, locale } = useI18n();
@@ -105,7 +134,9 @@ function SloanPanel({
   const words = AREA_OWNER_WORDS[locale] ?? AREA_OWNER_WORDS.en;
   const threads = useApi(apiRoutes.portalThreads, { query: { subject: "account" } });
   const all = [...(threads.data?.threads ?? [])].sort((a, b) => lastActive(b) - lastActive(a));
-  const [fresh, setFresh] = useState(false);
+  // DECISION (AS6): opened from a setup item, the panel starts a new conversation about it, so
+  // what Sloan reads as "the item asked about" is never another conversation's.
+  const [fresh, setFresh] = useState(about !== null && threadId === null);
   // The conversation shown: the one picked, else the newest with whoever the panel opened on.
   const picked = threadId ? all.find((th) => th.id === threadId) : undefined;
   const withWhom = picked ? (picked.owner?.id ?? null) : ownerId;
@@ -147,6 +178,11 @@ function SloanPanel({
       testId="portal-sloan-panel"
       tabs={
         <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
+          {about ? (
+            <p className="w-full text-sm text-ink-muted" data-testid="portal-sloan-panel-about">
+              {t("sloanPanel.about", { item: about.item, agent: about.agent })}
+            </p>
+          ) : null}
           {all.length > 0 ? (
             <Select
               aria-label={t("sloan.past")}
@@ -171,7 +207,7 @@ function SloanPanel({
           </Button>
           <Link
             to={current ? `${PORTAL_PATHS.sloan}/${current}` : PORTAL_PATHS.sloan}
-            className="text-sm"
+            className="ui-link text-sm"
             onClick={onClose}
             data-testid="portal-sloan-panel-page"
           >
@@ -185,9 +221,10 @@ function SloanPanel({
         threadId={current}
         start={start}
         prefill={prefill}
+        about={about ? { agentId: about.agentId, itemId: about.itemId } : undefined}
         onStarted={(id) => {
           setFresh(false);
-          onPick(id);
+          onPick(id, true);
         }}
       />
     </SideSheet>

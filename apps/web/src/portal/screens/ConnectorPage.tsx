@@ -94,7 +94,7 @@ export function ConnectorPageScreen() {
   return (
     <Page testId="portal-connector">
       <nav className="text-sm text-ink-muted" aria-label={t("connectors.crumbs")}>
-        <Link to={PORTAL_PATHS.connectors} className="text-link hover:underline">
+        <Link to={PORTAL_PATHS.connectors} className="ui-link text-link hover:underline">
           {t("nav.connectors")}
         </Link>{" "}
         / {page.data?.connector.name ?? connector}
@@ -786,7 +786,7 @@ function UsedByRow({
       <div className="min-w-0 flex-1">
         <Link
           to={PORTAL_PATHS.agent(state.agent.id)}
-          className="font-medium text-ink hover:underline"
+          className="ui-link font-medium text-ink hover:underline"
         >
           {state.agent.name}
         </Link>

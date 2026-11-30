@@ -41,7 +41,7 @@ export function SecurityTab({ agentId }: { agentId: string }) {
         </span>
         <Link
           to={`${SECURITY_PATHS.evidence}?agent=${agentId}`}
-          className="ml-auto text-sm hover:underline"
+          className="ui-link ml-auto text-sm hover:underline"
           data-testid="assurance-evidence"
         >
           Evidence for an auditor

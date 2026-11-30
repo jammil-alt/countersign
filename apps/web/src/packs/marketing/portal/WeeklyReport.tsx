@@ -118,7 +118,7 @@ function WeeklyBody({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="flex flex-col gap-6" data-testid="portal-marketing-weekly-report">
-        <Card pad>
+        <Card>
           <p className="eyebrow">
             {t("marketing.weekly.week", { period: periodLabel(w.periodFrom, w.periodTo, intl) })}
           </p>
@@ -157,7 +157,7 @@ function WeeklyBody({
             <ol className="flex flex-col gap-2">
               {w.actions.map((a) => (
                 <li key={a.idx}>
-                  <Card pad>
+                  <Card>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <span className="text-ink">{a.text}</span>
                       <Badge
@@ -185,7 +185,7 @@ function WeeklyBody({
               ) : (
                 <Link
                   to={r.id === newest ? BASE : `${BASE}/${r.id}`}
-                  className="text-ink hover:underline"
+                  className="ui-link text-ink hover:underline"
                   data-testid={`portal-marketing-weekly-open-${r.id}`}
                 >
                   {periodLabel(r.periodFrom, r.periodTo, intl)}

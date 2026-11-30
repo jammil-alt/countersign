@@ -43,7 +43,7 @@ export function SetupOverview({ view }: { view: GettingStartedView }) {
         >
           {t("setup.trial.title")}
         </SectionLabel>
-        <Card>
+        <Card flush>
           {view.agents.map((a) => (
             <div
               key={a.agentId}
@@ -76,7 +76,7 @@ export function SetupOverview({ view }: { view: GettingStartedView }) {
         >
           {t("setup.chapters")}
         </SectionLabel>
-        <Card>
+        <Card flush>
           {CHAPTER_ORDER.map((key, i) => {
             const p = byKey.get(key);
             if (!p) return null;

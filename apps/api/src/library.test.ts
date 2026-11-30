@@ -315,6 +315,8 @@ describe.skipIf(!h)("the Library", () => {
         // Read, check the totals, ask a person; the Fork; the End that saves the reading.
         steps: 5,
         kinds: { do: 3, fork: 1, end: 1 },
+        // QA2 LB4: the skills its steps use, as the agent page's header counts them.
+        skills: 1,
         checks: { approval: 0, confer: 0, notify: 0 },
       },
     ]);

@@ -2,13 +2,20 @@
 // (the owner's v1 KPI tiles, design pass: runs done, changes, waiting on you, documents read), then
 // each agent and how it stands (name, what it does, state in its colour, the tools it works in,
 // its week's runs and changes, its last run in a line), and beside them what needs you: the top of
-// the Inbox and the supervisor's findings. A weekly summary card when a Weekly Table was sent, the
+// the Inbox, the supervisor's findings and, for the client admin, the agent go-live checklist (each
+// agent being set up and what it still needs from you). A weekly summary card when a Weekly Table was sent, the
 // lead's latest message and the latest work when there is any. Each fact once: what waits on you is
 // the gold tile (and the sidebar's badge), not a count on "Needs you" too; empty figures and
 // sections are left out. Read from `GET /api/table` (and
 // `/api/overview` for the findings, `/api/access` for each agent's tools, `/api/weekly` for the
 // summary). Never a bundle, an instruction, a prompt or a cost (invariant 11).
-import type { PortalAccessView, PortalFinding, TableView } from "@countersign/core";
+import {
+  type ClientSetupLine,
+  type PortalAccessView,
+  type PortalFinding,
+  setupRoutes,
+  type TableView,
+} from "@countersign/core";
 import { type FormEvent, lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { ResponseOf } from "../../api/client";
@@ -30,6 +37,7 @@ import {
   Button,
   buttonClass,
   Card,
+  CardGo,
   EmptyState,
   ErrorNotice,
   PageHeader,
@@ -111,6 +119,20 @@ export function HomeScreen() {
     data !== undefined && !data.services.some((s) => s.stage === "live" && !s.accountAgent);
   const findings = overview.data?.health?.findings ?? [];
   const sent = weekly.data?.table ?? null;
+  // AS5: the client admin's way in to an agent being set up, whether or not an intake is open.
+  // DECISION: asked only when the table shows an agent being set up (no stage yet, or on the
+  // bench) and the person is the client admin, so Home's calls don't go up for anyone else.
+  const isAdmin =
+    (session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0])?.role ===
+    "client_admin";
+  // AS5: the client admin's "<agent> needs N things from you", asked only while an agent is being
+  // set up. The table says so (`settingUp`): its services are only agents started (active or
+  // paused), so an agent not started yet, the very one being set up, is never among them.
+  const settingUp = isAdmin && data?.settingUp === true;
+  // The agent go-live checklist under "Needs you" (owner, 2026-11-30: a section there, not the
+  // first thing on the page): each agent being set up that needs something from this person.
+  const setups = useApi(setupRoutes.portalAgentSetups, settingUp ? {} : null);
+  const goLive = settingUp ? (setups.data?.agents ?? []).filter((a) => a.needs > 0) : [];
 
   return (
     <Page testId="portal-home">
@@ -148,10 +170,11 @@ export function HomeScreen() {
         rail={
           data ? (
             <>
-              {data.desk.open > 0 || findings.length > 0 ? (
+              {data.desk.open > 0 || findings.length > 0 || goLive.length > 0 ? (
                 <NeedsYou
                   desk={data.desk}
                   findings={findings}
+                  goLive={goLive}
                   tz={data.client.timezone}
                   onChange={table.reload}
                 />
@@ -319,24 +342,28 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
       to={PORTAL_PATHS.agent(s.id)}
       data-testid={`portal-service-${s.id}`}
       data-tone={tone}
-      className={`ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline hover:border-line-strong ${
+      className={`ui-cardlink ds-card flex min-w-0 flex-col gap-4 p-6 text-ink no-underline ${
         tone ? "ui-accent" : ""
       } ${chip.state === "setup" ? "border-dashed" : ""}`}
     >
+      {/* Staging, 2026-11-30: the name and what it does take the card's width, the state on its
+          own row under them, so a long stage ("Waiting for your approval to go live") never
+          squeezes the name to a word a line. */}
       <span className="flex items-start gap-3">
         <AgentBadge name={s.name} seed={s.id} />
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="type-subheading">{s.name}</span>
           {s.description ? (
             <span className="line-clamp-2 text-sm text-ink-muted">{s.description}</span>
           ) : null}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1.5">
-          <StatusChip state={chip.state} testId={`table-agent-state-${s.id}`}>
-            {chip.label}
-          </StatusChip>
-          {stage ? <Tag>{stage}</Tag> : null}
-        </span>
+        <CardGo />
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <StatusChip state={chip.state} testId={`table-agent-state-${s.id}`}>
+          {chip.label}
+        </StatusChip>
+        {stage ? <Tag>{stage}</Tag> : null}
       </span>
       {tools.length > 0 ? (
         <span className="flex flex-wrap gap-1.5" data-testid={`home-agent-tools-${s.id}`}>
@@ -451,13 +478,12 @@ function WeeklyCard({ table }: { table: SentWeekly }) {
       footer={
         <Link
           to={PORTAL_PATHS.weekly}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="home-weekly-open"
         >
           {t("home.weekly.open")}
         </Link>
       }
-      pad
     >
       {table.note ? (
         <>
@@ -480,11 +506,12 @@ function Latest({ recent }: { recent: TableView["recent"] }) {
   const { t } = i18n;
   return (
     <Card
+      flush
       titleAbove
       testId="table-latest"
       title={t("table.latest")}
       meta={
-        <Link to={PORTAL_PATHS.runs} className="text-sm text-link hover:underline">
+        <Link to={PORTAL_PATHS.runs} className="ui-link text-sm text-link hover:underline">
           {t("table.seeAllRuns")}
         </Link>
       }
@@ -520,11 +547,14 @@ export const NEEDS_YOU_ROWS = 3;
 function NeedsYou({
   desk,
   findings,
+  goLive,
   tz,
   onChange,
 }: {
   desk: TableView["desk"];
   findings: PortalFinding[];
+  /** The agents being set up that need something from this person (AS5). */
+  goLive: readonly ClientSetupLine[];
   tz: string;
   onChange: () => void;
 }) {
@@ -561,13 +591,14 @@ function NeedsYou({
     });
   return (
     <Card
+      flush
       titleAbove
       testId="table-desk"
       title={t("home.needsYou")}
       footer={
         <Link
           to={PORTAL_PATHS.inbox}
-          className="text-sm text-link hover:underline"
+          className="ui-link text-sm text-link hover:underline"
           data-testid="home-open-inbox"
         >
           {more > 0 ? t("home.moreInInbox", { count: more }) : t("home.openInbox")}
@@ -600,7 +631,47 @@ function NeedsYou({
           <FindingRow key={f.id} finding={f} />
         ))}
       </div>
+      {goLive.length > 0 ? <GoLiveChecklist agents={goLive} /> : null}
     </Card>
+  );
+}
+
+/**
+ * "Agent go-live checklist" (docs/agent-setup-plan.md AS5; owner, 2026-11-30): a section of
+ * "Needs you", one row per agent being set up with what it still needs from you, each opening
+ * "Get <agent> ready".
+ */
+function GoLiveChecklist({ agents }: { agents: readonly ClientSetupLine[] }) {
+  const { t } = useI18n();
+  return (
+    <section className="border-t border-line" data-testid="home-golive">
+      <h4 className="eyebrow px-6 pt-3 text-ink-muted">{t("home.goLive.title")}</h4>
+      <div className="divide-y divide-line">
+        {agents.map((a) => (
+          <div
+            key={a.agentId}
+            className="ui-accent ui-accent--left flex flex-col gap-2 px-6 py-3"
+            data-tone="signal"
+            data-testid={`agent-setup-card-${a.agentId}`}
+          >
+            <p className="font-medium text-ink">{a.name}</p>
+            <p className="text-sm text-ink-muted">
+              {t("home.goLive.needs", { count: a.needs })}{" "}
+              {t("agentSetup.card.minutes", { count: Math.max(1, a.minutes) })}
+            </p>
+            <span>
+              <Link
+                to={PORTAL_PATHS.agentSetup(a.agentId)}
+                className={buttonClass("primary", undefined, "sm")}
+                data-testid={`agent-setup-card-open-${a.agentId}`}
+              >
+                {t("agentSetup.card.open")}
+              </Link>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -763,7 +834,7 @@ function LeadNote({ lead }: { lead: NonNullable<TableView["lead"]> }) {
       ) : (
         <button
           type="button"
-          className="self-start text-sm text-copper-ink hover:underline"
+          className="ui-link self-start text-sm text-copper-ink hover:underline"
           onClick={() => {
             setOpen(true);
             setState("idle");
@@ -799,7 +870,7 @@ function FindingRow({ finding: f }: { finding: PortalFinding }) {
       {/* What to do, step by step, is on the item in the Inbox: Home stays a short list. */}
       <Link
         to={PORTAL_PATHS.inbox}
-        className="self-start text-sm text-link hover:underline"
+        className="ui-link self-start text-sm text-link hover:underline"
         data-testid={`portal-finding-open-${f.id}`}
       >
         {t("table.openItem")}
@@ -826,11 +897,16 @@ function Owners({ owners }: { owners: TableView["owners"] }) {
     <Section title={t("home.owners")} testId="home-owners">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {owners.map((o) => (
-          <Card key={o.id} pad testId={`home-owner-${o.area}`}>
+          <Card key={o.id} testId={`home-owner-${o.area}`}>
             <div className="flex items-center gap-3">
               <AgentBadge name={o.name} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="font-semibold text-ink">{o.name}</p>
+                {/* Owner feedback (2026-11-30): a name alone says nothing; say which area it
+                    looks after and what that covers, under the client's chosen name. */}
+                <p className="text-sm text-ink-muted" data-testid={`home-owner-covers-${o.area}`}>
+                  {t(`home.owner.covers.${o.area}`)}
+                </p>
               </div>
               <Badge tone={HEALTH_TONE[o.health]}>{t(`home.owner.health.${o.health}`)}</Badge>
             </div>
@@ -860,7 +936,7 @@ function Ideas({ ideas }: { ideas: TableView["ideas"] }) {
   const { t } = useI18n();
   const panel = useSloanPanel();
   return (
-    <Card pad title={t("home.ideas")} testId="home-ideas">
+    <Card title={t("home.ideas")} testId="home-ideas">
       <ul className="flex flex-col gap-3">
         {ideas.map((i) => (
           <li key={i.area} className="text-sm">
@@ -886,7 +962,7 @@ function QuickActions() {
   const { t } = useI18n();
   const panel = useSloanPanel();
   return (
-    <Card pad title={t("home.quick")} testId="home-quick">
+    <Card title={t("home.quick")} testId="home-quick">
       <div className="flex flex-col gap-2">
         <Link
           to={PORTAL_PATHS.contactsImport}

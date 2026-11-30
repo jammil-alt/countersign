@@ -509,7 +509,7 @@ function RunsResults({
           {data.runs.length === 0 ? (
             <EmptyState>{filtered ? t("runsPage.noMatch") : t("runs.empty")}</EmptyState>
           ) : (
-            <Card>
+            <Card flush>
               <RunsTable runs={data.runs} />
             </Card>
           )}
@@ -616,7 +616,10 @@ function RunsTable({ runs }: { runs: Run[] }) {
                   <Link
                     to={`${PORTAL_PATHS.runs}/${r.id}`}
                     data-testid={`portal-run-${r.id}-open`}
-                    className={cx("text-link hover:underline", !title && "font-mono text-sm")}
+                    className={cx(
+                      "ui-link text-link hover:underline",
+                      !title && "font-mono text-sm",
+                    )}
                   >
                     {title ?? shortRunId(r.id)}
                   </Link>

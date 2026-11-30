@@ -12,7 +12,7 @@ import {
   dec,
   MODEL_PROVIDER_NAMES,
   type ModelProvider,
-  providerModelName,
+  modelDisplayName,
   UNRECORDED_MODEL,
   type UsageFigures,
   type UsageModelRow,
@@ -224,7 +224,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
     return data.clients.map((c) => ({
       key: c.id,
       name: (
-        <Link to={`/ops/clients/${c.id}`} className="font-medium text-ink hover:underline">
+        <Link to={`/ops/clients/${c.id}`} className="ui-link font-medium text-ink hover:underline">
           {c.name}
         </Link>
       ),
@@ -239,7 +239,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
         <span className="flex flex-wrap items-center gap-2">
           <Link
             to={`/ops/clients/${a.client.id}/agents/${a.slug}`}
-            className="font-medium text-ink hover:underline"
+            className="ui-link font-medium text-ink hover:underline"
           >
             {a.name}
           </Link>
@@ -253,7 +253,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
           {a.template ? (
             <button
               type="button"
-              className="hover:text-ink hover:underline"
+              className="ui-link hover:text-ink hover:underline"
               onClick={() => onTemplate(a.template?.id ?? "")}
             >
               {a.template.name}
@@ -273,7 +273,7 @@ function rowsFor(view: View, data: UsageReport, onTemplate: (id: string) => void
       <button
         type="button"
         data-testid={`ops-usage-template-${t.id}`}
-        className="font-medium text-ink hover:underline"
+        className="ui-link font-medium text-ink hover:underline"
         onClick={() => onTemplate(t.id)}
       >
         {t.name}
@@ -569,7 +569,7 @@ function UsageReportView({
           title={data.byDay ? "Model cost by day" : "Model cost by month"}
           meta={data.byDay ? chartSpan(data) : undefined}
         >
-          <Card pad>
+          <Card>
             <LineChart points={fromFirstUsage(chartPoints(data))} testId="ops-usage-chart" />
           </Card>
         </Section>
@@ -710,8 +710,11 @@ function vendorUsage(v: UsageVendorRow): string {
   return plural(v.calls ?? 0, "model call");
 }
 
-/** A model row's name: its label, or what the row is when no record names a model. */
-function ModelName({ row, label }: { row: UsageModelRow; label: string | undefined }) {
+/**
+ * A model row's name ("Claude Sonnet 4.5", dated ids by their base model's name; the id is the
+ * tooltip, QA2 US1), or what the row is when no record names a model.
+ */
+function ModelName({ row }: { row: UsageModelRow }) {
   if (row.model === UNRECORDED_MODEL) {
     return (
       <span className="flex flex-col py-1">
@@ -726,7 +729,9 @@ function ModelName({ row, label }: { row: UsageModelRow; label: string | undefin
   const failed = row.failedCalls ?? 0;
   return (
     <span className="flex flex-col py-1">
-      <span className="text-ink">{label ?? providerModelName(row.model)}</span>
+      <span className="text-ink" title={row.model}>
+        {modelDisplayName(row.model)}
+      </span>
       <span className="text-sm text-ink-muted">
         {MODEL_PROVIDER_NAMES[row.provider as ModelProvider] ?? row.provider}
         {unpriced > 0
@@ -740,15 +745,13 @@ function ModelName({ row, label }: { row: UsageModelRow; label: string | undefin
 }
 
 /**
- * UI cleanup: the period's cost by model and by vendor. Models read by their label where the
- * models list has one; Twilio's and ElevenLabs' cost is our unit cost times the usage ("about").
+ * UI cleanup: the period's cost by model and by vendor. Models read by their name (QA2 US1);
+ * Twilio's and ElevenLabs' cost is our unit cost times the usage ("about").
  */
 function UsageSplits({ data }: { data: UsageReport }) {
-  const models = useApi(apiRoutes.opsModels, data.byModel?.length ? {} : null);
   const byModel = data.byModel ?? [];
   const byVendor = data.byVendor ?? [];
   if (byModel.length === 0 && byVendor.length === 0) return null;
-  const label = (id: string) => models.data?.models.find((m) => m.id === id)?.label;
   return (
     <Columns count={2}>
       {byVendor.length > 0 ? (
@@ -811,7 +814,7 @@ function UsageSplits({ data }: { data: UsageReport }) {
                   data-testid={`ops-usage-model-${m.model || "unrecorded"}`}
                 >
                   <td>
-                    <ModelName row={m} label={label(m.model)} />
+                    <ModelName row={m} />
                   </td>
                   <td className="n">{m.model === UNRECORDED_MODEL ? "" : count(m.calls)}</td>
                   <td className="n">{count(m.tokensIn + m.tokensOut)}</td>

@@ -166,7 +166,9 @@ export const ConverseAnswer = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("done"),
     result: z.unknown(),
-    confirmed: z.boolean(),
+    // Staging, 2026-11-30 (R-69840d): a step that asks for no confirm still lost every `done`
+    // without `confirmed` ("the answer doesn't fit"); left out, nobody confirmed.
+    confirmed: z.boolean().default(false),
     closing: Message.optional(),
   }),
   z.strictObject({ action: z.literal("give_up"), reason: z.string().trim().min(1).max(1000) }),

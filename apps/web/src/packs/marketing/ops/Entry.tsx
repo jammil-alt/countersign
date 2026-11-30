@@ -36,7 +36,7 @@ function ClientChoice({ clients, testId }: { clients: Candidate[]; testId: strin
         <li key={c.id}>
           <Link
             to={MARKETING_PATHS.overview(c.id)}
-            className="flex items-center gap-2 hover:underline"
+            className="ui-link flex items-center gap-2 hover:underline"
             data-testid={`marketing-entry-open-${c.id}`}
           >
             <span className="font-medium text-ink">{c.name}</span>
@@ -67,7 +67,7 @@ export function MarketingEntryScreen() {
       {packs.error ? <ErrorNotice error={packs.error} onRetry={packs.reload} /> : null}
       {!ready && !packs.error ? <Loading /> : null}
       {ready && choice.ours.length > 1 ? (
-        <Card title="Which client" testId="marketing-entry-ours" pad>
+        <Card title="Which client" testId="marketing-entry-ours">
           <ClientChoice clients={choice.ours} testId="marketing-entry-choice" />
         </Card>
       ) : null}
@@ -84,7 +84,7 @@ export function MarketingEntryScreen() {
             }}
           />
           {choice.others.length > 0 ? (
-            <Card title="Clients with Marketing on" testId="marketing-entry-others" pad>
+            <Card title="Clients with Marketing on" testId="marketing-entry-others">
               <ClientChoice clients={choice.others} testId="marketing-entry-other-choice" />
             </Card>
           ) : null}

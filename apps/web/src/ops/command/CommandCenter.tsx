@@ -175,7 +175,7 @@ function ListCardSkeleton({
   rows: number;
 }) {
   return (
-    <Card titleAbove title={title}>
+    <Card flush titleAbove title={title}>
       <ListRowsSkeleton kind={kind} rows={rows} />
     </Card>
   );
@@ -437,6 +437,7 @@ function NeedsUs({
 
   return (
     <Card
+      flush
       titleAbove
       title="Needs us"
       meta={filters}
@@ -529,7 +530,7 @@ export function WaitingOnClientsLine({ waiting }: { waiting: CommandCenter["wait
       {waiting.count === 1 ? "Only they can answer it." : "Only they can answer them."}{" "}
       <Link
         to={`${OPS_PATHS.escalations}?view=clients`}
-        className="text-link hover:underline"
+        className="ui-link text-link hover:underline"
         data-testid="ops-needs-waiting-clients-link"
       >
         See what waits on clients
@@ -598,6 +599,7 @@ function AllAgents({ agents, behind }: { agents: Agent[]; behind: Map<string, nu
 
   return (
     <Card
+      flush
       titleAbove
       title="All agents"
       testId="ops-command-agents"
@@ -700,7 +702,7 @@ function AgentGroup({
             <td>
               <Link
                 to={`/ops/agents/${a.id}`}
-                className="flex items-center gap-2 font-medium text-ink hover:underline"
+                className="ui-link flex items-center gap-2 font-medium text-ink hover:underline"
               >
                 <AgentBadge name={name} seed={a.id} size="sm" />
                 <span>
@@ -814,7 +816,7 @@ function ClientCards({ data }: { data: CommandCenter }) {
               <div className="flex items-start justify-between gap-3">
                 <Link
                   to={OPS_PATHS.client(c.id)}
-                  className="min-w-0 truncate font-medium text-ink hover:underline"
+                  className="ui-link min-w-0 truncate font-medium text-ink hover:underline"
                 >
                   {c.name}
                 </Link>
@@ -961,6 +963,7 @@ function RecentRuns() {
 
   return (
     <Card
+      flush
       titleAbove
       title="Recent runs"
       meta={filters}
@@ -1028,7 +1031,7 @@ function RecentRuns() {
               <div className="ui-card__body">
                 <Link
                   to={OPS_PATHS.runs}
-                  className="text-sm text-link hover:underline"
+                  className="ui-link text-sm text-link hover:underline"
                   data-testid="ops-recent-all"
                 >
                   All runs
@@ -1058,6 +1061,7 @@ function ClientHealth({ data }: { data: CommandCenter }) {
   const intent = usePrefetchOnIntent();
   return (
     <Card
+      flush
       titleAbove
       title="Client health"
       testId="ops-command-health"
@@ -1111,7 +1115,7 @@ function HealthRow({
             </StatusChip>
             <Link
               to={OPS_PATHS.client(client.id)}
-              className="truncate font-medium text-ink hover:underline"
+              className="ui-link truncate font-medium text-ink hover:underline"
             >
               {client.name}
             </Link>
@@ -1148,7 +1152,7 @@ function SupervisorFindings({ clientId }: { clientId: string }) {
         !data.supervisor ? (
           <p className="text-sm text-ink-muted">
             No supervisor on this client.{" "}
-            <Link to={OPS_PATHS.client(clientId)} className="text-link underline">
+            <Link to={OPS_PATHS.client(clientId)} className="ui-link text-link underline">
               Add one on the client page
             </Link>
             .
@@ -1181,7 +1185,7 @@ function SupervisorFindings({ clientId }: { clientId: string }) {
 function LowConfidence({ data }: { data: CommandCenter }) {
   if (data.lowConfidence.length === 0) return null;
   return (
-    <Card titleAbove title="Low confidence today" testId="ops-command-low-confidence">
+    <Card flush titleAbove title="Low confidence today" testId="ops-command-low-confidence">
       {data.lowConfidence.map((l) => {
         const share = percent(Number(l.threshold));
         return (
@@ -1208,6 +1212,7 @@ function Oversight({ data }: { data: CommandCenter["oversight"] }) {
   const { totals, decisions } = data;
   return (
     <Card
+      flush
       titleAbove
       title="Run oversight"
       meta={`${plural(totals.count, "decision", "decisions")} · ${usd(totals.costUsd)}`}

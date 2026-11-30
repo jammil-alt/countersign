@@ -56,6 +56,7 @@ import { AreaPart } from "./AreaPart";
 import { ReviseTab } from "./BuilderParts";
 import { DefinitionEditor, type SaveResult } from "./DefinitionEditor";
 import { canDiscard, DiscardButton, DiscardedNotice } from "./DiscardDraft";
+import { currentBuild, GetItLiveLine, GetItLiveTab, opensOnGetItLive } from "./GetItLiveTab";
 import { AgentLineage, agentKindBadge } from "./Lineage";
 import { OperationPanel, ServicePanel } from "./OperationPanel";
 import { OverviewTab } from "./OverviewTab";
@@ -81,6 +82,9 @@ const ReportTab = lazy(() => import("./ReportTab").then((m) => ({ default: m.Rep
 const SecurityTab = lazy(() => import("./SecurityTab").then((m) => ({ default: m.SecurityTab })));
 // docs/sop-plan.md §2: a client agent's SOP, as its client reads it; its own chunk.
 const SopTab = lazy(() => import("./SopTab").then((m) => ({ default: m.SopTab })));
+// §1.253: the Autonomy tab and What if are their own chunks.
+const AutonomyTab = lazy(() => import("./AutonomyTab").then((m) => ({ default: m.AutonomyTab })));
+const WhatIfSheet = lazy(() => import("./WhatIfSheet").then((m) => ({ default: m.WhatIfSheet })));
 
 /** The page's tabs; the Workflow tab opens the builder on `workflow` (its first workflow). */
 function AgentTabs({
@@ -92,6 +96,7 @@ function AgentTabs({
   stepsActive = false,
   agentId,
   isClient = false,
+  getLive = null,
 }: {
   base: string;
   keep: string;
@@ -104,6 +109,11 @@ function AgentTabs({
   agentId?: string | undefined;
   /** A client agent; a template's Runs and Versions tabs prefetch nothing. */
   isClient?: boolean;
+  /**
+   * AS1: a client agent's Get it live list. `opens`: the page opens on it (until the agent is
+   * live), so it is the page's own address and Runs moves to `/runs`. Null: no such tab.
+   */
+  getLive?: { opens: boolean } | null;
 }) {
   const intent = useIntent();
   // The tabs are shared links (ui/primitives' `Tabs`): which one the pointer or focus is on is
@@ -128,12 +138,24 @@ function AgentTabs({
           // Owner, 2026-11-29: a client agent opens on its runs; a template, which never runs for a
           // client, on its workflow. The Build tab became a banner on Runs, Overview became
           // Settings' About, Manual and Security moved into Settings, and Report's figures lead Runs.
-          ...(isClient ? [{ to: `${base}${keep}`, label: "Runs", end: true }] : []),
+          // AS1 (docs/agent-setup-plan.md §4.2): a client agent opens on its Get it live list
+          // until it is live; Runs takes over after.
+          ...(getLive?.opens ? [{ to: `${base}${keep}`, label: "Get it live", end: true }] : []),
+          ...(isClient
+            ? [
+                getLive?.opens
+                  ? { to: `${base}/runs${keep}`, label: "Runs" }
+                  : { to: `${base}${keep}`, label: "Runs", end: true },
+              ]
+            : []),
           {
             to: workflow ? `${base}/workflows/${workflow}` : `${base}/workflow`,
             label: "Workflow",
             active: workflowActive || stepsActive,
           },
+          // docs/plan.md §1.253: what waits for a person and what it does on its own, from its
+          // first draft to live. A template has no client's people or connections to read.
+          ...(isClient ? [{ to: `${base}/autonomy${keep}`, label: "Autonomy" }] : []),
           // DECISION (owner, 2026-11-22, staging feedback: "Steps is basically just the list view
           // below… let's get rid of this up here"): no Steps tab. The builder's own Chart and List
           // switch shows the steps as a list; `/steps/:workflow` still opens it that way, with the
@@ -155,6 +177,8 @@ function AgentTabs({
 const TAB_PREFETCH: Record<string, (p: Prefetch, id: string) => void> = {
   // Runs, the page's own address.
   "": (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
+  // Runs, while the page opens on Get it live (AS1).
+  runs: (p, id) => p(apiRoutes.opsRuns, { query: { agent: id, limit: 50 } }),
   workflow: prefetchWorkflowTab,
   workflows: prefetchWorkflowTab,
   versions: (p, id) => {
@@ -245,7 +269,7 @@ export function AgentFrameSkeleton({
             {`All ${clientName ?? "client"} agents`}
           </Link>
         ) : null}
-        <Card>
+        <Card flush>
           <div className="flex items-start gap-4 px-6 pt-5 pb-1" aria-hidden>
             <span className="ds-avatar ds-avatar--lg bg-surface-subtle" />
             <div className="flex flex-1 flex-col gap-2 pt-1">
@@ -378,6 +402,11 @@ export function AgentScreen({
   const latestAny = latestAnyParsed?.ok ? latestAnyParsed.bundle : null;
   const builderStart = latestAny?.workflows[0]?.slug ?? "main";
   const isClient = view.kind === "client";
+  // AS1: a client's own agent has a Get it live list, and opens on it until it is live.
+  const withList = isClient && !view.testCopy;
+  const opensOnList = withList && opensOnGetItLive(view);
+  // The open build's banner only while the build is this agent's current draft.
+  const build = currentBuild(openBuild, view, versions);
   const tabs = (
     <AgentTabs
       base={base}
@@ -388,10 +417,28 @@ export function AgentScreen({
       stepsActive={stepsTab !== null}
       agentId={view.id}
       isClient={view.kind === "client"}
+      getLive={withList ? { opens: opensOnList } : null}
+    />
+  );
+  const runsTab = (
+    <RunsTab
+      agent={view}
+      detail={data}
+      bundle={liveBundle ?? latestAny}
+      base={base}
+      build={build}
+      connections={connections}
+      workflow={builderStart}
     />
   );
   const lineage = (
-    <AgentLineage view={view} detail={data} clientName={clientName} template={template} />
+    <AgentLineage
+      view={view}
+      detail={data}
+      clientName={clientName}
+      template={template}
+      onChanged={reload}
+    />
   );
 
   if (builder) {
@@ -453,7 +500,13 @@ export function AgentScreen({
             <div className="flex flex-col gap-4" data-testid="agent-workflow-top">
               {/* Owner (2026-11-27): the build's one bar, Draft and what holds Publish; read again
                   with each version saved here. */}
-              {openBuild ? <StepsBuildBar key={latest.id} build={openBuild} /> : null}
+              {/* AS1: a client's agent says what holds it in one place, its Get it live list; a
+                  template's build keeps its bar. Either only while the build is the current draft. */}
+              {withList ? (
+                <GetItLiveLine key={latest.id} agentId={view.id} base={base} build={build} />
+              ) : build ? (
+                <StepsBuildBar key={latest.id} build={build} />
+              ) : null}
               <TriggersPanel
                 agent={view}
                 latest={latest}
@@ -510,16 +563,16 @@ export function AgentScreen({
           <Route
             index
             element={
-              isClient ? (
-                <RunsTab
-                  agent={view}
-                  detail={data}
-                  bundle={liveBundle ?? latestAny}
+              opensOnList ? (
+                <GetItLiveTab
+                  agentId={view.id}
+                  clientId={view.tenantId}
                   base={base}
-                  build={openBuild}
-                  connections={connections}
                   workflow={builderStart}
+                  onChanged={reload}
                 />
+              ) : isClient ? (
+                runsTab
               ) : (
                 // A template never runs for a client: it opens on its workflow.
                 <Navigate to={`${base}/workflows/${builderStart}`} replace />
@@ -542,7 +595,28 @@ export function AgentScreen({
           <Route path="steps" element={<Navigate to={`${base}/steps/${builderStart}`} replace />} />
           {/* The tabs that moved (owner, 2026-11-29): their old addresses open their new homes. */}
           <Route path="build" element={<Navigate to={`${base}${keep}`} replace />} />
-          <Route path="runs" element={<Navigate to={`${base}${keep}`} replace />} />
+          {/* AS1: Runs has its own address while the page opens on Get it live; the list has
+              one once the agent is live. */}
+          <Route
+            path="runs"
+            element={opensOnList ? runsTab : <Navigate to={`${base}${keep}`} replace />}
+          />
+          <Route
+            path="live"
+            element={
+              withList ? (
+                <GetItLiveTab
+                  agentId={view.id}
+                  clientId={view.tenantId}
+                  base={base}
+                  workflow={builderStart}
+                  onChanged={reload}
+                />
+              ) : (
+                <Navigate to={`${base}${keep}`} replace />
+              )
+            }
+          />
           <Route path="overview" element={<Navigate to={`${base}/settings/about`} replace />} />
           <Route
             path="manual"
@@ -587,6 +661,22 @@ export function AgentScreen({
             }
           />
           <Route
+            path="autonomy"
+            element={
+              <Suspense fallback={<Loading />}>
+                <AutonomyTab
+                  agentId={view.id}
+                  isClient={isClient}
+                  live={live}
+                  draft={draft}
+                  stepLink={(id) =>
+                    `${base}/workflows/${builderStart}#step-${encodeURIComponent(id)}`
+                  }
+                />
+              </Suspense>
+            }
+          />
+          <Route
             path="tests"
             element={
               <TestsTab
@@ -608,6 +698,7 @@ export function AgentScreen({
                     agent={view}
                     live={live}
                     liveBundle={liveBundle}
+                    listPath={withList ? (opensOnList ? base : `${base}/live`) : undefined}
                     onChanged={reload}
                   />
                 ) : null}
@@ -696,9 +787,8 @@ function AgentBar({
     // S4.9: "18 steps in 3 workflows", one labelled count.
     stats ? stepCountWords(stats) : null,
     stats && stats.forks > 0 ? plural(stats.forks, "fork") : null,
-    bundle && bundle.definition.skills.length > 0
-      ? plural(bundle.definition.skills.length, "skill")
-      : null,
+    // QA2 LB4: the skills its steps use, as the Library's workflow card counts them.
+    stats && stats.skills > 0 ? plural(stats.skills, "skill") : null,
   ].filter(Boolean);
   const client = view.kind === "client" && view.tenantId ? view.tenantId : null;
   return (
@@ -714,7 +804,7 @@ function AgentBar({
         <Icon name="arrow" size={14} className="rotate-180" />
         {client ? `All ${clientName ?? "client"} agents` : "All agents"}
       </Link>
-      <Card testId="agent-bar">
+      <Card flush testId="agent-bar">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-6 pt-5 pb-1">
           <div className="flex min-w-0 items-start gap-4">
             <AgentBadge name={title} seed={view.id} size="lg" />
@@ -723,11 +813,11 @@ function AgentBar({
               <div className="ui-crumbs mb-1.5" data-testid="agent-bar-crumbs">
                 <p className="eyebrow text-ink-muted">
                   {view.kind === "client" && view.tenantId ? (
-                    <Link to={OPS_PATHS.client(view.tenantId)} className="hover:underline">
+                    <Link to={OPS_PATHS.client(view.tenantId)} className="ui-link hover:underline">
                       {clientName ?? "Client"}
                     </Link>
                   ) : (
-                    <Link to={OPS_PATHS.lab} className="hover:underline">
+                    <Link to={OPS_PATHS.lab} className="ui-link hover:underline">
                       Agent lab
                     </Link>
                   )}
@@ -800,6 +890,7 @@ function AgentActions({
 }) {
   const action = useAction();
   const [published, setPublished] = useState<number | null>(null);
+  const [whatIf, setWhatIf] = useState(false);
   const { live, draft } = liveAndDraft(view, detail.versions);
   const active = view.status === "active";
   const liveTemplate = view.kind === "template" && live !== null && active;
@@ -854,6 +945,18 @@ function AgentActions({
         >
           Try it
         </Link>
+        {/* §1.253: what it would do in a scenario, without a run; a client agent's only. */}
+        {view.kind === "client" && (live || draft) ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="agent-what-if"
+            aria-haspopup="dialog"
+            onClick={() => setWhatIf(true)}
+          >
+            What if
+          </Button>
+        ) : null}
         <Link
           to={`${base}/workflows/${workflow}`}
           className={buttonClass("secondary", undefined, "sm")}
@@ -876,6 +979,18 @@ function AgentActions({
         ) : null}
         <MoreActions>{more}</MoreActions>
       </span>
+      {whatIf ? (
+        <Suspense fallback={null}>
+          <WhatIfSheet
+            agentId={view.id}
+            agentLive={view.stage === "live"}
+            live={live}
+            draft={draft}
+            stepLinks={(id) => `${base}/workflows/${workflow}#step-${encodeURIComponent(id)}`}
+            onClose={() => setWhatIf(false)}
+          />
+        </Suspense>
+      ) : null}
       {published !== null ? (
         <Notice tone="positive" testId="agent-publish-done">
           v{published} is live.
@@ -1195,7 +1310,7 @@ function PeoplePart({ agent }: { agent: AgentSummary }) {
         Who this agent reaches for each of its roles, and how. Applies at once. The client's admin
         can change these too; consent and opt-outs stay with each contact.
       </PartHeader>
-      <Card testId="agent-people" pad>
+      <Card testId="agent-people">
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_380px]">
           <OpsPeopleSection agentId={agent.id} />
           <OpsChannelsSection agentId={agent.id} />
@@ -1277,7 +1392,7 @@ function DefinitionPart({
           onNoChange={() => setResult({ kind: "no_change", from: latest.version })}
         />
       ) : latest && parsed?.ok && !skills.error ? (
-        <Card className="p-5">
+        <Card>
           <Loading label="Loading skills…" />
         </Card>
       ) : null}

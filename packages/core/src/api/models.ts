@@ -42,6 +42,45 @@ export function providerModelName(modelId: string): string {
   return provider === "anthropic" ? modelId : modelId.slice(MODEL_PREFIXES[provider].length);
 }
 
+const CLAUDE_ID =
+  /^claude-(?:(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?|(\d+)(?:-(\d))?-(opus|sonnet|haiku))(?:-\d{8})?$/;
+
+/**
+ * A Claude id's name, any version, dated or not: "claude-sonnet-4-5-20250929" and
+ * "claude-sonnet-4-5" are both "Claude Sonnet 4.5"; the older order ("claude-3-5-haiku-20241022")
+ * is "Claude Haiku 3.5". Null for an id that isn't a Claude model's.
+ */
+export function claudeModelName(id: string): string | null {
+  const m = CLAUDE_ID.exec(id);
+  if (!m) return null;
+  const family = m[1] ?? m[6] ?? "";
+  const major = m[2] ?? m[4];
+  const minor = m[2] ? m[3] : m[5];
+  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor ? `.${minor}` : ""}`;
+}
+
+const capitalise = (w: string) => (w ? `${w.charAt(0).toUpperCase()}${w.slice(1)}` : w);
+
+/**
+ * A model by the name people know it by, for the back office's screens (QA2 US1): "Claude Sonnet
+ * 4.5", "GPT-5.5", "Grok 4.7", "Gemini 3.5 Flash-Lite". An id we can't name reads as the
+ * provider's own id (no prefix). Never a price or a tier; the raw id stays for a tooltip.
+ */
+export function modelDisplayName(modelId: string): string {
+  const claude = claudeModelName(modelId);
+  if (claude) return claude;
+  const name = providerModelName(modelId);
+  const gpt = /^gpt-(.+)$/.exec(name);
+  if (gpt) return `GPT-${gpt[1]}`;
+  const grok = /^grok-(.+)$/.exec(name);
+  if (grok) return `Grok ${grok[1]}`;
+  // "gemini-3.5-flash-lite" → "Gemini 3.5 Flash-Lite": the version, then the variant's words.
+  const gemini = /^gemini-([\d.]+)-(.+)$/.exec(name);
+  if (gemini)
+    return `Gemini ${gemini[1]} ${(gemini[2] ?? "").split("-").map(capitalise).join("-")}`;
+  return name;
+}
+
 export const ModelOption = z.object({
   id: z.string(),
   /**

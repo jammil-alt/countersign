@@ -128,7 +128,7 @@ export function ContactsScreen() {
       />
       {importing ? (
         <div className="flex flex-col gap-4" data-testid="contacts-import">
-          <Link to={PORTAL_PATHS.contacts} className="text-sm text-link hover:underline">
+          <Link to={PORTAL_PATHS.contacts} className="ui-link text-sm text-link hover:underline">
             {t("contactsPage.backToList")}
           </Link>
           <DirectoryPanel
@@ -382,7 +382,7 @@ function PeopleDirectory({ admin }: { admin: boolean }) {
                 data-testid="people-list"
                 className={cx("transition-opacity", stale && "opacity-60")}
               >
-                <Card className="overflow-hidden">
+                <Card flush className="overflow-hidden">
                   <div className="dt dt-ana overflow-x-auto rounded-none border-0">
                     <table data-testid="people-table">
                       <thead>
@@ -482,7 +482,7 @@ function PersonRow({
           <span className="min-w-0">
             <button
               type="button"
-              className="block text-left font-medium text-ink hover:underline"
+              className="ui-link block text-left font-medium text-ink hover:underline"
               onClick={(e) => {
                 e.stopPropagation();
                 onSelect();
@@ -588,7 +588,7 @@ function BusinessBulk({
   }
 
   return (
-    <Card pad testId="people-bulk">
+    <Card testId="people-bulk">
       <form className="flex flex-col gap-3" onSubmit={record}>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="font-medium text-ink" data-testid="people-bulk-count">

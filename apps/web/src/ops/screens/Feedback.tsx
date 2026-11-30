@@ -203,6 +203,7 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
 
   return (
     <Card
+      flush
       testId={`ops-feedback-item-${item.id}`}
       title={
         <span className="flex min-w-0 flex-col">
@@ -329,7 +330,7 @@ function FeedbackCard({ item, onChanged }: { item: FeedbackItem; onChanged: () =
 function Note({ text }: { text: string }) {
   if (/^https?:\/\/\S+$/.test(text)) {
     return (
-      <a href={text} target="_blank" rel="noreferrer" className="text-link underline">
+      <a href={text} target="_blank" rel="noreferrer" className="ui-link text-link underline">
         {text}
       </a>
     );

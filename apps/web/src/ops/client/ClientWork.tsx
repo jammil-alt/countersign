@@ -74,7 +74,7 @@ function ActivityLine({ item }: { item: ActivityItem }) {
         ) : null}
         <span className="text-ink-muted">{when(item.at)}</span>
         {item.link ? (
-          <Link to={item.link.href} className="ml-auto text-xs">
+          <Link to={item.link.href} className="ui-link ml-auto text-xs">
             {item.link.label}
           </Link>
         ) : null}

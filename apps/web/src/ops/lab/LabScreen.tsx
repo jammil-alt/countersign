@@ -17,7 +17,16 @@ import { Clamp } from "../../ui/Clamp";
 import { ErrorNotice } from "../../ui/ErrorState";
 import { TextInput } from "../../ui/forms";
 import { Loaded, Page } from "../../ui/page";
-import { Button, buttonClass, Card, cx, EmptyState, PageHeader, Tag } from "../../ui/primitives";
+import {
+  Button,
+  buttonClass,
+  Card,
+  CardGo,
+  cx,
+  EmptyState,
+  PageHeader,
+  Tag,
+} from "../../ui/primitives";
 import { type ChipState, StatusChip } from "../../ui/status";
 import { plural, Select } from "../agents/ui";
 import { BuildsBoard, buildKindLine } from "../builds/BuildsBoard";
@@ -506,7 +515,7 @@ function AgentCard({ item: i }: { item: Item }) {
       state={handOver(i.id)}
       data-testid={testId(i)}
       className={cx(
-        "ds-card flex flex-col overflow-hidden text-left transition-colors hover:border-slate",
+        "ui-cardlink ds-card flex flex-col overflow-hidden text-left transition-colors",
         "focus-visible:outline-2 focus-visible:outline-slate",
         i.kind !== "templates" && "border-dashed",
       )}
@@ -519,6 +528,7 @@ function AgentCard({ item: i }: { item: Item }) {
             <span className="truncate text-xs text-ink-muted">{kindLine(i)}</span>
           </span>
           <span className="reference shrink-0 text-ink-muted">{versionWords(i)}</span>
+          <CardGo />
         </span>
         {i.role ? (
           <Clamp lines={2} className="text-sm text-ink-muted">
@@ -606,7 +616,7 @@ function AgentTable({ items: rows }: { items: Item[] }) {
                       <Link
                         to={i.to}
                         state={handOver(i.id)}
-                        className="font-medium text-ink hover:underline"
+                        className="ui-link font-medium text-ink hover:underline"
                       >
                         {i.name}
                       </Link>
@@ -639,14 +649,14 @@ function AgentTable({ items: rows }: { items: Item[] }) {
 
 function DiscardedList({ agents }: { agents: AgentSummary[] }) {
   return (
-    <Card titleAbove title="Discarded drafts" testId="lab-discarded">
+    <Card flush titleAbove title="Discarded drafts" testId="lab-discarded">
       <ul className="flex flex-col divide-y divide-line">
         {agents.map((a) => (
           <li key={a.id} className="px-6 py-2.5">
             <Link
               to={`/ops/templates/${a.slug}`}
               state={handOver(a.id)}
-              className="text-sm text-link hover:underline"
+              className="ui-link text-sm text-link hover:underline"
             >
               {a.name}
             </Link>

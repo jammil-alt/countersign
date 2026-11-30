@@ -158,9 +158,47 @@ describe("InboxCard: external action", () => {
     expect(onResolve).toHaveBeenCalledWith({ decision: "approve" });
 
     onResolve.mockRejectedValueOnce(new Error("this change was already rejected"));
+    // QA2 WR7: Reject asks why first; left empty, the rejection goes without a reason.
     await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    expect(onResolve).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-confirm"));
     expect(onResolve).toHaveBeenLastCalledWith({ decision: "reject" });
     expect(await screen.findByRole("alert")).toHaveTextContent("already rejected");
+  });
+
+  it("sends the reason typed with a rejection, and Cancel brings the buttons back (QA2 WR7)", async () => {
+    const onResolve = vi.fn().mockResolvedValue(undefined);
+    renderCard({ onResolve });
+    await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    expect(screen.getByText("Why (optional)")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-cancel"));
+    expect(screen.getByTestId("inbox-item-approve")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("inbox-item-reject"));
+    await userEvent.type(
+      screen.getByTestId("inbox-item-reject-reason-input"),
+      "  The price is last year's.  ",
+    );
+    await userEvent.click(screen.getByTestId("inbox-item-reject-reason-confirm"));
+    expect(onResolve).toHaveBeenLastCalledWith({
+      decision: "reject",
+      note: "The price is last year's.",
+    });
+  });
+
+  it("shows the reason under a resolved item's outcome (QA2 WR7)", () => {
+    renderCard({
+      item: {
+        ...CHANGE,
+        status: "resolved",
+        resolvedAt: "2026-11-03T11:00:00.000Z",
+        resolutionNote: "The price is last year's.",
+      },
+      outcome: "Rejected by Ana",
+      onResolve: null,
+    });
+    expect(screen.getByTestId("inbox-item-reason")).toHaveTextContent(
+      "Why: The price is last year's.",
+    );
   });
 
   it("offers no buttons on someone else's item, and says who it waits on", () => {
@@ -395,5 +433,53 @@ describe("InboxCard: the area owner's question", () => {
       },
     });
     expect(screen.queryByTestId("inbox-item-owner-thread")).toBeNull();
+  });
+});
+
+// Owner, 2026-11-30: tell people what they need to see in simple terms, then let them drill in.
+describe("InboxCard: summary first", () => {
+  const QUESTION: InboxCardItem = {
+    ...CHANGE,
+    id: "00000000-0000-4000-8000-0000000f0009",
+    kind: "request",
+    title: "None of the receipts could be coded.",
+    payload: { from: "Dana Whitfield", whyNotCoded: "w".repeat(900) },
+    summary: "The Hicks Hardware receipt couldn't be booked.\n- Company Visa or Dana's own card?",
+  };
+
+  it("leads with the summary, its open points as a list, and folds the details under it", async () => {
+    render(
+      <MemoryRouter>
+        <InboxCard item={QUESTION} onResolve={null} />
+      </MemoryRouter>,
+    );
+    const summary = screen.getByTestId("inbox-item-summary");
+    expect(summary).toHaveTextContent("The Hicks Hardware receipt couldn't be booked.");
+    expect(within(summary).getByRole("listitem")).toHaveTextContent(
+      "Company Visa or Dana's own card?",
+    );
+    const details = screen.getByTestId("inbox-item-details");
+    expect(details).not.toHaveAttribute("open");
+    expect(screen.getByTestId("inbox-item-details-toggle")).toHaveTextContent(
+      "More details· From, Why not coded",
+    );
+    await userEvent.click(screen.getByTestId("inbox-item-details-toggle"));
+    expect(details).toHaveAttribute("open");
+    expect(screen.getByTestId("inbox-item-details-toggle")).toHaveTextContent("Fewer details");
+    // A long value is cut, with Show all to read the rest in place.
+    expect(within(details).getByText("Dana Whitfield")).toBeInTheDocument();
+    await userEvent.click(within(details).getByRole("button", { name: "Show all" }));
+    expect(within(details).getByRole("button", { name: "Show less" })).toBeInTheDocument();
+  });
+
+  it("shows the details as before while there is no summary", () => {
+    render(
+      <MemoryRouter>
+        <InboxCard item={{ ...QUESTION, summary: null }} onResolve={null} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("inbox-item-summary")).toBeNull();
+    expect(screen.queryByTestId("inbox-item-details")).toBeNull();
+    expect(screen.getByText("Dana Whitfield")).toBeInTheDocument();
   });
 });

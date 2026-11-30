@@ -93,7 +93,7 @@ export function CallCard(p: CallCardProps) {
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
           {t.client ? (
-            <Link to={`/ops/clients/${t.client.id}`} className="relative">
+            <Link to={`/ops/clients/${t.client.id}`} className="ui-link relative">
               {t.client.name}
             </Link>
           ) : null}
@@ -222,7 +222,7 @@ export function CallSheet(p: CallSheetProps) {
       }
       title={
         href ? (
-          <Link to={href} className="text-ink hover:underline">
+          <Link to={href} className="ui-link text-ink hover:underline">
             {t.title}
           </Link>
         ) : (
@@ -234,7 +234,11 @@ export function CallSheet(p: CallSheetProps) {
       <div className="flex flex-col gap-5">
         {p.notice}
         <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
-          {t.client ? <Link to={`/ops/clients/${t.client.id}`}>{t.client.name}</Link> : null}
+          {t.client ? (
+            <Link className="ui-link" to={`/ops/clients/${t.client.id}`}>
+              {t.client.name}
+            </Link>
+          ) : null}
           <span className="inline-flex items-center gap-1">
             {t.dueAt ? "Due " : null}
             <Due iso={t.dueAt} today={p.today} />
