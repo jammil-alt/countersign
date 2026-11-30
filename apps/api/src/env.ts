@@ -244,6 +244,11 @@ export interface OptionalBindings {
   // v0.14 capture
   /** CaptureWorkflow: one instance per WhatsApp message whose attachments are fetched (§1.55). */
   CAPTURE_WORKFLOW?: Workflow;
+  /**
+   * Cloudflare Images (owner, 2026-11-30): converts a texted HEIC photo to a JPEG a model can
+   * read (`./images.ts`). Absent until it is bound in wrangler.jsonc; such a photo is refused.
+   */
+  IMAGES?: ImagesBinding;
   BROWSER?: BrowserService;
   /** Cloudflare's rate limiting: MCP calls per operator (src/mcp/limits.ts); unset, per isolate. */
   MCP_RATE_LIMIT?: RateLimiterBinding;

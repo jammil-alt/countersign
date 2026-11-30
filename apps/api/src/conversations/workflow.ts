@@ -33,6 +33,8 @@ export class CaptureWorkflow extends WorkflowEntrypoint<Bindings, CaptureParams>
         // §1.243: a step its client's lockdown refused ends the instance, without retries.
         do: <T>(name: string, fn: () => Promise<T>) =>
           stepUnlessLocked<T>((body) => step.do(name, MEDIA_STEP, body as never), fn),
+        // Owner, 2026-11-30: a held text's wait before its release (../triggers/text-hold.ts).
+        sleep: (name: string, ms: number) => step.sleep(name, ms),
       });
       return results.map((r) => ({ index: r.index, status: r.status }));
     } finally {
