@@ -552,6 +552,34 @@ describe("Home", () => {
   });
 });
 
+describe("Home's agent being set up", () => {
+  it("shows the client admin what an agent not started yet needs, and opens its list", async () => {
+    const AGENT = "00000000-0000-4000-8000-00000000b009";
+    const api = fakeApi({
+      ...base,
+      "GET /api/overview": () => overview(),
+      // Not started yet, so not among Home's services.
+      "GET /api/table": () => tableView(),
+      "GET /api/getting-started/agents": () => ({
+        agents: [
+          {
+            agentId: AGENT,
+            name: "Receipt coding",
+            about: "Codes your team's receipts into QuickBooks.",
+            needs: 3,
+            minutes: 12,
+            lead: { name: "Ana Navarro" },
+          },
+        ],
+      }),
+    });
+    renderAt("/", api);
+    const cards = await screen.findByTestId("agent-setup-cards-home");
+    expect(within(cards).getByText(/Receipt coding/)).toBeInTheDocument();
+    expect(within(cards).getByTestId(`agent-setup-card-open-${AGENT}`)).toBeInTheDocument();
+  });
+});
+
 describe("Home's account check", () => {
   it("lists the findings that need the client under Needs you, short, with a way to the Inbox", async () => {
     const api = fakeApi({
