@@ -129,8 +129,10 @@ export async function resolveAgentAddress(ctx: OpsToolCtx, text: string): Promis
 
 async function versionOf(ctx: OpsToolCtx, agentId: string, n: number | null) {
   const read = await agentRead(ctx, agentId);
+  // Owner, 2026-11-30: an address without a version means what is live there (its latest version
+  // for an agent never published).
   if (n === null) {
-    const v = read.latest ?? read.live;
+    const v = read.live ?? read.latest;
     if (!v) throw new HttpError(404, "not_found", "the agent has no version yet");
     return { read, version: v };
   }
@@ -180,67 +182,67 @@ function findStep(workflow: unknown, id: string): Json | null {
   return hit;
 }
 
-/** Where the step is in the agent's latest version, as an address; null when it is gone. */
-function latestAddress(
+/**
+ * Where the step (by its id, which never changes) is now: its address in what is live, and its
+ * number in a draft ahead of live; null where it isn't.
+ */
+function whereNow(
   read: Awaited<ReturnType<typeof agentRead>>,
   workflowSlug: string,
   stepId: string,
-): string | null {
-  const latest = read.latest ?? read.live;
-  if (!latest) return null;
-  const list = (latest.bundle as AgentBundle).workflows ?? [];
-  const i = list.findIndex((w) => w.slug === workflowSlug);
-  const number =
-    i >= 0 ? numberOf((list[i] as { workflow: unknown }).workflow as Json, stepId) : null;
-  if (!number) return null;
-  return formatAddress({
-    clientId: read.agent.tenantId,
-    agentId: read.agent.id,
-    ...(list.length > 1 ? { workflow: i + 1 } : {}),
-    step: number,
-  });
-}
-
-/** `W` and the workflow's position, when the agent has more than one workflow. */
-function workflowPart(
-  read: Awaited<ReturnType<typeof agentRead>> | null,
-  slug: string | undefined,
-): { workflow?: number } {
-  const list = ((read?.latest ?? read?.live)?.bundle as AgentBundle | undefined)?.workflows ?? [];
-  const i = list.findIndex((w) => w.slug === slug);
-  return list.length > 1 && i >= 0 ? { workflow: i + 1 } : {};
+): { address: string | null; draftNumber: string | null } {
+  const at = (v: { bundle: unknown } | null) => {
+    const list = ((v?.bundle as AgentBundle | undefined)?.workflows ??
+      []) as AgentBundle["workflows"];
+    const i = list.findIndex((w) => w.slug === workflowSlug);
+    const number =
+      i >= 0 ? numberOf((list[i] as { workflow: unknown }).workflow as Json, stepId) : null;
+    return { number, i, many: list.length > 1 };
+  };
+  const now = at(read.live ?? read.latest);
+  const draftAhead = !!read.latest && read.latest.id !== read.agent.liveVersionId;
+  return {
+    address: now.number
+      ? formatAddress({
+          clientId: read.agent.tenantId,
+          agentId: read.agent.id,
+          ...(now.many ? { workflow: now.i + 1 } : {}),
+          step: now.number,
+        })
+      : null,
+    draftNumber: draftAhead && read.live ? at(read.latest).number : null,
+  };
 }
 
 async function lookStep(ctx: OpsToolCtx, a: StepParsed) {
   const found = await stepIn(ctx, a);
   const wf = (found.bundle.workflows ?? [])[found.workflowIndex];
   const step = found.stepId ? findStep(wf?.workflow, found.stepId) : null;
-  const many = (found.bundle.workflows ?? []).length > 1;
-  const here = formatAddress({
-    clientId: found.read.agent.tenantId,
-    agentId: found.agentId,
-    version: found.version.version,
-    ...(many ? { workflow: found.workflowIndex + 1 } : {}),
-    ...(a.step ? { step: a.step } : {}),
-  });
+  const live = found.version.id === found.read.agent.liveVersionId;
+  const now = step ? whereNow(found.read, found.workflowSlug, found.stepId) : null;
+  // A draft ahead of live where this step has another number: said, so an edit isn't misread.
+  const moved =
+    now?.draftNumber && a.step && now.draftNumber.replace(/\s+/g, "") !== a.step
+      ? `In the draft ahead of live this step is ${now.draftNumber}.`
+      : "";
   return {
-    summary: step
-      ? `Step ${a.step} of "${found.read.agent.name}" v${found.version.version}: ${String(step.name ?? step.id)}.`
-      : `"${found.read.agent.name}" v${found.version.version}.`,
+    summary: [
+      step
+        ? `Step ${a.step} of "${found.read.agent.name}" (v${found.version.version}${live ? ", live" : ""}): ${String(step.name ?? step.id)}.`
+        : `"${found.read.agent.name}" (v${found.version.version}${live ? ", live" : ""}).`,
+      moved,
+    ]
+      .filter(Boolean)
+      .join(" "),
     data: {
-      address: here,
+      address: now?.address ?? null,
       agent: agentHeader(found.read.agent, ctx),
-      version: {
-        id: found.version.id,
-        version: found.version.version,
-        live: found.version.id === found.read.agent.liveVersionId,
-      },
+      version: { id: found.version.id, version: found.version.version, live },
       workflow: wf ? { slug: wf.slug, name: wf.name } : null,
       ...(step
         ? {
             step: { id: found.stepId, number: a.step, settings: ownSettings(step) },
-            // What agent_step_update and agent_edit take: the step in the latest version.
-            latestAddress: latestAddress(found.read, found.workflowSlug, found.stepId),
+            draftNumber: now?.draftNumber ?? null,
           }
         : {}),
     },
@@ -295,18 +297,8 @@ async function lookRun(ctx: OpsToolCtx, a: Extract<ParsedAddress, { kind: "run" 
               number: a.step,
               // As it was in the version that ran.
               settings: ownSettings(definitionStep),
-              address:
-                agentId && r.version !== null
-                  ? formatAddress({
-                      clientId: r.run.tenantId,
-                      agentId,
-                      version: r.version,
-                      ...workflowPart(read, r.workflow?.slug),
-                      step: a.step as string,
-                    })
-                  : null,
-              latestAddress:
-                read && r.workflow && stepId ? latestAddress(read, r.workflow.slug, stepId) : null,
+              // The same step (by its id) in what is live now: what an edit changes.
+              ...(read && r.workflow && stepId ? whereNow(read, r.workflow.slug, stepId) : {}),
             },
           }
         : {}),
@@ -336,7 +328,7 @@ const lookup: Tool<OpsToolCtx> = {
   name: "lookup",
   title: "Look up a step or a run's step",
   description:
-    "Find what someone brought: a step's address (C-4f2a91/A-9b1c3e/5A1, with /v7 for a version and /W2 for an agent's 2nd workflow; A-…/… for a template) or a run's step (R-1a2b3c/5A1, or R-1a2b3c alone). Answers the client, agent, version and workflow, the step's settings, and for a run what happened at that step: each attempt's input, output and outcome, its tool calls, the changes it proposed with their before state, and what it waits on. latestAddress is the step in the agent's latest version: give it to agent_step_update or agent_edit to change the step.",
+    "Find what someone brought: a step's address (C-4f2a91/A-9b1c3e/5A1, with /W2 for an agent's 2nd workflow; A-…/… for a template; it means what is live there) or a run's step (R-1a2b3c/5A1, or R-1a2b3c alone; the run pins the version it ran). Answers the client, agent, version and workflow, the step's settings, and for a run what happened at that step: each attempt's input, output and outcome, its tool calls, the changes it proposed with their before state, and what it waits on. address is the step in what is live now (draftNumber where a draft ahead of live numbers it differently): give it to agent_step_update or agent_edit to change the step.",
   input: z.strictObject({
     ref: z.string().trim().min(3).max(200).describe("A step's address or a run's step reference"),
   }),

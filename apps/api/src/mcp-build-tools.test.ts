@@ -11,8 +11,10 @@ import {
   auditEvent,
   build,
   document,
+  run,
   skill,
   skillVersion,
+  stepRun,
   tenant,
 } from "@countersign/db";
 import { FakeModel, type LlmRequest } from "@countersign/llm";
@@ -836,5 +838,59 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       expect(out.isError).toBe(true);
       expect(out.text).toContain("not_found");
     }
+  });
+
+  // Owner, 2026-11-30: a step's address (what is live there) and a run's step, found and changed.
+  it("finds a step by its address and a run's step by its reference, and changes the step by address", async () => {
+    const tail = (id: string) => id.replace(/-/g, "").slice(-6);
+    const address = `C-${tail(H.A.tenantId)}/A-${tail(clientAgent)}/1`;
+    let r = await ok("lookup", { ref: address });
+    expect(r.text).toContain("Step 1 of");
+    expect(r.data()).toMatchObject({
+      address,
+      version: { live: true },
+      workflow: { slug: "fix-record" },
+      step: { id: "update", number: "1", settings: { kind: "do" } },
+    });
+    // Another client's code with this agent's: no such agent there.
+    expect(
+      (await tool("lookup", { ref: `C-${tail(H.B.tenantId)}/A-${tail(clientAgent)}/1` })).text,
+    ).toContain("not_found");
+    expect((await tool("lookup", { ref: "orders/1" })).text).toContain("invalid_address");
+
+    // A failed run: its step 1, as it ran.
+    const live = (await asDev(OPERATOR, "GET", `/api/ops/agents/${clientAgent}`)).json;
+    const [ran] = await H.t.db
+      .insert(run)
+      .values({
+        tenantId: H.A.tenantId,
+        agentId: clientAgent,
+        agentVersionId: j(live).agent.liveVersionId,
+        workflowSlug: "fix-record",
+        mode: "live",
+        trigger: { type: "manual", payload: {} },
+        status: "failed",
+        error: { reason: "the record was locked" },
+      })
+      .returning();
+    await H.t.db.insert(stepRun).values({
+      tenantId: H.A.tenantId,
+      runId: ran?.id as string,
+      nodeId: "update",
+      nodeType: "do",
+      status: "failed",
+    });
+    const ref = `R-${tail(ran?.id as string)}/1`;
+    r = await ok("lookup", { ref });
+    expect(r.data()).toMatchObject({
+      reference: ref,
+      run: { status: "failed" },
+      step: { id: "update", number: "1", address },
+      attempts: [expect.objectContaining({ nodeId: "update", status: "failed" })],
+    });
+
+    // Changed by its address: a draft of that client's agent.
+    r = await ok("agent_step_update", { address, set: { "input.amount": "17.25" } });
+    expect(r.data().step.settings.input).toMatchObject({ amount: "17.25" });
   });
 });

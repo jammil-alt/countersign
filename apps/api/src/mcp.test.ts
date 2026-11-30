@@ -518,6 +518,7 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_publish",
         "ops_routes",
         "ops_call",
+        "lookup",
       ]);
       const writes = new Set([
         "feedback_resolve",

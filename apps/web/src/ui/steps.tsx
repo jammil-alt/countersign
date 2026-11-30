@@ -35,6 +35,11 @@ export interface StepItem {
   thinking?: ThinkingState;
   /** The step's name in plain words, for the live region, when `title` is not a string. */
   announce?: string;
+  /**
+   * Owner, 2026-11-30: the step's reference ("R-1a2b3c/5"), shown small and kept on the row, so a
+   * person can copy it for Claude and feedback pinned on the row carries it.
+   */
+  reference?: string;
 }
 
 const STATE_WORDS = {
@@ -64,6 +69,7 @@ export function StepList({ steps, testId }: { steps: readonly StepItem[]; testId
             key={s.key}
             data-testid={s.testId}
             data-state={s.state}
+            data-ref={s.reference}
             className={cx("ui-steps__item", s.selected && "is-selected")}
           >
             {timed ? <span className="ui-steps__time">{s.time}</span> : null}
@@ -112,6 +118,9 @@ export function StepList({ steps, testId }: { steps: readonly StepItem[]; testId
                   {s.detail ? <p className="text-sm text-ink-muted">{s.detail}</p> : null}
                 </>
               )}
+              {s.reference ? (
+                <p className="font-mono text-xs text-ink-muted select-all">{s.reference}</p>
+              ) : null}
               {s.children}
             </div>
           </li>

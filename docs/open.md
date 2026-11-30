@@ -481,6 +481,8 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   Resend sending from that domain, else the persona's email answers aren't proven [check]; a
   kept persona's text can't carry files (Twilio hosts them), only the real persona's [decision];
   a kept message from a client's own Gmail or Outlook is refused, as before, not kept [code].
+- Step addresses (`docs/plan.md` §1.34, 2026-11-30): the SOP doesn't show each step's address
+  yet, only the builder's drawer and the run pages do [code].
 
 ## 12. Run quality: the verifier, evals, metering and costs
 

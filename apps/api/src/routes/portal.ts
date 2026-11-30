@@ -36,6 +36,7 @@ import {
   routes,
   shownOnTimeline,
   stepNodeOf,
+  stepNumbers,
   stepStateLabel,
   thinkingOf,
 } from "@countersign/core";
@@ -656,6 +657,10 @@ export async function portalRunView(
     clientTitles(tx, toTitle, platform),
   ]);
   const controls = new Set(controlled.filter((v): v is string => v !== null));
+  // Owner, 2026-11-30: each step's number as the chart shows it, for its reference ("R-1a2b3c/5").
+  const numbers = new Map(
+    stepNumbers((head.workflow ?? {}) as { steps?: unknown }).map((n) => [n.id, n.number]),
+  );
   const timeline = steps.flatMap((s) => {
     const step = stepOfRow(lookup, s.nodeId);
     // Unknown nodes (agent tasks, internal bookkeeping) are internal steps: not shown.
@@ -675,6 +680,10 @@ export async function portalRunView(
     return [
       {
         id: s.id,
+        // A loop's step runs as `<loop>:<n>:<step>`: its own id is the last part.
+        ...(numbers.has(stepNodeOf(s.nodeId).node.split(":").at(-1) as string)
+          ? { number: numbers.get(stepNodeOf(s.nodeId).node.split(":").at(-1) as string) }
+          : {}),
         label: isLeadCheck(step) ? leadCheckLabel(label, leadName) : label,
         status: s.status,
         // A confer's own words are its verdict, worded by the screen; its row's summary is ours.

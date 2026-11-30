@@ -29,4 +29,14 @@ describe("describeElement", () => {
     expect((describeElement(root.querySelector("p")) ?? "").length).toBeLessThanOrEqual(300);
     expect(describeElement(null)).toBeNull();
   });
+
+  // Owner, 2026-11-30: feedback pinned on a run's step names the step.
+  it("names the step a pin is on", () => {
+    const root = html(
+      `<ol><li data-ref="R-1a2b3c/5A1" data-testid="portal-run-step-x"><button>Approved the bill</button></li></ol>`,
+    );
+    expect(describeElement(root.querySelector("button"))).toBe(
+      'button "Approved the bill" [portal-run-step-x] {R-1a2b3c/5A1}',
+    );
+  });
 });

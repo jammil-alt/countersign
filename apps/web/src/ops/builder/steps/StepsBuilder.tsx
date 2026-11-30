@@ -17,6 +17,8 @@
 import {
   type AgentBundle,
   canonicalJson,
+  formatAddress,
+  numberOf,
   type OversightReview,
   type OversightSettings,
   oversightReviewOf,
@@ -895,6 +897,13 @@ function Body(
                 : undefined
             }
           >
+            <StepAddressLine
+              agent={agent}
+              bundle={props.bundle}
+              slug={props.workflow}
+              workflow={workflow}
+              stepId={selected.id}
+            />
             {builderChanged.has(selected.id) ? (
               <Notice tone="warning" testId="steps-builder-changed">
                 The Builder just changed this step. Check it; each change has its own Undo in the
@@ -1138,4 +1147,33 @@ export function changedSteps(before: Workflow, after: Workflow): ReadonlySet<str
     if (was.get(l.step.id) !== own(l.step)) out.add(l.step.id);
   }
   return out;
+}
+
+/**
+ * Owner, 2026-11-30: the step's address to bring to Claude ("C-4f2a91/A-9b1c3e/5"), numbered as
+ * the chart numbers it in the version open here; Claude's lookup reads an address in what is live
+ * and says where a draft ahead of live numbers it differently.
+ */
+function StepAddressLine(p: {
+  agent: AgentSummary;
+  bundle: unknown;
+  slug: string;
+  workflow: Workflow;
+  stepId: string;
+}) {
+  const number = numberOf(p.workflow, p.stepId);
+  if (!number) return null;
+  const list = (p.bundle as StoredBundle | null)?.workflows ?? [];
+  const i = list.findIndex((w) => w.slug === p.slug);
+  const address = formatAddress({
+    clientId: p.agent.kind === "client" ? (p.agent.tenantId ?? null) : null,
+    agentId: p.agent.id,
+    ...(list.length > 1 && i >= 0 ? { workflow: i + 1 } : {}),
+    step: number,
+  });
+  return (
+    <p className="font-mono text-xs text-ink-muted select-all" data-testid="steps-builder-address">
+      {address}
+    </p>
+  );
 }
