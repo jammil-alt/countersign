@@ -14,15 +14,18 @@ export const SECURITY = [
     // Not built yet (the masking plan); the page labels it "Coming soon" until it ships.
     soon: true,
   },
-  { t: "Never used for training", d: "Enterprise terms with every AI provider bar it." },
+  { t: "Never used for training", d: "Commercial API terms with every AI provider bar it." },
   {
     t: "Every access logged",
-    d: "Including our own team’s. Held to enterprise-grade security compliance standards.",
+    d: "Including our own team’s, in an append-only log.",
   },
 ];
 
 export const INTEGRITY = [
-  { t: "Nothing posts without approval", d: "Agents propose. A person approves." },
+  {
+    t: "Approval on by default",
+    d: "Agents propose. A person approves, unless you turn that off for a specific action.",
+  },
   { t: "Before and after on every change", d: "You see exactly what moves in your books." },
   {
     t: "Every number has a receipt",
