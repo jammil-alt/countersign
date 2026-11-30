@@ -14,7 +14,7 @@ import {
   embeddingCostOf,
 } from "./embeddings";
 import type * as Anthropic from "./messages";
-import { DEFAULT_MODEL, type ModelId } from "./models";
+import { currentModel, DEFAULT_MODEL, type ModelId } from "./models";
 import { costOf, type ModelPrice, PRICES, priceFor } from "./pricing";
 import { providerOf } from "./route";
 import type { LlmMessage, LlmRequest, LlmTransport } from "./transport";
@@ -301,7 +301,7 @@ export function createLlmClient(options: LlmClientOptions): LlmClient {
   ): Promise<LlmCallResult> {
     const request = {
       ...input,
-      model: input.model ?? defaultModel,
+      model: currentModel(input.model ?? defaultModel),
       max_tokens: input.max_tokens ?? defaultMaxTokens,
     } as LlmRequest;
     // DECISION (Models: xAI and Gemini): an unpriced Anthropic id still runs and is recorded with

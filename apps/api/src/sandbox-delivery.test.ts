@@ -31,6 +31,7 @@ import {
   createApiHarness,
   MANUAL_TRIGGER,
   OPERATOR,
+  refSubject,
   unsigned,
   v5Workflow,
 } from "./api.test-helper";
@@ -287,7 +288,10 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
     const id = await reachDana(sandbox, "redirected");
     expect(await attemptFrom(deps(), sandbox, id, () => new Date())).toBe(1);
     const sent = resend.emails.at(-1);
-    expect(sent).toMatchObject({ to: [ME], subject: `[For Dana Whitfield] ${SUBJECT}` });
+    expect(sent).toMatchObject({
+      to: [ME],
+      subject: expect.stringMatching(refSubject(`[For Dana Whitfield] ${SUBJECT}`)),
+    });
     expect(unsigned(sent?.text as string) ?? sent?.text).toContain(TEXT);
     const row = await rowOf(id);
     expect(row?.status).toBe("open");
@@ -412,7 +416,10 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
       .where(eq(tenant.id, a));
     const id = await reachDana(a, "elsewhere");
     expect(await attemptFrom(deps(), a, id, () => new Date())).toBe(1);
-    expect(resend.emails.at(-1)).toMatchObject({ to: [DANA], subject: SUBJECT });
+    expect(resend.emails.at(-1)).toMatchObject({
+      to: [DANA],
+      subject: expect.stringMatching(refSubject(SUBJECT)),
+    });
     expect((await rowOf(id))?.attempts).toMatchObject([{ channel: "email", status: "sent" }]);
     expect(j((await rowOf(id))?.attempts)[0].redirectedTo).toBeUndefined();
     // The connection is the client's own.

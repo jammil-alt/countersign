@@ -242,6 +242,21 @@ describe("unpriced models", () => {
   });
 });
 
+describe("retired models", () => {
+  it("runs a call to a retired Claude id, dated or not, on its successor", async () => {
+    const { llm, model, records } = setup({ text: "a" }, { text: "b" }, { text: "c" });
+    for (const id of ["claude-sonnet-4-5", "claude-sonnet-4-5-20250929", "claude-haiku-5-5"]) {
+      await llm.message({ model: id, messages: [{ role: "user", content: "hi" }] });
+    }
+    expect(model.requests.map((r) => r.model)).toEqual([
+      "claude-sonnet-5-5",
+      "claude-sonnet-5-5",
+      "claude-haiku-5-5",
+    ]);
+    expect(records[0]?.model).toBe("claude-sonnet-5-5");
+  });
+});
+
 describe("FakeModel", () => {
   it("refuses a forced tool choice on the models that always think, as the API does", async () => {
     for (const model of ["claude-sonnet-5-5", "claude-opus-5-5"]) {

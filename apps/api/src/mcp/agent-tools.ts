@@ -57,6 +57,9 @@ const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && 
 /** A step's id, kind and the fields that hold other steps: never set as settings. */
 const STRUCTURE = new Set(["id", "kind", "steps", "paths", "otherwise"]);
 
+/** A fork path's own rule and name (`paths.0.when`): settings, not structure (R-c1b84d). */
+const PATH_SETTING = /^paths\.(\d+)\.(when|name)$/;
+
 interface Located {
   workflow: { index: number; slug: string; name: string };
   step: Json;
@@ -167,6 +170,23 @@ export function loosening(before: unknown, after: unknown): string[] {
     }
   }
   return out;
+}
+
+/**
+ * Sets one of a step's settings by its key; a fork path's rule or name by its index, which must
+ * exist. The reason it can't be set, or null.
+ */
+export function setStepSetting(step: Json, key: string, value: unknown): string | null {
+  const path = PATH_SETTING.exec(key);
+  if (!path) {
+    setPath(step, key, value);
+    return null;
+  }
+  const target = Array.isArray(step.paths) ? step.paths[Number(path[1])] : undefined;
+  if (!isObj(target)) return `the step has no path ${path[1]}`;
+  if (value === null) return `${key} can't be removed`;
+  target[path[2] as string] = value;
+  return null;
 }
 
 /** Sets (or, with null, removes) a field by a dotted path such as `checks.approval.required`. */
@@ -327,7 +347,7 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
   name: "agent_step_update",
   title: "Change a step's settings",
   description:
-    "Change one step's settings and save it as a new draft version of the agent (the live version keeps running until agent_publish). set maps fields to new values: top level (input, model, review, settings, name, purpose) or dotted (checks.approval.approver, checks.approval.mode); null removes one. Read the step with agent_steps first: an object given whole replaces it. The step's id and kind stay; the steps inside it change with agent_edit. Answers what would stop the draft from publishing and what it loosens against live (an approval turned off, say).",
+    "Change one step's settings and save it as a new draft version of the agent (the live version keeps running until agent_publish). set maps fields to new values: top level (input, model, review, settings, name, purpose) or dotted (checks.approval.approver, checks.approval.mode; a fork path's rule or name as paths.0.when, paths.0.name); null removes one. Read the step with agent_steps first: an object given whole replaces it. The step's id and kind stay; the steps inside it change with agent_edit. Answers what would stop the draft from publishing and what it loosens against live (an approval turned off, say).",
   input: z.strictObject({
     agent: AgentId.optional(),
     address: Address.optional(),
@@ -360,12 +380,14 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
     ctx.audit.target = { agent: a.agent, step: a.step };
     const keys = Object.keys(a.set);
     if (keys.length === 0) throw new HttpError(422, "invalid_request", "nothing to set");
-    const structural = keys.filter((k) => STRUCTURE.has(k.split(".")[0] as string));
+    const structural = keys.filter(
+      (k) => STRUCTURE.has(k.split(".")[0] as string) && !PATH_SETTING.test(k),
+    );
     if (structural.length > 0) {
       throw new HttpError(
         422,
         "use_agent_edit",
-        `${structural.join(", ")} can't be set here: a step's id and kind stay, and the steps inside it change with agent_edit (add, move, remove)`,
+        `${structural.join(", ")} can't be set here: a step's id and kind stay, and the steps inside it change with agent_edit (add, move, remove); a fork path's rule and name are set as paths.0.when and paths.0.name`,
       );
     }
     const read = await agentRead(ctx, a.agent);
@@ -384,7 +406,10 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
       );
     }
     const [loc] = found as [Located];
-    for (const [k, v] of Object.entries(a.set)) setPath(loc.step, k, v);
+    for (const [k, v] of Object.entries(a.set)) {
+      const refused = setStepSetting(loc.step, k, v);
+      if (refused) throw new HttpError(422, "invalid_request", refused);
+    }
     const name = String(loc.step.name || loc.step.id);
     const out = await saveDraft(
       ctx,
@@ -580,8 +605,8 @@ function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
       const found = listOf(wf, op.step);
       const step = found?.list[found.index];
       if (!step) throw new HttpError(404, "not_found", `no step "${op.step}"`);
-      const structural = Object.keys(op.set).filter((k) =>
-        STRUCTURE.has(k.split(".")[0] as string),
+      const structural = Object.keys(op.set).filter(
+        (k) => STRUCTURE.has(k.split(".")[0] as string) && !PATH_SETTING.test(k),
       );
       if (structural.length > 0) {
         throw new HttpError(
@@ -590,7 +615,10 @@ function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
           `${structural.join(", ")}: a step's id and kind stay, and the steps inside it change with add, move and remove`,
         );
       }
-      for (const [k, v] of Object.entries(op.set)) setPath(step, k, v);
+      for (const [k, v] of Object.entries(op.set)) {
+        const refused = setStepSetting(step, k, v);
+        if (refused) throw new HttpError(422, "invalid_request", refused);
+      }
       return `set ${Object.keys(op.set).join(", ")} on ${String(step.name || step.id)}`;
     }
     case "add": {

@@ -178,15 +178,21 @@ Next:
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
+- [ ] **The AI pentest, CHG-9** [decision, then code]: adopt `docs/policies/security-testing.md`,
+  decide `docs/pentest-plan.md` §14, then build PT-1–PT-12 (§14.2).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
 - [ ] **A takeoff attached to a request to buy** (run R-ce676d, 2026-11-30): Read a request to
   buy now takes an attachment's lines from its saved reading (`docs.get`).
-  - [ ] The Sandbox's "Material quotes from vendors": its "Takeoff attached?" fork goes to the
-    person only when the read step's `unreadDocuments` isn't empty [check].
   - [ ] A takeoff that arrives by email is saved and shown as an invoice (vendor = the requester,
     its number as the invoice number) [code].
   - [ ] The request's notes repeat the read step's "No purchase request was opened" after the
     request is opened [code].
+- [ ] **Production on a retired model** (2026-11-30): Anthropic retired `claude-sonnet-4-5`;
+  calls to it run on `claude-sonnet-5-5` once a release carries `currentModel`
+  (`packages/llm/src/models.ts`). Until then any production agent saved on it fails [owner].
+- [ ] **The Worker near its startup limit**: a staging quick deploy (2026-11-30, `abf72c1a`) was
+  refused for exceeding Cloudflare's startup limits (10021) and passed when run again; measure the
+  Worker's startup time before it fails a production deploy [check].
 
 ## Where things stand
 
@@ -528,6 +534,17 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
 - T3 a page for the client's audit log (the CSV export exists; LOG-3 in `controls.ts` still says
   not built) [code]; T4 a yearly task for audit retention past 6 years [owner]; T9 Sentry's BAA or
   strict scrubber tests [decision]; T10 a penetration test [owner, later].
+- The AI pentest (`docs/pentest-plan.md`): adopt the security testing policy and the change
+  management policy's 0.2 [owner]; the open decisions in its §14 (report retention, who gets
+  the pentest app, budget, sign-off time, a second staging Worker, how production's pentest
+  clients are made, how the pentest accounts sign in, what their connections talk to, the
+  agents' models, calibration's thresholds) [decision]; wave 0's setup (`pentest` environment, accounts, its own model
+  key) [owner]; PT-1–PT-8, PT-10 (the pentest app, `pentest.mezonas.com`), PT-11 and
+  PT-12 (calibration) [code]; PT-1 started (the package outside the workspace, the schema, five
+  cases, the published route list; the rest of §7's cases to add, and a CI job for its own checks,
+  which `pnpm check` doesn't run, in a CI PR), PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
+  [code]. Until PT-9, a full release isn't held by it. Whether v1's scope for `v1.0.0` is ARCHITECTURE §1 as
+  it stands, and v2's scope (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
   mode [check]. Before the first purge of a retired client: time `purgePlan` on a Neon branch of
   production [check].
@@ -618,6 +635,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
+- **A Sandbox test reply matched by its reference**: a reply without the reply address is matched
+  by our Message-ID or `M-…` reference only from the contact's own address, so a test person's
+  untagged reply in the Sandbox still isn't (2026-11-30).
 - **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
   instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
   (2026-11-30, R-ce676d).

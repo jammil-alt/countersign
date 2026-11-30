@@ -58,6 +58,11 @@ function operand(value: unknown, index: number): unknown {
 export function compileRule(rule: Rule, index = 0): JsonLogic {
   const a = fieldVar(rule.field, index);
   const b = () => operand(rule.value, index);
+  // DECISION: '= []' and '!= []' ask whether a list is empty (R-ce676d, 2026-11-30). JSONLogic
+  // compares lists by reference, so `x != []` was always true; a missing field counts as empty.
+  if ((rule.op === "=" || rule.op === "!=") && Array.isArray(rule.value) && !rule.value.length) {
+    return rule.op === "=" ? { "!": [a] } : { "!!": [a] };
+  }
   switch (rule.op) {
     case ">":
     case ">=":

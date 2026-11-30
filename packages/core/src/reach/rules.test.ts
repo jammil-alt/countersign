@@ -18,8 +18,13 @@ import {
   type ReachContact,
   ReachOutInput,
   reachLanguage,
+  reachRef,
+  reachRefKey,
+  reachRefsIn,
   reachSubject,
   SUBJECT_LINE_MAX,
+  subjectWithRef,
+  textWithRef,
 } from "./rules";
 
 const GRANTED = { grantedAt: "2026-11-01T00:00:00.000Z", source: "signed form" };
@@ -341,6 +346,27 @@ describe("emailSubjectFrom", () => {
       "Your receipt from Hicks Hardware",
     );
     expect(emailSubjectFrom("  Invoice 1042\n")).toBe("Invoice 1042");
+  });
+});
+
+describe("an email's reference", () => {
+  it("is short, the same for a conversation's messages, and found again in a reply", () => {
+    const conv = { id: "01a22e3c-0000-7000-8000-000000000001", subject: "converse:r1:s1" };
+    const later = { id: "01a22e3c-0000-7000-8000-000000000002", subject: "converse:r1:s1" };
+    const plain = { id: "01a22e3c-0000-7000-8000-000000000003", subject: "about:q1" };
+    const ref = reachRef(reachRefKey(conv));
+    expect(ref).toMatch(/^M-[0-9A-HJKMNP-TV-Z]{6}$/);
+    expect(reachRef(reachRefKey(later))).toBe(ref);
+    expect(reachRef(reachRefKey(plain))).not.toBe(ref);
+    const subject = subjectWithRef(
+      "Get a quote for the lines in this request for a quote that the vendor carries: the unit price",
+      ref,
+    );
+    expect(subject.length).toBeLessThanOrEqual(SUBJECT_LINE_MAX);
+    expect(subject.endsWith(` · Ref ${ref}`)).toBe(true);
+    expect(textWithRef("Thank you,\nSandbox\n", ref)).toBe(`Thank you,\nSandbox\n\nRef: ${ref}`);
+    expect(reachRefsIn(`RE: ${subject.toLowerCase()} and Ref: ${ref}`)).toEqual([ref]);
+    expect(reachRefsIn("Ref: M-ABCDEFG or M-ILOU12")).toEqual([]);
   });
 });
 

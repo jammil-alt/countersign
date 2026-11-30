@@ -61,6 +61,8 @@ import {
   type ReachOutOutput,
   type ReachPlan,
   type ReachReply,
+  reachRef,
+  reachRefKey,
   reachSubject,
   readAutonomy,
   readHold,
@@ -69,9 +71,11 @@ import {
   redirectedText,
   routeApproval,
   sandboxRedirect,
+  subjectWithRef,
   testPersonAddress,
   testPersonSubject,
   testPersonText,
+  textWithRef,
   type Urgency,
   type WhyApproval,
 } from "@countersign/core";
@@ -1459,6 +1463,10 @@ export async function attemptFrom(
         text,
       });
     }
+    // Owner, 2026-11-30: an email's short reference, in its subject and under its text, so a
+    // reply that lost its reply address still finds this conversation (./replies.ts).
+    const ref = reachRef(reachRefKey(row));
+    if (channel === "email") text = textWithRef(text, ref);
     const address =
       redirect.kind === "redirect" ? redirect.to : (channelAddress(reach, channel) as string);
     if (redirect.kind === "redirect" && channel !== "email" && channel !== "voice") {
@@ -1474,10 +1482,10 @@ export async function attemptFrom(
             to: address,
             // Folded again here, so a plan stored before subjects were one line still sends.
             subject: testTo
-              ? testPersonSubject(emailSubjectFrom(plan.emailSubject), who.name)
+              ? testPersonSubject(subjectWithRef(plan.emailSubject, ref), who.name)
               : redirect.kind === "redirect"
-                ? redirectedSubject(emailSubjectFrom(plan.emailSubject), who.name)
-                : emailSubjectFrom(plan.emailSubject),
+                ? redirectedSubject(subjectWithRef(plan.emailSubject, ref), who.name)
+                : subjectWithRef(plan.emailSubject, ref),
             text,
             replyTag: plan.replyTag,
             ...files,

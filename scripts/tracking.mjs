@@ -8,8 +8,9 @@
 //   node scripts/tracking.mjs board    Those issues on the Project (PROJECT_OWNER, PROJECT_NUMBER),
 //                                      with Status, Area and Kind set from the facts: closed → Done,
 //                                      §17 → Later, named by an open PR ("Part of #12", "Closes #12")
-//                                      → In progress,
-//                                      else To do. Needs PROJECT_TOKEN (a token with `project`), since
+//                                      → In progress, else To do. Each open PR is a card In progress
+//                                      too, Done once closed, so work outside open.md shows.
+//                                      Needs PROJECT_TOKEN (a token with `project`), since
 //                                      Projects are GraphQL only and GITHUB_TOKEN can't reach a user's.
 //   node scripts/tracking.mjs review   The weekly review, as one issue labelled `weekly-review`:
 //                                      deletes branches with nothing main lacks and no PR, then lists
@@ -287,6 +288,23 @@ export function boardPlan({ issues, pulls, values }) {
     const set = Object.entries(want).filter(([field, option]) => card?.[field] !== option);
     if (!card || set.length) out.push({ issue, itemId: card?.itemId ?? null, set });
   }
+  // Work in flight, in open.md or not: each open PR (not Dependabot's) is a card In progress, and a PR
+  // card whose PR has closed is Done.
+  const open = new Set();
+  for (const p of pulls) {
+    // draft-pr.yml opens sessions' PRs as github-actions, so only Dependabot's are left out.
+    if (p.user?.login?.startsWith("dependabot")) continue;
+    open.add(p.number);
+    const card = values.get(p.number);
+    if (card?.Status !== "In progress") {
+      out.push({ issue: p, itemId: card?.itemId ?? null, set: [["Status", "In progress"]] });
+    }
+  }
+  for (const [number, card] of values) {
+    if (card.pr && !open.has(number) && card.Status !== "Done") {
+      out.push({ issue: { number }, itemId: card.itemId, set: [["Status", "Done"]] });
+    }
+  }
   return out;
 }
 
@@ -309,7 +327,9 @@ const PROJECT = `query($owner: String!, $number: Int!, $after: String) {
     items(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
       nodes { id
-        content { ... on Issue { number repository { nameWithOwner } } }
+        content { __typename
+          ... on Issue { number repository { nameWithOwner } }
+          ... on PullRequest { number repository { nameWithOwner } } }
         fieldValues(first: 20) { nodes { ... on ProjectV2ItemFieldSingleSelectValue {
           name field { ... on ProjectV2SingleSelectField { name } } } } } } } } } }`;
 
@@ -330,7 +350,7 @@ async function board(token, projectToken, repo, dry) {
     project ??= p;
     for (const item of p.items.nodes) {
       if (item.content?.repository?.nameWithOwner !== repo) continue;
-      const card = { itemId: item.id };
+      const card = { itemId: item.id, pr: item.content.__typename === "PullRequest" };
       for (const v of item.fieldValues.nodes) if (v.field?.name) card[v.field.name] = v.name;
       values.set(item.content.number, card);
     }

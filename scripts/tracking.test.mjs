@@ -144,7 +144,9 @@ test("board: Status from the facts, Area and Kind from labels, only what differs
     i(4, ["open.md", "now"], "closed"),
     i(5, ["open.md", "now", "area: ops"]),
   ];
-  const pulls = [{ title: "Phone app flags", body: "Part of #3. Mentions #5 in passing." }];
+  const pulls = [
+    { number: 40, title: "Phone app flags", body: "Part of #3. Mentions #5 in passing." },
+  ];
   const values = new Map([
     [2, { itemId: "P2", Status: "Later" }],
     [4, { itemId: "P4", Status: "To do" }],
@@ -157,6 +159,36 @@ test("board: Status from the facts, Area and Kind from labels, only what differs
       [1, null, { Status: "To do", Area: "Mobile", Kind: "Owner" }],
       [3, null, { Status: "In progress", Kind: "Check" }],
       [4, "P4", { Status: "Done" }],
+      [40, null, { Status: "In progress" }],
+    ],
+  );
+});
+
+test("board: each open PR is In progress, a closed PR's card Done, Dependabot's left out", () => {
+  const pulls = [
+    { number: 30, node_id: "PR_30", title: "Fix a thing", body: "", user: { type: "User" } },
+    { number: 31, node_id: "PR_31", title: "Bump x", body: "", user: { login: "dependabot[bot]" } },
+    {
+      number: 35,
+      node_id: "PR_35",
+      title: "Draft",
+      body: "",
+      user: { login: "github-actions[bot]" },
+    },
+    { number: 32, node_id: "PR_32", title: "Ongoing", body: "", user: { type: "User" } },
+  ];
+  const values = new Map([
+    [32, { itemId: "P32", pr: true, Status: "In progress" }],
+    [33, { itemId: "P33", pr: true, Status: "In progress" }],
+    [34, { itemId: "P34", pr: true, Status: "Done" }],
+  ]);
+  const changes = boardPlan({ issues: [], pulls, values });
+  assert.deepEqual(
+    changes.map((c) => [c.issue.number, c.itemId, Object.fromEntries(c.set)]),
+    [
+      [30, null, { Status: "In progress" }],
+      [35, null, { Status: "In progress" }],
+      [33, "P33", { Status: "Done" }],
     ],
   );
 });

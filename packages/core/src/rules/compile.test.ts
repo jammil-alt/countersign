@@ -101,6 +101,19 @@ describe("evaluateRules", () => {
     expect(ev({ match: "all", rules: [{ field: "{{trigger.nope}}", op: "exists" }] })).toBe(false);
   });
 
+  it("compares against an empty list as 'is empty'", () => {
+    const rule = (field: string, op: "=" | "!=") => ({
+      match: "all" as const,
+      rules: [{ field, op, value: [] }],
+    });
+    const data = { trigger: { none: [], some: ["d1"] } };
+    expect(evaluateRules(rule("{{trigger.none}}", "!="), data)).toBe(false);
+    expect(evaluateRules(rule("{{trigger.some}}", "!="), data)).toBe(true);
+    expect(evaluateRules(rule("{{trigger.none}}", "="), data)).toBe(true);
+    expect(evaluateRules(rule("{{trigger.some}}", "="), data)).toBe(false);
+    expect(evaluateRules(rule("{{trigger.missing}}", "!="), data)).toBe(false);
+  });
+
   it("compares '=' loosely", () => {
     expect(
       ev({ match: "all", rules: [{ field: "{{steps.s1.output.total}}", op: "=", value: "750" }] }),
