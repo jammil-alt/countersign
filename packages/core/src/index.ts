@@ -357,6 +357,7 @@ export * as processes from "./process";
 export * from "./process/change-class";
 // v0.12 W2-B
 export * from "./process/checks";
+export * from "./process/address";
 export * from "./process/numbers";
 // Agent motion (docs/plan.md §1.106): the thinking state a running step shows.
 export { THINKING_STATES, type ThinkingState, thinkingOf } from "./process/thinking";

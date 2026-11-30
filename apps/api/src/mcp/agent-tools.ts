@@ -16,12 +16,15 @@ import {
   type AgentBundle,
   classifyChange,
   isUuid,
+  parseAddress,
   type RouteSpec,
   routes,
   steps,
 } from "@countersign/core";
 import { z } from "zod";
 import { HttpError, invokeRoute, type RouteInput } from "../http";
+import { resolveAgentAddress, resolveStepAddress } from "./address-tools";
+import { agentHeader, agentRead, ownSettings } from "./agent-read";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
 import { clip, dataResult } from "./output";
@@ -129,30 +132,6 @@ function within(workflow: unknown, pointer: readonly (string | number)[]): strin
   return out;
 }
 
-/** A step's own settings: everything but the steps inside it, which are counted instead. */
-export function ownSettings(step: Json, clipAt?: number): Json {
-  const out: Json = {};
-  for (const [k, v] of Object.entries(step)) {
-    if (k === "steps" && Array.isArray(v)) out.stepsInside = v.length;
-    else if (k === "paths" && Array.isArray(v)) {
-      out.paths = v.map((p) =>
-        isObj(p)
-          ? {
-              ...Object.fromEntries(Object.entries(p).filter(([pk]) => pk !== "steps")),
-              stepsInside: Array.isArray(p.steps) ? p.steps.length : 0,
-            }
-          : p,
-      );
-    } else if (k === "otherwise" && isObj(v)) {
-      out.otherwise = {
-        ...Object.fromEntries(Object.entries(v).filter(([pk]) => pk !== "steps")),
-        stepsInside: Array.isArray(v.steps) ? v.steps.length : 0,
-      };
-    } else out[k] = clipAt && k !== "id" && k !== "kind" && k !== "name" ? clip(v, clipAt) : v;
-  }
-  return out;
-}
-
 /** A step's approval: its own `approval.required`, or a v4 check's; null when it has none. */
 function approvalOf(step: Json): string | null {
   if (isObj(step.approval)) return String(step.approval.required ?? "required");
@@ -203,27 +182,37 @@ function setPath(target: Json, path: string, value: unknown): void {
   else here[last] = value;
 }
 
-/** The agent with its live and latest versions, from the back office's agent route. */
-function agentRead(ctx: OpsToolCtx, id: string) {
-  return route(ctx, routes.opsAgent, { params: { id } });
-}
+const Address = z
+  .string()
+  .trim()
+  .min(3)
+  .max(200)
+  .describe(
+    "A step's address instead of agent and step: C-<client code>/A-<agent code>[/v<version>][/W<workflow>]/<step number>, as lookup and the back office show it",
+  );
 
-function agentHeader(a: Awaited<ReturnType<typeof agentRead>>["agent"], ctx: OpsToolCtx) {
-  const client = a.tenantId
-    ? (ctx.session.memberships.find((m) => m.tenantId === a.tenantId)?.tenantName ?? null)
-    : null;
-  return {
-    id: a.id,
-    name: a.name,
-    slug: a.slug,
-    kind: a.kind,
-    client: a.tenantId ? { id: a.tenantId, name: client } : null,
-    status: a.status,
-    stage: a.stage ?? null,
-    templateId: a.templateId,
-    linked: a.linked,
-    liveVersionId: a.liveVersionId,
-  };
+/**
+ * The arguments with an address read into agent, workflow and step (owner, 2026-11-30): the step's
+ * own id, so a change reaches it in the latest version even if its number moved.
+ */
+async function withAddress(ctx: OpsToolCtx, args: unknown): Promise<Json> {
+  const a = { ...(args as Json) };
+  if (typeof a.address === "string") {
+    const parsed = parseAddress(a.address);
+    if (parsed?.kind === "step" && !parsed.step) {
+      a.agent = await resolveAgentAddress(ctx, a.address);
+    } else {
+      const r = await resolveStepAddress(ctx, a.address);
+      a.agent = r.agentId;
+      a.step ??= r.stepId;
+      a.workflow ??= r.workflowSlug;
+    }
+    delete a.address;
+  }
+  if (typeof a.agent !== "string") {
+    throw new HttpError(422, "invalid_request", "give the agent: agent (its id) or address");
+  }
+  return a;
 }
 
 // ── Tools ────────────────────────────────────────────────────────────────────────────────────
@@ -269,13 +258,18 @@ const agentSteps: Tool<OpsToolCtx> = {
   description:
     "Every step of an agent (a template or a client agent), workflow by workflow in run order, with each step's settings: kind, input, approval and checks, model, review, skill settings and the rest. version latest (default) reads the newest version, a draft if one is ahead of live; live reads what runs now. With step, only that step, nothing shortened. Also the workflows' triggers and what would stop the draft from publishing.",
   input: z.strictObject({
-    agent: AgentId,
+    agent: AgentId.optional(),
+    address: Address.optional(),
     version: z.enum(["latest", "live"]).default("latest"),
     step: z.string().min(1).max(100).optional().describe("One step's id"),
   }),
   annotations: READ,
   async run(ctx, args) {
-    const a = args as { agent: string; version: "latest" | "live"; step?: string };
+    const a = (await withAddress(ctx, args)) as {
+      agent: string;
+      version: "latest" | "live";
+      step?: string;
+    };
     const read = await agentRead(ctx, a.agent);
     const v = a.version === "live" ? read.live : (read.latest ?? read.live);
     if (!v) throw new HttpError(404, "not_found", `the agent has no ${a.version} version`);
@@ -335,8 +329,9 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
   description:
     "Change one step's settings and save it as a new draft version of the agent (the live version keeps running until agent_publish). set maps fields to new values: top level (input, model, review, settings, name, purpose) or dotted (checks.approval.approver, checks.approval.mode); null removes one. Read the step with agent_steps first: an object given whole replaces it. The step's id and kind stay; the steps inside it change with agent_edit. Answers what would stop the draft from publishing and what it loosens against live (an approval turned off, say).",
   input: z.strictObject({
-    agent: AgentId,
-    step: z.string().min(1).max(100).describe("The step's id"),
+    agent: AgentId.optional(),
+    address: Address.optional(),
+    step: z.string().min(1).max(100).optional().describe("The step's id"),
     workflow: z
       .string()
       .min(1)
@@ -354,13 +349,14 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
   }),
   annotations: WRITE,
   async run(ctx, args) {
-    const a = args as {
+    const a = (await withAddress(ctx, args)) as {
       agent: string;
       step: string;
       workflow?: string;
       set: Record<string, unknown>;
       note?: string;
     };
+    if (!a.step) throw new HttpError(422, "invalid_request", "give the step: address, or step");
     ctx.audit.target = { agent: a.agent, step: a.step };
     const keys = Object.keys(a.set);
     if (keys.length === 0) throw new HttpError(422, "invalid_request", "nothing to set");
@@ -630,14 +626,22 @@ const agentEdit: Tool<OpsToolCtx> = {
   description:
     "Change an agent (a template or a client agent) and save it as one new draft version: ops run in order on the latest version. set changes a step's settings (as agent_step_update); add puts a whole step at a place (after or before a step, into a fork's path or otherwise, or into a for each or repeat; last in the workflow if no place), with its id kept or made; remove and move take a step's id; set_workflow changes the workflow entry (name, enabled, workflow.triggers); add_workflow and remove_workflow add or take away a whole workflow; set_agent changes the bundle's own fields (definition.permissions.mode and the rest). workflow names the workflow by slug when the agent has more than one. Read the agent with agent_steps first, and keep step ids: merges depend on them. Answers what would stop the draft publishing and what it loosens against live; agent_publish makes it live.",
   input: z.strictObject({
-    agent: AgentId,
+    agent: AgentId.optional(),
+    address: Address.optional().describe(
+      "Instead of agent: an agent's or a step's address (its workflow is taken from it)",
+    ),
     workflow: z.string().min(1).max(100).optional().describe("The workflow's slug"),
     ops: z.array(EditOp).min(1).max(50),
     note: z.string().trim().min(1).max(500).optional().describe("The change note"),
   }),
   annotations: WRITE,
   async run(ctx, args) {
-    const a = args as { agent: string; workflow?: string; ops: EditOp[]; note?: string };
+    const a = (await withAddress(ctx, args)) as {
+      agent: string;
+      workflow?: string;
+      ops: EditOp[];
+      note?: string;
+    };
     ctx.audit.target = { agent: a.agent };
     const read = await agentRead(ctx, a.agent);
     const base = read.latest ?? read.live;
