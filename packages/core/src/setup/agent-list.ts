@@ -254,6 +254,11 @@ export interface ToolFact {
   } | null;
   /** Who in the client was asked to connect it, and when. */
   askedOf: { name: string; at: string } | null;
+  /**
+   * AS7: a tool a client user connects for their own account (Gmail); any other only an admin
+   * connects, so only an admin may be sent it.
+   */
+  personal?: boolean;
 }
 
 export interface SeatFact {
@@ -357,6 +362,17 @@ export interface AgentSetupFacts {
   scope: { version: number; signed: { byName: string | null; at: string; version: number } | null };
   /** AS5: the client's tries; absent: no try item. */
   tries?: TriesFact;
+  /** AS7: the client's items sent to a colleague, by item id. */
+  sent?: Readonly<Record<string, SentFact>>;
+}
+
+/** AS7: an item sent to a colleague: to whom (their user id and name) and when. */
+export interface SentFact {
+  userId: string;
+  name: string;
+  at: string;
+  /** Who sent it, by name. */
+  byName: string | null;
 }
 
 /** An item as a builder makes it: `before` defaults to what it holds (set where it differs). */
@@ -904,6 +920,19 @@ export function buildAgentSetupItems(facts: AgentSetupFacts): SetupListItem[] {
   }));
   // A done item holds nothing.
   for (const i of all) if (i.state.is === "done" || i.state.is === "not_needed") i.holds = null;
+  // AS7: a client's item sent to a colleague waits on them; once done, it is theirs unless the
+  // item itself says who did it.
+  // DECISION: an item done since it was sent, with nobody recorded on it (a seat filled, people
+  // marked, a tool connected), is credited to the colleague it was sent to.
+  for (const i of all) {
+    const sent = i.side === "client" ? facts.sent?.[i.id] : undefined;
+    if (!sent) continue;
+    if (i.state.is === "done" && !i.state.who) {
+      i.state = { ...i.state, who: sent.name, by: "client", how: "item" };
+    } else if (i.state.is === "todo" || i.state.is === "waiting") {
+      i.state = state("waiting", { waitingOn: sent.name, since: sent.at });
+    }
+  }
   const seen = new Set<string>();
   return all.filter((i) => !seen.has(i.id) && seen.add(i.id));
 }
