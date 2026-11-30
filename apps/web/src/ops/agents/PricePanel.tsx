@@ -89,14 +89,13 @@ export function PricePanel({ agent }: { agent: AgentSummary }) {
 
   return (
     <Card className="flex flex-col gap-4 p-5" testId="agent-price">
-      <div>
-        <SectionLabel>Price</SectionLabel>
-        <p className="text-sm text-ink-muted">
-          {client
-            ? "What this client pays for this agent each month, prorated by the days it is active, and the credits it brings to the client's pool."
-            : "What each client agent forked from this template pays each month, unless it has a price of its own."}
-        </p>
-      </div>
+      {/* Staging, 2026-11-29 ("Fix this alignment"): the part's own "Price" heading is above the
+          card, so the card doesn't name it again. */}
+      <p className="text-sm text-ink-muted">
+        {client
+          ? "What this client pays for this agent each month, prorated by the days it is active, and the credits it brings to the client's pool."
+          : "What each client agent forked from this template pays each month, unless it has a price of its own."}
+      </p>
       <p className="text-ink" data-testid="agent-price-current">
         {price(data.price.monthlyPrice)} a month, {count(data.price.includedCredits)} credits
         included
@@ -110,8 +109,10 @@ export function PricePanel({ agent }: { agent: AgentSummary }) {
       ) : null}
 
       {editing ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-4">
+          {/* Lined up at the top: labels on one line and inputs on the next, with "Why"'s hint
+              under its own input (bottom-aligned, the hint lifted "Why" above the others). */}
+          <div className="flex flex-wrap items-start gap-3" data-testid="agent-price-fields">
             <Field label="A month (USD)" className="w-40">
               <TextInput
                 data-testid="agent-price-monthly"
