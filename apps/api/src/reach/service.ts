@@ -9,6 +9,7 @@
 // send. Every transaction is withTenant for the run's own client (invariant 1).
 
 import {
+  bundleActionAreas,
   composeReachMessage,
   type PinnedAgent,
   type RuntimeDeps,
@@ -1444,6 +1445,7 @@ export async function attemptFrom(
         tenantId,
         agentId: row.agentId,
         definition: agentPinned.bundle.definition,
+        actionAreas: bundleActionAreas(agentPinned.bundle, deps.runtime.tools),
         client: state.t.name,
         locale: plan.language,
         channel,
@@ -1656,6 +1658,7 @@ async function signed(
     tenantId: string;
     agentId: string;
     definition: { area?: string | undefined; skills?: readonly { skill: string }[] };
+    actionAreas?: readonly string[];
     client: string;
     locale: Locale;
     channel: ReachChannel;
@@ -1664,8 +1667,13 @@ async function signed(
   },
 ): Promise<string> {
   const owner = await withTenant(deps.db, input.tenantId, async (tx) => {
-    const area = await areaOfAgent(tx, input.tenantId, input.agentId, input.definition, (id) =>
-      deps.runtime.catalog.get(id),
+    const area = await areaOfAgent(
+      tx,
+      input.tenantId,
+      input.agentId,
+      input.definition,
+      (id) => deps.runtime.catalog.get(id),
+      input.actionAreas,
     );
     return ensureAreaOwner(tx, input.tenantId, area);
   });

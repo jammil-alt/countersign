@@ -3,6 +3,7 @@
 // an id that resolves to nobody reads "A person no longer on your team", never the id.
 
 import {
+  bundleActionAreas,
   clientApproverSetting,
   getVersion,
   latestVersion,
@@ -144,6 +145,7 @@ export async function sopInputFor(
     set: a.area,
     declared: definition.area,
     requiresPacks: requiresPacks(definition),
+    actionAreas: bundleActionAreas(bundle, platform.tools),
   });
   const areaOf = (row: AgentRow) => processArea({ set: row.area, declared: null });
 
