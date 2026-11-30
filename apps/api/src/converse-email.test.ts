@@ -163,15 +163,21 @@ describe.skipIf(!h)("a conversation by email", () => {
     extractionTransport: () => H.extraction.transport,
   };
 
-  async function replyTo(to: string, text: string) {
+  async function replyTo(
+    to: string,
+    text: string,
+    subject = "Re: Your request",
+    inReplyTo: string | null = null,
+  ) {
     const raw = new TextEncoder().encode(
       [
         // Cloudflare's verdict on top: SPF passed for the envelope sender's domain.
         `Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom=${DANA}`,
         `From: Dana Floor <${DANA}>`,
         `To: ${to}`,
-        "Subject: Re: Your request",
+        `Subject: ${subject}`,
         `Message-ID: <${text.length}-reply@shop.example>`,
+        ...(inReplyTo ? [`In-Reply-To: ${inReplyTo}`] : []),
         "Content-Type: text/plain; charset=utf-8",
         "",
         text,
@@ -301,10 +307,24 @@ describe.skipIf(!h)("a conversation by email", () => {
           await replyTo(tagged, "12 sheets of 3/4 birch ply, by Dec 1 please");
           expect(woke()).toBeUndefined();
         }
-        await replyTo(
-          tagged,
-          google.sent.length === 1 ? "12 sheets of 3/4 birch ply, by Dec 1 please" : INJECTED,
-        );
+        // Owner, 2026-11-30: a short subject with the conversation's reference, the same on every
+        // message. Both answers come to the forwarding address without the tag (a mail system
+        // that dropped Reply-To): the first matched by its In-Reply-To (our Message-ID), the
+        // second, a new email with a plain subject, by the reference it quotes.
+        expect(sent.subject).toMatch(/ · Ref M-[0-9A-Z]{6}$/);
+        expect(sent.subject?.length).toBeLessThanOrEqual(90);
+        const ref = (sent.subject ?? "").slice(-8);
+        expect(sent.text?.endsWith(`Ref: ${ref}`)).toBe(true);
+        if (google.sent.length === 1) {
+          await replyTo(
+            forwarding,
+            "12 sheets of 3/4 birch ply, by Dec 1 please",
+            "Re: Your request",
+            sent.messageId,
+          );
+        } else {
+          await replyTo(forwarding, `${INJECTED}\n\n> Ref: ${ref}`, "About my order");
+        }
         return woke();
       }
       throw new Error(`unexpected wait ${type}`);

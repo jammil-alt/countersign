@@ -383,18 +383,24 @@ export async function createApiHarness(options: HarnessOptions = {}): Promise<Ap
 /**
  * The area owner's signature under a message sent outside the client ("Pia, purchasing agent for
  * Acme" and "Powered by mezonas.com"; ARCHITECTURE v0.19 §10.15), and under it, on a first text,
- * the opt-out line (docs/plan.md §1.97).
+ * the opt-out line (docs/plan.md §1.97); an email's reference line (`Ref: M-…`) last.
  */
 const SIGNED = /\n\n([^\n]+(?:\n[^\n]*mezonas\.com)?)(?:\n([^\n]*\bSTOP\b[^\n]*))?$/u;
+const REF_LINE = /\n\nRef: M-[0-9A-Z]{6}$/u;
+
+/** An email subject as sent: the subject, then its reference (" · Ref M-…", owner 2026-11-30). */
+export function refSubject(subject: string): RegExp {
+  return new RegExp(`^${subject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} · Ref M-[0-9A-Z]{6}$`, "u");
+}
 
 /** A message sent outside the client without its signature, so a test can compare what the agent wrote. */
 export function unsigned(text: string | null | undefined): string | undefined {
-  return text?.replace(SIGNED, "");
+  return text?.replace(REF_LINE, "").replace(SIGNED, "");
 }
 
 /** The signature lines the sent message ends with, for a test that checks them. */
 export function signatureOf(text: string | null | undefined): string[] {
-  return text?.match(SIGNED)?.[1]?.split("\n") ?? [];
+  return text?.replace(REF_LINE, "").match(SIGNED)?.[1]?.split("\n") ?? [];
 }
 
 /** The opt-out line a signed first text ends with (§1.97), or null when it has none. */

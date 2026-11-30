@@ -33,6 +33,7 @@ import {
   ended,
   FakeWorkflowStep,
   OPERATOR,
+  refSubject,
   unsigned,
   v5Workflow,
 } from "./api.test-helper";
@@ -393,7 +394,9 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
       expect(out.every((m) => m.to?.length === 1 && m.to[0] === OPERATOR)).toBe(true);
       // One short line from the goal's first sentence, whatever the compiled goal adds after it
       // (staging, 2026-11-27: the whole goal went over the send tool's 200 characters).
-      expect(sent?.subject).toBe(`[Test · For Dana Whitfield] ${GOAL.replace(/\.$/, "")}`);
+      expect(sent?.subject).toMatch(
+        refSubject(`[Test · For Dana Whitfield] ${GOAL.replace(/\.$/, "")}`),
+      );
       expect(unsigned(sent?.text as string) ?? sent?.text).toContain(
         waits.length === 1 ? OPENING : CONFIRM,
       );

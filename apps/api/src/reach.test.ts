@@ -53,6 +53,7 @@ import {
   OTHER_OPERATOR,
   optOutOf,
   publishStored,
+  refSubject,
   signatureOf,
   unsigned,
   user,
@@ -1028,7 +1029,7 @@ describe.skipIf(!h)("reach out through the API", () => {
       expect(sent).toMatchObject({
         from: "Client A orders <orders@shop.example>",
         to: ["sam@shop.example"],
-        subject: PURPOSE,
+        subject: expect.stringMatching(refSubject(PURPOSE)),
       });
       // v0.19: what the agent wrote, then its area owner's signature and "Powered by".
       expect(unsigned(sent?.text as string)).toBe(

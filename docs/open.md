@@ -614,6 +614,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
+- **A Sandbox test reply matched by its reference**: a reply without the reply address is matched
+  by our Message-ID or `M-…` reference only from the contact's own address, so a test person's
+  untagged reply in the Sandbox still isn't (2026-11-30).
 - **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
   instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
   (2026-11-30, R-ce676d).

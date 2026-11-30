@@ -270,7 +270,12 @@ export async function converseTurn(
   }
   const parsed = ConverseAnswerSchema.safeParse(compact(use.input));
   if (!parsed.success) {
-    return { ok: false, error: `turn ${req.turn}: the answer doesn't fit`, ...usage() };
+    // Staging, 2026-11-30 (R-13ff28): which field didn't fit, so a run says why. Zod's own words
+    // and the field's name only, never the model's text.
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+    const why = issue ? ` (${where}${issue.message})`.slice(0, 200) : "";
+    return { ok: false, error: `turn ${req.turn}: the answer doesn't fit${why}`, ...usage() };
   }
   const answer = parsed.data;
   if (

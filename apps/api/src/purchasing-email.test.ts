@@ -70,6 +70,7 @@ import {
   forbiddenKeys,
   OPERATOR,
   publishStored,
+  refSubject,
 } from "./api.test-helper";
 import { handleEmail } from "./email";
 import { defaultDeps } from "./http";
@@ -1138,7 +1139,7 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
     ]);
     for (const m of rfqs) {
       expect(m.from).toBe(MAILBOX);
-      expect(m.subject).toBe("Request for quote from Client A: 2 items");
+      expect(m.subject).toMatch(refSubject("Request for quote from Client A: 2 items"));
       // Keystone in its own catalog's words and SKU; the others in the shop's.
       expect(m.text).toContain(
         m.to[0] === "kim@keystone.example"
