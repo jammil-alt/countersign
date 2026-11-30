@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isUuid } from "../ids";
 import { JsonSchema, Slug } from "../schemas/common";
 import { TableColumn } from "../schemas/table";
+import { Workflow as StepWorkflow } from "../steps/schema";
 import { defineRoute } from "./contract";
 
 // v0.12 W3-A: the Builder as a conversation (ARCHITECTURE §9.6; docs/plan.md §1.51). A session holds
@@ -393,9 +394,20 @@ export const builderRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "Carry an agent conversation on from a version the operator saved since (their edits outside the chat): the draft becomes that version's, the turns stay",
+      "Carry an agent conversation on from a version the operator saved since (their edits outside the chat): the draft becomes that version's, the turns stay. A new agent's conversation (no agent yet) carries on from the steps the operator typed instead",
     params: IdParams,
-    body: z.strictObject({ fromVersionId: Id }),
+    body: z
+      .strictObject({
+        fromVersionId: Id.optional(),
+        /**
+         * A new agent's conversation only (Check the steps, List the steps myself): the steps on
+         * the operator's screen, which become its draft's first workflow. Nothing is saved.
+         */
+        workflow: StepWorkflow.optional(),
+      })
+      .refine((b) => (b.fromVersionId === undefined) !== (b.workflow === undefined), {
+        message: "carry it on from a saved version or from the steps, one of the two",
+      }),
     response: SessionDetail,
   }),
   opsCloseBuilderSession: defineRoute({

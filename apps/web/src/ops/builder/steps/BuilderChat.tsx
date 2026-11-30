@@ -5,6 +5,9 @@
 // its turns, when the chart moved on), and the Builder's draft of this workflow comes back onto the chart as one
 // undoable edit. Nothing is published here: the operator saves, tries and publishes as before.
 // The conversation outlives a reload: its id is kept for the browser session, per agent.
+// Check the steps (owner, 2026-11-30: "work with the builder in this stage") uses it too: on a
+// draft, as here; on a list typed by hand, which has no agent yet, as a new agent's conversation
+// that carries on from the steps on screen (`newAgent`), nothing saved until the build is drafted.
 // DECISION: only this workflow comes back from the Builder's draft. A workflow it adds or changes
 // elsewhere in the agent is in the conversation's draft, for the operator to open from the Build
 // tab; the chart shows one workflow and its undo covers one.
@@ -40,10 +43,10 @@ function rememberChat(agentId: string, sessionId: string | null) {
   }
 }
 
-/** This workflow in the conversation's draft, if it reads in the step model. */
-export function draftWorkflow(detail: Detail | null, slug: string): Workflow | null {
+/** This workflow in the conversation's draft (null slug: its first), if it reads in the step model. */
+export function draftWorkflow(detail: Detail | null, slug: string | null): Workflow | null {
   const b = detail?.session.bundle as { workflows?: { slug: string; workflow: unknown }[] } | null;
-  const entry = b?.workflows?.find((w) => w.slug === slug);
+  const entry = slug === null ? b?.workflows?.[0] : b?.workflows?.find((w) => w.slug === slug);
   if (!entry) return null;
   const p = steps.Workflow.safeParse(entry.workflow);
   return p.success ? p.data : null;
@@ -60,6 +63,8 @@ export interface BuilderSession {
   undo(turnId: string, changeId: string): Promise<void>;
   /** This agent's conversations, newest first (loaded when asked for). */
   past: Past[] | null;
+  /** Past conversations can be listed (an agent's; a new agent has none to list). */
+  hasPast: boolean;
   loadPast(): Promise<void>;
   /** Opens a past conversation; the next message carries it on from the chart as it is. */
   open(id: string): Promise<void>;
@@ -69,15 +74,27 @@ export interface BuilderSession {
 
 export type Past = ResponseOf<typeof apiRoutes.opsBuilderSessions>["sessions"][number];
 
+/** A new agent's conversation: no agent yet, so it carries on from the steps on screen. */
+export interface NewAgentChat {
+  /** What the conversation is kept under for the browser session (the build's id). */
+  key: string;
+  name: string;
+  clientId: string | null;
+}
+
 export function useBuilderSession({
   agent,
+  newAgent,
   slug,
   workflow,
   ensureSaved,
   onDraft,
 }: {
-  agent: AgentSummary;
-  slug: string;
+  /** The agent; null for a list with no agent yet (`newAgent`). */
+  agent: AgentSummary | null;
+  newAgent?: NewAgentChat | undefined;
+  /** The workflow's slug in the draft; null for its first. */
+  slug: string | null;
   /** What the chart shows now. */
   workflow: Workflow;
   /** The version the chart is saved as, saving unsaved edits first; null when saving failed. */
@@ -91,6 +108,7 @@ export function useBuilderSession({
   const api = useApiClient();
 
   const [past, setPast] = useState<Past[] | null>(null);
+  const key = agent ? agent.id : `new:${newAgent?.key ?? ""}`;
 
   // The conversation to come back to (owner, 2026-11-26: the history should follow you): this
   // tab's, else the newest open one this operator started about this agent, on any device. A
@@ -99,8 +117,8 @@ export function useBuilderSession({
   useEffect(() => {
     let live = true;
     const load = async () => {
-      let id = rememberedChat(agent.id);
-      if (!id) {
+      let id = rememberedChat(key);
+      if (!id && agent) {
         const list = await api.call(apiRoutes.opsBuilderSessions, {
           query: { agent: agent.id, status: "open" },
         });
@@ -110,16 +128,16 @@ export function useBuilderSession({
       const out = await api.call(apiRoutes.opsBuilderSession, { params: { id } });
       if (!live) return;
       if (out.session.status === "open") setDetail((now) => now ?? out);
-      else rememberChat(agent.id, null);
+      else rememberChat(key, null);
     };
-    load().catch(() => rememberChat(agent.id, null));
+    load().catch(() => rememberChat(key, null));
     return () => {
       live = false;
     };
-  }, [agent.id]);
+  }, [key]);
   useEffect(() => {
-    if (detail) rememberChat(agent.id, detail.session.id);
-  }, [agent.id, detail]);
+    if (detail) rememberChat(key, detail.session.id);
+  }, [key, detail]);
 
   const draft = draftWorkflow(detail, slug);
   const inSync = draft !== null && canonicalJson(draft) === canonicalJson(workflow);
@@ -137,6 +155,7 @@ export function useBuilderSession({
    */
   async function sessionId(): Promise<string | null> {
     if (detail && inSync) return detail.session.id;
+    if (!agent) return newAgentSessionId();
     const from = await ensureSaved();
     if (!from) return null;
     if (detail && detail.session.status === "open") {
@@ -154,6 +173,29 @@ export function useBuilderSession({
     if (!res.ok) return null;
     setDetail(res.data);
     return res.data.session.id;
+  }
+
+  /** A new agent's conversation, brought up to the steps on screen (started when there is none). */
+  async function newAgentSessionId(): Promise<string | null> {
+    let id = detail && detail.session.status === "open" ? detail.session.id : null;
+    if (!id) {
+      const started = await action.call(apiRoutes.opsStartBuilderSession, {
+        body: {
+          kind: "agent",
+          ...(newAgent?.name.trim() ? { name: newAgent.name.trim() } : {}),
+          ...(newAgent?.clientId ? { clientId: newAgent.clientId } : {}),
+        },
+      });
+      if (!started.ok) return null;
+      id = started.data.session.id;
+    }
+    const synced = await action.call(apiRoutes.opsSyncBuilderSession, {
+      params: { id },
+      body: { workflow },
+    });
+    if (!synced.ok) return null;
+    setDetail(synced.data);
+    return id;
   }
 
   return {
@@ -180,7 +222,9 @@ export function useBuilderSession({
       return true;
     },
     past,
+    hasPast: agent !== null,
     async loadPast() {
+      if (!agent) return setPast([]);
       const out = await api.call(apiRoutes.opsBuilderSessions, { query: { agent: agent.id } });
       setPast(out.sessions);
     },
@@ -190,7 +234,7 @@ export function useBuilderSession({
     },
     startNew() {
       setDetail(null);
-      rememberChat(agent.id, null);
+      rememberChat(key, null);
     },
     async undo(turnId, changeId) {
       if (!detail || !inSync) return;
@@ -208,9 +252,15 @@ export function BuilderChat({
   session,
   focus,
   prefill,
+  intro = "It changes this draft on the chart, each change with its own Undo.",
+  undoOff = "You've changed the workflow since. Undo it on the chart.",
   onClose,
 }: {
   session: BuilderSession;
+  /** Under its name: what it changes (the chart, or Check the steps' list). */
+  intro?: string;
+  /** Why Undo is off once the steps moved on. */
+  undoOff?: string;
   /** The step open when the Builder was asked: each turn is about it until it is cleared. */
   focus?: { id: string; name: string } | null;
   /** Words for the box (an issue to fix), changed each time the host asks; sent by the person. */
@@ -236,24 +286,24 @@ export function BuilderChat({
             <BuilderMark />
             Builder
           </span>
-          <span className="text-sm text-ink-muted">
-            It changes this draft on the chart, each change with its own Undo.
-          </span>
+          <span className="text-sm text-ink-muted">{intro}</span>
           <span className="flex flex-wrap gap-3 text-xs">
-            <button
-              type="button"
-              className="ui-link text-slate underline"
-              data-testid="builder-chat-past"
-              aria-pressed={showPast}
-              onClick={() => {
-                const next = !showPast;
-                setShowPast(next);
-                setPastError(null);
-                if (next) session.loadPast().catch(setPastError);
-              }}
-            >
-              {showPast ? "Back to this conversation" : "Past conversations"}
-            </button>
+            {session.hasPast ? (
+              <button
+                type="button"
+                className="ui-link text-slate underline"
+                data-testid="builder-chat-past"
+                aria-pressed={showPast}
+                onClick={() => {
+                  const next = !showPast;
+                  setShowPast(next);
+                  setPastError(null);
+                  if (next) session.loadPast().catch(setPastError);
+                }}
+              >
+                {showPast ? "Back to this conversation" : "Past conversations"}
+              </button>
+            ) : null}
             {session.detail ? (
               <button
                 type="button"
@@ -344,7 +394,7 @@ export function BuilderChat({
             busy={session.busy}
             pending={session.pending}
             {...(session.inSync ? { onUndo: session.undo } : {})}
-            undoOff="You've changed the workflow since. Undo it on the chart."
+            undoOff={undoOff}
             empty={
               <p className="text-sm text-ink-muted" data-testid="builder-chat-empty">
                 Ask for a step, a fork or a rule, or ask why something is there. Approval stays on
