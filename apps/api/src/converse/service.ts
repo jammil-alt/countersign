@@ -54,7 +54,9 @@ import {
   ReachConditions,
   type ReachReply,
   readHold,
+  readTestPeople,
   routeApproval,
+  testPersonAddress,
 } from "@countersign/core";
 import {
   agent,
@@ -301,6 +303,27 @@ function clientQuietHours(settings: unknown) {
     (settings as { messaging?: { quietHours?: unknown } } | null)?.messaging?.quietHours,
   );
   return q.success ? q.data : DEFAULT_QUIET_HOURS;
+}
+
+/**
+ * AS8: whether this test run's messages on `channel` all go to its test person: a Sandbox test run
+ * with people in it (its row's `trigger.testPeople`) and an address or number for them on the
+ * channel (core `testPersonAddress`, the same one reach out sends to). False anywhere else.
+ */
+async function testPersonReachable(
+  tx: Tx,
+  info: Pick<RunInfo, "id" | "tenantId" | "mode">,
+  tenantRow: { settings: unknown },
+  channel: ReachChannel,
+): Promise<boolean> {
+  if (info.mode !== "test") return false;
+  if ((tenantRow.settings as { sandbox?: unknown } | null)?.sandbox !== true) return false;
+  const [r] = await tx
+    .select({ trigger: run.trigger })
+    .from(run)
+    .where(and(eq(run.id, info.id), eq(run.tenantId, info.tenantId)));
+  const people = readTestPeople(r?.trigger);
+  return people !== null && testPersonAddress(tenantRow.settings, people, channel) !== null;
 }
 
 export function json(value: unknown): Record<string, unknown> {
@@ -1106,20 +1129,30 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         const language = (await contactLanguage(tx, chosen.who)).language as Locale;
         const definition = bundle.definition;
         const conn = channels.get(channel);
+        // AS8 (owner 2026-11-30, docs/agent-setup-plan.md §8): a Sandbox test run with people in
+        // it sends every message to its test person (reach out's `attemptFrom`, which sends to
+        // nobody else and fails when there is no address), so its messages go with nobody's click:
+        // the test person is the one who would have clicked. The send is checked again when it is
+        // made (`executeAction` runs a test run's send only to its test person).
+        const toTester =
+          info.mode === "test" && (await testPersonReachable(tx, info, tenantRow, channel));
         const automatic =
-          req.approval.required === "not_required" &&
-          effectiveMode(definition, agentRow.stage) === "act" &&
-          conn?.create === "auto" &&
-          !chosen.plan.needsSignature &&
-          // docs/plan.md §1.124: a held agent's messages wait for a person.
-          readHold(agentRow.hold) === null;
+          toTester ||
+          (req.approval.required === "not_required" &&
+            effectiveMode(definition, agentRow.stage) === "act" &&
+            conn?.create === "auto" &&
+            !chosen.plan.needsSignature &&
+            // docs/plan.md §1.124: a held agent's messages wait for a person.
+            readHold(agentRow.hold) === null);
         // DECISION: until the agent is live, and for a person whose channel needs approval, every
         // message is signed (invariant 8; docs/plan.md §1.42). R7: and when the step says so.
+        // AS8: never in a test run whose messages all go to its test person.
         const perMessage =
-          options.perMessage === true ||
-          chosen.plan.needsSignature ||
-          agentRow.stage !== "live" ||
-          readHold(agentRow.hold) !== null;
+          !toTester &&
+          (options.perMessage === true ||
+            chosen.plan.needsSignature ||
+            agentRow.stage !== "live" ||
+            readHold(agentRow.hold) !== null);
         // WhatsApp's 24-hour window for the opening: a template outside it, or nothing.
         let template: StoredPlan["whatsappTemplate"];
         if (channel === "whatsapp" && chosen.who.whatsapp) {

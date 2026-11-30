@@ -143,8 +143,10 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
    matrix, which overrides steps at once. Delete is off. Clients sign in
    to their own tools, or, for a browser connection on a site the operator allows, the client admin
    enters the login of a dedicated agent account into the vault; the operator never sees a client's
-   credentials. Test runs never write. An agent in its trial or sign-off stage has every write signed;
-   an undo window or a person's edit before signing never writes outside the external-action path.
+   credentials. Test runs never write, with one exception (AS8, owner 2026-11-30): a Sandbox test
+   run's email or text goes out, with nobody's click, only when code finds as it is sent that every
+   recipient is one of the run's test people; any other recipient is held as before. An agent in
+   its trial or sign-off stage has every write signed; an undo window or a person's edit before signing never writes outside the external-action path.
 9. **Untrusted text stays data.** Document text and vendor descriptions go in tool results, never in
    instructions. Agents cannot change their own permissions. During a run an agent may retry a step or
    correct its input, never change its plan, approvals or permissions; a corrected write is decided

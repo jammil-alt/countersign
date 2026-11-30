@@ -267,12 +267,43 @@ describe("the agent's setup list", () => {
         },
       }),
     ).find((i) => i.id === "test");
-    expect(passed).toMatchObject({ holds: null, state: { is: "done" }, fix: null });
+    expect(passed).toMatchObject({
+      holds: null,
+      state: { is: "done" },
+      fix: null,
+      test: { is: "tested", version: 3, runId: "r" },
+      lines: [{ label: "Passed", done: true, fix: { kind: "run", runId: "r" } }],
+    });
     const changed = buildAgentSetupItems(
       facts({ test: { version: 4, passed: null, going: null, failed: null, earlier: true } }),
     ).find((i) => i.id === "test");
     expect(changed?.words.why).toContain("Changed since its test");
-    expect(changed?.fix).toMatchObject({ kind: "link", to: "try" });
+    expect(changed?.test).toMatchObject({ is: "changed", version: 4, runId: null });
+    expect(changed?.holds).toBe("trial");
+    // AS4: tested in place, on the list.
+    expect(changed?.fix).toEqual({
+      kind: "action",
+      action: "test",
+      label: "Test this version",
+    });
+    const going = buildAgentSetupItems(
+      facts({
+        test: { version: 4, passed: null, going: { runId: "g" }, failed: null, earlier: false },
+      }),
+    ).find((i) => i.id === "test");
+    expect(going).toMatchObject({
+      holds: "trial",
+      fix: null,
+      state: { is: "waiting" },
+      test: { is: "going", runId: "g" },
+    });
+    const failed = buildAgentSetupItems(
+      facts({
+        test: { version: 4, passed: null, going: null, failed: { runId: "f" }, earlier: true },
+      }),
+    ).find((i) => i.id === "test");
+    expect(failed?.test?.is).toBe("failed");
+    expect(failed?.fix).toMatchObject({ kind: "action", action: "test" });
   });
 
   it("is a whole list with its header", () => {

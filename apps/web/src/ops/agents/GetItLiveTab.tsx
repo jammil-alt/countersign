@@ -7,24 +7,44 @@
 // state and its fix: in place where it is small, else a link to the place that fixes it. It
 // replaces the activation problems, the setup checklist, the "Getting it live" card and the
 // draft's validation box, which disagreed.
+//
+// AS4: "Test this version" test-runs the version the list reads (a draft included) on the
+// client's data, in place; the item says Tested, or Changed since its test. Publish and start
+// the trial is Turn on (`opsAgentTurnOn`): it publishes that version, links what can be linked,
+// activates and starts the trial, in which every write is signed. It is off, with the list's own
+// words, while anything holds the trial, and while Turn on's own check (its preview) says no.
 import {
+  type AgentBundle,
   type AgentSetupList,
   type SetupListFix,
   type SetupListItem,
   type SetupRowView,
   setupRoutes,
+  type TurnOnAnswer,
+  TurnOnAnswer as TurnOnAnswerSchema,
 } from "@countersign/core";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import type { AgentSummary, VersionSummary } from "../../api/routes";
+import { type AgentSummary, apiRoutes, type VersionSummary } from "../../api/routes";
 import { sendSetupFiles } from "../../api/upload";
 import { useApi } from "../../api/useApi";
 import { EN } from "../../i18n/i18n";
+import { usePoll } from "../../runs/usePoll";
 import { Badge, Button, buttonClass, ErrorNotice, type Tone } from "../../ui/primitives";
 import { SkeletonRows } from "../../ui/skeleton";
 import { OPS_PATHS } from "../paths";
 import { liveAndDraft } from "../versions";
-import { errorText, Notice, TextInput, useAction } from "./ui";
+import { TestRun } from "./OperationPanel";
+import { errorDetails, errorText, isCode, Notice, TextInput, useAction } from "./ui";
+
+/** How often the list is read again while its test run is going. */
+const TEST_POLL_MS = 3000;
+
+/** The version the page holds as the latest, with its bundle: what Test this version runs. */
+export interface ListedVersion {
+  version: VersionSummary;
+  bundle: AgentBundle;
+}
 
 const day = (iso: string) => EN.fmt.date(iso);
 
@@ -56,6 +76,17 @@ export function fixPath(
 
 /** The item's pill: a word always, its tone from what it means (brand book). */
 export function statePill(item: SetupListItem): { tone: Tone; words: string } | null {
+  // AS4: the test item says where the listed version's test stands, done or not.
+  switch (item.test?.is) {
+    case "tested":
+      return { tone: "positive", words: "Tested" };
+    case "changed":
+      return { tone: "warning", words: "Changed since its test" };
+    case "failed":
+      return { tone: "risk", words: "Its test failed" };
+    case "going":
+      return { tone: "warning", words: "Testing" };
+  }
   const s = item.state;
   if (s.is === "done") return null;
   if (s.is === "not_needed") return { tone: "neutral", words: "Not needed" };
@@ -91,6 +122,8 @@ export function GetItLiveTab({
   clientId,
   base,
   workflow,
+  agent,
+  latest,
   onChanged,
 }: {
   agentId: string;
@@ -98,9 +131,15 @@ export function GetItLiveTab({
   base: string;
   /** The workflow Try it and the builder open on. */
   workflow: string;
+  /** AS4: the agent and its latest version, for Test this version in place. */
+  agent?: AgentSummary | undefined;
+  latest?: ListedVersion | null | undefined;
   onChanged(): void;
 }) {
   const list = useApi(setupRoutes.opsAgentSetupList, { params: { id: agentId } });
+  // A test run going: the list is read again until it says how it went.
+  const testing = list.data?.items.some((i) => i.test?.is === "going") ?? false;
+  usePoll(list.reload, testing, TEST_POLL_MS, list.loading);
   if (list.error) {
     return (
       <div data-testid="agent-get-live-error">
@@ -124,9 +163,12 @@ export function GetItLiveTab({
     list.reload();
     onChanged();
   };
+  // Test this version runs the version the list reads, when the page holds its bundle.
+  const listed = latest && data.version && latest.version.id === data.version.id ? latest : null;
+  const test: TestProps = { agent: agent ?? null, listed, onStarted: () => list.reload() };
   return (
     <div className="flex flex-col gap-6" data-testid="agent-get-live">
-      <Header data={data} />
+      <Header data={data} onChanged={changed} />
       <div className="ds-card overflow-hidden" data-testid="agent-get-live-list">
         <Group title="Ours" note="What we do" testId="agent-get-live-ours" />
         {ours.map((i) => (
@@ -137,6 +179,7 @@ export function GetItLiveTab({
             numbers={numbers}
             agentId={agentId}
             place={place}
+            test={test}
             onChanged={changed}
           />
         ))}
@@ -153,12 +196,14 @@ export function GetItLiveTab({
             numbers={numbers}
             agentId={agentId}
             place={place}
+            test={test}
             onChanged={changed}
           />
         ))}
       </div>
       <p className="text-sm text-ink-muted">
-        Pause, retire, the trial's minimums and the stage moves are on Versions.
+        Pause, retire, the trial's minimums and the stage moves are on Versions, where Start trial
+        still is.
       </p>
     </div>
   );
@@ -168,7 +213,7 @@ function possessive(name: string): string {
   return name.endsWith("s") ? `${name}'` : `${name}'s`;
 }
 
-function Header({ data }: { data: AgentSetupList }) {
+function Header({ data, onChanged }: { data: AgentSetupList; onChanged(): void }) {
   const s = data.summary;
   const share = s.total === 0 ? 0 : Math.round((s.done / s.total) * 100);
   return (
@@ -189,18 +234,132 @@ function Header({ data }: { data: AgentSetupList }) {
           <div className="h-full bg-slate" style={{ width: `${share}%` }} />
         </div>
       </div>
-      <div className="flex flex-col items-end gap-1">
-        {/* DECISION (AS1): the one button is drawn and stays off; AS4 wires it to Turn on. */}
-        <Button variant="primary" disabled data-testid="agent-get-live-publish">
-          Publish and start the trial
-        </Button>
-        <span className="text-xs text-ink-muted" data-testid="agent-get-live-publish-why">
-          {s.trial.ours + s.trial.client > 0
-            ? `${s.trial.ours + s.trial.client === 1 ? "1 item holds" : `${s.trial.ours + s.trial.client} items hold`} it.`
-            : "Start the trial from Versions for now."}
-        </span>
-      </div>
+      <PublishAndStart data={data} onChanged={onChanged} />
     </div>
+  );
+}
+
+/**
+ * Why the one button is off, in the list's words; null when it can be pressed. What holds the
+ * trial on the list comes first; then Turn on's own check, which the list agrees with.
+ */
+export function publishHeld(
+  data: Pick<AgentSetupList, "version" | "summary">,
+  preview: Pick<TurnOnAnswer, "items"> | undefined,
+): string | null {
+  if (!data.version) return "It has no version yet.";
+  const s = data.summary;
+  const n = s.trial.ours + s.trial.client;
+  if (n > 0) return `${n === 1 ? "1 item holds" : `${n} items hold`} it. ${s.holdWords}`;
+  if (!preview) return "Checking it once more…";
+  const held = preview.items.filter((i) => i.holds);
+  if (held.length > 0) return `Not yet: ${held.map((i) => i.title).join("; ")}.`;
+  return null;
+}
+
+/**
+ * Publish and start the trial (AS4): Turn on for this client agent, for the version the list
+ * reads. The trial signs every write; nothing here turns an approval off (invariant 8).
+ */
+// DECISION (AS4): the button follows the list. It is off while any item holds publishing or the
+// trial, ours or the client's, though Turn on itself holds only on ours (a build's Turn on sheet
+// still starts with the client's items open, as the owner had it on 2026-11-21): the list is
+// where the trial waits, so the one button waits with it. Once the trial runs, the header says
+// so instead of the button; a newer draft is published from Versions.
+function PublishAndStart({ data, onChanged }: { data: AgentSetupList; onChanged(): void }) {
+  const action = useAction();
+  const [answer, setAnswer] = useState<TurnOnAnswer | null>(null);
+  const running = data.stage === "trial" || data.stage === "signoff" || data.stage === "live";
+  const clear = data.version !== null && data.summary.trial.ours + data.summary.trial.client === 0;
+  // Turn on's own check, read only once the list says nothing holds it.
+  const preview = useApi(
+    apiRoutes.opsAgentTurnOnPreview,
+    !running && clear ? { params: { id: data.agentId }, query: {} } : null,
+  );
+  const version = data.version;
+
+  if (running) {
+    return (
+      <div className="flex max-w-sm flex-col items-end gap-1" data-testid="agent-get-live-started">
+        <Badge tone="positive">{data.stage === "live" ? "Live" : "In its trial"}</Badge>
+        <span className="text-right text-xs text-ink-muted">
+          {data.stage === "live"
+            ? `It is live at ${data.clientName}.`
+            : `Every write waits for a signature at ${data.clientName} until they sign off.`}
+        </span>
+        {answer ? <Started answer={answer} /> : null}
+      </div>
+    );
+  }
+
+  // DECISION (AS4): a preview that fails to load doesn't keep the button off: Turn on checks the
+  // same again when pressed and holds with its reasons (409), which are shown below it.
+  const held = publishHeld(data, preview.data ?? (preview.error ? { items: [] } : undefined));
+  async function start() {
+    if (!version) return;
+    setAnswer(null);
+    const res = await action.call(apiRoutes.opsAgentTurnOn, {
+      params: { id: data.agentId },
+      body: { versionId: version.id },
+    });
+    if (res.ok) {
+      setAnswer(res.data);
+      onChanged();
+    } else if (isCode(res.error, "turn_on_held")) {
+      preview.reload();
+      onChanged();
+    }
+  }
+  const heldBy = isCode(action.error, "turn_on_held") ? heldItems(action.error) : [];
+  return (
+    <div className="flex max-w-sm flex-col items-end gap-1">
+      <Button
+        variant="primary"
+        disabled={held !== null || action.busy}
+        onClick={start}
+        data-testid="agent-get-live-publish"
+      >
+        {action.busy ? "Starting…" : "Publish and start the trial"}
+      </Button>
+      <span className="text-right text-xs text-ink-muted" data-testid="agent-get-live-publish-why">
+        {held ??
+          (version?.status === "draft"
+            ? `Publishes v${version.number} and starts the trial. Every write waits for a signature.`
+            : `Starts the trial on v${version?.number ?? "?"}. Every write waits for a signature.`)}
+      </span>
+      {answer ? <Started answer={answer} /> : null}
+      {action.error ? (
+        <Notice tone="warning" testId="agent-get-live-publish-error">
+          {heldBy.length > 0 ? `Not yet: ${heldBy.join("; ")}.` : errorText(action.error)}
+        </Notice>
+      ) : null}
+    </div>
+  );
+}
+
+/** What held Turn on, from its refusal's answer. */
+function heldItems(error: unknown): string[] {
+  const parsed = TurnOnAnswerSchema.safeParse(errorDetails(error));
+  return parsed.success ? parsed.data.items.filter((i) => i.holds).map((i) => i.title) : [];
+}
+
+/** What Turn on did: the trial started, or what it still waits on (in the activation's words). */
+function Started({ answer }: { answer: TurnOnAnswer }) {
+  const v = `v${answer.version ?? "?"}`;
+  if (answer.started) {
+    return (
+      <Notice tone="positive" testId="agent-get-live-publish-done">
+        {answer.stage === "live"
+          ? `${v} is published. It writes nothing, so it is live.`
+          : `${v} is published and its trial has started: every write waits for a signature.`}
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="warning" testId="agent-get-live-publish-waits">
+      {`${v} is published. The trial hasn't started yet`}
+      {answer.refused && answer.refused.length > 0 ? `: ${answer.refused.join("; ")}.` : "."}
+    </Notice>
   );
 }
 
@@ -232,6 +391,13 @@ function FixLink({
       </Link>
     );
   }
+  if (fix.kind === "run") {
+    return (
+      <Link to={`/ops/runs/${fix.runId}`} className="text-sm text-link">
+        {fix.label}
+      </Link>
+    );
+  }
   if (fix.kind === "item") {
     const n = numbers.get(fix.item);
     return (
@@ -249,6 +415,7 @@ function Item({
   numbers,
   agentId,
   place,
+  test,
   onChanged,
 }: {
   item: SetupListItem;
@@ -256,6 +423,7 @@ function Item({
   numbers: ReadonlyMap<string, number>;
   agentId: string;
   place: { base: string; clientId: string | null; workflow: string };
+  test: TestProps;
   onChanged(): void;
 }) {
   const done = item.state.is === "done";
@@ -334,8 +502,65 @@ function Item({
         {item.setup && !done ? (
           <RecordInPlace agentId={agentId} row={item.setup} onChanged={onChanged} />
         ) : null}
+        {item.fix?.kind === "action" && item.fix.action === "test" && !done ? (
+          <TestInPlace
+            {...test}
+            label={item.fix.label}
+            fallback={fixPath({ kind: "link", to: "try", workflow: null, label: "" }, place)}
+          />
+        ) : null}
       </div>
     </div>
+  );
+}
+
+interface TestProps {
+  agent: AgentSummary | null;
+  listed: ListedVersion | null;
+  onStarted(): void;
+}
+
+/** Test this version, in place: the listed version's test run on the client's data. */
+function TestInPlace({
+  agent,
+  listed,
+  onStarted,
+  label,
+  fallback,
+}: TestProps & { label: string; fallback: string }) {
+  const [open, setOpen] = useState(false);
+  if (!agent || !listed) {
+    // The page doesn't hold the listed version's bundle: Try it opens on its workflow instead.
+    return (
+      <Link
+        to={fallback}
+        className={`${buttonClass("secondary", undefined, "sm")} mt-1 self-start`}
+        data-testid="agent-get-live-test-try"
+      >
+        {label}
+      </Link>
+    );
+  }
+  if (!open) {
+    return (
+      <Button
+        size="sm"
+        className="mt-1 self-start"
+        data-testid="agent-get-live-test-open"
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <TestRun
+      agent={agent}
+      live={listed.version}
+      liveBundle={listed.bundle}
+      listed
+      onStarted={onStarted}
+    />
   );
 }
 
