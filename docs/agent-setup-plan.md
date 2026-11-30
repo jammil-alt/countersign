@@ -1,10 +1,18 @@
 # Putting an agent in a client: one setup list, two sides (design, 2026-11-30)
 
-> **Status (2026-11-30): design, for the owner to agree.** Nothing here is built. The clickable
-> mock-up is `docs/design/agent-setup.html` (serve the repo root over http and open it; made-up
-> data, wired to nothing). It continues `docs/setup-plan.md` (the client's Getting started, built
-> as SU1–SU6) for one agent added to a client at any time, and replaces the back office's four
-> readiness views with one list.
+> **Status (2026-11-30, after the build wave): AS1–AS5 and AS8 are built and merged to `main`
+> (on staging, not production); AS6 (#770, draft) and AS7 (#768) are built and wait for review.**
+> One list per client agent (`GET /api/ops/agents/:id/setup-list`) replaces the back office's
+> readiness views; tools link by code where exactly one usable connection exists; "behind" reads
+> the newest version and an unchanged copy is re-copied; Test this version and Publish and start
+> the trial (Turn on) sit on the list; the client has "Get <agent> ready" in the portal, with
+> Ask Sloan (AS6) and Send to someone else (AS7) on each item; the client's own people count as
+> agreeing to email, a test run's sends to its test person go without a click, and the Sandbox's
+> trials start at 0 days and 1 run. No migration. What's left is in `docs/open.md` ("Agent
+> setup"); the record is `docs/plan.md` §1.250 and §12 below. The clickable mock-up is
+> `docs/design/agent-setup.html` (serve the repo root over http and open it; made-up data, wired
+> to nothing). It continues `docs/setup-plan.md` (the client's Getting started, built as SU1–SU6)
+> for one agent added to a client at any time.
 
 ## 1. What it fixes
 
@@ -325,3 +333,23 @@ plan travels with them. Nothing is merged, marked ready or deployed by the wave;
 
 Workers don't edit `docs/plan.md` or `docs/open.md`; each PR carries its plan entry and its "For
 open.md" lines, and the coordinator adds them to this branch when the wave ends.
+
+### 12.1 What the wave built (2026-11-30)
+
+Every PR was opened as a draft; the owner merged the plan and eight of the wave's PRs on 2026-11-30, each with CI green,
+and `main` went to staging. The workers' `pnpm check` runs here failed only on
+`apps/browser`'s Chromium test (no Playwright browser on the build machine), which CI passes.
+
+| Step | PR | Status |
+|---|---|---|
+| The plan | [#751](https://github.com/jammil-alt/countersign/pull/751) | Merged |
+| AS1 The list, read only | [#753](https://github.com/jammil-alt/countersign/pull/753) | Merged; CI green |
+| AS2 Filled in by code | [#755](https://github.com/jammil-alt/countersign/pull/755) | Merged; CI green. Linking on connect covers OAuth and no-sign-in tools only |
+| AS3 Up to date before publishing | [#757](https://github.com/jammil-alt/countersign/pull/757) | Merged; CI green. "Take vN" is on the lineage line; the list's item links to Versions |
+| AS8 Email consent for the client's own people | [#761](https://github.com/jammil-alt/countersign/pull/761) | Merged; CI green |
+| AS8 Test sends to the test person | [#762](https://github.com/jammil-alt/countersign/pull/762) | Merged; CI green |
+| AS8 Sandbox trial at 0 days and 1 run; generic questions gone | [#763](https://github.com/jammil-alt/countersign/pull/763) | Merged; CI green |
+| AS4 One button | [#765](https://github.com/jammil-alt/countersign/pull/765) | Merged; CI green |
+| AS5 The client's list | [#766](https://github.com/jammil-alt/countersign/pull/766) | Merged; CI green. Consent for texts (item 12) not on the list |
+| AS6 Sloan on each item | [#770](https://github.com/jammil-alt/countersign/pull/770) | Draft, open; merges cleanly onto `main`; CI not run (draft) |
+| AS7 Send to a colleague | [#768](https://github.com/jammil-alt/countersign/pull/768) | Open, ready; CI check green. Conflicts with AS6 in 13 files: rebase after AS6 merges |
