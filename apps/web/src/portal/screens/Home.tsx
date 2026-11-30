@@ -346,21 +346,24 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
         tone ? "ui-accent" : ""
       } ${chip.state === "setup" ? "border-dashed" : ""}`}
     >
+      {/* Staging, 2026-11-30: the name and what it does take the card's width, the state on its
+          own row under them, so a long stage ("Waiting for your approval to go live") never
+          squeezes the name to a word a line. */}
       <span className="flex items-start gap-3">
         <AgentBadge name={s.name} seed={s.id} />
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="type-subheading">{s.name}</span>
           {s.description ? (
             <span className="line-clamp-2 text-sm text-ink-muted">{s.description}</span>
           ) : null}
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1.5">
-          <StatusChip state={chip.state} testId={`table-agent-state-${s.id}`}>
-            {chip.label}
-          </StatusChip>
-          {stage ? <Tag>{stage}</Tag> : null}
-        </span>
         <CardGo />
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <StatusChip state={chip.state} testId={`table-agent-state-${s.id}`}>
+          {chip.label}
+        </StatusChip>
+        {stage ? <Tag>{stage}</Tag> : null}
       </span>
       {tools.length > 0 ? (
         <span className="flex flex-wrap gap-1.5" data-testid={`home-agent-tools-${s.id}`}>

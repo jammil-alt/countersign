@@ -266,56 +266,63 @@ function StageRow({
       <span className="ui-activity__badge">
         <AgentBadge name={agent.serviceName ?? agent.name} seed={agent.id} size="sm" />
       </span>
-      <span className="ui-activity__text flex min-w-0 flex-col gap-1.5">
-        <Link
-          to={`${OPS_PATHS.client(clientId)}/agents/${agent.slug}`}
-          state={{ agentId: agent.id } satisfies AgentLinkState}
-          className="ui-link font-medium text-ink hover:underline"
-          {...intent(agent.id, (p) => prefetchAgent(p, agent.id))}
-        >
-          {agent.serviceName ?? agent.name}
-        </Link>
-        {g ? (
-          <>
-            <ProgressBar
-              value={step}
-              max={STAGES.length}
-              label={`Stage ${step} of ${STAGES.length}: ${STAGE_LABEL[stage]}`}
-              tone={stage === "signoff" ? "waiting" : "accent"}
-            />
-            {note ? (
-              <span className="text-sm text-ink-muted" data-testid="ops-client-stage-note">
-                {note}
-              </span>
-            ) : null}
-          </>
-        ) : state.error ? (
-          <span className="text-sm text-ink-muted">The stage could not be loaded.</span>
-        ) : null}
-        {activity ? (
-          <span
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted"
-            data-testid={`ops-client-activity-${agent.slug}`}
+      {/* Staging, 2026-11-30 ("a lot of space wasted"): two lines an agent. The name with its
+          stage as a short bar and words; then where it stands and its runs, one line; its
+          state, runs and the client's view across the end. */}
+      <span className="ui-activity__text flex min-w-0 flex-col gap-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <Link
+            to={`${OPS_PATHS.client(clientId)}/agents/${agent.slug}`}
+            state={{ agentId: agent.id } satisfies AgentLinkState}
+            className="ui-link font-medium text-ink hover:underline"
+            {...intent(agent.id, (p) => prefetchAgent(p, agent.id))}
           >
-            <span>{activityLine(activity)}</span>
-            {next ? <span data-testid={`ops-client-next-run-${agent.slug}`}>{next}</span> : null}
-            {activity.waitingRuns > 0 ? (
-              <Link
-                to={runsLink({ statuses: ["waiting"], mode: "live", agents: [agent.id] })}
-                className="no-underline"
+            {agent.serviceName ?? agent.name}
+          </Link>
+          {g ? (
+            <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+              <span className="w-24">
+                <ProgressBar
+                  value={step}
+                  max={STAGES.length}
+                  label={`Stage ${step} of ${STAGES.length}: ${STAGE_LABEL[stage]}`}
+                  tone={stage === "signoff" ? "waiting" : "accent"}
+                />
+              </span>
+              {STAGE_LABEL[stage]}
+            </span>
+          ) : state.error ? (
+            <span className="text-sm text-ink-muted">The stage could not be loaded.</span>
+          ) : null}
+        </span>
+        {note || activity ? (
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+            {note ? <span data-testid="ops-client-stage-note">{note}</span> : null}
+            {activity ? (
+              <span
+                className="flex flex-wrap items-center gap-x-3 gap-y-1"
+                data-testid={`ops-client-activity-${agent.slug}`}
               >
-                <StatusChip state="waiting">
-                  {plural(activity.waitingRuns, "run", "runs")} waiting for approval
-                </StatusChip>
-              </Link>
+                <span>{activityLine(activity)}</span>
+                {next ? (
+                  <span data-testid={`ops-client-next-run-${agent.slug}`}>{next}</span>
+                ) : null}
+                {activity.waitingRuns > 0 ? (
+                  <Link
+                    to={runsLink({ statuses: ["waiting"], mode: "live", agents: [agent.id] })}
+                    className="no-underline"
+                  >
+                    <StatusChip state="waiting">
+                      {plural(activity.waitingRuns, "run", "runs")} waiting for approval
+                    </StatusChip>
+                  </Link>
+                ) : null}
+              </span>
             ) : null}
           </span>
         ) : null}
       </span>
-      <span className="ui-activity__end flex-col items-end gap-2">
-        <StatusChip state={chip.state} testId={`ops-client-status-${agent.slug}`}>
-          {chip.words}
-        </StatusChip>
+      <span className="ui-activity__end flex-row flex-wrap items-center justify-end gap-3">
         {hasRuns(days) ? (
           <Sparkline
             days={days}
@@ -323,6 +330,9 @@ function StageRow({
             testId={`ops-client-spark-${agent.slug}`}
           />
         ) : null}
+        <StatusChip state={chip.state} testId={`ops-client-status-${agent.slug}`}>
+          {chip.words}
+        </StatusChip>
         <ClientViewLink clientId={clientId} agent={agent} />
       </span>
     </div>
