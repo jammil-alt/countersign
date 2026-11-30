@@ -137,8 +137,9 @@ export const DEFAULT_URGENCY_CHANNELS: Required<UrgencyChannels> = {
 };
 export const DEFAULT_CHANNEL_ORDER: readonly ReachChannel[] = ["email", "sms", "whatsapp", "voice"];
 
-export const REACH_MAX_PER_DAY = 20;
-export const DEFAULT_MAX_PER_DAY = 3;
+// Owner, 2026-11-30: 25 a day, the default and the most a binding may set (it was 3, at most 20).
+export const REACH_MAX_PER_DAY = 25;
+export const DEFAULT_MAX_PER_DAY = 25;
 export const DEFAULT_ESCALATE_AFTER: Duration = "2 hours";
 export const DEFAULT_REACH_TIMEOUT: Duration = "2 days";
 

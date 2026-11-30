@@ -160,7 +160,9 @@ describe("planReachOut: hours", () => {
 
 describe("planReachOut: how often and only if", () => {
   it("caps reach-outs per day", () => {
-    expect(plan({ sentToday: 3 }).ok).toBe(false);
+    expect(plan({ sentToday: 24 }).ok).toBe(true);
+    expect(plan({ sentToday: 25 }).ok).toBe(false);
+    expect(plan({ sentToday: 3, conditions: { maxPerDay: 3 } }).ok).toBe(false);
     expect(plan({ sentToday: 3, conditions: { maxPerDay: 5 } }).ok).toBe(true);
   });
   it("one open reach-out per contact and subject", () => {
