@@ -6,7 +6,12 @@ import { checkRouteContract, forbiddenPortalFields, routeFamily } from "../api/c
 import { setupRoutes } from "../api/setup";
 import { renderSetupSendEmail } from "../email/setup-send";
 import { type AgentSetupFacts, buildAgentSetupItems, type SentFact } from "./agent-list";
-import { type ClientSetupViewer, clientSetupItems } from "./client-list";
+import {
+  buildClientSetup,
+  type ClientSetupViewer,
+  clientSetupItems,
+  clientSetupLine,
+} from "./client-list";
 import { canSendAgain, SetupSendBody, sentence, setupSendWords } from "./send";
 
 const NOW = new Date("2026-12-02T12:00:00Z");
@@ -144,6 +149,15 @@ describe("an item sent to a colleague", () => {
       is: "done",
       who: "Tom Baker",
     });
+  });
+
+  it("counts on Home for the colleague, not for the sender", () => {
+    const head = { agentId: "a", name: "Receipt coding", about: null, stage: null, lead: null };
+    const f = facts({ sent: { "senders-main.t1": TO_MARK } });
+    const dana = clientSetupLine(buildClientSetup(f, head, ADMIN)).needs;
+    const before = clientSetupLine(buildClientSetup(facts(), head, ADMIN)).needs;
+    expect(dana).toBe(before - 1);
+    expect(clientSetupLine(buildClientSetup(f, head, MARK)).needs).toBe(1);
   });
 
   it("can be sent again after two days without progress", () => {

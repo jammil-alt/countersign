@@ -546,7 +546,10 @@ export function buildClientSetup(
 
 /** Home's and the Inbox's line: how many open items this person can answer. */
 export function clientSetupLine(setup: ClientAgentSetup): ClientSetupLine {
-  const mine = setup.items.filter((i) => i.group !== "optional" && isOpen(i) && i.canAnswer);
+  // AS7: what was sent to someone else waits on them, not on you.
+  const mine = setup.items.filter(
+    (i) => i.group !== "optional" && isOpen(i) && i.canAnswer && !(i.sent && !i.sent.toMe),
+  );
   return {
     agentId: setup.agentId,
     name: setup.name,
