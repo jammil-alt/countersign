@@ -144,6 +144,15 @@ export const BuilderSampleFile = z.strictObject({
 });
 export type BuilderSampleFile = z.infer<typeof BuilderSampleFile>;
 
+/**
+ * Owner, 2026-11-30 ("we should be able to upload documents"): documents the operator attaches to
+ * a new agent's description, which the Builder reads with the words for its first draft as a
+ * skill's sample is read (a spreadsheet's columns and first rows as data, a PDF or an image
+ * attached to the model call). Never stored. At most this many.
+ */
+export const DRAFT_FILES_MAX = 3;
+export const DraftFiles = z.array(BuilderSampleFile).max(DRAFT_FILES_MAX);
+
 /** The sample kinds: a table read in code, a document a model reads, or neither. */
 export const SAMPLE_KINDS = ["table", "document", "other"] as const;
 

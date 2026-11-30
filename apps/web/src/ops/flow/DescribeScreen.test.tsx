@@ -12,8 +12,12 @@ import { BUILD_ID, buildDetail, DRAFT_AGENT_ID } from "./checkFixtures";
 import { DescribeScreen, type DescribeScreenProps } from "./DescribeScreen";
 
 function Check() {
-  const state = useLocation().state as { words?: string } | null;
-  return <p data-testid="check-page">{state?.words ?? ""}</p>;
+  const state = useLocation().state as { words?: string; files?: File[] } | null;
+  return (
+    <p data-testid="check-page" data-files={(state?.files ?? []).map((f) => f.name).join(",")}>
+      {state?.words ?? ""}
+    </p>
+  );
 }
 
 function Steps() {
@@ -201,6 +205,59 @@ describe("Describe it", () => {
     expect(bodies).toEqual([
       { kind: "agent", title: "Bill review", clientId: "00000000-0000-4000-8000-00000000a001" },
     ]);
+  });
+
+  // Owner, 2026-11-30: "we should be able to upload documents".
+  it("attaches documents, which go with the words to the Builder", async () => {
+    const bodies: { description?: string; files?: unknown[] }[] = [];
+    const api = fakeApi({
+      [`POST /api/ops/builds/${BUILD_ID}/draft-now`]: ({ init }) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return buildDetail({ agentId: DRAFT_AGENT_ID, words: WORDS });
+      },
+    });
+    const user = renderDescribe(api, {
+      initialName: "Invoice intake",
+      initialWords: WORDS,
+      buildId: BUILD_ID,
+    });
+    const input = screen.getByTestId("flow-describe-attach-input");
+    const pdf = new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" });
+    const csv = new File(["Item,Price\nOak,12.50"], "prices.csv", { type: "text/csv" });
+    const big = new File([new Uint8Array(6 * 1024 * 1024)], "scan.pdf", {
+      type: "application/pdf",
+    });
+    await user.upload(input, [pdf, csv, big]);
+    expect(screen.getByTestId("flow-describe-files")).toHaveTextContent("invoice.pdf×prices.csv×");
+    expect(screen.getByTestId("flow-describe-file-error")).toHaveTextContent(
+      "scan.pdf is over 5 MB.",
+    );
+    // One can be taken off again.
+    await user.upload(input, new File(["x"], "extra.png", { type: "image/png" }));
+    await user.click(screen.getByRole("button", { name: "Remove extra.png" }));
+    expect(screen.getByTestId("flow-describe-files")).not.toHaveTextContent("extra.png");
+    await user.click(screen.getByTestId("flow-describe-draft"));
+    await screen.findByTestId("steps-page");
+    expect(bodies).toEqual([
+      {
+        description: WORDS,
+        files: [
+          { filename: "invoice.pdf", mimeType: "application/pdf", base64: btoa("%PDF-1.4") },
+          { filename: "prices.csv", mimeType: "text/csv", base64: btoa("Item,Price\nOak,12.50") },
+        ],
+      },
+    ]);
+  });
+
+  it("carries the documents to Check the steps when the steps are listed by hand", async () => {
+    const api = fakeApi({});
+    const user = renderDescribe(api, { initialName: "Invoice intake", buildId: BUILD_ID });
+    await user.upload(
+      screen.getByTestId("flow-describe-attach-input"),
+      new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" }),
+    );
+    await user.click(screen.getByTestId("flow-describe-mine"));
+    expect(await screen.findByTestId("check-page")).toHaveAttribute("data-files", "invoice.pdf");
   });
 
   it("drafts a build started before in place", async () => {

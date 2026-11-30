@@ -546,4 +546,57 @@ describe.skipIf(!h)("draft it now", () => {
     expect(drafted.draft?.sessionId).toBeTruthy();
     expect(drafted.build.agentId).toBeNull();
   });
+
+  // Owner, 2026-11-30 (Describe it: "we should be able to upload documents"): documents attached
+  // to the description go to the Builder with the words, as a skill's sample does, never stored.
+  it("drafts with the documents attached to the description, as data", async () => {
+    const file = (filename: string, text: string, mimeType: string) => ({
+      filename,
+      mimeType,
+      base64: Buffer.from(text, "utf8").toString("base64"),
+    });
+    const csv = "Item,Price\nOak board,12.50\nPine board,8.00";
+    const started = await ok("POST", "/api/ops/builds", { kind: "agent", title: "With files" });
+    let seen: LlmRequest | undefined;
+    const answer = draftAnswer();
+    model.push((req: LlmRequest) => {
+      seen = req;
+      return answer;
+    });
+    const b = await ok("POST", `/api/ops/builds/${started.build.id}/draft-now`, {
+      description: DESCRIPTION,
+      files: [
+        file("invoice.pdf", "%PDF-1.4", "application/pdf"),
+        file("prices.csv", csv, "text/csv"),
+      ],
+    });
+    expect(b.build.phase).toBe("draft");
+    // The PDF is attached before the words; the spreadsheet's rows are in the words, as data.
+    const content = seen?.messages[0]?.content as { type: string; text?: string }[];
+    expect(Array.isArray(content)).toBe(true);
+    expect(content[0]?.type).toBe("document");
+    const words = content.at(-1)?.text ?? "";
+    expect(words).toContain(DESCRIPTION.slice(0, 40));
+    expect(words).toContain("<attached_files>");
+    expect(words).toContain("Oak board");
+    expect(words).toContain("invoice.pdf");
+    // Nothing of the files is kept on the build.
+    expect(JSON.stringify(b)).not.toContain("Oak board");
+
+    // A file that isn't one we read leaves the build where it was; a skill build takes a sample.
+    const other = await ok("POST", "/api/ops/builds", { kind: "agent", title: "Unreadable" });
+    const bad = await call("POST", `/api/ops/builds/${other.build.id}/draft-now`, {
+      description: DESCRIPTION,
+      files: [file("notes.docx", "not read", "")],
+    });
+    expect(bad.status).toBe(422);
+    expect(errorOf(bad.json)).toBe("sample_unreadable");
+    expect((await ok("GET", `/api/ops/builds/${other.build.id}`)).build.phase).toBe("intake");
+    const skill = await ok("POST", "/api/ops/builds", { kind: "skill", title: "No files" });
+    const refused = await call("POST", `/api/ops/builds/${skill.build.id}/draft-now`, {
+      description: "Group invoice rows by customer.",
+      files: [file("prices.csv", csv, "text/csv")],
+    });
+    expect(refused.status).toBe(422);
+  });
 });

@@ -44,7 +44,8 @@ export function AttachButton({
   onFiles,
   testId = "attach",
 }: {
-  attach: Attach;
+  // Only what the picker needs: a screen that keeps the files itself (Describe it) uploads nothing.
+  attach: Pick<Attach, "accept" | "words">;
   disabled?: boolean | undefined;
   onFiles(files: File[]): void;
   testId?: string;

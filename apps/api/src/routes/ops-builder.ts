@@ -508,6 +508,19 @@ export function opsBuilderRoutes(app: Hono<AppEnv>): void {
       kind: clientId ? "client" : "template",
       bindings: {},
     } as const;
+    // Owner, 2026-11-30: documents attached to the description, read here as a skill's sample is
+    // and seen by the Builder as data, never stored.
+    const files = (body.files ?? []).map((file) => {
+      const read = readSkillSample(file);
+      if (!read.forBuilder) {
+        throw new HttpError(
+          422,
+          "sample_unreadable",
+          read.view.failure ?? `${file.filename} couldn't be read`,
+        );
+      }
+      return read.forBuilder;
+    });
     // Every new draft is a v5 agent.
     const result = await draftStepAgent(
       {
@@ -515,6 +528,7 @@ export function opsBuilderRoutes(app: Hono<AppEnv>): void {
         ...(body.name ? { name: body.name } : {}),
         ...(body.role ? { role: body.role } : {}),
         ...(body.worksFirst ? { worksFirst: true } : {}),
+        ...(files.length ? { files } : {}),
         ctx: bctx,
       },
       {

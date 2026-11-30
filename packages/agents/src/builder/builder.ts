@@ -77,6 +77,12 @@ export function catalogBriefBlock(ctx: BuilderContext): string {
 // retry (`shorter`) for anything still cut off.
 export const BUILDER_ANSWER_TOKENS = 64_000;
 
+/** One block of a model message's content (a document, an image, words). */
+export type ContentBlock = Exclude<
+  CallToolInput<unknown>["messages"][number]["content"],
+  string
+>[number];
+
 export interface BuilderOptions {
   llm: LlmClient;
   /** Default `DEFAULT_MODELS.builder`. */
@@ -176,6 +182,11 @@ export async function ask<
     validate: (bundle: B) => Promise<ValidationError[]>;
     /** The conversation's or draft's system prompt. */
     system: string;
+    /**
+     * Files for the first message (a PDF or an image as a content block), before its words, as
+     * data (invariant 9): the documents attached to a new agent's description.
+     */
+    attach?: readonly ContentBlock[];
     /** The catalog in full, for the parts a repair round shows (default `catalogForPrompt`). */
     full?: (ctx: BuilderContext) => Record<string, unknown>;
   },
@@ -189,7 +200,14 @@ export async function ask<
   calls: LlmCallRecord[];
 }> {
   const calls: LlmCallRecord[] = [];
-  const messages: CallToolInput<unknown>["messages"] = [{ role: "user", content: input.first }];
+  const messages: CallToolInput<unknown>["messages"] = [
+    {
+      role: "user",
+      content: input.attach?.length
+        ? [...input.attach, { type: "text", text: input.first }]
+        : input.first,
+    },
+  ];
   let repairs = options.repairs ?? 1;
   let shortened = false;
   let reasked = false;
@@ -247,10 +265,15 @@ export async function ask<
         if (error.code === "max_tokens" && input.shorter && !shortened) {
           shortened = true;
           const last = messages[messages.length - 1];
-          if (last && typeof last.content === "string") {
+          if (last) {
+            const content = last.content;
             messages[messages.length - 1] = {
               ...last,
-              content: `${last.content}\n\n${input.shorter}`,
+              // The first message with files has its words as its last block.
+              content:
+                typeof content === "string"
+                  ? `${content}\n\n${input.shorter}`
+                  : [...content, { type: "text", text: input.shorter }],
             };
           }
           continue;

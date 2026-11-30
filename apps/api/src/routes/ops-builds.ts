@@ -1597,8 +1597,13 @@ async function makeDraft(
   ctx: LongCtx,
   row: BuildRow,
   // docs/plan.md §1.165: draft it now gives its own description and asks for a draft that runs.
-  // A skill's may come with a sample file of what it gets (owner, 2026-11-24), never stored.
-  atOnce: { description: string; sample?: BuilderSampleFile } | null = null,
+  // A skill's may come with a sample file of what it gets (owner, 2026-11-24), an agent's with
+  // documents (owner, 2026-11-30); neither is stored.
+  atOnce: {
+    description: string;
+    sample?: BuilderSampleFile;
+    files?: BuilderSampleFile[];
+  } | null = null,
 ): Promise<{
   set: Partial<BuildRow>;
   decisions: DecisionDraft[];
@@ -1617,6 +1622,7 @@ async function makeDraft(
         name: row.title,
         ...(row.clientId ? { clientId: row.clientId } : {}),
         ...(atOnce ? { worksFirst: true } : {}),
+        ...(atOnce?.files?.length ? { files: atOnce.files } : {}),
       },
     });
     return {
@@ -1978,7 +1984,13 @@ export async function draftSkillNow(
  */
 export const DRAFT_ABANDONED_MS = 20 * 60_000;
 
-export async function draftNow(ctx: LongCtx, id: string, given: string | null): Promise<void> {
+export async function draftNow(
+  ctx: LongCtx,
+  id: string,
+  given: string | null,
+  // Owner, 2026-11-30: documents attached on Describe it, for the Builder to read (never stored).
+  files: BuilderSampleFile[] = [],
+): Promise<void> {
   const userId = ctx.session.user.id;
   // 1. The build is an open agent build with no draft yet, and there is something to draft from.
   //    The move is claimed by the phase, as a move into the draft is (STATE-1).
@@ -2042,6 +2054,7 @@ export async function draftNow(ctx: LongCtx, id: string, given: string | null): 
   try {
     made = await makeDraft(ctx, row, {
       description: nowDescription(row, readBrief(row.brief), readFitGap(row.fitgap), given),
+      ...(files.length ? { files } : {}),
     });
   } catch (error) {
     await ctx.inTx(async (scoped) => putBack(scoped.tx, await readBuild(scoped.tx, id, true)));
@@ -2911,12 +2924,19 @@ export function opsBuildRoutes(app: Hono<AppEnv>): void {
     const lc = long(ctx.c, ctx.session, ctx.services, ctx.inTx);
     const kind = await ctx.inTx(async (scoped) => (await readBuild(scoped.tx, ctx.params.id)).kind);
     if (kind === "skill") {
+      if (ctx.body.files?.length) {
+        throw new HttpError(
+          422,
+          "invalid_request",
+          "documents go with an agent build; a skill takes one sample file",
+        );
+      }
       await draftSkillNow(lc, ctx.params.id, ctx.body.description ?? null, ctx.body.sample ?? null);
     } else {
       if (ctx.body.sample) {
         throw new HttpError(422, "invalid_request", "a sample file goes with a skill build");
       }
-      await draftNow(lc, ctx.params.id, ctx.body.description ?? null);
+      await draftNow(lc, ctx.params.id, ctx.body.description ?? null, ctx.body.files ?? []);
     }
     return detailOf(ctx, ctx.params.id);
   });

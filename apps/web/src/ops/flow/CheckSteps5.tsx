@@ -103,6 +103,7 @@ import {
   useFocusLine,
   useStart,
 } from "./checkParts";
+import { draftFiles } from "./DescribeScreen";
 
 /** The catalog a draft's lines are matched against; none for a build with no draft yet. */
 export function CheckBody5(props: CheckBodyProps) {
@@ -158,6 +159,7 @@ function Body5({
   agent,
   words,
   newId,
+  files,
   uses,
   catalog,
 }: CheckBodyProps & { uses: UsesContext; catalog: ReturnType<typeof useStepsCatalog> | null }) {
@@ -253,7 +255,11 @@ function Body5({
         // List the steps myself: the build has no draft, so it is drafted from the list's words.
         const out = await api.call(apiRoutes.opsDraftBuildNow, {
           params: { id: detail.build.id },
-          body: { description: listWords(lines, start.said) },
+          body: {
+            description: listWords(lines, start.said),
+            // The documents attached on Describe it go with the list's words.
+            ...(files?.length ? { files: await draftFiles(files) } : {}),
+          },
         });
         const made = out.draft?.agentId ?? out.build.agentId;
         navigate(made ? `/ops/agents/${made}/workflow` : OPS_PATHS.build(detail.build.id));

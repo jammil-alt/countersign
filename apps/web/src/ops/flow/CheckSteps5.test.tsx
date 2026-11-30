@@ -44,14 +44,14 @@ function ids() {
   return () => `n-${++n}`;
 }
 
-function renderCheck(api: ReturnType<typeof fakeApi>, words: string = WORDS) {
+function renderCheck(api: ReturnType<typeof fakeApi>, words: string = WORDS, files?: File[]) {
   render(
     <MemoryRouter initialEntries={[`/ops/lab/check/${BUILD_ID}`]}>
       <ApiProvider client={api.client}>
         <Routes>
           <Route
             path="/ops/lab/check/:id"
-            element={<CheckSteps buildId={BUILD_ID} words={words} newId={ids()} />}
+            element={<CheckSteps buildId={BUILD_ID} words={words} newId={ids()} files={files} />}
           />
           <Route path="*" element={<Landed />} />
         </Routes>
@@ -388,6 +388,27 @@ describe("Check the steps over a v5 draft", () => {
     expect(started).toEqual([{ kind: "agent", name: "Invoice intake" }]);
     expect(synced).toHaveLength(1);
     expect(synced[0]?.workflow.steps.map((x) => x.name)).toContain("Read the invoice");
+  });
+
+  it("drafts a list typed by hand with the documents attached on Describe it", async () => {
+    const asked: { files?: unknown[] }[] = [];
+    const api = fakeApi({
+      [`GET /api/ops/builds/${BUILD_ID}`]: () => buildDetail(),
+      [`POST /api/ops/builds/${BUILD_ID}/draft-now`]: ({ init }: { init: RequestInit }) => {
+        asked.push(JSON.parse(String(init.body)));
+        return buildDetail({ agentId: DRAFT_AGENT_ID });
+      },
+      ...stepsCatalog(),
+    } as never);
+    const pdf = new File(["%PDF-1.4"], "invoice.pdf", { type: "application/pdf" });
+    const user = renderCheck(api, "", [pdf]);
+    await screen.findByTestId("flow-check");
+    await user.type(screen.getByTestId("flow-check-line-input"), "Read the invoice");
+    await user.click(screen.getByTestId("flow-check-build"));
+    await screen.findByTestId("landed");
+    expect(asked[0]?.files).toEqual([
+      { filename: "invoice.pdf", mimeType: "application/pdf", base64: btoa("%PDF-1.4") },
+    ]);
   });
 
   it("goes back to the description with the words", async () => {
