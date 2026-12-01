@@ -127,6 +127,19 @@ export async function buyNumber(
   return { sid: bought.sid, phoneNumber: bought.phone_number };
 }
 
+/** Sends one text from one of our numbers. */
+export async function sendSms(
+  fetcher: typeof fetch,
+  account: TwilioAccount,
+  input: { from: string; to: string; body: string },
+): Promise<void> {
+  await call(fetcher, account, "POST", "/Messages.json", {
+    From: input.from,
+    To: input.to,
+    Body: input.body,
+  });
+}
+
 /** Releases a number back to Twilio. A number already gone counts as released. */
 export async function releaseNumber(
   fetcher: typeof fetch,

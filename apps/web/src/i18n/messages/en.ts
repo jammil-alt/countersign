@@ -669,6 +669,9 @@ export const en = {
   "vault.browser.tierHelp.blocked": "Agents never sign in to this site.",
   "vault.browser.confirm":
     "We own the account we make for the agent, and the site's terms allow automated access.",
+  "vault.browser.personPhone": "Your mobile number",
+  "vault.browser.personPhoneHint":
+    "The number the site texts its sign-in code to, with its country code (+1 …). When it does, we text you from our agent's number to ask for the code: reply with it.",
   "vault.browser.authenticator": "Authenticator setup link",
   "vault.browser.authenticatorHint":
     "The otpauth:// link the site shows when you turn on an authenticator app for the agent's account.",

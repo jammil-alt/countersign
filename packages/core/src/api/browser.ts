@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BrowserSiteProfile, BrowserSiteSlug, BrowserStricter, BrowserTier } from "../browser/site";
 import { isUuid } from "../ids";
+import { E164 } from "../messaging/rules";
 import { defineRoute } from "./contract";
 
 // Browser connections, phase 3 of Access (ARCHITECTURE §6.10, docs/plan.md §1.26). The operator
@@ -59,7 +60,7 @@ export const BrowserSiteOffer = z.object({
   name: z.string(),
   tier: BrowserTier,
   /** How the site sends its second factor, so the form can ask for an authenticator key. */
-  secondFactor: z.enum(["none", "totp", "sms", "email"]),
+  secondFactor: z.enum(["none", "totp", "sms", "email", "person"]),
 });
 export type BrowserSiteOffer = z.infer<typeof BrowserSiteOffer>;
 
@@ -86,6 +87,11 @@ export const SetUpBrowserConnection = z.strictObject({
    * when the agent account turns it on. Passed straight to the code service, never stored here.
    */
   authenticator: z.string().trim().max(2048).optional(),
+  /**
+   * For sites whose second factor is `person`: the mobile the site texts its code to, which we
+   * text to ask for it.
+   */
+  personPhone: E164.optional(),
 });
 export type SetUpBrowserConnection = z.infer<typeof SetUpBrowserConnection>;
 

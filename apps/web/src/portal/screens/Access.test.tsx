@@ -318,6 +318,38 @@ describe("portal access page", () => {
       expect(posts[1]).toEqual({ site: "orders", authenticator: "otpauth://totp/x?secret=ABC" });
     });
 
+    it("asks for the client's mobile on a site that texts its code to them", async () => {
+      const posts: unknown[] = [];
+      const api = fakeApi({
+        "GET /api/session": () => CLIENT_SESSION,
+        "GET /api/overview": () => overview,
+        "GET /api/access": () => ({
+          items: [],
+          setup: [],
+          browserSites: [{ slug: "airline", name: "Airline", tier: "low", secondFactor: "person" }],
+          canEdit: true,
+          people: [],
+        }),
+        "POST /api/access/browser": ({ init }) => {
+          posts.push(JSON.parse(String(init.body)));
+          return { connectionId: BROWSER_CONN };
+        },
+      });
+      renderAt(api);
+      const offer = await screen.findByTestId("vault-browser-offer-airline");
+      await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
+      const submit = within(offer).getByTestId("vault-browser-setup-submit");
+      const phone = within(offer).getByTestId("vault-browser-person-phone");
+      await userEvent.type(phone, "512 555");
+      expect(submit).toBeDisabled();
+      await userEvent.clear(phone);
+      await userEvent.type(phone, "+1 (512) 555-0111");
+      await userEvent.click(submit);
+      await waitFor(() =>
+        expect(posts).toEqual([{ site: "airline", personPhone: "+15125550111" }]),
+      );
+    });
+
     it("shows the site, its tier, the agent's address, and takes the login for that connection", async () => {
       const puts: unknown[] = [];
       const api = fakeApi({

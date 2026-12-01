@@ -1418,7 +1418,11 @@ raises an **alert** to the operator and the client admin, since it means someone
 account. Links in messages are never followed. Email codes count only when the message passes SPF,
 DKIM and DMARC. Each identity has a daily cap on code requests. Only `apps/api` can call the service,
 through a service binding; its only public routes are Twilio's signed inbound webhook and the email
-handler.
+handler. **A person's code** (owner, 2026-12-01): where the agent signs in as the client's own account
+and the site texts its code to the client's phone, the login's wait names that person's number as the
+sender, and once the site asks for the code the service texts that person from the identity's number,
+in fixed words naming the site; their reply, or the site's text forwarded, fills the wait as above. The
+service texts only the person an open wait is from, never a short code.
 
 **Human release (optional, owner 2026-11-05).** Any vault item can require a person to release it
 before an agent uses it. Off by default; when on, the connection names one person (a user of the client

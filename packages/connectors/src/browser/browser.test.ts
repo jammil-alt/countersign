@@ -5,13 +5,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { bindingKeyFor } from "../connector";
 import { runReadTool } from "../invoke";
-import { failure, ORIGIN, PASSWORD, type S, setUp, USERNAME } from "./browser.test-helper";
+import { failure, ORIGIN, PASSWORD, PROFILE, type S, setUp, USERNAME } from "./browser.test-helper";
 import {
   BROWSER_FILE_DOWNLOAD_TOOL,
   BROWSER_PAGE_READ_TOOL,
   type BrowserTab,
   type BrowserTabService,
   BrowseScope,
+  FakeCodesService,
   HELD_SESSION_REOPENS,
   remoteBrowserTab,
 } from "./index";
@@ -57,6 +58,60 @@ describe("browser connector: signing in by code", () => {
       { url: `${ORIGIN}/login`, value: PASSWORD },
       { url: `${ORIGIN}/verify`, value: "481516" },
     ]);
+  });
+
+  it("texts the person for a code the site sent their phone, and signs in with their reply", async () => {
+    const PERSON = "+15125550111";
+    s = setUp({
+      profile: {
+        login: {
+          ...PROFILE.login,
+          secondFactor: {
+            kind: "person",
+            pattern: "\\b(\\d{6})\\b",
+            codeField: "#code",
+            codeButton: "#verify",
+          },
+        },
+      },
+    });
+    await s.identify();
+    const phoned = await s.codes.addPhone({
+      tenantId: s.ctx.tenantId,
+      identityId: (s.connection.config.identity as { id: string }).id,
+    });
+    if (!phoned.ok) throw new Error("no phone");
+    s.connection.config = { ...s.connection.config, personPhone: PERSON };
+    // The site texts the person's own phone, not the agent's number.
+    s.portal.options.codeTo = { codes: new FakeCodesService(), email: "person" };
+    s.codes.onAsk = (to) => {
+      expect(to).toBe(PERSON);
+      s.codes.deliver("sms", phoned.value.phone as string, PERSON, "Here: 481516");
+    };
+    const r = await s.read(`${ORIGIN}/invoices`);
+    expect(r.output).toMatchObject({ url: `${ORIGIN}/invoices` });
+    expect(s.codes.asked).toEqual([{ to: PERSON, siteName: "Supplier portal" }]);
+    expect(s.codes.waits[0]).toMatchObject({ channel: "sms", sender: PERSON });
+    expect(typed(s).at(-1)).toEqual({ url: `${ORIGIN}/verify`, value: "481516" });
+  });
+
+  it("refuses a person-code site with no number set up, before typing anything", async () => {
+    s = setUp({
+      profile: {
+        login: {
+          ...PROFILE.login,
+          secondFactor: {
+            kind: "person",
+            pattern: "(\\d{6})",
+            codeField: "#code",
+            codeButton: "#verify",
+          },
+        },
+      },
+    });
+    await s.identify();
+    expect(await failure(s.read(`${ORIGIN}/invoices`))).toMatch(/no number is set up/);
+    expect(typed(s)).toEqual([]);
   });
 
   it("returns page data only: no password, hidden field, cookie or code", async () => {

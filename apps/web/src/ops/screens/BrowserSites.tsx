@@ -321,6 +321,7 @@ const SECOND_WORDS: Record<string, string> = {
   totp: "Authenticator app code",
   sms: "Code by text",
   email: "Code by email",
+  person: "Code texted to the client's phone (we ask them by text)",
 };
 
 /** A profile being edited: what the form reads and writes, before core's schema checks it. */
@@ -481,7 +482,9 @@ function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (next: Draft
           ? { kind: "none" }
           : next === "totp"
             ? { kind: next, ...code }
-            : { kind: next, sender: second.sender ?? "", pattern: second.pattern ?? "", ...code },
+            : next === "person"
+              ? { kind: next, pattern: second.pattern || "\\b(\\d{6})\\b", ...code }
+              : { kind: next, sender: second.sender ?? "", pattern: second.pattern ?? "", ...code },
     });
   };
   const text = (
@@ -570,6 +573,15 @@ function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (next: Draft
             ))}
           </Select>
         </Field>
+        {kind === "person"
+          ? text(
+              "The code in their reply",
+              second.pattern,
+              (pattern) => setSecond({ pattern }),
+              "site-form-pattern",
+              "We text the client's own number for the code the site sent them; a pattern with the code in brackets, such as \\b(\\d{6})\\b.",
+            )
+          : null}
         {kind === "sms" || kind === "email" ? (
           <div className="grid gap-3 md:grid-cols-2">
             {text(

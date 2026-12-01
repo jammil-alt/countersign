@@ -690,6 +690,9 @@ export const it: Messages = {
   "vault.browser.tierHelp.blocked": "Gli agenti non accedono mai a questo sito.",
   "vault.browser.confirm":
     "L'account che creiamo per l'agente è nostro e i termini del sito consentono l'accesso automatizzato.",
+  "vault.browser.personPhone": "Il tuo numero di cellulare",
+  "vault.browser.personPhoneHint":
+    "Il numero a cui il sito invia il codice di accesso, con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
   "vault.browser.authenticator": "Link di configurazione dell'autenticatore",
   "vault.browser.authenticatorHint":
     "Il link otpauth:// che il sito mostra quando attivi un'app di autenticazione per l'account dell'agente.",
