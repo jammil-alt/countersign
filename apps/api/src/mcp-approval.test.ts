@@ -415,8 +415,10 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(ok.json.status).toBe("approved");
-    const lasts = new Date(ok.json.expiresAt).getTime() - new Date(ok.json.startedAt).getTime();
-    expect(lasts).toBe(12 * 60 * 60 * 1000);
+    // Owner, 2026-12-01: 2 hours from approving, longer with each call (up to 24 hours).
+    const lasts = new Date(ok.json.expiresAt).getTime() - Date.now();
+    expect(lasts).toBeGreaterThan(119 * 60_000);
+    expect(lasts).toBeLessThanOrEqual(2 * 60 * 60_000);
     const [okRow] = await H.t.db
       .select()
       .from(auditEvent)
@@ -521,13 +523,13 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     expect(refused.json.error.code).toBe("expired");
   });
 
-  it("approves a Claude sign-in whose AuthKit session has outlived 12 hours", async () => {
-    // Claude first asked 13 hours ago in this session and nobody approved; the session lives on.
+  it("approves a Claude sign-in whose AuthKit session has outlived 24 hours", async () => {
+    // Claude first asked 25 hours ago in this session and nobody approved; the session lives on.
     const bearer = await token(WORKOS_IDS.operator, "authkit_long");
     expect((await whoami(bearer)).isError).toBe(true);
     await H.t.db
       .update(mcpSessionApproval)
-      .set({ createdAt: new Date(Date.now() - 13 * 60 * 60_000) })
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) })
       .where(eq(mcpSessionApproval.workosSessionId, "authkit_long"));
     const link = await whoami(bearer);
     const ok = await request(
@@ -538,9 +540,55 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(ok.json.status).toBe("approved");
-    // A new 12 hours, counted from the link that was approved.
-    expect(new Date(ok.json.expiresAt).getTime()).toBeGreaterThan(Date.now() + 11 * 60 * 60_000);
+    // A new window, counted from the link that was approved: 2 hours to start with.
+    expect(new Date(ok.json.expiresAt).getTime()).toBeGreaterThan(Date.now() + 119 * 60_000);
     expect((await whoami(bearer)).isError).toBe(false);
+  });
+
+  // Owner, 2026-12-01: 2 hours without a tool call ends it; each call keeps it going, 24 hours at most.
+  it("ends after 2 hours without a call, stays on while used, and never past 24 hours", async () => {
+    const bearer = await token(WORKOS_IDS.operator, "authkit_idle");
+    const link = await whoami(bearer);
+    const ok = await request(
+      operator,
+      "POST",
+      `/api/auth/claude-connections/${link.code}/approve`,
+      { confirm: link.confirm },
+    );
+    expect(ok.json.status).toBe("approved");
+    const rowOf = async () =>
+      (
+        await H.t.db
+          .select()
+          .from(mcpSessionApproval)
+          .where(eq(mcpSessionApproval.workosSessionId, "authkit_idle"))
+      )[0];
+
+    // Used after an hour without calls: it is pushed back to 2 hours from now.
+    await H.t.db
+      .update(mcpSessionApproval)
+      .set({ expiresAt: new Date(Date.now() + 60 * 60_000) })
+      .where(eq(mcpSessionApproval.workosSessionId, "authkit_idle"));
+    expect((await whoami(bearer)).isError).toBe(false);
+    expect((await rowOf())?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 119 * 60_000);
+
+    // Near its 24 hours, a call keeps it only until then.
+    const first = new Date(Date.now() - (24 * 60 - 30) * 60_000);
+    await H.t.db
+      .update(mcpSessionApproval)
+      .set({ createdAt: first, expiresAt: new Date(Date.now() + 10 * 60_000) })
+      .where(eq(mcpSessionApproval.workosSessionId, "authkit_idle"));
+    expect((await whoami(bearer)).isError).toBe(false);
+    expect((await rowOf())?.expiresAt.getTime()).toBe(first.getTime() + 24 * 60 * 60_000);
+
+    // Two hours without a call: the next one asks to be approved again.
+    await H.t.db
+      .update(mcpSessionApproval)
+      .set({ createdAt: new Date(), expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(mcpSessionApproval.workosSessionId, "authkit_idle"));
+    const again = await whoami(bearer);
+    expect(again.isError).toBe(true);
+    expect(again.code).toBeTruthy();
   });
 
   it("sends a client's person to the portal, and they approve their own", async () => {

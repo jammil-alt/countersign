@@ -95,12 +95,14 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
   (`__Host-`, HttpOnly, Secure, SameSite=Lax) that matches the `state` WorkOS sends back. A
   failed finish starts sign-in again once by itself, or goes to the app if the person is already
   signed in; it never creates a session. Each refusal is in the audit log with its reason.
-- WorkOS sessions are capped at the same 12 hours and 30 minutes. That also covers the Ops MCP
-  connector, which signs in with 5-minute WorkOS access tokens instead of our cookie.
+- WorkOS sessions are capped at 24 hours and 2 hours idle (owner, 2026-12-01): the MCP
+  connector's limits, below. It signs in with 5-minute WorkOS access tokens instead of our cookie;
+  browsers stay at 12 hours and 30 minutes, which our cookie enforces.
 - Once our own second step is on (`docs/plan.md` §1.100), the MCP connector, which never passes it,
   answers no tool call until the person approves that Claude sign-in from a browser that did pass
   it (§1.120). The approval link's code is kept only as an HMAC, works for 30 minutes and only for
-  its own person; the approval ends with that Claude sign-in, 12 hours at most.
+  its own person. The approval lasts 24 hours at most and ends after 2 hours without a tool call
+  (owner, 2026-12-01), and with that Claude sign-in.
   Approving also takes the 6-digit code Claude shows beside the link, and the page says when
   Claude gave the link. The code is friction against phishing (someone sending a person a link to
   approve for a Claude that isn't theirs), not a cryptographic binding: whoever controls that

@@ -8,6 +8,15 @@ export const SESSION_IDLE_SEC = 30 * 60;
 export const SESSION_MAX_AGE_SEC = 12 * 60 * 60;
 
 /**
+ * Owner, 2026-12-01: an approved Claude connection (the MCP server, docs/plan.md §1.120) lasts 24
+ * hours at most, counted from its first call, and ends after 2 hours with no tool call; Claude then
+ * asks to be approved again. WorkOS's own session limits must be at least these, or WorkOS ends the
+ * connection first.
+ */
+export const MCP_APPROVAL_MAX_SEC = 24 * 60 * 60;
+export const MCP_APPROVAL_IDLE_SEC = 2 * 60 * 60;
+
+/**
  * Sent by the app (value `1`) on a request made while the person was using it: a key press, click
  * or touch in the last minute. Only such requests count as activity, so background polling never
  * keeps an unattended session alive.
