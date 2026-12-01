@@ -103,6 +103,10 @@ export const UNIT_LABEL: Record<string, PlainKey> = {
   each: "materials.unit.each",
   gallon: "materials.unit.gallon",
   quart: "materials.unit.quart",
+  day: "materials.unit.day",
+  hour: "materials.unit.hour",
+  month: "materials.unit.month",
+  load: "materials.unit.load",
 };
 
 export const CATEGORY_LABEL: Record<string, PlainKey> = {

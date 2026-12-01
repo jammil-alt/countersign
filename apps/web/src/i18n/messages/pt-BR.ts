@@ -2779,6 +2779,10 @@ export const ptBR: Messages = {
   "materials.unit.each": "unidade",
   "materials.unit.gallon": "galão",
   "materials.unit.quart": "quarto de galão",
+  "materials.unit.day": "dia",
+  "materials.unit.hour": "hora",
+  "materials.unit.month": "mês",
+  "materials.unit.load": "carga", // fluent review
   "materials.category.sheet_goods": "Chapas",
   "materials.category.hardwood": "Madeira de lei",
   "materials.category.mouldings": "Molduras e fitas de borda", // fluent review

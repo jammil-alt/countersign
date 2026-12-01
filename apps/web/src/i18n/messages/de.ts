@@ -2836,6 +2836,10 @@ export const de: Messages = {
   "materials.unit.each": "Stück",
   "materials.unit.gallon": "Gallone",
   "materials.unit.quart": "Quart",
+  "materials.unit.day": "Tag",
+  "materials.unit.hour": "Stunde",
+  "materials.unit.month": "Monat",
+  "materials.unit.load": "Ladung", // fluent review
   "materials.category.sheet_goods": "Plattenware",
   "materials.category.hardwood": "Hartholz",
   "materials.category.mouldings": "Leisten und Kantenbänder", // fluent review

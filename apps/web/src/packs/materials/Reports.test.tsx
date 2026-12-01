@@ -13,6 +13,7 @@ import { CLIENT_SESSION, fakeApi, OPERATOR_SESSION } from "../../test/fixtures";
 import { OpsPacksScreen } from "../opsScreens";
 import { packReportPath, packReportsFor } from "../registry";
 import { CatalogView, PriceWatchView } from "./Reports";
+import { UNIT_LABEL } from "./types";
 
 const CLIENT = "00000000-0000-4000-8000-00000000a002";
 const DOC = "00000000-0000-4000-8000-0000000d0001";
@@ -497,5 +498,18 @@ describe("pack pages", () => {
     ]);
     expect(de.t("materials.catalog.description")).toMatch(/Lieferant/);
     expect(packReportsFor([])).toEqual([]);
+  });
+});
+
+describe("unit words", () => {
+  it("names a day, hour, month and load in the reader's language (#847)", () => {
+    const words = (locale: Parameters<typeof createI18n>[0]) =>
+      ["day", "hour", "month", "load"].map((u) => {
+        const key = UNIT_LABEL[u];
+        return key ? createI18n(locale).t(key) : u;
+      });
+    expect(words("en")).toEqual(["day", "hour", "month", "load"]);
+    expect(words("de")).toEqual(["Tag", "Stunde", "Monat", "Ladung"]);
+    expect(words("es")).toEqual(["día", "hora", "mes", "carga"]);
   });
 });
