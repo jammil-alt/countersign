@@ -1153,6 +1153,150 @@ describe.skipIf(!h)("conversations through the API", () => {
     expect(rows.every((r) => r.status !== "ended" || r.runReceivedAt !== null)).toBe(true);
   });
 
+  // Owner, 2026-12-01: the owner is the first pass on a failure. A v5 Contact step whose turn
+  // fails goes to the owner before the run fails; a retry goes on in the same conversation.
+  it("a v5 Contact step whose turn fails goes to the owner, and its retry goes on where it stopped", async () => {
+    const { agentId } = await makeAgent("purchasing-v5-overseen", talkStep(), {
+      oversight: { review: "failures" },
+    });
+    const PIA = "+15555550191";
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const pia = await newContact({ name: "Pia Holt", phone: PIA, whatsapp: PIA, consent });
+    await textIn(PIA, "Need ply for the Holt job");
+    const [v1] = await H.t.db.select().from(agentVersion).where(eq(agentVersion.agentId, agentId));
+    if (!v1) throw new Error("no version");
+    const stored = {
+      ...v1.bundle,
+      workflows: [
+        {
+          slug: "main",
+          name: "Main",
+          workflow: {
+            schemaVersion: 5,
+            triggers: [{ id: "trg", on: { type: "manual", input: {} } }],
+            outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+            steps: [
+              {
+                id: "talk",
+                name: "Ask Pia",
+                kind: "do",
+                doneBy: "contact",
+                contact: {
+                  with: "{{trigger.contactId}}",
+                  channel: "whatsapp",
+                  goal: "Find out how many sheets of ply they need and by when.",
+                  mayShare: [],
+                  maxTurns: 4,
+                  messages: { first: "required", later: "within_goal" },
+                  deadline: { after: "3 days", hours: "clock", ifNoAnswer: "stop" },
+                },
+                output: [
+                  { name: "qty", type: "number", required: true, about: "How many sheets" },
+                  { name: "neededBy", type: "text", required: true, about: "By when" },
+                ],
+              },
+              { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+            ],
+          },
+        },
+      ],
+    };
+    expect(stored.definition.oversight).toMatchObject({ review: "failures" });
+    const [v5] = await H.t.db
+      .insert(agentVersion)
+      .values({
+        tenantId: A(),
+        agentId,
+        version: v1.version + 1,
+        // biome-ignore lint/suspicious/noExplicitAny: a v5 workflow is stored as written.
+        bundle: stored as any,
+        bundleHash: "v5-overseen",
+        authorType: "operator",
+      })
+      .returning({ id: agentVersion.id });
+    const params = {
+      runId: crypto.randomUUID(),
+      tenantId: A(),
+      agentId,
+      agentVersionId: v5?.id as string,
+      workflowSlug: "main",
+      mode: "live" as const,
+      trigger: { type: "manual" as const },
+      payload: { contactId: pia },
+    } as Parameters<typeof executeRun>[1];
+    const OPENING = "Hi Pia, how many sheets do you need, and by when?";
+    const CONFIRM = "To confirm: 12 sheets by Friday?";
+    const FOUND = { qty: 12, neededBy: "Friday" };
+    model = new FakeModel([
+      turn({ action: "ask", message: OPENING }),
+      // Turn 2 doesn't fit, twice (the turn's own one retry): `done` before confirming.
+      turn({ action: "done", result: FOUND, confirmed: true }),
+      turn({ action: "done", result: FOUND, confirmed: true }),
+      // The owner's review of the failed step.
+      {
+        toolUse: {
+          name: "finish",
+          input: { action: "retry", note: "Confirm first.", sources: [] },
+        },
+      },
+      turn({ action: "confirm", message: CONFIRM, result: FOUND }),
+      turn({ action: "done", result: FOUND, confirmed: true }),
+    ]);
+    const conversation = `conversation-${params.runId}_ctalk`;
+    const waits: string[] = [];
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      waits.push(type);
+      expect(type).toBe(conversation);
+      const before = H.instances.events.length;
+      if (waits.length === 1) {
+        const [item] = await H.t.db
+          .select()
+          .from(inboxItem)
+          .where(and(eq(inboxItem.runId, params.runId), eq(inboxItem.status, "open")));
+        if (!item) throw new Error("no signature asked");
+        const done = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, {
+          decision: "approve",
+        });
+        expect(done.status, JSON.stringify(done.json)).toBe(200);
+      } else if (waits.length === 2) {
+        await textIn(PIA, "12 sheets, by Friday");
+      } else {
+        // The retry took the failed turn again: the confirmation, the opening not sent again.
+        expect(sentTo(PIA).map((m) => unsigned(m.body))).toEqual([OPENING, CONFIRM]);
+        await textIn(PIA, "Yes");
+      }
+      const woke = H.instances.events.slice(before).find((e) => e.event.type === conversation);
+      if (!woke) throw new Error("the conversation's event wasn't sent");
+      return woke.event.payload;
+    });
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    expect(waits).toHaveLength(3);
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      status: "done",
+      found: FOUND,
+      conversationId: `${params.runId}:talk`,
+    });
+    const decisions = await H.t.db
+      .select()
+      .from(oversightDecision)
+      .where(eq(oversightDecision.runId, params.runId));
+    expect(decisions.map((d) => [d.nodeId, d.cause, d.action])).toEqual([
+      ["talk", "failed", "retry"],
+    ]);
+    // The owner read what was said so far, as data in the tool result, never in its instructions.
+    const review = model.requests.find((r) => JSON.stringify(r).includes("read_step"));
+    const data = JSON.stringify(review?.messages);
+    expect(data).toContain("transcript");
+    expect(data).toContain("12 sheets, by Friday");
+    expect(String(review?.system)).toContain("holds a conversation by whatsapp");
+    expect(String(review?.system)).not.toContain("12 sheets, by Friday");
+    // One conversation, one thread: every message under the same subject, each sent once.
+    const rows = await rowsOf(params.runId);
+    expect(new Set(rows.map((r) => r.subject)).size).toBe(1);
+    expect(sentTo(PIA).map((m) => unsigned(m.body))).toEqual([OPENING, CONFIRM]);
+  });
+
   // Wave 3c: who may take a live conversation over or end it reads a v4 step's approval check, as
   // a v3 step's approval: its approver, not the client admin by default.
   it("lets a v4 conversation's named approver end it, and nobody else of the client's", async () => {

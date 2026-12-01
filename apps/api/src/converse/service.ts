@@ -305,6 +305,8 @@ export interface ConversePort {
     key: string,
     reason: string,
   ): Promise<{ output: ConverseOutput; endedNow: boolean } | null>;
+  /** What was said so far in the conversation keyed `key` (empty with no rows). Changes nothing. */
+  transcript(run: RunInfo, key: string): Promise<ConverseLine[]>;
 }
 
 function clientQuietHours(settings: unknown) {
@@ -949,6 +951,10 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         return { kind: "reply", wakeAt: new Date(due).toISOString() };
       }
       return { kind: "moving" };
+    },
+
+    async transcript(info, key) {
+      return transcriptOf(await rowsOf(info.tenantId, info.id, key));
     },
 
     async end(info, key, reason) {
