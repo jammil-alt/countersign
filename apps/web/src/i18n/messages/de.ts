@@ -2699,6 +2699,7 @@ export const de: Messages = {
   "agent.recentRuns": "Letzte Läufe",
   "agent.allRuns": "Alle Läufe",
   "agent.actionItems": "Aufgaben für Sie",
+  "agent.actionAsked": "Angefragt am {date}",
   "agent.noActionItems": "Von {name} wartet nichts auf Sie.",
   "agent.documents": "Dokumente",
   "agent.documentsAll": "Alle Dokumente",

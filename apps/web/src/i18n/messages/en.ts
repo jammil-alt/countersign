@@ -2576,6 +2576,7 @@ export const en = {
   "agent.recentRuns": "Recent runs",
   "agent.allRuns": "All runs",
   "agent.actionItems": "Action items",
+  "agent.actionAsked": "Asked {date}",
   "agent.noActionItems": "Nothing waits on you from {name}.",
   "agent.documents": "Documents",
   "agent.documentsAll": "All documents",

@@ -2683,6 +2683,7 @@ export const fr: Messages = {
   "agent.recentRuns": "Exécutions récentes",
   "agent.allRuns": "Toutes les exécutions",
   "agent.actionItems": "À faire",
+  "agent.actionAsked": "Demandé le {date}",
   "agent.noActionItems": "Rien de {name} ne vous attend.",
   "agent.documents": "Documents",
   "agent.documentsAll": "Tous les documents",

@@ -369,6 +369,10 @@ describe("the client page", () => {
     );
     expect(live).not.toHaveTextContent("Running");
     expect(live).not.toHaveTextContent("Live");
+    // Its id, to copy (owner, 2026-12-01).
+    expect(within(live).getByTestId("ops-agent-card-material-costs-id")).toHaveTextContent(
+      /ID\s*\S{8,}/,
+    );
     // Its tools by name, never the connector's id.
     expect(await within(live).findByText("QuickBooks Online")).toBeInTheDocument();
     expect(live).not.toHaveTextContent("qbo");
