@@ -1639,7 +1639,9 @@ are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
   owner 2026-11-30). On each change to `docs/open.md` on main and hourly, each To do and §17 item gets
   one issue (labelled `open.md`) and a card with Status, Area and Kind set from the facts; Mondays,
   the weekly review issue (`weekly-review`) deletes branches with nothing main lacks and lists the
-  rest. **Owner setting:** the `PROJECT_TOKEN` secret, a classic token with `project` and `repo`
+  rest. Each open PR is a card too, In progress, with the Area most of its files belong to. A daily
+  Claude Code scheduled task, "Issue summaries", writes a plain one- or two-sentence summary at the
+  top of each `open.md` issue that has none; the sync keeps it. **Owner setting:** the `PROJECT_TOKEN` secret, a classic token with `project` and `repo`
   (expires 2027-11-30); without it the issues sync and the board is left as it is.
 - **`bootstrap.yml`**: by hand only; creates or updates the Neon project, branches and roles, Hyperdrive
   configs and R2 buckets (§1). Safe to re-run; it rotates `cs_worker`'s passwords only when asked.

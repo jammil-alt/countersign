@@ -2,7 +2,15 @@
 // the weekly review.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { boardPlan, orphansOf, parse, plan, reviewBody } from "./tracking.mjs";
+import {
+  areaOfFiles,
+  boardPlan,
+  orphansOf,
+  parse,
+  plan,
+  reviewBody,
+  summaryIn,
+} from "./tracking.mjs";
 
 const MD = `# What's open
 
@@ -166,7 +174,14 @@ test("board: Status from the facts, Area and Kind from labels, only what differs
 
 test("board: each open PR is In progress, a closed PR's card Done, Dependabot's left out", () => {
   const pulls = [
-    { number: 30, node_id: "PR_30", title: "Fix a thing", body: "", user: { type: "User" } },
+    {
+      number: 30,
+      node_id: "PR_30",
+      title: "Fix a thing",
+      body: "",
+      user: { type: "User" },
+      area: "Ops",
+    },
     { number: 31, node_id: "PR_31", title: "Bump x", body: "", user: { login: "dependabot[bot]" } },
     {
       number: 35,
@@ -186,9 +201,42 @@ test("board: each open PR is In progress, a closed PR's card Done, Dependabot's 
   assert.deepEqual(
     changes.map((c) => [c.issue.number, c.itemId, Object.fromEntries(c.set)]),
     [
-      [30, null, { Status: "In progress" }],
+      [30, null, { Status: "In progress", Area: "Ops" }],
       [35, null, { Status: "In progress" }],
       [33, "P33", { Status: "Done" }],
     ],
   );
+});
+
+test("plan: a summary written on the issue is kept when its details change", () => {
+  const [item] = parse(MD);
+  const first = plan({ items: [item], issues: [] }).open[0];
+  const written = first.body.replace(
+    "### Details",
+    "<!-- summary -->\nCopy every key into production.\n<!-- /summary -->\n### Details",
+  );
+  const changed = { ...item, text: `${item.text}\n  - One more.` };
+  const p = plan({
+    items: [changed],
+    issues: [
+      { number: 9, state: "open", body: written, labels: first.labels.map((name) => ({ name })) },
+    ],
+  });
+  assert.equal(summaryIn(p.update[0].body), "Copy every key into production.");
+  assert.match(p.update[0].body, /One more\./);
+  assert.equal(summaryIn(first.body), null);
+});
+
+test("areaOfFiles: where most files are, else Platform", () => {
+  assert.equal(
+    areaOfFiles(["packs/materials/src/a.ts", "packs/materials/src/b.ts", "docs/plan.md"]),
+    "Purchasing",
+  );
+  assert.equal(areaOfFiles([".github/workflows/x.yml", "scripts/tracking.mjs"]), "Ops");
+  assert.equal(
+    areaOfFiles(["tools/pentest/a.ts", "docs/security.md", "apps/api/x.ts"]),
+    "Security",
+  );
+  assert.equal(areaOfFiles(["apps/api/src/x.ts"]), "Platform");
+  assert.equal(areaOfFiles([]), null);
 });
