@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 import {
   duration,
+  fullTime,
   isRunGoing,
+  lastRunWords,
   msWords,
   runPollMs,
   runStatusTone,
@@ -76,5 +78,23 @@ describe("runsPollMs", () => {
     expect(runsPollMs([{ status: "succeeded" }, { status: "failed" }], 5_000)).toBeNull();
     expect(runsPollMs([{ status: "waiting" }, { status: "succeeded" }], 5_000)).toBe(30_000);
     expect(runsPollMs([{ status: "waiting" }, { status: "running" }], 5_000)).toBe(5_000);
+  });
+});
+
+describe("lastRunWords", () => {
+  // Owner, 2026-12-01: today its time, then days to a week, then whole weeks rounded down.
+  const now = new Date(2026, 11, 1, 15, 0);
+  const at = (y: number, m: number, d: number, h = 9, min = 5) =>
+    new Date(y, m, d, h, min).toISOString();
+  it("says today's time, then days, then whole weeks", () => {
+    expect(lastRunWords(at(2026, 11, 1, 10, 42), now)).toBe("10:42 AM");
+    expect(lastRunWords(at(2026, 10, 30, 23, 59), now)).toBe("1d ago");
+    expect(lastRunWords(at(2026, 10, 24), now)).toBe("7d ago");
+    expect(lastRunWords(at(2026, 10, 23), now)).toBe("1w ago");
+    expect(lastRunWords(at(2026, 10, 14), now)).toBe("2w ago");
+    expect(lastRunWords(at(2026, 9, 1), now)).toBe("8w ago");
+  });
+  it("gives the exact date and time for its tooltip", () => {
+    expect(fullTime(at(2026, 11, 1, 10, 42))).toBe("Tue, Dec 1, 2026, 10:42 AM");
   });
 });

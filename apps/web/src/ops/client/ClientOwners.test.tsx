@@ -102,6 +102,31 @@ describe("the client's area owners", () => {
     const status = await screen.findByTestId(`ops-owner-card-purchasing-agent-${agentId}-status`);
     expect(status).toHaveTextContent("Failed");
     expect(status.closest("a")).toHaveAttribute("href", `/ops/runs/${lastRun.id}`);
+    // When, short, with its exact date and time on hover; no spark while nothing runs.
+    const when = screen.getByTestId(`ops-owner-card-purchasing-agent-${agentId}-last`);
+    expect(when).toHaveAttribute(
+      "data-tip",
+      expect.stringMatching(/^Last run \w{3}, Dec 1, 2026, /),
+    );
+    expect(screen.queryByTestId(`ops-owner-card-purchasing-agent-${agentId}-running`)).toBeNull();
+  });
+
+  it("shows the spark while a run is going", async () => {
+    const agentId = "00000000-0000-4000-8000-0000000000d1";
+    renderOwners({}, [
+      {
+        agentId,
+        runs7d: 1,
+        waitingRuns: 0,
+        lastRun: { id: "r1", status: "running", at: new Date().toISOString(), waiting: false },
+        perDay: [],
+      },
+    ]);
+    const cue = await screen.findByTestId(`ops-owner-card-purchasing-agent-${agentId}-running`);
+    expect(cue).toHaveAttribute("aria-label", "Running");
+    expect(
+      screen.getByTestId(`ops-owner-card-purchasing-agent-${agentId}-status`),
+    ).toHaveTextContent("Running");
   });
 
   it("opens its settings in a side sheet, with its processes and what it remembers", async () => {
