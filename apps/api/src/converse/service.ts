@@ -1279,8 +1279,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         // and all, went over the send tool's 200 characters with a test's label and was refused).
         // Owner, 2026-11-30: the whole goal read like spam. The subject an earlier step wrote
         // for it (`prepared.subject`, e.g. a request for a quote's), else a short line of the goal.
+        // Owner, 2026-12-01: else the subject the model wrote for its first email, and only
+        // then a line of the goal.
         emailSubject: emailSubjectFrom(
-          preparedSubject(input.data) ?? input.goal,
+          preparedSubject(input.data) ??
+            ("subject" in r.answer ? r.answer.subject : undefined) ??
+            input.goal,
           CONVERSATION_SUBJECT_MAX,
         ),
         expectReply: true,

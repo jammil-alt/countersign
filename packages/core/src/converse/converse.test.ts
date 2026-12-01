@@ -160,7 +160,7 @@ describe("the model's answer", () => {
   it("has no field for a recipient, channel, approval or limit", () => {
     const schema = converseTurnSchema(RESULT);
     expect(Object.keys(schema.properties as object).sort()).toEqual(
-      ["action", "closing", "confirmed", "message", "reason", "result"].sort(),
+      ["action", "closing", "confirmed", "message", "reason", "result", "subject"].sort(),
     );
     expect(
       ConverseAnswer.safeParse({ action: "ask", message: "hi", to: "+15550000000" }).success,

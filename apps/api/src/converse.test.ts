@@ -491,7 +491,7 @@ describe.skipIf(!h)("conversations through the API", () => {
     // The turn tool has no recipient, channel, approval or limit.
     const tool = last?.tools?.find((t) => "name" in t && t.name === "turn");
     expect(Object.keys(j(tool).input_schema.properties).sort()).toEqual(
-      ["action", "closing", "confirmed", "message", "reason", "result"].sort(),
+      ["action", "closing", "confirmed", "message", "reason", "result", "subject"].sort(),
     );
 
     // Replaying the run sends nothing more and asks the model nothing.
@@ -678,6 +678,8 @@ describe.skipIf(!h)("conversations through the API", () => {
     const params = await startRun(agentId, dana, "REQ-9");
     model = new FakeModel([
       turn({ action: "ask", message: "What else do you need?" }),
+      // Told why and asked once more (owner, 2026-12-01), it answers the same: the turn fails.
+      turn({ action: "done", result: ITEMS, confirmed: false }),
       turn({ action: "done", result: ITEMS, confirmed: false }),
     ]);
     let other = "";
@@ -994,7 +996,8 @@ describe.skipIf(!h)("conversations through the API", () => {
     const params = await startRun(agentId, olive, "REQ-16");
     model = new FakeModel([
       turn({ action: "ask", message: "How many metres?" }),
-      // Turn 2 fails: `done` without confirming first.
+      // Turn 2 fails: `done` without confirming first, twice (told why and asked once more).
+      turn({ action: "done", result: ITEMS, confirmed: true }),
       turn({ action: "done", result: ITEMS, confirmed: true }),
       { toolUse: { name: "finish", input: { action: "retry", note: "Ask again.", sources: [] } } },
       turn({ action: "confirm", message: "So 12 sheets by Friday?", result: ITEMS }),

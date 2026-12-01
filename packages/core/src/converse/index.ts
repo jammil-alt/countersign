@@ -160,9 +160,17 @@ const Message = z.string().trim().min(1).max(CONVERSE_MESSAGE_MAX);
  * One turn's answer. No field names a recipient, a channel, an approval or a limit, so nothing the
  * person writes can change them (invariant 9).
  */
+/** A first email's subject, written by the model (owner, 2026-12-01: the goal read like spam). */
+const Subject = z.string().trim().min(1).max(120);
+
 export const ConverseAnswer = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("ask"), message: Message }),
-  z.strictObject({ action: z.literal("confirm"), message: Message, result: z.unknown() }),
+  z.strictObject({ action: z.literal("ask"), message: Message, subject: Subject.optional() }),
+  z.strictObject({
+    action: z.literal("confirm"),
+    message: Message,
+    result: z.unknown(),
+    subject: Subject.optional(),
+  }),
   z.strictObject({
     action: z.literal("done"),
     result: z.unknown(),
@@ -189,7 +197,16 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
           "ask: send `message` and wait for the reply. confirm: send `message` restating `result` and asking the person to confirm it. done: the goal is met (`result`, and whether the person `confirmed` it). give_up: you can't reach the goal (`reason`).",
       },
       message: { type: "string", maxLength: CONVERSE_MESSAGE_MAX },
-      result: r,
+      subject: {
+        type: "string",
+        maxLength: 60,
+        description:
+          "With the first email only: its subject, a few plain words naming what it's about (e.g. Delivery address for Maple Court).",
+      },
+      result: {
+        ...r,
+        description: "Required with confirm and done: everything the goal asks for.",
+      },
       confirmed: { type: "boolean" },
       closing: {
         type: "string",
