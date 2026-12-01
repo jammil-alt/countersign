@@ -2770,6 +2770,10 @@ export const es: Messages = {
   "materials.unit.each": "unidad",
   "materials.unit.gallon": "galón",
   "materials.unit.quart": "cuarto de galón",
+  "materials.unit.day": "día",
+  "materials.unit.hour": "hora",
+  "materials.unit.month": "mes",
+  "materials.unit.load": "carga", // fluent review
   "materials.category.sheet_goods": "Tableros",
   "materials.category.hardwood": "Madera dura",
   "materials.category.mouldings": "Molduras y cantos", // fluent review
