@@ -1017,7 +1017,7 @@ export const backfillFromBillsTool = defineTool({
 export const requestUpdateLines = defineTool({
   id: "materials.request.update-lines",
   description:
-    "Changes lines of a purchase request still open (before any vendor is asked): the quantity, the unit, the words of what is wanted (matched to the catalog again unless a person chose its item), a note. Only pass what a person said, never a guess.",
+    "Changes a purchase request still open (before any vendor is asked): its lines' quantity, unit, words of what is wanted (matched to the catalog again unless a person chose its item) and note, and the request's needed-by date, delivery or pickup, and where to deliver. Only pass what a person said, never a guess; null or left out is not stated and changes nothing.",
   sideEffect: "internal",
   entity: "purchase_request",
   verb: "update",
@@ -1034,15 +1034,22 @@ export const requestUpdateLines = defineTool({
           notes: Text(1000).nullable().optional(),
         }),
       )
-      .min(1)
-      .max(50),
+      .max(50)
+      .default([]),
+    // Staging, 2026-12-01: the requester's answers about the request itself, as a reading writes
+    // them (null is not stated).
+    neededBy: Day.nullish(),
+    fulfillment: z.enum(FULFILLMENTS).nullish(),
+    deliverTo: OptText(500),
   }),
   output: RequestResult.extend({
     changed: z.array(z.object({ lineId: z.string(), fields: z.array(z.string()) })),
+    /** The request's own fields changed (neededBy, fulfillment, deliverTo). */
+    requestChanged: z.array(z.string()),
   }),
   async run(input, ctx) {
     const r = await updateLines(ctx.db, purchasing(ctx), input);
-    return { ...withRequest(r.request), changed: r.changed };
+    return { ...withRequest(r.request), changed: r.changed, requestChanged: r.requestChanged };
   },
 });
 

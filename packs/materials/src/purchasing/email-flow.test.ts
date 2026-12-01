@@ -230,6 +230,34 @@ describe.skipIf(!online)("the Purchasing area by email (database)", () => {
     });
     expect(r.changed).toEqual([{ lineId: lines[1].id, fields: ["qty", "unit", "notes"] }]);
     expect(r.request.lines[1]).toMatchObject({ qty: "3.0000", unit: "rolls", notes: "white" });
+    expect(r.requestChanged).toEqual([]);
+    // The requester's answer about the request itself ("deliver to the shop, by Monday 12/7"),
+    // as the answers step writes it: null is not stated and clears nothing.
+    const head = await call(requestUpdateLines, {
+      requestId,
+      lines: [],
+      neededBy: "2026-11-20",
+      fulfillment: null,
+      deliverTo: "The shop, 1450 Industrial Blvd, Austin",
+    });
+    expect(head.requestChanged).toEqual(["fulfillment", "deliverTo"]);
+    expect(head.request).toMatchObject({
+      neededBy: "2026-11-20",
+      fulfillment: "delivery",
+      deliverTo: "The shop, 1450 Industrial Blvd, Austin",
+    });
+    const kept = await call(requestUpdateLines, {
+      requestId,
+      lines: [],
+      neededBy: null,
+      fulfillment: null,
+      deliverTo: "",
+    });
+    expect(kept.requestChanged).toEqual([]);
+    expect(kept.request.deliverTo).toBe("The shop, 1450 Industrial Blvd, Austin");
+    expect(
+      await fails(requestUpdateLines, { requestId, lines: [], neededBy: "Monday" }),
+    ).toBeTruthy();
     // Only what's on the request, never another client's, and never a guess of 0.
     expect(
       await fails(requestUpdateLines, { requestId, lines: [{ lineId: lines[0].id, qty: "0" }] }),
@@ -280,6 +308,7 @@ describe.skipIf(!online)("the Purchasing area by email (database)", () => {
     expect(q.rfqText).toContain(`1. ${BB}: 12 sheets`);
     expect(q.rfqText).not.toContain("edge banding");
     expect(q.rfqText).toContain("Needed by 2026-11-20.");
+    expect(q.rfqText).toContain("Deliver to The shop, 1450 Industrial Blvd, Austin.");
     expect(q.rfqText).toContain("by 2026-11-12");
     expect(q.rfqText.length).toBeLessThanOrEqual(RFQ_TEXT_MAX);
 
