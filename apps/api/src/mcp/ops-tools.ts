@@ -12,6 +12,7 @@ import {
   FEEDBACK_SCREENSHOT_TYPE,
   InboxStatusSchema,
   isUuid,
+  itemFingerprint,
   RECORD_LIST_KINDS,
   type RouteSpec,
   RunStatusSchema,
@@ -591,8 +592,11 @@ const inboxList: Tool<OpsToolCtx> = {
   async run(ctx, args) {
     const a = args as Record<string, string | undefined>;
     const { items, agents } = await route(ctx, routes.opsInbox, { query: query(a) });
+    // The fingerprint is taken here, from the whole item: the payload below is clipped, so one
+    // over 2,000 characters (a vendor's request for a quote) could not be fingerprinted from it.
+    const fingerprints = await Promise.all(items.map((i) => itemFingerprint(i)));
     return dataResult("inbox_list", `${plural(items.length, "inbox item")} (${a.status}).`, {
-      items: items.map((i) => ({
+      items: items.map((i, n) => ({
         id: i.id,
         client: { id: i.tenantId, name: clientName(ctx, i.tenantId) },
         kind: i.kind,
@@ -605,8 +609,9 @@ const inboxList: Tool<OpsToolCtx> = {
         createdAt: i.createdAt,
         resolvableByOperator: i.resolvableByOperator,
         payload: clip(i.payload, 2000),
-        // The shown form, with the payload, for an answer's fingerprint (opsResolveInbox).
         display: clip(i.display, 2000),
+        // What an answer sends as the item seen (opsResolveInbox's `fingerprint`).
+        fingerprint: fingerprints[n],
       })),
     });
   },
