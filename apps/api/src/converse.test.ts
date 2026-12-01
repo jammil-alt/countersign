@@ -491,7 +491,16 @@ describe.skipIf(!h)("conversations through the API", () => {
     // The turn tool has no recipient, channel, approval or limit.
     const tool = last?.tools?.find((t) => "name" in t && t.name === "turn");
     expect(Object.keys(j(tool).input_schema.properties).sort()).toEqual(
-      ["action", "closing", "confirmed", "message", "reason", "result", "subject"].sort(),
+      [
+        "action",
+        "closing",
+        "confirmed",
+        "message",
+        "reason",
+        "refused",
+        "result",
+        "subject",
+      ].sort(),
     );
 
     // Replaying the run sends nothing more and asks the model nothing.
@@ -639,6 +648,48 @@ describe.skipIf(!h)("conversations through the API", () => {
       .from(stepRun)
       .where(and(eq(stepRun.runId, params.runId), eq(stepRun.nodeId, "talk")));
     expect(row?.status).toBe("succeeded");
+  });
+
+  it("ends on a clear no as the person's answer, with no confirm round and no hand-over", async () => {
+    const { agentId } = await makeAgent(
+      "purchasing-refused",
+      talkStep({
+        goal: "Get a price for 12 sheets of 3/4 birch ply, or that they can't quote.",
+        result: {
+          type: "object",
+          properties: { quote: { type: "string" } },
+          required: ["quote"],
+        },
+      }),
+    );
+    await textIn(SAM, "Quote me birch ply?");
+    const params = await startRun(agentId, sam, "REQ-9");
+    model = new FakeModel([
+      turn({ action: "ask", message: "Can you quote 12 sheets of 3/4 birch ply?" }),
+      turn({ action: "done", refused: true, result: { quote: "They can't quote this one." } }),
+    ]);
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      if (type.startsWith("reachout-")) {
+        await textIn(SAM, "Sorry, we have to pass on this one. Try us next time.");
+        return null;
+      }
+      if (type.startsWith("inbox-")) {
+        const [item] = (await H.t.db.select().from(inboxItem)).filter(
+          (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
+        );
+        expect(item?.subjectType).not.toBe("conversation_handover");
+        return resolveItem(type);
+      }
+      throw new Error(`unexpected wait ${type}`);
+    });
+    expect(await executeRun(deps(), params, cloudflareStepRunner(step))).toEqual(ended());
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      outcome: "completed",
+      result: { quote: "They can't quote this one." },
+      confirmed: false,
+      messages: 1,
+      replies: 1,
+    });
   });
 
   it("hands over when no reply comes in time", async () => {

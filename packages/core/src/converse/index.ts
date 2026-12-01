@@ -179,6 +179,9 @@ export const ConverseAnswer = z.discriminatedUnion("action", [
     // Staging, 2026-11-30 (R-69840d): a step that asks for no confirm still lost every `done`
     // without `confirmed` ("the answer doesn't fit"); left out, nobody confirmed.
     confirmed: z.boolean().default(false),
+    // Staging, 2026-12-01: a vendor that said it can't quote was handed to a person. A clear no is
+    // the person's answer: `refused` ends with a result that says so, with no confirm round.
+    refused: z.boolean().default(false),
     closing: Message.optional(),
   }),
   z.strictObject({ action: z.literal("give_up"), reason: z.string().trim().min(1).max(1000) }),
@@ -196,7 +199,7 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
         type: "string",
         enum: ["ask", "confirm", "done", "give_up"],
         description:
-          "ask: send `message` and wait for the reply. confirm: send `message` restating `result` and asking the person to confirm it. done: the goal is met (`result`, and whether the person `confirmed` it). give_up: you can't reach the goal (`reason`).",
+          "ask: send `message` and wait for the reply. confirm: send `message` restating `result` and asking the person to confirm it. done: the goal is met (`result`, and whether the person `confirmed` it), or the person clearly said they won't or can't do it (`refused`, and a `result` that says so). give_up: you can't reach the goal (`reason`).",
       },
       message: { type: "string", maxLength: CONVERSE_MESSAGE_MAX },
       subject: {
@@ -210,6 +213,11 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
         description: "Required with confirm and done: everything the goal asks for.",
       },
       confirmed: { type: "boolean" },
+      refused: {
+        type: "boolean",
+        description:
+          "With done: true when the person clearly said they won't or can't do what the goal asks; `result` records that answer. Needs no confirm.",
+      },
       closing: {
         type: "string",
         maxLength: CONVERSE_MESSAGE_MAX,
@@ -223,14 +231,15 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
 
 /**
  * Whether `done` may end the conversation: with `confirm`, only right after a `confirm` message was
- * answered, and with `confirmed: true`. Null when it may, else why not.
+ * answered, and with `confirmed: true`; a clear refusal (`refused`) needs no confirm. Null when it
+ * may, else why not.
  */
 export function doneProblem(
   answer: Extract<ConverseAnswer, { action: "done" }>,
   needsConfirm: boolean,
   lastAsked: "ask" | "confirm" | null,
 ): string | null {
-  if (!needsConfirm) return null;
+  if (!needsConfirm || answer.refused) return null;
   if (lastAsked !== "confirm") return "confirm the result with the person before finishing";
   if (!answer.confirmed) return "the person hasn't confirmed the result";
   return null;
