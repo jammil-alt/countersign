@@ -315,7 +315,8 @@ describe.skipIf(!h)("the Sandbox's personas", () => {
       channel: "email",
       via: "kept",
       to: DANA,
-      subject: "Friday's delivery",
+      // Main's reference after it: "· Ref M-…".
+      subject: expect.stringMatching(/^Friday's delivery/),
       contact: { id: dana, name: "Dana Whitfield" },
     });
     expect(msg.replyTo).toMatch(/\+[a-z2-7]{34}@/);
@@ -377,7 +378,10 @@ describe.skipIf(!h)("the Sandbox's personas", () => {
     // Email: out through Resend to the persona's address.
     const id = await reachDana("real-email", "email");
     const out = resend.emails.at(-1);
-    expect(out).toMatchObject({ to: [PERSONA], subject: "[For Dana Whitfield] Friday's delivery" });
+    expect(out).toMatchObject({
+      to: [PERSONA],
+      subject: expect.stringMatching(/^\[For Dana Whitfield\] Friday's delivery/),
+    });
     // As it arrives through Email Routing, with a file.
     const boundary = "b1";
     const raw = new TextEncoder().encode(
