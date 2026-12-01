@@ -36,6 +36,7 @@ import {
   quoteLine,
   quoteRequest,
   type RequestStatus,
+  vendorItem,
 } from "../schema";
 import {
   createVendorItem,
@@ -173,6 +174,24 @@ export interface RfqLine {
   vendorSku: string | null;
 }
 
+/** A request line on fewer RFQs (or, in a comparison, quotes) than the minimum asked for. */
+export interface ThinLine {
+  requestLineId: string;
+  lineNo: number;
+  description: string;
+  catalogItemId: string | null;
+  /** How many vendors it is on (0 included). */
+  vendors: number;
+}
+
+/** A request line no vendor asked was given: none carries its item, or it has no catalog item. */
+export interface UncoveredLine {
+  requestLineId: string;
+  lineNo: number;
+  description: string;
+  reason: "no_catalog_item" | "no_vendor_carries";
+}
+
 export interface CreatedQuote extends QuoteView {
   created: boolean;
   /** The lines to ask this vendor about, in its own words where it has them. */
@@ -240,7 +259,80 @@ export async function vendorAliases(tx: Tx, tenantId: string, vendorId: string, 
   };
 }
 
-/** One draft RFQ per vendor; a vendor already asked keeps its RFQ (one per vendor and request). */
+/**
+ * The catalog items each vendor carries, of those asked: an active vendor item, a name it used for
+ * the item (alias) or a price it was paid. A vendor item matches by SKU or not at all, so nothing
+ * here is a near match (owner, 2026-11-25).
+ */
+export async function carriedItems(
+  tx: Tx,
+  tenantId: string,
+  vendorIds: readonly string[],
+  itemIds: readonly string[],
+): Promise<Map<string, Set<string>>> {
+  const out = new Map<string, Set<string>>(vendorIds.map((v) => [v, new Set<string>()]));
+  if (vendorIds.length === 0 || itemIds.length === 0) return out;
+  const vs = [...vendorIds];
+  const is = [...new Set(itemIds)];
+  const rows = [
+    ...(await tx
+      .select({ vendorId: vendorItem.vendorId, itemId: vendorItem.catalogItemId })
+      .from(vendorItem)
+      .where(
+        and(
+          eq(vendorItem.tenantId, tenantId),
+          inArray(vendorItem.vendorId, vs),
+          inArray(vendorItem.catalogItemId, is),
+          eq(vendorItem.status, "active"),
+        ),
+      )),
+    ...(await tx
+      .select({ vendorId: itemAlias.vendorId, itemId: itemAlias.catalogItemId })
+      .from(itemAlias)
+      .where(
+        and(
+          eq(itemAlias.tenantId, tenantId),
+          inArray(itemAlias.vendorId, vs),
+          inArray(itemAlias.catalogItemId, is),
+        ),
+      )),
+    ...(await tx
+      .selectDistinct({
+        vendorId: priceObservation.vendorId,
+        itemId: priceObservation.catalogItemId,
+      })
+      .from(priceObservation)
+      .where(
+        and(
+          eq(priceObservation.tenantId, tenantId),
+          inArray(priceObservation.vendorId, vs),
+          inArray(priceObservation.catalogItemId, is),
+        ),
+      )),
+  ];
+  for (const r of rows) out.get(r.vendorId)?.add(r.itemId);
+  return out;
+}
+
+/** The request's lines a vendor is asked about: those whose catalog item it carries. */
+export async function linesForVendor<L extends { item: CatalogItemRow | null }>(
+  tx: Tx,
+  tenantId: string,
+  vendorId: string,
+  lines: readonly L[],
+): Promise<L[]> {
+  const itemIds = lines.flatMap((l) => (l.item ? [l.item.id] : []));
+  const carried = (await carriedItems(tx, tenantId, [vendorId], itemIds)).get(vendorId);
+  return lines.filter((l) => l.item !== null && carried?.has(l.item.id) === true);
+}
+
+/**
+ * One draft RFQ per vendor, with only the lines that vendor carries (`carriedItems`); a vendor
+ * that carries none gets no RFQ, and a line no vendor asked carries comes back in `uncovered`.
+ * A vendor already asked keeps its RFQ (one per vendor and request).
+ */
+// DECISION (staging test of "Material quotes from vendors", 2026-12-01): a line with no catalog
+// item, or one no chosen vendor has sold or listed, goes to nobody rather than to every vendor.
 export async function createQuotes(
   db: Db,
   ctx: PurchasingContext,
@@ -251,8 +343,15 @@ export async function createQuotes(
     notes?: string | undefined;
     /** P-9: an RFQ PDF goes with the email, so a long list may be left to it. */
     withDocument?: boolean | undefined;
+    /** A line on fewer RFQs than this comes back in `thinLines` (default 2). */
+    minVendorsPerLine?: number | undefined;
   },
-): Promise<{ requestId: string; quotes: CreatedQuote[] }> {
+): Promise<{
+  requestId: string;
+  quotes: CreatedQuote[];
+  uncovered: UncoveredLine[];
+  thinLines: ThinLine[];
+}> {
   return withTenant(db, ctx.tenantId, async (tx) => {
     const r = await requestRow(tx, ctx.tenantId, input.requestId);
     if (!QUOTABLE.includes(r.status)) {
@@ -287,7 +386,19 @@ export async function createQuotes(
       .where(eq(tenant.id, ctx.tenantId))
       .limit(1);
     const contacts = await vendorContacts(tx, ctx.tenantId, vendorIds);
+    const carried = await carriedItems(
+      tx,
+      ctx.tenantId,
+      vendorIds,
+      lines.flatMap((l) => (l.item ? [l.item.id] : [])),
+    );
+    const linesOf = (vendorId: string) =>
+      lines.filter((l) => l.item !== null && carried.get(vendorId)?.has(l.item.id) === true);
+    const asked = new Map<string, number>();
     for (const v of [...vendors].sort((a, b) => a.name.localeCompare(b.name))) {
+      const own = linesOf(v.id);
+      if (own.length === 0) continue;
+      for (const l of own) asked.set(l.row.id, (asked.get(l.row.id) ?? 0) + 1);
       const [made] = await tx
         .insert(quoteRequest)
         .values({
@@ -318,7 +429,7 @@ export async function createQuotes(
         )[0];
       if (!q) throw new Error("quote_request vanished after a conflicting insert");
       const rfq: RfqLine[] = [];
-      for (const { row, item } of lines) {
+      for (const { row, item } of own) {
         const alias = item
           ? await vendorAliases(tx, ctx.tenantId, v.id, item.id)
           : { sku: null, description: null };
@@ -355,7 +466,25 @@ export async function createQuotes(
         }),
       });
     }
-    return { requestId: r.id, quotes };
+    const uncovered = lines
+      .filter((l) => !asked.has(l.row.id))
+      .map(({ row, item }) => ({
+        requestLineId: row.id,
+        lineNo: row.lineNo,
+        description: row.description,
+        reason: item ? ("no_vendor_carries" as const) : ("no_catalog_item" as const),
+      }));
+    const min = input.minVendorsPerLine ?? 2;
+    const thinLines = lines
+      .filter((l) => (asked.get(l.row.id) ?? 0) < min)
+      .map(({ row, item }) => ({
+        requestLineId: row.id,
+        lineNo: row.lineNo,
+        description: row.description,
+        catalogItemId: item?.id ?? null,
+        vendors: asked.get(row.id) ?? 0,
+      }));
+    return { requestId: r.id, quotes, uncovered, thinLines };
   });
 }
 
@@ -621,8 +750,15 @@ export async function expireQuotes(
 export async function getQuote(db: Db, ctx: PurchasingContext, quoteRequestId: string) {
   return withTenant(db, ctx.tenantId, async (tx) => {
     const q = await quoteRow(tx, ctx.tenantId, quoteRequestId);
-    const lines = await requestLines(tx, ctx.tenantId, q.purchaseRequestId);
+    // The lines this vendor was asked about (`createQuotes`), and any it already answered.
     const recorded = await quoteLines(tx, ctx.tenantId, [q.id]);
+    const all = await requestLines(tx, ctx.tenantId, q.purchaseRequestId);
+    const own = new Set(
+      (await linesForVendor(tx, ctx.tenantId, q.vendorId, all)).map((l) => l.row.id),
+    );
+    const lines = all.filter(
+      (l) => own.has(l.row.id) || recorded.some((x) => x.purchaseRequestLineId === l.row.id),
+    );
     return {
       quote: quoteView(q, await vendorName(tx, ctx.tenantId, q.vendorId)),
       requestLines: lines.map(({ row, item }) => ({

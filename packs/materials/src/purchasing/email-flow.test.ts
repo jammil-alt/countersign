@@ -267,16 +267,24 @@ describe.skipIf(!online)("the Purchasing area by email (database)", () => {
     const q = r.quotes[0];
     quoteId = q.id;
     expect(q).toMatchObject({ contactId: people.dana, contactName: "Dana Keys" });
-    expect(q.subject).toBe("Request for quote from Millwork A: 2 items");
+    // The edge banding has no catalog item, so no vendor is asked about it: it comes back.
+    expect(q.subject).toBe("Request for quote from Millwork A: 1 item");
+    expect(r.uncovered).toEqual([
+      expect.objectContaining({ requestLineId: lines[1].id, reason: "no_catalog_item" }),
+    ]);
+    expect(r.thinLines.map((l: J) => [l.lineNo, l.vendors])).toEqual([
+      [1, 1],
+      [2, 0],
+    ]);
     expect(q.rfqText).toContain("Hello Dana Keys,");
     expect(q.rfqText).toContain(`1. ${BB}: 12 sheets`);
-    expect(q.rfqText).toContain("2. some edge banding: 3 rolls");
+    expect(q.rfqText).not.toContain("edge banding");
     expect(q.rfqText).toContain("Needed by 2026-11-20.");
     expect(q.rfqText).toContain("by 2026-11-12");
     expect(q.rfqText.length).toBeLessThanOrEqual(RFQ_TEXT_MAX);
 
     const pdf = await call(quoteDocument, { quoteRequestId: quoteId });
-    expect(pdf).toMatchObject({ vendorName: "Keystone Lumber", lines: 2, created: true });
+    expect(pdf).toMatchObject({ vendorName: "Keystone Lumber", lines: 1, created: true });
     const [doc] = await t.db.select().from(document).where(eq(document.id, pdf.documentId));
     expect(doc).toMatchObject({ tenantId: A.tenantId, source: "generated" });
     expect(doc?.meta).toMatchObject({ kind: "rfq", quoteRequestId: quoteId });
@@ -373,10 +381,19 @@ describe.skipIf(!online)("the Purchasing area by email (database)", () => {
   });
 
   it("expires a silent vendor's RFQ and moves the request on; leaves one never sent a draft", async () => {
+    // Both carry the plywood (their names for it), so both are asked about it.
+    for (const v of [vendors.northline, vendors.cedar]) {
+      await A.carries(v as string, lines[0].catalogItemId, BB);
+    }
     const more = await call(quoteCreate, {
       requestId,
       vendorIds: [vendors.northline, vendors.cedar],
+      minVendorsPerLine: 3,
     });
+    expect(more.thinLines.map((l: J) => [l.lineNo, l.vendors])).toEqual([
+      [1, 2],
+      [2, 0],
+    ]);
     const [cedar, northline] = more.quotes;
     // Nothing went out to Cedar Ridge (refused before sending): still a draft.
     const never = await call(quoteMarkSent, {

@@ -53,6 +53,35 @@ const std = (price: string, more: Partial<CompareOfferInput> = {}) => ({
 const base = { requestId: REQ, neededBy: null, asOf: "2026-11-08", quotes };
 
 describe("compareOffers", () => {
+  it("lists the lines fewer vendors priced than the minimum: no answer or unavailable don't count", () => {
+    const lines = [sheet("l1", 1, "1.0000"), sheet("l2", 2, "1.0000"), sheet("l3", 3, "1.0000")];
+    const offers = [
+      offer("q-a", "l1", std("10.0000")),
+      offer("q-b", "l1", std("11.0000")),
+      offer("q-a", "l2", std("10.0000")),
+      offer("q-b", "l2", { available: false }),
+    ];
+    const c = compareOffers({ ...base, lines, offers });
+    expect(c.thinLines).toEqual([
+      {
+        requestLineId: "l2",
+        lineNo: 2,
+        description: "line 2",
+        catalogItemId: "item-l2",
+        vendors: 1,
+      },
+      {
+        requestLineId: "l3",
+        lineNo: 3,
+        description: "line 3",
+        catalogItemId: "item-l3",
+        vendors: 0,
+      },
+    ]);
+    const one = compareOffers({ ...base, lines, offers, minQuotesPerLine: 1 });
+    expect(one.thinLines.map((l) => [l.lineNo, l.vendors])).toEqual([[3, 0]]);
+  });
+
   it("picks the cheapest per standard unit in decimal, totals as asked, and suggests one vendor", () => {
     const lines = [sheet("l1", 1, "10.0000"), sheet("l2", 2, "3.0000")];
     const c = compareOffers({

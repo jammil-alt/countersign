@@ -365,6 +365,15 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
     });
     const [oak, screws] = req.request.lines;
     expect([oak.catalogItemId, screws.catalogItemId]).toEqual([ids.oak, ids.screws]);
+    // Northline is asked about the screws because it has a name for them (its SKU), with no
+    // item in its catalog yet: an RFQ asks a vendor only about what it carries.
+    await t.db.insert(itemAlias).values({
+      tenantId: A.tenantId,
+      vendorId: ids.northline,
+      vendorSku: "NL-SCR-8",
+      catalogItemId: ids.screws,
+      source: "auto",
+    });
     const q = await call(quoteCreate, {
       requestId: req.request.id,
       vendorIds: [ids.northline],
@@ -423,6 +432,7 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
       lastPriceSource: "quote",
       ext: { from: "quote", unitWord: "box" },
     });
+    await t.db.delete(itemAlias).where(eq(itemAlias.vendorId, ids.northline));
     // An RFQ asks in the newest priced item's words, never an item not yet priced.
     await listed({
       vendorId: ids.northline,
