@@ -13,6 +13,7 @@
 
 import {
   type ApprovalRouting,
+  approvalRoutingTx,
   type ConverseTurnResult,
   checkAgainst,
   converseMaxChars,
@@ -659,7 +660,9 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         route: { source: "default" as const, ruleId: null },
       };
     }
-    const routing = await deps.runtime.ports.store.approvalRouting(info.tenantId);
+    // Read on the transaction it is called in: a second connection taken while this one is held
+    // deadlocks a run's pool of two when two of a for_each's conversations get here together.
+    const routing = await approvalRoutingTx(tx, info.tenantId);
     return conversationRoute(tx, routing, info, setup.input.channel, place.stepApprover);
   };
 
