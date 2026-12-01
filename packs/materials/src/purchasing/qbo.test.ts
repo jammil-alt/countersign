@@ -133,6 +133,41 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     expect(await fails(vendorQboTool, { vendorId: v.cedar }, B)).toMatch(/not found/);
   });
 
+  it("adds our vendor from a new QuickBooks id without waiting for the sync (DQ-005)", async () => {
+    const made = await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners" });
+    expect(made).toMatchObject({
+      qboVendorId: "300",
+      vendorName: "Harbor Fasteners",
+      how: "created",
+    });
+    const rows = await t.db.select().from(vendor).where(eq(vendor.tenantId, A.tenantId));
+    const harbor = rows.filter((r) => r.name === "Harbor Fasteners");
+    // Keyed by external_refs.qbo, as the QuickBooks sync finds a vendor first, so it updates this row.
+    expect(harbor).toHaveLength(1);
+    expect(harbor[0]?.id).toBe(made.vendorId);
+    expect(harbor[0]?.externalRefs).toMatchObject({ qbo: "300" });
+    // Again with the same id: the same vendor, no second row.
+    expect(
+      await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners Inc" }),
+    ).toMatchObject({ vendorId: made.vendorId, how: "stored" });
+    // A vendor we already have by name is tied, not doubled; one tied elsewhere is refused.
+    const pine = await A.vendor("Pine Hardware");
+    expect(await call(vendorQboTool, { qboVendorId: "301", name: "PINE hardware" })).toMatchObject({
+      vendorId: pine,
+      vendorName: "Pine Hardware",
+      how: "created",
+    });
+    expect(await fails(vendorQboTool, { qboVendorId: "302", name: "Northline Plywood" })).toMatch(
+      /already QuickBooks vendor 71/,
+    );
+    // Client B's QuickBooks 300 is its own vendor, never client A's (invariant 1).
+    const theirs = await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners" }, B);
+    expect(theirs.how).toBe("created");
+    expect(theirs.vendorId).not.toBe(made.vendorId);
+    // Neither vendorId nor a name: refused.
+    expect(vendorQboTool.input.safeParse({ qboVendorId: "303" }).success).toBe(false);
+  });
+
   let requestId: string;
   let lineIds: string[];
   let quotes: Record<string, string>;
