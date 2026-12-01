@@ -3,10 +3,11 @@
 // on the model most specific to it (step, then the agent's setting for the skill, then the
 // skill's recommended) and reads its parameters as the operator's settings.
 
-import type { AgentBundle, SkillDefinition } from "@countersign/core";
+import { type AgentBundle, SkillDefinition, type steps } from "@countersign/core";
 import { FakeModel, type FakeTurn } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
 import { SkillCatalog } from "../registry/skills";
+import { stepSkillDefinition } from "../registry/step-skills";
 import { ToolRegistry } from "../registry/tools";
 import { PLATFORM_TOOLS } from "../tools/platform";
 import type { RuntimeDeps } from "./context";
@@ -90,7 +91,7 @@ const READ: SkillDefinition = {
   rules: undefined,
 };
 
-function setUp(agentSkills: AgentBundle["definition"]["skills"]) {
+function setUp(agentSkills: AgentBundle["definition"]["skills"], extra?: SkillDefinition) {
   const steps: { status: string; output?: unknown; summary?: unknown; error?: unknown }[] = [];
   const pinned: PinnedAgent = {
     agentId: "a1",
@@ -122,7 +123,7 @@ function setUp(agentSkills: AgentBundle["definition"]["skills"]) {
     loadAgentVersion: async () => pinned,
     resolveCustomSkill: async (_t: string, ref: string) => ({
       ref,
-      definition: ref.startsWith(AGE.id) ? AGE : READ,
+      definition: extra && ref.startsWith(extra.id) ? extra : ref.startsWith(AGE.id) ? AGE : READ,
       source: "client",
       versionId: null,
       version: null,
@@ -237,6 +238,91 @@ describe("a deterministic rule skill in a run", () => {
     });
     // A row's calculation gives null for a bad date: the output no longer fits its schema.
     expect(result).toMatchObject({ status: "failed" });
+  });
+});
+
+describe("a Rules step written in the step", () => {
+  // Staging, 2026-12-01 (Master item manager, `line-answer`): the step copies fields from the path
+  // the line took; on the other path they are missing. It ran through the owner's review (a model)
+  // because its output failed its own check.
+  const step = {
+    kind: "do",
+    id: "line-answer",
+    name: "Note the line's master item",
+    doneBy: "rules",
+    input: {
+      lineRef: "{{item.item.lineRef}}",
+      item: "{{steps.matched-or-new.output.item}}",
+      created: "{{steps.matched-or-new.output.created}}",
+      catalogItemId: "{{steps.matched-or-new.output.id}}{{steps.matched-or-new.output.item.id}}",
+    },
+    rules: {
+      rows: [
+        {
+          id: "copy",
+          name: "Copy the line's answer",
+          when: { match: "all", rules: [] },
+          compute: {
+            lineRef: { input: "lineRef" },
+            item: { input: "item" },
+            created: { input: "created" },
+            catalogItemId: { input: "catalogItemId" },
+          },
+        },
+      ],
+    },
+    output: [
+      { name: "lineRef", type: "text", required: true },
+      { name: "catalogItemId", type: "text", required: false },
+      {
+        name: "item",
+        type: "group",
+        required: false,
+        of: [{ name: "id", type: "text", required: false }],
+      },
+      { name: "created", type: "yes_no", required: false },
+    ],
+  } as unknown as steps.Step;
+  const def = SkillDefinition.parse(
+    stepSkillDefinition(step, {
+      id: "custom:step-line-answer",
+      name: "Note the line's master item",
+      description: "Copies the line's answer",
+      category: "in-a-step",
+    }),
+  );
+  const run = (input: unknown) => {
+    const { deps } = setUp([{ skill: def.id, settings: {} }], def);
+    const model = new FakeModel([]);
+    return {
+      model,
+      result: runAgent(deps(model, new Date("2026-12-01T12:00:00Z")), {
+        tenantId: TENANT,
+        agentVersionId: "v1",
+        skill: def.id,
+        input,
+        runId: "r1",
+        stepId: "line-answer",
+      }),
+    };
+  };
+
+  it("leaves out an optional field it got no value for, with no model", async () => {
+    // The Matched path: no `item`, no `created` (undefined once resolved, so absent in JSON).
+    const { model, result } = run({ lineRef: "1", catalogItemId: "c-1" });
+    expect(await result).toMatchObject({
+      status: "succeeded",
+      output: { lineRef: "1", catalogItemId: "c-1" },
+      summary: "Rule: Copy the line's answer",
+      modelCalls: 0,
+    });
+    expect(JSON.stringify(await result)).not.toMatch(/"item"|"created"/);
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("still fails when a required field has no value", async () => {
+    const { result } = run({ catalogItemId: "c-1" });
+    expect(await result).toMatchObject({ status: "failed" });
   });
 });
 

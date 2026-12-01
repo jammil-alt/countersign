@@ -323,6 +323,24 @@ export function customizedSkill(
   }
 }
 
+/**
+ * A rule row's output with each field it gave no value (null) left out, unless the skill's output
+ * requires it. A row that copies an input the step didn't get (a path not taken) gives null, and
+ * an optional field with no value is absent, not a value of the wrong type.
+ */
+// DECISION (staging, 2026-12-01): a Rules step copying an optional field it didn't get failed its
+// output check (null is not an object or text), so the owner's review, a model, was run to repair
+// it. A required field with no value still fails the step.
+export function withoutEmptyOptional(
+  def: SkillDefinition,
+  output: Record<string, unknown>,
+): Record<string, unknown> {
+  const required = Array.isArray(def.output?.required) ? (def.output.required as unknown[]) : [];
+  return Object.fromEntries(
+    Object.entries(output).filter(([k, v]) => v !== null || required.includes(k)),
+  );
+}
+
 /** Skill model (2026-11-10): a deterministic skill whose work is its rule rows (no built-in code). */
 export function isRuleSkill(def: SkillDefinition): boolean {
   return def.mode === "tool" && def.handler === undefined && (def.rules?.length ?? 0) > 0;
@@ -865,7 +883,7 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       today: isoToday(deps.now?.() ?? new Date(), input.timeZone),
     });
     if (!result) return fail("no rule row matched this input");
-    const out = checkOutput(def, result.output);
+    const out = checkOutput(def, withoutEmptyOptional(def, result.output));
     if (!out.ok) return fail(`invalid output: ${out.message}`);
     const row = (def.rules ?? []).find((r) => r.id === result.ruleId);
     return finish(out.value, `Rule: ${row?.name ?? row?.id ?? result.ruleId}`);
