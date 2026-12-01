@@ -605,6 +605,8 @@ const inboxList: Tool<OpsToolCtx> = {
         createdAt: i.createdAt,
         resolvableByOperator: i.resolvableByOperator,
         payload: clip(i.payload, 2000),
+        // The shown form, with the payload, for an answer's fingerprint (opsResolveInbox).
+        display: clip(i.display, 2000),
       })),
     });
   },

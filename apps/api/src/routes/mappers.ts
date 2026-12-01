@@ -23,6 +23,7 @@ import type {
 } from "@countersign/db";
 import { changeDisplay, itemDisplay } from "../change-display";
 import { iso } from "../http";
+import { scrubSecrets } from "../mcp/output";
 import type { Platform } from "../platform";
 
 type ConnectionRow = typeof connection.$inferSelect;
@@ -223,13 +224,28 @@ export function opsInboxItem(i: InboxRow, operator: Approver, platform: Registri
  * Audit 3.4: the fingerprint of an item as the back office shows it (`itemFingerprint` of the
  * parsed `OpsInboxItem`), the one its screens compute from what they were sent. It covers the id,
  * title, display and payload only, so which operator asks (`resolvableByOperator`) never changes it.
+ * With `given` (the fingerprint an answer carries): the MCP server shows the item with its
+ * secret-named fields redacted (`scrubSecrets`: a vendor's tax id), so the fingerprint of that
+ * form is returned when it is the one given.
  */
-export function opsShownFingerprint(
+// DECISION (staging, 2026-12-01): an MCP answer to an item holding a tax id was always refused
+// (409 changed): it could only fingerprint the redacted payload. The redacted form counts as seen;
+// a change to a redacted field alone isn't caught for it, since the MCP never shows that field.
+export async function opsShownFingerprint(
   i: InboxRow,
   operator: Approver,
   platform: Registries,
+  given?: string,
 ): Promise<string> {
-  return itemFingerprint(OpsInboxItem.parse(opsInboxItem(i, operator, platform)));
+  const item = OpsInboxItem.parse(opsInboxItem(i, operator, platform));
+  const shown = await itemFingerprint(item);
+  if (given === undefined || given === shown) return shown;
+  const redacted = await itemFingerprint({
+    ...item,
+    display: scrubSecrets(item.display),
+    payload: scrubSecrets(item.payload),
+  });
+  return redacted === given ? redacted : shown;
 }
 
 /** A matrix edit from a request body, without the keys it left out. */
