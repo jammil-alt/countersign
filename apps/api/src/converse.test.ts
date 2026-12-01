@@ -1229,9 +1229,9 @@ describe.skipIf(!h)("conversations through the API", () => {
     const FOUND = { qty: 12, neededBy: "Friday" };
     model = new FakeModel([
       turn({ action: "ask", message: OPENING }),
-      // Turn 2 doesn't fit, twice (the turn's own one retry): `done` before confirming.
-      turn({ action: "done", result: FOUND, confirmed: true }),
-      turn({ action: "done", result: FOUND, confirmed: true }),
+      // Turn 2 doesn't fit, twice (the turn's own one retry): a message too long to send.
+      turn({ action: "ask", message: "x".repeat(5000) }),
+      turn({ action: "ask", message: "x".repeat(5000) }),
       // The owner's review of the failed step.
       {
         toolUse: {
