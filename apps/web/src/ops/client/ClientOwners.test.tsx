@@ -55,18 +55,41 @@ function renderOwners(routes: Parameters<typeof fakeApi>[0]) {
   return api;
 }
 
+/** Staging, 2026-12-01: each owner is a card like an agent's; its settings open in a side sheet. */
+async function openOwner() {
+  await userEvent.click(await screen.findByTestId("ops-owner-card-purchasing-open"));
+  return screen.findByTestId("ops-owner-purchasing");
+}
+
 describe("the client's area owners", () => {
-  it("shows each owner with its area, processes and what it remembers", async () => {
+  it("shows each owner as a card listing the agents it supervises, each linked", async () => {
     renderOwners({});
-    const card = await screen.findByTestId("ops-owner-purchasing");
+    const card = await screen.findByTestId("ops-owner-card-purchasing");
     expect(card).toHaveTextContent("Pia");
     expect(card).toHaveTextContent("Purchasing");
-    expect(within(card).getByTestId("ops-owner-purchasing-processes")).toHaveTextContent(
+    expect(card).toHaveTextContent("Supervises 1 agent");
+    const agents = within(card).getByTestId("ops-owner-card-purchasing-agents");
+    expect(within(agents).getByRole("link", { name: "Bills in" })).toHaveAttribute(
+      "href",
+      "/ops/agents/00000000-0000-4000-8000-0000000000d1",
+    );
+    // The settings stay closed until the card is opened.
+    expect(screen.queryByTestId("ops-owner-purchasing")).toBeNull();
+  });
+
+  it("opens its settings in a side sheet, with its processes and what it remembers", async () => {
+    renderOwners({});
+    const sheet = await openOwner();
+    expect(sheet).toHaveAttribute("role", "dialog");
+    expect(sheet).toHaveTextContent("Pia");
+    expect(within(sheet).getByTestId("ops-owner-purchasing-processes")).toHaveTextContent(
       "Bills in",
     );
-    expect(within(card).getByTestId("ops-owner-purchasing-memory")).toHaveTextContent(
+    expect(within(sheet).getByTestId("ops-owner-purchasing-memory")).toHaveTextContent(
       "Acme puts the PO number in the footer",
     );
+    await userEvent.click(within(sheet).getByTestId("ops-owner-purchasing-close"));
+    await waitFor(() => expect(screen.queryByTestId("ops-owner-purchasing")).toBeNull());
   });
 
   it("saves Grok, the notes and the review default as the next version", async () => {
@@ -77,7 +100,7 @@ describe("the client's area owners", () => {
         return { owner: { ...PIA, version: 2 } };
       },
     });
-    const card = await screen.findByTestId("ops-owner-purchasing");
+    const card = await openOwner();
     const save = within(card).getByTestId("ops-owner-purchasing-save");
     expect(save).toBeDisabled();
     await userEvent.selectOptions(
@@ -110,7 +133,7 @@ describe("the client's area owners", () => {
         return { ok: true };
       },
     });
-    const card = await screen.findByTestId("ops-owner-purchasing");
+    const card = await openOwner();
     const name = within(card).getByTestId("ops-owner-purchasing-name");
     await userEvent.clear(name);
     await userEvent.type(name, "Pip");
