@@ -653,6 +653,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
   instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
   (2026-11-30, R-ce676d).
+- **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
+  month or year can break them again; a clock passed in would make them steady (2026-12-01,
+  jammil-alt/countersign#827).
 
 ## 18. Docs housekeeping
 

@@ -587,11 +587,17 @@ describe.skipIf(!h)("the work statement", () => {
     expect((await H.call(SANDBOX_ADMIN, "GET", "/api/billing/work?month=2026-13")).status).toBe(
       400,
     );
-    // Another month is its own: November has p5 and what p6 did after midnight.
+    // Another month is its own: November has p5 and what p6 did after midnight. It has ended, so
+    // it is no longer partial; the month we are in always is (2026-12-01: the test had read
+    // November as partial, true only while it lasted).
     const novRes = j((await H.call(SANDBOX_ADMIN, "GET", "/api/billing/work?month=2026-11")).json);
-    // Partial while November is the current month (it failed on 2026-12-01, once it wasn't).
-    expect(novRes.partial).toBe(new Date().toISOString().slice(0, 7) === "2026-11");
+    expect(novRes.partial).toBe(false);
     expect(novRes.agents.map((a: { runs: number }) => a.runs)).toEqual([1]);
+    const thisMonth = new Date().toISOString().slice(0, 7);
+    const now = j(
+      (await H.call(SANDBOX_ADMIN, "GET", `/api/billing/work?month=${thisMonth}`)).json,
+    );
+    expect(now.partial).toBe(true);
   });
 
   it("the back office's view shows the same numbers", async () => {
