@@ -44,6 +44,16 @@ import { convertLine, readUom } from "./uom";
 // DECISION (audit 7.9): superseded readings are left out in the queries, not deleted; a reading
 // supersedes an older one only once it has price observations of its own, and then hides all of
 // the older reading's lines, those it priced again and those it didn't.
+/**
+ * Prices that are unit prices: not an amount-only line (a bill's account line, recorded as one
+ * standard unit at its amount, `ext.amountOnly`). Unit-price math (comparisons, history, the
+ * digest, alerts) leaves those out; spend totals still count them.
+ */
+// DECISION (2026-12-01): filtered in the price queries, as superseded readings are.
+export function unitPriced(): SQL {
+  return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb)`;
+}
+
 export function fromLatestReading(): SQL {
   return sql`(${priceObservation.docLineId} is null or not exists (
     select 1
@@ -405,6 +415,7 @@ export async function recordPrices(
               eq(priceObservation.vendorId, d.vendorId),
               eq(priceObservation.currency, doc.currency),
               fromLatestReading(),
+              unitPriced(),
               // Not another reading of this document: a re-read is no change of price.
               sql`not exists (
                 select 1 from ${docLine} as prev_line

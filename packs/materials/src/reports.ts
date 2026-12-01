@@ -10,7 +10,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { latestMatch } from "./catalog/store";
 import { PACK_ID } from "./ids";
 import { alertCurrency, atStakeOf } from "./pricing/money";
-import { fromLatestReading } from "./pricing/record";
+import { fromLatestReading, unitPriced } from "./pricing/record";
 import { daysBefore } from "./pricing/rules";
 import { catalogItem, itemAlias, priceObservation } from "./schema";
 
@@ -174,6 +174,7 @@ export async function priceWatch(
         gte(priceObservation.observedOn, since),
         // A document read again counts once: its latest reading's prices only.
         fromLatestReading(),
+        unitPriced(),
       ),
     )
     .orderBy(asc(priceObservation.observedOn), asc(priceObservation.createdAt));
@@ -317,7 +318,7 @@ export async function catalogReport(tx: Tx, tenantId: string): Promise<{ items: 
       price: priceObservation.unitPriceStd,
     })
     .from(priceObservation)
-    .where(and(eq(priceObservation.tenantId, tenantId), fromLatestReading()))
+    .where(and(eq(priceObservation.tenantId, tenantId), fromLatestReading(), unitPriced()))
     .orderBy(
       priceObservation.catalogItemId,
       desc(priceObservation.observedOn),

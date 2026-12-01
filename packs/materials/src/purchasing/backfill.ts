@@ -336,14 +336,16 @@ export async function backfillFromBills(
       if (how === "answer") out.answered++;
       recorded.set(`${b.t.id}:${lineId}`, item.id);
       out.sources.push(row.id);
-      const last = vi
-        ? priceForVendorItem(vi, {
-            price: null,
-            unit: null,
-            priceStd: unitPriceStd,
-            standardUom: item.standardUom,
-          })
-        : null;
+      // An account line's amount is no unit price: the vendor item's last price stays.
+      const last =
+        vi && !line.account
+          ? priceForVendorItem(vi, {
+              price: null,
+              unit: null,
+              priceStd: unitPriceStd,
+              standardUom: item.standardUom,
+            })
+          : null;
       if (vi && last) {
         await recordLastPrice(tx, ctx.tenantId, vi.id, {
           ...last,

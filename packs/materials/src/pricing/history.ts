@@ -8,7 +8,7 @@ import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import { PACK_ID } from "../ids";
 import { catalogItem, priceObservation } from "../schema";
 import { alertCurrency, atStakeOf } from "./money";
-import { fromLatestReading } from "./record";
+import { fromLatestReading, unitPriced } from "./record";
 import { daysBefore, moneyIn } from "./rules";
 
 export async function priceHistory(
@@ -28,6 +28,7 @@ export async function priceHistory(
     gte(priceObservation.observedOn, since),
     // A document read again counts once: its latest reading's prices only (audit 7.9).
     fromLatestReading(),
+    unitPriced(),
   ];
   if (input.vendorId) filters.push(eq(priceObservation.vendorId, input.vendorId));
   const rows = await tx
@@ -115,6 +116,7 @@ export async function weeklyDigest(
         gte(priceObservation.observedOn, start),
         lte(priceObservation.observedOn, input.today),
         fromLatestReading(),
+        unitPriced(),
       ),
     )
     .orderBy(desc(priceObservation.observedOn));
@@ -156,6 +158,7 @@ export async function weeklyDigest(
           eq(priceObservation.currency, o.currency),
           lte(priceObservation.observedOn, daysBefore(start, 1)),
           fromLatestReading(),
+          unitPriced(),
         ),
       )
       .orderBy(desc(priceObservation.observedOn))
