@@ -589,7 +589,8 @@ describe.skipIf(!h)("the work statement", () => {
     );
     // Another month is its own: November has p5 and what p6 did after midnight.
     const novRes = j((await H.call(SANDBOX_ADMIN, "GET", "/api/billing/work?month=2026-11")).json);
-    expect(novRes.partial).toBe(true);
+    // Partial while November is the current month (it failed on 2026-12-01, once it wasn't).
+    expect(novRes.partial).toBe(new Date().toISOString().slice(0, 7) === "2026-11");
     expect(novRes.agents.map((a: { runs: number }) => a.runs)).toEqual([1]);
   });
 

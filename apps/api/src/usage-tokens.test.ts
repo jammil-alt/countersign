@@ -30,7 +30,10 @@ afterAll(() => h?.close());
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 const j = (v: unknown) => v as any;
 
-const RANGE = "from=2026-11-01&to=2026-11-30";
+// Through today at least: the portal question below is recorded now (it fell outside a range
+// ending 2026-11-30 once that day had passed).
+const TODAY = new Date().toISOString().slice(0, 10);
+const RANGE = `from=2026-11-01&to=${TODAY > "2026-11-30" ? TODAY : "2026-11-30"}`;
 
 describe.skipIf(!h)("tokens by client, agent, model and action", () => {
   const H = h as NonNullable<typeof h>;
