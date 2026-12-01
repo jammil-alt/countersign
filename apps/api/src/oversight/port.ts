@@ -84,6 +84,8 @@ export function oversightPort(
         ...(req.signals?.length ? { signals: req.signals } : {}),
         // v0.25 (§10.26): what it asked about this step and what the person answered.
         ...(req.conversation?.length ? { conversation: req.conversation } : {}),
+        // A conversation that stopped part-way: what was said so far, as data.
+        ...(req.transcript?.length ? { transcript: req.transcript } : {}),
         ...(req.allowed ? { allowed: req.allowed } : {}),
         ...(req.changes ? { changes: req.changes } : {}),
         // v0.26 (§10.26, build stage 3): a draft fix to the flow, where the executor offers one.

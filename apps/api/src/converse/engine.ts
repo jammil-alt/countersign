@@ -199,12 +199,19 @@ export function conversationEngine(deps: ConverseDeps): ConversationEngine {
       // A test run without people never keeps a conversation's rows: each call starts it afresh.
       const there =
         info.mode === "test" && !info.testPeople ? null : await port.peek(info, req.key);
+      // A turn that failed stops the step part-way; what was said so far goes with it, for the
+      // owner's review (a test run without people keeps no rows, so it has none).
+      const told = async (p: ConversationProgress): Promise<ConversationProgress> => {
+        if (p.kind !== "failed" || (info.mode === "test" && !info.testPeople)) return p;
+        const transcript = await port.transcript(info, req.key);
+        return transcript.length > 0 ? { ...p, transcript } : p;
+      };
       if (!there) {
         const started = await port.start(
           { ...base, input: req.talk.input, approval },
           { perMessage: req.messages.later === "required" },
         );
-        return progressOf(started, now());
+        return told(progressOf(started, now()));
       }
       // The first call and the check before each wait only say where it is.
       if (!req.wake) return report(info.tenantId, there);
@@ -223,7 +230,7 @@ export function conversationEngine(deps: ConverseDeps): ConversationEngine {
         });
         await received(info.tenantId, there.inboxItemId);
         await takeRows(info.tenantId, info.id, req.key);
-        return progressOf(next, now());
+        return told(progressOf(next, now()));
       }
       // A reply, the reply's wait passing, a held message gone out: the service carries on.
       const next = await port.afterWait({
@@ -236,7 +243,7 @@ export function conversationEngine(deps: ConverseDeps): ConversationEngine {
         timedOut: req.wake.timedOut === true,
       });
       await takeRows(info.tenantId, info.id, req.key);
-      return progressOf(next, now());
+      return told(progressOf(next, now()));
     },
 
     async end(req) {

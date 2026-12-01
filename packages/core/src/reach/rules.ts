@@ -137,8 +137,9 @@ export const DEFAULT_URGENCY_CHANNELS: Required<UrgencyChannels> = {
 };
 export const DEFAULT_CHANNEL_ORDER: readonly ReachChannel[] = ["email", "sms", "whatsapp", "voice"];
 
-export const REACH_MAX_PER_DAY = 20;
-export const DEFAULT_MAX_PER_DAY = 3;
+// Owner, 2026-11-30: 25 a day, the default and the most a binding may set (it was 3, at most 20).
+export const REACH_MAX_PER_DAY = 25;
+export const DEFAULT_MAX_PER_DAY = 25;
 export const DEFAULT_ESCALATE_AFTER: Duration = "2 hours";
 export const DEFAULT_REACH_TIMEOUT: Duration = "2 days";
 
@@ -309,17 +310,30 @@ export interface ChannelCheck {
   block: ChannelBlock | null;
 }
 
+export interface ReachPlanOk {
+  ok: true;
+  /** In order; the first is tried now, each next one after `escalateAfter` without a reply. */
+  channels: ReachChannel[];
+  escalateAfter: Duration;
+  checks: ChannelCheck[];
+  /** A channel in the plan needs a person's sign for this contact (their autonomy). */
+  needsSignature: boolean;
+}
+
 export type ReachPlan =
+  | ReachPlanOk
   | {
-      ok: true;
-      /** In order; the first is tried now, each next one after `escalateAfter` without a reply. */
-      channels: ReachChannel[];
-      escalateAfter: Duration;
+      ok: false;
+      outcome: "not_allowed" | "opted_out";
+      reason: string;
       checks: ChannelCheck[];
-      /** A channel in the plan needs a person's sign for this contact (their autonomy). */
-      needsSignature: boolean;
-    }
-  | { ok: false; outcome: "not_allowed" | "opted_out"; reason: string; checks: ChannelCheck[] };
+      /**
+       * Owner, 2026-11-30: the daily cap is the only refusal. This is the plan as if the cap
+       * allowed it: the caller holds it until the count resets (`nextUtcMidnight`) or the contact
+       * replies RESET to the day's notice. Absent for every other refusal.
+       */
+      held?: ReachPlanOk;
+    };
 
 const BLOCK_WORDS: Record<ChannelBlock, string> = {
   opted_out: "opted out",
@@ -371,11 +385,16 @@ export function planReachOut(input: PlanInput): ReachPlan {
   }
   const cap = conditions.maxPerDay ?? DEFAULT_MAX_PER_DAY;
   if (input.sentToday >= cap) {
+    // Owner, 2026-11-30: when nothing but the cap refuses, the plan it holds back comes with it.
+    // DECISION: the cap and any other reason (no channel now, quiet hours included) still refuse,
+    // with the cap's reason and no checks, as before.
+    const rest = planReachOut({ ...input, sentToday: 0 });
     return {
       ok: false,
       outcome: "not_allowed",
       reason: `already reached ${input.sentToday} times today (the limit is ${cap})`,
       checks: [],
+      ...(rest.ok ? { held: rest } : {}),
     };
   }
   const hours = contactHours(contact, input.client);
@@ -423,6 +442,43 @@ export function planReachOut(input: PlanInput): ReachPlan {
     // even when the step runs without one (docs/plan.md §1.42).
     needsSignature: channels.some((ch) => contact.autonomy?.[ch] === "approval"),
   };
+}
+
+// ── The daily limit's notice (owner, 2026-11-30) ─────────────────────────────────────────────────
+
+/** When the daily count resets: the next midnight UTC (the count is per UTC day). */
+export function nextUtcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+}
+
+const LIMIT_SUBJECT = "limit:";
+
+/** The subject key of the day's notice to one contact: at most one a contact a UTC day. */
+export function limitNoticeSubject(now: Date): string {
+  return `${LIMIT_SUBJECT}${now.toISOString().slice(0, 10)}`;
+}
+
+export function isLimitNoticeSubject(subject: string): boolean {
+  return subject.startsWith(LIMIT_SUBJECT);
+}
+
+/** The notice's email, in our words. English only for now (docs/open.md). */
+export function limitNotice(client: string): { subject: string; text: string } {
+  return {
+    subject: "We've reached today's limit for contacting you",
+    text: `We've reached our limit for contacting you today on behalf of ${client}. If you'd like us to continue, reply RESET. Otherwise we'll pick this up tomorrow.`,
+  };
+}
+
+/**
+ * Whether a reply to the notice asks us to continue: its first word is RESET, in any case, with
+ * any punctuation after it. Code, never a model: the reply's words stay data (invariant 9).
+ */
+export function isResetReply(text: string): boolean {
+  // CodeQL (2026-12-01): an anchored test over a short head, never a trailing `+$` scan of
+  // their whole text (polynomial on a reply of many "!").
+  const first = text.trimStart().slice(0, 32).split(/\s/, 1)[0] ?? "";
+  return /^reset[.!,;:]*$/i.test(first);
 }
 
 // ── Escalation ───────────────────────────────────────────────────────────────────────────────────

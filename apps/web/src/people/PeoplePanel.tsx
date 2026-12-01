@@ -287,9 +287,9 @@ function RoleEditor({
             <TextInput
               type="number"
               min={1}
-              max={20}
+              max={25}
               value={cond.maxPerDay ?? ""}
-              placeholder="3"
+              placeholder="25"
               onChange={(e) =>
                 set({ maxPerDay: e.target.value ? Number(e.target.value) : undefined })
               }

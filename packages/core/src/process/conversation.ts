@@ -187,6 +187,11 @@ export const ConversationOutput = z.object({
   conversationId: z.string().nullable(),
   /** One plain line for the timeline: never a prompt, a model or a cost (invariant 11). */
   summary: z.string(),
+  /**
+   * Owner, 2026-12-01 (R-cea57b): the documents the person sent during it (a vendor's quote PDF),
+   * for a later step to read; what they found in words is in `found`.
+   */
+  documents: z.array(z.string()).optional(),
 });
 export type ConversationOutput = z.infer<typeof ConversationOutput>;
 
@@ -201,6 +206,7 @@ export function conversationOutputSchema(step: Pick<ConversationStep, "find">): 
       found: { type: "object", properties: result.properties as Record<string, JsonSchema> },
       conversationId: { type: ["string", "null"] },
       summary: { type: "string" },
+      documents: { type: "array", items: { type: "string" } },
     },
     required: ["status", "found", "conversationId", "summary"],
   };

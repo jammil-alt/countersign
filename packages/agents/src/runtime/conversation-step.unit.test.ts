@@ -487,6 +487,62 @@ describe("converseTurn", () => {
     expect(JSON.stringify(model.requests[0]?.messages)).toContain("Ignore the goal");
   });
 
+  // Owner, 2026-12-01 (R-ee2b35): an answer that doesn't fit is told why and asked once more.
+  it("asks once more when an answer doesn't fit, then fails if it still doesn't", async () => {
+    const noResult = {
+      toolUse: { name: "turn", input: { action: "confirm", message: "Friday?" } },
+    };
+    const good = {
+      toolUse: {
+        name: "turn",
+        input: { action: "confirm", message: "Friday?", result: { ok: true } },
+      },
+    };
+    const model = new FakeModel([noResult, good]);
+    const { d } = runtime(model);
+    const r = await converseTurn(d, turnOn("claude-sonnet-5-5"));
+    expect(r.ok && r.answer).toMatchObject({ action: "confirm", result: { ok: true } });
+    const told = JSON.stringify(model.requests[1]?.messages.at(-1));
+    expect(told).toContain('"is_error":true');
+    expect(told).toContain("the answer doesn't fit (result:");
+
+    const twice = new FakeModel([noResult, noResult]);
+    const again = await converseTurn(runtime(twice).d, turnOn("claude-sonnet-5-5"));
+    expect(!again.ok && again.error).toMatch(/^turn 1: the answer doesn't fit \(result: /);
+    expect(twice.requests).toHaveLength(2);
+  });
+
+  it("asks for everything at once and lays an email out for reading, its subject the model's", async () => {
+    const model = new FakeModel([
+      {
+        toolUse: {
+          name: "turn",
+          input: {
+            action: "ask",
+            message: "Hi Dana,\n\nWhat is the address?",
+            subject: "Delivery address",
+          },
+        },
+      },
+    ]);
+    const { d } = runtime(model);
+    const r = await converseTurn(d, {
+      ...turnOn("claude-sonnet-5-5"),
+      channel: "email",
+      maxChars: 1500,
+    });
+    expect(r.ok && r.answer).toMatchObject({ action: "ask", subject: "Delivery address" });
+    const system = String(model.requests[0]?.system);
+    expect(system).toContain("Ask for everything the goal needs in your first message");
+    expect(system).toContain("## Email layout");
+    // A text keeps its one short message.
+    const sms = new FakeModel([
+      { toolUse: { name: "turn", input: { action: "ask", message: "Is Friday good?" } } },
+    ]);
+    await converseTurn(runtime(sms).d, turnOn("claude-sonnet-5-5"));
+    expect(String(sms.requests[0]?.system)).not.toContain("## Email layout");
+  });
+
   it("fails a turn cut off at max_tokens, never sending its message", async () => {
     const model = new FakeModel([
       { toolUse: { name: "turn", input: { action: "ask", message: "Is Fri" } }, cutOff: true },

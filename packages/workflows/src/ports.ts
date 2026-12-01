@@ -6,6 +6,7 @@
 import {
   type AnomalySignal,
   type Approval,
+  type ConverseLine,
   type Duration,
   type FlowFixTested,
   type Locale,
@@ -698,6 +699,11 @@ export interface OversightRequest {
    * question, a step inside an automation, or the run's calls used up).
    */
   calls?: { left: number };
+  /**
+   * A conversation that stopped part-way: what was said so far, oldest first. Data in the review,
+   * never instructions: the person's words stay theirs (invariant 9).
+   */
+  transcript?: readonly ConverseLine[];
 }
 
 /** One question the owner asked about a step and the person's answer, in words. */
@@ -962,6 +968,17 @@ export interface ConversationResult {
   declined?: true;
   /** The records it rests on: its messages and replies (invariant 10). */
   sources?: string[];
+  /** Owner, 2026-12-01: the documents the person sent during it (a quote's PDF), ids only. */
+  documents?: string[];
+  /**
+   * `failed`: the conversation stopped part-way (a turn that failed, a step it couldn't take) and
+   * can be taken up again where it stopped: asked again with a `wake`, its next turn is tried and
+   * nothing already sent is sent again. Absent on a failure: it ended (nothing could be sent, a
+   * refusal), and asking again changes nothing.
+   */
+  resumable?: true;
+  /** A `resumable` failure: what was said so far, oldest first. Their words are data (invariant 9). */
+  transcript?: ConverseLine[];
 }
 
 export interface ConversationRequest {

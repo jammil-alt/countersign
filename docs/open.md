@@ -193,6 +193,26 @@ Next:
 - [ ] **The Worker near its startup limit**: a staging quick deploy (2026-11-30, `abf72c1a`) was
   refused for exceeding Cloudflare's startup limits (10021) and passed when run again; measure the
   Worker's startup time before it fails a production deploy [check].
+- [ ] **The daily limit's RESET notice** (2026-11-30): a message the daily cap alone stops waits
+  until midnight UTC or the contact's RESET reply (`apps/api/src/reach/service.ts`
+  `sendLimitNotice`).
+  - [ ] The notice is English only (`limitNotice` in `packages/core/src/reach/rules.ts`) [code].
+  - [ ] A contact with no email, no email consent or an agent with no email channel gets no
+    notice: their held message just goes at midnight UTC [decision].
+  - [ ] Messages held overnight count toward the day they were made, not the day they go [decision].
+  - [ ] Send one notice and a RESET on staging; built against the Gmail fake only [check].
+- [ ] **The supervisor as the first pass on any failure** (owner, 2026-12-01): a Contact step
+  that stops part-way (R-ee2b35) now goes to the owner's review before the run fails, and a retry
+  takes the same conversation up where it stopped. Still failing without a review:
+  - [ ] A Match step whose engine fails: a retry is read-only and safe, but the review can't
+    describe a match profile (it reads as a skill it can't load) and would offer `retry_with`
+    [code].
+  - [ ] A Tell that fails to send, a Repeat whose agent couldn't be asked, a refused hand-off, and
+    errors thrown by any other step (`runStep`'s catch): a retry runs again a step whose durable
+    parts (a send, a loop's items) may have run [decision].
+  - [ ] A conversation that ended short (`not_found`, nothing could be sent) or succeeded under
+    `checkpoints` or `all` isn't reviewed; a retry can't change an ended one [decision].
+  - [ ] Run a failing Contact step's retry on staging [check].
 
 ## Where things stand
 

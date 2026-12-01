@@ -197,6 +197,8 @@ function doOutput(step: DoStep, ctx: ShapeContext): Shape {
       summary: TEXT,
       conversationId: TEXT,
       sources: SOURCES,
+      // Owner, 2026-12-01: what the person sent with their replies, for a later step to read.
+      documents: { type: "list", of: TEXT, about: "the documents they sent" },
     });
   }
   return own;
