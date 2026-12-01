@@ -146,7 +146,7 @@ export async function converseTurn(
 
   const finishing = req.confirm
     ? "To finish, first send a `confirm` message that restates the result in plain words and asks the person to confirm it. When they confirm, answer `done` with that result and `confirmed: true`. If they correct it, ask or confirm again."
-    : "When you have the result, answer `done` with it.";
+    : "When you have the result, answer `done` with it. Only if what the person sent is unclear or incomplete, first send a `confirm` message that restates what you understood and asks them to confirm or correct it.";
   const channelWords = CHANNEL_WORDS[req.channel];
   // The person's name stays in the data (`with`), never in these instructions: a contact's name can
   // be theirs to set (a WhatsApp profile name), so it is untrusted text (invariant 9).

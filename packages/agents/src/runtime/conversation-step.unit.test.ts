@@ -138,7 +138,8 @@ describe("the conversation port", () => {
         input: {
           to: { contactId: CONTACT },
           channel: "sms",
-          confirm: true,
+          // AP agents (2026-12-01): no "please confirm" round trip unless what they sent is unclear.
+          confirm: false,
           about: [],
           result: processes.findResultSchema(step().find),
         },
@@ -422,6 +423,7 @@ describe("converseTurn", () => {
       "## This conversation\nYou are writing to one person (`with` in the conversation's data) by text, for Acme.\nGoal: Confirm Friday.\nThe first message: Ask about Friday.",
     );
     expect(system).not.toContain("It is over");
+    expect(system).toContain("To finish, first send a `confirm` message");
     // The person's name is theirs to set (a WhatsApp profile name): data, never instructions.
     expect(system).not.toContain("Pat Lee");
     const read = JSON.stringify(model.requests[0]?.messages[2]);
@@ -468,6 +470,25 @@ describe("converseTurn", () => {
       });
       expect(String(model.requests[0]?.system)).toContain("calling the `turn` tool exactly once");
     }
+  });
+
+  // AP agents (2026-12-01): without `confirm`, it confirms only what is unclear or incomplete, and
+  // may finish without a confirm message.
+  it("without confirm, asks to confirm only what is unclear, and may finish at once", async () => {
+    const model = new FakeModel([
+      {
+        toolUse: {
+          name: "turn",
+          input: { action: "done", result: { ok: true }, confirmed: false },
+        },
+      },
+    ]);
+    const { d } = runtime(model);
+    const r = await converseTurn(d, { ...turnOn("claude-sonnet-5-5"), confirm: false });
+    expect(r).toMatchObject({ ok: true, answer: { action: "done", result: { ok: true } } });
+    const system = String(model.requests[0]?.system);
+    expect(system).toContain("Only if what the person sent is unclear or incomplete");
+    expect(system).not.toContain("To finish, first send a `confirm` message");
   });
 
   it("keeps the person's name out of the instructions of an ended conversation too", async () => {

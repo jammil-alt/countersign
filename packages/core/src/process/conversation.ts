@@ -352,9 +352,13 @@ export function conversationLimits(step: Pick<ConversationStep, "maxTurns" | "de
 /**
  * A text conversation step (templates resolved) as the engine's input. The goal (with the share and
  * find lines, fixed words) is instructions; what may be shared goes in as data, so the model has
- * nothing else of the client's to tell (invariant 9). It always asks the person to confirm what it
- * found, as `comms.converse` does by default. Null for a call (`callBrief`).
+ * nothing else of the client's to tell (invariant 9). It asks the person to confirm what it found
+ * only when what they sent is unclear or incomplete (`confirm: false`, the engine's rule for it).
+ * Null for a call (`callBrief`).
  */
+// DECISION (AP agents, 2026-12-01): a contact step no longer makes every conversation end on a
+// "please confirm" message: that was one more round trip each time. The engine still confirms
+// what is unclear or incomplete, and the step's own checks (required fields) still apply.
 export function toConverseInput(step: ConversationStep): ConverseInputIn | null {
   const channel = CONVERSATION_CHANNEL_MAP[step.channel].converse;
   if (!channel) return null;
@@ -368,7 +372,7 @@ export function toConverseInput(step: ConversationStep): ConverseInputIn | null 
     channel,
     goal: text.slice(0, 2000),
     result: findResultSchema(step.find),
-    confirm: true,
+    confirm: false,
     opening: (opening ?? DEFAULT_OPENING).slice(0, 2000),
     about: [],
     ...(step.mayShare.length || prepared
@@ -612,7 +616,9 @@ export function conversationFromConverse(
   } else if (input.data !== undefined) dropped.push("data");
   if (mayShare.length > 20) dropped.push("what it may share beyond 20 items");
 
-  if (input.confirm === false) dropped.push("confirm off (a conversation always confirms)");
+  if (input.confirm === true) {
+    dropped.push("confirming every result (a conversation confirms only what is unclear)");
+  }
   if (input.whatsappTemplate !== undefined) dropped.push("the WhatsApp template");
   const limits = isPlainObject(input.limits) ? input.limits : {};
   if (limits.waitPerReply !== undefined && limits.waitPerReply !== CONVERSE_DEFAULTS.waitPerReply) {
