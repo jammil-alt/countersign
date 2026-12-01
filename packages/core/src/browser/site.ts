@@ -606,9 +606,11 @@ export function siteDomain(host: string): string {
 
 /** The slug a client's own site is bound by (`browser:<slug>`): its domain, `aa.com` → `aa-com`. */
 export function ownSiteSlug(host: string): string {
+  // Split and joined, not trimmed with a regular expression (CodeQL: slow on many dashes).
   return siteDomain(host)
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .split(/[^a-z0-9]/)
+    .filter(Boolean)
+    .join("-")
     .slice(0, 63);
 }
 
