@@ -29,6 +29,27 @@ interface TriggerPayload {
   threadId?: unknown;
   messageId?: unknown;
   documents?: unknown;
+  testMessage?: unknown;
+}
+
+// DECISION (AP agents, 2026-12-01): a test case's payload can't point at a kept email (its raw
+// record is the client's, not the Sandbox's), so a test run's payload may carry the message
+// itself as `testMessage: { subject?, text, receivedAt? }`, with `channel` and the sender's
+// `contactId` beside it as a real trigger's are. Only a test run reads it (`run.mode`), so a live
+// run never takes a message from its payload; it stays data for `inbound.get` (invariant 9).
+/** The message a test run's payload carries in place of a kept one; null when it carries none. */
+function testMessageOf(
+  p: TriggerPayload,
+): { subject: string | null; text: string; receivedAt: string | null } | null {
+  const m = p.testMessage;
+  if (!m || typeof m !== "object" || Array.isArray(m)) return null;
+  const t = m as Record<string, unknown>;
+  if (typeof t.text !== "string") return null;
+  return {
+    subject: typeof t.subject === "string" ? t.subject.slice(0, 1000) : null,
+    text: t.text.slice(0, 100_000),
+    receivedAt: typeof t.receivedAt === "string" ? t.receivedAt.slice(0, 40) : null,
+  };
 }
 
 const idOrNull = (v: unknown) => (typeof v === "string" && isUuid(v) ? v : null);
@@ -56,7 +77,7 @@ export function dbInboundPort(db: Db): InboundPort {
     get(tenantId, input) {
       return withTenant(db, tenantId, async (tx) => {
         const [r] = await tx
-          .select({ trigger: run.trigger, agentId: run.agentId })
+          .select({ trigger: run.trigger, agentId: run.agentId, mode: run.mode })
           .from(run)
           .where(and(eq(run.id, input.runId), eq(run.tenantId, tenantId)));
         if (!r || r.agentId !== input.agentId) return null;
@@ -84,6 +105,17 @@ export function dbInboundPort(db: Db): InboundPort {
           name = u?.name ?? null;
         }
         const from = { contactId, userId, name };
+
+        const made = r.mode === "test" ? testMessageOf(p) : null;
+        if (made) {
+          return {
+            channel: channel as InboundMessageForTool["channel"],
+            from,
+            ...made,
+            documents,
+            sources: documents,
+          };
+        }
 
         const rawRecordId = idOrNull(p.rawRecordId);
         if (rawRecordId) {
