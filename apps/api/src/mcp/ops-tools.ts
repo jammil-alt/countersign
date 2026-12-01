@@ -42,6 +42,7 @@ import { healthFindings } from "../observability/health";
 import { opsFeedbackItem, resolveFeedback } from "../routes/feedback";
 import { opsConnection } from "../routes/mappers";
 import { latestHealthSummary } from "../routes/supervisor";
+import { ADDRESS_TOOLS } from "./address-tools";
 import { AGENT_TOOLS } from "./agent-tools";
 import { BUILD_TOOLS } from "./build-tools";
 import type { McpConfig } from "./config";
@@ -55,6 +56,7 @@ import {
 import { DEV_QUEUE_TOOLS } from "./dev-queue-tools";
 import { clip, dataResult, errorResult } from "./output";
 import type { Content, Tool, ToolResult } from "./protocol";
+import { ROUTE_TOOLS } from "./route-tools";
 
 export interface OpsToolCtx {
   app: Hono<AppEnv>;
@@ -927,6 +929,10 @@ export const OPS_TOOLS: readonly Tool<OpsToolCtx>[] = [
   // docs/plan.md §1.34: builds with the Builder, and agents' steps and their settings
   ...BUILD_TOOLS,
   ...AGENT_TOOLS,
+  // Owner, 2026-11-30: the back office's own routes, for everything else in making an agent
+  ...ROUTE_TOOLS,
+  // Owner, 2026-11-30: a step's address or a run's step, found
+  ...ADDRESS_TOOLS,
 ];
 
 /**

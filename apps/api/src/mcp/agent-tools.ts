@@ -4,24 +4,27 @@
 // operator (`invokeRoute`: roles, client scope, the bundle's schema and validation, audit), so a
 // change made here is a version like one made in the builder (invariant 3), checked the same way.
 //
-// DECISION (owner, 2026-11-24): a step's own settings only; adding, removing or moving steps and
-// paths stays in the builder. A change that turns an approval off, takes it away, or moves the
-// agent to act is refused here, in the draft and at publish: that loosening is a person's, in the
-// back office (invariant 8). An agent never published is published there too (its first publish
-// is how it goes live), so agent_publish only publishes a new version of an agent already live,
-// with the two-step confirm and the change shown first.
+// DECISION (owner, 2026-11-30, replacing 2026-11-24's hold): everything from here. A step's
+// settings (agent_step_update), the structure (agent_edit: steps added, removed or moved,
+// workflows and their triggers, the agent's own settings), and publishing, a first publish
+// included. A change that turns an approval off or lets the agent act is saved as a draft like any
+// other and named in the answer; it reaches the client only through agent_publish, whose two-step
+// confirm shows it first (invariant 8: the operator's call, made by a person).
 
 import { agentStepSkillPrefix } from "@countersign/agents";
 import {
   type AgentBundle,
   classifyChange,
   isUuid,
+  parseAddress,
   type RouteSpec,
   routes,
   steps,
 } from "@countersign/core";
 import { z } from "zod";
 import { HttpError, invokeRoute, type RouteInput } from "../http";
+import { resolveAgentAddress, resolveStepAddress } from "./address-tools";
+import { agentHeader, agentRead, ownSettings } from "./agent-read";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
 import { clip, dataResult } from "./output";
@@ -51,7 +54,7 @@ function route<R extends RouteSpec>(ctx: OpsToolCtx, spec: R, raw: RouteInput = 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A step's fields that hold other steps: the builder's, never changed here. */
+/** A step's id, kind and the fields that hold other steps: never set as settings. */
 const STRUCTURE = new Set(["id", "kind", "steps", "paths", "otherwise"]);
 
 /** A fork path's own rule and name (`paths.0.when`): settings, not structure (R-c1b84d). */
@@ -132,30 +135,6 @@ function within(workflow: unknown, pointer: readonly (string | number)[]): strin
   return out;
 }
 
-/** A step's own settings: everything but the steps inside it, which are counted instead. */
-export function ownSettings(step: Json, clipAt?: number): Json {
-  const out: Json = {};
-  for (const [k, v] of Object.entries(step)) {
-    if (k === "steps" && Array.isArray(v)) out.stepsInside = v.length;
-    else if (k === "paths" && Array.isArray(v)) {
-      out.paths = v.map((p) =>
-        isObj(p)
-          ? {
-              ...Object.fromEntries(Object.entries(p).filter(([pk]) => pk !== "steps")),
-              stepsInside: Array.isArray(p.steps) ? p.steps.length : 0,
-            }
-          : p,
-      );
-    } else if (k === "otherwise" && isObj(v)) {
-      out.otherwise = {
-        ...Object.fromEntries(Object.entries(v).filter(([pk]) => pk !== "steps")),
-        stepsInside: Array.isArray(v.steps) ? v.steps.length : 0,
-      };
-    } else out[k] = clipAt && k !== "id" && k !== "kind" && k !== "name" ? clip(v, clipAt) : v;
-  }
-  return out;
-}
-
 /** A step's approval: its own `approval.required`, or a v4 check's; null when it has none. */
 function approvalOf(step: Json): string | null {
   if (isObj(step.approval)) return String(step.approval.required ?? "required");
@@ -166,10 +145,10 @@ function approvalOf(step: Json): string | null {
 }
 
 /**
- * What a change from `before` to `after` loosens that only the back office may: an approval
- * turned off or taken away, or the agent moved to act. Empty when it loosens none of these.
+ * What a change from `before` to `after` loosens: an approval turned off or taken away, or the
+ * agent moved to act. Empty when it loosens none of these. Said in every answer and preview.
  */
-export function backOfficeOnly(before: unknown, after: unknown): string[] {
+export function loosening(before: unknown, after: unknown): string[] {
   const out: string[] = [];
   const modeOf = (b: unknown) => {
     const d = isObj(b) && isObj(b.definition) ? b.definition : {};
@@ -193,7 +172,6 @@ export function backOfficeOnly(before: unknown, after: unknown): string[] {
   return out;
 }
 
-/** Sets (or, with null, removes) a field by a dotted path such as `checks.approval.required`. */
 /**
  * Sets one of a step's settings by its key; a fork path's rule or name by its index, which must
  * exist. The reason it can't be set, or null.
@@ -211,6 +189,7 @@ export function setStepSetting(step: Json, key: string, value: unknown): string 
   return null;
 }
 
+/** Sets (or, with null, removes) a field by a dotted path such as `checks.approval.required`. */
 function setPath(target: Json, path: string, value: unknown): void {
   const parts = path.split(".");
   let here: Json = target;
@@ -223,27 +202,37 @@ function setPath(target: Json, path: string, value: unknown): void {
   else here[last] = value;
 }
 
-/** The agent with its live and latest versions, from the back office's agent route. */
-function agentRead(ctx: OpsToolCtx, id: string) {
-  return route(ctx, routes.opsAgent, { params: { id } });
-}
+const Address = z
+  .string()
+  .trim()
+  .min(3)
+  .max(200)
+  .describe(
+    "A step's address instead of agent and step: A-<agent code>[/W<workflow>]/<step number>, as lookup and the back office show it",
+  );
 
-function agentHeader(a: Awaited<ReturnType<typeof agentRead>>["agent"], ctx: OpsToolCtx) {
-  const client = a.tenantId
-    ? (ctx.session.memberships.find((m) => m.tenantId === a.tenantId)?.tenantName ?? null)
-    : null;
-  return {
-    id: a.id,
-    name: a.name,
-    slug: a.slug,
-    kind: a.kind,
-    client: a.tenantId ? { id: a.tenantId, name: client } : null,
-    status: a.status,
-    stage: a.stage ?? null,
-    templateId: a.templateId,
-    linked: a.linked,
-    liveVersionId: a.liveVersionId,
-  };
+/**
+ * The arguments with an address read into agent, workflow and step (owner, 2026-11-30): the step's
+ * own id, so a change reaches it in the latest version even if its number moved.
+ */
+async function withAddress(ctx: OpsToolCtx, args: unknown): Promise<Json> {
+  const a = { ...(args as Json) };
+  if (typeof a.address === "string") {
+    const parsed = parseAddress(a.address);
+    if (parsed?.kind === "step" && !parsed.step) {
+      a.agent = await resolveAgentAddress(ctx, a.address);
+    } else {
+      const r = await resolveStepAddress(ctx, a.address);
+      a.agent = r.agentId;
+      a.step ??= r.stepId;
+      a.workflow ??= r.workflowSlug;
+    }
+    delete a.address;
+  }
+  if (typeof a.agent !== "string") {
+    throw new HttpError(422, "invalid_request", "give the agent: agent (its id) or address");
+  }
+  return a;
 }
 
 // ── Tools ────────────────────────────────────────────────────────────────────────────────────
@@ -289,13 +278,18 @@ const agentSteps: Tool<OpsToolCtx> = {
   description:
     "Every step of an agent (a template or a client agent), workflow by workflow in run order, with each step's settings: kind, input, approval and checks, model, review, skill settings and the rest. version latest (default) reads the newest version, a draft if one is ahead of live; live reads what runs now. With step, only that step, nothing shortened. Also the workflows' triggers and what would stop the draft from publishing.",
   input: z.strictObject({
-    agent: AgentId,
+    agent: AgentId.optional(),
+    address: Address.optional(),
     version: z.enum(["latest", "live"]).default("latest"),
     step: z.string().min(1).max(100).optional().describe("One step's id"),
   }),
   annotations: READ,
   async run(ctx, args) {
-    const a = args as { agent: string; version: "latest" | "live"; step?: string };
+    const a = (await withAddress(ctx, args)) as {
+      agent: string;
+      version: "latest" | "live";
+      step?: string;
+    };
     const read = await agentRead(ctx, a.agent);
     const v = a.version === "live" ? read.live : (read.latest ?? read.live);
     if (!v) throw new HttpError(404, "not_found", `the agent has no ${a.version} version`);
@@ -353,10 +347,11 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
   name: "agent_step_update",
   title: "Change a step's settings",
   description:
-    "Change one step's settings and save it as a new draft version of the agent (the live version keeps running until agent_publish). set maps fields to new values: top level (input, model, review, settings, name, purpose) or dotted (checks.approval.approver, checks.approval.mode; a fork path's rule or name as paths.0.when, paths.0.name); null removes one. Read the step with agent_steps first: an object given whole replaces it. The step's id, kind and the steps inside it are the builder's and can't be set here, nor can an approval be turned off or taken away (the back office does that). Answers what would stop the draft from publishing.",
+    "Change one step's settings and save it as a new draft version of the agent (the live version keeps running until agent_publish). set maps fields to new values: top level (input, model, review, settings, name, purpose) or dotted (checks.approval.approver, checks.approval.mode; a fork path's rule or name as paths.0.when, paths.0.name); null removes one. Read the step with agent_steps first: an object given whole replaces it. The step's id and kind stay; the steps inside it change with agent_edit. Answers what would stop the draft from publishing and what it loosens against live (an approval turned off, say).",
   input: z.strictObject({
-    agent: AgentId,
-    step: z.string().min(1).max(100).describe("The step's id"),
+    agent: AgentId.optional(),
+    address: Address.optional(),
+    step: z.string().min(1).max(100).optional().describe("The step's id"),
     workflow: z
       .string()
       .min(1)
@@ -374,13 +369,14 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
   }),
   annotations: WRITE,
   async run(ctx, args) {
-    const a = args as {
+    const a = (await withAddress(ctx, args)) as {
       agent: string;
       step: string;
       workflow?: string;
       set: Record<string, unknown>;
       note?: string;
     };
+    if (!a.step) throw new HttpError(422, "invalid_request", "give the step: address, or step");
     ctx.audit.target = { agent: a.agent, step: a.step };
     const keys = Object.keys(a.set);
     if (keys.length === 0) throw new HttpError(422, "invalid_request", "nothing to set");
@@ -390,8 +386,8 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
     if (structural.length > 0) {
       throw new HttpError(
         422,
-        "builder_only",
-        `${structural.join(", ")} can't be set here: a step's id, kind and the steps inside it are changed in the builder (a fork path's rule and name are set as paths.0.when and paths.0.name)`,
+        "use_agent_edit",
+        `${structural.join(", ")} can't be set here: a step's id and kind stay, and the steps inside it change with agent_edit (add, move, remove); a fork path's rule and name are set as paths.0.when and paths.0.name`,
       );
     }
     const read = await agentRead(ctx, a.agent);
@@ -414,44 +410,282 @@ const agentStepUpdate: Tool<OpsToolCtx> = {
       const refused = setStepSetting(loc.step, k, v);
       if (refused) throw new HttpError(422, "invalid_request", refused);
     }
-    const loosens = backOfficeOnly(base.bundle, bundle);
-    if (loosens.length > 0) {
+    const name = String(loc.step.name || loc.step.id);
+    const out = await saveDraft(
+      ctx,
+      a.agent,
+      read,
+      base,
+      bundle,
+      a.note ?? `Changed "${name}": ${keys.join(", ")} (through Claude)`,
+    );
+    ctx.audit.target = { agent: a.agent, step: a.step, version: out.version.id };
+    return dataResult("agent_step_update", out.summary, {
+      ...out.data,
+      step: { workflow: loc.workflow.slug, settings: ownSettings(loc.step) },
+    });
+  },
+};
+
+/**
+ * Saves an edited bundle as the agent's next draft version, with the rules and AI written in its
+ * steps stored and pinned, and says what would stop it publishing and what it loosens.
+ */
+async function saveDraft(
+  ctx: OpsToolCtx,
+  agentId: string,
+  read: Awaited<ReturnType<typeof agentRead>>,
+  base: { id: string; bundle: unknown },
+  bundle: Json,
+  note: string,
+) {
+  await pinWrittenSteps(ctx, agentId, bundle);
+  const saved = await route(ctx, routes.opsSaveVersion, {
+    params: { id: agentId },
+    body: { bundle, parentVersionId: base.id, changeNote: note.slice(0, 500) },
+  });
+  const loosens = loosening(read.live?.bundle ?? base.bundle, bundle);
+  const vsLive = read.live ? classifyChange(read.live.bundle, bundle) : null;
+  const summary = [
+    `Saved v${saved.version.version}, a draft: the live version keeps running until it is published.`,
+    saved.errors.length > 0
+      ? `${saved.errors.length} problem${saved.errors.length === 1 ? "" : "s"} would stop it from publishing (below).`
+      : "It would publish: agent_publish previews it.",
+    loosens.length > 0 ? `Against live, it ${loosens.join("; ")}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    version: saved.version,
+    summary,
+    data: { version: saved.version, errors: saved.errors, loosens, againstLive: vsLive },
+  };
+}
+
+/** Where a step goes: after or before a step, or inside one (in a path, or its otherwise). */
+const Place = z
+  .strictObject({
+    after: z.string().min(1).max(100).optional(),
+    before: z.string().min(1).max(100).optional(),
+    into: z.string().min(1).max(100).optional().describe("A fork, for each or repeat step's id"),
+    path: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("With into on a fork: the path's id, or otherwise"),
+  })
+  .describe("Leave out to put it last in the workflow, before its closing End");
+
+const EditOp = z.discriminatedUnion("op", [
+  z.strictObject({
+    op: z.literal("set"),
+    step: z.string().min(1).max(100),
+    set: z.record(z.string().min(1).max(200), z.unknown()),
+  }),
+  z.strictObject({
+    op: z.literal("add"),
+    step: z.record(z.string(), z.unknown()).describe("The whole step; id is made if left out"),
+    at: Place.optional(),
+  }),
+  z.strictObject({ op: z.literal("remove"), step: z.string().min(1).max(100) }),
+  z.strictObject({ op: z.literal("move"), step: z.string().min(1).max(100), at: Place.optional() }),
+  z.strictObject({
+    op: z.literal("set_workflow"),
+    set: z
+      .record(z.string().min(1).max(200), z.unknown())
+      .describe("Fields of the workflow entry: name, enabled, workflow.triggers and the rest"),
+  }),
+  z.strictObject({
+    op: z.literal("add_workflow"),
+    entry: z
+      .record(z.string(), z.unknown())
+      .describe("A whole workflow entry: slug, name, enabled, workflow (schemaVersion 5)"),
+  }),
+  z.strictObject({ op: z.literal("remove_workflow") }),
+  z.strictObject({
+    op: z.literal("set_agent"),
+    set: z
+      .record(z.string().min(1).max(200), z.unknown())
+      .describe("The bundle's own fields, dotted: definition.permissions.mode and the rest"),
+  }),
+]);
+type EditOp = z.infer<typeof EditOp>;
+
+/** The list a step sits in, inside one workflow, and its index there. */
+function listOf(wf: Json, stepId: string): { list: Json[]; index: number } | null {
+  const hit = steps
+    .stepsWithPointers(wf as Pick<steps.Workflow, "steps">)
+    .find((l) => (l.step as { id: string }).id === stepId);
+  if (!hit) return null;
+  return {
+    list: at(wf, hit.pointer.slice(0, -1)) as Json[],
+    index: hit.pointer.at(-1) as number,
+  };
+}
+
+/** Puts a step at a place in the workflow. */
+function place(wf: Json, step: Json, where: z.infer<typeof Place> = {}): void {
+  const anchor = where.after ?? where.before;
+  if (anchor) {
+    const found = listOf(wf, anchor);
+    if (!found) throw new HttpError(404, "not_found", `no step "${anchor}" in the workflow`);
+    found.list.splice(found.index + (where.after ? 1 : 0), 0, step);
+    return;
+  }
+  if (where.into) {
+    const found = listOf(wf, where.into);
+    const outer = found?.list[found.index];
+    if (!outer) throw new HttpError(404, "not_found", `no step "${where.into}" in the workflow`);
+    let list: unknown;
+    if (where.path === "otherwise") list = (outer.otherwise as Json | undefined)?.steps;
+    else if (where.path) {
+      list = (outer.paths as Json[] | undefined)?.find((p) => p.id === where.path)?.steps;
+    } else list = outer.steps;
+    if (!Array.isArray(list)) {
       throw new HttpError(
-        409,
-        "back_office_only",
-        `this ${loosens.join("; ")}: turning an approval off or letting the agent act is done in the back office`,
+        422,
+        "no_steps_inside",
+        `"${where.into}" has no ${where.path ? `path "${where.path}"` : "steps inside"} to put a step in`,
       );
     }
-    await pinWrittenSteps(ctx, a.agent, bundle);
-    const name = String(loc.step.name || loc.step.id);
-    const saved = await route(ctx, routes.opsSaveVersion, {
-      params: { id: a.agent },
-      body: {
-        bundle,
-        parentVersionId: base.id,
-        changeNote:
-          a.note ?? `Changed "${name}": ${keys.join(", ")} (through Claude)`.slice(0, 500),
-      },
-    });
-    ctx.audit.target = { agent: a.agent, step: a.step, version: saved.version.id };
-    const vsLive = read.live ? classifyChange(read.live.bundle, bundle) : null;
-    return dataResult(
-      "agent_step_update",
-      [
-        `Saved v${saved.version.version}, a draft: the live version keeps running until it is published.`,
-        saved.errors.length > 0
-          ? `${saved.errors.length} problem${saved.errors.length === 1 ? "" : "s"} would stop it from publishing (below).`
-          : read.live
-            ? "It would publish: agent_publish previews it."
-            : "This agent was never published: publish it from the back office.",
-      ].join(" "),
-      {
-        version: saved.version,
-        step: { workflow: loc.workflow.slug, settings: ownSettings(loc.step) },
-        errors: saved.errors,
-        againstLive: vsLive,
-      },
+    list.push(step);
+    return;
+  }
+  // Last: before the workflow's closing End, if it has one.
+  const top = wf.steps as Json[];
+  top.splice(top.at(-1)?.kind === "end" ? top.length - 1 : top.length, 0, step);
+}
+
+function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
+  const entries = (bundle.workflows ?? []) as Json[];
+  if (op.op === "set_agent") {
+    const keys = Object.keys(op.set);
+    if (keys.some((k) => k === "workflows" || k.startsWith("workflows."))) {
+      throw new HttpError(422, "use_workflow_ops", "workflows change with the workflow ops");
+    }
+    for (const [k, v] of Object.entries(op.set)) setPath(bundle, k, v);
+    return `set ${keys.join(", ")}`;
+  }
+  if (op.op === "add_workflow") {
+    const s = String(op.entry.slug ?? "");
+    if (entries.some((w) => w.slug === s)) {
+      throw new HttpError(409, "duplicate_workflow", `a workflow "${s}" is there already`);
+    }
+    entries.push(structuredClone(op.entry));
+    bundle.workflows = entries;
+    return `added workflow ${s}`;
+  }
+  if (!slug && entries.length !== 1) {
+    throw new HttpError(
+      422,
+      "which_workflow",
+      "the agent has more than one workflow: give workflow",
     );
+  }
+  const entry = slug ? entries.find((w) => w.slug === slug) : entries[0];
+  if (!entry) throw new HttpError(404, "not_found", `no workflow "${slug}"`);
+  const wf = entry.workflow as Json;
+  switch (op.op) {
+    case "remove_workflow":
+      bundle.workflows = entries.filter((w) => w !== entry);
+      return `removed workflow ${String(entry.slug)}`;
+    case "set_workflow": {
+      if (Object.keys(op.set).some((k) => k === "slug" || k === "workflow.steps")) {
+        throw new HttpError(
+          422,
+          "use_step_ops",
+          "a workflow's slug stays; its steps change with step ops",
+        );
+      }
+      for (const [k, v] of Object.entries(op.set)) setPath(entry, k, v);
+      return `set ${Object.keys(op.set).join(", ")} on ${String(entry.slug)}`;
+    }
+    case "set": {
+      const found = listOf(wf, op.step);
+      const step = found?.list[found.index];
+      if (!step) throw new HttpError(404, "not_found", `no step "${op.step}"`);
+      const structural = Object.keys(op.set).filter(
+        (k) => STRUCTURE.has(k.split(".")[0] as string) && !PATH_SETTING.test(k),
+      );
+      if (structural.length > 0) {
+        throw new HttpError(
+          422,
+          "use_step_ops",
+          `${structural.join(", ")}: a step's id and kind stay, and the steps inside it change with add, move and remove`,
+        );
+      }
+      for (const [k, v] of Object.entries(op.set)) {
+        const refused = setStepSetting(step, k, v);
+        if (refused) throw new HttpError(422, "invalid_request", refused);
+      }
+      return `set ${Object.keys(op.set).join(", ")} on ${String(step.name || step.id)}`;
+    }
+    case "add": {
+      const step: Json = { ...structuredClone(op.step), id: op.step.id ?? crypto.randomUUID() };
+      if (listOf(wf, String(step.id))) {
+        throw new HttpError(409, "duplicate_id", `a step "${String(step.id)}" is there already`);
+      }
+      place(wf, step, op.at);
+      return `added ${String(step.name || step.id)} (${String(step.id)})`;
+    }
+    case "remove": {
+      const found = listOf(wf, op.step);
+      if (!found) throw new HttpError(404, "not_found", `no step "${op.step}"`);
+      const [gone] = found.list.splice(found.index, 1) as [Json];
+      return `removed ${String(gone.name || gone.id)}`;
+    }
+    case "move": {
+      const found = listOf(wf, op.step);
+      if (!found) throw new HttpError(404, "not_found", `no step "${op.step}"`);
+      const [step] = found.list.splice(found.index, 1) as [Json];
+      if (op.at?.into && listOf({ steps: [step] }, op.at.into)) {
+        throw new HttpError(422, "into_itself", "a step can't be moved inside itself");
+      }
+      place(wf, step, op.at);
+      return `moved ${String(step.name || step.id)}`;
+    }
+  }
+}
+
+const agentEdit: Tool<OpsToolCtx> = {
+  name: "agent_edit",
+  title: "Edit an agent",
+  description:
+    "Change an agent (a template or a client agent) and save it as one new draft version: ops run in order on the latest version. set changes a step's settings (as agent_step_update); add puts a whole step at a place (after or before a step, into a fork's path or otherwise, or into a for each or repeat; last in the workflow if no place), with its id kept or made; remove and move take a step's id; set_workflow changes the workflow entry (name, enabled, workflow.triggers); add_workflow and remove_workflow add or take away a whole workflow; set_agent changes the bundle's own fields (definition.permissions.mode and the rest). workflow names the workflow by slug when the agent has more than one. Read the agent with agent_steps first, and keep step ids: merges depend on them. Answers what would stop the draft publishing and what it loosens against live; agent_publish makes it live.",
+  input: z.strictObject({
+    agent: AgentId.optional(),
+    address: Address.optional().describe(
+      "Instead of agent: an agent's or a step's address (its workflow is taken from it)",
+    ),
+    workflow: z.string().min(1).max(100).optional().describe("The workflow's slug"),
+    ops: z.array(EditOp).min(1).max(50),
+    note: z.string().trim().min(1).max(500).optional().describe("The change note"),
+  }),
+  annotations: WRITE,
+  async run(ctx, args) {
+    const a = (await withAddress(ctx, args)) as {
+      agent: string;
+      workflow?: string;
+      ops: EditOp[];
+      note?: string;
+    };
+    ctx.audit.target = { agent: a.agent };
+    const read = await agentRead(ctx, a.agent);
+    const base = read.latest ?? read.live;
+    if (!base) throw new HttpError(404, "not_found", "the agent has no version yet");
+    const bundle = structuredClone(base.bundle) as Json;
+    const done = a.ops.map((op) => applyOp(bundle, a.workflow, op));
+    const out = await saveDraft(
+      ctx,
+      a.agent,
+      read,
+      base,
+      bundle,
+      a.note ?? `${done.join("; ")} (through Claude)`,
+    );
+    ctx.audit.target = { agent: a.agent, version: out.version.id };
+    return dataResult("agent_edit", `${done.join("; ")}. ${out.summary}`, out.data);
   },
 };
 
@@ -459,7 +693,7 @@ const agentPublish: Tool<OpsToolCtx> = {
   name: "agent_publish",
   title: "Publish an agent's draft",
   description:
-    "Publish the agent's latest draft version, so it runs from now on in place of the live one. Only for an agent already live (a first publish is the back office's), a draft that validates, and a change that turns no approval off and doesn't let the agent act. Publishing a template changes no client agent. Two steps: call it without confirm_token to see the change and get a token; then call it again with the same agent and that confirm_token.",
+    "Publish the agent's latest draft version, so it runs from now on in place of the live one, or, for an agent never published, as its first live version. The draft must validate. Publishing a template changes no client agent. Two steps: call it without confirm_token to see the change (and anything it loosens: an approval turned off, the agent let act) and get a token; then call it again with the same agent and that confirm_token.",
   input: z.strictObject({
     agent: AgentId,
     [CONFIRM_ARG]: z
@@ -475,25 +709,10 @@ const agentPublish: Tool<OpsToolCtx> = {
     ctx.audit.target = { agent: a.agent };
     const read = await agentRead(ctx, a.agent);
     const { live, latest } = read;
-    if (!live) {
-      throw new HttpError(
-        409,
-        "back_office_only",
-        "this agent was never published: its first publish is done in the back office",
-      );
-    }
-    if (!latest || latest.id === live.id) {
+    if (!latest || latest.id === live?.id) {
       throw new HttpError(409, "nothing_to_publish", "no draft is ahead of the live version");
     }
     ctx.audit.target = { agent: a.agent, version: latest.id };
-    const loosens = backOfficeOnly(live.bundle, latest.bundle);
-    if (loosens.length > 0) {
-      throw new HttpError(
-        409,
-        "back_office_only",
-        `v${latest.version} ${loosens.join("; ")}: publish it from the back office`,
-      );
-    }
     if (read.latestErrors?.length) {
       throw new HttpError(
         422,
@@ -506,11 +725,14 @@ const agentPublish: Tool<OpsToolCtx> = {
     const bound = { agent: a.agent, version: latest.id };
     const token = a[CONFIRM_ARG];
     if (!token) {
-      const diff = await route(ctx, routes.opsVersionDiff, {
-        params: { id: a.agent, vid: latest.id },
-        query: { against: live.id },
-      });
-      const change = classifyChange(live.bundle, latest.bundle);
+      const loosens = loosening(live?.bundle ?? null, latest.bundle);
+      const diff = live
+        ? await route(ctx, routes.opsVersionDiff, {
+            params: { id: a.agent, vid: latest.id },
+            query: { against: live.id },
+          })
+        : null;
+      const change = live ? classifyChange(live.bundle, latest.bundle) : null;
       const issued = await issueFor(ctx, "agent_publish", bound);
       const who =
         read.agent.kind === "template"
@@ -519,18 +741,28 @@ const agentPublish: Tool<OpsToolCtx> = {
       return dataResult(
         "agent_publish",
         [
-          `Preview, nothing changed yet. This will publish v${latest.version} of "${read.agent.name}" in place of v${live.version}, as you, in Mezonas ${ctx.config.environment}. ${who}`,
-          change.class === "never"
+          live
+            ? `Preview, nothing changed yet. This will publish v${latest.version} of "${read.agent.name}" in place of v${live.version}, as you, in Mezonas ${ctx.config.environment}. ${who}`
+            : `Preview, nothing changed yet. This is "${read.agent.name}"'s first publish: v${latest.version} becomes its live version, as you, in Mezonas ${ctx.config.environment}. ${who}`,
+          loosens.length > 0
+            ? `It loosens: it ${loosens.join("; ")}. Confirm only if that is meant.`
+            : "",
+          change?.class === "never"
             ? `Our check reads it as a change that loosens or may loosen something: ${change.reasons.join("; ")}. Look before you confirm.`
-            : "Our check reads it as a change that loosens nothing.",
+            : change
+              ? "Our check reads it as a change that loosens nothing."
+              : "",
           issued.offer,
-        ].join("\n"),
+        ]
+          .filter(Boolean)
+          .join("\n"),
         {
           agent: agentHeader(read.agent, ctx),
-          from: { id: live.id, version: live.version },
+          from: live ? { id: live.id, version: live.version } : null,
           to: { id: latest.id, version: latest.version, changeNote: latest.changeNote },
+          loosens,
           check: change,
-          changes: clip(diff.changes, 12_000),
+          changes: diff ? clip(diff.changes, 12_000) : null,
         },
       );
     }
@@ -547,5 +779,6 @@ export const AGENT_TOOLS: readonly Tool<OpsToolCtx>[] = [
   agentsList,
   agentSteps,
   agentStepUpdate,
+  agentEdit,
   agentPublish,
 ];

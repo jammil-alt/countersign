@@ -481,6 +481,14 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   scenario may be answered from the step's purpose alone [decision]; keep a walk-through as a
   test case ("Save as a test case") [code]; the Builder's chat answering "what would happen
   if…" during a build with the same call [code]; look at both on staging [check].
+- Sandbox personas and the channel test (`docs/plan.md` §1.34, 2026-11-30): run the channel test
+  live on staging once, with the Sandbox's delivery set to a real persona address on
+  `in.staging.mezonas.com` and one of its Twilio numbers; it needs P1 (Email Routing) and our
+  Resend sending from that domain, else the persona's email answers aren't proven [check]; a
+  kept persona's text can't carry files (Twilio hosts them), only the real persona's [decision];
+  a kept message from a client's own Gmail or Outlook is refused, as before, not kept [code].
+- Step addresses (`docs/plan.md` §1.34, 2026-11-30): the SOP doesn't show each step's address
+  yet, only the builder's drawer and the run pages do [code].
 
 ## 12. Run quality: the verifier, evals, metering and costs
 
@@ -633,6 +641,11 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Read a request to buy waits for an unread attachment**: it could read one with `docs.read`
   instead of naming it in `unreadDocuments`, if attachments often arrive before their reading
   (2026-11-30, R-ce676d).
+- **The Builder with a full loop**: let the Builder work as Claude does through the MCP server,
+  many turns with read tools (the agent's steps, the catalog on demand, the validator, test runs and
+  their results) and small edits instead of one forced answer that rewrites the draft, since
+  building through the MCP has been more accurate with the same model (owner, 2026-11-30; after
+  `agent_edit` and `ops_call` work smoothly).
 - **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
   month or year can break them again; a clock passed in would make them steady (2026-12-01,
   jammil-alt/countersign#827).

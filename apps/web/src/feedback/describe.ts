@@ -60,7 +60,14 @@ export function describeElement(target: Element | null): string | null {
   const role = el.getAttribute("role") ?? ROLE_OF[tag] ?? tag;
   const name = clip(nameOf(el), 80);
   const testId = el.closest("[data-testid]")?.getAttribute("data-testid");
-  const parts = [role, name ? `"${name.replace(/"/g, "'")}"` : "", testId ? `[${testId}]` : ""];
+  // Owner, 2026-11-30: the step it is on ("R-1a2b3c/5"), so the feedback names the step.
+  const ref = el.closest("[data-ref]")?.getAttribute("data-ref");
+  const parts = [
+    role,
+    name ? `"${name.replace(/"/g, "'")}"` : "",
+    testId ? `[${testId}]` : "",
+    ref ? `{${ref}}` : "",
+  ];
   const text = parts.filter(Boolean).join(" ");
   return text ? clip(text, MAX) : null;
 }

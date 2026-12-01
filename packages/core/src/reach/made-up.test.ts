@@ -153,14 +153,11 @@ describe("the Sandbox's delivery", () => {
     ).toEqual({ kind: "as_is" });
   });
 
-  it("refuses in words when nothing is set", () => {
+  // Owner, 2026-11-30: kept (recorded, handed to no provider) where it was refused.
+  it("keeps the message when nothing is set", () => {
     expect(
       sandboxRedirect({ ...dana, settings: {}, channel: "email", address: "dana@r.example.com" }),
-    ).toEqual({
-      kind: "refused",
-      reason:
-        "Dana Whitfield's address is made up: set where the Sandbox's messages to made-up people go",
-    });
+    ).toEqual({ kind: "keep" });
     expect(
       sandboxRedirect({
         ...dana,
@@ -168,12 +165,11 @@ describe("the Sandbox's delivery", () => {
         channel: "sms",
         address: "+15125550102",
       }),
-    ).toMatchObject({ kind: "refused", reason: expect.stringMatching(/'s number is made up/) });
+    ).toEqual({ kind: "keep" });
     expect(
       sandboxRedirect({ ...dana, settings: {}, channel: "email", address: "a@intuit.com" }),
-    ).toMatchObject({ kind: "refused", reason: expect.stringMatching(/sends nothing outside it/) });
+    ).toEqual({ kind: "keep" });
   });
-
   it("names the person it was for", () => {
     expect(redirectedSubject("Friday's delivery", "Dana Whitfield")).toBe(
       "[For Dana Whitfield] Friday's delivery",

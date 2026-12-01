@@ -24,6 +24,7 @@ import { reportHandled } from "./observability/report";
 import { forwardingAddress, receiveReachOutReply, wakeAll } from "./reach/replies";
 import { extractInBackground } from "./routes/documents";
 import { dispatchEvents } from "./runs/dispatch";
+import { receivePersonaMail } from "./sandbox/personas";
 // P-7: message translation
 import { translateLater, translationDepsFor } from "./translate/service";
 // v0.12 W2-E: agent addresses
@@ -60,6 +61,10 @@ export async function handleEmail(
       message.rawSize > MAX_FORWARDED_BYTES
         ? new Uint8Array(0)
         : new Uint8Array(await new Response(message.raw).arrayBuffer());
+    // Owner, 2026-11-30: mail to the Sandbox's real persona (the channel test) is kept as theirs.
+    const persona = await receivePersonaMail(db, { from: message.from, to: message.to, raw });
+    if (persona)
+      return { status: "dropped", tenantId: persona.tenantId, reason: "unknown_address" };
     // A reply to a human release email (its `+rel…` tag) carries a code: consumed here, never
     // forwarded or stored (docs/plan.md §1.26).
     const release = await receiveReleaseEmail(

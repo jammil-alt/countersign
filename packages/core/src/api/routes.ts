@@ -757,6 +757,8 @@ export type RunExport = z.infer<typeof RunExport>;
 
 export const TimelineStep = z.object({
   id: z.string(),
+  /** Owner, 2026-11-30: the step's number as the chart shows it ("5 A1"), for its reference. */
+  number: z.string().optional(),
   label: z.string(),
   status: z.string(),
   summary: z.string().nullable(),

@@ -2,7 +2,7 @@
 // live): the operator sets where they go (the Sandbox only, one of its own contacts, never a
 // made-up address); a Sandbox reach-out to an example.com address goes there instead, with
 // "[For Dana Whitfield]" on its subject and the place recorded on its attempt; unset, it is
-// refused in words and nothing is sent; the operator's email reply by the tag answers as Dana; a
+// kept (recorded, handed to no provider); the operator's email reply by the tag answers as Dana; a
 // text from the delivery phone answers the redirected reach-out as Dana; any other client sends
 // as addressed, whatever its settings say.
 
@@ -256,17 +256,17 @@ describe.skipIf(!h)("messages to made-up people in the Sandbox", () => {
     await setUp(H.A.tenantId, admin("a"));
   });
 
-  it("refuses in words when nothing is set, and sends nothing", async () => {
+  // Owner, 2026-11-30: kept instead of refused: recorded as sent to Dana, handed to no provider.
+  it("keeps the message when nothing is set, and sends nothing", async () => {
     expect(j((await delivery(sandbox)).json)).toEqual({ email: null, phone: null });
     const sent = resend.emails.length;
     const id = await reachDana(sandbox, "unset");
-    expect(await attemptFrom(deps(), sandbox, id, () => new Date())).toBe(0);
+    expect(await attemptFrom(deps(), sandbox, id, () => new Date())).toBe(1);
     expect(resend.emails.length).toBe(sent);
     const row = await rowOf(id);
-    expect(row).toMatchObject({ status: "ended", outcome: "not_allowed" });
-    expect(row?.reason).toContain(
-      "Dana Whitfield's address is made up: set where the Sandbox's messages to made-up people go",
-    );
+    expect(row?.status).toBe("open");
+    expect(row?.attempts).toMatchObject([{ channel: "email", status: "sent" }]);
+    expect(JSON.stringify(row?.attempts)).not.toContain("redirectedTo");
   });
 
   it("is set in the Sandbox only, to one of its own real contacts", async () => {

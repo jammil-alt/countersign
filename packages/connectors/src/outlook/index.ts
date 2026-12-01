@@ -381,7 +381,13 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
               name: check.contact.name,
               idempotencyKey: ctx.idempotencyKey,
             })) ?? null;
-          if (delivery && "refused" in delivery) throw new EmailBlockedError(delivery.refused);
+          // Owner, 2026-11-30: a kept message is recorded only on the Sandbox's Mezonas email.
+          // DECISION: from a client's own mailbox it is refused in words, as before.
+          if (delivery && "keep" in delivery) {
+            throw new EmailBlockedError(
+              "the Sandbox keeps messages to its people only on its Mezonas email: send this one from there, or set where its messages go",
+            );
+          }
           const redirected = redirectedReply(input.replyTag, delivery);
           const from = await senderOf(ctx);
           const replyTo = await replyToFor(services, redirected.replyTag);

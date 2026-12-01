@@ -868,10 +868,12 @@ async function send(
   const delivery =
     (await services.deliverTo?.({ channel: input.channel, to: input.to, name: contact.name })) ??
     null;
-  if (delivery && "refused" in delivery) throw new SendBlockedError("sandbox", delivery.refused);
-  const deliverTo = delivery ? delivery.to : input.to;
+  // Owner, 2026-11-30: kept in the Sandbox (no delivery number set): recorded as sent to the
+  // contact, never handed to Twilio.
+  const kept = delivery !== null && "keep" in delivery;
+  const redirect = delivery && "to" in delivery ? delivery : null;
+  const deliverTo = redirect ? redirect.to : input.to;
   const config = configOf(ctx);
-  const auth = await twilioAuthOf(ctx);
   const prefix = input.channel === "whatsapp" ? "whatsapp:" : "";
   const form: Record<string, string> = {
     To: `${prefix}${deliverTo}`,
@@ -900,7 +902,7 @@ async function send(
   } else {
     // §1.97: a first text names the client and offers STOP, added here, in code.
     const body = smsBody(input.text ?? "", checked, ctx.now()).text;
-    form.Body = delivery ? redirectedText(body, contact.name) : body;
+    form.Body = redirect ? redirectedText(body, contact.name) : body;
   }
   // P-3: each file as a MediaUrl Twilio fetches within the link's five minutes; with a template
   // (outside WhatsApp's window) no file can go, so the send is refused rather than sent without.
@@ -910,6 +912,40 @@ async function send(
       "outside the 24-hour window only an approved template can go, and it can't carry the attachments",
     );
   }
+  if (kept) {
+    const files = await describeOutbound(ctx, input.attachments, limitsFor(input.channel));
+    const sid = `kept-${ctx.idempotencyKey}`;
+    await services.recordOutbound({
+      connectionId: ctx.connection.id,
+      channel: input.channel,
+      contactId: contact.id,
+      to: input.to,
+      from,
+      sid,
+      status: "delivered",
+      text: useTemplate
+        ? `template ${input.template?.id ?? ""}`
+        : [form.Body ?? input.text ?? "", attachmentLine(files)].filter(Boolean).join("\n\n"),
+      templateId: useTemplate ? (input.template?.id ?? null) : null,
+      segments: null,
+      idempotencyKey: ctx.idempotencyKey,
+      sentAt: ctx.now(),
+      kept: true,
+      ...(files.length ? { attachments: summaries(files) } : {}),
+    });
+    return {
+      sid,
+      status: "delivered",
+      channel: input.channel,
+      to: input.to,
+      from,
+      contactName: contact.name,
+      template: useTemplate,
+      usage: { messages: 0 },
+      ...(files.length ? { attachments: summaries(files) } : {}),
+    };
+  }
+  const auth = await twilioAuthOf(ctx);
   const media = await linkOutbound(ctx, input.attachments, limitsFor(input.channel));
   const attached = attachmentLine(media);
   const text = useTemplate
@@ -980,7 +1016,8 @@ async function send(
     idempotencyKey: ctx.idempotencyKey,
     sentAt: startedAt,
     // Owner, 2026-11-29: where the Sandbox sent it, so a text back from there is the contact's.
-    ...(delivery ? { deliveredTo: deliverTo } : {}),
+    ...(redirect ? { deliveredTo: deliverTo } : {}),
+    ...(media.length ? { attachments: summaries(media) } : {}),
   });
   return {
     sid: created.sid,

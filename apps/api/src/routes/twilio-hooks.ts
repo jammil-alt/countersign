@@ -35,7 +35,7 @@ import {
   routes,
   TWIML_EMPTY,
 } from "@countersign/core";
-import { connection, message, rawRecord, type Tx, withTenant } from "@countersign/db";
+import { connection, message, rawRecord, type Tx, tenant, withTenant } from "@countersign/db";
 import { type EventRow, emit } from "@countersign/senses";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Context, Hono } from "hono";
@@ -72,6 +72,7 @@ import { meter } from "../metering";
 import { replyMediaJob } from "../reach/reply-media";
 import { redirectedTextContact } from "../reach/sandbox-replies";
 import { dispatchEvents } from "../runs/dispatch";
+import { isPersonaNumber, keepPersonaText } from "../sandbox/personas";
 import { connectionCredentials } from "../secrets";
 // P-7: message translation
 import { translateLater, translationDepsFor } from "../translate/service";
@@ -185,6 +186,25 @@ export function twilioHookRoutes(app: Hono<AppEnv>): void {
           )
           .limit(1);
         if (seen) return;
+        // Owner, 2026-11-30: a text to the Sandbox's real persona (the channel test) is kept as
+        // theirs, never read as a message to the Sandbox's agents.
+        const [owner] = await tx
+          .select({ settings: tenant.settings })
+          .from(tenant)
+          .where(eq(tenant.id, tenantId));
+        if (isPersonaNumber(owner?.settings, msg.to)) {
+          await keepPersonaText(tx, {
+            tenantId,
+            connectionId: row.id,
+            sid: msg.sid,
+            channel: msg.channel,
+            from: msg.from,
+            to: msg.to,
+            text: msg.text,
+            media: msg.media,
+          });
+          return;
+        }
         // §1.210: Twilio charges for a text received too: the client's own usage, once per SID.
         await meter(tx, {
           tenantId,

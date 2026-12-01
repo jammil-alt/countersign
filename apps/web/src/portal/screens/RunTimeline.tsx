@@ -8,7 +8,7 @@
 // P-4
 // Step panel (docs/plan.md §1.95): each step opens its details beside the run (`?step=<id>`).
 
-import { pickLocalized, type RunAuditEntry, shortRunId } from "@countersign/core";
+import { formatRunStep, pickLocalized, type RunAuditEntry, shortRunId } from "@countersign/core";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
@@ -312,6 +312,8 @@ function RunBody({
 
   const steps: StepItem[] = data.steps.map((s) => ({
     key: s.id,
+    // Owner, 2026-11-30: the step's reference, so feedback pinned on it names the step.
+    ...(s.number ? { reference: formatRunStep(shortRunId(run.id), s.number) } : {}),
     onOpen: () => openStep(s.id),
     selected: s.id === stepId,
     // R8: a confer is a step of its own: a person's answer in copper (§1.86).

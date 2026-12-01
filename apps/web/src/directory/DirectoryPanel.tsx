@@ -56,6 +56,7 @@ import {
   SectionLabel,
 } from "../ui/primitives";
 import { SkeletonCard, SkeletonRows } from "../ui/skeleton";
+import { isPersona, PersonaInbox } from "./PersonaInbox";
 
 export type DirectorySurface = { kind: "ops"; clientId: string } | { kind: "portal" };
 
@@ -476,6 +477,13 @@ function People({
                   </div>
                 </div>
                 <DirectoryRuns api={api} id={p.id} testId={`directory-person-${p.id}-runs`} />
+                {api.ops && isPersona(p) ? (
+                  <PersonaInbox
+                    clientId={api.ops}
+                    contactId={p.id}
+                    testId={`directory-person-${p.id}-inbox`}
+                  />
+                ) : null}
                 {editing === p.id ? (
                   <PersonForm
                     person={p}

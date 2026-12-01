@@ -129,8 +129,8 @@ export async function sandboxOwnAddresses(
 
 /**
  * Where a send really goes (the connectors' `deliverTo`): as addressed outside the Sandbox and to
- * its own people; to its delivery address or number for anyone else; refused in words when none
- * is set.
+ * its own people; to its delivery address or number for anyone else; kept (handed to no provider)
+ * when none is set.
  */
 export async function sandboxDeliverTo(
   tx: Tx,
@@ -155,5 +155,5 @@ export async function sandboxDeliverTo(
       ? null
       : { to: r.to };
   }
-  return { refused: r.reason };
+  return { keep: true };
 }

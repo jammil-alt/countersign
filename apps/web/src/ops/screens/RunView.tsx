@@ -19,6 +19,7 @@ import {
   checkKindOf,
   conferOf,
   errorGroupKey,
+  formatRunStep,
   isPlainObject,
   itemFingerprint,
   noAnswerOf,
@@ -30,6 +31,7 @@ import {
   shortRunId,
   steps as stepModel,
   stepNodeOf,
+  stepNumbers,
   type TimelineChecks,
   thinkingOf,
   urgentOf,
@@ -775,6 +777,12 @@ function Timeline({
   // S4.9 (QA RN4): one count of a run's steps, the rows after "What started it", as the step
   // panel's "Step 3 of 9" counts them; the header says how many of them are done.
   const stepRows = rows.filter((r) => r.key !== "trigger");
+  const numbers = new Map(
+    stepNumbers((data.workflow?.definition ?? {}) as { steps?: unknown }).map((n) => [
+      n.id,
+      n.number,
+    ]),
+  );
   const done = stepRows.filter((r) => r.status === "succeeded").length;
   // Step panel (§1.95): the open row, by its step run id (or its key before it has run).
   const { stepId, openStep, closeStep } = useStepParam();
@@ -832,8 +840,11 @@ function Timeline({
         />
       );
     }
+    // Owner, 2026-11-30: the step's reference, to bring to Claude ("R-1a2b3c/5").
+    const number = s ? numbers.get(parseNodeId(s.nodeId).stepId) : undefined;
     return {
       key: r.key,
+      ...(number ? { reference: formatRunStep(shortRunId(run.id), number) } : {}),
       testId: `ops-run-step-${r.key}`,
       onOpen: () => openStep(rowId),
       selected: rowId === stepId,
