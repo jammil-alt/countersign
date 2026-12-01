@@ -492,6 +492,44 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     ).toMatch(/not both/);
   });
 
+  it("reads only the bills named by transactionIds, whatever their date", async () => {
+    // AP agents (2026-12-01): the analyst itemizes one bill with no invoice.
+    const E = await insertShop(t.db, "Millwork E");
+    const vendorId = await E.vendor("Northline Plywood");
+    const item = await masterItem(E, "3/4 BB/BB BALTIC BIRCH 5X5");
+    const line = { id: "1", item: "Plywood", description: "3/4 BB/BB BALTIC BIRCH 5X5" };
+    const { transactionId: one } = await E.qboBill({
+      id: "401",
+      vendorId,
+      date: "2026-03-02",
+      lines: [{ ...line, qty: 5, unitPrice: 61 }],
+    });
+    await E.qboBill({
+      id: "402",
+      vendorId,
+      date: "2026-03-03",
+      lines: [{ ...line, qty: 2, unitPrice: 60 }],
+    });
+
+    const listed = await run({ transactionIds: [one], listOnly: true }, E);
+    expect(listed).toMatchObject({ from: null, to: null, bills: 1, next: null });
+    expect(listed.unrecordedBills.map((b: J) => b.qboId)).toEqual(["401"]);
+
+    const read = await run({ transactionIds: [one] }, E);
+    expect(read.newItemLines.map((l: J) => l.lineRef)).toEqual([`${one}:1`]);
+    const answered = await run(
+      { transactionIds: [one], answers: [{ lineRef: `${one}:1`, catalogItemId: item }] },
+      E,
+    );
+    expect(answered).toMatchObject({ answered: 1, newItemLineCount: 0 });
+    expect(await prices(E.tenantId)).toHaveLength(1);
+    expect(await run({ transactionIds: [one], listOnly: true }, E)).toMatchObject({
+      unrecordedBills: [],
+    });
+    // Neither a range nor bills: refused.
+    expect(await errorOf(run({ listOnly: true }, E))).toMatch(/transactionIds/);
+  });
+
   it("prices each client's bills into its own catalog only", async () => {
     // B's plywood line names QuickBooks item 10 too, but A's vendor item is A's: listed.
     const r = await run({ from: "2026-01-01", to: "2026-12-31" }, B);

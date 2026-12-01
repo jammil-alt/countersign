@@ -68,8 +68,9 @@ export interface UnrecordedBill {
 }
 
 export interface BackfillResult {
-  from: string;
-  to: string;
+  /** The range read; null when `transactionIds` named the bills. */
+  from: string | null;
+  to: string | null;
   bills: number;
   lines: number;
   itemLines: number;
@@ -200,8 +201,11 @@ export async function backfillFromBills(
   db: Db,
   ctx: PurchasingContext,
   input: {
-    from: string;
-    to: string;
+    /** The range of bill dates; both, unless `transactionIds` names the bills. */
+    from?: string | undefined;
+    to?: string | undefined;
+    /** These bills (their transaction ids) instead of a range: `from`, `to` and `after` unused. */
+    transactionIds?: readonly string[] | undefined;
     limit?: number | undefined;
     after?: string | undefined;
     // DECISION (DQ-003): still accepted so steps that set it keep validating; Backfill never
@@ -219,8 +223,8 @@ export async function backfillFromBills(
   const cursor = readCursor(input.after);
   const by = ctx.userId ? { userId: ctx.userId } : { agentVersionId: ctx.agentVersionId };
   const out: BackfillResult = {
-    from: input.from,
-    to: input.to,
+    from: input.transactionIds ? null : (input.from ?? null),
+    to: input.transactionIds ? null : (input.to ?? null),
     bills: 0,
     lines: 0,
     itemLines: 0,
@@ -519,9 +523,17 @@ export async function backfillFromBills(
       for (const b of answered.values()) out.sources.push(b.raw.id);
     }
 
-    // The range, in pages.
-    const range: SQL[] = [gte(transaction.txnDate, input.from), lte(transaction.txnDate, input.to)];
-    if (cursor) {
+    // The range, in pages; or the bills named (AP agents, 2026-12-01: one bill with no invoice,
+    // listed and then answered by the analyst).
+    const range: SQL[] = input.transactionIds
+      ? [inArray(transaction.id, [...input.transactionIds])]
+      : input.from && input.to
+        ? [gte(transaction.txnDate, input.from), lte(transaction.txnDate, input.to)]
+        : [];
+    if (range.length === 0) {
+      throw new PurchasingError("invalid", "give `from` and `to`, or the bills' `transactionIds`");
+    }
+    if (cursor && !input.transactionIds) {
       range.push(
         or(
           gt(transaction.txnDate, cursor.date),
