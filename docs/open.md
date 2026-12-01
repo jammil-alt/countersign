@@ -74,25 +74,30 @@ Next:
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
 - [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
   item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
-  (`docs/ap-agents-plan.md`).
-  - Vendor manager template: drop the 20-minute sync wait and call `materials.vendor.qbo` with
-    `qboVendorId` and name (#840); read the W-9 and COI in AI steps with output fields (#841); email
-    the requester when the documents aren't in order or a person stops the run; say in the "set up"
-    email whether it was checked or a person's go-ahead.
+  (`docs/ap-agents-plan.md`). Built and on staging; what's left:
+  - Day, hour, month and load units: a fluent review of their words (#855).
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
-  - Master item manager template: pass the line's `unit` to `materials.catalog.create_item` (#848);
-    give callers one `answers: [{ lineRef, catalogItemId }]` list.
-  - Nightly bill catch-up and AP booking: feed the Master item manager's answers to Backfill's and
-    Register lines' `answers` (#838).
   - Catch-all QuickBooks items ("Materials") act as one vendor item once answered [decision]:
     which QuickBooks items count as a unique id (#838).
-  - Price analyses (compare, digest, alerts) should leave out or treat apart observations marked
-    `amountOnly` (account lines, whose "unit price" is the line amount) (#838).
   - Vendor items made before #838 have no QuickBooks item, so their bill lines are listed for the
     Master item manager once per vendor and QuickBooks item until answered.
-  - Day, hour, month and load units need words in `apps/web/src/i18n` and a fluent review (#848).
+  - Staging test, 2026-12-01: 9 of 10 scenarios pass (templates: Vendor manager v9, Master item
+    manager v22, AP booking v14, Nightly v7). Left: a night with only already-recorded bills, once the
+    Master item manager finishes the first night's 50 lines; scenarios not yet saved as test cases.
+  - Master item manager: names hardware by brand and model only ("Hafele 28204712 nickel"), so later
+    second opinions point every nickel item at it, and asks a person on most lines with no brand.
+  - Master item manager: a billed unit like "per load" becomes "each" on a new `other` item.
+  - Master item manager: a refused create ("hardware needs a model") goes through the area owner's
+    retry instead of straight to asking for the detail.
+  - AP booking: freight, surcharges and tax aren't in the invoice reading's lines, so they never reach
+    the master data (the owner wants all spend there).
+  - AP booking: a second invoice from the same sender while her first conversation is open can't ask
+    her ("already waiting"); it uses its 3 rounds and goes to the bookkeeper.
+  - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
+  - Vendor manager: the person-decision title lists every possible reason, not the actual one.
+  - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
