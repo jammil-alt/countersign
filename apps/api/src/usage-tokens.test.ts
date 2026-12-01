@@ -30,7 +30,11 @@ afterAll(() => h?.close());
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 const j = (v: unknown) => v as any;
 
-const RANGE = "from=2026-11-01&to=2026-11-30";
+// From November to today: the question asked through the portal is recorded at the real time
+// (model_call rows are immutable, so it can't be dated back). 2026-12-01: the range had ended on
+// November 30, and the question fell out of it once December began. Good until the range passes
+// USAGE_MAX_DAYS (731 days, November 2028).
+const RANGE = `from=2026-11-01&to=${new Date().toISOString().slice(0, 10)}`;
 
 describe.skipIf(!h)("tokens by client, agent, model and action", () => {
   const H = h as NonNullable<typeof h>;
