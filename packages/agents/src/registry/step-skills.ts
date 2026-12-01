@@ -25,6 +25,7 @@ import { skill, skillVersion, type Tx } from "@countersign/db";
 import { DEFAULT_MODELS } from "@countersign/llm";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { AgentsError } from "../errors";
+import { DOCUMENT_INPUT_KEYWORD } from "../tools/docs-split";
 import { holdsClientLiteral } from "./lineage";
 import {
   CUSTOM_PREFIX,
@@ -118,9 +119,22 @@ export function fieldsToSchema(fields: readonly steps.Field[]): Record<string, u
 }
 
 /** The step's own input names as the skill's input: each a value of any type, as hand-made. */
+// DECISION (DQ-006): an AI step written in the step reads a document when its input names one in
+// a field called `documentId` (the name every document action answers, and the one the Builder's
+// skill drafts use): the field is marked `x-document`, so the runtime attaches the file to the
+// model call as data (invariant 9), and the step's own output fields are what it reads into. That
+// lets a step read a W-9 or a certificate of insurance into the fields it names; Rules never read.
+/** The input field an AI step written in the step reads as a document. */
+export const STEP_DOCUMENT_FIELD = "documentId";
+
 function inputSchema(step: DoStep): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
-  for (const name of Object.keys(step.input ?? {})) properties[name] = {};
+  for (const name of Object.keys(step.input ?? {})) {
+    properties[name] =
+      name === STEP_DOCUMENT_FIELD && writtenInStep(step) === "ai"
+        ? { type: "string", [DOCUMENT_INPUT_KEYWORD]: true }
+        : {};
+  }
   return { type: "object", properties, additionalProperties: true };
 }
 
