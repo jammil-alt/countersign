@@ -28,6 +28,7 @@ import {
   type PricedDocument,
   type PricingContext,
   priceLines,
+  unitPriced,
 } from "./record";
 import {
   type AlertDraft,
@@ -284,6 +285,7 @@ export async function checkPrices(
                   gte(priceObservation.observedOn, since),
                   // A document read again counts once: its latest reading's prices only.
                   fromLatestReading(),
+                  unitPriced(),
                 ),
               )
           ).map(toObservation);

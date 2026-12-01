@@ -18,7 +18,7 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { matchLine } from "../catalog/match";
-import { vendorsForItems } from "../purchasing/history";
+import { frequentItems, vendorsForItems } from "../purchasing/history";
 import { priceObservation } from "../schema";
 import {
   type InvoiceLine,
@@ -446,6 +446,62 @@ describe.skipIf(!online)("prices and alerts (database)", () => {
       ["Keystone Lumber", "50.0000", "CAD", 1],
       ["Cedar Ridge Supply", null, null, 1],
     ]);
+  });
+
+  it("leaves an amount-only line out of unit prices, and counts it in spend", async () => {
+    // #838: a bill's account line is recorded as one standard unit at its amount.
+    const G = await insertShop(t.db, "Millwork G");
+    const first = await matchedInvoice(
+      G,
+      "Northline Plywood",
+      [{ description: BB, qty: "10", uom: "SHT", unitPrice: "62.50" }],
+      { date: "2026-09-01" },
+    );
+    await recordPrices(db, ctx(G), { documentId: first.documentId });
+    const [unit] = await observations(G.tenantId);
+    if (!unit) throw new Error("no price recorded");
+    const [amountOnly] = await t.db
+      .insert(priceObservation)
+      .values({
+        tenantId: G.tenantId,
+        catalogItemId: unit.catalogItemId,
+        vendorId: unit.vendorId,
+        observedOn: "2026-09-15",
+        unitPriceStd: "5.0000",
+        qtyStd: "1.0000",
+        standardUom: unit.standardUom,
+        currency: "USD",
+        ext: { source: "qbo_bill", amountOnly: true, account: "Delivery", uomAssumed: true },
+      })
+      .returning();
+    const next = await matchedInvoice(
+      G,
+      "Northline Plywood",
+      [{ description: BB, qty: "10", uom: "SHT", unitPrice: "63.00" }],
+      { date: "2026-10-01" },
+    );
+    await recordPrices(db, ctx(G), { documentId: next.documentId });
+    // The change is from $62.50, not from the $5 line.
+    const [changed] = await t.db
+      .select()
+      .from(event)
+      .where(and(eq(event.tenantId, G.tenantId), eq(event.type, "materials.price.changed")));
+    expect(changed?.payload).toMatchObject({ previousObservationId: unit.id });
+    const r = await checkPrices(db, ctx(G), {
+      documentId: next.documentId,
+      settings: priceSettingsFrom({ price_change_pct: 5 }),
+    });
+    expect(r.alerts.filter((a) => a.kind === "price_jump")).toEqual([]);
+    const history = await withTenant(db, G.tenantId, (tx) =>
+      priceHistory(tx, G.tenantId, { catalogItemId: unit.catalogItemId, today: "2026-10-02" }),
+    );
+    expect(history.map((o) => o.unitPriceStd)).toEqual(["62.5000", "63.0000"]);
+    expect(history.map((o) => o.id)).not.toContain(amountOnly?.id);
+    // Spend still counts it: 625 + 5 + 630.
+    const spend = await withTenant(db, G.tenantId, (tx) =>
+      frequentItems(tx, G.tenantId, { from: "2026-09-01", to: "2026-10-02" }),
+    );
+    expect(spend[0]?.spend).toBe("1260.0000");
   });
 
   it("never adds what is at stake across currencies in the week's digest", async () => {
