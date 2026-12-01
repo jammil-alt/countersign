@@ -15,7 +15,7 @@ import { useApi, useApiClient } from "../../api/useApi";
 import { AgentBadge } from "../../ui/badges";
 import { Field, Select, TextArea, TextInput } from "../../ui/forms";
 import { Columns, Section } from "../../ui/page";
-import { Button, Card, CardGo, ErrorNotice, Tag } from "../../ui/primitives";
+import { Button, Card, CardGo, ErrorNotice, IdCopy, Tag } from "../../ui/primitives";
 import { SideSheet } from "../../ui/sheet";
 import { MODEL_OPTIONS, modelOptionLabel } from "../agents/definition-form";
 
@@ -100,10 +100,7 @@ function OwnerCard({ owner, onOpen }: { owner: OpsOwnerView; onOpen: () => void 
               </span>
             </span>
           </span>
-          <span className="flex shrink-0 items-center gap-2">
-            <Tag>{AREA_WORDS[owner.area]}</Tag>
-            <CardGo />
-          </span>
+          <CardGo />
         </button>
         <div className="flex flex-col gap-1.5">
           <span className="eyebrow text-ink-muted">
@@ -124,6 +121,7 @@ function OwnerCard({ owner, onOpen }: { owner: OpsOwnerView; onOpen: () => void 
             </ul>
           )}
         </div>
+        <IdCopy id={owner.id} testId={`${testId}-id`} />
       </div>
     </Card>
   );
