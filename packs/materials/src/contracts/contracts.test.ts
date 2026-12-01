@@ -201,7 +201,8 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
     const [above] = byKind("above_contract");
     expect(above).toMatchObject({ dollarImpact: "50.0000", catalogItemId: bbItem, deduped: false });
     expect(above?.evidence).toEqual(expect.arrayContaining([doc.lineIds[0]]));
-    expect(byKind("not_on_contract")).toHaveLength(1);
+    // Red oak isn't on the contract: it is checked against its own history, never flagged for that.
+    expect(byKind("not_on_contract")).toEqual([]);
     const terms = byKind("terms_mismatch");
     expect(terms.map((a) => a.title).sort()).toEqual([
       "Northline Plywood charged $75.00 freight the contract includes",
@@ -227,9 +228,9 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
     expect(notes).toMatchObject({
       hasApEmail: true,
       apEmail: "ap@millwork-a.example",
-      findings: 4,
+      findings: 3,
       dollarImpact: "125.00",
-      subject: "Invoice 20501 from Northline Plywood: 4 findings, $125.00 at stake",
+      subject: "Invoice 20501 from Northline Plywood: 3 findings, $125.00 at stake",
       attachments: [{ documentId: doc.documentId }],
     });
     expect(String(notes.body)).toContain('against "2027 supply agreement"');
@@ -487,5 +488,99 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
     };
     expect(read.contracts).toEqual([]);
     await expect(save(B)).rejects.toThrow(/vendor isn't known/);
+  });
+
+  // Owner, 2026-12-01: some prices are contractual and the rest are history.
+  it("checks a contract item against its agreed price only, and the rest against history only", async () => {
+    // Baltic birch at $75 against $60 agreed (and $62.50 last paid); red oak up 15% on $4,850.
+    const doc = await matchedInvoice(
+      A,
+      [
+        { description: BB, qty: "10", uom: "SHT", unitPrice: "75.00" },
+        { description: OAK, qty: "1", uom: "MBF", unitPrice: "5577.50" },
+      ],
+      { date: "2027-05-03", header: { invoiceNumber: "20700" } },
+    );
+    await recordPrices(db, pricing(A), { documentId: doc.documentId });
+    const r = await checkPrices(db, pricing(A), {
+      documentId: doc.documentId,
+      settings: priceSettingsFrom({}),
+    });
+    const onItem = (id: string | null) => r.alerts.filter((a) => a.catalogItemId === id);
+    expect(onItem(bbItem).map((a) => a.kind)).toEqual(["above_contract"]);
+    const oak = r.alerts.filter((a) => a.catalogItemId && a.catalogItemId !== bbItem);
+    expect(oak.length).toBeGreaterThan(0);
+    expect(oak.map((a) => a.kind)).not.toContain("not_on_contract");
+    expect(oak.map((a) => a.kind)).toContain("price_jump");
+    const notes = (await invoiceReview.run(
+      { documentId: doc.documentId, findings: r.alerts },
+      tools(A),
+    )) as Record<string, unknown>;
+    const body = String(notes.body);
+    expect(body).toContain("Against the contract:\n- Baltic birch");
+    expect(body).toContain("Against past prices:\n- ");
+    expect(notes.unchecked).toBe(0);
+  });
+
+  it("saves the rest of a contract's terms and notes spend against its not-to-exceed amount", async () => {
+    const saved = (await contractSave.run(
+      {
+        vendorId: vendorA,
+        contract: {
+          name: "2029 installation services",
+          effectiveFrom: "2029-01-01",
+          netDays: 30,
+          leadTimeDays: 10,
+          deliveryTerms: "FOB destination",
+          autoRenew: true,
+          renewalNoticeDays: 60,
+          terminationNoticeDays: 30,
+          priceHoldUntil: "2029-06-30",
+          maxIncreasePct: "3",
+          overtimeMultiplier: "1.5",
+          minBillableHours: "2",
+          notToExceedAmount: "250",
+          expenses: "markup",
+          expensesMarkupPct: "10",
+          otherTerms: [{ topic: "Warranty", text: "One year on workmanship.", page: 4 }],
+        },
+        items: [],
+      },
+      tools(A),
+    )) as { contract: Record<string, unknown> };
+    expect(saved.contract).toMatchObject({
+      leadTimeDays: 10,
+      autoRenew: true,
+      maxIncreasePct: "3.00",
+      overtimeMultiplier: "1.50",
+      minBillableHours: "2.00",
+      notToExceedAmount: "250.0000",
+      expenses: "markup",
+      expensesMarkupPct: "10.00",
+      coversAllItems: false,
+      otherTerms: [{ topic: "Warranty", text: "One year on workmanship.", page: 4 }],
+    });
+    // Each invoice here is $100: $100, then $200 (80% of $250), then $300 ($50 over).
+    const caps: { kind: string }[][] = [];
+    for (const [i, date] of ["2029-02-01", "2029-03-01", "2029-04-02"].entries()) {
+      const doc = await matchedInvoice(
+        A,
+        [{ description: BB, qty: "1", uom: "SHT", unitPrice: "100.00" }],
+        { date, header: { invoiceNumber: `2900${i}` } },
+      );
+      await recordPrices(db, pricing(A), { documentId: doc.documentId });
+      const r = await checkPrices(db, pricing(A), {
+        documentId: doc.documentId,
+        settings: priceSettingsFrom({}),
+      });
+      caps.push(r.alerts.filter((a) => a.kind === "contract_cap"));
+    }
+    expect(caps[0]).toEqual([]);
+    expect(caps[1]).toEqual([
+      expect.objectContaining({ severity: "warning", dollarImpact: null, deduped: false }),
+    ]);
+    expect(caps[2]).toEqual([
+      expect.objectContaining({ severity: "critical", dollarImpact: "50.0000" }),
+    ]);
   });
 });

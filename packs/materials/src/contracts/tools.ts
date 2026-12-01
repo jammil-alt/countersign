@@ -7,10 +7,10 @@ import { dec } from "@countersign/core";
 import { withTenant } from "@countersign/db";
 import { z } from "zod";
 import { contractCheckFor } from "../pricing/check";
-import { contractOn } from "../pricing/contract";
+import { CONTRACT_ALERT_KINDS, contractOn } from "../pricing/contract";
 import { loadPricedDocument, priceLines } from "../pricing/record";
 import { moneyIn } from "../pricing/rules";
-import { FREIGHT_TERMS } from "../schema";
+import { EXPENSE_TERMS, FREIGHT_TERMS } from "../schema";
 import { defineTool, type PackTool } from "../tools";
 import {
   readTolerance,
@@ -24,6 +24,7 @@ import { agreedPrices, contractTerms, saveContract, vendorContracts } from "./st
 const Uuid = z.uuid();
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date, yyyy-mm-dd");
 const Money = z.string().regex(/^\d{1,10}(\.\d{1,4})?$/, 'a decimal string, e.g. "62.50"');
+const Pct = z.string().regex(/^\d{1,2}(\.\d{1,2})?$/, 'a percent, e.g. "3" or "2.5"');
 
 /** A contract's terms, as the contract reading and a person give them. */
 export const ContractIn = z.object({
@@ -45,6 +46,42 @@ export const ContractIn = z.object({
     .regex(/^[A-Z]{3}$/)
     .optional(),
   notes: z.string().max(2000).nullable().optional(),
+  // 0110: delivery, the term, price changes and labor. Leave out what the contract doesn't say.
+  leadTimeDays: z.number().int().min(0).max(365).nullable().optional(),
+  deliveryTerms: z.string().max(500).nullable().optional(),
+  autoRenew: z.boolean().nullable().optional(),
+  renewalNoticeDays: z.number().int().min(0).max(730).nullable().optional(),
+  terminationNoticeDays: z.number().int().min(0).max(730).nullable().optional(),
+  priceHoldUntil: Day.nullable().optional(),
+  maxIncreasePct: Pct.nullable().optional(),
+  overtimeMultiplier: z
+    .string()
+    .regex(/^\d(\.\d{1,2})?$/, 'a multiplier, e.g. "1.5"')
+    .refine((v) => Number(v) >= 1, "at least 1")
+    .nullable()
+    .optional(),
+  minBillableHours: z
+    .string()
+    .regex(/^\d{1,4}(\.\d{1,2})?$/, 'hours, e.g. "2" or "0.5"')
+    .refine((v) => Number(v) > 0, "more than zero")
+    .nullable()
+    .optional(),
+  notToExceedAmount: Money.refine((v) => Number(v) > 0, "more than zero")
+    .nullable()
+    .optional(),
+  expenses: z.enum(EXPENSE_TERMS).optional(),
+  expensesMarkupPct: Pct.nullable().optional(),
+  coversAllItems: z.boolean().optional(),
+  otherTerms: z
+    .array(
+      z.object({
+        topic: z.string().trim().min(1).max(100),
+        text: z.string().trim().min(1).max(2000),
+        page: z.number().int().min(1).max(10_000).nullable().optional(),
+      }),
+    )
+    .max(40)
+    .optional(),
 });
 
 /** One item and its agreed price, as a price list row (the vendor's own words). */
@@ -78,6 +115,22 @@ const ContractOut = z.object({
   currency: z.string(),
   documentId: z.string().nullable(),
   sources: z.array(z.string()),
+  leadTimeDays: z.number().nullable(),
+  deliveryTerms: z.string().nullable(),
+  autoRenew: z.boolean().nullable(),
+  renewalNoticeDays: z.number().nullable(),
+  terminationNoticeDays: z.number().nullable(),
+  priceHoldUntil: z.string().nullable(),
+  maxIncreasePct: z.string().nullable(),
+  overtimeMultiplier: z.string().nullable(),
+  minBillableHours: z.string().nullable(),
+  notToExceedAmount: z.string().nullable(),
+  expenses: z.string(),
+  expensesMarkupPct: z.string().nullable(),
+  coversAllItems: z.boolean(),
+  otherTerms: z.array(
+    z.object({ topic: z.string(), text: z.string(), page: z.number().nullable().optional() }),
+  ),
 });
 
 /** A vendor's contracts, the one in effect on a day, and its agreed prices. */
@@ -85,7 +138,7 @@ export const contractGet = defineTool({
   id: "materials.contract.get",
   entity: "contract",
   description:
-    "A vendor's contracts with the client (dates, payment terms, early-pay discount, freight, minimum order), the one in effect on a day (default today), and its agreed item prices in the vendor's units.",
+    "A vendor's contracts with the client (dates, payment terms, early-pay discount, freight, minimum order, delivery, renewal and notice, price holds, labor terms such as overtime and a not-to-exceed amount, and other terms as written), the one in effect on a day (default today), and its agreed item prices in the vendor's units.",
   sideEffect: "none",
   summary: "{{contracts.length}} contracts; {{prices.length}} agreed prices",
   input: z.object({ vendorId: Uuid, on: Day.optional() }),
@@ -142,7 +195,7 @@ export const contractSave = defineTool({
   id: "materials.contract.save",
   entity: "contract",
   description:
-    "Saves a vendor's contract or agreed price sheet: its terms (dates, payment terms, early-pay discount, freight, minimum order, the signed document) and its item prices into the vendor's catalog, each an agreed price dated the contract's start. The vendor by id, else by name (added when new). Saving the same vendor and start date again updates it. A row no master item is known for is listed as unplaced. A test run saves nothing.",
+    "Saves a vendor's contract or agreed price sheet: its terms (dates, payment terms, early-pay discount, freight, minimum order, delivery, renewal and notice, price holds, labor terms, other terms as written, the signed document) and its item prices (hourly rates are items priced per hour) into the vendor's catalog, each an agreed price dated the contract's start. The vendor by id, else by name (added when new). Saving the same vendor and start date again updates it. A row no master item is known for is listed as unplaced. A test run saves nothing.",
   sideEffect: "internal",
   // docs/plan.md §1.188: the contract by its name, and its vendor.
   about: [
@@ -331,6 +384,11 @@ export function handoffOf(settings: Readonly<Record<string, unknown>>): Handoff 
 
 /** A finding that is only a note: a variance within the item's tolerance. */
 const isNote = (f: { kind: string }) => f.kind === "within_tolerance";
+const isContract = (f: { kind: string }) =>
+  (CONTRACT_ALERT_KINDS as readonly string[]).includes(f.kind);
+/** A titled list of findings, or nothing when there are none. */
+const section = (title: string, findings: readonly { title: string; body: string }[]) =>
+  findings.length === 0 ? [] : [`${title}:`, ...findings.map((f) => `- ${f.title}. ${f.body}`)];
 
 // One money format with the alerts' (`moneyIn`): `$12.50`, or `CAD 12.50`.
 const money = (v: string, currency: string) => moneyIn(v, currency);
@@ -404,6 +462,7 @@ export const invoiceReview = defineTool({
         drafts.map(({ line: _l, ext: _e, ...o }) => o),
         new Map(drafts.map((d) => [d.docLineId, d.vendorItem?.id ?? null])),
         () => ({ item: "An item", vendor: () => doc.vendorName }),
+        new Map(drafts.map((d) => [d.docLineId, d.line.description])),
       );
       const notCompared = new Map(
         (contractRun?.unchecked ?? []).map((u) => [u.docLineId, u.reason]),
@@ -441,6 +500,12 @@ export const invoiceReview = defineTool({
               : contract.freight === "charged"
                 ? "freight charged"
                 : null,
+            contract.overtimeMultiplier
+              ? `overtime at ${dec(contract.overtimeMultiplier).toString()} times the rate`
+              : null,
+            contract.notToExceedAmount
+              ? `not to exceed ${money(contract.notToExceedAmount, contract.currency)}`
+              : null,
           ].filter(Boolean)
         : [];
       const body = [
@@ -455,7 +520,13 @@ export const invoiceReview = defineTool({
           ? "Findings: none."
           : [
               `Findings (${issues.length}${stake}${savings.greaterThan(0) ? `; ${money(savings.toFixed(2), cur)} below the agreed prices` : ""}):`,
-              ...issues.map((f) => `- ${f.title}. ${f.body}`),
+              // Owner, 2026-12-01: contract prices and past prices are apart, so AP sees which
+              // findings break an agreement and which only differ from what was paid before.
+              ...section("Against the contract", issues.filter(isContract)),
+              ...section(
+                "Against past prices",
+                issues.filter((f) => !isContract(f)),
+              ),
             ].join("\n"),
         ...(notes.length > 0
           ? [

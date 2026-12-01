@@ -8,6 +8,8 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decideLine } from "./catalog/match";
 import { mergeItems } from "./catalog/merge";
+import { vendorContracts } from "./contracts/store";
+import { contractOn } from "./pricing/contract";
 import { backfillFromBills } from "./purchasing/backfill";
 import { requestsCsv, requestsReport } from "./purchasing/report";
 // P-9
@@ -70,8 +72,11 @@ export const MATERIALS_REPORTS: Readonly<Record<string, PackReportHandler>> = {
         .where(and(eq(vendor.id, vendorId), eq(vendor.tenantId, tenantId)))
         .limit(1);
       if (!v) return null;
+      // 0110: the contract in effect today, with its terms, beside the vendor's items.
+      const contracts = await vendorContracts(tx, tenantId, vendorId);
       return {
         vendor: v,
+        contract: contractOn(contracts, new Date().toISOString().slice(0, 10)),
         items: await vendorCatalog(tx, tenantId, vendorId, { includeDiscontinued: true }),
       };
     },

@@ -68,6 +68,123 @@ export interface VendorItemRow {
   priceTolerancePct?: string | null;
 }
 
+/** 0110: the vendor's contract in effect today, as the vendor catalog report gives it. */
+export interface VendorContractView {
+  id: string;
+  name: string;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  paymentTerms: string | null;
+  netDays: number | null;
+  freight: string;
+  currency: string;
+  leadTimeDays: number | null;
+  deliveryTerms: string | null;
+  autoRenew: boolean | null;
+  renewalNoticeDays: number | null;
+  terminationNoticeDays: number | null;
+  priceHoldUntil: string | null;
+  maxIncreasePct: string | null;
+  overtimeMultiplier: string | null;
+  minBillableHours: string | null;
+  notToExceedAmount: string | null;
+  expenses: string;
+  expensesMarkupPct: string | null;
+  coversAllItems: boolean;
+  otherTerms: { topic: string; text: string; page?: number | null }[];
+}
+
+/** The terms a contract states, each as a line; the contract's own wording shows as written. */
+export function contractLines(c: VendorContractView, i18n: I18n): string[] {
+  const { t, fmt, intl } = i18n;
+  const day = (d: string) => dayLabel(d, intl);
+  const num = (v: string) => fmt.number(Number(v));
+  return [
+    c.paymentTerms ??
+      (c.netDays !== null ? t("materials.vendors.contract.net", { days: c.netDays }) : null),
+    c.freight === "included"
+      ? t("materials.vendors.contract.freightIncluded")
+      : c.freight === "charged"
+        ? t("materials.vendors.contract.freightCharged")
+        : null,
+    c.leadTimeDays !== null
+      ? t("materials.vendors.contract.leadTime", { days: c.leadTimeDays })
+      : null,
+    c.deliveryTerms,
+    c.autoRenew === true
+      ? t("materials.vendors.contract.renews", { days: c.renewalNoticeDays ?? 0 })
+      : c.autoRenew === false
+        ? t("materials.vendors.contract.noRenew")
+        : null,
+    c.terminationNoticeDays !== null
+      ? t("materials.vendors.contract.termination", { days: c.terminationNoticeDays })
+      : null,
+    c.priceHoldUntil
+      ? t("materials.vendors.contract.priceHold", { date: day(c.priceHoldUntil) })
+      : null,
+    c.maxIncreasePct
+      ? t("materials.vendors.contract.maxIncrease", { pct: num(c.maxIncreasePct) })
+      : null,
+    c.overtimeMultiplier
+      ? t("materials.vendors.contract.overtime", { multiplier: num(c.overtimeMultiplier) })
+      : null,
+    c.minBillableHours
+      ? t("materials.vendors.contract.minHours", { hours: num(c.minBillableHours) })
+      : null,
+    c.notToExceedAmount
+      ? t("materials.vendors.contract.cap", { amount: fmt.money(c.notToExceedAmount, c.currency) })
+      : null,
+    c.expenses === "at_cost"
+      ? t("materials.vendors.contract.expensesAtCost")
+      : c.expenses === "markup" && c.expensesMarkupPct
+        ? t("materials.vendors.contract.expensesMarkup", { pct: num(c.expensesMarkupPct) })
+        : c.expenses === "not_billable"
+          ? t("materials.vendors.contract.expensesNotBillable")
+          : null,
+    c.coversAllItems
+      ? t("materials.vendors.contract.coversAll")
+      : t("materials.vendors.contract.coversSome"),
+  ].filter((l): l is string => l !== null && l !== "");
+}
+
+/** The contract in effect: its name and dates, the terms it states, and its other terms as written. */
+function ContractPanel({ contract: c, i18n }: { contract: VendorContractView; i18n: I18n }) {
+  const { t, intl } = i18n;
+  return (
+    <section className="mb-6" data-testid="vendor-contract">
+      <SectionLabel>{t("materials.vendors.contract.title")}</SectionLabel>
+      <Card>
+        <p className="font-medium" data-testid="vendor-contract-name">
+          {c.effectiveTo
+            ? t("materials.vendors.contract.dates", {
+                name: c.name,
+                from: dayLabel(c.effectiveFrom, intl),
+                to: dayLabel(c.effectiveTo, intl),
+              })
+            : t("materials.vendors.contract.datesOpen", {
+                name: c.name,
+                from: dayLabel(c.effectiveFrom, intl),
+              })}
+        </p>
+        <ul className="mt-2 text-sm" data-testid="vendor-contract-terms">
+          {contractLines(c, i18n).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        {c.otherTerms.length > 0 ? (
+          <ul className="mt-3 text-sm text-ink-muted" data-testid="vendor-contract-other">
+            {c.otherTerms.map((o) => (
+              <li key={`${o.topic}:${o.text}`}>
+                <span className="text-ink">{o.topic}</span>: {o.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
+    </section>
+  );
+}
+
 export interface MasterVendorsReport {
   item: {
     id: string;
@@ -491,7 +608,11 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
   const { report, error, loading, reload } = useVendorReport("vendor-catalog", clientId, vendorId);
   const [search, setSearch] = useState("");
   const data = report as
-    | { vendor: { id: string; name: string }; items: VendorItemRow[] }
+    | {
+        vendor: { id: string; name: string };
+        contract?: VendorContractView | null;
+        items: VendorItemRow[];
+      }
     | undefined;
   const items = useMemo(() => {
     const q = search.trim().toLocaleLowerCase(intl);
@@ -500,11 +621,18 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
   if (loading && !data) return <Loading />;
   if (error) return <ErrorNotice error={error} onRetry={reload} />;
   if (!data?.vendor) return null;
+  const contract = data.contract ? <ContractPanel contract={data.contract} i18n={i18n} /> : null;
   if (data.items.length === 0) {
-    return <EmptyState>{t("materials.vendors.none", { vendor: data.vendor.name })}</EmptyState>;
+    return (
+      <>
+        {contract}
+        <EmptyState>{t("materials.vendors.none", { vendor: data.vendor.name })}</EmptyState>
+      </>
+    );
   }
   return (
     <section data-testid="vendor-catalog-vendor">
+      {contract}
       <div className="dt dt-ana" style={{ "--dt-max-h": "560px" } as CSSProperties}>
         <div className="dt-bar">
           <span className="dt-title">{data.vendor.name}</span>
@@ -566,6 +694,12 @@ function OneVendor({ clientId, vendorId }: { clientId?: string | undefined; vend
                       </td>
                       <td className="n">
                         {v.lastPrice ? fmt.unitPrice(v.lastPrice, v.currency) : "–"}
+                        {/* Owner, 2026-12-01: with a contract in effect, an item off it is checked against its history. */}
+                        {data.contract && v.lastPrice && !v.contractId ? (
+                          <span className="block text-xs muted" data-testid="vendor-item-history">
+                            {t("materials.vendors.history")}
+                          </span>
+                        ) : null}
                       </td>
                       <td className="n whitespace-nowrap">{day(v.lastPriceOn, intl)}</td>
                       <td className="muted">{source ? t(source) : (v.lastPriceSource ?? "–")}</td>

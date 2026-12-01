@@ -16,12 +16,12 @@ import {
   withTenant,
 } from "@countersign/db";
 import { emit } from "@countersign/senses";
-import { and, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { agreedPrices, vendorContracts } from "../contracts/store";
 import { materialsEventRegistry } from "../events";
 import { PACK_ID } from "../ids";
 import { catalogItem, priceObservation } from "../schema";
-import { agreedPriceStd, checkContract } from "./contract";
+import { agreedPriceStd, type ContractTerms, checkContract, contractOn } from "./contract";
 import {
   fromLatestReading,
   loadPricedDocument,
@@ -136,6 +136,8 @@ export async function contractCheckFor(
   lines: readonly Observation[],
   vendorItemOf: ReadonlyMap<string | null, string | null>,
   names: (catalogItemId: string) => Names,
+  /** Each doc line's wording, to tell an overtime line. */
+  descriptions: ReadonlyMap<string | null, string> = new Map(),
 ): Promise<ReturnType<typeof checkContract> | null> {
   const contracts = await vendorContracts(tx, tenantId, doc.vendorId);
   if (contracts.length === 0) return null;
@@ -144,6 +146,10 @@ export async function contractCheckFor(
     tenantId,
     contracts.map((c) => c.id),
   );
+  const inEffect = contractOn(contracts, doc.observedOn);
+  const spentBefore = inEffect?.notToExceedAmount
+    ? await spentUnder(tx, tenantId, inEffect, doc)
+    : null;
   return checkContract({
     vendorId: doc.vendorId,
     vendorName: doc.vendorName,
@@ -175,10 +181,48 @@ export async function contractCheckFor(
       paymentTerms: doc.terms.paymentTerms,
       freight: doc.freight,
       currency: doc.currency,
+      total: doc.total,
     },
     lines,
     names,
+    describe: (o) => descriptions.get(o.docLineId) ?? null,
+    spentBefore,
   });
+}
+
+/**
+ * 0110: what the client was billed under a contract before this invoice: the vendor's bills and
+ * purchases less its credits, in the contract's currency, dated from the contract's start to this
+ * invoice's date, this invoice's own purchase left out (its total is added by the rule).
+ */
+// DECISION: spend is counted from the purchases we keep (`transaction`: QuickBooks, BILL, or
+// read from an invoice), so an invoice is counted once whichever way it came in.
+async function spentUnder(
+  tx: Tx,
+  tenantId: string,
+  contract: ContractTerms,
+  doc: PricedDocument,
+): Promise<string> {
+  const end =
+    contract.effectiveTo && contract.effectiveTo < doc.observedOn
+      ? contract.effectiveTo
+      : doc.observedOn;
+  const [row] = await tx
+    .select({
+      spent: sql<string>`coalesce(sum(case when ${transaction.kind} = 'vendor_credit' then -${transaction.total} else ${transaction.total} end), 0)::text`,
+    })
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.tenantId, tenantId),
+        eq(transaction.vendorId, contract.vendorId),
+        eq(transaction.currency, contract.currency),
+        gte(transaction.txnDate, contract.effectiveFrom),
+        lte(transaction.txnDate, end),
+        ...(doc.transactionId ? [ne(transaction.id, doc.transactionId)] : []),
+      ),
+    );
+  return row?.spent ?? "0";
 }
 
 async function raise(
@@ -305,8 +349,25 @@ export async function checkPrices(
             .where(and(eq(catalogItem.tenantId, ctx.tenantId), inArray(catalogItem.id, itemIds)));
     const vendorName = (id: string) => vendors.find((v) => v.id === id)?.name ?? "another vendor";
 
+    // §1.104: the contract check, when the vendor has a contract. Run first: a line compared with
+    // its agreed price is checked against the contract only, and every other line against its
+    // history only (owner, 2026-12-01: "contractual prices vs just historical prices"), so one
+    // overcharge on a contract item raises one alert, not two.
+    const contract = await contractCheckFor(
+      tx,
+      ctx.tenantId,
+      doc,
+      current,
+      new Map(drafts.map((d) => [d.docLineId, d.vendorItem?.id ?? null])),
+      (itemId) => ({
+        item: items.find((i) => i.id === itemId)?.name ?? "An item",
+        vendor: vendorName,
+      }),
+      new Map(drafts.map((d) => [d.docLineId, d.line.description])),
+    );
     const drafted: AlertDraft[] = [];
     for (const o of current) {
+      if (contract?.priced.has(o.id)) continue;
       const names = {
         item: items.find((i) => i.id === o.catalogItemId)?.name ?? "An item",
         vendor: vendorName,
@@ -329,20 +390,8 @@ export async function checkPrices(
     // own prices and fees (a vendor the shop is leaving, or one on contract pricing).
     const ignored = new Set((input.ignoreVendors ?? []).map((v) => v.trim().toLowerCase()));
     const kept = drafted.filter((d) => !ignored.has(vendorName(d.vendorId).toLowerCase()));
-    // §1.104: the contract check, when the vendor has a contract. DECISION: `ignore_vendors`
-    // leaves out the history rules only; a vendor on contract pricing is checked against its
-    // contract all the same (that is what the contract is for).
-    const contract = await contractCheckFor(
-      tx,
-      ctx.tenantId,
-      doc,
-      current,
-      new Map(drafts.map((d) => [d.docLineId, d.vendorItem?.id ?? null])),
-      (itemId) => ({
-        item: items.find((i) => i.id === itemId)?.name ?? "An item",
-        vendor: vendorName,
-      }),
-    );
+    // DECISION: `ignore_vendors` leaves out the history rules only; a vendor on contract pricing is
+    // checked against its contract all the same (that is what the contract is for).
     if (contract) kept.push(...contract.alerts);
     // The same alert key twice in one document (two lines of one item): the first stands.
     const seen = new Set<string>();

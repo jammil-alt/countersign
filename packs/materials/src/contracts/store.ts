@@ -8,15 +8,21 @@ import { findOrCreateVendor, findVendor } from "@countersign/connectors";
 import { dec, toNumeric } from "@countersign/core";
 import { type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import type { ContractPrice, ContractTerms } from "../pricing/contract";
-import { type FreightTerm, vendorContract, vendorItem } from "../schema";
+import type { ContractPrice } from "../pricing/contract";
+import {
+  type ExpenseTerm,
+  type FreightTerm,
+  type OtherTerm,
+  vendorContract,
+  vendorItem,
+} from "../schema";
 import { type ImportResult, importPriceListRows, type PriceListRow } from "../vendor/import";
 import { type VendorItemCreator, VendorItemError } from "../vendor/store";
 
 export type ContractRow = typeof vendorContract.$inferSelect;
 
 /** A contract row as the rules and tools read it. */
-export function contractTerms(r: ContractRow): ContractTerms {
+export function contractTerms(r: ContractRow) {
   return {
     id: r.id,
     vendorId: r.vendorId,
@@ -32,15 +38,32 @@ export function contractTerms(r: ContractRow): ContractTerms {
     currency: r.currency,
     documentId: r.documentId,
     sources: r.sources,
+    leadTimeDays: r.leadTimeDays,
+    deliveryTerms: r.deliveryTerms,
+    autoRenew: r.autoRenew,
+    renewalNoticeDays: r.renewalNoticeDays,
+    terminationNoticeDays: r.terminationNoticeDays,
+    priceHoldUntil: r.priceHoldUntil,
+    maxIncreasePct: r.maxIncreasePct,
+    overtimeMultiplier: r.overtimeMultiplier,
+    minBillableHours: r.minBillableHours,
+    notToExceedAmount: r.notToExceedAmount,
+    expenses: r.expenses,
+    expensesMarkupPct: r.expensesMarkupPct,
+    coversAllItems: r.coversAllItems,
+    otherTerms: r.otherTerms,
   };
 }
+
+/** A contract as the tools show it: the rules' terms and the ones only shown. */
+export type ContractView = ReturnType<typeof contractTerms>;
 
 /** The vendor's contracts, newest start first. */
 export async function vendorContracts(
   tx: Tx,
   tenantId: string,
   vendorId: string,
-): Promise<ContractTerms[]> {
+): Promise<ContractView[]> {
   const rows = await tx
     .select()
     .from(vendorContract)
@@ -110,6 +133,21 @@ export interface ContractInput {
   minOrderAmount?: string | null | undefined;
   currency?: string | undefined;
   notes?: string | null | undefined;
+  // 0110
+  leadTimeDays?: number | null | undefined;
+  deliveryTerms?: string | null | undefined;
+  autoRenew?: boolean | null | undefined;
+  renewalNoticeDays?: number | null | undefined;
+  terminationNoticeDays?: number | null | undefined;
+  priceHoldUntil?: string | null | undefined;
+  maxIncreasePct?: string | null | undefined;
+  overtimeMultiplier?: string | null | undefined;
+  minBillableHours?: string | null | undefined;
+  notToExceedAmount?: string | null | undefined;
+  expenses?: ExpenseTerm | undefined;
+  expensesMarkupPct?: string | null | undefined;
+  coversAllItems?: boolean | undefined;
+  otherTerms?: readonly OtherTerm[] | undefined;
 }
 
 export interface SaveContractInput {
@@ -187,6 +225,28 @@ export async function saveContract(tx: Tx, input: SaveContractInput): Promise<Sa
       ...new Set([...(input.documentId ? [input.documentId] : []), ...(input.sources ?? [])]),
     ],
     notes: c.notes?.trim() || null,
+    leadTimeDays: c.leadTimeDays ?? null,
+    deliveryTerms: c.deliveryTerms?.trim().slice(0, 500) || null,
+    autoRenew: c.autoRenew ?? null,
+    renewalNoticeDays: c.renewalNoticeDays ?? null,
+    terminationNoticeDays: c.terminationNoticeDays ?? null,
+    priceHoldUntil: c.priceHoldUntil ?? null,
+    maxIncreasePct: c.maxIncreasePct ? dec(c.maxIncreasePct).toFixed(2) : null,
+    overtimeMultiplier: c.overtimeMultiplier ? dec(c.overtimeMultiplier).toFixed(2) : null,
+    minBillableHours: c.minBillableHours ? dec(c.minBillableHours).toFixed(2) : null,
+    notToExceedAmount: c.notToExceedAmount ? toNumeric(c.notToExceedAmount) : null,
+    // DECISION: a markup with no percent reads as the contract not saying (the check would refuse
+    // it); a percent without a markup is dropped.
+    expenses:
+      c.expenses === "markup" && !c.expensesMarkupPct ? "unknown" : (c.expenses ?? "unknown"),
+    expensesMarkupPct:
+      c.expenses === "markup" && c.expensesMarkupPct ? dec(c.expensesMarkupPct).toFixed(2) : null,
+    coversAllItems: c.coversAllItems ?? false,
+    otherTerms: (c.otherTerms ?? []).map((t) => ({
+      topic: t.topic.trim().slice(0, 100),
+      text: t.text.trim().slice(0, 2000),
+      ...(t.page != null ? { page: t.page } : {}),
+    })),
   };
   const [existing] = await tx
     .select({ id: vendorContract.id })

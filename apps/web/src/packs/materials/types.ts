@@ -132,6 +132,7 @@ export const ALERT_LABEL: Record<string, PlainKey> = {
   terms_mismatch: "materials.alert.kind.terms_mismatch",
   below_contract: "materials.alert.kind.below_contract",
   within_tolerance: "materials.alert.kind.within_tolerance",
+  contract_cap: "materials.alert.kind.contract_cap",
 };
 
 // ── P-9: purchase requests (docs/plan.md §1.71) ─────────────────────────────────────────────────

@@ -229,20 +229,117 @@ describe("the contract rules", () => {
     expect(r.alerts[0]?.facts.expired).toBe(true);
   });
 
-  it("names a line not on a contract that lists prices; a terms-only contract checks no items", () => {
-    const run = (hasPrices: boolean) =>
+  it("names a line off the contract only when it covers every item; a terms-only contract checks none", () => {
+    const run = (hasPrices: boolean, coversAllItems: boolean) =>
       checkContract({
         vendorId: "v1",
         vendorName: "Northline",
-        contracts: [C],
+        contracts: [{ ...C, coversAllItems }],
         agreedFor: () => null,
         hasPrices: () => hasPrices,
         invoice: INVOICE,
         lines: [obs()],
         names: () => names,
-      }).alerts.map((a) => a.kind);
-    expect(run(true)).toEqual(["not_on_contract"]);
-    expect(run(false)).toEqual([]);
+      });
+    // Owner, 2026-12-01: most items aren't on the contract; they keep their price history.
+    expect(run(true, false).alerts.map((a) => a.kind)).toEqual([]);
+    expect([...run(true, false).priced]).toEqual([]);
+    expect(run(true, true).alerts.map((a) => a.kind)).toEqual(["not_on_contract"]);
+    expect(run(false, true).alerts.map((a) => a.kind)).toEqual([]);
+  });
+
+  it("marks the lines compared with an agreed price, so the history rules leave them out", () => {
+    const sheet = { ...BUNDLE, vendorUom: "sheet", price: "62.5000" };
+    const r = checkContract({
+      vendorId: "v1",
+      vendorName: "Northline",
+      contracts: [C],
+      agreedFor: (o) => (o.catalogItemId === "item-bb" ? sheet : null),
+      hasPrices: () => true,
+      invoice: INVOICE,
+      lines: [obs(), obs({ id: "o2", docLineId: "l2", catalogItemId: "item-screws" })],
+      names: () => names,
+    });
+    expect([...r.priced]).toEqual(["o1"]);
+    expect(r.alerts).toEqual([]);
+  });
+
+  it("checks an overtime line against the agreed rate times the multiplier", () => {
+    const rate = { ...BUNDLE, vendorUom: "hour", price: "80.0000", stdPerVendorUom: null };
+    const hours = (price: string, description: string) =>
+      checkContract({
+        vendorId: "v1",
+        vendorName: "Northline",
+        contracts: [{ ...C, overtimeMultiplier: "1.50" }],
+        agreedFor: () => rate,
+        hasPrices: () => true,
+        invoice: INVOICE,
+        lines: [obs({ standardUom: "hour", unitPriceStd: price, qtyStd: "4.0000" })],
+        names: () => names,
+        describe: () => description,
+      }).alerts;
+    // Time and a half at the agreed rate is no variance.
+    expect(hours("120.0000", "Lead installer, overtime")).toEqual([]);
+    // Billed above it: $10.00 an hour over on 4 hours.
+    const [over] = hours("130.0000", "Lead installer OT");
+    expect(over).toMatchObject({
+      kind: "above_contract",
+      dollarImpact: "40.0000",
+      title: "Baltic birch 3/4in above the agreed overtime rate at Northline",
+      facts: { overtime: true, overtimeMultiplier: "1.5000" },
+    });
+    // The same price on a regular line is $40.00 an hour over.
+    expect(hours("120.0000", "Lead installer")[0]).toMatchObject({
+      kind: "above_contract",
+      dollarImpact: "160.0000",
+    });
+    // No multiplier on the contract: an overtime line is checked against the rate itself.
+    expect(
+      checkContract({
+        vendorId: "v1",
+        vendorName: "Northline",
+        contracts: [C],
+        agreedFor: () => rate,
+        hasPrices: () => true,
+        invoice: INVOICE,
+        lines: [obs({ standardUom: "hour", unitPriceStd: "120.0000", qtyStd: "4.0000" })],
+        names: () => names,
+        describe: () => "overtime",
+      }).alerts[0],
+    ).toMatchObject({ kind: "above_contract", dollarImpact: "160.0000" });
+  });
+
+  it("notes spend near a not-to-exceed amount once, and past it with the amount over", () => {
+    const cap = (spentBefore: string, total: string) =>
+      checkContract({
+        vendorId: "v1",
+        vendorName: "Northline",
+        contracts: [{ ...C, notToExceedAmount: "10000.0000" }],
+        agreedFor: () => null,
+        hasPrices: () => false,
+        invoice: { ...INVOICE, total },
+        lines: [],
+        names: () => names,
+        spentBefore,
+      }).alerts.filter((a) => a.kind === "contract_cap");
+    expect(cap("5000", "2999.99")).toEqual([]);
+    const [near] = cap("5000", "3000");
+    expect(near).toMatchObject({
+      severity: "warning",
+      dollarImpact: null,
+      title: 'Northline is at 80% of the not-to-exceed amount in "2027 supply agreement"',
+      facts: { level: "near", spent: "8000.0000", cap: "10000.0000" },
+    });
+    const [over] = cap("9500", "1000");
+    expect(over).toMatchObject({
+      severity: "critical",
+      dollarImpact: "500.0000",
+      facts: { level: "over" },
+    });
+    // Already past it: this invoice's whole total is over.
+    expect(cap("12000", "1000")[0]?.dollarImpact).toBe("1000.0000");
+    expect(contractDedupeKey(near as never)).toBe("materials:contract_cap:v1:c-2027:near");
+    expect(contractDedupeKey(over as never)).toBe("materials:contract_cap:v1:c-2027:over");
   });
 
   it("adds up one item's variances on an invoice before the one alert stands (audit 7.11)", () => {

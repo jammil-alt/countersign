@@ -111,6 +111,9 @@ Next:
   - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
   - Vendor manager: the person-decision title lists every possible reason, not the actual one.
   - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
+- [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
+  (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
+  waits on #890 (migration 0110) and the contract-analysis PR reaching staging (`docs/plan.md` §1.253).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
@@ -703,6 +706,14 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
+  delivery later than the contract's lead time is a claim, but needs the order and receipt dates.
+- **Remind before a contract renews or its notice period starts** (2026-12-01, contract analysis):
+  auto-renewing contracts are easy to miss.
+- **Hold a price list import to the contract's price hold and yearly increase cap** (2026-12-01,
+  contract analysis): an increase past the cap would be caught before it is paid.
+- **Check expenses and call-out minimums on labor invoices** (2026-12-01, contract analysis):
+  needs invoice lines read as expenses or visits first.
 - **Store each RFQ's lines and delivery date as columns** (2026-12-01, #862): today the lines are
   worked out again from vendor history, and a lead time taken from a date drifts if compare runs
   days after the quote.

@@ -154,7 +154,7 @@ export type ExpenseTerm = (typeof EXPENSE_TERMS)[number];
 export interface OtherTerm {
   topic: string;
   text: string;
-  page?: number | null;
+  page?: number | null | undefined;
 }
 
 /**
