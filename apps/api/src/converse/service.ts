@@ -1067,21 +1067,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         let heldUntil: Date | null = null;
         for (const c of candidates) {
           // One at a time per person (§1.66): no other open reach-out or conversation to them.
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reach:${c.id}`}))`);
-          const [busy] = await tx
-            .select({ id: reachOut.id })
-            .from(reachOut)
-            .where(
-              and(
-                eq(reachOut.tenantId, info.tenantId),
-                eq(reachOut.contactId, c.id),
-                ne(reachOut.status, "ended"),
-                // The day's limit notice waits for a RESET, not for an answer to anything.
-                sql`${reachOut.subject} not like 'limit:%'`,
-              ),
-            )
-            .limit(1);
-          if (busy) {
+          if (await busyWith(tx, info.tenantId, c.id)) {
             refusal ??= {
               who: c,
               reason: "already waiting on them: another reach-out or conversation is open",
@@ -1319,6 +1305,13 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         },
       };
       const made = await withTenant(db, info.tenantId, async (tx) => {
+        // The check above ran in its own transaction, before the opening turn; its lock ended
+        // with it. Checked again under the lock in the one that opens the conversation, so two
+        // conversations with one person can't both pass (staging, 2026-12-01). Our own first
+        // message, from a retry, isn't another conversation: the insert below finds it.
+        if (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key))) {
+          return "busy" as const;
+        }
         const [row] = await tx
           .insert(reachOut)
           .values({
@@ -1410,6 +1403,19 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           .returning();
         return withItem ?? row;
       });
+      if (made === "busy") {
+        return {
+          kind: "done",
+          output: {
+            ...refusedOutput(
+              input,
+              { id: setup.contactId, name: setup.contactName },
+              "already waiting on them: another reach-out or conversation is open",
+            ),
+            costUsd: r.costUsd,
+          },
+        };
+      }
       // Owner, 2026-11-30: the day's notice, once (reach/service.ts).
       if (made && started.heldUntil) await sendLimitNotice({ ...deps }, made, now);
       if (!made || made.status === "awaiting_approval") return advance(place);
@@ -1646,6 +1652,35 @@ export async function conversationRoute(
 
 /** The inbox subject of a conversation handed to a person. */
 export const CONVERSE_HANDOVER_SUBJECT = "conversation_handover";
+
+/**
+ * Whether another reach-out or conversation to the person is open, under the per-person lock
+ * (held to the end of `tx`): one at a time per person (§1.66). `except` is a conversation's own
+ * subject.
+ */
+async function busyWith(
+  tx: Tx,
+  tenantId: string,
+  contactId: string,
+  except?: string,
+): Promise<boolean> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reach:${contactId}`}))`);
+  const [busy] = await tx
+    .select({ id: reachOut.id })
+    .from(reachOut)
+    .where(
+      and(
+        eq(reachOut.tenantId, tenantId),
+        eq(reachOut.contactId, contactId),
+        ne(reachOut.status, "ended"),
+        // The day's limit notice waits for a RESET, not for an answer to anything.
+        sql`${reachOut.subject} not like 'limit:%'`,
+        ...(except ? [ne(reachOut.subject, except)] : []),
+      ),
+    )
+    .limit(1);
+  return busy !== undefined;
+}
 
 function refusedOutput(
   input: ConverseInput,

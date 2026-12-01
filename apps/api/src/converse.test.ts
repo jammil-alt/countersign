@@ -723,6 +723,41 @@ describe.skipIf(!h)("conversations through the API", () => {
     });
   });
 
+  it("opens one of two conversations started together with one person, never both", async () => {
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const RAE = "+15555550199";
+    const rae = await newContact({ name: "Rae Race", phone: RAE, whatsapp: RAE, consent });
+    const { agentId } = await makeAgent("purchasing-race");
+    await textIn(RAE, "Need a quote");
+    const runs = [await startRun(agentId, rae, "REQ-R1"), await startRun(agentId, rae, "REQ-R2")];
+    model = new FakeModel([
+      turn({ action: "ask", message: "Which items do you need?" }),
+      turn({ action: "ask", message: "Which items do you need?" }),
+    ]);
+    // Both pass the first check before either opens its message. The one that opens waits for
+    // its signature until the other run ends (refused, once checked again under the lock), then
+    // is turned down; were both opened, both would wait here until the timer.
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+      setTimeout(r, 3000);
+    });
+    const step = () =>
+      new FakeWorkflowStep(async (_name, type) => {
+        if (!type.startsWith("inbox-")) throw new Error(`unexpected wait ${type}`);
+        await gate;
+        return resolveItem(type, { decision: "reject" }, admin("a"));
+      });
+    await Promise.all(
+      runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step())).finally(release)),
+    );
+    const outcomes = await Promise.all(
+      runs.map(async (p) => (await stepOutput(p.runId, "talk"))?.outcome),
+    );
+    expect(outcomes.sort()).toEqual(["declined", "not_allowed"]);
+    expect(sentTo(RAE)).toHaveLength(0);
+  });
+
   it("routes a reply to the conversation, not another reach-out; one at a time per person", async () => {
     const { agentId } = await makeAgent("purchasing-route");
     await textIn(DANA, "One more thing to order");
