@@ -181,3 +181,28 @@ export function usd(amount: string | null | undefined): string {
     return `$${amount}`;
   }
 }
+
+/**
+ * When something last ran, short enough to line up in a column (owner, 2026-12-01): today its time,
+ * then "1d ago" to "7d ago", then whole weeks rounded down ("2w ago" for 17 days).
+ */
+export function lastRunWords(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  if (days <= 0) return at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (days <= 7) return `${days}d ago`;
+  return `${Math.floor(days / 7)}w ago`;
+}
+
+/** The exact date and time, for a tooltip: "Mon, Dec 1, 2026, 10:42 AM". */
+export function fullTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}

@@ -65,7 +65,8 @@ number; Basic auth; form bodies), all UNCHECKED there too. In addition:
 |---|---|
 | Inbound texts are POSTed to the number's `SmsUrl` with `AccountSid`, `From`, `To` and `Body`, signed with `X-Twilio-Signature` over the exact `SmsUrl` and the sorted parameters, using the **subaccount's** auth token. | `POST /twilio/sms/:identityId` checks the signature over `MFA_ORIGIN` + path with `MFA_TWILIO_AUTH_TOKEN`, and that `AccountSid` is `MFA_TWILIO_ACCOUNT_SID`. The algorithm itself reproduces Twilio's documented example (`twilio.test.ts`). |
 | `From` for a short code is its digits (`22395`), and for a long code is E.164. | A wait's `sender` is compared with `From` after removing spaces and punctuation, so the site's sender must be written the way Twilio reports it. |
-| A US local number can receive texts from short codes without A2P 10DLC registration (registration is for sending). | Identities only receive. |
+| A US local number can receive texts from short codes without A2P 10DLC registration (registration is for sending). | Identities receive codes. |
+| A text sent with `POST /Messages.json` (`From`, `To`, `Body`) from an identity's number reaches a US mobile. Carriers may block or filter texts from an unregistered 10DLC number; Twilio still answers 201 and the failure shows only in the message's status. | `ask` (a `person` site): the person is asked for the code. If the text never arrives they still have the site's own text and can forward it to the agent's number within the wait. Check on staging; register the codes subaccount for A2P if the ask is filtered. |
 | Releasing a number is `DELETE /IncomingPhoneNumbers/{PN}.json`; a 404 means it is already gone. | `deleteIdentity` releases the number and reports `phoneReleased`. |
 
 ### Durable Objects

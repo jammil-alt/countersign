@@ -1,8 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
-import { DataBlock, FieldsView, StepDataList, stepChipState, tableColumns } from "./StepPanel";
+import { describe, expect, it, vi } from "vitest";
+import { SideSheet } from "../ui/sheet";
+import {
+  DataBlock,
+  FieldsView,
+  StepDataList,
+  stepChipState,
+  summaryColumns,
+  tableColumns,
+} from "./StepPanel";
 
 const wrap = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -42,8 +50,81 @@ describe("step panel data", () => {
   });
 
   it("cuts a long list and says how many more", () => {
-    wrap(<FieldsView value={Array.from({ length: 25 }, (_, i) => ({ n: i, more: { x: i } }))} />);
+    wrap(<FieldsView value={Array.from({ length: 25 }, (_, i) => [i, { x: i }])} />);
     expect(screen.getByText("and 5 more")).toBeInTheDocument();
+  });
+
+  // Staging, 2026-12-01: a step's invoice lines read as one card of nine fields per line.
+  it("sums up records with many fields in a short table, the whole a click away", async () => {
+    const user = userEvent.setup();
+    const line = (n: number) => ({
+      qty: 20 + n,
+      uom: "sheet",
+      page: 1,
+      lineNo: n,
+      discount: null,
+      extPrice: "1296.0000",
+      unitPrice: "64.8000",
+      vendorSku: `NF-BB3${n}`,
+      description: `Baltic birch 3/4 BB/BB 5x5 #${n}`,
+      recordId: "00000000-0000-4000-8000-0000000f5001",
+    });
+    const lines = Array.from({ length: 12 }, (_, i) => line(i + 1));
+    expect(summaryColumns(lines, Object.keys(lines[0] ?? {}))).toEqual([
+      "description",
+      "qty",
+      "unitPrice",
+      "extPrice",
+    ]);
+    wrap(<FieldsView value={{ lines }} />);
+    const summary = screen.getByTestId("step-data-summary");
+    const head = within(summary)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(head).toEqual(["Description", "Qty", "Unit price", "Ext price"]);
+    expect(within(summary).getAllByRole("row")).toHaveLength(11);
+    expect(summary).toHaveTextContent("12 rows · Showing 4 of 10 columns");
+
+    await user.click(screen.getByTestId("step-data-open-table"));
+    const full = screen.getByTestId("step-data-full-table");
+    expect(within(full).getByRole("heading", { name: "Lines" })).toBeInTheDocument();
+    const fullHead = within(full)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(fullHead).toHaveLength(10);
+    expect(fullHead.slice(0, 5)).toEqual(["Description", "Qty", "Unit price", "Ext price", "Uom"]);
+    expect(within(full).getAllByRole("row")).toHaveLength(13);
+    expect(full).toHaveTextContent("NF-BB312");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("step-data-full-table")).toBeNull();
+    await user.click(screen.getByTestId("step-data-open-table"));
+    await user.click(screen.getByTestId("step-data-full-table-back"));
+    expect(screen.queryByTestId("step-data-full-table")).toBeNull();
+  });
+
+  it("closes the full table on Esc, not the step's sheet under it", async () => {
+    const user = userEvent.setup();
+    const closed = vi.fn();
+    const lines = Array.from({ length: 3 }, (_, i) => ({
+      a: i,
+      b: i,
+      c: i,
+      d: i,
+      e: i,
+      f: i,
+      g: i,
+    }));
+    wrap(
+      <SideSheet title="Step" onClose={closed}>
+        <FieldsView value={{ lines }} />
+      </SideSheet>,
+    );
+    await user.click(screen.getByTestId("step-data-open-table"));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByTestId("step-data-full-table")).toBeNull();
+    expect(closed).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(closed).toHaveBeenCalledOnce();
   });
 
   it("puts the raw JSON behind a toggle, and says when nothing was recorded", async () => {

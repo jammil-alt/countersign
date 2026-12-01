@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BrowserSiteProfile, BrowserSiteSlug, BrowserStricter, BrowserTier } from "../browser/site";
 import { isUuid } from "../ids";
+import { E164 } from "../messaging/rules";
 import { defineRoute } from "./contract";
 
 // Browser connections, phase 3 of Access (ARCHITECTURE §6.10, docs/plan.md §1.26). The operator
@@ -37,8 +38,9 @@ export const BrowserSiteView = z.object({
 });
 export type BrowserSiteView = z.infer<typeof BrowserSiteView>;
 
-/** Notes are required when the tier is set: who checked the site's terms, and when. */
-const TierNotes = z.string().trim().min(3).max(2000);
+// DECISION (owner, 2026-12-01): we don't check a site's terms; the client is responsible for them
+// and gives us permission when it sets a login up. Notes are optional: why this tier, anything odd.
+const TierNotes = z.string().trim().max(2000).default("");
 
 export const CreateBrowserSite = z.strictObject({
   slug: BrowserSiteSlug,
@@ -51,7 +53,11 @@ export const NewBrowserSiteVersion = z.strictObject({
   profile: BrowserSiteProfile,
   changeNote: z.string().trim().max(500).optional(),
 });
-export const SetBrowserSiteTier = z.strictObject({ tier: BrowserTier, notes: TierNotes });
+/** Setting a tier without a note keeps the site's notes as they are. */
+export const SetBrowserSiteTier = z.strictObject({
+  tier: BrowserTier,
+  notes: z.string().trim().max(2000).optional(),
+});
 
 /** A site the client admin may set a browser connection up on (never a blocked one). */
 export const BrowserSiteOffer = z.object({
@@ -59,7 +65,7 @@ export const BrowserSiteOffer = z.object({
   name: z.string(),
   tier: BrowserTier,
   /** How the site sends its second factor, so the form can ask for an authenticator key. */
-  secondFactor: z.enum(["none", "totp", "sms", "email"]),
+  secondFactor: z.enum(["none", "totp", "sms", "email", "person"]),
 });
 export type BrowserSiteOffer = z.infer<typeof BrowserSiteOffer>;
 
@@ -86,6 +92,11 @@ export const SetUpBrowserConnection = z.strictObject({
    * when the agent account turns it on. Passed straight to the code service, never stored here.
    */
   authenticator: z.string().trim().max(2048).optional(),
+  /**
+   * For sites whose second factor is `person`: the mobile the site texts its code to, which we
+   * text to ask for it.
+   */
+  personPhone: E164.optional(),
 });
 export type SetUpBrowserConnection = z.infer<typeof SetUpBrowserConnection>;
 

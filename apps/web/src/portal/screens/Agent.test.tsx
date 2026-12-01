@@ -284,6 +284,19 @@ describe("the agent page", () => {
         items: [
           inboxItem("i1", SVC, "Approve the bill for Northline Panel Supply"),
           inboxItem("i2", "other", "Someone else's"),
+          // A go-live sign-off: its trial in numbers and what approving does, under its title.
+          {
+            ...inboxItem("i3", SVC, "Pia going live"),
+            kind: "approval",
+            payload: {
+              goLive: {
+                agentId: SVC,
+                summary: { runs: 4, failed: 1, changesMade: 2, signed: 2, rejected: 0 },
+                text: "In its trial: 4 runs (1 failed), 2 changes made, 2 approved, 0 rejected.",
+                ask: "Approve and it works on its own within the permissions you set.",
+              },
+            },
+          },
         ],
       }),
       "GET /api/table": () => TABLE,
@@ -340,8 +353,14 @@ describe("the agent page", () => {
       "href",
       "/inbox?item=i1",
     );
+    expect(action).toHaveTextContent("Asked");
     // Another agent's item is not this one's.
     expect(screen.queryByTestId("agent-action-i2")).toBeNull();
+    expect(screen.getByTestId("agent-action-i3-line")).toHaveTextContent(
+      "In its trial: 4 runs (1 failed), 2 changes made, 2 approved, 0 rejected. Approve and it works on its own",
+    );
+    // Its id, under what it does, to copy (owner, 2026-12-01).
+    expect(screen.getByTestId("agent-id")).toHaveTextContent(SVC);
     // The runs sit beside the action items, not under them.
     expect(screen.getByTestId("agent-recent").closest(".ui-split__main")).not.toBeNull();
     expect(screen.getByTestId("agent-actions").closest(".ui-split__rail")).not.toBeNull();

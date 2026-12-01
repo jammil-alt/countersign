@@ -281,11 +281,14 @@ describe.skipIf(!h)("browser connections through the API", () => {
           })
         ).status,
       ).toBe(409);
-      // A tier needs its note.
-      expect(
-        (await H.call(OPERATOR, "PUT", "/api/ops/browser-sites/supplier/tier", { tier: "medium" }))
-          .status,
-      ).toBe(400);
+      // A tier needs no note (owner, 2026-12-01); without one the site's notes stay.
+      const noNote = await H.call(OPERATOR, "PUT", "/api/ops/browser-sites/supplier/tier", {
+        tier: "low",
+      });
+      expect(noNote.status, JSON.stringify(noNote.json)).toBe(200);
+      expect(j(noNote.json).site.notes).toBe(
+        "Terms allow automated access (checked by J. M., 2026-11-05)",
+      );
       const keeper = await H.call(OPERATOR, "POST", "/api/ops/browser-sites", {
         slug: "keeper",
         name: "Price lists",
@@ -441,6 +444,44 @@ describe.skipIf(!h)("browser connections through the API", () => {
       expect(
         (await H.call(admin("b"), "PUT", path, { noWrites: true, personSignIn: true })).status,
       ).toBe(404);
+    });
+
+    it("a site that texts the client's own phone takes that number and gives the agent one", async () => {
+      const made = await H.call(OPERATOR, "POST", "/api/ops/browser-sites", {
+        slug: "airline",
+        name: "Airline",
+        tier: "low",
+        notes: "The client's own account",
+        profile: {
+          ...PROFILE,
+          login: {
+            ...PROFILE.login,
+            secondFactor: {
+              kind: "person",
+              pattern: "\\b(\\d{6})\\b",
+              codeField: "#code",
+              codeButton: "#verify",
+            },
+          },
+        },
+      });
+      expect(made.status, JSON.stringify(made.json)).toBe(200);
+      const noPhone = await H.call(admin("a"), "POST", "/api/access/browser", { site: "airline" });
+      expect(noPhone.status).toBe(422);
+      const set = await H.call(admin("a"), "POST", "/api/access/browser", {
+        site: "airline",
+        personPhone: "+15125550111",
+      });
+      expect(set.status, JSON.stringify(set.json)).toBe(200);
+      const [row] = await H.t.db
+        .select()
+        .from(connection)
+        .where(eq(connection.id, j(set.json).connectionId));
+      expect(row?.config).toMatchObject({
+        site: "airline",
+        personPhone: "+15125550111",
+        identity: { phone: expect.stringMatching(/^\+1/) },
+      });
     });
   });
 

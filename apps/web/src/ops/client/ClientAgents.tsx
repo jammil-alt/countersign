@@ -2,16 +2,19 @@
 // in the prototype's style (badge, name, what it does, its status in words, its version and the
 // tools it is bound to), drafts dashed, and New agent. Each card opens the agent's page.
 // Each started one also links to what the client sees of it (§1.163).
+import type { OpsAgentActivity } from "@countersign/core";
 import { Link, useParams } from "react-router-dom";
 import { agentStage } from "../../agents/status";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { connectorName } from "../../inbox/change";
+import { fullTime, lastRunWords } from "../../runs/format";
 import { AgentBadge } from "../../ui/badges";
+import { Clamp } from "../../ui/Clamp";
 import { Columns, Section } from "../../ui/page";
-import { Badge, buttonClass, Card, EmptyState, Tag } from "../../ui/primitives";
+import { Badge, buttonClass, Card, EmptyState, IdCopy, Tag } from "../../ui/primitives";
 import { Skeleton, SkeletonCard } from "../../ui/skeleton";
-import { StatusChip } from "../../ui/status";
+import { RunningCue, StatusChip } from "../../ui/status";
 import { prefetchAgent, useIntent } from "../agents/prefetch";
 import { OPS_PATHS } from "../paths";
 import type { AgentLinkState } from "../screens/AgentPage";
@@ -35,10 +38,15 @@ export function ClientAgentsScreen() {
       }
     >
       {/* v0.19: the area owners above the processes they oversee (ARCHITECTURE §10.15). */}
-      <OwnersSection clientId={clientId} />
+      <Owners clientId={clientId} />
       <Agents clientId={clientId} />
     </ClientFrame>
   );
+}
+
+function Owners({ clientId }: { clientId: string }) {
+  const { data } = useClientPage();
+  return <OwnersSection clientId={clientId} activity={data?.activity} />;
 }
 
 function Agents({ clientId }: { clientId: string }) {
@@ -79,7 +87,13 @@ function Agents({ clientId }: { clientId: string }) {
         <div data-testid="ops-client-agents">
           <Columns count={2}>
             {data.agents.map((a) => (
-              <AgentCard key={a.id} clientId={clientId} agent={a} names={names} />
+              <AgentCard
+                key={a.id}
+                clientId={clientId}
+                agent={a}
+                names={names}
+                activity={data.activity?.find((x) => x.agentId === a.id)}
+              />
             ))}
           </Columns>
         </div>
@@ -92,11 +106,15 @@ function AgentCard({
   clientId,
   agent,
   names,
+  activity,
 }: {
   clientId: string;
   agent: AgentSummary;
   names: Record<string, string>;
+  /** Its runs: when it last ran, and whether a run is going now. */
+  activity: OpsAgentActivity | undefined;
 }) {
+  const last = activity?.lastRun ?? null;
   const connectors = Object.keys(agent.bindings);
   const origin = agent.testCopy
     ? "template test copy"
@@ -126,23 +144,45 @@ function AgentCard({
               </span>
             </span>
           </Link>
-          <StatusChip state={stage.state} testId={`ops-agent-card-${agent.slug}-status`}>
-            {stage.words}
-          </StatusChip>
+          <span className="flex shrink-0 items-center gap-1.5">
+            {/* Owner, 2026-12-01: a spark bouncing round a web of cells while a run is going. */}
+            {last?.status === "running" ? (
+              <RunningCue testId={`ops-agent-card-${agent.slug}-running`} />
+            ) : null}
+            <StatusChip state={stage.state} testId={`ops-agent-card-${agent.slug}-status`}>
+              {stage.words}
+            </StatusChip>
+          </span>
         </div>
         {agent.serviceDescription ? <p className="text-ink">{agent.serviceDescription}</p> : null}
+        {last ? (
+          <p className="text-sm text-ink-muted">
+            Last run{" "}
+            <Clamp
+              lines={1}
+              className="inline"
+              tip={fullTime(last.at)}
+              testId={`ops-agent-card-${agent.slug}-last`}
+            >
+              {lastRunWords(last.at)}
+            </Clamp>
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-1.5">
           {agent.liveVersionId === null ? <Badge tone="neutral">Draft</Badge> : null}
           {connectors.map((c) => (
             <Tag key={c}>{names[c] ?? connectorName(c)}</Tag>
           ))}
         </div>
-        {/* §1.163: the agent's page in the client's portal, read only. */}
-        <ClientViewLink
-          clientId={clientId}
-          agent={agent}
-          className="self-start text-sm text-link hover:underline"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {/* §1.163: the agent's page in the client's portal, read only. */}
+          <ClientViewLink
+            clientId={clientId}
+            agent={agent}
+            className="text-sm text-link hover:underline"
+          />
+          <IdCopy id={agent.id} testId={`ops-agent-card-${agent.slug}-id`} />
+        </div>
       </div>
     </Card>
   );

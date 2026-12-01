@@ -153,8 +153,8 @@ export async function converseTurn(
   const person = "one person (`with` in the conversation's data)";
   // R7: an ended conversation is only read; the words for a live one are unchanged.
   const conversation = req.finished
-    ? `## This conversation\nYou talked with ${person} by ${channelWords}, for ${req.clientName}. It is over: send nothing.\nGoal: ${req.goal}\nRead what was said and answer \`done\` with the result, using only what the person said (\`confirmed: true\` only if they confirmed it). If it isn't there, answer \`give_up\` with the reason.`
-    : `## This conversation\nYou are writing to ${person} by ${channelWords}, for ${req.clientName}.\nGoal: ${req.goal}\nThe first message: ${req.opening}\n${finishing}\nIf you can't reach the goal (they refuse, don't know, or it needs someone else), answer \`give_up\` with the reason; a person takes over.`;
+    ? `## This conversation\nYou talked with ${person} by ${channelWords}, for ${req.clientName}. It is over: send nothing.\nGoal: ${req.goal}\nRead what was said and answer \`done\` with the result, using only what the person said (\`confirmed: true\` only if they confirmed it). If they clearly said they won't or can't do it, answer \`done\` with \`refused: true\` and a result that says so. If it isn't there, answer \`give_up\` with the reason.`
+    : `## This conversation\nYou are writing to ${person} by ${channelWords}, for ${req.clientName}.\nGoal: ${req.goal}\nThe first message: ${req.opening}\n${finishing}\nIf the person clearly says they won't or can't do what the goal asks (for example they can't quote this time), that is their answer: answer \`done\` with \`refused: true\`, a result that records it and a short thank-you as \`closing\`; no confirm is needed. If you can't reach the goal otherwise (they don't know, it isn't clear, or it needs someone else), answer \`give_up\` with the reason; a person takes over.`;
   // B6: a conversation contacts a person, so it reads the contacting people policies too.
   const governance = await readGovernance(
     deps,
@@ -410,7 +410,7 @@ function compact(input: unknown): unknown {
   const keep: Record<string, string[]> = {
     ask: ["message", "subject"],
     confirm: ["message", "result", "subject"],
-    done: ["result", "confirmed", "closing"],
+    done: ["result", "confirmed", "refused", "closing"],
     give_up: ["reason"],
   };
   const fields = typeof i.action === "string" ? keep[i.action] : undefined;

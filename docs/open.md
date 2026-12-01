@@ -78,25 +78,43 @@ Next:
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
 - [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
   item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
-  (`docs/ap-agents-plan.md`).
-  - Vendor manager template: drop the 20-minute sync wait and call `materials.vendor.qbo` with
-    `qboVendorId` and name (#840); read the W-9 and COI in AI steps with output fields (#841); email
-    the requester when the documents aren't in order or a person stops the run; say in the "set up"
-    email whether it was checked or a person's go-ahead.
+  (`docs/ap-agents-plan.md`). Built and on staging; what's left:
+  - Day, hour, month and load units: a fluent review of their words (#855).
+  - Five-agent rebuild on staging (2026-12-01 evening, `docs/ap-agents-plan.md` §0): 4 of 5 scenarios
+    pass; new vendor with new items passes in two runs, not one. Left:
+  - Item pricing analyst: no path when the invoice's totals don't add up as read (record_purchase
+    `not_ready`); check-prices fails the run instead of waiting on the reading's review or skipping.
+  - Item pricing analyst: the bill path (no invoice) records amounts only and has no price check.
+  - AP intake: asks the vendor again when the vendor answers about project or purpose; that question
+    belongs to the client's team or the bookkeeper. Also asks when the message already gives the purpose.
+  - Invoice reading: a "Delivery, per load" line is read as freight, so a per-load unit never reaches
+    the Master item manager; a pack unit (BX) on an item stocked in "each" has no conversion rule.
+  - Nightly catch-up: paused in the Sandbox with a 19-bill backlog until the owner sets how far back
+    it reads [decision].
+  - Agents' record names don't follow `identity.name` ("AP invoice booking" shows "AP intake");
+    `opsTestRun` hides validation errors.
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
-  - Master item manager template: pass the line's `unit` to `materials.catalog.create_item` (#848);
-    give callers one `answers: [{ lineRef, catalogItemId }]` list.
-  - Nightly bill catch-up and AP booking: feed the Master item manager's answers to Backfill's and
-    Register lines' `answers` (#838).
   - Catch-all QuickBooks items ("Materials") act as one vendor item once answered [decision]:
     which QuickBooks items count as a unique id (#838).
-  - Price analyses (compare, digest, alerts) should leave out or treat apart observations marked
-    `amountOnly` (account lines, whose "unit price" is the line amount) (#838).
   - Vendor items made before #838 have no QuickBooks item, so their bill lines are listed for the
     Master item manager once per vendor and QuickBooks item until answered.
-  - Day, hour, month and load units need words in `apps/web/src/i18n` and a fluent review (#848).
+  - Staging test, 2026-12-01: 9 of 10 scenarios pass (templates: Vendor manager v9, Master item
+    manager v22, AP booking v14, Nightly v7). Left: a night with only already-recorded bills, once the
+    Master item manager finishes the first night's 50 lines; scenarios not yet saved as test cases.
+  - Master item manager: names hardware by brand and model only ("Hafele 28204712 nickel"), so later
+    second opinions point every nickel item at it, and asks a person on most lines with no brand.
+  - Master item manager: a billed unit like "per load" becomes "each" on a new `other` item.
+  - Master item manager: a refused create ("hardware needs a model") goes through the area owner's
+    retry instead of straight to asking for the detail.
+  - AP booking: freight, surcharges and tax aren't in the invoice reading's lines, so they never reach
+    the master data (the owner wants all spend there).
+  - AP booking: a second invoice from the same sender while her first conversation is open can't ask
+    her ("already waiting"); it uses its 3 rounds and goes to the bookkeeper.
+  - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
+  - Vendor manager: the person-decision title lists every possible reason, not the actual one.
+  - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
@@ -238,6 +256,19 @@ Next:
   - [ ] A conversation that ended short (`not_found`, nothing could be sent) or succeeded under
     `checkpoints` or `all` isn't reviewed; a retry can't change an ended one [decision].
   - [ ] Run a failing Contact step's retry on staging [check].
+
+- [ ] **Material quotes agent: wire the coverage and the requester's answers** (scenarios,
+  2026-12-01, #862): add forks on `materials.quote.create`'s `uncovered`/`thinLines` and
+  `materials.quote.compare`'s `thinLines`, pass `neededBy`/`fulfillment`/`deliverTo` to
+  `materials.request.update-lines`, and tell the recommendation never to pick a vendor that misses
+  the needed-by date when one that meets it quoted (draft v23); then rerun the three scenarios
+  [agent].
+- [ ] **A request line with no catalog item gets no RFQ** (#862): it comes back in `uncovered`;
+  decide whether a person can send a line to a vendor they name [decision].
+- [ ] **Edgebanding in rolls vs linear feet isn't compared** (scenarios, 2026-12-01): needs a
+  conversion rule per vendor item (a 250 ft roll) under invariant 7 [decision].
+- [ ] **A requester's reply to the quote recommendation goes nowhere**: the email has no reply
+  address [decision].
 
 ## Where things stand
 
@@ -450,7 +481,7 @@ owner's account and keys, then one pass of "To verify" against the real service.
 | ElevenLabs | about 40 | Account, key, webhook secret; its own workspace (§14.4). |
 | Texts and calls, all three | | **Legal review** before any live call or text: consent, calling hours, recording consent, AI disclosure; the relationship basis (§1.97) and the texting sign-up (§1.98) under the TCPA and CTIA. |
 | Code service (`apps/mfa`) | | Confirm the domains; Email Routing for `agents.staging.mezonas.com`; the codes Twilio subaccount; email codes on (`apps/mfa/NOTES.md`). |
-| Browser logins (`browser`) | | Browser Run on; the first real low-tier site; legal review of agent accounts. |
+| Browser logins (`browser`) | | The first real low-tier site (Browser Run is on for staging: the browser service deploys with its binding); legal review of agent accounts; a `person` site's ask text reaching a US mobile from the codes number (A2P, `apps/mfa/NOTES.md`). |
 | Plaid (`bankfeed`) | 29 | §4 (K1–K3); BAA (until then not for HIPAA clients). |
 | Ramp (`ramp`) | about 19 | Developer app, `RAMP_*`. |
 | BILL (`billcom`) | 8 | A developer key (sandbox first), a dedicated BILL user entered by the client admin; production after BILL's review. Decide: our user's BILL role; BILL on the subprocessors page; its BAA; whether payments stay off (`billcom.payment.create` is refused until BILL's trusted session goes through the code service). |
@@ -676,6 +707,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Store each RFQ's lines and delivery date as columns** (2026-12-01, #862): today the lines are
+  worked out again from vendor history, and a lead time taken from a date drifts if compare runs
+  days after the quote.
+- **Watch the Worker's startup time** (2026-12-01, #862): one quick deploy was refused for "Script
+  startup exceeded CPU time limit" and passed on retry; near the limit, a deploy may fail for real.
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
@@ -683,6 +719,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
   changes recorded Builder fixtures (2026-12-01).
+- **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
+  client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
+  high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).
 - **W-9 and COI deadline in business days**: a business-hours clock, so "5 business days" isn't
   7 calendar days (2026-12-01, AP agents session 1).
 - **A Sandbox test reply matched by its reference**: a reply without the reply address is matched

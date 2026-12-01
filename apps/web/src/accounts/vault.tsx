@@ -3,7 +3,12 @@
 // secret), and each agent that can use it with what. The client admin enters a login (write-only),
 // sets a website login up, tightens or revokes an agent's access (never loosens: only we do), and
 // disconnects; a client user sees all of it read-only. The API enforces the same rules.
-import type { GrantLimits, PermissionLevel, Verb } from "@countersign/core";
+import {
+  type GrantLimits,
+  normalizePhone,
+  type PermissionLevel,
+  type Verb,
+} from "@countersign/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isApiError, type ResponseOf } from "../api/client";
 import { apiRoutes } from "../api/routes";
@@ -426,8 +431,14 @@ export function BrowserSetupCard({
   const [authenticator, setAuthenticator] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [phone, setPhone] = useState("");
   const needsAuthenticator = site.secondFactor === "totp";
-  const ready = confirmed && (!needsAuthenticator || authenticator.trim().length > 0);
+  const needsPhone = site.secondFactor === "person";
+  const personPhone = needsPhone ? normalizePhone(phone) : null;
+  const ready =
+    confirmed &&
+    (!needsAuthenticator || authenticator.trim().length > 0) &&
+    (!needsPhone || personPhone !== null);
 
   async function setUp() {
     setBusy(true);
@@ -437,6 +448,7 @@ export function BrowserSetupCard({
         body: {
           site: site.slug,
           ...(needsAuthenticator ? { authenticator: authenticator.trim() } : {}),
+          ...(personPhone ? { personPhone } : {}),
         },
       });
       setAuthenticator("");
@@ -471,6 +483,17 @@ export function BrowserSetupCard({
             autoComplete="off"
             value={authenticator}
             onChange={(e) => setAuthenticator(e.target.value)}
+          />
+        </Field>
+      ) : null}
+      {needsPhone ? (
+        <Field label={t("vault.browser.personPhone")} hint={t("vault.browser.personPhoneHint")}>
+          <TextInput
+            data-testid="vault-browser-person-phone"
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
       ) : null}

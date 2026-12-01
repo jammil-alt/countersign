@@ -5,6 +5,7 @@
 
 import { bundleActionAreas, type ToolRegistry } from "@countersign/agents";
 import {
+  ACCOUNT_AGENT_SLUG,
   defaultOwnerDefinition,
   nextOwnerName,
   type OwnerArea,
@@ -153,7 +154,11 @@ export async function ownerMemory(
   return rows.map((r) => r.note);
 }
 
-/** A client's processes (its client agents, test copies left out), each with its area. */
+/**
+ * A client's processes (its client agents, test copies left out), each with its area. Sloan, the
+ * client's account agent, is no process (staging, 2026-12-01: "Sloan is not really an agent"): no
+ * owner watches it.
+ */
 export async function processesOf(
   tx: Tx,
   tenantId: string,
@@ -182,6 +187,7 @@ export async function processesOf(
         eq(agent.kind, "client"),
         eq(agent.testCopy, false),
         ne(agent.status, "disabled"),
+        ne(agent.slug, ACCOUNT_AGENT_SLUG),
       ),
     )
     .orderBy(asc(agent.name));

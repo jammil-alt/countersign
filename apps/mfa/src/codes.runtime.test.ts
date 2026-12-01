@@ -536,6 +536,73 @@ describe("texted codes", () => {
     expect(await codes.claim(claim)).toEqual({ ok: true, value: { status: "expired" } });
   });
 
+  it("asks the person a wait is from for the code, and takes it from their reply", async () => {
+    const id = await withPhone();
+    const opened = await codes.openWait({
+      tenantId: TENANT,
+      identityId: id.id,
+      siteKey: "airline",
+      channel: "sms",
+      sender: "+15550002222",
+      pattern: "\\b(\\d{6})\\b",
+    });
+    if (!opened.ok) throw new Error(opened.error.message);
+    const sent: URLSearchParams[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      expect(String(input)).toContain("/Messages.json");
+      sent.push(new URLSearchParams(String(init?.body)));
+      return Response.json({ sid: "SM1" }, { status: 201 });
+    });
+    const ask = { tenantId: TENANT, identityId: id.id, waitId: opened.value.waitId };
+    expect(await codes.ask({ ...ask, siteName: "Airline" })).toEqual({
+      ok: true,
+      value: { sent: true },
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.get("From")).toBe("+14155550123");
+    expect(sent[0]?.get("To")).toBe("+15550002222");
+    expect(sent[0]?.get("Body")).toContain("Airline just sent you a sign-in code");
+    // Another client can't make us text anyone.
+    expect(await codes.ask({ ...ask, tenantId: OTHER, siteName: "Airline" })).toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+    vi.mocked(globalThis.fetch).mockRestore();
+    const reply = {
+      AccountSid: "AC00000000000000000000000000000000",
+      From: "+15550002222",
+      To: "+14155550123",
+      Body: "It's 135790",
+    };
+    expect((await text(id.id, reply)).status).toBe(200);
+    expect(await codes.claim(ask)).toEqual({ ok: true, value: { status: "code", code: "135790" } });
+    // The wait is closed: nothing more to ask for.
+    expect(await codes.ask({ ...ask, siteName: "Airline" })).toMatchObject({
+      ok: false,
+      error: { code: "not_found" },
+    });
+  });
+
+  it("never asks a short code or an email wait for a code", async () => {
+    const id = await withPhone();
+    const opened = await codes.openWait({
+      tenantId: TENANT,
+      identityId: id.id,
+      siteKey: "acme",
+      channel: "sms",
+      sender: "22395",
+      pattern: "(\\d{6})",
+    });
+    if (!opened.ok) throw new Error(opened.error.message);
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const ask = { tenantId: TENANT, identityId: id.id, waitId: opened.value.waitId };
+    expect(await codes.ask({ ...ask, siteName: "Acme" })).toMatchObject({
+      ok: false,
+      error: { code: "invalid" },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("refuses a text with a bad signature", async () => {
     const id = await withPhone();
     const opened = await codes.openWait({

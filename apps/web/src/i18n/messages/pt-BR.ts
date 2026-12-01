@@ -502,6 +502,13 @@ export const ptBR: Messages = {
   "stepPanel.raw.show": "Ver dados brutos",
   "stepPanel.raw.hide": "Ocultar dados brutos",
   "stepPanel.more": { one: "e mais {count}", other: "e mais {count}" },
+  "stepPanel.table.open": "Abrir a tabela completa",
+  "stepPanel.table.back": "Voltar à etapa",
+  "stepPanel.table.rows": { one: "{count} linha", other: "{count} linhas" },
+  "stepPanel.table.columns": {
+    one: "{shown} de {count} coluna",
+    other: "{shown} de {count} colunas",
+  },
   "stepPanel.checks": "Verificações e aprovações",
   "stepPanel.changes": "Alterações nas suas ferramentas",
   "stepPanel.data.records": "Registros",
@@ -688,7 +695,10 @@ export const ptBR: Messages = {
   "vault.browser.tierHelp.high": "Uma pessoa entra. Isso ainda não está disponível.",
   "vault.browser.tierHelp.blocked": "Os agentes nunca entram neste site.",
   "vault.browser.confirm":
-    "A conta que criamos para o agente é nossa, e os termos do site permitem acesso automatizado.",
+    "Esta conta é nossa e damos permissão à Mezonas para entrar nela por nós. Cabe a nós verificar se os termos do site permitem isso: a Mezonas não verifica.",
+  "vault.browser.personPhone": "Seu número de celular",
+  "vault.browser.personPhoneHint":
+    "O número para o qual o site envia o código de acesso, com o código do país (+55 …). Quando ele enviar, mandaremos uma mensagem do número do nosso agente pedindo o código: responda com ele.",
   "vault.browser.authenticator": "Link de configuração do autenticador",
   "vault.browser.authenticatorHint":
     "O link otpauth:// que o site mostra quando você ativa um app autenticador para a conta do agente.",
@@ -2643,6 +2653,7 @@ export const ptBR: Messages = {
   "agent.recentRuns": "Execuções recentes",
   "agent.allRuns": "Todas as execuções",
   "agent.actionItems": "Pendências",
+  "agent.actionAsked": "Pedido em {date}",
   "agent.noActionItems": "Nada de {name} espera por você.",
   "agent.documents": "Documentos",
   "agent.documentsAll": "Todos os documentos",

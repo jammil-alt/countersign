@@ -161,6 +161,10 @@ export interface SignInInput {
   tab: BrowserTab;
   profile: BrowserSiteProfile;
   siteKey: string;
+  /** The site's name, in the text that asks a person for a code. */
+  siteName: string;
+  /** For a `person` second factor: the client's mobile the site texts its code to. */
+  personPhone: string | null;
   username: string;
   password: string;
   identityId: string | null;
@@ -173,6 +177,8 @@ export interface SignInInput {
 
 /** How long a sign-in's wait for a code stays open at the code service. */
 const WAIT_SECONDS = 180;
+/** A person reading a text and answering it takes longer: the code service's longest wait. */
+const PERSON_WAIT_SECONDS = 300;
 
 async function openWait(input: SignInInput) {
   const factor = input.profile.login.secondFactor;
@@ -183,13 +189,28 @@ async function openWait(input: SignInInput) {
   if (!input.identityId) {
     throw new BrowserRefused("this browser login has no agent identity for its codes");
   }
-  const base = { identityId: input.identityId, siteKey: input.siteKey, ttlSeconds: WAIT_SECONDS };
+  if (factor.kind === "person" && !input.personPhone) {
+    throw new BrowserRefused("this site texts its code to a person, and no number is set up");
+  }
+  const base = {
+    identityId: input.identityId,
+    siteKey: input.siteKey,
+    ttlSeconds: factor.kind === "person" ? PERSON_WAIT_SECONDS : WAIT_SECONDS,
+  };
   let wait: Awaited<ReturnType<BrowserCodesPort["openWait"]>>;
   try {
     wait = await input.codes.openWait(
       factor.kind === "totp"
         ? { ...base, channel: "totp" }
-        : { ...base, channel: factor.kind, sender: factor.sender, pattern: factor.pattern },
+        : factor.kind === "person"
+          ? // The person's reply, or the site's text forwarded, comes from their own number.
+            {
+              ...base,
+              channel: "sms",
+              sender: input.personPhone as string,
+              pattern: factor.pattern,
+            }
+          : { ...base, channel: factor.kind, sender: factor.sender, pattern: factor.pattern },
     );
   } catch (error) {
     throw codesUnavailable(error);
@@ -206,7 +227,15 @@ type OpenWait = { waitId: string; identityId: string; codes: BrowserCodesPort };
  */
 async function claimCode(wait: OpenWait, input: SignInInput): Promise<string | null> {
   let failed: unknown = null;
-  for (let i = 0; i < input.poll.attempts; i++) {
+  const factor = input.profile.login.secondFactor;
+  // A person has the whole wait to answer; the browser is touched each round so Browser Run
+  // doesn't close it as idle meanwhile.
+  const person = factor.kind === "person";
+  const attempts = person
+    ? Math.max(input.poll.attempts, Math.ceil((PERSON_WAIT_SECONDS * 1000) / input.poll.intervalMs))
+    : input.poll.attempts;
+  for (let i = 0; i < attempts; i++) {
+    if (person && i > 0) await input.tab.has(factor.codeField).catch(() => false);
     try {
       const r = await wait.codes.claim({ identityId: wait.identityId, waitId: wait.waitId });
       if (r.status === "code") return r.code;
@@ -294,6 +323,13 @@ async function submitLogin(
       throw new SignInFailed(
         "the site did not ask for a code and did not sign in; the username or password may be wrong",
       );
+    }
+    if (factor.kind === "person") {
+      // DECISION: a failed ask doesn't stop the sign-in: the person still got the site's own text
+      // and may forward it to the agent's number within the wait.
+      await wait.codes
+        .ask({ identityId: wait.identityId, waitId: wait.waitId, siteName: input.siteName })
+        .catch(() => undefined);
     }
     const code = await claimCode(wait, input);
     if (code === null) throw new SignInFailed("no sign-in code arrived in time");

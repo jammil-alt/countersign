@@ -841,6 +841,10 @@ describe.skipIf(!h)("MCP server", () => {
       const inbox = await tool(opToken, "inbox_list");
       expect(inbox.isError).toBe(false);
       expect(inbox.data()).toEqual({ items: expect.any(Array) });
+      // Each item carries the fingerprint an answer sends, taken from the whole item.
+      for (const item of inbox.data().items as { fingerprint: string }[]) {
+        expect(item.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      }
       const records = await tool(opToken, "records_search", { client: H.A.tenantId, q: "oak" });
       expect(records.isError, records.text).toBe(false);
       expect(records.data()).toMatchObject({ counts: expect.any(Object) });

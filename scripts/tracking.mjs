@@ -9,7 +9,8 @@
 //                                      with Status, Area and Kind set from the facts: closed → Done,
 //                                      §17 → Later, named by an open PR ("Part of #12", "Closes #12")
 //                                      → In progress, else To do. Each open PR is a card In progress
-//                                      too, Done once closed, so work outside open.md shows.
+//                                      too, Done once closed, so work outside open.md shows, with
+//                                      the Area most of its files belong to.
 //                                      Needs PROJECT_TOKEN (a token with `project`), since
 //                                      Projects are GraphQL only and GITHUB_TOKEN can't reach a user's.
 //   node scripts/tracking.mjs review   The weekly review, as one issue labelled `weekly-review`:
@@ -97,8 +98,17 @@ function finish({ key, group, lines }) {
   return { key, group, text, labels };
 }
 
-const bodyOf = (item) =>
-  `${item.text}\n\n---\nFrom \`docs/open.md\` (${item.group === "later" ? "§17, For later: not committed" : `To do, ${item.group}`}). Edit it there; this issue follows.\n${marker(item.key)}`;
+// A plain summary at the top of an issue, written by the daily summary task (`docs/operations.md`,
+// "tracking.yml") or a person. The sync keeps it as it is and rewrites only the details below.
+const SUMMARY = /<!-- summary -->\n?([\s\S]*?)\n?<!-- \/summary -->/;
+export const summaryIn = (body) => SUMMARY.exec(body ?? "")?.[1].trim() || null;
+
+const bodyOf = (item, summary) =>
+  [
+    summary ? `<!-- summary -->\n${summary}\n<!-- /summary -->\n` : "",
+    `### Details from \`docs/open.md\`\n\n${item.text}`,
+    `\n---\n${item.group === "later" ? "§17, For later: not committed" : `To do, ${item.group}`}. Edit it in \`docs/open.md\`; this issue follows.\n${marker(item.key)}`,
+  ].join("\n");
 
 /** Issues to open, update and close, given the items and every `open.md` issue. Pure. */
 export function plan({ items, issues }) {
@@ -114,7 +124,7 @@ export function plan({ items, issues }) {
     if (seen.has(item.key)) continue;
     seen.add(item.key);
     const issue = byKey.get(item.key);
-    const body = bodyOf(item);
+    const body = bodyOf(item, summaryIn(issue?.body));
     if (!issue) {
       open.push({ title: item.key, body, labels: item.labels });
       continue;
@@ -251,6 +261,30 @@ const AREA_OPTION = {
   ops: "Ops",
   security: "Security",
 };
+// A PR's Area: where most of its changed files are. Docs and anything else count as Platform.
+const PATH_AREAS = [
+  [/^packs\/materials\//, "Purchasing"],
+  [/^packs\/bookkeeping\//, "Bookkeeping"],
+  [/^(packs\/marketing|apps\/site)\//, "Marketing"],
+  [/^apps\/mobile\//, "Mobile"],
+  [/^apps\/desktop\//, "Desktop"],
+  [
+    /^(tools\/pentest|apps\/mfa|docs\/policies)\/|^docs\/(security|hipaa-plan|pentest-plan)\.md$/,
+    "Security",
+  ],
+  [/^(\.github|scripts)\/|^docs\/operations\.md$/, "Ops"],
+];
+
+/** The Area most of a PR's files belong to. Pure. */
+export function areaOfFiles(files) {
+  const count = new Map();
+  for (const f of files) {
+    const area = PATH_AREAS.find(([re]) => re.test(f))?.[1] ?? "Platform";
+    count.set(area, (count.get(area) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 // One Kind per card: what waits on the owner first.
 const KIND_ORDER = ["decision", "owner", "check", "code"];
 
@@ -296,9 +330,9 @@ export function boardPlan({ issues, pulls, values }) {
     if (p.user?.login?.startsWith("dependabot")) continue;
     open.add(p.number);
     const card = values.get(p.number);
-    if (card?.Status !== "In progress") {
-      out.push({ issue: p, itemId: card?.itemId ?? null, set: [["Status", "In progress"]] });
-    }
+    const want = { Status: "In progress", ...(p.area ? { Area: p.area } : {}) };
+    const set = Object.entries(want).filter(([field, option]) => card?.[field] !== option);
+    if (!card || set.length) out.push({ issue: p, itemId: card?.itemId ?? null, set });
   }
   for (const [number, card] of values) {
     if (card.pr && !open.has(number) && card.Status !== "Done") {
@@ -365,6 +399,10 @@ async function board(token, projectToken, repo, dry) {
     }
   }
   const pulls = await all(token, `/repos/${repo}/pulls?state=open`);
+  for (const p of pulls) {
+    const files = await all(token, `/repos/${repo}/pulls/${p.number}/files`);
+    p.area = areaOfFiles(files.map((f) => f.filename));
+  }
   const changes = boardPlan({ issues, pulls, values });
   console.log(`Board: ${changes.length} cards to add or change${dry ? " (dry run)" : ""}.`);
   for (const c of changes) {

@@ -156,7 +156,7 @@ export function createBrowserConnector(options: BrowserConnectorOptions = {}): C
         name: "username",
         label: "Agent account username",
         secret: false,
-        hint: "The account you made on the site for our agent, with the smallest role that does the job.",
+        hint: "The account our agent signs in as: yours, or one you made for it with the smallest role that does the job.",
       },
       { name: "password", label: "Agent account password", secret: true },
     ],

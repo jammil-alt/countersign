@@ -19,7 +19,7 @@ import { convertLine, PACKAGING_UOMS, readUom, unitKey } from "../pricing/uom";
 import { quoteRequest, vendorItem } from "../schema";
 import { vendorItemForUnit } from "../vendor/store";
 import { cents } from "./po";
-import { quotedConversion, quoteLines } from "./quotes";
+import { quotedConversion, quoteLines, type ThinLine } from "./quotes";
 import { type PurchasingContext, PurchasingError, requestLines, requestRow } from "./requests";
 
 /** A split is suggested only when it saves at least this much on the best single vendor. */
@@ -141,6 +141,8 @@ export interface Comparison {
   lines: LineComparison[];
   vendors: VendorTotal[];
   suggestion: Suggestion;
+  /** Lines with fewer quotes that priced them (or said they're available) than the minimum. */
+  thinLines: ThinLine[];
   sources: string[];
 }
 
@@ -241,6 +243,8 @@ export function compareOffers(input: {
   quotes: readonly CompareQuote[];
   offers: readonly CompareOfferInput[];
   splitMinSavingPct?: number | undefined;
+  /** A line with fewer quotes than this comes back in `thinLines` (default 2). */
+  minQuotesPerLine?: number | undefined;
 }): Comparison {
   const minPct = dec(String(input.splitMinSavingPct ?? SPLIT_MIN_SAVING_PCT));
   const quotes = [...input.quotes].sort(
@@ -466,6 +470,18 @@ export function compareOffers(input: {
   });
 
   const suggestion = suggest(input, lines, vendors, minPct);
+  // A quote counts for a line when it priced it and has it; a decline, no answer, an unavailable
+  // line or a line the vendor wasn't asked about doesn't.
+  const minQuotes = input.minQuotesPerLine ?? 2;
+  const thinLines = lines
+    .map((l) => ({
+      requestLineId: l.requestLineId,
+      lineNo: l.lineNo,
+      description: l.description,
+      catalogItemId: l.catalogItemId,
+      vendors: l.offers.filter((o) => o.available && o.unitPrice !== null).length,
+    }))
+    .filter((l) => l.vendors < minQuotes);
   return {
     requestId: input.requestId,
     neededBy: input.neededBy,
@@ -473,6 +489,7 @@ export function compareOffers(input: {
     lines,
     vendors,
     suggestion,
+    thinLines,
     sources: [...sources, ...quotes.map((q) => q.id)],
   };
 }
@@ -666,7 +683,12 @@ function suggest(
 export async function compareQuotes(
   db: Db,
   ctx: PurchasingContext,
-  input: { requestId: string; asOf: string; splitMinSavingPct?: number | undefined },
+  input: {
+    requestId: string;
+    asOf: string;
+    splitMinSavingPct?: number | undefined;
+    minQuotesPerLine?: number | undefined;
+  },
 ): Promise<Comparison> {
   return withTenant(db, ctx.tenantId, (tx: Tx) => compareQuotesTx(tx, ctx, input));
 }
@@ -675,7 +697,12 @@ export async function compareQuotes(
 export async function compareQuotesTx(
   tx: Tx,
   ctx: Pick<PurchasingContext, "tenantId">,
-  input: { requestId: string; asOf: string; splitMinSavingPct?: number | undefined },
+  input: {
+    requestId: string;
+    asOf: string;
+    splitMinSavingPct?: number | undefined;
+    minQuotesPerLine?: number | undefined;
+  },
 ): Promise<Comparison> {
   {
     const r = await requestRow(tx, ctx.tenantId, input.requestId);
@@ -745,6 +772,7 @@ export async function compareQuotesTx(
       neededBy: r.neededBy,
       asOf: input.asOf,
       splitMinSavingPct: input.splitMinSavingPct,
+      minQuotesPerLine: input.minQuotesPerLine,
       lines: lines.map(({ row, item }) => {
         // DECISION (review of fix/materials, finding 2): the request converts by the same rule as
         // quotes and invoices (`convertLine`): its own words, never the master item's pack size.

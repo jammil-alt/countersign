@@ -129,6 +129,9 @@ describe.skipIf(!online)("the Purchasing area's cards and page (database)", () =
   it("takes a person's vendor choice among this request's received quotes, which the run reads", async () => {
     const k = await A.vendor("Keystone Lumber");
     const n = await A.vendor("Northline Plywood");
+    // Both carry the plywood, so both are asked about it.
+    await A.carries(k, item, BB);
+    await A.carries(n, item, BB);
     const rfq = await call(quoteCreate, { requestId, vendorIds: [k, n] });
     quotes = Object.fromEntries(rfq.quotes.map((q: J) => [q.vendorName, q.id]));
     for (const id of Object.values(quotes)) {

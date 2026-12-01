@@ -67,6 +67,24 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     return null;
   };
   const v: Record<string, string> = {};
+  /**
+   * An RFQ asks a vendor only about the items it carries: each line gets a catalog item (added,
+   * and chosen by a person, when it has none) the vendors carry.
+   */
+  const carried = async (requestId: string, lines: J[], vendorIds: string[]) => {
+    for (const l of lines) {
+      let itemId = l.catalogItemId as string | null;
+      if (!itemId) {
+        itemId = (await call(catalogCreateItem, { description: l.description })).item.id as string;
+        await matchRequestLines(
+          db,
+          { tenantId: A.tenantId, agentVersionId: A.agentVersionId, runId: null, testRun: false },
+          { requestId, choices: [{ lineId: l.id, catalogItemId: itemId }] },
+        );
+      }
+      for (const vendorId of vendorIds) await A.carries(vendorId, itemId, l.description);
+    }
+  };
 
   beforeAll(async () => {
     const created = await createTestDatabase();
@@ -184,6 +202,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     });
     requestId = r.request.id;
     lineIds = r.request.lines.map((l: J) => l.id);
+    await carried(requestId, r.request.lines, [v.keystone as string, v.northline as string]);
     const rfq = await call(quoteCreate, { requestId, vendorIds: [v.keystone, v.northline] });
     quotes = Object.fromEntries(rfq.quotes.map((q: J) => [q.vendorName, q.id]));
     for (const id of Object.values(quotes)) {
@@ -241,6 +260,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       ],
     });
     const ids = r.request.lines.map((l: J) => l.id);
+    await carried(r.request.id, r.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -272,6 +292,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       channel: "email",
       lines: [{ description: "#8 X 1-5/8 WOOD SCREW", qty: "500", unit: "EA" }],
     });
+    await carried(r.request.id, r.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -293,6 +314,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       channel: "email",
       lines: [{ description: "#8 X 2 WOOD SCREW 100/BX", qty: "5", unit: "BX" }],
     });
+    await carried(boxes.request.id, boxes.request.lines, [v.keystone as string]);
     const rfq2 = await call(quoteCreate, { requestId: boxes.request.id, vendorIds: [v.keystone] });
     const q2 = rfq2.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: q2, sentVia: "email" });
@@ -318,6 +340,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
         channel: "email",
         lines: [{ description: "3/4 BB/BB BALTIC BIRCH 5X5", qty: "2", unit: "sheets" }],
       });
+      await carried(r.request.id, r.request.lines, [v.keystone as string]);
       const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
       const quoteId = rfq.quotes[0].id;
       await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -482,6 +505,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     const [bb, oak] = matched.request.lines.map((l: J) => l.catalogItemId as string);
     expect(bb).toBeTruthy();
     expect(oak).toBe(oakItem.item.id);
+    await carried(r.request.id, matched.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
