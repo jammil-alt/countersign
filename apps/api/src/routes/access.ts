@@ -169,28 +169,35 @@ export async function vaultItems(
   platform: Platform,
   options: { names: "service" | "agent"; only?: string } = { names: "service" },
 ): Promise<VaultItem[]> {
-  const rows = await tx
-    .select()
-    .from(connection)
-    .where(
-      and(
-        eq(connection.tenantId, tenantId),
-        ...(options.only ? [eq(connection.id, options.only)] : []),
+  // Staging, 2026-12-01: asked at once, pipelined on the transaction's connection, not one by one.
+  const [rows, agents, grants] = await Promise.all([
+    tx
+      .select()
+      .from(connection)
+      .where(
+        and(
+          eq(connection.tenantId, tenantId),
+          ...(options.only ? [eq(connection.id, options.only)] : []),
+        ),
+      )
+      .orderBy(connection.createdAt),
+    tx
+      .select()
+      .from(agent)
+      .where(
+        and(eq(agent.tenantId, tenantId), eq(agent.kind, "client"), eq(agent.status, "active")),
       ),
-    )
-    .orderBy(connection.createdAt);
-  const agents = await tx
-    .select()
-    .from(agent)
-    .where(and(eq(agent.tenantId, tenantId), eq(agent.kind, "client"), eq(agent.status, "active")));
-  const grants = await grantsOfClient(tx, tenantId);
+    grantsOfClient(tx, tenantId),
+  ]);
   const browserRows = rows.filter((r) => r.connector === BROWSER_CONNECTOR_ID);
-  const sites = browserRows.length > 0 ? await catalogueForClient(tx) : [];
   const now = new Date();
-  const releases = new Map<string, Awaited<ReturnType<typeof releaseView>>>();
-  for (const row of rows) {
-    releases.set(row.id, await releaseView(tx, tenantId, row, { names: options.names, now }));
-  }
+  const views = await Promise.all(
+    rows.map((row) => releaseView(tx, tenantId, row, { names: options.names, now })),
+  );
+  const releases = new Map(rows.map((row, i) => [row.id, views[i]]));
+  // Alone, after the rest: the catalogue switches the transaction to the operator's scope for a
+  // moment (readOperatorCatalogue), and a query sent beside it would run in that scope.
+  const sites = browserRows.length > 0 ? await catalogueForClient(tx) : [];
   return rows.map((row) => {
     const connector = platform.connectors.get(row.connector);
     const manifest = connector?.manifest;
@@ -364,6 +371,8 @@ export function accessRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.portalAccess, async ({ tx, tenantIds, role, services }) => {
     const tenantId = tenantIds[0] as string;
     const canEdit = role === "client_admin";
+    // In turn: vaultSetup and browserSiteOffers read operator catalogues (readOperatorCatalogue),
+    // which nothing may run beside; vaultItems asks its own queries at once.
     return {
       items: await vaultItems(tx, tenantId, services.platform, { names: "service" }),
       setup: canEdit ? await vaultSetup(tx, tenantId, services) : [],

@@ -102,6 +102,18 @@ describe("step panel data", () => {
     expect(screen.queryByTestId("step-data-full-table")).toBeNull();
   });
 
+  // Staging, 2026-12-01: the page behind scrolled under Sloan's panel.
+  it("holds the page still while a sheet is open, and lets it go when it closes", () => {
+    const { unmount } = wrap(
+      <SideSheet title="Sloan" onClose={() => {}}>
+        <p>Hello</p>
+      </SideSheet>,
+    );
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    unmount();
+    expect(document.documentElement.style.overflow).toBe("");
+  });
+
   it("closes the full table on Esc, not the step's sheet under it", async () => {
     const user = userEvent.setup();
     const closed = vi.fn();
