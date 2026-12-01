@@ -150,11 +150,32 @@ export type FreightTerm = (typeof FREIGHT_TERMS)[number];
 export const EXPENSE_TERMS = ["at_cost", "markup", "not_billable", "unknown"] as const;
 export type ExpenseTerm = (typeof EXPENSE_TERMS)[number];
 
+/**
+ * A contract's rate rule (0110): how an agreed rate changes for a line. A `multiplier` multiplies it
+ * (weekend 1.5), the line's multipliers multiplied together up to the contract's `multiplier_cap`;
+ * a `premium` adds a percent after them (emergency response +50%); an `uplift` adds a percent for
+ * sites in some states (prevailing wage), last. A multiplier or premium holds on a line whose
+ * wording has one of its `words`; an uplift on a line naming one of its `states`. Each applies to
+ * the contract's agreed items in `vendorItemIds`; none named: its rates per hour or day.
+ */
+export const RATE_RULE_KINDS = ["multiplier", "premium", "uplift"] as const;
+export type RateRuleKind = (typeof RATE_RULE_KINDS)[number];
+export interface RateRule {
+  kind: RateRuleKind;
+  name: string;
+  /** A multiplier's factor ("1.35"); a premium's or uplift's percent ("25"). */
+  value: string;
+  words: string[];
+  /** An uplift's states, two-letter codes. */
+  states: string[];
+  vendorItemIds: string[];
+}
+
 /** A contract term we show but don't check (warranty, insurance, liability), quoted as written. */
 export interface OtherTerm {
   topic: string;
   text: string;
-  page?: number | null;
+  page?: number | null | undefined;
 }
 
 /**
@@ -198,8 +219,10 @@ export const vendorContract = pgTable(
     priceHoldUntil: date("price_hold_until"),
     /** The largest price increase allowed a year, in percent. */
     maxIncreasePct: numeric("max_increase_pct", { precision: 5, scale: 2 }),
-    /** Hours past regular time cost this many times the agreed rate (1.50). */
-    overtimeMultiplier: numeric("overtime_multiplier", { precision: 4, scale: 2 }),
+    /** How agreed rates change for overtime, weekends, emergencies or a site's state. */
+    rateRules: jsonb("rate_rules").$type<RateRule[]>().notNull().default([]),
+    /** The most a line's multipliers come to together (2.00); null: no cap. */
+    multiplierCap: numeric("multiplier_cap", { precision: 4, scale: 2 }),
     /** The fewest hours billed for a visit (a call-out minimum). */
     minBillableHours: numeric("min_billable_hours", { precision: 6, scale: 2 }),
     /** The most the client pays under the contract over its whole term, in `currency`. */
@@ -252,7 +275,7 @@ export const vendorContract = pgTable(
     check("vendor_contract_expenses_check", oneOf(t.expenses, EXPENSE_TERMS)),
     check(
       "vendor_contract_more_terms_check",
-      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.overtimeMultiplier} is null or ${t.overtimeMultiplier} >= 1) and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
+      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.multiplierCap} is null or ${t.multiplierCap} >= 1) and jsonb_typeof(${t.rateRules}) = 'array' and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
     ),
     check(
       "vendor_contract_created_by_check",

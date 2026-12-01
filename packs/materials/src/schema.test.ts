@@ -396,7 +396,8 @@ describe.skipIf(!online)("materials tables (migration 0032)", () => {
     expect(await contract({ expenses: "sometimes" as never })).toBe("23514");
     expect(await contract({ expenses: "markup" })).toBe("23514");
     expect(await contract({ expensesMarkupPct: "10.00" })).toBe("23514");
-    expect(await contract({ overtimeMultiplier: "0.50" })).toBe("23514");
+    expect(await contract({ multiplierCap: "0.50" })).toBe("23514");
+    expect(await contract({ rateRules: {} as never })).toBe("23514");
     expect(await contract({ notToExceedAmount: "0" })).toBe("23514");
     expect(await contract({ minBillableHours: "0" })).toBe("23514");
     expect(await contract({ leadTimeDays: -1 })).toBe("23514");
@@ -407,7 +408,17 @@ describe.skipIf(!online)("materials tables (migration 0032)", () => {
         effectiveFrom: "2029-01-01",
         expenses: "markup",
         expensesMarkupPct: "10.00",
-        overtimeMultiplier: "1.50",
+        multiplierCap: "2.00",
+        rateRules: [
+          {
+            kind: "multiplier",
+            name: "Weekend",
+            value: "1.5",
+            words: ["weekend"],
+            states: [],
+            vendorItemIds: [],
+          },
+        ],
         notToExceedAmount: "25000",
         coversAllItems: true,
         otherTerms: [{ topic: "Warranty", text: "One year on labor.", page: 3 }],
