@@ -17,7 +17,7 @@ import { z } from "zod";
 import { HttpError, invokeRoute } from "../http";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
-import { clip, dataResult } from "./output";
+import { clip, dataResult, mcpFingerprint } from "./output";
 import type { Tool } from "./protocol";
 import { issueFor, useToken } from "./two-step";
 
@@ -304,8 +304,30 @@ const opsCall: Tool<OpsToolCtx> = {
       ctx.via ?? "mcp",
     );
     if (isWrite(spec)) ctx.audit.outcome = "done";
-    return dataResult("ops_call", `${spec.method} ${spec.path}: done.`, clip(out, 60_000));
+    return dataResult(
+      "ops_call",
+      `${spec.method} ${spec.path}: done.`,
+      clip(name === "opsInbox" ? await withFingerprints(out) : out, 60_000),
+    );
   },
 };
+
+/**
+ * opsInbox's items, each with the fingerprint opsResolveInbox takes for it (`mcpFingerprint`), so
+ * an item answered from here never needs its whole payload recomputed (staging, 2026-12-01).
+ */
+async function withFingerprints(out: unknown): Promise<unknown> {
+  const items = (out as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return out;
+  return {
+    ...(out as object),
+    items: await Promise.all(
+      items.map(async (i: { id: string; title: string }) => ({
+        ...i,
+        fingerprint: await mcpFingerprint(i),
+      })),
+    ),
+  };
+}
 
 export const ROUTE_TOOLS: readonly Tool<OpsToolCtx>[] = [opsRoutes, opsCall];
