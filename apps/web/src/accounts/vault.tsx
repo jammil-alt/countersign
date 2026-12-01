@@ -165,6 +165,7 @@ export function VaultCard({
           className="flex flex-col gap-5 border-t border-line px-6 py-4"
           data-testid="vault-add-panel"
         >
+          <AddOwnSiteCard onSaved={onChanged} />
           {offers.length > 0 ? (
             <section data-testid="vault-browser-setup" className="flex flex-col gap-3">
               <h3 className="eyebrow text-ink-muted">{t("vault.browser.setupTitle")}</h3>
@@ -187,11 +188,6 @@ export function VaultCard({
                 <SetupCard key={s.connector} setup={s} onSaved={onChanged} />
               ))}
             </section>
-          ) : null}
-          {offers.length === 0 && setups.length === 0 ? (
-            <p className="text-sm text-ink-muted" data-testid="vault-no-offers">
-              {t("accounts.vault.noOffers")}
-            </p>
           ) : null}
         </div>
       ) : null}
@@ -530,6 +526,187 @@ export function BrowserSetupCard({
   );
 }
 
+/**
+ * A website the client adds itself (owner, 2026-12-01): its name, any address on it and, when the
+ * site texts a code, the client's mobile. Our code finds the sign-in page; when it can't, the
+ * reason in plain words and "Send it to us", which reaches the Mezonas lead as a request.
+ */
+export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
+  const { t } = useI18n();
+  const api = useApiClient();
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const personPhone = phone.trim() ? normalizePhone(phone) : null;
+  const ready =
+    confirmed &&
+    name.trim().length > 0 &&
+    address.trim().length > 2 &&
+    (!phone.trim() || personPhone);
+
+  async function add() {
+    setBusy(true);
+    setFailed(null);
+    setSent(false);
+    try {
+      await api.call(apiRoutes.portalAddBrowserSite, {
+        body: {
+          name: name.trim(),
+          address: address.trim(),
+          ...(personPhone ? { personPhone } : {}),
+        },
+      });
+      setName("");
+      setAddress("");
+      setPhone("");
+      setConfirmed(false);
+      onSaved();
+    } catch (e) {
+      setFailed(isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendToUs() {
+    try {
+      await api.call(apiRoutes.portalRaiseRequest, {
+        body: {
+          kind: "idea",
+          subject: t("vault.own.subject", { site: name.trim() || address.trim() }).slice(0, 200),
+          text: `${address.trim()}\n${failed ?? ""}`.slice(0, 2000),
+        },
+      });
+      setSent(true);
+    } catch {
+      setFailed(t("vault.own.unavailable"));
+    }
+  }
+
+  return (
+    <section
+      data-testid="vault-own-site"
+      className="flex flex-col gap-3 rounded-md border border-line p-4"
+    >
+      <h3 className="eyebrow text-ink-muted">{t("vault.own.title")}</h3>
+      <p className="text-sm text-ink-muted">{t("vault.own.hint")}</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label={t("vault.own.name")}>
+          <TextInput
+            data-testid="vault-own-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field label={t("vault.own.address")} hint={t("vault.own.addressHint")}>
+          <TextInput
+            data-testid="vault-own-address"
+            type="url"
+            inputMode="url"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        </Field>
+      </div>
+      <Field label={t("vault.own.phone")} hint={t("vault.browser.personPhoneHint")}>
+        <TextInput
+          data-testid="vault-own-phone"
+          type="tel"
+          autoComplete="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-slate"
+          data-testid="vault-own-confirm"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        {t("vault.browser.confirm")}
+      </label>
+      {failed ? (
+        <div className="flex flex-col gap-2 text-sm" data-testid="vault-own-failed" role="alert">
+          <p className="text-risk-ink">{t("vault.own.failed", { reason: failed })}</p>
+          {sent ? (
+            <p className="text-ink-muted" data-testid="vault-own-sent">
+              {t("vault.own.sent")}
+            </p>
+          ) : (
+            <div>
+              <Button size="sm" data-testid="vault-own-send" onClick={() => void sendToUs()}>
+                {t("vault.own.sendToUs")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      <div>
+        <Button
+          data-testid="vault-own-add"
+          variant="primary"
+          disabled={!ready || busy}
+          onClick={() => void add()}
+        >
+          {busy ? t("vault.own.finding") : t("vault.own.add")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * "Check the login": one real sign-in and sign-out now, so a wrong password, a code or a page the
+ * site added shows here and not in an agent's run (owner, 2026-12-01).
+ */
+function CheckLogin({ connectionId }: { connectionId: string }) {
+  const { t } = useI18n();
+  const api = useApiClient();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; words: string } | null>(null);
+
+  async function check() {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api.call(apiRoutes.portalCheckBrowserLogin, { params: { connectionId } });
+      setResult({ ok: true, words: t("vault.browser.checked") });
+    } catch (e) {
+      setResult({
+        ok: false,
+        words: t("vault.own.failed", {
+          reason: isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable"),
+        }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="vault-browser-check">
+      <Button size="sm" disabled={busy} onClick={() => void check()}>
+        {busy ? t("vault.browser.checking") : t("vault.browser.check")}
+      </Button>
+      {result ? (
+        <span
+          className={`text-sm ${result.ok ? "text-positive" : "text-risk-ink"}`}
+          data-testid="vault-browser-check-result"
+          role={result.ok ? "status" : "alert"}
+        >
+          {result.words}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 /** A browser login's site, tier, agent identity, today's sign-ins, a stop, and stricter settings. */
 function BrowserDetails({
   item,
@@ -600,6 +777,7 @@ function BrowserDetails({
           ? ` · ${t("vault.browser.version", { version: browser.siteVersion })}`
           : ""}
       </p>
+      {canEdit && item.secret.set ? <CheckLogin connectionId={item.connectionId} /> : null}
       {/* Why it stopped is on the login's row (VaultLogin), always in view. */}
       {editing ? (
         <div className="flex flex-col gap-2" data-testid="vault-browser-stricter">

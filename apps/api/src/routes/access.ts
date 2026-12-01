@@ -24,6 +24,7 @@ import {
   grantProblems,
   isRevoked,
   type OpsAgentGrant,
+  ownPinnedSite,
   routes,
   uuidv7,
   type VaultField,
@@ -142,14 +143,19 @@ function browserInfo(
 ): BrowserVaultInfo | null {
   const config = BrowserConnectionConfig.safeParse(row.config);
   if (!config.success) return null;
-  const entry = sites.find((e) => e.site.slug === config.data.site);
+  const own = config.data.ownSite;
+  const entry = own ? null : sites.find((e) => e.site.slug === config.data.site);
   const state = BrowserConnectionState.safeParse(
     (row.config as Record<string, unknown>).browserState,
   );
   const today = at.toISOString().slice(0, 10);
-  const tier = entry?.site.tier ?? "blocked";
+  // A website the client added itself: its name and tier travel with the login.
+  const tier = own
+    ? (ownPinnedSite(config.data)?.tier ?? "blocked")
+    : (entry?.site.tier ?? "blocked");
+  const name = own?.name ?? entry?.site.name ?? config.data.site;
   return {
-    site: { slug: config.data.site, name: entry?.site.name ?? config.data.site, tier },
+    site: { slug: config.data.site, name, tier },
     effectiveTier: effectiveTier(tier, config.data.stricter),
     siteVersion: null,
     identity: config.data.identity

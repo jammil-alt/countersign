@@ -700,6 +700,23 @@ export const it: Messages = {
   "vault.browser.personPhone": "Il tuo numero di cellulare",
   "vault.browser.personPhoneHint":
     "Il numero a cui il sito invia il codice di accesso, con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
+  "vault.own.title": "Aggiungi un sito web",
+  "vault.own.hint":
+    "Qualsiasi sito in cui i tuoi agenti devono accedere con le tue credenziali. Indica una pagina qualsiasi, come la home: troviamo noi la pagina di accesso.",
+  "vault.own.name": "Nome del sito",
+  "vault.own.address": "Il suo indirizzo",
+  "vault.own.addressHint": "Una pagina qualsiasi del sito, come aa.com.",
+  "vault.own.phone": "Il tuo cellulare, se il sito ti invia un codice di accesso",
+  "vault.own.add": "Aggiungi sito",
+  "vault.own.finding": "Cerchiamo la pagina di accesso…",
+  "vault.own.failed": "Non siamo riusciti a configurarlo: {reason}.",
+  "vault.own.unavailable": "qualcosa non ha funzionato da parte nostra; riprova tra qualche minuto",
+  "vault.own.sendToUs": "Inviacelo",
+  "vault.own.sent": "Inviato al tuo referente Mezonas. Lo configureremo noi.",
+  "vault.own.subject": "Un accesso web per {site}",
+  "vault.browser.check": "Verifica l'accesso",
+  "vault.browser.checking": "Accesso in corso…",
+  "vault.browser.checked": "Accesso e uscita riusciti. Le credenziali funzionano.",
   "vault.browser.authenticator": "Link di configurazione dell'autenticatore",
   "vault.browser.authenticatorHint":
     "Il link otpauth:// che il sito mostra quando attivi un'app di autenticazione per l'account dell'agente.",
@@ -1834,8 +1851,6 @@ export const it: Messages = {
     "Protetta con la chiave propria della tua azienda. Gli agenti usano un accesso per un passo alla volta. Nessuno in Mezonas può leggerlo.",
   "accounts.vault.add": "Aggiungi un accesso",
   "accounts.vault.closeAdd": "Fatto",
-  "accounts.vault.noOffers":
-    "Non ti sono ancora offerti accessi a siti web. Chiedi al tuo referente Mezonas.",
   "accounts.vault.empty": "Ancora nessun accesso nella tua cassaforte.",
   "accounts.vault.needsYou": "Ha bisogno di te",
   "accounts.vault.needsLogin": "Serve un accesso",

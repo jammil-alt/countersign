@@ -434,8 +434,19 @@ export type BrowserSecondFactor = z.infer<typeof BrowserSecondFactor>;
 
 /** How to tell the agent is signed in: the address it lands on, an element on the page, or both. */
 export const BrowserSignedInCheck = z
-  .strictObject({ url: UrlPattern.optional(), selector: CssSelector.optional() })
-  .refine((c) => c.url !== undefined || c.selector !== undefined, "a URL pattern or a selector");
+  .strictObject({
+    url: UrlPattern.optional(),
+    selector: CssSelector.optional(),
+    /**
+     * Signed in once this element (the password box) is gone and no code box shows: how a site a
+     * client added itself is checked, since nobody has seen its signed-in page yet.
+     */
+    gone: CssSelector.optional(),
+  })
+  .refine(
+    (c) => c.url !== undefined || c.selector !== undefined || c.gone !== undefined,
+    "a URL pattern, a selector or the element that goes",
+  );
 
 // DECISION: selectors are named `usernameField`, `passwordField` and `submitButton` (not
 // `password`): core's contract refuses response fields named like a secret, and the back office
@@ -555,6 +566,105 @@ export interface PinnedBrowserSite {
   profile: BrowserSiteProfile;
 }
 
+// ── A website a client added itself (owner, 2026-12-01) ─────────────────────────────────────────
+
+/**
+ * A website the client added on Connectors, kept with its own login (`connection.config.ownSite`):
+ * no other client sees it, and no operator wrote its profile. Our code found its sign-in form
+ * (connectors' `findLoginForm`); the platform's blocked list still makes it the blocked tier.
+ */
+export const BrowserOwnSite = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  profile: BrowserSiteProfile,
+});
+export type BrowserOwnSite = z.infer<typeof BrowserOwnSite>;
+
+// DECISION (owner, 2026-12-01): a client's own site is the low tier (its own account; the session
+// is kept so codes are asked for rarely); a host on the blocked list still makes it blocked.
+export const OWN_SITE_TIER: BrowserTier = "low";
+
+/** Where a code is typed on a site nobody has profiled: the usual names for a code box. */
+export const OWN_SITE_CODE_FIELD =
+  'input[autocomplete="one-time-code"]:visible, input[name*="code" i]:visible, input[id*="code" i]:visible, input[name*="otp" i]:visible, input[id*="otp" i]:visible, input[inputmode="numeric"]:visible';
+export const OWN_SITE_CODE_BUTTON =
+  'button[type="submit"]:visible, input[type="submit"]:visible, form button:visible';
+export const OWN_SITE_SIGN_OUT =
+  'a[href*="logout" i], a[href*="log-out" i], a[href*="signout" i], a[href*="sign-out" i], button:has-text("Log out"), button:has-text("Sign out")';
+
+/**
+ * The domain a host belongs to, as far as staying on one site goes: its last two labels, or three
+ * where the second-to-last is a common second-level one (`example.co.uk`).
+ */
+// DECISION: no public-suffix list (no new dependency); a short list of second-level labels.
+export function siteDomain(host: string): string {
+  const labels = host.toLowerCase().replace(/\.$/, "").split(".");
+  if (labels.length <= 2) return labels.join(".");
+  const second = labels[labels.length - 2] ?? "";
+  const short = ["co", "com", "net", "org", "gov", "ac", "edu"].includes(second);
+  return labels.slice(short && (labels.at(-1)?.length ?? 0) === 2 ? -3 : -2).join(".");
+}
+
+/** The slug a client's own site is bound by (`browser:<slug>`): its domain, `aa.com` → `aa-com`. */
+export function ownSiteSlug(host: string): string {
+  return siteDomain(host)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63);
+}
+
+/**
+ * The profile of a site a client added, from what our code found on its sign-in page: the whole
+ * site's pages allowed (the platform's always-blocked pages still never open), signed in once the
+ * password box is gone, and a code asked of the client by text when the site wants one.
+ */
+export function ownSiteProfile(input: {
+  loginUrl: string;
+  usernameField: string;
+  passwordField: string;
+  submitButton: string;
+  /** Whether the client gave a mobile for codes (second factor `person`), else none. */
+  person: boolean;
+}): BrowserSiteProfile {
+  const url = parseUrl(input.loginUrl);
+  if (!url) throw new Error("not an address");
+  const domain = siteDomain(url.hostname);
+  return BrowserSiteProfile.parse({
+    login: {
+      url: input.loginUrl,
+      origins: [url.origin],
+      usernameField: input.usernameField,
+      passwordField: input.passwordField,
+      submitButton: input.submitButton,
+      secondFactor: input.person
+        ? {
+            kind: "person",
+            pattern: "\\b(\\d{4,8})\\b",
+            codeField: OWN_SITE_CODE_FIELD,
+            codeButton: OWN_SITE_CODE_BUTTON,
+          }
+        : { kind: "none" },
+      signedIn: { gone: input.passwordField },
+    },
+    signOut: { selector: OWN_SITE_SIGN_OUT },
+    allow: [`https://${domain}/*`, ...(url.hostname === domain ? [] : [`${url.origin}/*`])],
+    hosts: [domain, `*.${domain}`],
+    session: { keep: true },
+  });
+}
+
+/** A login's own site as a run uses it; null for a catalogue site. */
+export function ownPinnedSite(config: BrowserConnectionConfig): PinnedBrowserSite | null {
+  if (!config.ownSite) return null;
+  return {
+    slug: config.site,
+    name: config.ownSite.name,
+    tier: siteTier(OWN_SITE_TIER, config.ownSite.profile),
+    versionId: config.siteVersionId,
+    version: 1,
+    profile: config.ownSite.profile,
+  };
+}
+
 // ── A client's browser connection (`connection.config` of connector `browser`) ──────────────────
 
 export const BROWSER_SIGN_INS_PER_DAY = 10;
@@ -582,6 +692,8 @@ export const BrowserConnectionConfig = z.object({
   stricter: BrowserStricter.default({ noWrites: false, personSignIn: false }),
   /** For a site whose second factor is `person`: the client's mobile we text for the code. */
   personPhone: E164.nullable().default(null),
+  /** A website the client added itself (no catalogue entry); null for a catalogue site. */
+  ownSite: BrowserOwnSite.nullable().default(null),
   caps: BrowserCaps.default({ signInsPerDay: BROWSER_SIGN_INS_PER_DAY, hours: null }),
 });
 export type BrowserConnectionConfig = z.infer<typeof BrowserConnectionConfig>;

@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { AppProviders, AppRoutes } from "../../App";
 import { NO_CONNECTORS } from "../../test/connectors";
-import { CLIENT_SESSION, fakeApi } from "../../test/fixtures";
+import { CLIENT_SESSION, fakeApi, Reply } from "../../test/fixtures";
 
 const DEMO = CLIENT_SESSION.activeTenantId as string;
 const CONN = "00000000-0000-4000-8000-0000000c0001";
@@ -316,6 +316,74 @@ describe("portal access page", () => {
       await userEvent.click(within(orders).getByTestId("vault-browser-setup-submit"));
       await waitFor(() => expect(posts).toHaveLength(2));
       expect(posts[1]).toEqual({ site: "orders", authenticator: "otpauth://totp/x?secret=ABC" });
+    });
+
+    it("adds a website of the client's own, and offers to send it to us when it can't", async () => {
+      const posts: unknown[] = [];
+      const requests: unknown[] = [];
+      let answer: "ok" | "none" = "none";
+      const api = fakeApi({
+        "GET /api/session": () => CLIENT_SESSION,
+        "GET /api/overview": () => overview,
+        "GET /api/access": () => ({
+          items: [],
+          setup: [],
+          browserSites: [],
+          canEdit: true,
+          people: [],
+        }),
+        "POST /api/access/browser/own": ({ init }) => {
+          posts.push(JSON.parse(String(init.body)));
+          if (answer === "ok") return { connectionId: BROWSER_CONN };
+          return new Reply(422, {
+            error: {
+              code: "no_login_form",
+              message: "we couldn't find a sign-in form on this site",
+            },
+          });
+        },
+        "POST /api/requests": ({ init }) => {
+          requests.push(JSON.parse(String(init.body)));
+          return {
+            item: {
+              id: "00000000-0000-4000-8000-0000000d0002",
+              subject: "A website login for Airline",
+              text: "",
+              service: null,
+              status: "open",
+              raisedBy: null,
+              createdAt: "2026-12-01T00:00:00.000Z",
+              resolvedAt: null,
+              note: null,
+              changes: [],
+            },
+          };
+        },
+      });
+      renderAt(api);
+      await userEvent.click((await screen.findAllByTestId("vault-add"))[0] as HTMLElement);
+      const card = await screen.findByTestId("vault-own-site");
+      const add = within(card).getByTestId("vault-own-add");
+      await userEvent.type(within(card).getByTestId("vault-own-name"), "Airline");
+      await userEvent.type(within(card).getByTestId("vault-own-address"), "aa.com");
+      expect(add).toBeDisabled();
+      await userEvent.click(within(card).getByTestId("vault-own-confirm"));
+      await userEvent.type(within(card).getByTestId("vault-own-phone"), "512 555");
+      expect(add).toBeDisabled();
+      await userEvent.clear(within(card).getByTestId("vault-own-phone"));
+      await userEvent.click(add);
+      await waitFor(() =>
+        expect(within(card).getByTestId("vault-own-failed")).toHaveTextContent(
+          "We couldn't set this up: we couldn't find a sign-in form on this site.",
+        ),
+      );
+      expect(posts[0]).toEqual({ name: "Airline", address: "aa.com" });
+      await userEvent.click(within(card).getByTestId("vault-own-send"));
+      await waitFor(() => expect(within(card).getByTestId("vault-own-sent")).toBeInTheDocument());
+      expect(requests[0]).toMatchObject({ kind: "idea", subject: "A website login for Airline" });
+      answer = "ok";
+      await userEvent.click(add);
+      await waitFor(() => expect(posts).toHaveLength(2));
     });
 
     it("asks for the client's mobile on a site that texts its code to them", async () => {

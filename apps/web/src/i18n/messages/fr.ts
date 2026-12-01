@@ -713,6 +713,24 @@ export const fr: Messages = {
   "vault.browser.personPhone": "Votre numéro de mobile",
   "vault.browser.personPhoneHint":
     "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
+  "vault.own.title": "Ajouter un site web",
+  "vault.own.hint":
+    "Tout site web où vos agents doivent se connecter avec votre propre identifiant. Indiquez n'importe quelle page, comme l'accueil : nous trouvons la page de connexion.",
+  "vault.own.name": "Nom du site",
+  "vault.own.address": "Son adresse",
+  "vault.own.addressHint": "N'importe quelle page du site, comme aa.com.",
+  "vault.own.phone": "Votre mobile, si le site vous envoie un code de connexion",
+  "vault.own.add": "Ajouter le site",
+  "vault.own.finding": "Recherche de la page de connexion…",
+  "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",
+  "vault.own.unavailable":
+    "un problème est survenu de notre côté ; réessayez dans quelques minutes",
+  "vault.own.sendToUs": "Nous l'envoyer",
+  "vault.own.sent": "Envoyé à votre responsable Mezonas. Nous le configurerons pour vous.",
+  "vault.own.subject": "Un identifiant web pour {site}",
+  "vault.browser.check": "Vérifier l'identifiant",
+  "vault.browser.checking": "Connexion…",
+  "vault.browser.checked": "Connecté puis déconnecté. L'identifiant fonctionne.",
   "vault.browser.authenticator": "Lien de configuration de l'authentificateur",
   "vault.browser.authenticatorHint":
     "Le lien otpauth:// que le site affiche quand vous activez une application d'authentification pour le compte de l'agent.",
@@ -1854,8 +1872,6 @@ export const fr: Messages = {
     "Protégé par la clé propre à votre entreprise. Les agents utilisent un identifiant pour une étape à la fois. Personne chez Mezonas ne peut le lire.",
   "accounts.vault.add": "Ajouter un identifiant",
   "accounts.vault.closeAdd": "Terminé",
-  "accounts.vault.noOffers":
-    "Aucun identifiant de site web ne vous est encore proposé. Demandez à votre interlocuteur Mezonas.",
   "accounts.vault.empty": "Pas encore d'identifiants dans votre coffre.",
   "accounts.vault.needsYou": "Vous attend",
   "accounts.vault.needsLogin": "Identifiant requis",
