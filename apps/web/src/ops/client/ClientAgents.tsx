@@ -35,10 +35,15 @@ export function ClientAgentsScreen() {
       }
     >
       {/* v0.19: the area owners above the processes they oversee (ARCHITECTURE §10.15). */}
-      <OwnersSection clientId={clientId} />
+      <Owners clientId={clientId} />
       <Agents clientId={clientId} />
     </ClientFrame>
   );
+}
+
+function Owners({ clientId }: { clientId: string }) {
+  const { data } = useClientPage();
+  return <OwnersSection clientId={clientId} activity={data?.activity} />;
 }
 
 function Agents({ clientId }: { clientId: string }) {

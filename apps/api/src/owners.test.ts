@@ -3,6 +3,7 @@
 // priced provider and notes, renames them and forgets a memory note; a process moves to another
 // area; the portal sees names and areas only, and only the client admin renames.
 
+import { ACCOUNT_AGENT_SLUG } from "@countersign/core";
 import { agent, areaOwner, memoryNote, message } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -25,8 +26,23 @@ describe.skipIf(!h)("area owners through the API", () => {
   const H = h as ApiHarness;
   /** Client A's one process here: a client agent with no version yet (its area: general). */
   let agentId = "";
+  /** Client A's Sloan: an agent, but no process (staging, 2026-12-01). */
+  let sloanId = "";
 
   beforeAll(async () => {
+    const [sloan] = await H.t.db
+      .insert(agent)
+      .values({
+        tenantId: H.A.tenantId,
+        kind: "client",
+        slug: ACCOUNT_AGENT_SLUG,
+        name: "Sloan",
+        serviceName: "Sloan, your account agent",
+        stage: "live",
+      })
+      .onConflictDoNothing()
+      .returning({ id: agent.id });
+    sloanId = sloan?.id ?? "";
     const [made] = await H.t.db
       .insert(agent)
       .values({
@@ -50,7 +66,7 @@ describe.skipIf(!h)("area owners through the API", () => {
       version: number;
       model: { id: string } | null;
       notes: string;
-      processes: { agentId: string }[];
+      processes: { agentId: string; name: string }[];
       memory: { id: string; note: string }[];
     }[];
   };
@@ -62,6 +78,11 @@ describe.skipIf(!h)("area owners through the API", () => {
     // Every process the client has is some owner's.
     const listed = list.flatMap((o) => o.processes.map((p) => p.agentId));
     expect(listed).toContain(agentId);
+    // Sloan is no process: no owner lists it.
+    if (sloanId) expect(listed).not.toContain(sloanId);
+    expect(list.flatMap((o) => o.processes.map((p) => p.name))).not.toContain(
+      "Sloan, your account agent",
+    );
     // Another operator who doesn't serve A sees nothing of it.
     const other = await H.call(OTHER_OPERATOR, "GET", `/api/ops/clients/${H.A.tenantId}/owners`);
     expect(other.status).toBe(404);

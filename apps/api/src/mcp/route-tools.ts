@@ -5,8 +5,8 @@
 // anything the back office page doesn't.
 //
 // DECISION (owner, 2026-11-30): every back-office route may be read; writes are limited to the
-// routes that make and set up agents (WRITE_PREFIXES), and cancelling a run (WRITE_ROUTES), not
-// billing, operators, lockdown or the rest. A write takes the two-step confirm unless it only changes a draft or a test (DRAFT_ONLY).
+// routes that make and set up agents (WRITE_PREFIXES), not billing, operators, lockdown or the
+// rest. A write takes the two-step confirm unless it only changes a draft or a test (DRAFT_ONLY).
 // First publish, go-live stages, turning an approval off and letting an agent act are allowed
 // here now, each behind that confirm (it replaces the 2026-11-24 hold).
 
@@ -55,13 +55,6 @@ const WRITE_PREFIXES = [
   "/api/ops/inbox/",
 ] as const;
 
-/**
- * Writes outside WRITE_PREFIXES allowed here, each behind the confirm. Staging, 2026-12-01: a
- * stuck run in an agent's test couldn't be stopped from here; cancelling one is the back office's
- * own route, with its checks (a write in progress finishes first).
- */
-const WRITE_ROUTES: ReadonlySet<Name> = new Set<Name>(["opsCancelRun"]);
-
 /** Writes that change only a draft, a check or a test: no confirm. */
 const DRAFT_ONLY: ReadonlySet<Name> = new Set<Name>([
   "opsCreateTemplate",
@@ -93,6 +86,13 @@ const SANDBOX_FREE: ReadonlySet<Name> = new Set<Name>([
   "opsSandboxSender",
 ]);
 
+/**
+ * Writes reachable outside production only (owner, 2026-12-01: cancelling a run while testing
+ * agents on staging). Each takes the two-step confirm like any other write.
+ */
+// DECISION: by environment, not by client: a run cancelled from here is a test's, on staging.
+const NOT_IN_PRODUCTION: ReadonlySet<Name> = new Set<Name>(["opsCancelRun"]);
+
 /** Writes refused here outside the Sandbox: approving a client's real write is a person's click. */
 const SANDBOX_ONLY: ReadonlySet<Name> = new Set<Name>(["opsResolveInbox"]);
 
@@ -100,14 +100,19 @@ export function isWrite(spec: RouteSpec): boolean {
   return spec.method !== "GET" && !spec.readOnly;
 }
 
-/** The routes reachable here: the back office's, with a session, none that shows a secret once. */
-export function reachable(): [Name, RouteSpec][] {
+/**
+ * The routes reachable here: the back office's, with a session, none that shows a secret once;
+ * in `environment` (the MCP server's: production leaves out NOT_IN_PRODUCTION).
+ */
+export function reachable(environment: string): [Name, RouteSpec][] {
   return (Object.entries(routes) as [Name, RouteSpec][]).filter(
     ([n, s]) =>
       s.auth === "session" &&
       s.path.startsWith("/api/ops/") &&
       !s.secretShownOnce?.length &&
-      (!isWrite(s) || WRITE_PREFIXES.some((p) => s.path.startsWith(p)) || WRITE_ROUTES.has(n)),
+      (!isWrite(s) ||
+        WRITE_PREFIXES.some((p) => s.path.startsWith(p)) ||
+        (NOT_IN_PRODUCTION.has(n) && environment !== "production")),
   );
 }
 
@@ -176,9 +181,9 @@ const opsRoutes: Tool<OpsToolCtx> = {
     idempotentHint: true,
     openWorldHint: false,
   },
-  async run(_ctx, args) {
+  async run(ctx, args) {
     const a = args as { find?: string; route?: string };
-    const all = reachable();
+    const all = reachable(ctx.config.environment);
     if (a.route) {
       const found = all.find(([n]) => n === a.route);
       if (!found)
@@ -252,7 +257,7 @@ const opsCall: Tool<OpsToolCtx> = {
       body?: unknown;
       [CONFIRM_ARG]?: string;
     };
-    const found = reachable().find(([n]) => n === a.route);
+    const found = reachable(ctx.config.environment).find(([n]) => n === a.route);
     if (!found) throw new HttpError(404, "not_found", "no such route here: ops_routes lists them");
     const [name, spec] = found;
     const params = Object.fromEntries(
