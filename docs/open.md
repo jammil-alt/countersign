@@ -646,6 +646,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   their results) and small edits instead of one forced answer that rewrites the draft, since
   building through the MCP has been more accurate with the same model (owner, 2026-11-30; after
   `agent_edit` and `ops_call` work smoothly).
+- **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
+  month or year can break them again; a clock passed in would make them steady (2026-12-01,
+  jammil-alt/countersign#827).
 
 ## 18. Docs housekeeping
 
