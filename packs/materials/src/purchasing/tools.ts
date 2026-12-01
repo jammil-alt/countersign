@@ -1113,25 +1113,30 @@ const QboVendorSeenIn = z.object({
 export const vendorQboTool = defineTool({
   id: "materials.vendor.qbo",
   description:
-    "Ties one of the client's vendors to its vendor in the accounting system: the id kept from sync or before; else the one active vendor of the same name among `qboVendors` (qbo.vendor.query's `vendors`); else `qboVendorId` (qbo.vendor.create's new id). Without one, answers `create`, the input for qbo.vendor.create (which waits for approval). Writes nothing to the accounting system.",
+    "Ties one of the client's vendors to its vendor in the accounting system: the id kept from sync or before; else the one active vendor of the same name among `qboVendors` (qbo.vendor.query's `vendors`); else `qboVendorId` (qbo.vendor.create's new id). Without one, answers `create`, the input for qbo.vendor.create (which waits for approval). Without `vendorId`, give `qboVendorId` and `name` (a vendor just made in the accounting system): answers our vendor holding that id, else the one of that name, else adds ours (`how: created`), so nothing waits for the sync. Writes nothing to the accounting system.",
   sideEffect: "internal",
   entity: "vendor",
   area: "shared",
   verb: "update",
   summary: "{{vendorName}} in the accounting system: {{qboVendorId}}",
-  input: z.object({
-    vendorId: z.uuid(),
-    qboVendors: z.array(QboVendorSeenIn).max(1000).optional(),
-    qboVendorId: z
-      .string()
-      .regex(/^[0-9]{1,20}$/)
-      .optional(),
-  }),
+  input: z
+    .object({
+      vendorId: z.uuid().optional(),
+      qboVendors: z.array(QboVendorSeenIn).max(1000).optional(),
+      qboVendorId: z
+        .string()
+        .regex(/^[0-9]{1,20}$/)
+        .optional(),
+      name: z.string().trim().min(1).max(500).optional(),
+    })
+    .refine((i) => i.vendorId || (i.qboVendorId && i.name), {
+      message: "give vendorId, or qboVendorId and name",
+    }),
   output: z.object({
     vendorId: z.string(),
     vendorName: z.string(),
     qboVendorId: z.string().nullable(),
-    how: z.enum(["stored", "found", "given"]).nullable(),
+    how: z.enum(["stored", "found", "given", "created"]).nullable(),
     searchName: z.string(),
     create: z.object({ displayName: z.string(), email: z.string().optional() }).nullable(),
     sources: z.array(z.string()),

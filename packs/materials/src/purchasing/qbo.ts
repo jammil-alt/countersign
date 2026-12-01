@@ -7,6 +7,8 @@
 // C2.4 (docs/plan.md §1.205): a catalog item tied to its QuickBooks item (`catalog_item.ext.qbo`,
 // by `itemQbo` or the bill-price import) is ordered as an item line; any other as an account line.
 
+import { randomUUID } from "node:crypto";
+import { findOrCreateVendor } from "@countersign/connectors";
 import { dec } from "@countersign/core";
 import { type Db, type Tx, vendor, withTenant } from "@countersign/db";
 import { and, eq, sql } from "drizzle-orm";
@@ -53,8 +55,11 @@ export interface VendorQbo {
   vendorId: string;
   vendorName: string;
   qboVendorId: string | null;
-  /** How it is known: kept from sync or before, found by name, or given (just created). */
-  how: "stored" | "found" | "given" | null;
+  /**
+   * How it is known: kept from sync or before, found by name, given (just created), or created
+   * (our vendor added from a new QuickBooks id, DQ-005).
+   */
+  how: "stored" | "found" | "given" | "created" | null;
   /** The name to look for with qbo.vendor.query. */
   searchName: string;
   /** When none was found: the input for qbo.vendor.create (approval on). */
@@ -68,13 +73,16 @@ export async function vendorQbo(
   db: Db,
   ctx: PurchasingContext,
   input: {
-    vendorId: string;
+    vendorId?: string | undefined;
     qboVendors?: readonly QboVendorSeen[] | undefined;
     qboVendorId?: string | undefined;
+    name?: string | undefined;
   },
 ): Promise<VendorQbo> {
+  if (!input.vendorId) return vendorFromQboId(db, ctx, input);
+  const vendorId = input.vendorId;
   return withTenant(db, ctx.tenantId, async (tx) => {
-    const row = await vendorRow(tx, ctx.tenantId, input.vendorId);
+    const row = await vendorRow(tx, ctx.tenantId, vendorId);
     const stored = qboRef(row);
     const answer = (qboVendorId: string | null, how: VendorQbo["how"]) => ({
       vendorId: row.id,
@@ -120,6 +128,64 @@ export async function vendorQbo(
       ...answer(null, null),
       create: { displayName: row.name.slice(0, 500), ...(email ? { email } : {}) },
     };
+  });
+}
+
+/**
+ * DQ-005: our vendor for a vendor just made in QuickBooks (qbo.vendor.create's id), without waiting
+ * for the sync: the one already holding that id, else the one of that name (tied to the id), else
+ * a new one. Keyed as the sync keys it (`external_refs.qbo`, then the name), so the next sync
+ * updates this row instead of adding another. Writes nothing to QuickBooks.
+ */
+async function vendorFromQboId(
+  db: Db,
+  ctx: PurchasingContext,
+  input: { qboVendorId?: string | undefined; name?: string | undefined },
+): Promise<VendorQbo> {
+  const qboVendorId = input.qboVendorId;
+  const name = input.name?.trim();
+  if (!qboVendorId || !name) {
+    throw new PurchasingError("invalid", "give vendorId, or qboVendorId and name");
+  }
+  return withTenant(db, ctx.tenantId, async (tx) => {
+    const answer = (row: { id: string; name: string }, how: VendorQbo["how"]): VendorQbo => ({
+      vendorId: row.id,
+      vendorName: row.name,
+      qboVendorId,
+      how,
+      searchName: row.name.slice(0, 100),
+      create: null,
+    });
+    const [held] = await tx
+      .select()
+      .from(vendor)
+      .where(
+        and(
+          eq(vendor.tenantId, ctx.tenantId),
+          sql`${vendor.externalRefs} ->> 'qbo' = ${qboVendorId}`,
+        ),
+      )
+      .limit(1);
+    if (held) return answer(held, "stored");
+    if (ctx.testRun) {
+      // DECISION: a test run adds no vendor of ours; it answers a new id no record holds, so the
+      // steps after it see the shape (tests never write).
+      return answer({ id: randomUUID(), name }, "created");
+    }
+    const row = await findOrCreateVendor(tx, ctx.tenantId, name);
+    if (!row) throw new PurchasingError("invalid", `"${name}" is not a vendor name`);
+    const stored = qboRef(row);
+    if (stored && stored !== qboVendorId) {
+      throw new PurchasingError(
+        "invalid",
+        `${row.name} is already QuickBooks vendor ${stored}, not ${qboVendorId}`,
+      );
+    }
+    await tx
+      .update(vendor)
+      .set({ externalRefs: { ...(row.externalRefs as Record<string, unknown>), qbo: qboVendorId } })
+      .where(and(eq(vendor.tenantId, ctx.tenantId), eq(vendor.id, row.id)));
+    return answer(row, "created");
   });
 }
 
