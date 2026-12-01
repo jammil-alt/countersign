@@ -54,6 +54,7 @@ line.
 ## Not started
 
 `docs/fpa-plan.md`: on hold until the owner says (`open.md` §17).
+`docs/report-templates-plan.md`: proposed 2026-12-01, waiting on the owner's decisions (its §4).
 
 ## Next to the code
 
