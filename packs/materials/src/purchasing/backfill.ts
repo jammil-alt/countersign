@@ -12,8 +12,18 @@
 // it has none, so purchase orders order it as that item.
 
 import { dec, type QboLine, QboTransactionRaw, qboAmount, toNumeric } from "@countersign/core";
-import { type Db, rawRecord, type Tx, transaction, vendor, withTenant } from "@countersign/db";
-import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or, type SQL } from "drizzle-orm";
+import {
+  type Db,
+  docExtraction,
+  docLine,
+  rawRecord,
+  type Tx,
+  transaction,
+  vendor,
+  withTenant,
+} from "@countersign/db";
+import { invoiceKey } from "@countersign/documents";
+import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { type CatalogItemRow, liveItem } from "../catalog/store";
 import { convert, PACKAGING_UOMS } from "../pricing/uom";
 import { priceObservation } from "../schema";
@@ -266,6 +276,47 @@ export async function backfillFromBills(
       const parsed = QboTransactionRaw.safeParse(raw.payload);
       return parsed.success ? parsed.data : null;
     };
+    // DECISION (staging, 2026-12-01): a bill the AP agent booked from an invoice it registered
+    // (vendor_items.register prices the invoice's own lines) is that invoice: its prices are
+    // recorded once. It is known by its vendor and number: qbo.bill.create gives the bill the
+    // invoice's number, and the invoice's reading keeps it. Such a bill's lines count as already
+    // recorded. A bill with no number, or whose invoice was never registered, is read as before.
+    const registered = new Set<string>();
+    const loadRegistered = async (rows: BillRow[]) => {
+      const keyed = rows.flatMap((b) => {
+        const key = invoiceKey(readBill(b.raw)?.DocNumber);
+        return key ? [{ id: b.t.id, vendorId: b.t.vendorId as string, key }] : [];
+      });
+      if (keyed.length === 0) return;
+      const found = await tx
+        .selectDistinct({
+          vendorId: priceObservation.vendorId,
+          number: sql<string | null>`${docExtraction.header}->>'invoiceNumber'`,
+        })
+        .from(priceObservation)
+        .innerJoin(
+          docLine,
+          and(
+            eq(docLine.id, priceObservation.docLineId),
+            eq(docLine.tenantId, priceObservation.tenantId),
+          ),
+        )
+        .innerJoin(
+          docExtraction,
+          and(
+            eq(docExtraction.id, docLine.extractionId),
+            eq(docExtraction.tenantId, docLine.tenantId),
+          ),
+        )
+        .where(
+          and(
+            eq(priceObservation.tenantId, ctx.tenantId),
+            inArray(priceObservation.vendorId, [...new Set(keyed.map((k) => k.vendorId))]),
+          ),
+        );
+      const seen = new Set(found.map((f) => `${f.vendorId}|${invoiceKey(f.number)}`));
+      for (const k of keyed) if (seen.has(`${k.vendorId}|${k.key}`)) registered.add(k.id);
+    };
 
     /** Records one line's price against `item`, filed under `vi` when it has one. */
     const record = async (
@@ -371,6 +422,7 @@ export async function backfillFromBills(
         (await bills([inArray(transaction.id, ids)], ids.length)).map((b) => [b.t.id, b]),
       );
       await loadRecorded([...answered.keys()]);
+      await loadRegistered([...answered.values()]);
       for (const a of refs) {
         const b = answered.get(a.transactionId);
         const bill = b ? readBill(b.raw) : null;
@@ -388,7 +440,7 @@ export async function backfillFromBills(
         }
         const item = await liveItem(tx, ctx.tenantId, a.catalogItemId);
         if (!item) throw new PurchasingError("not_found", `master item ${a.catalogItemId}`);
-        if (recorded.has(`${b.t.id}:${a.lineId}`)) {
+        if (recorded.has(`${b.t.id}:${a.lineId}`) || registered.has(b.t.id)) {
           out.alreadyRecorded++;
           continue;
         }
@@ -457,6 +509,7 @@ export async function backfillFromBills(
     const last = page.at(-1);
     if (found.length > limit && last) out.next = `${last.t.txnDate}:${last.t.id}`;
     await loadRecorded(page.map((b) => b.t.id));
+    await loadRegistered(page);
     for (const b of page) {
       const bill = readBill(b.raw);
       if (!bill) continue;
@@ -470,6 +523,10 @@ export async function backfillFromBills(
         else out.itemLines++;
         // DECISION: a line is known across the bill's versions: a bill edited after its prices
         // were recorded keeps the first price.
+        if (registered.has(b.t.id)) {
+          out.alreadyRecorded++;
+          continue;
+        }
         const lineId = lineIdOf(l, i);
         const priced = recorded.get(`${b.t.id}:${lineId}`);
         if (priced !== undefined) {

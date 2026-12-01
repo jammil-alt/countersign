@@ -79,6 +79,8 @@ export interface QboBillFixture {
   vendorQboId?: string;
   date: string;
   syncToken?: string;
+  /** The bill's number (QuickBooks' DocNumber). */
+  docNumber?: string;
   lines: (
     | {
         id: string;
@@ -256,6 +258,7 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
       const payload = {
         Id: bill.id,
         SyncToken: bill.syncToken ?? "0",
+        ...(bill.docNumber ? { DocNumber: bill.docNumber } : {}),
         TxnDate: bill.date,
         VendorRef: { value: bill.vendorQboId ?? "56", name: "Vendor" },
         TotalAmt: 0,
