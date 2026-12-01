@@ -76,6 +76,19 @@ Next:
   item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
   (`docs/ap-agents-plan.md`). Built and on staging; what's left:
   - Day, hour, month and load units: a fluent review of their words (#855).
+  - Five-agent rebuild on staging (2026-12-01 evening, `docs/ap-agents-plan.md` §0): 4 of 5 scenarios
+    pass; new vendor with new items passes in two runs, not one. Left:
+  - Item pricing analyst: no path when the invoice's totals don't add up as read (record_purchase
+    `not_ready`); check-prices fails the run instead of waiting on the reading's review or skipping.
+  - Item pricing analyst: the bill path (no invoice) records amounts only and has no price check.
+  - AP intake: asks the vendor again when the vendor answers about project or purpose; that question
+    belongs to the client's team or the bookkeeper. Also asks when the message already gives the purpose.
+  - Invoice reading: a "Delivery, per load" line is read as freight, so a per-load unit never reaches
+    the Master item manager; a pack unit (BX) on an item stocked in "each" has no conversion rule.
+  - Nightly catch-up: paused in the Sandbox with a 19-bill backlog until the owner sets how far back
+    it reads [decision].
+  - Agents' record names don't follow `identity.name` ("AP invoice booking" shows "AP intake");
+    `opsTestRun` hides validation errors.
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
