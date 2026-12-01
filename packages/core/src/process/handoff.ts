@@ -43,6 +43,7 @@ export function declaredOutputFields(outputs: readonly { fields: readonly Field[
   const seen = new Set<string>();
   const out: Field[] = [];
   for (const o of outputs) {
+    if (!Array.isArray(o?.fields)) continue;
     for (const f of o.fields) {
       if (seen.has(f.name)) continue;
       seen.add(f.name);

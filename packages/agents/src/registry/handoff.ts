@@ -43,7 +43,8 @@ export async function handoffAgents(
       name,
       workflow: wf.slug,
       steps: stepModelTargets(wf.workflow, ctx.tools.specs(a.bindings)),
-      outputs: processes.declaredOutputFields(wf.workflow.outputs),
+      // A version stored before the step model may hold no declared outputs.
+      outputs: processes.declaredOutputFields(wf.workflow.outputs ?? []),
     });
   }
   return out;
