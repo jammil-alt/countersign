@@ -787,7 +787,12 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
   };
   const decisions = new Map<number, Decision>();
   for (const l of input.lines ?? []) decisions.set(l.lineNo, fromChecked(l));
-  for (const l of input.resolved ?? []) decisions.set(l.lineNo, fromChecked(l));
+  // DECISION: a resolved entry matched to no item (an empty or null id) is not answered: skipped,
+  // so the line keeps the decision `lines` gave it, if any (the v5 step model can't filter a list).
+  for (const l of input.resolved ?? []) {
+    if (l.decision === "matched" && !l.catalogItemId) continue;
+    decisions.set(l.lineNo, fromChecked(l));
+  }
   for (const a of input.answers ?? []) {
     if (!a.newItem && !a.catalogItemId) {
       throw new VendorMatchError("bad_input", `line ${a.lineNo}: say which item, or a new one`);

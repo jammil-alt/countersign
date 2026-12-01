@@ -235,6 +235,9 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         { lineRef: `${bill145}:2`, catalogItemId: oak },
         { lineRef: `${bill145}:5`, catalogItemId: oak },
         { lineRef: `${bill145}:3`, catalogItemId: freight },
+        // Not answered (the Master item manager keeps every entry): skipped, extra fields too.
+        { lineRef: `${bill145}:4`, catalogItemId: "", description: "SHOP SUPPLIES" },
+        { lineRef: `${bill145}:4`, catalogItemId: null },
       ],
     });
     expect(r).toMatchObject({

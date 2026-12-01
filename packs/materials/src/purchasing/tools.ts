@@ -944,7 +944,9 @@ export const backfillFromBillsTool = defineTool({
                 /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[^\s]{1,40}$/i,
                 "a newItemLines lineRef, <bill transaction id>:<line id>",
               ),
-            catalogItemId: z.uuid(),
+            // DECISION: an empty or null id is a line not answered: skipped, left listed and
+            // unpriced (the v5 step model can't drop an entry from a list).
+            catalogItemId: z.union([z.uuid(), z.literal("")]).nullish(),
           }),
         )
         .max(500)
