@@ -73,8 +73,14 @@ export function SideSheet({
       else trapTab(e, dialog.current);
     };
     window.addEventListener("keydown", onKey);
+    // Staging, 2026-12-01: the page behind scrolled under the sheet. It holds still while one is
+    // open (the sheet's own body scrolls, and doesn't pass its scroll on: page.css).
+    const page = document.documentElement;
+    const was = page.style.overflow;
+    page.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
+      page.style.overflow = was;
       opener?.focus();
     };
   }, []);

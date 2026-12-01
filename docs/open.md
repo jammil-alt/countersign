@@ -41,8 +41,12 @@ Now:
   (Authentication → Social login) with Mezonas' own OAuth clients, not WorkOS's test ones;
   enterprise SSO (SAML or OIDC) set up per client organization when a client asks, in that
   organization's settings. SSO sign-ins skip our second step (`SECOND_FACTOR_EXEMPT_METHODS`);
-  Google and Microsoft sign-ins don't. Same pass: sessions 12 hours and 30 minutes idle,
+  Google and Microsoft sign-ins don't. Same pass: session length and idle timeout (the item below),
   branding, and A3 (§1.2).
+- [ ] **WorkOS session length for the Claude connector** [owner]: in WorkOS, staging and
+  production, a session length long enough for unattended tests (it is the Claude connection's
+  outer limit; ours ends it after 2 hours without a call) and an idle timeout of at least 2 hours
+  (`docs/plan.md` §1.120, 2026-12-01). Browsers stay at 12 hours and 30 minutes by our own cookie.
 - [ ] **Finish production after today's deploy** [owner]: approve the Claude connection to
   production, install the platform templates, each client's Sloan, the Mezonas client, Email
   Routing for `in.mezonas.com`, then the sign-in checks and WorkOS multi-factor off (§1.1).
@@ -256,6 +260,19 @@ Next:
   a designed Excel, HTML/PDF or Google Sheets report filled at the end of a run. RT1 is built
   (`docs/plan.md` §1.254); RT2–RT8 to build, in order [code]. Whether Browser Run is covered for
   a HIPAA client, before RT5 [check].
+
+- [ ] **Material quotes agent: wire the coverage and the requester's answers** (scenarios,
+  2026-12-01, #862): add forks on `materials.quote.create`'s `uncovered`/`thinLines` and
+  `materials.quote.compare`'s `thinLines`, pass `neededBy`/`fulfillment`/`deliverTo` to
+  `materials.request.update-lines`, and tell the recommendation never to pick a vendor that misses
+  the needed-by date when one that meets it quoted (draft v23); then rerun the three scenarios
+  [agent].
+- [ ] **A request line with no catalog item gets no RFQ** (#862): it comes back in `uncovered`;
+  decide whether a person can send a line to a vendor they name [decision].
+- [ ] **Edgebanding in rolls vs linear feet isn't compared** (scenarios, 2026-12-01): needs a
+  conversion rule per vendor item (a 250 ft roll) under invariant 7 [decision].
+- [ ] **A requester's reply to the quote recommendation goes nowhere**: the email has no reply
+  address [decision].
 
 ## Where things stand
 
@@ -694,6 +711,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Store each RFQ's lines and delivery date as columns** (2026-12-01, #862): today the lines are
+  worked out again from vendor history, and a lead time taken from a date drifts if compare runs
+  days after the quote.
+- **Watch the Worker's startup time** (2026-12-01, #862): one quick deploy was refused for "Script
+  startup exceeded CPU time limit" and passed on retry; near the limit, a deploy may fail for real.
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
@@ -701,6 +723,11 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
   changes recorded Builder fixtures (2026-12-01).
+- **A client's own website with more than a username and password**: sign-ins that ask for the
+  username on a page of its own, or an extra field (a last name), are sent to us today; finding
+  those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **One agent number per client for codes**: each own website with a mobile buys its own codes
+  number; one per client would cost less (2026-12-01, own websites PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
   client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
   high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).

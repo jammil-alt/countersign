@@ -5,13 +5,29 @@
 // gets an agent identity at the code service) and may make it stricter, never looser. The login
 // itself goes through the write-only credentials route (routes/access.ts).
 
-import { BROWSER_CONNECTOR_ID } from "@countersign/connectors";
 import {
+  BROWSER_CONNECTOR_ID,
+  BROWSER_PAGE_READ_TOOL,
+  type FoundLogin,
+  findLoginForm,
+  runReadTool,
+} from "@countersign/connectors";
+import {
+  type AddOwnBrowserSite,
   BrowserConnectionConfig,
+  type BrowserOwnSite,
+  type BrowserSecondFactor,
   type BrowserSiteProfile,
+  BrowserSiteSlug,
+  blockedHost,
   canonicalJson,
+  ownSiteProfile,
+  ownSiteSlug,
+  profileBlockedHost,
   routes,
+  siteDomain,
   stricterLoosening,
+  urlHost,
   uuidv7,
 } from "@countersign/core";
 import {
@@ -23,9 +39,10 @@ import {
 } from "@countersign/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Hono } from "hono";
+import { browserDeps, browserFailure, loginContext, loginSite } from "../browser/scripts";
 import { catalogue, catalogueForClient, siteView } from "../browser/sites";
 import { type CodesClient, CodesServiceError, codesFor } from "../codes/client";
-import { type AppEnv, HttpError, mount, notFound } from "../http";
+import { type AppEnv, HttpError, mount, mountLong, notFound, type Services, txOnly } from "../http";
 import { offeredTo } from "./connections";
 import { newConnectionMatrix } from "./ops-connectors";
 
@@ -69,6 +86,250 @@ function codesError(error: unknown): never {
     );
   }
   throw error;
+}
+
+/**
+ * Makes a client's browser login on a site (the catalogue's, or one the client added itself): the
+ * agent identity for its codes and the pending connection, in the client's transaction. Two
+ * set-ups of the same site at once wait for each other, and a second is refused.
+ */
+async function createLogin(
+  tx: Tx,
+  services: Services,
+  userId: string,
+  tenantId: string,
+  input: {
+    slug: string;
+    name: string;
+    versionId: string;
+    version: number;
+    factor: BrowserSecondFactor;
+    authenticator?: string | undefined;
+    personPhone?: string | undefined;
+    ownSite?: BrowserOwnSite;
+  },
+): Promise<{ connectionId: string }> {
+  const connector = services.platform.connectors.get(BROWSER_CONNECTOR_ID);
+  if (!connector) throw notFound("connector");
+  // Two set-ups of the same site at once (two tabs, two admins) wait for each other here, so the
+  // second sees the first's login and makes no second identity (PLATFORM_QA STATE-6). Held to
+  // the end of the request's transaction.
+  // DECISION: a transaction-scoped advisory lock on (client, site), not a unique index: no
+  // migration, and the check below stays the one rule.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`browser-setup:${tenantId}:${input.slug}`}, 0))`,
+  );
+  const existing = await tx
+    .select({ id: connection.id })
+    .from(connection)
+    .where(
+      and(
+        eq(connection.tenantId, tenantId),
+        eq(connection.connector, BROWSER_CONNECTOR_ID),
+        sql`${connection.config}->>'site' = ${input.slug}`,
+      ),
+    );
+  if (existing.length > 0) {
+    throw new HttpError(409, "conflict", "a login for this site is already set up");
+  }
+  const factor = input.factor;
+  if (factor.kind === "totp" && !input.authenticator) {
+    throw new HttpError(
+      422,
+      "invalid_setup",
+      "this site uses an authenticator app: paste the setup link it shows",
+    );
+  }
+  if (factor.kind === "person" && !input.personPhone) {
+    throw new HttpError(
+      422,
+      "invalid_setup",
+      "this site texts its code to your phone: enter the mobile number it texts",
+    );
+  }
+  // The agent identity for its codes: an address on our agent domain, a number for texts, or
+  // the site's authenticator key (sent to the code service, never kept here).
+  let identity: { id: string; email: string; phone: string | null } | null = null;
+  const codes = factor.kind === "none" ? null : codesFor(services.env);
+  if (factor.kind !== "none") {
+    if (!codes) {
+      throw new HttpError(503, "codes_not_configured", "sign-in codes are not available yet");
+    }
+    let madeId: string | null = null;
+    try {
+      let made = await codes.createIdentity({
+        tenantId,
+        label: `${input.name} agent account`.slice(0, 120),
+      });
+      madeId = made.id;
+      // A person's code comes back by text to the agent's number too.
+      if (factor.kind === "sms" || factor.kind === "person") {
+        made = await codes.addPhone({ tenantId, identityId: made.id });
+      }
+      if (factor.kind === "totp") {
+        await codes.setAuthenticator({
+          tenantId,
+          identityId: made.id,
+          siteKey: input.slug,
+          otpauthUri: input.authenticator as string,
+        });
+      }
+      identity = { id: made.id, email: made.email, phone: made.phone };
+    } catch (error) {
+      // A set-up that failed part way leaves no identity (or bought number) behind.
+      if (madeId) await forgetIdentity(codes, tenantId, madeId);
+      codesError(error);
+    }
+  }
+  const id = uuidv7();
+  try {
+    const config = BrowserConnectionConfig.parse({
+      site: input.slug,
+      siteVersionId: input.versionId,
+      identity,
+      personPhone: factor.kind === "person" ? input.personPhone : null,
+      ownSite: input.ownSite ?? null,
+    });
+    await tx.insert(connection).values({
+      id,
+      tenantId,
+      connector: BROWSER_CONNECTOR_ID,
+      status: "pending",
+      // v0.12 W2-A: the operator's default access for new clients, else the connector's.
+      permissions: await newConnectionMatrix(tx, connector.manifest),
+      config,
+    });
+    await tx.insert(connectionChange).values({
+      tenantId,
+      connectionId: id,
+      actorId: userId,
+      change: {
+        kind: "browser_setup",
+        by: "client",
+        site: input.slug,
+        siteVersion: input.version,
+        ...(input.ownSite ? { own: true } : {}),
+        identity: identity !== null,
+      },
+    });
+  } catch (error) {
+    if (identity && codes) await forgetIdentity(codes, tenantId, identity.id);
+    throw error;
+  }
+  return { connectionId: id };
+}
+
+/** A login for this site already in the client (one per site). */
+async function loginExists(tx: Tx, tenantId: string, slug: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: connection.id })
+    .from(connection)
+    .where(
+      and(
+        eq(connection.tenantId, tenantId),
+        eq(connection.connector, BROWSER_CONNECTOR_ID),
+        sql`${connection.config}->>'site' = ${slug}`,
+      ),
+    );
+  return rows.length > 0;
+}
+
+/**
+ * A website the client adds itself (owner, 2026-12-01): from any address on the site, our code
+ * finds the sign-in form in a fresh browser (nothing typed, the browser held to the site's domain)
+ * and makes the login with that profile, kept on the login alone. A site on the blocked list is
+ * refused before a browser opens.
+ */
+async function addOwnSite(
+  services: Services,
+  inTx: <T>(work: (tx: Tx) => Promise<T>) => Promise<T>,
+  tenantId: string,
+  userId: string,
+  body: AddOwnBrowserSite,
+): Promise<{ connectionId: string }> {
+  const address = /^https?:\/\//i.test(body.address) ? body.address : `https://${body.address}`;
+  const host = urlHost(address);
+  if (!host || !host.includes(".")) {
+    throw new HttpError(422, "invalid_address", "that isn't a web address");
+  }
+  if (blockedHost(host)) {
+    throw new HttpError(409, "not_allowed", "agents never sign in to this site");
+  }
+  const slug = ownSiteSlug(host);
+  if (!BrowserSiteSlug.safeParse(slug).success) {
+    throw new HttpError(422, "invalid_address", "that isn't a web address");
+  }
+  if (await inTx((tx) => loginExists(tx, tenantId, slug))) {
+    throw new HttpError(409, "conflict", "a login for this site is already set up");
+  }
+  const open = browserDeps(services).open;
+  if (!open) {
+    throw new HttpError(503, "not_configured", "website logins aren't available here yet");
+  }
+  const domain = siteDomain(host);
+  const tab = await open({ hosts: [domain, `*.${domain}`] });
+  if (!tab) throw new HttpError(503, "not_configured", "website logins aren't available here yet");
+  let found: FoundLogin;
+  try {
+    found = await findLoginForm(tab, address);
+  } finally {
+    await tab.close();
+  }
+  if (!found.ok) throw new HttpError(422, "no_login_form", found.reason);
+  const profile = ownSiteProfile({ ...found, person: body.personPhone !== undefined });
+  if (profileBlockedHost(profile)) {
+    throw new HttpError(409, "not_allowed", "agents never sign in to this site");
+  }
+  return inTx((tx) =>
+    createLogin(tx, services, userId, tenantId, {
+      slug,
+      name: body.name,
+      versionId: uuidv7(),
+      version: 1,
+      factor: profile.login.secondFactor,
+      personPhone: body.personPhone,
+      ownSite: { name: body.name, profile },
+    }),
+  );
+}
+
+/**
+ * Checks a website login: one sign-in (asking for a code if the site sends one) and a read of the
+ * site's first allowed page, then sign-out, through the connector as a run would; the failure in
+ * the connector's plain words. Counted on the recorder's own daily sign-ins.
+ */
+async function checkLogin(
+  services: Services,
+  inTx: <T>(work: (tx: Tx) => Promise<T>) => Promise<T>,
+  tenantId: string,
+  connectionId: string,
+): Promise<{ ok: true }> {
+  const { conn, site } = await inTx(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(connection)
+      .where(and(eq(connection.id, connectionId), eq(connection.tenantId, tenantId)));
+    if (!row || row.connector !== BROWSER_CONNECTOR_ID) throw notFound("website login");
+    if (row.status !== "connected") {
+      throw new HttpError(409, "no_login", "enter the site's username and password first");
+    }
+    return { conn: row, site: (await loginSite(tx, row)).site };
+  });
+  const connector = services.platform.connectors.get(BROWSER_CONNECTOR_ID);
+  if (!connector) throw notFound("connector");
+  const first = site.profile.allow[0] as string;
+  const url = first.includes("*") ? first.slice(0, first.indexOf("*")) : first;
+  try {
+    await runReadTool(
+      connector,
+      BROWSER_PAGE_READ_TOOL,
+      { site: site.slug, url },
+      loginContext(services, conn),
+    );
+  } catch (error) {
+    browserFailure(error);
+  }
+  return { ok: true };
 }
 
 /** Removes an identity a failed set-up made. Best effort: a leftover is logged for us to remove. */
@@ -185,111 +446,31 @@ export function browserRoutes(app: Hono<AppEnv>): void {
     if (entry.site.tier === "blocked") {
       throw new HttpError(409, "not_allowed", "agents never sign in to this site");
     }
-    // Two set-ups of the same site at once (two tabs, two admins) wait for each other here, so the
-    // second sees the first's login and makes no second identity (PLATFORM_QA STATE-6). Held to
-    // the end of the request's transaction.
-    // DECISION: a transaction-scoped advisory lock on (client, site), not a unique index: no
-    // migration, and the check below stays the one rule.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`browser-setup:${tenantId}:${body.site}`}, 0))`,
-    );
-    const existing = await tx
-      .select({ id: connection.id })
-      .from(connection)
-      .where(
-        and(
-          eq(connection.tenantId, tenantId),
-          eq(connection.connector, BROWSER_CONNECTOR_ID),
-          sql`${connection.config}->>'site' = ${body.site}`,
-        ),
-      );
-    if (existing.length > 0) {
-      throw new HttpError(409, "conflict", "a login for this site is already set up");
-    }
-    const factor = entry.current.parsed.login.secondFactor;
-    if (factor.kind === "totp" && !body.authenticator) {
-      throw new HttpError(
-        422,
-        "invalid_setup",
-        "this site uses an authenticator app: paste the setup link it shows",
-      );
-    }
-    if (factor.kind === "person" && !body.personPhone) {
-      throw new HttpError(
-        422,
-        "invalid_setup",
-        "this site texts its code to your phone: enter the mobile number it texts",
-      );
-    }
-    // The agent identity for its codes: an address on our agent domain, a number for texts, or
-    // the site's authenticator key (sent to the code service, never kept here).
-    let identity: { id: string; email: string; phone: string | null } | null = null;
-    const codes = factor.kind === "none" ? null : codesFor(services.env);
-    if (factor.kind !== "none") {
-      if (!codes) {
-        throw new HttpError(503, "codes_not_configured", "sign-in codes are not available yet");
-      }
-      let madeId: string | null = null;
-      try {
-        let made = await codes.createIdentity({
-          tenantId,
-          label: `${entry.site.name} agent account`.slice(0, 120),
-        });
-        madeId = made.id;
-        // A person's code comes back by text to the agent's number too.
-        if (factor.kind === "sms" || factor.kind === "person") {
-          made = await codes.addPhone({ tenantId, identityId: made.id });
-        }
-        if (factor.kind === "totp") {
-          await codes.setAuthenticator({
-            tenantId,
-            identityId: made.id,
-            siteKey: entry.site.slug,
-            otpauthUri: body.authenticator as string,
-          });
-        }
-        identity = { id: made.id, email: made.email, phone: made.phone };
-      } catch (error) {
-        // A set-up that failed part way leaves no identity (or bought number) behind.
-        if (madeId) await forgetIdentity(codes, tenantId, madeId);
-        codesError(error);
-      }
-    }
-    const id = uuidv7();
-    try {
-      const config = BrowserConnectionConfig.parse({
-        site: entry.site.slug,
-        siteVersionId: entry.current.id,
-        identity,
-        personPhone: factor.kind === "person" ? body.personPhone : null,
-      });
-      await tx.insert(connection).values({
-        id,
-        tenantId,
-        connector: BROWSER_CONNECTOR_ID,
-        status: "pending",
-        // v0.12 W2-A: the operator's default access for new clients, else the connector's.
-        permissions: await newConnectionMatrix(tx, connector.manifest),
-        config,
-      });
-      await tx.insert(connectionChange).values({
-        tenantId,
-        connectionId: id,
-        actorId: session.user.id,
-        change: {
-          kind: "browser_setup",
-          by: "client",
-          site: entry.site.slug,
-          siteVersion: entry.current.version,
-          identity: identity !== null,
-        },
-      });
-    } catch (error) {
-      if (identity && codes) await forgetIdentity(codes, tenantId, identity.id);
-      throw error;
-    }
-    return { connectionId: id };
+    return createLogin(tx, services, session.user.id, tenantId, {
+      slug: entry.site.slug,
+      name: entry.site.name,
+      versionId: entry.current.id,
+      version: entry.current.version,
+      factor: entry.current.parsed.login.secondFactor,
+      authenticator: body.authenticator,
+      personPhone: body.personPhone,
+    });
   });
+
+  // A browser between short transactions, never inside the request's (../browser/scripts.ts).
+  mountLong(app, routes.portalAddBrowserSite, async (ctx) =>
+    addOwnSite(
+      ctx.services,
+      txOnly(ctx.inTx),
+      ctx.tenantIds[0] as string,
+      ctx.session.user.id,
+      ctx.body,
+    ),
+  );
+
+  mountLong(app, routes.portalCheckBrowserLogin, async (ctx) =>
+    checkLogin(ctx.services, txOnly(ctx.inTx), ctx.tenantIds[0] as string, ctx.params.connectionId),
+  );
 
   mount(app, routes.portalSetBrowserStricter, async ({ tx, tenantIds, params, body, session }) => {
     const tenantId = tenantIds[0] as string;

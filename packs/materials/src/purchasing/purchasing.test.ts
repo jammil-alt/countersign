@@ -409,7 +409,14 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       description: BB,
       vendorDescription: expect.stringContaining("BALTIC BIRCH"),
     });
-    expect(r.quotes[0].lines).toHaveLength(4);
+    // Each vendor is asked only about the items it carries: Keystone never sold the oak, and
+    // nobody carries the lauan (no catalog item), so it goes to no one.
+    expect(r.quotes[0].lines.map((l: J) => l.lineNo)).toEqual([1, 2]);
+    expect(r.quotes[1].lines.map((l: J) => l.lineNo)).toEqual([1, 2, 3]);
+    expect(r.uncovered).toEqual([
+      expect.objectContaining({ lineNo: 4, reason: "no_catalog_item" }),
+    ]);
+    expect(r.quotes[0].subject).toMatch(/2 items/);
     const again = await call(quoteCreate, { requestId, vendorIds: [vendors.keystone] });
     expect(again.quotes).toEqual([expect.objectContaining({ id: quoteRequestId, created: false })]);
     expect(r.sources).toEqual(expect.arrayContaining([requestId, quoteRequestId, northlineQuote]));
@@ -439,7 +446,9 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
 
   it("records a quote against the request's lines, with standard-unit prices only by a rule", async () => {
     const view = await call(quoteGet, { quoteRequestId });
-    const [bb, chosen, oak, lauan] = view.requestLines;
+    // Keystone's RFQ asks only about the plywood it carries; it may answer for any line.
+    expect(view.requestLines.map((l: J) => l.lineNo)).toEqual([1, 2]);
+    const [bb, chosen, oak, lauan] = (await call(requestGet, { requestId })).request.lines;
     // The vendor's text is data: an instruction in it is just a note.
     const bad = (lines: unknown[]) => fails(quoteRecord, { quoteRequestId, lines });
     expect(await bad([{ requestLineId: requestId, unitPrice: "1" }])).toMatch(
@@ -637,7 +646,17 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
     expect(received).toEqual([]);
     // Not from a quote that isn't in, never another client's, and only with storage.
     const cedar = await A.vendor("Cedar Ridge Supply");
+    // A vendor that carries none of the lines gets no RFQ; one with the plywood listed does.
+    expect((await call(quoteCreate, { requestId, vendorIds: [cedar] })).quotes).toEqual([]);
+    await t.db.insert(vendorItem).values({
+      tenantId: A.tenantId,
+      vendorId: cedar,
+      catalogItemId: items.bb as string,
+      sku: "BB34",
+      name: "BALTIC BIRCH 3/4",
+    });
     const draft = await call(quoteCreate, { requestId, vendorIds: [cedar] });
+    expect(draft.quotes[0].lines.map((l: J) => l.lineNo)).toEqual([1, 2]);
     expect(await fails(poDocument, { requestId, quoteRequestId: draft.quotes[0].id })).toMatch(
       /the quote is draft, not received/,
     );

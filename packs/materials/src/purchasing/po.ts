@@ -11,7 +11,7 @@ import { countPages } from "@countersign/documents";
 import { and, eq } from "drizzle-orm";
 import { PageSizes, PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
 import { unitKey } from "../pricing/uom";
-import { quoteLines, quoteRow, vendorAliases } from "./quotes";
+import { linesForVendor, quoteLines, quoteRow, vendorAliases } from "./quotes";
 import {
   clientDay,
   type PurchasingContext,
@@ -516,7 +516,13 @@ export async function rfqDocument(
       .from(vendor)
       .where(and(eq(vendor.tenantId, ctx.tenantId), eq(vendor.id, q.vendorId)))
       .limit(1);
-    const asked = await requestLines(tx, ctx.tenantId, r.id);
+    // The lines this vendor is asked about, as its RFQ has them (`createQuotes`).
+    const asked = await linesForVendor(
+      tx,
+      ctx.tenantId,
+      q.vendorId,
+      await requestLines(tx, ctx.tenantId, r.id),
+    );
     const lines: PoLine[] = [];
     for (const { row, item } of asked) {
       if (row.qty === null) {

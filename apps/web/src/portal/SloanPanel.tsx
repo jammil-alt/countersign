@@ -177,7 +177,7 @@ function SloanPanel({
       onClose={onClose}
       testId="portal-sloan-panel"
       tabs={
-        <div className="flex flex-wrap items-center gap-2 px-6 pb-3">
+        <div className="flex flex-wrap items-center gap-2 py-3">
           {about ? (
             <p className="w-full text-sm text-ink-muted" data-testid="portal-sloan-panel-about">
               {t("sloanPanel.about", { item: about.item, agent: about.agent })}

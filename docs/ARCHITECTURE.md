@@ -1475,7 +1475,15 @@ Each connection has a daily cap on sign-ins and optional hours. Each session rec
 the actions and screenshots; the client sees a plain summary in the run timeline and can disconnect, which
 deletes the stored login and session at once. The client confirms the account is its own and gives us
 permission to sign in; whether the site's terms allow automated access is the client's responsibility,
-and we do not verify it (owner, 2026-12-01).
+and we do not verify it (owner, 2026-12-01). **A client's own websites** (owner, 2026-12-01): a client admin
+may also add a website from Connectors with any address on it. Our code opens it in a fresh browser
+held to that site's domain, follows the site's own "Log in" link at most twice, finds the username
+box, password box and sign-in button (nothing is typed), and keeps the profile on that client's login
+alone: no other client sees it. It is the low tier, signed in once the password box is gone, its
+whole domain allowed (the platform's always-blocked pages still never open), and a code the site
+sends is asked of the client by text. A host on the blocked list is refused before a browser opens.
+"Check the login" signs in and out once, so a failure shows at setup. When no form is found the
+client can send it to us as a request, and the operator adds the site to the catalogue by hand.
 
 ### 6.11 New connectors (v0.12, design; build order below)
 

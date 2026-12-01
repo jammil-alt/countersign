@@ -33,7 +33,7 @@ export const PORTAL_GUIDE: readonly GuideEntry[] = [
     path: "/inbox",
     words: ["approve", "sign", "inbox", "waiting", "approval", "answer"],
     steps: [
-      "Open Inbox at the top right.",
+      "Open Inbox in the sidebar.",
       "Open an item to see what it would do, then Approve, Reject or edit it before you sign.",
     ],
   },
@@ -50,11 +50,26 @@ export const PORTAL_GUIDE: readonly GuideEntry[] = [
   {
     id: "connections",
     title: "Connect or reconnect a tool",
-    path: "/accounts",
-    words: ["connect", "reconnect", "quickbooks", "gmail", "login", "sign in", "disconnected"],
+    // Staging, 2026-12-01: Accounts became Connectors (Connectors C5), and the guide still sent
+    // people to Accounts. guide.test.ts in apps/web now checks every path is a portal page.
+    path: "/connectors",
+    words: [
+      "connect",
+      "reconnect",
+      "connector",
+      "connectors",
+      "quickbooks",
+      "gmail",
+      "login",
+      "sign in",
+      "disconnected",
+      "tool",
+      "tools",
+    ],
     steps: [
-      "Open Accounts.",
+      "Open Connectors in the sidebar.",
       "Choose the tool and sign in to it yourself. We never see your password.",
+      "A website login an agent uses is under Built for you, on the same page.",
     ],
   },
   {
@@ -63,7 +78,7 @@ export const PORTAL_GUIDE: readonly GuideEntry[] = [
     path: "/agents/:serviceId/settings",
     words: ["people", "contact", "who", "approver", "send to", "team"],
     steps: [
-      "Open the agent, then its Settings, then People.",
+      "Open the agent, then Agent settings, then People.",
       "Pick the role (for example the purchaser) and choose who fills it.",
     ],
   },
@@ -98,10 +113,50 @@ export const PORTAL_GUIDE: readonly GuideEntry[] = [
     id: "agents",
     title: "Open one of your agents",
     path: "/agents/:serviceId",
-    words: ["agent", "agents", "pia", "owner", "rename", "processes"],
+    words: ["agent", "agents", "pia", "processes", "workflow", "sop", "report"],
     steps: [
-      "Open an agent from Home or from Agents to see what it does and its runs.",
-      "A client admin can rename an agent there.",
+      "Your agents are on Home; open one, or find it with the search box at the top.",
+      "Its tabs show its runs, its workflow, its SOP, its report and its settings.",
+    ],
+  },
+  {
+    id: "rename-owner",
+    title: "Rename an area owner",
+    path: "/",
+    words: ["owner", "owners", "rename", "name"],
+    steps: [
+      "On Home, under Owners, a client admin can rename an owner: 2 to 12 letters.",
+      "It is the one change you make to an agent yourself; anything else, ask us.",
+    ],
+  },
+  {
+    id: "sandbox",
+    title: "Try an agent on your own data",
+    path: "/sandbox",
+    words: ["sandbox", "try", "test", "practice", "see it work"],
+    steps: [
+      "Open Sandbox in the sidebar and pick an agent.",
+      "Run it on a recent document or with a form to see what it would do. Nothing is written to your tools and nothing is sent.",
+    ],
+  },
+  {
+    id: "requests",
+    title: "See what you have asked us for",
+    path: "/requests",
+    words: ["requests", "asked", "my request", "status of my request"],
+    steps: [
+      "Open Requests in the sidebar to see each request and where it stands.",
+      "We reply there; you can ask for something new from the same page.",
+    ],
+  },
+  {
+    id: "team",
+    title: "Invite someone to your team",
+    path: "/settings/team",
+    words: ["invite", "add a user", "add someone", "team", "colleague", "user"],
+    steps: [
+      "Open Settings, then Team, then Invite someone.",
+      "Choose what they approve, then send the invite.",
     ],
   },
   // S2.5 (overnight fixes, 2026-11-23): Sloan couldn't tell a client how to add a Knowledge note.
