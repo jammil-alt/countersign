@@ -189,3 +189,33 @@ export function dbInboundPort(db: Db): InboundPort {
     },
   };
 }
+
+/**
+ * A run's trigger payload with the email or text it points at (`rawRecordId`, a kept message)
+ * copied in as `testMessage`, so a test case saved from that run reads the same words in a test
+ * run. Unchanged when it points at none or already carries one. The case stays in the client
+ * the message is kept in (its scope is the run's), so the words go nowhere else (invariant 1).
+ */
+export async function withTestMessage(
+  tx: Tx,
+  tenantId: string,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const id = idOrNull(payload.rawRecordId);
+  if (payload.testMessage !== undefined || !id) return payload;
+  const [rec] = await tx
+    .select({ entityType: rawRecord.entityType, payload: rawRecord.payload })
+    .from(rawRecord)
+    .where(and(eq(rawRecord.tenantId, tenantId), eq(rawRecord.id, id)));
+  if (
+    !rec ||
+    (rec.entityType !== INBOUND_MESSAGE_ENTITY && rec.entityType !== TWILIO_MESSAGE_ENTITY)
+  ) {
+    return payload;
+  }
+  const body = (rec.payload ?? {}) as Record<string, unknown>;
+  const text = str(body.text);
+  if (text === null) return payload;
+  const subject = str(body.subject);
+  return { ...payload, testMessage: { text, ...(subject !== null ? { subject } : {}) } };
+}
