@@ -23,7 +23,7 @@ import type {
 } from "@countersign/db";
 import { changeDisplay, itemDisplay } from "../change-display";
 import { iso } from "../http";
-import { scrubSecrets } from "../mcp/output";
+import { mcpFingerprint } from "../mcp/output";
 import type { Platform } from "../platform";
 
 type ConnectionRow = typeof connection.$inferSelect;
@@ -240,11 +240,7 @@ export async function opsShownFingerprint(
   const item = OpsInboxItem.parse(opsInboxItem(i, operator, platform));
   const shown = await itemFingerprint(item);
   if (given === undefined || given === shown) return shown;
-  const redacted = await itemFingerprint({
-    ...item,
-    display: scrubSecrets(item.display),
-    payload: scrubSecrets(item.payload),
-  });
+  const redacted = await mcpFingerprint(item);
   return redacted === given ? redacted : shown;
 }
 

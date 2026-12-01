@@ -67,6 +67,9 @@ export function codesPort(codes: CodesClient, tenantId: string): BrowserCodesPor
     cancel: async (input) => {
       await codes.cancelWait({ ...input, tenantId });
     },
+    ask: async (input) => {
+      await codes.ask({ ...input, tenantId });
+    },
   };
 }
 

@@ -7,6 +7,8 @@ import {
   type AddPhoneInput,
   type AlertsInput,
   type AlertsResult,
+  type AskInput,
+  type AskResult,
   type AuthenticatorView,
   type CancelWaitInput,
   type CancelWaitResult,
@@ -32,7 +34,7 @@ import { agentAddress, MAX_EMAIL_BYTES } from "./email";
 import type { CodesEnv } from "./env";
 import { handleEmail } from "./inbox";
 import { logEvent } from "./log";
-import { buyNumber, releaseNumber, type TwilioAccount, TwilioError } from "./twilio";
+import { buyNumber, releaseNumber, sendSms, type TwilioAccount, TwilioError } from "./twilio";
 
 type Failure = Extract<CodesResponse<never>, { ok: false }>;
 const fail = (code: Failure["error"]["code"], message: string): Failure => ({
@@ -181,6 +183,37 @@ export class Codes extends WorkerEntrypoint<CodesEnv> implements CodesService, C
       tenantId: p.value.tenantId,
       waitId: p.value.waitId,
     });
+  }
+
+  async ask(input: AskInput): Promise<CodesResponse<AskResult>> {
+    const p = parse(CodesInputs.ask, input);
+    if (!p.ok) return p;
+    const { tenantId, identityId, waitId, siteName } = p.value;
+    const account = this.twilio();
+    if (!account) return fail("not_configured", "the codes Twilio subaccount is not set up");
+    const target = await this.identityStub(identityId).askTarget({ tenantId, waitId });
+    if (!target.ok) return target;
+    try {
+      await sendSms(this.fetcher, account, {
+        from: target.value.from,
+        to: target.value.to,
+        body: `Mezonas: ${siteName} just sent you a sign-in code. Reply here with the code so our agent can sign in.`,
+      });
+    } catch (error) {
+      if (error instanceof TwilioError) {
+        logEvent("ask.failed", {
+          identityId,
+          tenantId,
+          waitId,
+          status: error.status,
+          reason: error.message.slice(0, 300),
+        });
+        return fail("unavailable", "the text asking for the code could not be sent");
+      }
+      throw error;
+    }
+    logEvent("ask.sent", { identityId, tenantId, waitId });
+    return { ok: true, value: { sent: true } };
   }
 
   async alerts(input: AlertsInput): Promise<CodesResponse<AlertsResult>> {

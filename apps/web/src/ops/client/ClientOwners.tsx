@@ -17,13 +17,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
-import { shortTime } from "../../runs/format";
+import { fullTime, lastRunWords } from "../../runs/format";
 import { AgentBadge } from "../../ui/badges";
+import { Clamp } from "../../ui/Clamp";
 import { Field, Select, TextArea, TextInput } from "../../ui/forms";
 import { Columns, Section } from "../../ui/page";
 import { Button, Card, CardGo, ErrorNotice, IdCopy, Tag } from "../../ui/primitives";
 import { SideSheet } from "../../ui/sheet";
-import { type ChipState, StatusChip } from "../../ui/status";
+import { type ChipState, RunningCue, StatusChip } from "../../ui/status";
 import { MODEL_OPTIONS, modelOptionLabel } from "../agents/definition-form";
 import { OPS_PATHS } from "../paths";
 import { runChip } from "../run/words";
@@ -134,46 +135,63 @@ function OwnerCard({
           {n === 0 ? (
             <span className="text-sm text-ink-muted">None yet</span>
           ) : (
-            <ul className="flex flex-col gap-1.5" data-testid={`${testId}-agents`}>
+            // Staging, 2026-12-01: each agent's last run and state, in columns that line up: when
+            // (its exact date and time on hover), and a chip in the operator's colours (failed in
+            // risk, waiting on someone in signal, done in positive) opening that run; a spark
+            // bouncing round a web of cells while it runs.
+            <ul className="ui-runlist" data-testid={`${testId}-agents`}>
+              <li className="ui-runlist__head" aria-hidden="true">
+                <span />
+                <span />
+                <span>Last run</span>
+                <span />
+                <span>Status</span>
+              </li>
               {owner.processes.map((p) => {
                 const a = activity?.find((x) => x.agentId === p.agentId);
+                const last = a?.lastRun ?? null;
                 const chip = a ? lastRunChip(a) : null;
+                const running = last?.status === "running";
                 return (
-                  <li
-                    key={p.agentId}
-                    className="flex min-w-0 items-center gap-2 text-sm"
-                    data-testid={`${testId}-agent-${p.agentId}`}
-                  >
+                  <li key={p.agentId} data-testid={`${testId}-agent-${p.agentId}`}>
                     <AgentBadge name={p.name} seed={p.agentId} size="sm" />
-                    <Link
-                      to={`/ops/agents/${p.agentId}`}
-                      className="ui-link min-w-0 flex-1 truncate text-link"
-                    >
+                    <Link to={`/ops/agents/${p.agentId}`} className="ui-link truncate text-link">
                       {p.name}
                     </Link>
-                    {/* Staging, 2026-12-01: each agent's last run and its state, the operator's
-                        colours: failed in risk, waiting on someone in signal, done in positive. */}
-                    {a?.lastRun ? (
-                      <span className="shrink-0 text-xs text-ink-muted">
-                        {shortTime(a.lastRun.at)}
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-ink-muted">No runs yet</span>
-                    )}
-                    {chip && a?.lastRun ? (
-                      <Link
-                        to={`${OPS_PATHS.runs}/${a.lastRun.id}`}
-                        className="shrink-0 no-underline"
-                        aria-label={`Last run: ${chip.words}`}
-                      >
-                        <StatusChip
-                          state={chip.state}
-                          testId={`${testId}-agent-${p.agentId}-status`}
+                    <span className="ui-runlist__when">
+                      {last ? (
+                        <Clamp
+                          lines={1}
+                          tip={`Last run ${fullTime(last.at)}`}
+                          testId={`${testId}-agent-${p.agentId}-last`}
                         >
-                          {chip.words}
-                        </StatusChip>
-                      </Link>
-                    ) : null}
+                          {lastRunWords(last.at)}
+                        </Clamp>
+                      ) : (
+                        "No runs yet"
+                      )}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {running ? (
+                        <RunningCue testId={`${testId}-agent-${p.agentId}-running`} />
+                      ) : null}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {chip && last ? (
+                        <Link
+                          to={`${OPS_PATHS.runs}/${last.id}`}
+                          className="no-underline"
+                          aria-label={`Last run: ${chip.words}`}
+                        >
+                          <StatusChip
+                            state={chip.state}
+                            testId={`${testId}-agent-${p.agentId}-status`}
+                          >
+                            {chip.words}
+                          </StatusChip>
+                        </Link>
+                      ) : null}
+                    </span>
                   </li>
                 );
               })}

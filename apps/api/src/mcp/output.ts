@@ -7,7 +7,7 @@
 // Secrets never get this far (the routes' contracts and mappers leave them out); as a second
 // guard, any field named like a secret (core's FORBIDDEN_SECRET_FIELD) is replaced before output.
 
-import { FORBIDDEN_SECRET_FIELD } from "@countersign/core";
+import { FORBIDDEN_SECRET_FIELD, itemFingerprint } from "@countersign/core";
 import type { Content, ToolResult } from "./protocol";
 
 export const UNTRUSTED_OPEN = "<untrusted-data";
@@ -25,6 +25,25 @@ export function scrubSecrets(value: unknown): unknown {
     return out;
   }
   return value;
+}
+
+/**
+ * Audit 3.4: the fingerprint of an inbox item as the MCP server shows it (secret-named fields
+ * redacted), which the back office's answer check accepts (`opsShownFingerprint`). Given with each
+ * item, so a caller never computes it, even from a payload shortened for the answer.
+ */
+export function mcpFingerprint(item: {
+  id: string;
+  title: string;
+  display?: unknown;
+  payload?: unknown;
+}): Promise<string> {
+  return itemFingerprint({
+    id: item.id,
+    title: item.title,
+    display: scrubSecrets(item.display),
+    payload: scrubSecrets(item.payload),
+  });
 }
 
 /** JSON that cannot break out of the block it is put in. */

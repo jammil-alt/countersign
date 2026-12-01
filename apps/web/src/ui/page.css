@@ -1905,3 +1905,134 @@ a.ui-chat-file__name:hover {
   position: sticky;
   top: 0;
 }
+
+/* ── The running cue (ui/status.tsx RunningCue): a signal from the middle of a brain out to its
+   edge, then a line round it. One loop of 3 s: the middle cell pulses (0%), the signal reaches the
+   cells near the edge (18%), the line runs round from the top (20% to 100%). ── */
+.ui-cue {
+  --cue-seconds: 3s;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  overflow: visible;
+}
+.ui-cue__outline {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-opacity: 0.5;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.ui-cue__cell {
+  fill: var(--line-strong);
+  fill-opacity: 0.55;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-cue-cell var(--cue-seconds) ease-out infinite;
+  animation-delay: calc(var(--cue-seconds) * 0.18);
+}
+.ui-cue__cell--middle {
+  animation-delay: 0s;
+}
+@keyframes ui-cue-cell {
+  0% {
+    fill: var(--slate);
+    fill-opacity: 0.9;
+    transform: scale(1.15);
+  }
+  18%,
+  100% {
+    fill: var(--line-strong);
+    fill-opacity: 0.55;
+    transform: scale(1);
+  }
+}
+.ui-cue__signal {
+  fill: none;
+  stroke: var(--slate);
+  stroke-opacity: 0.6;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-dasharray: 35 200;
+  stroke-dashoffset: 35;
+  animation: ui-cue-signal var(--cue-seconds) linear infinite;
+}
+@keyframes ui-cue-signal {
+  0% {
+    stroke-dashoffset: 35;
+  }
+  18%,
+  100% {
+    stroke-dashoffset: -100;
+  }
+}
+.ui-cue__round {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3 97;
+  opacity: 0;
+  animation: ui-cue-round var(--cue-seconds) linear infinite;
+  animation-delay: var(--cue-delay);
+}
+@keyframes ui-cue-round {
+  0%,
+  20% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  24%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-cue__signal,
+  .ui-cue__round {
+    display: none;
+  }
+  .ui-cue__cell {
+    animation: none;
+  }
+  .ui-cue__cell--middle {
+    fill: var(--slate);
+    fill-opacity: 1;
+  }
+}
+
+/* ── A list of agents with their last run, in columns that line up (an owner's card) ── */
+.ui-runlist {
+  display: grid;
+  /* Badge, name, when, the spark (kept even when empty, so the chips line up), state. */
+  grid-template-columns: auto minmax(0, 1fr) max-content 24px max-content;
+  align-items: center;
+  gap: var(--space-1-5) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.ui-runlist > li {
+  display: contents;
+}
+.ui-runlist__head > span {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.ui-runlist__head > span:nth-child(3),
+.ui-runlist__when {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ui-runlist__state {
+  display: flex;
+  align-items: center;
+}

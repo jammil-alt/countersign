@@ -76,6 +76,19 @@ Next:
   item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
   (`docs/ap-agents-plan.md`). Built and on staging; what's left:
   - Day, hour, month and load units: a fluent review of their words (#855).
+  - Five-agent rebuild on staging (2026-12-01 evening, `docs/ap-agents-plan.md` §0): 4 of 5 scenarios
+    pass; new vendor with new items passes in two runs, not one. Left:
+  - Item pricing analyst: no path when the invoice's totals don't add up as read (record_purchase
+    `not_ready`); check-prices fails the run instead of waiting on the reading's review or skipping.
+  - Item pricing analyst: the bill path (no invoice) records amounts only and has no price check.
+  - AP intake: asks the vendor again when the vendor answers about project or purpose; that question
+    belongs to the client's team or the bookkeeper. Also asks when the message already gives the purpose.
+  - Invoice reading: a "Delivery, per load" line is read as freight, so a per-load unit never reaches
+    the Master item manager; a pack unit (BX) on an item stocked in "each" has no conversion rule.
+  - Nightly catch-up: paused in the Sandbox with a 19-bill backlog until the owner sets how far back
+    it reads [decision].
+  - Agents' record names don't follow `identity.name` ("AP invoice booking" shows "AP intake");
+    `opsTestRun` hides validation errors.
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
@@ -464,7 +477,7 @@ owner's account and keys, then one pass of "To verify" against the real service.
 | ElevenLabs | about 40 | Account, key, webhook secret; its own workspace (§14.4). |
 | Texts and calls, all three | | **Legal review** before any live call or text: consent, calling hours, recording consent, AI disclosure; the relationship basis (§1.97) and the texting sign-up (§1.98) under the TCPA and CTIA. |
 | Code service (`apps/mfa`) | | Confirm the domains; Email Routing for `agents.staging.mezonas.com`; the codes Twilio subaccount; email codes on (`apps/mfa/NOTES.md`). |
-| Browser logins (`browser`) | | Browser Run on; the first real low-tier site; legal review of agent accounts. |
+| Browser logins (`browser`) | | The first real low-tier site (Browser Run is on for staging: the browser service deploys with its binding); legal review of agent accounts; a `person` site's ask text reaching a US mobile from the codes number (A2P, `apps/mfa/NOTES.md`). |
 | Plaid (`bankfeed`) | 29 | §4 (K1–K3); BAA (until then not for HIPAA clients). |
 | Ramp (`ramp`) | about 19 | Developer app, `RAMP_*`. |
 | BILL (`billcom`) | 8 | A developer key (sandbox first), a dedicated BILL user entered by the client admin; production after BILL's review. Decide: our user's BILL role; BILL on the subprocessors page; its BAA; whether payments stay off (`billcom.payment.create` is refused until BILL's trusted session goes through the code service). |
@@ -702,6 +715,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
   changes recorded Builder fixtures (2026-12-01).
+- **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
+  client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
+  high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).
 - **W-9 and COI deadline in business days**: a business-hours clock, so "5 business days" isn't
   7 calendar days (2026-12-01, AP agents session 1).
 - **A Sandbox test reply matched by its reference**: a reply without the reply address is matched

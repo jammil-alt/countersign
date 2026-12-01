@@ -1,6 +1,6 @@
 // Browser connections (ARCHITECTURE §6.10, docs/plan.md §1.26 phase 3). The back office keeps the
 // catalogue of sites agents may sign in to: add a site (version 1), add a version (connections keep
-// the one they pinned), set the tier with a note of who checked the site's terms. The portal's
+// the one they pinned), set the tier with an optional note. The portal's
 // client admin sets up a browser login on an offered site (it pins the site's current version and
 // gets an agent identity at the code service) and may make it stricter, never looser. The login
 // itself goes through the write-only credentials route (routes/access.ts).
@@ -148,7 +148,11 @@ export function browserRoutes(app: Hono<AppEnv>): void {
     const site = await siteRow(tx, params.slug);
     await tx
       .update(browserSite)
-      .set({ tier: body.tier, notes: body.notes, updatedBy: session.user.id })
+      .set({
+        tier: body.tier,
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+        updatedBy: session.user.id,
+      })
       .where(eq(browserSite.id, site.id));
     // Each client connection on the site keeps a line in its own log (clients this operator serves).
     const affected = await tx
@@ -210,6 +214,13 @@ export function browserRoutes(app: Hono<AppEnv>): void {
         "this site uses an authenticator app: paste the setup link it shows",
       );
     }
+    if (factor.kind === "person" && !body.personPhone) {
+      throw new HttpError(
+        422,
+        "invalid_setup",
+        "this site texts its code to your phone: enter the mobile number it texts",
+      );
+    }
     // The agent identity for its codes: an address on our agent domain, a number for texts, or
     // the site's authenticator key (sent to the code service, never kept here).
     let identity: { id: string; email: string; phone: string | null } | null = null;
@@ -225,7 +236,10 @@ export function browserRoutes(app: Hono<AppEnv>): void {
           label: `${entry.site.name} agent account`.slice(0, 120),
         });
         madeId = made.id;
-        if (factor.kind === "sms") made = await codes.addPhone({ tenantId, identityId: made.id });
+        // A person's code comes back by text to the agent's number too.
+        if (factor.kind === "sms" || factor.kind === "person") {
+          made = await codes.addPhone({ tenantId, identityId: made.id });
+        }
         if (factor.kind === "totp") {
           await codes.setAuthenticator({
             tenantId,
@@ -247,6 +261,7 @@ export function browserRoutes(app: Hono<AppEnv>): void {
         site: entry.site.slug,
         siteVersionId: entry.current.id,
         identity,
+        personPhone: factor.kind === "person" ? body.personPhone : null,
       });
       await tx.insert(connection).values({
         id,

@@ -107,6 +107,16 @@ export const OpenWaitInput = z.discriminatedUnion("channel", [
   z.strictObject({ ...WaitBase, channel: z.literal("totp") }),
 ]);
 export const ClaimInput = z.strictObject({ ...Owned, waitId: z.uuid() });
+/**
+ * Texts the person an open text wait is from, asking for the code a site just sent them (a
+ * browser site whose second factor is `person`): from the identity's number, with fixed words
+ * naming the site. Their reply fills the wait like any text from that sender.
+ */
+export const AskInput = z.strictObject({
+  ...Owned,
+  waitId: z.uuid(),
+  siteName: z.string().trim().min(1).max(CODES_LABEL_MAX),
+});
 /** Closes a wait its sign-in gave up on, so no later code lands in it (PLATFORM_QA INTEG-2). */
 export const CancelWaitInput = z.strictObject({ ...Owned, waitId: z.uuid() });
 export const AlertsInput = z.strictObject({
@@ -170,6 +180,8 @@ export const CodeAlert = z.object({
 });
 export const AlertsResult = z.object({ alerts: z.array(CodeAlert) });
 
+export const AskResult = z.object({ sent: z.literal(true) });
+
 export const CancelWaitResult = z.object({
   /** Whether the wait was still open or filled (false: already claimed, closed or gone). */
   cancelled: z.boolean(),
@@ -218,12 +230,14 @@ export type SetAuthenticatorInput = z.input<typeof SetAuthenticatorInput>;
 export type OpenWaitInput = z.input<typeof OpenWaitInput>;
 export type ClaimInput = z.input<typeof ClaimInput>;
 export type CancelWaitInput = z.input<typeof CancelWaitInput>;
+export type AskInput = z.input<typeof AskInput>;
 export type AlertsInput = z.input<typeof AlertsInput>;
 export type AuthenticatorView = z.infer<typeof AuthenticatorView>;
 export type IdentityView = z.infer<typeof IdentityView>;
 export type OpenWaitResult = z.infer<typeof OpenWaitResult>;
 export type ClaimResult = z.infer<typeof ClaimResult>;
 export type CancelWaitResult = z.infer<typeof CancelWaitResult>;
+export type AskResult = z.infer<typeof AskResult>;
 export type CodeAlert = z.infer<typeof CodeAlert>;
 export type AlertsResult = z.infer<typeof AlertsResult>;
 export type DeleteIdentityResult = z.infer<typeof DeleteIdentityResult>;
@@ -247,6 +261,7 @@ export interface CodesService {
   openWait(input: OpenWaitInput): Promise<CodesResponse<OpenWaitResult>>;
   claim(input: ClaimInput): Promise<CodesResponse<ClaimResult>>;
   cancelWait(input: CancelWaitInput): Promise<CodesResponse<CancelWaitResult>>;
+  ask(input: AskInput): Promise<CodesResponse<AskResult>>;
   alerts(input: AlertsInput): Promise<CodesResponse<AlertsResult>>;
   deleteIdentity(input: DeleteIdentityInput): Promise<CodesResponse<DeleteIdentityResult>>;
 }
@@ -260,6 +275,7 @@ export const CodesResponses = {
   openWait: codesResponse(OpenWaitResult),
   claim: codesResponse(ClaimResult),
   cancelWait: codesResponse(CancelWaitResult),
+  ask: codesResponse(AskResult),
   alerts: codesResponse(AlertsResult),
   deleteIdentity: codesResponse(DeleteIdentityResult),
 } satisfies Record<keyof CodesService, z.ZodType>;
@@ -273,6 +289,7 @@ export const CodesInputs = {
   openWait: OpenWaitInput,
   claim: ClaimInput,
   cancelWait: CancelWaitInput,
+  ask: AskInput,
   alerts: AlertsInput,
   deleteIdentity: DeleteIdentityInput,
 } satisfies Record<keyof CodesService, z.ZodType>;
