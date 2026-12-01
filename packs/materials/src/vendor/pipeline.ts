@@ -567,6 +567,34 @@ export interface RegisterInput {
   /** The run the call belongs to: where a person's answers are looked for. */
   runId?: string | null | undefined;
   testRun: boolean;
+  /**
+   * What a line new everywhere becomes: a new master item (`create`, the default), or listed in
+   * `newItemLines` for the Master item manager, unregistered (`list`; docs/ap-agents-plan.md §5.2).
+   */
+  newMasterItems?: "create" | "list" | undefined;
+}
+
+/**
+ * A line that is new everywhere, listed for the Master item manager instead of made a master item
+ * (`newMasterItems: "list"`): what it needs to match or create one. Register lines and Backfill
+ * from bills list the same shape.
+ */
+export interface NewItemLine {
+  /** What the answer names the line by: the document line's id, or `<bill transaction id>:<line id>`. */
+  lineRef: string;
+  lineNo: number | null;
+  vendorId: string;
+  vendorName: string | null;
+  /** The vendor's wording. */
+  description: string;
+  sku: string | null;
+  qboItemId: string | null;
+  qboItemName: string | null;
+  unit: string | null;
+  pack: string | null;
+  qty: string | null;
+  unitPrice: string | null;
+  currency: string;
 }
 
 export interface RegisteredLine {
@@ -598,6 +626,8 @@ export interface NeedsPerson {
 export interface RegisterResult {
   lines: RegisteredLine[];
   needsPerson: NeedsPerson[];
+  /** Lines new everywhere, listed (not made master items) with `newMasterItems: "list"`. */
+  newItemLines: NewItemLine[];
   /** Master items and vendor items made now: Save to records: embeddings, next. */
   catalogItemIds: string[];
   vendorItemIds: string[];
@@ -709,6 +739,15 @@ async function personAnswered(
   }
 }
 
+async function vendorNameOf(tx: Tx, tenantId: string, vendorId: string): Promise<string | null> {
+  const [v] = await tx
+    .select({ name: vendor.name })
+    .from(vendor)
+    .where(and(eq(vendor.tenantId, tenantId), eq(vendor.id, vendorId)))
+    .limit(1);
+  return v?.name ?? null;
+}
+
 async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
   const registry = materialsEventRegistry();
   const { tenantId } = input;
@@ -756,9 +795,11 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
   const by = human
     ? ({ userId: input.decidedBy as string } as const)
     : ({ agentVersionId: input.agentVersionId } as const);
+  let vendorName: string | null | undefined;
   const result: RegisterResult = {
     lines: [],
     needsPerson: [],
+    newItemLines: [],
     catalogItemIds: [],
     vendorItemIds: [],
     changedVendorItemIds: [],
@@ -864,6 +905,29 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
       }
       askPerson(d.vetoed ?? `not sure (${Math.round(d.confidence * 100)}% sure)`);
       result.lines.push(base);
+      continue;
+    }
+    // §5.2: the master list is guarded. A line new everywhere is listed for the Master item
+    // manager, with nothing recorded, so the caller registers it again with the item it names.
+    // DECISION: a person's "new item" answer is listed too: only the Master item manager creates.
+    if (d.decision === "new_item" && input.newMasterItems === "list") {
+      vendorName ??= await vendorNameOf(tx, tenantId, input.vendorId);
+      result.newItemLines.push({
+        lineRef: line.id,
+        lineNo: line.lineNo,
+        vendorId: input.vendorId,
+        vendorName,
+        description: line.rawDescription,
+        sku,
+        qboItemId: null,
+        qboItemName: null,
+        unit: line.uomRaw?.trim() || null,
+        pack: parseLine(line.rawDescription).attributes.pack_size ?? null,
+        qty: line.qty,
+        unitPrice: line.unitPrice,
+        currency: doc.currency,
+      });
+      result.lines.push({ ...base, note: "new everywhere: listed for the Master item manager" });
       continue;
     }
     // The master item: the one decided, or a new one.

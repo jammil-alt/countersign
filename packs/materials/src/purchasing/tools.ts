@@ -17,6 +17,7 @@ import {
   REQUEST_STATUSES,
 } from "../schema";
 import { defineTool, type PackTool, type PackToolContext } from "../tools";
+import { NewItemLineOut, NewMasterItemsIn } from "../vendor/tools";
 import { backfillFromBills } from "./backfill";
 import { compareQuotes, SPLIT_MIN_SAVING_PCT } from "./compare";
 // P-9
@@ -920,7 +921,7 @@ export const poDocument = defineTool({
 export const backfillFromBillsTool = defineTool({
   id: "materials.backfill-from-bills",
   description:
-    "Turns the client's synced bills from the accounting system dated `from` to `to` into catalog matches and prices (deterministic matching; unsure lines are counted and listed for review, never guessed). Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.",
+    'Turns the client\'s synced bills from the accounting system dated `from` to `to` into catalog matches and prices (deterministic matching; unsure lines are counted and listed for review, never guessed). A line new everywhere becomes a new master item, or, with newMasterItems "list", is listed in newItemLines for the Master item manager and left unpriced. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.',
   sideEffect: "internal",
   entity: "vendor_item",
   summary: "Recorded {{recorded}} prices from {{bills}} bills; {{needsReview}} lines to review",
@@ -930,6 +931,7 @@ export const backfillFromBillsTool = defineTool({
       to: Day,
       limit: z.number().int().min(1).max(500).optional(),
       after: z.string().max(60).optional(),
+      newMasterItems: NewMasterItemsIn,
     })
     .refine((v) => v.from <= v.to, { message: "`from` is after `to`" }),
   output: z.object({
@@ -958,6 +960,8 @@ export const backfillFromBillsTool = defineTool({
         candidates: z.array(Candidate),
       }),
     ),
+    newItemLines: z.array(NewItemLineOut),
+    newItemLineCount: z.number(),
     next: z.string().nullable(),
     sources: z.array(z.string()),
   }),

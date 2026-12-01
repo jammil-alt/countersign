@@ -9,11 +9,12 @@
 // has none, so purchase orders order it as that item.
 
 import { dec, type QboLine, QboTransactionRaw, qboAmount, toNumeric } from "@countersign/core";
-import { type Db, rawRecord, transaction, withTenant } from "@countersign/db";
+import { type Db, rawRecord, transaction, vendor, withTenant } from "@countersign/db";
 import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { learnAlias, liveItem } from "../catalog/store";
 import { convert, PACKAGING_UOMS } from "../pricing/uom";
 import { priceObservation } from "../schema";
+import type { NewItemLine } from "../vendor/pipeline";
 import {
   createVendorItem,
   priceForVendorItem,
@@ -56,6 +57,12 @@ export interface BackfillResult {
   skipped: number;
   /** The unsure lines, at most 50, with their candidates. */
   review: BackfillReviewLine[];
+  /**
+   * §5.2, `newMasterItems: "list"`: lines new everywhere, at most 50, listed for the Master item
+   * manager instead of made master items, and left unpriced so a later call prices them.
+   */
+  newItemLines: NewItemLine[];
+  newItemLineCount: number;
   /** Where the next call starts when there are more bills in the range; null when done. */
   next: string | null;
   sources: string[];
@@ -94,7 +101,13 @@ function itemLine(l: QboLine): {
 export async function backfillFromBills(
   db: Db,
   ctx: PurchasingContext,
-  input: { from: string; to: string; limit?: number | undefined; after?: string | undefined },
+  input: {
+    from: string;
+    to: string;
+    limit?: number | undefined;
+    after?: string | undefined;
+    newMasterItems?: "create" | "list" | undefined;
+  },
 ): Promise<BackfillResult> {
   const limit = Math.min(Math.max(input.limit ?? BACKFILL_DEFAULT_LIMIT, 1), 500);
   const cursor = readCursor(input.after);
@@ -114,6 +127,8 @@ export async function backfillFromBills(
     needsReview: 0,
     skipped: 0,
     review: [],
+    newItemLines: [],
+    newItemLineCount: 0,
     next: null,
     sources: [],
   };
@@ -138,7 +153,7 @@ export async function backfillFromBills(
       );
     }
     const bills = await tx
-      .select({ t: transaction, raw: rawRecord })
+      .select({ t: transaction, raw: rawRecord, vendorName: vendor.name })
       .from(transaction)
       .innerJoin(
         rawRecord,
@@ -146,6 +161,10 @@ export async function backfillFromBills(
           eq(rawRecord.id, transaction.sourceRawRecordId),
           eq(rawRecord.tenantId, transaction.tenantId),
         ),
+      )
+      .leftJoin(
+        vendor,
+        and(eq(vendor.id, transaction.vendorId), eq(vendor.tenantId, transaction.tenantId)),
       )
       .where(and(...filters))
       .orderBy(asc(transaction.txnDate), asc(transaction.id))
@@ -186,7 +205,7 @@ export async function backfillFromBills(
       if (ctx.testRun || !qboItemId || !/^[0-9]{1,20}$/.test(qboItemId)) return;
       if (await keepQboItem(tx, ctx.tenantId, catalogItemId, qboItemId)) out.qboItemsTied++;
     };
-    for (const { t, raw } of page) {
+    for (const { t, raw, vendorName } of page) {
       if (raw.isDeleted || raw.entityType !== "Bill") continue;
       const parsed = QboTransactionRaw.safeParse(raw.payload);
       if (!parsed.success) continue;
@@ -224,12 +243,36 @@ export async function backfillFromBills(
           description: line.description,
           vendorId,
           // P-9: a person's import (the back office's action) makes items as that person.
-          create: ctx.testRun
-            ? null
-            : ctx.userId
-              ? { userId: ctx.userId }
-              : { agentVersionId: ctx.agentVersionId },
+          create:
+            ctx.testRun || input.newMasterItems === "list"
+              ? null
+              : ctx.userId
+                ? { userId: ctx.userId }
+                : { agentVersionId: ctx.agentVersionId },
         });
+        if (m.newEverywhere && input.newMasterItems === "list") {
+          out.newItemLineCount++;
+          if (out.newItemLines.length < REVIEW_LIMIT) {
+            const ref = l.ItemBasedExpenseLineDetail?.ItemRef;
+            out.newItemLines.push({
+              lineRef: `${t.id}:${lineId}`,
+              lineNo: null,
+              vendorId,
+              vendorName,
+              description: line.description,
+              // QuickBooks' item is the client's, not the vendor's SKU; bills give no unit.
+              sku: null,
+              qboItemId: ref?.value ?? null,
+              qboItemName: ref?.name ?? null,
+              unit: null,
+              pack: null,
+              qty: line.qty,
+              unitPrice: line.unitPrice,
+              currency,
+            });
+          }
+          continue;
+        }
         if (m.decision === "unsure" || !m.item) {
           out.needsReview++;
           if (out.review.length < REVIEW_LIMIT) {

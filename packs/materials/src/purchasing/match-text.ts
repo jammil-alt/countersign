@@ -52,6 +52,8 @@ export interface TextMatch {
   vendorItem: VendorItemRow | null;
   /** Matched through the vendor catalog (a vendor item's SKU or name), not an alias or a rule. */
   viaCatalog: boolean;
+  /** Unsure only because nothing was to be created: new everywhere, with every key attribute. */
+  newEverywhere?: boolean;
 }
 
 async function vendorAbbreviations(
@@ -265,7 +267,8 @@ export async function matchText(
       confidence: RULE_CONFIDENCE.exact,
     };
   }
-  if (input.create && possible.length === 0 && parsed.complete && parsed.category !== "other") {
+  const isNew = possible.length === 0 && parsed.complete && parsed.category !== "other";
+  if (input.create && isNew) {
     const made = await createItem(tx, tenantId, parsed, input.create);
     return {
       ...base,
@@ -283,5 +286,6 @@ export async function matchText(
     confidence: Math.max(0, ...possible.map((s) => s.score.confidence)),
     hinge: parsed.missing[0] ?? candidates[0]?.hinge ?? null,
     candidates,
+    newEverywhere: isNew,
   };
 }
