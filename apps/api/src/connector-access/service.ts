@@ -57,6 +57,7 @@ import {
   rowChangeView,
   rowWords,
   type SettingsLike,
+  type SkillDefinition,
   type Verb,
 } from "@countersign/core";
 import {
@@ -178,6 +179,28 @@ async function shownBundles(tx: Tx, tenantId: string, rows: (typeof agent.$infer
 }
 
 /** What a stored bundle needs of a client's connections; none when it no longer reads. */
+/** The platform's skills, tool specs and connector ids, built once per platform, not per agent. */
+const needsContexts = new WeakMap<
+  object,
+  {
+    skills: Record<string, SkillDefinition>;
+    tools: ReturnType<Platform["tools"]["specs"]>;
+    connectors: Set<string>;
+  }
+>();
+function needsContext(platform: Pick<Platform, "catalog" | "tools">) {
+  let ctx = needsContexts.get(platform);
+  if (!ctx) {
+    ctx = {
+      skills: Object.fromEntries(platform.catalog.list().map((s) => [s.id, s])),
+      tools: platform.tools.specs(),
+      connectors: new Set(platform.tools.connectors.list().map((c) => c.manifest.id)),
+    };
+    needsContexts.set(platform, ctx);
+  }
+  return ctx;
+}
+
 export async function bundleNeeds(
   tx: Tx,
   tenantId: string | null,
@@ -191,11 +214,11 @@ export async function bundleNeeds(
       bundle: parsed,
       catalog: platform.catalog,
     });
-    const all = Object.fromEntries(platform.catalog.list().map((s) => [s.id, s]));
+    const ctx = needsContext(platform);
     return agentNeeds(parsed, {
-      skills: { ...all, ...skills },
-      tools: platform.tools.specs(),
-      connectors: new Set(platform.tools.connectors.list().map((c) => c.manifest.id)),
+      skills: { ...ctx.skills, ...skills },
+      tools: ctx.tools,
+      connectors: ctx.connectors,
     });
   } catch {
     // A bundle that no longer reads needs nothing here; the agent's own page shows it.
@@ -250,10 +273,15 @@ export async function loadClientAccess(
   now: Date = new Date(),
 ): Promise<ClientAccess> {
   const { platform } = services;
-  const [t] = await tx.select().from(tenant).where(eq(tenant.id, tenantId));
-  if (!t) throw notFound("client");
-  await expireRequests(tx, tenantId, now);
-  const [connections, agentRows, grants, settings, openRequests] = await Promise.all([
+  // Staging, 2026-12-01: Connectors took about 5 s to load, its queries asked one after another.
+  // DECISION: they go at once on the request's transaction, which pipelines them on its
+  // connection (as search does, routes/search.ts); each agent's needs too. The open requests are
+  // read once the expired ones are closed. The connector settings are read alone first: that
+  // read switches the transaction to the operator's scope for a moment (readOperatorCatalogue),
+  // and a query sent beside it would run in that scope.
+  const settings = await connectorSettings(tx);
+  const [[t], connections, agentRows, grants, openRequests] = await Promise.all([
+    tx.select().from(tenant).where(eq(tenant.id, tenantId)),
     tx
       .select()
       .from(connection)
@@ -273,33 +301,36 @@ export async function loadClientAccess(
       )
       .orderBy(agent.createdAt),
     grantsOfClient(tx, tenantId),
-    connectorSettings(tx),
-    tx
-      .select()
-      .from(connectionChangeRequest)
-      .where(
-        and(
-          eq(connectionChangeRequest.tenantId, tenantId),
-          eq(connectionChangeRequest.status, "open"),
-        ),
-      )
-      .orderBy(desc(connectionChangeRequest.createdAt)),
+    expireRequests(tx, tenantId, now).then(() =>
+      tx
+        .select()
+        .from(connectionChangeRequest)
+        .where(
+          and(
+            eq(connectionChangeRequest.tenantId, tenantId),
+            eq(connectionChangeRequest.status, "open"),
+          ),
+        )
+        .orderBy(desc(connectionChangeRequest.createdAt)),
+    ),
   ]);
+  if (!t) throw notFound("client");
   const bundles = await shownBundles(tx, tenantId, agentRows);
-  const agents: AgentInfo[] = [];
-  for (const a of agentRows) {
-    const needs = await bundleNeeds(tx, tenantId, bundles.get(a.id), platform);
-    const mine: Record<string, GrantLimits | null> = {};
-    for (const g of grants) if (g.agentId === a.id) mine[g.connectionId] = g.limits;
-    agents.push({
-      id: a.id,
-      name: a.serviceName ?? a.name,
-      bindings: a.bindings,
-      grants: mine,
-      needs,
-      gaps: gapsOf(needs, { connections, platform, bindings: a.bindings, grants: mine }),
-    });
-  }
+  const agents: AgentInfo[] = await Promise.all(
+    agentRows.map(async (a) => {
+      const needs = await bundleNeeds(tx, tenantId, bundles.get(a.id), platform);
+      const mine: Record<string, GrantLimits | null> = {};
+      for (const g of grants) if (g.agentId === a.id) mine[g.connectionId] = g.limits;
+      return {
+        id: a.id,
+        name: a.serviceName ?? a.name,
+        bindings: a.bindings,
+        grants: mine,
+        needs,
+        gaps: gapsOf(needs, { connections, platform, bindings: a.bindings, grants: mine }),
+      };
+    }),
+  );
   return {
     tenantId,
     tenant: t,
