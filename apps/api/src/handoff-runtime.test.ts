@@ -387,7 +387,8 @@ describe.skipIf(!h)("hand-off steps in apps/api", () => {
         ],
         {
           outputs: [
-            {
+            // biome-ignore lint/suspicious/noExplicitAny: a whole declared output, as stored.
+            <any>{
               id: "out-vendor",
               name: "The vendor",
               kind: "pass_on",
