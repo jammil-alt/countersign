@@ -415,7 +415,7 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(ok.json.status).toBe("approved");
-    // Owner, 2026-12-01: 2 hours from approving, longer with each call (up to 24 hours).
+    // Owner, 2026-12-01: 2 hours from approving, renewed by each call.
     const lasts = new Date(ok.json.expiresAt).getTime() - Date.now();
     expect(lasts).toBeGreaterThan(119 * 60_000);
     expect(lasts).toBeLessThanOrEqual(2 * 60 * 60_000);
@@ -545,8 +545,9 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     expect((await whoami(bearer)).isError).toBe(false);
   });
 
-  // Owner, 2026-12-01: 2 hours without a tool call ends it; each call keeps it going, 24 hours at most.
-  it("ends after 2 hours without a call, stays on while used, and never past 24 hours", async () => {
+  // Owner, 2026-12-01: each call renews it, so a test left running keeps going; 2 hours without a
+  // call ends it.
+  it("is renewed by each call, however long it runs, and ends after 2 hours without one", async () => {
     const bearer = await token(WORKOS_IDS.operator, "authkit_idle");
     const link = await whoami(bearer);
     const ok = await request(
@@ -572,14 +573,16 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     expect((await whoami(bearer)).isError).toBe(false);
     expect((await rowOf())?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 119 * 60_000);
 
-    // Near its 24 hours, a call keeps it only until then.
-    const first = new Date(Date.now() - (24 * 60 - 30) * 60_000);
+    // In use for 30 hours (a test left running): still renewed by each call, no cut-off.
     await H.t.db
       .update(mcpSessionApproval)
-      .set({ createdAt: first, expiresAt: new Date(Date.now() + 10 * 60_000) })
+      .set({
+        createdAt: new Date(Date.now() - 30 * 60 * 60_000),
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      })
       .where(eq(mcpSessionApproval.workosSessionId, "authkit_idle"));
     expect((await whoami(bearer)).isError).toBe(false);
-    expect((await rowOf())?.expiresAt.getTime()).toBe(first.getTime() + 24 * 60 * 60_000);
+    expect((await rowOf())?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 119 * 60_000);
 
     // Two hours without a call: the next one asks to be approved again.
     await H.t.db

@@ -3,7 +3,7 @@
 // own multi-factor is off, a password alone would reach it. So while the step is on, a Claude
 // connection is tied to its AuthKit session (the token's `sid`): its first tool call is answered
 // with a link, and the person approves it from a browser that is signed in past the step. The
-// approval lasts 24 hours at most and ends after 2 hours without a tool call (owner, 2026-12-01).
+// approval is renewed by each tool call and ends after 2 hours without one (owner, 2026-12-01).
 //
 // The link's code is kept only as an HMAC under ENCRYPTION_KEY (as recovery codes are), in
 // `mcp_session_approval` (migration 0042), read and written as the person (withUser).
@@ -13,7 +13,6 @@ import {
   CLAUDE_LINK_MIN,
   type ClaudeConnection,
   MCP_APPROVAL_IDLE_SEC,
-  MCP_APPROVAL_MAX_SEC,
 } from "@countersign/core";
 import {
   auditEvent,
@@ -189,25 +188,17 @@ export async function findConnection(
   return row ?? null;
 }
 
-/**
- * When an approved connection ends if it is used now: 2 hours from now, never later than 24 hours
- * after Claude first asked in its AuthKit session (owner, 2026-12-01).
- */
-function approvalEnd(createdAt: Date, now: Date): Date {
-  return new Date(
-    Math.min(
-      createdAt.getTime() + MCP_APPROVAL_MAX_SEC * 1000,
-      now.getTime() + MCP_APPROVAL_IDLE_SEC * 1000,
-    ),
-  );
+/** When an approved connection ends if it is used now: 2 hours from now (owner, 2026-12-01). */
+function approvalEnd(now: Date): Date {
+  return new Date(now.getTime() + MCP_APPROVAL_IDLE_SEC * 1000);
 }
 
 /** How far a call must move an approval's end before it is written (one write per few minutes). */
 const SLIDE_STEP_MS = 5 * 60_000;
 
 /**
- * Approves a waiting connection: it then lasts 2 hours, longer with each tool call, and 24 hours
- * after Claude first asked in it at the latest. An approved one is answered as it is.
+ * Approves a waiting connection: it then lasts 2 hours, renewed by each tool call. An approved one
+ * is answered as it is.
  */
 export async function approveConnection(
   db: Db,
@@ -215,9 +206,7 @@ export async function approveConnection(
   now: Date,
 ): Promise<{ row: ApprovalRow; approvedNow: boolean }> {
   if (row.approvedAt) return { row, approvedNow: false };
-  // DECISION (docs/plan.md §1.120): the 24 hours count from the row being made (the first refused
-  // call of this AuthKit session), not from approving, so it is never longer than the session.
-  const end = approvalEnd(row.createdAt, now);
+  const end = approvalEnd(now);
   const [approved] = await withUser(db, row.userId, (tx) =>
     tx
       .update(mcpSessionApproval)
@@ -286,8 +275,8 @@ export async function claudeConnectionGate(input: {
         ),
       );
     if (row?.approvedAt && row.expiresAt > now) {
-      // Owner, 2026-12-01: each tool call keeps it 2 hours longer, up to its 24 hours.
-      const end = approvalEnd(row.createdAt, now);
+      // Owner, 2026-12-01: each tool call renews it, so a test left running keeps going.
+      const end = approvalEnd(now);
       if (end.getTime() - row.expiresAt.getTime() >= SLIDE_STEP_MS) {
         await tx
           .update(mcpSessionApproval)
@@ -299,12 +288,6 @@ export async function claudeConnectionGate(input: {
     const code = connectionCode();
     const codeHash = await connectionCodeHash(key, code);
     const expiresAt = new Date(now.getTime() + CLAUDE_LINK_MIN * 60_000);
-    // DECISION (docs/plan.md §1.120, 2026-11-20): an AuthKit session can outlive the approval's
-    // 24 hours (a Claude connection on staging kept its `sid` for two days), so an approval window
-    // that would end before this link does starts again from now. Kept, every link of that session
-    // expired the moment it was approved, and the only way out was to reconnect Claude.
-    const restart =
-      !row || row.createdAt.getTime() + MCP_APPROVAL_MAX_SEC * 1000 <= expiresAt.getTime();
     await tx
       .insert(mcpSessionApproval)
       .values({
@@ -323,7 +306,7 @@ export async function claudeConnectionGate(input: {
           expiresAt,
           approvedAt: null,
           ...asking,
-          ...(restart ? { createdAt: now } : {}),
+          createdAt: now,
         },
       });
     const confirm = await connectionConfirmCode(key, code);

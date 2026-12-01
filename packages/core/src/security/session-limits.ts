@@ -8,12 +8,11 @@ export const SESSION_IDLE_SEC = 30 * 60;
 export const SESSION_MAX_AGE_SEC = 12 * 60 * 60;
 
 /**
- * Owner, 2026-12-01: an approved Claude connection (the MCP server, docs/plan.md §1.120) lasts 24
- * hours at most, counted from its first call, and ends after 2 hours with no tool call; Claude then
- * asks to be approved again. WorkOS's own session limits must be at least these, or WorkOS ends the
- * connection first.
+ * Owner, 2026-12-01: an approved Claude connection (the MCP server, docs/plan.md §1.120) is kept
+ * on by use: each tool call renews it, and 2 hours with no call ends it, so a test left running
+ * unattended keeps going. A new Claude sign-in is approved once; WorkOS's own session length is
+ * the outer limit.
  */
-export const MCP_APPROVAL_MAX_SEC = 24 * 60 * 60;
 export const MCP_APPROVAL_IDLE_SEC = 2 * 60 * 60;
 
 /**
