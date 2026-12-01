@@ -1906,8 +1906,11 @@ a.ui-chat-file__name:hover {
   top: 0;
 }
 
-/* ── The running cue (ui/status.tsx RunningCue): a line running round a brain ── */
+/* ── The running cue (ui/status.tsx RunningCue): a signal from the middle of a brain out to its
+   edge, then a line round it. One loop of 3 s: the middle cell pulses (0%), the signal reaches the
+   cells near the edge (18%), the line runs round from the top (20% to 100%). ── */
 .ui-cue {
+  --cue-seconds: 3s;
   width: 24px;
   height: 24px;
   flex: none;
@@ -1920,31 +1923,86 @@ a.ui-chat-file__name:hover {
   stroke-width: 1.6;
   stroke-linejoin: round;
 }
-.ui-cue__spark {
+.ui-cue__cell {
+  fill: var(--line-strong);
+  fill-opacity: 0.55;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-cue-cell var(--cue-seconds) ease-out infinite;
+  animation-delay: calc(var(--cue-seconds) * 0.18);
+}
+.ui-cue__cell--middle {
+  animation-delay: 0s;
+}
+@keyframes ui-cue-cell {
+  0% {
+    fill: var(--slate);
+    fill-opacity: 0.9;
+    transform: scale(1.15);
+  }
+  18%,
+  100% {
+    fill: var(--line-strong);
+    fill-opacity: 0.55;
+    transform: scale(1);
+  }
+}
+.ui-cue__signal {
   fill: none;
   stroke: var(--slate);
-  stroke-width: 2.4;
+  stroke-opacity: 0.6;
+  stroke-width: 1;
   stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 3 97;
-  animation: ui-cue-spark var(--cue-seconds) linear infinite;
-  animation-delay: calc(var(--cue-delay) - var(--cue-seconds));
+  stroke-dasharray: 35 200;
+  stroke-dashoffset: 35;
+  animation: ui-cue-signal var(--cue-seconds) linear infinite;
 }
-@keyframes ui-cue-spark {
-  from {
-    stroke-dashoffset: 0;
+@keyframes ui-cue-signal {
+  0% {
+    stroke-dashoffset: 35;
   }
-  to {
+  18%,
+  100% {
     stroke-dashoffset: -100;
   }
 }
+.ui-cue__round {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3 97;
+  opacity: 0;
+  animation: ui-cue-round var(--cue-seconds) linear infinite;
+  animation-delay: var(--cue-delay);
+}
+@keyframes ui-cue-round {
+  0%,
+  20% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  24%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .ui-cue__spark {
+  .ui-cue__signal,
+  .ui-cue__round {
     display: none;
   }
-  .ui-cue__outline {
-    stroke: var(--slate);
-    stroke-opacity: 1;
+  .ui-cue__cell {
+    animation: none;
+  }
+  .ui-cue__cell--middle {
+    fill: var(--slate);
+    fill-opacity: 1;
   }
 }
 
