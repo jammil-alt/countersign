@@ -371,6 +371,50 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     ).rejects.toThrow(/after/);
   });
 
+  it("leaves a bill booked from an invoice it registered: its prices are recorded once", async () => {
+    // Staging, 2026-12-01: the AP agent registered Northline's invoice 20601 (its own lines
+    // priced) and booked it as a bill with that number; the nightly run read the bill as new.
+    const C = await insertShop(t.db, "Millwork C");
+    const vendorId = await C.vendor("Northline Plywood");
+    const item = await masterItem(C, "3/4 BB/BB BALTIC BIRCH 5X5");
+    const invoice = await C.invoiceDoc(
+      vendorId,
+      [{ description: "3/4 BB/BB BALTIC BIRCH 5X5", qty: "10", uom: "SHT", unitPrice: "62.50" }],
+      { date: "2026-08-03", header: { invoiceNumber: "INV-20601" } },
+    );
+    await t.db.insert(priceObservation).values({
+      tenantId: C.tenantId,
+      catalogItemId: item,
+      vendorId,
+      observedOn: "2026-08-03",
+      unitPriceStd: "62.5000",
+      qtyStd: "10.0000",
+      standardUom: "sheet",
+      currency: "USD",
+      docLineId: invoice.lineIds[0] ?? null,
+    });
+    const line = { id: "1", item: "Plywood", description: "3/4 BB/BB BALTIC BIRCH 5X5" };
+    await C.qboBill({
+      id: "155",
+      docNumber: "inv 20601",
+      vendorId,
+      date: "2026-08-03",
+      lines: [{ ...line, qty: 10, unitPrice: 62.5 }],
+    });
+    // Another bill of the vendor's, never registered: read as before.
+    await C.qboBill({
+      id: "156",
+      docNumber: "20602",
+      vendorId,
+      date: "2026-08-04",
+      lines: [{ ...line, qty: 4, unitPrice: 63 }],
+    });
+    const r = await run({ from: "2026-08-01", to: "2026-08-31" }, C);
+    expect(r).toMatchObject({ bills: 2, lines: 2, alreadyRecorded: 1, newItemLineCount: 1 });
+    expect(r.newItemLines.map((l: J) => l.lineRef.split(":")[1])).toEqual(["1"]);
+    expect(await prices(C.tenantId)).toHaveLength(1);
+  });
+
   it("prices each client's bills into its own catalog only", async () => {
     // B's plywood line names QuickBooks item 10 too, but A's vendor item is A's: listed.
     const r = await run({ from: "2026-01-01", to: "2026-12-31" }, B);
