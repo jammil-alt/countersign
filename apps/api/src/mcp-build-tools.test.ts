@@ -884,6 +884,33 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     }
   });
 
+  // Owner, 2026-12-01: a run is cancelled from here on staging, with the two-step confirm; the
+  // production server doesn't offer it.
+  it("cancels a run through ops_call outside production only, with the confirm", async () => {
+    let r = await ok("ops_routes", { route: "opsCancelRun" });
+    expect(r.data()).toMatchObject({ method: "POST", write: true, confirm: true });
+    const cancel = { route: "opsCancelRun", params: { id: crypto.randomUUID() } };
+    r = await ok("ops_call", cancel);
+    expect(r.text).toContain("Preview, nothing changed yet");
+    // Confirmed, it reaches the back office's route: no such run here.
+    const done = await tool("ops_call", { ...cancel, confirm_token: token(r.text) });
+    expect(done.isError).toBe(true);
+    expect(done.text).toContain("not_found");
+    expect(done.text).not.toContain("no such route here");
+
+    const env = H.env as { ENVIRONMENT?: string };
+    env.ENVIRONMENT = "production";
+    try {
+      const out = await tool("ops_call", cancel);
+      expect(out.isError).toBe(true);
+      expect(out.text).toContain("no such route here");
+      r = await ok("ops_routes", { find: "cancel" });
+      expect(r.data().map((x: { name: string }) => x.name)).not.toContain("opsCancelRun");
+    } finally {
+      env.ENVIRONMENT = "staging";
+    }
+  });
+
   // Owner, 2026-11-30: a step's address (what is live there) and a run's step, found and changed.
   it("finds a step by its address and a run's step by its reference, and changes the step by address", async () => {
     const tail = (id: string) => id.replace(/-/g, "").slice(-6);
