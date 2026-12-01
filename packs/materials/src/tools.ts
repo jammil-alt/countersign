@@ -24,6 +24,7 @@ import { createItem, itemView, searchCatalog } from "./catalog/store";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
 import { priceSettingsFrom } from "./pricing/rules";
+import { withBilledUnit } from "./pricing/uom";
 import { CATEGORIES, catalogItem } from "./schema";
 
 /** What a pack tool gets for one call: one client, one agent version, one step's settings. */
@@ -241,11 +242,14 @@ export const catalogCreateItem = defineTool({
   id: "materials.catalog.create_item",
   usesModel: "reads a name its rules can't parse with a model (its category and attributes)",
   description:
-    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes. Refuses a description that doesn't state the category's required attributes.",
+    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes. Refuses a description that doesn't state the category's required attributes. `unit`, the unit the line was billed in: an item of no other category (freight, fees, rentals, services) billed by the day, hour, month or load keeps that unit, so its prices compare per day or hour.",
   sideEffect: "internal",
   entity: "catalog_item",
   summary: "Added {{item.name}} to the catalog",
-  input: z.object({ description: z.string().min(1).max(500) }),
+  input: z.object({
+    description: z.string().min(1).max(500),
+    unit: z.string().max(40).nullish(),
+  }),
   output: z.object({ item: ItemOut, created: z.boolean(), sources: z.array(z.string()) }),
   async run(input, ctx) {
     const normalized = normalize(input.description);
@@ -263,7 +267,9 @@ export const catalogCreateItem = defineTool({
       );
     }
     const made = await savedUnlessTest(ctx, (tx) =>
-      createItem(tx, ctx.tenantId, parsed, { agentVersionId: ctx.agentVersionId }),
+      createItem(tx, ctx.tenantId, withBilledUnit(parsed, input.unit), {
+        agentVersionId: ctx.agentVersionId,
+      }),
     );
     return { item: itemView(made.item), created: made.created, sources: [made.item.id] };
   },
