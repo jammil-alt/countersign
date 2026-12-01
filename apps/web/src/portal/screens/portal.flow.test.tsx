@@ -61,6 +61,7 @@ describe("FLOW: the portal", () => {
       "POST /api/access/browser": () =>
         new Reply(503, { error: { code: "codes_unavailable", message: TWILIO_TEXT } }),
     });
+    await userEvent.click(await screen.findByTestId("vault-tile-site-texter"));
     const offer = await screen.findByTestId("vault-browser-offer-texter");
     await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
     await userEvent.click(within(offer).getByTestId("vault-browser-setup-submit"));

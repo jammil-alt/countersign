@@ -29,7 +29,7 @@ const message = (id: string, you: boolean, text: string) => ({
   sender: { type: you ? "user" : "agent", name: you ? "Demo admin" : "Sloan", you, lead: false },
   text,
   command: null,
-  sources: [],
+  sources: [] as string[],
   createdAt: "2026-11-05T09:00:00.000Z",
 });
 
@@ -132,6 +132,30 @@ describe("Sloan", () => {
     expect(posts).toEqual([
       { id: LATEST, body: { text: "Pause Cole until Monday", documents: [] } },
     ]);
+    // Staging, 2026-12-01: your words show at once, with the answer on its way under them, until
+    // the stored message comes back (this fake never stores it).
+    expect(screen.getByTestId("portal-sloan-sending")).toHaveTextContent("Pause Cole until Monday");
+    expect(screen.getByTestId("portal-sloan-thinking")).toBeInTheDocument();
+    expect(screen.getByTestId("portal-sloan-input")).toHaveValue("");
+  });
+
+  // Staging, 2026-12-01: Sloan's guide chip went nowhere. A page it cites is a button to it.
+  it("gives a button to each page its answer cites from the guide", async () => {
+    setup(undefined, "/sloan", [
+      message("m1", true, "How do I connect QuickBooks?"),
+      {
+        ...message("m2", false, "Open Connectors in the sidebar and sign in to QuickBooks."),
+        sources: ["help:connections", "help:people", "00000000-0000-4000-8000-0000000c0001"],
+      },
+    ]);
+    const go = await screen.findByTestId("portal-sloan-go-m2-connections");
+    expect(go).toHaveTextContent("Connect or reconnect a tool");
+    expect(go).toHaveAttribute("href", "/connectors");
+    // An entry that needs an agent has no page to go to; a record stays a record.
+    expect(screen.queryByTestId("portal-sloan-go-m2-people")).toBeNull();
+    expect(screen.getByTestId("source-00000000-0000-4000-8000-0000000c0001")).toBeInTheDocument();
+    await userEvent.click(go);
+    expect(screen.getByTestId("where")).toHaveTextContent("/connectors");
   });
 
   it("is asked in a side panel from any page, on the latest conversation", async () => {

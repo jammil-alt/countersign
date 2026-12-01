@@ -21,7 +21,8 @@ import { ReleaseSection } from "../portal/screens/AccessRelease";
 import { shortTime } from "../runs/format";
 import { AgentBadge } from "../ui/badges";
 import { Field, Select, TextInput } from "../ui/forms";
-import { Badge, Button, ErrorNotice } from "../ui/primitives";
+import { Badge, Button, CardGo, ErrorNotice } from "../ui/primitives";
+import { SideSheet } from "../ui/sheet";
 import { StatusChip } from "../ui/status";
 
 export type VaultView = ResponseOf<typeof apiRoutes.portalAccess>;
@@ -141,6 +142,19 @@ export function VaultCard({
     .slice()
     .sort((a, b) => Number(b.slug === site) - Number(a.slug === site));
   const setups = view.canEdit ? view.setup : [];
+  // Staging, 2026-12-01: "make these cards and then side modals for whatever is needed". Each site
+  // and tool to set up is a card; its form opens in a side sheet (a site chosen from its "Enter a
+  // login" opens at once).
+  const [form, setForm] = useState<{ site: string } | { setup: string } | null>(() =>
+    site ? { site } : null,
+  );
+  const openSite = form && "site" in form ? offers.find((o) => o.slug === form.site) : undefined;
+  const openSetup =
+    form && "setup" in form ? setups.find((x) => x.connector === form.setup) : undefined;
+  const saved = () => {
+    setForm(null);
+    onChanged();
+  };
   return (
     <div className="ds-card" data-testid="vault-card">
       <div className="ui-card__head">
@@ -170,26 +184,49 @@ export function VaultCard({
             <section data-testid="vault-browser-setup" className="flex flex-col gap-3">
               <h3 className="eyebrow text-ink-muted">{t("vault.browser.setupTitle")}</h3>
               <p className="text-sm text-ink-muted">{t("vault.browser.setupHint")}</p>
-              {offers.map((s) => (
-                <BrowserSetupCard
-                  key={s.slug}
-                  site={s}
-                  chosen={s.slug === site}
-                  onSaved={onChanged}
-                />
-              ))}
+              <div className="ui-cols ui-cols--3">
+                {offers.map((o) => (
+                  <SetupTile
+                    key={o.slug}
+                    name={o.name}
+                    line={t(TIER_HELP[o.tier])}
+                    end={<TierBadge tier={o.tier} />}
+                    testId={`vault-tile-site-${o.slug}`}
+                    onOpen={() => setForm({ site: o.slug })}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
           {setups.length > 0 ? (
             <section data-testid="vault-setup" className="flex flex-col gap-3">
               <h3 className="eyebrow text-ink-muted">{t("vault.setupTitle")}</h3>
               <p className="text-sm text-ink-muted">{t("vault.setupHint")}</p>
-              {setups.map((s) => (
-                <SetupCard key={s.connector} setup={s} onSaved={onChanged} />
-              ))}
+              <div className="ui-cols ui-cols--3">
+                {setups.map((x) => (
+                  <SetupTile
+                    key={x.connector}
+                    name={x.name}
+                    connector={x.connector}
+                    line={x.description}
+                    testId={`vault-tile-setup-${x.connector}`}
+                    onOpen={() => setForm({ setup: x.connector })}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
         </div>
+      ) : null}
+      {openSite ? (
+        <SideSheet title={openSite.name} onClose={() => setForm(null)} testId="vault-sheet">
+          <BrowserSetupCard site={openSite} chosen bare onSaved={saved} />
+        </SideSheet>
+      ) : null}
+      {openSetup ? (
+        <SideSheet title={openSetup.name} onClose={() => setForm(null)} testId="vault-sheet">
+          <SetupCard setup={openSetup} bare onSaved={saved} />
+        </SideSheet>
       ) : null}
       {items.length === 0 ? (
         <p
@@ -215,7 +252,44 @@ export function VaultCard({
   );
 }
 
-/** One login in the vault: what it is, its state, who uses it; its details on request. */
+/** A site or tool to set up, as a card; its form opens in a side sheet. */
+function SetupTile({
+  name,
+  connector,
+  line,
+  end,
+  testId,
+  onOpen,
+}: {
+  name: string;
+  connector?: string;
+  line: string;
+  end?: ReactNode;
+  testId: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      data-testid={testId}
+      className="ds-card ui-cardlink flex min-w-0 items-start gap-3 p-4 text-left"
+    >
+      <ConnectorMark name={name} {...(connector ? { connector } : {})} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-ink">{name}</span>
+          {end}
+        </span>
+        <span className="line-clamp-2 text-sm text-ink-muted">{line}</span>
+      </span>
+      <CardGo />
+    </button>
+  );
+}
+
+/** One login in the vault: what it is, its state, who uses it; its details in a side sheet. */
 function VaultLogin({
   item,
   canEdit,
@@ -274,20 +348,27 @@ function VaultLogin({
           size="sm"
           variant="ghost"
           data-testid="vault-item-open"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
         >
-          {open ? t("accounts.vault.hideDetails") : t("accounts.vault.details")}
+          {t("accounts.vault.details")}
         </Button>
       </LoginEditor>
       {open ? (
-        <VaultDetails
-          item={item}
-          canEdit={canEdit}
-          people={people}
-          onChanged={onChanged}
-          withDisconnect
-        />
+        <SideSheet
+          title={item.name}
+          eyebrow={<VaultStateChip item={item} />}
+          onClose={() => setOpen(false)}
+          testId="vault-item-sheet"
+        >
+          <VaultDetails
+            item={item}
+            canEdit={canEdit}
+            people={people}
+            onChanged={onChanged}
+            withDisconnect
+          />
+        </SideSheet>
       ) : null}
     </div>
   );
@@ -360,19 +441,32 @@ export function LoginEditor({
   );
 }
 
-export function SetupCard({ setup, onSaved }: { setup: Setup; onSaved: () => void }) {
+export function SetupCard({
+  setup,
+  onSaved,
+  bare,
+}: {
+  setup: Setup;
+  onSaved: () => void;
+  /** In a side sheet: the sheet is its frame and says its name. */
+  bare?: boolean;
+}) {
   return (
     <div
       data-testid={`vault-setup-${setup.connector}`}
-      className="rounded-md border border-line p-4"
+      className={bare ? "flex flex-col gap-3" : "rounded-md border border-line p-4"}
     >
-      <div className="mb-3 flex items-start gap-3">
-        <ConnectorMark name={setup.name} connector={setup.connector} />
-        <div className="min-w-0">
-          <p className="font-medium text-ink">{setup.name}</p>
-          <p className="text-sm text-ink-muted">{setup.description}</p>
+      {bare ? (
+        <p className="text-sm text-ink-muted">{setup.description}</p>
+      ) : (
+        <div className="mb-3 flex items-start gap-3">
+          <ConnectorMark name={setup.name} connector={setup.connector} />
+          <div className="min-w-0">
+            <p className="font-medium text-ink">{setup.name}</p>
+            <p className="text-sm text-ink-muted">{setup.description}</p>
+          </div>
         </div>
-      </div>
+      )}
       <CredentialForm
         connector={setup.connector}
         fields={setup.fields.map((f) => ({ ...f, hint: f.hint ?? null, value: null }))}
@@ -407,11 +501,14 @@ function setupError(error: unknown, authenticator: boolean, t: I18n["t"]): unkno
 export function BrowserSetupCard({
   site,
   chosen = false,
+  bare,
   onSaved,
 }: {
   site: SiteOffer;
   /** Opened from this site's "Enter a login": marked, scrolled to and focused. */
   chosen?: boolean;
+  /** In a side sheet: the sheet is its frame and says its name and tier. */
+  bare?: boolean;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
@@ -461,15 +558,23 @@ export function BrowserSetupCard({
       ref={cardRef}
       data-testid={`vault-browser-offer-${site.slug}`}
       data-chosen={chosen ? "true" : undefined}
-      className={`rounded-md border p-4 ${chosen ? "border-slate" : "border-line"}`}
+      className={
+        bare ? undefined : `rounded-md border p-4 ${chosen ? "border-slate" : "border-line"}`
+      }
     >
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-3">
-          <ConnectorMark name={site.name} />
-          <p className="font-medium text-ink">{site.name}</p>
+      {bare ? (
+        <div className="mb-2">
+          <TierBadge tier={site.tier} />
         </div>
-        <TierBadge tier={site.tier} />
-      </div>
+      ) : (
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-3">
+            <ConnectorMark name={site.name} />
+            <p className="font-medium text-ink">{site.name}</p>
+          </div>
+          <TierBadge tier={site.tier} />
+        </div>
+      )}
       <p className="mb-3 text-sm text-ink-muted">{t(TIER_HELP[site.tier])}</p>
       {needsAuthenticator ? (
         <Field label={t("vault.browser.authenticator")} hint={t("vault.browser.authenticatorHint")}>
