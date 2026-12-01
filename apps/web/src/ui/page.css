@@ -1905,3 +1905,118 @@ a.ui-chat-file__name:hover {
   position: sticky;
   top: 0;
 }
+
+/* ── The running cue (ui/status.tsx RunningCue): a spark bouncing round a web of cells ── */
+.ui-cue {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  overflow: visible;
+}
+.ui-cue__link {
+  stroke: var(--line-strong);
+  stroke-opacity: 0.6;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.ui-cue__spark {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1.6 98.4;
+  animation: ui-cue-spark var(--cue-seconds) linear infinite;
+  animation-delay: calc(var(--cue-delay) - var(--cue-seconds));
+}
+@keyframes ui-cue-spark {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+.ui-cue__cell {
+  fill: var(--line-strong);
+  fill-opacity: 0.7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-cue-fire var(--cue-seconds) ease-out infinite;
+  animation-delay: var(--cue-delay);
+}
+@keyframes ui-cue-fire {
+  0% {
+    fill: var(--slate);
+    fill-opacity: 1;
+    transform: scale(1.3);
+  }
+  30%,
+  100% {
+    fill: var(--line-strong);
+    fill-opacity: 0.7;
+    transform: scale(1);
+  }
+}
+.ui-cue__halo {
+  fill: none;
+  stroke: var(--slate);
+  stroke-width: 0.8;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ui-cue-halo var(--cue-seconds) ease-out infinite;
+  animation-delay: var(--cue-delay);
+}
+@keyframes ui-cue-halo {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  28%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-cue__spark,
+  .ui-cue__halo {
+    display: none;
+  }
+  .ui-cue__cell {
+    animation: none;
+    fill: var(--slate);
+  }
+}
+
+/* ── A list of agents with their last run, in columns that line up (an owner's card) ── */
+.ui-runlist {
+  display: grid;
+  /* Badge, name, when, the spark (kept even when empty, so the chips line up), state. */
+  grid-template-columns: auto minmax(0, 1fr) max-content 24px max-content;
+  align-items: center;
+  gap: var(--space-1-5) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.ui-runlist > li {
+  display: contents;
+}
+.ui-runlist__head > span {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+.ui-runlist__head > span:nth-child(3),
+.ui-runlist__when {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ui-runlist__state {
+  display: flex;
+  align-items: center;
+}
