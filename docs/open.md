@@ -75,6 +75,15 @@ Next:
 - [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
   item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
   (`docs/ap-agents-plan.md`).
+  - Vendor manager: no email to the requester when the documents aren't in order or a person stops the run (§3 B).
+  - Vendor manager's "set up" email says "checked or a person's go-ahead"; it should say which applied.
+  - DQ-005: `materials.vendor.qbo` should add our vendor from a new QuickBooks id; the template waits 20 minutes for the sync instead.
+  - DQ-006: read any document into named fields; the W-9 and COI are checked by a person until then (`docs.read-document` is invoice-shaped).
+  - Contact steps always ask the contact to confirm what they sent: one extra round trip per conversation (`packages/core/src/process/conversation.ts`).
+  - Test cases can't fixture `inbound.get`, so an email-started case can't be saved as a test (opsCreateTest).
+  - Hand off and wait: a lost `run.succeeded` event is covered only by the deadline re-read; no redelivery (`apps/api/src/runs/handoff.ts`).
+  - Builder: a hand-off to `@self` doesn't list the target's output fields in later steps' pickers.
+  - Master items in the `other` category (freight, fees, rentals, services) are all unit `each`, so a day or hour rate's price isn't compared per day or hour.
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
@@ -658,6 +667,8 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
+- **W-9 and COI deadline in business days**: a business-hours clock, so "5 business days" isn't
+  7 calendar days (2026-12-01, AP agents session 1).
 - **A Sandbox test reply matched by its reference**: a reply without the reply address is matched
   by our Message-ID or `M-…` reference only from the contact's own address, so a test person's
   untagged reply in the Sandbox still isn't (2026-11-30).
