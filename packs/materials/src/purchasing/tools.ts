@@ -921,17 +921,34 @@ export const poDocument = defineTool({
 export const backfillFromBillsTool = defineTool({
   id: "materials.backfill-from-bills",
   description:
-    'Turns the client\'s synced bills from the accounting system dated `from` to `to` into catalog matches and prices (deterministic matching; unsure lines are counted and listed for review, never guessed). A line new everywhere becomes a new master item, or, with newMasterItems "list", is listed in newItemLines for the Master item manager and left unpriced. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.',
+    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other item line is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one. Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.",
   sideEffect: "internal",
   entity: "vendor_item",
-  summary: "Recorded {{recorded}} prices from {{bills}} bills; {{needsReview}} lines to review",
+  summary:
+    "Recorded {{recorded}} prices from {{bills}} bills; {{newItemLineCount}} lines for the Master item manager",
   input: z
     .object({
       from: Day,
       to: Day,
       limit: z.number().int().min(1).max(500).optional(),
       after: z.string().max(60).optional(),
+      // DQ-003: no effect on Backfill now (it lists every line it can't match by id); kept so
+      // steps that set it still validate.
       newMasterItems: NewMasterItemsIn,
+      answers: z
+        .array(
+          z.object({
+            lineRef: z
+              .string()
+              .regex(
+                /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[^\s]{1,40}$/i,
+                "a newItemLines lineRef, <bill transaction id>:<line id>",
+              ),
+            catalogItemId: z.uuid(),
+          }),
+        )
+        .max(500)
+        .optional(),
     })
     .refine((v) => v.from <= v.to, { message: "`from` is after `to`" }),
   output: z.object({
@@ -943,23 +960,15 @@ export const backfillFromBillsTool = defineTool({
     accountLines: z.number(),
     recorded: z.number(),
     alreadyRecorded: z.number(),
+    /** DQ-003: lines matched to a vendor item by their accounting item. */
     matched: z.number(),
-    newItems: z.number(),
+    /** DQ-003: answered lines recorded against the master item named. */
+    answered: z.number(),
     /** §1.189: vendor items added to the vendor catalog. */
     newVendorItems: z.number(),
     /** C2.4: catalog items tied to the QuickBooks item their bill line named. */
     qboItemsTied: z.number(),
-    needsReview: z.number(),
     skipped: z.number(),
-    review: z.array(
-      z.object({
-        transactionId: z.string(),
-        rawRecordId: z.string(),
-        lineId: z.string(),
-        description: z.string(),
-        candidates: z.array(Candidate),
-      }),
-    ),
     newItemLines: z.array(NewItemLineOut),
     newItemLineCount: z.number(),
     next: z.string().nullable(),

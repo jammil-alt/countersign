@@ -211,7 +211,7 @@ export const TOOL_LINES: Record<string, string> = {
   "materials.po.qbo-lines":
     "Turns a purchase request and its chosen quote into a purchase order for the accounting system, ready to create.",
   "materials.backfill-from-bills":
-    "Turns the client's past bills from the accounting system into catalog matches and prices.",
+    "Turns the client's past bills from the accounting system into prices, matching each line only by its item there.",
   "bookkeeping.transactions.settle":
     "Settles the transactions rules can: skips accounts that are off and matches what's already in the books.",
   "bookkeeping.accounts.unclear":

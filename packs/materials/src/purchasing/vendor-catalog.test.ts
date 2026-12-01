@@ -271,7 +271,7 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
       vendorId: ids.keystone,
       date: "2026-10-06",
       lines: [
-        // Keystone's box of screws, by its SKU: QuickBooks gives no unit, so no price.
+        // Keystone's box of screws: QuickBooks gives no unit, so no price.
         { id: "1", item: "Screws", description: "SCR-8114", qty: 4, unitPrice: 9.5 },
       ],
     });
@@ -284,8 +284,26 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
     expect(test).toMatchObject({ recorded: 0, newVendorItems: 0 });
     expect(await vendorItems(ids.northline, ids.bb)).toEqual([]);
 
-    const r = await call(backfillFromBillsTool, { from: "2026-10-01", to: "2026-10-31" });
-    expect(r).toMatchObject({ recorded: 1, matched: 2, newVendorItems: 1, skipped: 1 });
+    // DQ-003: Keystone's box is QuickBooks item 10 to Keystone; Northline's plywood line is
+    // matched by no id, so it is recorded from the Master item manager's answer.
+    await t.db
+      .update(vendorItem)
+      .set({ ext: { qbo: "10" } })
+      .where(eq(vendorItem.id, ids.kscr));
+    const listed = await call(backfillFromBillsTool, { from: "2026-10-01", to: "2026-10-31" });
+    expect(listed).toMatchObject({ recorded: 0, matched: 1, skipped: 1, newItemLineCount: 1 });
+    const r = await call(backfillFromBillsTool, {
+      from: "2026-10-01",
+      to: "2026-10-31",
+      answers: [{ lineRef: listed.newItemLines[0].lineRef, catalogItemId: ids.bb }],
+    });
+    expect(r).toMatchObject({
+      recorded: 1,
+      answered: 1,
+      matched: 1,
+      newVendorItems: 1,
+      skipped: 1,
+    });
     const [made] = await vendorItems(ids.northline, ids.bb);
     expect(made).toMatchObject({
       sku: null,
@@ -297,14 +315,14 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
       lastPriceOn: "2026-10-05",
       lastPriceSource: "qbo_bill",
       createdByAgentVersionId: A.agentVersionId,
-      ext: { from: "qbo_bill" },
+      ext: { from: "qbo_bill", qbo: "10" },
     });
     // Keystone's box was left as it was.
     const [box] = await t.db.select().from(vendorItem).where(eq(vendorItem.id, ids.kscr));
     expect(box?.lastPrice).toBeNull();
   });
 
-  it("neither prices nor fills the catalog from a bill line the vendor's alias names as its box", async () => {
+  it("never matches a bill line by the wording the vendor's alias knows (DQ-003)", async () => {
     // Keystone's invoice taught its wording for the box of screws (Register item), naming the box.
     const wording = "WOOD SCREWS FH 8 PER BX";
     const normalized = normalize(wording);
@@ -317,24 +335,16 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
       source: "auto",
       vendorItemId: ids.kscr,
     });
-    const match = await call(catalogMatchText, {
-      descriptions: [wording],
-      vendorId: ids.keystone,
-    });
-    expect(match.lines[0]).toMatchObject({
-      decision: "matched",
-      catalogItemId: ids.screws,
-      vendorItemId: ids.kscr,
-    });
     const bill = await A.qboBill({
       id: "203",
       vendorId: ids.keystone,
       date: "2026-11-03",
-      lines: [{ id: "1", item: "Screws", description: wording, qty: 4, unitPrice: 9.5 }],
+      lines: [
+        { id: "1", item: "Screws", itemId: "77", description: wording, qty: 4, unitPrice: 9.5 },
+      ],
     });
     const r = await call(backfillFromBillsTool, { from: "2026-11-01", to: "2026-11-30" });
-    expect(r).toMatchObject({ recorded: 0, matched: 1, newVendorItems: 0, skipped: 1 });
-    // No each item made at the box's price, and no price per screw read from it.
+    expect(r).toMatchObject({ recorded: 0, matched: 0, newVendorItems: 0, newItemLineCount: 1 });
     expect((await vendorItems(ids.keystone, ids.screws)).map((v) => v.id)).toEqual([ids.kscr]);
     expect(
       await t.db

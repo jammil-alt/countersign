@@ -4,7 +4,7 @@
 // then the vendor catalog (a vendor item's SKU or name, docs/plan.md §1.189), then the attribute
 // rules over the candidates. A description the rules aren't sure of comes back
 // with its candidates, never guessed. No model is called here, and nothing is written unless the
-// caller asks for a new item to be created (the backfill).
+// caller asks for a new item to be created.
 
 import { type Tx, vendor } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
@@ -52,8 +52,6 @@ export interface TextMatch {
   vendorItem: VendorItemRow | null;
   /** Matched through the vendor catalog (a vendor item's SKU or name), not an alias or a rule. */
   viaCatalog: boolean;
-  /** Unsure only because nothing was to be created: new everywhere, with every key attribute. */
-  newEverywhere?: boolean;
 }
 
 async function vendorAbbreviations(
@@ -286,6 +284,5 @@ export async function matchText(
     confidence: Math.max(0, ...possible.map((s) => s.score.confidence)),
     hinge: parsed.missing[0] ?? candidates[0]?.hinge ?? null,
     candidates,
-    newEverywhere: isNew,
   };
 }
