@@ -83,6 +83,7 @@ Next:
   - Test cases can't fixture `inbound.get`, so an email-started case can't be saved as a test (opsCreateTest).
   - Hand off and wait: a lost `run.succeeded` event is covered only by the deadline re-read; no redelivery (`apps/api/src/runs/handoff.ts`).
   - Builder: a hand-off to `@self` doesn't list the target's output fields in later steps' pickers.
+  - Master items in the `other` category (freight, fees, rentals, services) are all unit `each`, so a day or hour rate's price isn't compared per day or hour.
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
