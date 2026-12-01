@@ -392,6 +392,27 @@ describe.skipIf(!online)("materials tables (migration 0032)", () => {
     expect(await contract({ earlyPayDiscountPct: "2.00" })).toBe("23514");
     expect(await contract({ freight: "maybe" as never })).toBe("23514");
     expect(await contract({ netDays: 400 })).toBe("23514");
+    // 0110: the rest of the terms.
+    expect(await contract({ expenses: "sometimes" as never })).toBe("23514");
+    expect(await contract({ expenses: "markup" })).toBe("23514");
+    expect(await contract({ expensesMarkupPct: "10.00" })).toBe("23514");
+    expect(await contract({ overtimeMultiplier: "0.50" })).toBe("23514");
+    expect(await contract({ notToExceedAmount: "0" })).toBe("23514");
+    expect(await contract({ minBillableHours: "0" })).toBe("23514");
+    expect(await contract({ leadTimeDays: -1 })).toBe("23514");
+    expect(await contract({ maxIncreasePct: "100" })).toBe("23514");
+    expect(await contract({ otherTerms: {} as never })).toBe("23514");
+    expect(
+      await contract({
+        effectiveFrom: "2029-01-01",
+        expenses: "markup",
+        expensesMarkupPct: "10.00",
+        overtimeMultiplier: "1.50",
+        notToExceedAmount: "25000",
+        coversAllItems: true,
+        otherTerms: [{ topic: "Warranty", text: "One year on labor.", page: 3 }],
+      }),
+    ).toBeUndefined();
     // One per vendor and start date.
     expect(await contract({ effectiveFrom: "2027-01-01" })).toBe("23505");
     // §1.104 (0052): B never changes A's tolerance; a tolerance is never negative, nor 100% or more.

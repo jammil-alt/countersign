@@ -145,6 +145,17 @@ export const catalogItem = pgTable(
 // (`included`), billed on top (`charged`), or the contract doesn't say (`unknown`).
 export const FREIGHT_TERMS = ["included", "charged", "unknown"] as const;
 export type FreightTerm = (typeof FREIGHT_TERMS)[number];
+// Migration 0110: how a contract bills a job's expenses (travel, materials on a labor job): at
+// cost, with a markup (`expenses_markup_pct`), not billable, or the contract doesn't say.
+export const EXPENSE_TERMS = ["at_cost", "markup", "not_billable", "unknown"] as const;
+export type ExpenseTerm = (typeof EXPENSE_TERMS)[number];
+
+/** A contract term we show but don't check (warranty, insurance, liability), quoted as written. */
+export interface OtherTerm {
+  topic: string;
+  text: string;
+  page?: number | null;
+}
 
 /**
  * A vendor's contract or agreed price sheet with this client (docs/plan.md §1.104): the dates it
@@ -175,6 +186,34 @@ export const vendorContract = pgTable(
     /** The smallest order the vendor takes, in `currency`. */
     minOrderAmount: decimal("min_order_amount"),
     currency: text("currency").notNull().default("USD"),
+    // Migration 0110: the rest of the terms. Null: the contract doesn't say.
+    /** Days from order to delivery. */
+    leadTimeDays: integer("lead_time_days"),
+    /** Delivery terms as written ("FOB destination, Tuesday and Thursday drops"). */
+    deliveryTerms: text("delivery_terms"),
+    autoRenew: boolean("auto_renew"),
+    renewalNoticeDays: integer("renewal_notice_days"),
+    terminationNoticeDays: integer("termination_notice_days"),
+    /** Agreed prices hold until this day. */
+    priceHoldUntil: date("price_hold_until"),
+    /** The largest price increase allowed a year, in percent. */
+    maxIncreasePct: numeric("max_increase_pct", { precision: 5, scale: 2 }),
+    /** Hours past regular time cost this many times the agreed rate (1.50). */
+    overtimeMultiplier: numeric("overtime_multiplier", { precision: 4, scale: 2 }),
+    /** The fewest hours billed for a visit (a call-out minimum). */
+    minBillableHours: numeric("min_billable_hours", { precision: 6, scale: 2 }),
+    /** The most the client pays under the contract over its whole term, in `currency`. */
+    notToExceedAmount: decimal("not_to_exceed_amount"),
+    expenses: text("expenses").$type<ExpenseTerm>().notNull().default("unknown"),
+    expensesMarkupPct: numeric("expenses_markup_pct", { precision: 5, scale: 2 }),
+    /**
+     * True: every item bought from this vendor should have an agreed price (a labor contract's
+     * roles), so a line off the contract is flagged. False: the contract prices some items and the
+     * rest are checked against their price history.
+     */
+    coversAllItems: boolean("covers_all_items").notNull().default(false),
+    /** Terms shown but not checked, quoted as written. */
+    otherTerms: jsonb("other_terms").$type<OtherTerm[]>().notNull().default([]),
     /** The signed contract or price sheet it was read from. */
     documentId: uuid("document_id"),
     /** The records it was read or set from (the document, its reading), invariant 10. */
@@ -209,6 +248,11 @@ export const vendorContract = pgTable(
     check(
       "vendor_contract_terms_check",
       sql`(${t.netDays} is null or ${t.netDays} between 0 and 365) and (${t.earlyPayDiscountPct} is null) = (${t.earlyPayDays} is null) and (${t.earlyPayDiscountPct} is null or (${t.earlyPayDiscountPct} > 0 and ${t.earlyPayDiscountPct} < 100)) and (${t.earlyPayDays} is null or ${t.earlyPayDays} between 0 and 365) and (${t.minOrderAmount} is null or ${t.minOrderAmount} >= 0)`,
+    ),
+    check("vendor_contract_expenses_check", oneOf(t.expenses, EXPENSE_TERMS)),
+    check(
+      "vendor_contract_more_terms_check",
+      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.overtimeMultiplier} is null or ${t.overtimeMultiplier} >= 1) and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
     ),
     check(
       "vendor_contract_created_by_check",
