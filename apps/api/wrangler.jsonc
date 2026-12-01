@@ -112,7 +112,10 @@
       // round trips there instead of from the visitor's nearest location (docs/plan.md §1.82).
       // Static files are still served from the nearest location. Change with the Neon region.
       "placement": { "region": "aws:us-east-2" },
-      "triggers": { "crons": ["* * * * *"] },
+      // EXPERIMENT (2026-12-01, not to merge): hourly on staging, to see whether Neon's staging
+      // compute scales to zero between ticks or Hyperdrive's pool keeps it awake. Timed passes on
+      // other minutes don't run on staging while this is deployed.
+      "triggers": { "crons": ["23 * * * *"] },
       // Hyperdrive `mezonas-db-staging` (Neon branch staging), from Bootstrap cloud.
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "934bb30230e344539da6ab05c4447ec6" }],
       "r2_buckets": [{ "binding": "ARTIFACTS", "bucket_name": "mezonas-staging" }],
