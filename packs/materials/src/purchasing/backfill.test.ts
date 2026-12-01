@@ -128,6 +128,31 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     ).toEqual([]);
   });
 
+  it("lists lines new everywhere for the Master item manager, making and pricing none (§5.2)", async () => {
+    const r = await run({ from: "2026-01-01", to: "2026-12-31", newMasterItems: "list" });
+    expect(r).toMatchObject({ bills: 2, recorded: 0, newItems: 0, needsReview: 1 });
+    expect(r.newItemLineCount).toBe(3);
+    expect(r.newItemLines[0]).toEqual({
+      lineRef: expect.stringMatching(/:1$/),
+      lineNo: null,
+      vendorId: northline,
+      vendorName: "Northline Plywood",
+      description: "3/4 BB/BB BALTIC BIRCH 5X5",
+      sku: null,
+      qboItemId: expect.any(String),
+      qboItemName: "Plywood",
+      unit: null,
+      pack: null,
+      qty: "10.0000",
+      unitPrice: "62.5000",
+      currency: "USD",
+    });
+    expect(await prices(A.tenantId)).toEqual([]);
+    expect(
+      await t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, A.tenantId)),
+    ).toEqual([]);
+  });
+
   it("matches item lines, records their prices, and leaves account and unsure lines", async () => {
     const r = await run({ from: "2026-01-01", to: "2026-12-31" });
     expect(r).toMatchObject({

@@ -1808,6 +1808,62 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     });
   });
 
+  it("lists a line new everywhere for the Master item manager instead of making a master item (§5.2)", async () => {
+    const text = "HAFELE 342.25.712 EDGE BANDING WHITE 7/8 250FT ROLL";
+    const doc = await A.invoiceDoc(northline, [
+      { description: text, sku: "HF-34225712", qty: "3", uom: "RL", unitPrice: "41.50" },
+    ]);
+    const items = () => t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, A.tenantId));
+    const before = (await items()).length;
+    const input = {
+      tenantId: A.tenantId,
+      agentVersionId: A.agentVersionId,
+      documentId: doc.documentId,
+      vendorId: northline,
+      lines: [decided(1, text, { decision: "new_item" })],
+      testRun: false,
+      newMasterItems: "list" as const,
+    };
+    const r = await registerLines(t.db, input);
+    expect(r.catalogItemIds).toEqual([]);
+    expect(r.needsPerson).toEqual([]);
+    expect(r.newItemLines).toEqual([
+      {
+        lineRef: r.lines[0]?.docLineId,
+        lineNo: 1,
+        vendorId: northline,
+        vendorName: "Northline Panel Supply",
+        description: text,
+        sku: "HF-34225712",
+        qboItemId: null,
+        qboItemName: null,
+        unit: "RL",
+        pack: null,
+        qty: "3.0000",
+        unitPrice: "41.5000",
+        currency: "USD",
+      },
+    ]);
+    expect(r.lines[0]).toMatchObject({ recorded: false, catalogItemId: null, createdItem: false });
+    expect(await items()).toHaveLength(before);
+    // The caller registers it again with the master item the Master item manager named.
+    const named =
+      (
+        await registerLines(t.db, {
+          ...input,
+          lines: [decided(1, text, { decision: "new_item" })],
+          newMasterItems: undefined,
+        })
+      ).lines[0]?.catalogItemId ?? "";
+    const again = await registerLines(t.db, {
+      ...input,
+      lines: [],
+      resolved: [decided(1, text, { decision: "matched", catalogItemId: named })],
+    });
+    expect(again.newItemLines).toEqual([]);
+    expect(again.lines[0]).toMatchObject({ catalogItemId: named });
+  });
+
   it("makes vendor-neutral master items: no pack size, no vendor's wording; one vendor's box never converts another's", async () => {
     const text = "BLUM 71B3550 CLIP TOP HINGE 110 DEG 100/BOX";
     const first = await A.invoiceDoc(northline, [
