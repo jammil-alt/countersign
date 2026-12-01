@@ -113,7 +113,7 @@ Next:
   - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
 - [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
   (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
-  waits on #890 (migration 0110) and the contract-analysis PR reaching staging (`docs/plan.md` §1.253).
+  waits on #890 (migration 0110) and #891 reaching staging (`docs/plan.md` §1.253).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
