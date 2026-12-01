@@ -397,6 +397,23 @@ describe("handoffRunRequest", () => {
     expect("run" in again && again.run.runId).toBe(r.run.runId);
   });
 
+  it("starts one run per for each item: each item's node id gives its own run id", async () => {
+    // AP agents (2026-12-01): the nightly agent hands off each bill from inside a for each.
+    const id = async (nodeId: string) => {
+      const r = await handoffRunRequest(ask({ nodeId }), target());
+      if (!("run" in r)) throw new Error(r.refused);
+      return r.run.runId;
+    };
+    const [first, second, firstAgain] = [
+      await id("each:0:hand"),
+      await id("each:1:hand"),
+      await id("each:0:hand"),
+    ];
+    expect(first).not.toBe(second);
+    // Asking again for the same item derives the same run.
+    expect(firstAgain).toBe(first);
+  });
+
   it("records on the run that a waiting hand-off wants its reply, and only then", async () => {
     const r = await handoffRunRequest({ ...ask(), reply: true }, target());
     if (!("run" in r)) throw new Error(r.refused);
