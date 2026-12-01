@@ -8,6 +8,14 @@ export const SESSION_IDLE_SEC = 30 * 60;
 export const SESSION_MAX_AGE_SEC = 12 * 60 * 60;
 
 /**
+ * Owner, 2026-12-01: an approved Claude connection (the MCP server, docs/plan.md §1.120) is kept
+ * on by use: each tool call renews it, and 2 hours with no call ends it, so a test left running
+ * unattended keeps going. A new Claude sign-in is approved once; WorkOS's own session length is
+ * the outer limit.
+ */
+export const MCP_APPROVAL_IDLE_SEC = 2 * 60 * 60;
+
+/**
  * Sent by the app (value `1`) on a request made while the person was using it: a key press, click
  * or touch in the last minute. Only such requests count as activity, so background polling never
  * keeps an unattended session alive.

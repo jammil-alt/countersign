@@ -41,8 +41,12 @@ Now:
   (Authentication → Social login) with Mezonas' own OAuth clients, not WorkOS's test ones;
   enterprise SSO (SAML or OIDC) set up per client organization when a client asks, in that
   organization's settings. SSO sign-ins skip our second step (`SECOND_FACTOR_EXEMPT_METHODS`);
-  Google and Microsoft sign-ins don't. Same pass: sessions 12 hours and 30 minutes idle,
+  Google and Microsoft sign-ins don't. Same pass: session length and idle timeout (the item below),
   branding, and A3 (§1.2).
+- [ ] **WorkOS session length for the Claude connector** [owner]: in WorkOS, staging and
+  production, a session length long enough for unattended tests (it is the Claude connection's
+  outer limit; ours ends it after 2 hours without a call) and an idle timeout of at least 2 hours
+  (`docs/plan.md` §1.120, 2026-12-01). Browsers stay at 12 hours and 30 minutes by our own cookie.
 - [ ] **Finish production after today's deploy** [owner]: approve the Claude connection to
   production, install the platform templates, each client's Sloan, the Mezonas client, Email
   Routing for `in.mezonas.com`, then the sign-in checks and WorkOS multi-factor off (§1.1).
