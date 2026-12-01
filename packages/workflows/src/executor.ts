@@ -852,6 +852,25 @@ function thenOf(d: processes.Deadline | undefined): processes.DeadlineThen {
   return d?.ifNoAnswer ?? "stop";
 }
 
+/** The shortest slice a waiting hand-off waits before it reads the run it started again. */
+const HANDOFF_SLICE_MS = 15 * 60_000;
+/** At most this many slices, so a long wait stays a few dozen durable steps. */
+const HANDOFF_MAX_SLICES = 48;
+
+// DECISION: a waiting hand-off reads the run it started again at least every 15 minutes, or
+// every 1/48 of its wait when that is longer (a day's wait: every 30 minutes), so a lost wake
+// costs at most one slice and a long wait at most 96 durable steps.
+/** A waiting hand-off's `after`, as the timeouts of its slices, in order; they add up to it. */
+export function handoffWaitSlices(after: Duration): Duration[] {
+  const total = parseDuration(after);
+  const slice = Math.max(HANDOFF_SLICE_MS, Math.ceil(total / HANDOFF_MAX_SLICES / 1000) * 1000);
+  const out: Duration[] = [];
+  for (let left = total; left > 0; left -= slice) {
+    out.push(`${Math.ceil(Math.min(slice, left) / 1000)} seconds` as Duration);
+  }
+  return out.length > 0 ? out : [after];
+}
+
 class Executor {
   constructor(
     readonly runner: StepRunner,
@@ -4846,16 +4865,21 @@ class Executor {
     const read = async (): Promise<HandoffReply> =>
       port?.reply ? port.reply({ run, runId: started.runId }) : { status: "running" };
     let reply = await this.runner.do(`${name}:reply`, read);
-    if (reply.status === "running") {
+    // The wait in slices (`handoffWaitSlices`), the started run read again after each: its end's
+    // event is sent once, best effort, so if it is lost this run still wakes within a slice of
+    // that run ending rather than at the end of `wait.after`. The event, when it comes, wakes it
+    // sooner. The first slice keeps the names a run waiting before this change has stored.
+    const slices = handoffWaitSlices(wait.after);
+    for (let n = 0; reply.status === "running" && n < slices.length; n++) {
       try {
-        await this.runner.waitForEvent(`${name}:wait`, {
+        await this.runner.waitForEvent(n === 0 ? `${name}:wait` : `${name}:wait:${n}`, {
           type: handoffReplyEventType(started.runId),
-          timeout: wait.after,
+          timeout: slices[n] as Duration,
         });
       } catch (error) {
         if (!isWaitTimeout(error)) throw error;
       }
-      reply = await this.runner.do(`${name}:replied`, read);
+      reply = await this.runner.do(n === 0 ? `${name}:replied` : `${name}:replied:${n}`, read);
     }
     const label = clientLabel(step);
     const short = shortRunId(started.runId);
