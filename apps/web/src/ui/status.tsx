@@ -89,93 +89,39 @@ export function serviceChipState(status: string): ChipState {
 }
 
 // ── The running cue ──
-// Owner, 2026-12-01 (staging feedback on the owner cards): an agent with a run going shows a small
-// web of cells with a spark of electricity bouncing from one to the next, each cell lighting as it
-// arrives. Slate moves; the web stays in the faint line colour. Still with reduced motion.
+// Owner, 2026-12-01 (staging feedback on the owner cards): an agent with a run going shows a brain
+// from the side, its rough shape only, and a slate line running round it, its tail fading over a
+// quarter of the loop. Still with reduced motion.
 
-// Owner, 2026-12-01: "make the circle less regular, just a bit".
-const CUE_CELLS: readonly (readonly [number, number])[] = [
-  [5.6, 7.8],
-  [10, 4.9],
-  [18.1, 4.9],
-  [19.3, 13.6],
-  [16.2, 18.4],
-  [8.4, 19.8],
-  [3.7, 14.5],
-  [12.9, 11],
-];
-const CUE_LINKS: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [1, 2],
-  [2, 3],
-  [3, 4],
-  [4, 5],
-  [5, 6],
-  [6, 0],
-  [1, 7],
-  [7, 3],
-  [6, 7],
-];
-/** The spark's way round, back to where it starts, through the cell inside. */
-const CUE_ROUTE = [6, 0, 1, 7, 3, 4, 5, 6] as const;
-const CUE_SECONDS = 2.8;
+/** The brain's outline from the side, front to the left: smooth, one closed line. */
+const CUE_BRAIN =
+  "M5.2 15C4.78 14.32 3.65 13.43 3.5 12.4C3.35 11.37 3.73 9.85 4.3 8.8C4.87 7.75 5.85 6.75 6.9 6.1C7.95 5.45 9.33 5.07 10.6 4.9C11.87 4.73 13.32 4.83 14.5 5.1C15.68 5.37 16.8 5.85 17.7 6.5C18.6 7.15 19.37 8.13 19.9 9C20.43 9.87 20.8 10.88 20.9 11.7C21 12.52 20.7 13.2 20.5 13.9C20.3 14.6 20.15 15.33 19.7 15.9C19.25 16.47 18.45 17.08 17.8 17.3C17.15 17.52 16.35 17.37 15.8 17.2C15.25 17.03 15.02 16.25 14.5 16.3C13.98 16.35 13.45 17.18 12.7 17.5C11.95 17.82 10.87 18.17 10 18.2C9.13 18.23 8.17 17.98 7.5 17.7C6.83 17.42 6.38 16.95 6 16.5C5.62 16.05 5.62 15.68 5.2 15Z";
+const CUE_SECONDS = 2;
+const CUE_DASHES = 10;
 
-const cueRoute = (() => {
-  const at = (i: number) => CUE_CELLS[i] ?? [0, 0];
-  const lengths = CUE_ROUTE.slice(1).map((b, k) => {
-    const [x1, y1] = at(CUE_ROUTE[k] ?? 0);
-    const [x2, y2] = at(b);
-    return Math.hypot(x2 - x1, y2 - y1);
-  });
-  const total = lengths.reduce((a, b) => a + b, 0);
-  // When the spark reaches each cell, as a share of the loop (the first cell at its start).
-  const arrives = new Map<number, number>();
-  let run = 0;
-  CUE_ROUTE.forEach((cell, k) => {
-    if (!arrives.has(cell)) arrives.set(cell, run / total);
-    run += lengths[k] ?? 0;
-  });
-  const d = CUE_ROUTE.map((c, k) => `${k === 0 ? "M" : "L"}${at(c)[0]} ${at(c)[1]}`).join("");
-  return { d, arrives };
-})();
-
-const cueTime = (share: number) =>
-  ({
-    "--cue-seconds": `${CUE_SECONDS}s`,
-    "--cue-delay": `${(share * CUE_SECONDS).toFixed(3)}s`,
-  }) as CSSProperties;
-
-/** An agent at work now: a spark bouncing round a web of cells. */
+/** An agent at work now: a line running round a brain. */
 export function RunningCue({ label = "Running", testId }: { label?: string; testId?: string }) {
   return (
     <svg className="ui-cue" viewBox="0 0 24 24" role="img" aria-label={label} data-testid={testId}>
-      {CUE_LINKS.map(([a, b]) => {
-        const [x1, y1] = CUE_CELLS[a] ?? [0, 0];
-        const [x2, y2] = CUE_CELLS[b] ?? [0, 0];
-        return <line key={`${a}-${b}`} className="ui-cue__link" x1={x1} y1={y1} x2={x2} y2={y2} />;
-      })}
-      {/* The spark: eight short dashes, each a step behind and fainter than the last (a dash a
-          step behind runs the same loop a little later). */}
-      {Array.from({ length: 8 }, (_, i) => (
+      <path className="ui-cue__outline" d={CUE_BRAIN} />
+      {/* Ten short dashes, each a step behind the last and fainter: a dash a step behind runs the
+          same loop a little later, a quarter of the loop in all. */}
+      {Array.from({ length: CUE_DASHES }, (_, i) => (
         <path
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed set, never reordered.
           key={i}
           className="ui-cue__spark"
           pathLength={100}
-          d={cueRoute.d}
-          style={{ ...cueTime(i * 0.014), opacity: (1 - i / 8) ** 1.5 }}
+          d={CUE_BRAIN}
+          style={
+            {
+              "--cue-seconds": `${CUE_SECONDS}s`,
+              "--cue-delay": `${(i * 0.025 * CUE_SECONDS).toFixed(3)}s`,
+              opacity: (1 - i / CUE_DASHES) ** 1.6,
+            } as CSSProperties
+          }
         />
       ))}
-      {CUE_CELLS.map(([x, y], i) => {
-        const time = cueTime(cueRoute.arrives.get(i) ?? 0);
-        const r = i === 7 ? 1.8 : 1.6;
-        return (
-          <g key={`${x}-${y}`}>
-            <circle className="ui-cue__halo" cx={x} cy={y} r={r} style={time} />
-            <circle className="ui-cue__cell" cx={x} cy={y} r={r} style={time} />
-          </g>
-        );
-      })}
     </svg>
   );
 }
