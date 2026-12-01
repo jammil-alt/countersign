@@ -1874,3 +1874,34 @@ a.ui-chat-file__name:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ── A step's long list on a page of its own, over the step's sheet ── */
+.ui-fulltable {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.ui-fulltable__head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.ui-fulltable__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5) var(--space-6);
+}
+.ui-fulltable__body .ui-stepdata__table {
+  background: var(--surface);
+}
+.ui-fulltable__body .ui-stepdata__table th {
+  position: sticky;
+  top: 0;
+}

@@ -522,6 +522,13 @@ export const de: Messages = {
   "stepPanel.raw.show": "Rohdaten anzeigen",
   "stepPanel.raw.hide": "Rohdaten ausblenden",
   "stepPanel.more": { one: "und {count} weitere", other: "und {count} weitere" },
+  "stepPanel.table.open": "Ganze Tabelle öffnen",
+  "stepPanel.table.back": "Zurück zum Schritt",
+  "stepPanel.table.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
+  "stepPanel.table.columns": {
+    one: "{shown} von {count} Spalte",
+    other: "{shown} von {count} Spalten",
+  },
   "stepPanel.checks": "Prüfungen und Freigaben",
   "stepPanel.changes": "Änderungen in Ihren Tools",
   "stepPanel.data.records": "Datensätze",

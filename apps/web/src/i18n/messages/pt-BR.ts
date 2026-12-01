@@ -502,6 +502,13 @@ export const ptBR: Messages = {
   "stepPanel.raw.show": "Ver dados brutos",
   "stepPanel.raw.hide": "Ocultar dados brutos",
   "stepPanel.more": { one: "e mais {count}", other: "e mais {count}" },
+  "stepPanel.table.open": "Abrir a tabela completa",
+  "stepPanel.table.back": "Voltar à etapa",
+  "stepPanel.table.rows": { one: "{count} linha", other: "{count} linhas" },
+  "stepPanel.table.columns": {
+    one: "{shown} de {count} coluna",
+    other: "{shown} de {count} colunas",
+  },
   "stepPanel.checks": "Verificações e aprovações",
   "stepPanel.changes": "Alterações nas suas ferramentas",
   "stepPanel.data.records": "Registros",
