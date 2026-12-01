@@ -7,17 +7,26 @@
 // reviews processes that saved no setting, and the memory notes it saved from its own decisions,
 // each deletable. Saving makes the owner's next version; renaming makes none.
 
-import { type OpsOwnerView, OVERSIGHT_REVIEWS, type OversightReview } from "@countersign/core";
+import {
+  type OpsAgentActivity,
+  type OpsOwnerView,
+  OVERSIGHT_REVIEWS,
+  type OversightReview,
+} from "@countersign/core";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
+import { shortTime } from "../../runs/format";
 import { AgentBadge } from "../../ui/badges";
 import { Field, Select, TextArea, TextInput } from "../../ui/forms";
 import { Columns, Section } from "../../ui/page";
 import { Button, Card, CardGo, ErrorNotice, IdCopy, Tag } from "../../ui/primitives";
 import { SideSheet } from "../../ui/sheet";
+import { type ChipState, StatusChip } from "../../ui/status";
 import { MODEL_OPTIONS, modelOptionLabel } from "../agents/definition-form";
+import { OPS_PATHS } from "../paths";
+import { runChip } from "../run/words";
 
 const AREA_WORDS: Record<OpsOwnerView["area"], string> = {
   purchasing: "Purchasing",
@@ -36,7 +45,14 @@ const REVIEW_WORDS: Record<OversightReview | "default", string> = {
   all: "Every step (about twice the model calls)",
 };
 
-export function OwnersSection({ clientId }: { clientId: string }) {
+export function OwnersSection({
+  clientId,
+  activity,
+}: {
+  clientId: string;
+  /** Each agent's runs, from the client page: its last run and state on the owner's card. */
+  activity?: readonly OpsAgentActivity[] | undefined;
+}) {
   const owners = useApi(apiRoutes.opsClientOwners, { params: { id: clientId } });
   const [openId, setOpenId] = useState<string | null>(null);
   const list = owners.data?.owners ?? [];
@@ -54,7 +70,7 @@ export function OwnersSection({ clientId }: { clientId: string }) {
       {list.length > 0 ? (
         <Columns count={2}>
           {list.map((o) => (
-            <OwnerCard key={o.id} owner={o} onOpen={() => setOpenId(o.id)} />
+            <OwnerCard key={o.id} owner={o} activity={activity} onOpen={() => setOpenId(o.id)} />
           ))}
         </Columns>
       ) : null}
@@ -78,7 +94,16 @@ export function OwnersSection({ clientId }: { clientId: string }) {
 }
 
 /** The owner as a card, like an agent's: who it is, its area, and every agent it watches. */
-function OwnerCard({ owner, onOpen }: { owner: OpsOwnerView; onOpen: () => void }) {
+function OwnerCard({
+  owner,
+  activity,
+  onOpen,
+}: {
+  owner: OpsOwnerView;
+  /** Each agent's runs, from the client page (its last run and state). */
+  activity: readonly OpsAgentActivity[] | undefined;
+  onOpen: () => void;
+}) {
   const testId = `ops-owner-card-${owner.area}`;
   const n = owner.processes.length;
   return (
@@ -110,14 +135,48 @@ function OwnerCard({ owner, onOpen }: { owner: OpsOwnerView; onOpen: () => void 
             <span className="text-sm text-ink-muted">None yet</span>
           ) : (
             <ul className="flex flex-col gap-1.5" data-testid={`${testId}-agents`}>
-              {owner.processes.map((p) => (
-                <li key={p.agentId} className="flex min-w-0 items-center gap-2 text-sm">
-                  <AgentBadge name={p.name} seed={p.agentId} size="sm" />
-                  <Link to={`/ops/agents/${p.agentId}`} className="ui-link truncate text-link">
-                    {p.name}
-                  </Link>
-                </li>
-              ))}
+              {owner.processes.map((p) => {
+                const a = activity?.find((x) => x.agentId === p.agentId);
+                const chip = a ? lastRunChip(a) : null;
+                return (
+                  <li
+                    key={p.agentId}
+                    className="flex min-w-0 items-center gap-2 text-sm"
+                    data-testid={`${testId}-agent-${p.agentId}`}
+                  >
+                    <AgentBadge name={p.name} seed={p.agentId} size="sm" />
+                    <Link
+                      to={`/ops/agents/${p.agentId}`}
+                      className="ui-link min-w-0 flex-1 truncate text-link"
+                    >
+                      {p.name}
+                    </Link>
+                    {/* Staging, 2026-12-01: each agent's last run and its state, the operator's
+                        colours: failed in risk, waiting on someone in signal, done in positive. */}
+                    {a?.lastRun ? (
+                      <span className="shrink-0 text-xs text-ink-muted">
+                        {shortTime(a.lastRun.at)}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-ink-muted">No runs yet</span>
+                    )}
+                    {chip && a?.lastRun ? (
+                      <Link
+                        to={`${OPS_PATHS.runs}/${a.lastRun.id}`}
+                        className="shrink-0 no-underline"
+                        aria-label={`Last run: ${chip.words}`}
+                      >
+                        <StatusChip
+                          state={chip.state}
+                          testId={`${testId}-agent-${p.agentId}-status`}
+                        >
+                          {chip.words}
+                        </StatusChip>
+                      </Link>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -125,6 +184,16 @@ function OwnerCard({ owner, onOpen }: { owner: OpsOwnerView; onOpen: () => void 
       </div>
     </Card>
   );
+}
+
+/**
+ * An agent's last run as a chip: waiting on someone (any of its runs) first, then how its last run
+ * ended, in the run list's words.
+ */
+export function lastRunChip(a: OpsAgentActivity): { state: ChipState; words: string } | null {
+  if (!a.lastRun) return null;
+  if (a.waitingRuns > 0 || a.lastRun.waiting) return runChip("waiting");
+  return runChip(a.lastRun.status);
 }
 
 /** Its settings, in the side sheet its card opens. */
