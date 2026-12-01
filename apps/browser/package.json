@@ -18,9 +18,9 @@
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@countersign/connectors": "workspace:*",
     "@countersign/core": "workspace:*",
-    "@types/node": "^24.19.2",
-    "playwright": "1.65.0",
+    "@types/node": "^24.19.4",
+    "playwright": "1.65.1",
     "vitest": "^4.1.11",
-    "wrangler": "4.161.0"
+    "wrangler": "4.169.0"
   }
 }
