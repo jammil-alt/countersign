@@ -240,6 +240,19 @@ Next:
     `checkpoints` or `all` isn't reviewed; a retry can't change an ended one [decision].
   - [ ] Run a failing Contact step's retry on staging [check].
 
+- [ ] **Material quotes agent: wire the coverage and the requester's answers** (scenarios,
+  2026-12-01, #862): add forks on `materials.quote.create`'s `uncovered`/`thinLines` and
+  `materials.quote.compare`'s `thinLines`, pass `neededBy`/`fulfillment`/`deliverTo` to
+  `materials.request.update-lines`, and tell the recommendation never to pick a vendor that misses
+  the needed-by date when one that meets it quoted (draft v23); then rerun the three scenarios
+  [agent].
+- [ ] **A request line with no catalog item gets no RFQ** (#862): it comes back in `uncovered`;
+  decide whether a person can send a line to a vendor they name [decision].
+- [ ] **Edgebanding in rolls vs linear feet isn't compared** (scenarios, 2026-12-01): needs a
+  conversion rule per vendor item (a 250 ft roll) under invariant 7 [decision].
+- [ ] **A requester's reply to the quote recommendation goes nowhere**: the email has no reply
+  address [decision].
+
 ## Where things stand
 
 - **Built:** everything through M69 (`docs/plan.md` §4), the work recorded through §1.244 and the
@@ -677,6 +690,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Store each RFQ's lines and delivery date as columns** (2026-12-01, #862): today the lines are
+  worked out again from vendor history, and a lead time taken from a date drifts if compare runs
+  days after the quote.
+- **Watch the Worker's startup time** (2026-12-01, #862): one quick deploy was refused for "Script
+  startup exceeded CPU time limit" and passed on retry; near the limit, a deploy may fail for real.
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
 - **Templates to production** (§1.118).
