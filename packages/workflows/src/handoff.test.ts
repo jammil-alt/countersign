@@ -2,6 +2,7 @@
 // one of its steps; a run so started skips its earlier steps and takes the input handed over.
 import { type AgentBundle, handoffReplyEventType, type processes } from "@countersign/core";
 import { describe, expect, it } from "vitest";
+import { handoffWaitSlices } from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN } from "./fakes.test-helper";
 import type { HandoffPort, HandoffReply, HandoffRequest } from "./ports";
@@ -257,6 +258,44 @@ describe("the hand-off step that waits for the reply", () => {
       output: { runId: CHILD, status: "failed" },
       summary: "Vendor manager's run ended without a reply (run R-0abcde)",
     });
+  });
+
+  it("wakes without the reply's event: it reads the run again after each slice of its wait", async () => {
+    const h = new Harness();
+    const { p, calls } = port([
+      { status: "running" },
+      { status: "running" },
+      { status: "succeeded", fields: { vendorId: "v-2" }, sources: [] },
+    ]);
+    // The default fake runner times every wait out: the event never comes (lost).
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(runner, h.context({ handoff: p }), waiting(), {});
+    expect(result.status).toBe("succeeded");
+    expect(calls.reply).toEqual([CHILD, CHILD, CHILD]);
+    const waits = runner.calls.filter((c) => c.kind === "wait");
+    expect(waits.map((c) => c.name)).toEqual(["hand:wait", "hand:wait:1"]);
+    // 14 days in 48 slices of 7 hours, not one wait of 14 days.
+    expect(waits.map((c) => (c as { timeout: string }).timeout)).toEqual([
+      "25200 seconds",
+      "25200 seconds",
+    ]);
+    expect(h.row("hand")).toMatchObject({ output: { status: "succeeded", vendorId: "v-2" } });
+  });
+
+  it("slices a wait at least every 15 minutes, at most 48 slices, adding up to the wait", () => {
+    const secs = (d: string[]) => d.map((x) => Number.parseInt(x, 10));
+    expect(handoffWaitSlices("1 hour")).toEqual([
+      "900 seconds",
+      "900 seconds",
+      "900 seconds",
+      "900 seconds",
+    ]);
+    expect(secs(handoffWaitSlices("10 minutes"))).toEqual([600]);
+    expect(handoffWaitSlices("1 day")).toHaveLength(48);
+    const week = handoffWaitSlices("1 week");
+    expect(week.length).toBeLessThanOrEqual(48);
+    expect(secs(week).reduce((a, b) => a + b, 0)).toBe(7 * 86_400);
+    expect(secs(handoffWaitSlices("50 minutes"))).toEqual([900, 900, 900, 300]);
   });
 
   it("with no reply in time, stops the run there by default", async () => {

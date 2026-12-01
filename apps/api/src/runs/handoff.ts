@@ -324,7 +324,8 @@ export async function handoffReply(
 
 /**
  * Hand off and wait: a run a waiting hand-off started has ended, so the run that waits is told
- * (best effort: if this is lost, its wait runs out and it reads the reply then).
+ * (best effort: if this is lost, the waiting run reads this run again within a slice of its wait,
+ * `handoffWaitSlices` in @countersign/workflows).
  */
 export async function tellHandoffWaiter(
   instances: RunInstances | undefined,
