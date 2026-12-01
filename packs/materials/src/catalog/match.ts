@@ -9,6 +9,7 @@ import { type Db, type Tx, withTenant } from "@countersign/db";
 import type { LlmClient } from "@countersign/llm";
 import { emit } from "@countersign/senses";
 import { materialsEventRegistry } from "../events";
+import { withBilledUnit } from "../pricing/uom";
 import type { MatchDecision, MatchMethod } from "../schema";
 import { type ParsedLine, parseNormalized, RULE_CONFIDENCE, scorePair } from "./keys";
 import { adjudicate, modelParse } from "./model";
@@ -108,6 +109,8 @@ export interface Prepared {
     /** The line's code as printed, uppercased, when it is no SKU (`identifyingSku`). */
     taughtSku: string | null;
     hash: string;
+    /** The unit it was billed in, as printed: a new `other` item keeps a day or hour. */
+    uomRaw: string | null;
   };
   vendorId: string;
 }
@@ -134,6 +137,7 @@ export async function prepare(
         ? null
         : taughtCode(row.vendorSku, row.lineNo),
       hash: await descriptionHash(normalized),
+      uomRaw: row.uomRaw,
     },
     vendorId,
   };
@@ -385,9 +389,14 @@ export async function recordVerdict(
   }
   if (decision === "new_item") {
     if (sure) {
-      const made = await createItem(tx, input.tenantId, parsed, {
-        agentVersionId: input.agentVersionId,
-      });
+      const made = await createItem(
+        tx,
+        input.tenantId,
+        withBilledUnit(parsed, prepared.line.uomRaw),
+        {
+          agentVersionId: input.agentVersionId,
+        },
+      );
       item = made.item;
       createdItem = made.created;
       // Another run made the same item a moment ago: this line matches it.
@@ -480,7 +489,14 @@ export async function decideLine(db: Db, input: HumanDecisionInput): Promise<Mat
       item = await liveItem(tx, input.tenantId, input.catalogItemId);
       if (!item) throw new MatchError("not_found", `catalog item ${input.catalogItemId} not found`);
     } else {
-      const made = await createItem(tx, input.tenantId, parsed, { userId: input.userId });
+      const made = await createItem(
+        tx,
+        input.tenantId,
+        withBilledUnit(parsed, prepared.line.uomRaw),
+        {
+          userId: input.userId,
+        },
+      );
       item = made.item;
       createdItem = made.created;
     }

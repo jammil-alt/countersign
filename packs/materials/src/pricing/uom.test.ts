@@ -2,7 +2,8 @@
 // without a rule (invariant 7).
 
 import { describe, expect, it } from "vitest";
-import { convert, convertLine, packsIn, readUom, statedPack } from "./uom";
+import { parseLine } from "../catalog/keys";
+import { convert, convertLine, packsIn, readUom, statedPack, withBilledUnit } from "./uom";
 
 describe("units", () => {
   it("reads invoice spellings", () => {
@@ -132,5 +133,26 @@ describe("statedPack", () => {
     expect(
       factor("BX", "SCREW 100/BX BOX OF 50", { vendorUom: "pack", stdPerVendorUom: "100" }),
     ).toBeNull();
+  });
+});
+
+// AP agents (2026-12-01): rates billed by time or by the load.
+describe("rate units", () => {
+  it("reads day, hour, month and load in their usual spellings", () => {
+    expect(["DAY", "days", "Dy"].map(readUom)).toEqual(["day", "day", "day"]);
+    expect(["HR", "hrs", "Hour"].map(readUom)).toEqual(["hour", "hour", "hour"]);
+    expect(["MO", "mth", "Months"].map(readUom)).toEqual(["month", "month", "month"]);
+    expect(["LOAD", "ld"].map(readUom)).toEqual(["load", "load"]);
+  });
+
+  it("keeps an other item's billed rate unit, and never compares a day with an hour", () => {
+    const crane = parseLine("CRANE RENTAL 40 TON");
+    expect(crane.category).toBe("other");
+    expect(withBilledUnit(crane, "DAY").standardUom).toBe("day");
+    expect(withBilledUnit(crane, "EA").standardUom).toBe("each");
+    expect(withBilledUnit(crane, null).standardUom).toBe("each");
+    expect(withBilledUnit(parseLine("4/4 RED OAK FAS"), "HR").standardUom).toBe("board_foot");
+    expect(convert("days", "day", {})).toMatchObject({ ok: true, rule: "day = day" });
+    expect(convert("HR", "day", {}).ok).toBe(false);
   });
 });

@@ -58,7 +58,14 @@ import {
   wordsDiffer,
 } from "../catalog/store";
 import { materialsEventRegistry } from "../events";
-import { convertLine, PACKAGING_UOMS, readUom, unitWord, withoutPackaging } from "../pricing/uom";
+import {
+  convertLine,
+  PACKAGING_UOMS,
+  readUom,
+  unitWord,
+  withBilledUnit,
+  withoutPackaging,
+} from "../pricing/uom";
 import { type Category, catalogItem, priceObservation, vendorItem } from "../schema";
 import { EMBEDDING_TEMPLATE, embeddingText, stripTerms } from "./embedding-text";
 import {
@@ -949,11 +956,14 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
       const made = await createItem(
         tx,
         tenantId,
-        {
-          ...read,
-          attributes: withoutPackaging(read.attributes),
-          normalized: neutralName(normalized, sku),
-        },
+        withBilledUnit(
+          {
+            ...read,
+            attributes: withoutPackaging(read.attributes),
+            normalized: neutralName(normalized, sku),
+          },
+          line.uomRaw,
+        ),
         by,
         { vendorNeutral: true },
       );
