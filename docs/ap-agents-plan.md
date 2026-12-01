@@ -21,7 +21,7 @@ price history that a later price-analysis agent reads.
 **Already mirrored from QuickBooks** (no flow needed): vendors (each sync upserts our vendor by its
 QuickBooks id) and bills (as transactions, every 15 minutes). **Not mirrored:** vendor items and
 master items. QuickBooks items are company-wide, not a vendor's, and are kept only as raw records.
-Itemizing a bill into vendor items and prices is D's job.
+Itemizing a bill into vendor items, master items and prices, account lines included, is D's job.
 
 ## 2. Rules the owner set
 
@@ -30,6 +30,9 @@ Itemizing a bill into vendor items and prices is D's job.
 - **A vendor item matches on its unique id or not at all**: the vendor's SKU, or the QuickBooks
   item when a bill line has one. No near match, no matching on wording. A line with neither goes to
   C and is recorded against its master item with no vendor item.
+- **Every line goes to the master data**, account lines included (freight, fees, services, rent),
+  not only materials, so spend can be analyzed overall (owner, 2026-12-01). Non-material lines
+  fall in the catalog's `other` category, which the model or a person decides.
 - **The master list is guarded.** Only C creates master items. C matches wherever it can, checks
   for duplicates before it creates, and has every decision confirmed by a second model, with a
   person deciding when the two disagree. Register lines and Backfill from bills are told to list
