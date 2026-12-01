@@ -56,6 +56,8 @@ export {
   BrowserStop,
   CodesUnavailable,
   checkForStops,
+  type FoundLogin,
+  findLoginForm,
   isSignedIn,
   PLATFORM_STOP_SELECTORS,
   SignInFailed,

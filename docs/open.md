@@ -715,6 +715,11 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
   changes recorded Builder fixtures (2026-12-01).
+- **A client's own website with more than a username and password**: sign-ins that ask for the
+  username on a page of its own, or an extra field (a last name), are sent to us today; finding
+  those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **One agent number per client for codes**: each own website with a mobile buys its own codes
+  number; one per client would cost less (2026-12-01, own websites PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
   client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
   high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).

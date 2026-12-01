@@ -115,7 +115,8 @@ export function ConnectorsScreen() {
               <div id="vault" className="scroll-mt-24">
                 <Loaded state={vault}>
                   {(view) =>
-                    logins.length > 0 || offers > 0 ? (
+                    // Owner, 2026-12-01: a client admin can always add a website of its own.
+                    logins.length > 0 || offers > 0 || view.canEdit ? (
                       <VaultCard
                         view={view}
                         items={logins}

@@ -8,6 +8,7 @@ import {
   type BrowserLogin,
   type BrowserSiteProfile,
   onLoginOrigin,
+  siteDomain,
   urlHost,
   urlMatches,
 } from "@countersign/core";
@@ -151,9 +152,15 @@ async function fillOnLogin(
 }
 
 export async function isSignedIn(tab: BrowserTab, login: BrowserLogin): Promise<boolean> {
-  const { url, selector } = login.signedIn;
+  const { url, selector, gone } = login.signedIn;
   if (url !== undefined && !urlMatches(url, tab.url())) return false;
   if (selector !== undefined && !(await tab.has(selector))) return false;
+  if (gone !== undefined) {
+    // The password box gone is not enough while the site asks for a code.
+    if (await tab.has(gone)) return false;
+    const factor = login.secondFactor;
+    if (factor.kind !== "none" && (await tab.has(factor.codeField))) return false;
+  }
   return true;
 }
 
@@ -372,4 +379,115 @@ export async function signOut(tab: BrowserTab, profile: BrowserSiteProfile): Pro
   } catch {
     return false;
   }
+}
+
+// ── Finding a sign-in form on a site a client added (owner, 2026-12-01) ─────────────────────────────
+
+const PASSWORD_BOX = 'input[type="password"]:visible';
+/** Where a username is typed, most telling first. */
+const USERNAME_BOXES = [
+  'input[autocomplete="username"]:visible',
+  'input[type="email"]:visible',
+  'input[name*="user" i]:visible',
+  'input[id*="user" i]:visible',
+  'input[name*="email" i]:visible',
+  'input[id*="email" i]:visible',
+  'input[name*="login" i]:visible',
+  'input[id*="login" i]:visible',
+  'input[name*="account" i]:visible',
+  'form:has(input[type="password"]) input[type="text"]:visible',
+  'form:has(input[type="password"]) input[type="tel"]:visible',
+  'form:has(input[type="password"]) input:not([type]):visible',
+];
+/** The button that sends the sign-in, most telling first. */
+const SIGN_IN_BUTTONS = [
+  'form:has(input[type="password"]) button[type="submit"]:visible',
+  'form:has(input[type="password"]) input[type="submit"]:visible',
+  'form:has(input[type="password"]) button:visible',
+  'button:has-text("Log in"):visible',
+  'button:has-text("Sign in"):visible',
+  'button[type="submit"]:visible',
+  'input[type="submit"]:visible',
+];
+/** The words of a site's own link or button to its sign-in page. */
+const SIGN_IN_WORDS = /\b(log ?in|sign ?in|my account)\b/i;
+/** How many of the site's own sign-in links are followed from the address given. */
+const LOGIN_HOPS = 2;
+
+export type FoundLogin =
+  | {
+      ok: true;
+      /** The sign-in page's address: its origin and path (a query can hold a one-time token). */
+      loginUrl: string;
+      usernameField: string;
+      passwordField: string;
+      submitButton: string;
+    }
+  | { ok: false; reason: string };
+
+async function firstPresent(tab: BrowserTab, selectors: readonly string[]) {
+  for (const s of selectors) if (await tab.has(s)) return s;
+  return null;
+}
+
+/**
+ * Finds a site's sign-in form from any address on it: the page itself, else the site's own "Log
+ * in" or "Sign in" link, followed at most twice and never off the site's domain. Our code reads the
+ * page; nothing is typed. The reasons are the client's to read.
+ */
+export async function findLoginForm(tab: BrowserTab, address: string): Promise<FoundLogin> {
+  const start = urlHost(address);
+  if (!start) return { ok: false, reason: "that isn't a web address" };
+  const domain = siteDomain(start);
+  const onSite = (url: string) => {
+    const host = urlHost(url);
+    return host !== null && siteDomain(host) === domain;
+  };
+  try {
+    await tab.goto(address);
+  } catch {
+    return { ok: false, reason: "the page didn't open" };
+  }
+  for (let hop = 0; ; hop++) {
+    const here = tab.where ? await tab.where() : tab.url();
+    if (!onSite(here)) {
+      return { ok: false, reason: `the site sent us to ${urlHost(here) ?? "another site"}` };
+    }
+    if (await tab.has(PASSWORD_BOX)) {
+      const usernameField = await firstPresent(tab, USERNAME_BOXES);
+      if (!usernameField) {
+        return { ok: false, reason: "we found a password box but no username box" };
+      }
+      const submitButton = await firstPresent(tab, SIGN_IN_BUTTONS);
+      if (!submitButton) return { ok: false, reason: "we found no sign-in button" };
+      const u = /^(https?:\/\/[^/?#]+)([^?#]*)/.exec(here);
+      return {
+        ok: true,
+        loginUrl: u ? `${u[1]}${u[2] || "/"}` : here,
+        usernameField,
+        passwordField: PASSWORD_BOX,
+        submitButton,
+      };
+    }
+    if (hop >= LOGIN_HOPS) break;
+    const controls = tab.controls ? await tab.controls() : [];
+    const next = controls.find(
+      (c) => (c.kind === "link" || c.kind === "button") && SIGN_IN_WORDS.test(c.label),
+    );
+    if (!next) {
+      if (await firstPresent(tab, USERNAME_BOXES.slice(0, 9))) {
+        return {
+          ok: false,
+          reason: "this site asks for the username on a page of its own, before the password",
+        };
+      }
+      break;
+    }
+    try {
+      await tab.click(next.selector);
+    } catch {
+      break;
+    }
+  }
+  return { ok: false, reason: "we couldn't find a sign-in form on this site" };
 }
