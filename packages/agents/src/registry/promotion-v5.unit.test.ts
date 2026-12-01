@@ -88,3 +88,34 @@ describe("the promotion scrub on a step-model workflow", () => {
     expect(JSON.stringify(out.workflows)).toEqual(JSON.stringify(base.workflows));
   });
 });
+
+// Report templates (docs/report-templates-plan.md RT1): a client's own file never travels.
+describe("the promotion scrub on report templates", () => {
+  const tpl = (id: string, scope: "platform" | "client", sha: string) => ({
+    id,
+    name: id,
+    kind: "html" as const,
+    asset: { scope, sha256: sha.repeat(64), filename: `${id}.html`, size: 10 },
+    slots: [{ name: "total", kind: "value" as const }],
+  });
+  const withTemplates = (list: ReturnType<typeof tpl>[]) => {
+    const b = cloneJson(makeBundle()) as AgentBundle;
+    return { ...b, definition: { ...b.definition, reportTemplates: list } };
+  };
+
+  it("keeps the template's files and puts back the base's for a client's replacement", () => {
+    const base = withTemplates([tpl("monthly", "platform", "a"), tpl("weekly", "platform", "b")]);
+    const client = withTemplates([
+      tpl("monthly", "platform", "a"),
+      tpl("weekly", "client", "c"),
+      tpl("own", "client", "d"),
+    ]);
+    const out = stripForPromotion(client, base, {});
+    expect(out.definition.reportTemplates).toEqual(base.definition.reportTemplates);
+  });
+
+  it("leaves none when every file is the client's and there is no base", () => {
+    const out = stripForPromotion(withTemplates([tpl("own", "client", "d")]), null, {});
+    expect(out.definition.reportTemplates).toBeUndefined();
+  });
+});

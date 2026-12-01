@@ -189,15 +189,51 @@ const part = (files: Record<string, Uint8Array>, name: string) => {
   return b ? strFromU8(b) : null;
 };
 
-/** A relationship's target as a part name (`worksheets/sheet1.xml` → `xl/worksheets/sheet1.xml`). */
-function resolveTarget(target: string): string {
+/**
+ * A relationship's target as a part name, from the folder of the part whose relationship it is
+ * (`worksheets/sheet1.xml` from `xl` → `xl/worksheets/sheet1.xml`).
+ */
+function resolveTarget(target: string, from = "xl"): string {
   if (target.startsWith("/")) return target.slice(1);
-  const parts = ["xl"];
+  const parts = from.split("/");
   for (const seg of target.split("/")) {
     if (seg === "..") parts.pop();
     else if (seg !== "." && seg !== "") parts.push(seg);
   }
   return parts.join("/");
+}
+
+interface WorkbookSheet {
+  name: string;
+  part: string;
+  hidden: boolean;
+}
+
+/** The workbook's worksheets in order (chart and dialog sheets left out), and its date system. */
+function sheetsOf(workbook: string, rels: string): { sheets: WorkbookSheet[]; date1904: boolean } {
+  const targets = new Map<string, { target: string; type: string }>();
+  for (const e of scan(rels)) {
+    if (e.kind === "open" && e.name === "Relationship") {
+      targets.set(e.attrs.Id ?? "", { target: e.attrs.Target ?? "", type: e.attrs.Type ?? "" });
+    }
+  }
+  const sheets: WorkbookSheet[] = [];
+  let date1904 = false;
+  for (const e of scan(workbook)) {
+    if (e.kind !== "open") continue;
+    if (e.name === "workbookPr") date1904 = e.attrs.date1904 === "1" || e.attrs.date1904 === "true";
+    if (e.name !== "sheet") continue;
+    const id = e.attrs["r:id"] ?? Object.entries(e.attrs).find(([k]) => k.endsWith(":id"))?.[1];
+    const rel = id ? targets.get(id) : undefined;
+    // Chart sheets and dialog sheets have no cells: not offered.
+    if (!rel?.type.endsWith("/worksheet")) continue;
+    sheets.push({
+      name: e.attrs.name ?? "",
+      part: resolveTarget(rel.target),
+      hidden: (e.attrs.state ?? "visible") !== "visible",
+    });
+  }
+  return { sheets, date1904 };
 }
 
 /**
@@ -220,28 +256,7 @@ export function readXlsx(
   const rels = part(meta, "xl/_rels/workbook.xml.rels");
   if (!workbook || !rels) throw new XlsxError("the file isn't a workbook we can read");
 
-  const targets = new Map<string, { target: string; type: string }>();
-  for (const e of scan(rels)) {
-    if (e.kind === "open" && e.name === "Relationship") {
-      targets.set(e.attrs.Id ?? "", { target: e.attrs.Target ?? "", type: e.attrs.Type ?? "" });
-    }
-  }
-  const sheets: { name: string; part: string; hidden: boolean }[] = [];
-  let date1904 = false;
-  for (const e of scan(workbook)) {
-    if (e.kind !== "open") continue;
-    if (e.name === "workbookPr") date1904 = e.attrs.date1904 === "1" || e.attrs.date1904 === "true";
-    if (e.name !== "sheet") continue;
-    const id = e.attrs["r:id"] ?? Object.entries(e.attrs).find(([k]) => k.endsWith(":id"))?.[1];
-    const rel = id ? targets.get(id) : undefined;
-    // Chart sheets and dialog sheets have no cells: not offered.
-    if (!rel?.type.endsWith("/worksheet")) continue;
-    sheets.push({
-      name: e.attrs.name ?? "",
-      part: resolveTarget(rel.target),
-      hidden: (e.attrs.state ?? "visible") !== "visible",
-    });
-  }
+  const { sheets, date1904 } = sheetsOf(workbook, rels);
   const wanted = options.sheet?.trim();
   const entry = wanted
     ? sheets.find((s) => s.name.toLowerCase() === wanted.toLowerCase())
@@ -266,6 +281,99 @@ export function readXlsx(
     sheet: entry.name,
     grid: sheetGrid(sheetXml, shared, dateStyles, date1904),
   };
+}
+
+// ── A report template's places (docs/report-templates-plan.md RT1) ──────────────────────────────
+
+/** A defined name that is one cell: `Summary!$B$2`, `'Q4 report'!B2`. */
+const ONE_CELL = /^(?:'((?:[^']|'')+)'|([^'!]+))!\$?([A-Z]{1,3})\$?(\d+)$/;
+
+/** A template's place: a value (a cell) or a table with its columns. */
+export interface XlsxSlot {
+  name: string;
+  kind: "value" | "table";
+  columns?: string[];
+  where: string;
+}
+
+/**
+ * The places in a designed workbook a run fills: each defined name that is one cell (a value),
+ * and each Excel Table (its rows, by its columns). Built-in names (print areas) and hidden names
+ * are left out. Throws XlsxError for a file that isn't a readable .xlsx.
+ */
+// DECISION: named cells and Excel Tables only, not "a sheet called Data": a Table says exactly
+// which columns and where, grows with its rows, and is what charts and formulas in Excel refer to.
+export function readXlsxSlots(bytes: Uint8Array): XlsxSlot[] {
+  const meta = unzip(
+    bytes,
+    (n) =>
+      n === "xl/workbook.xml" ||
+      n === "xl/_rels/workbook.xml.rels" ||
+      /^xl\/worksheets\/_rels\/[^/]+\.rels$/.test(n),
+  );
+  const workbook = part(meta, "xl/workbook.xml");
+  const rels = part(meta, "xl/_rels/workbook.xml.rels");
+  if (!workbook || !rels) throw new XlsxError("the file isn't a workbook we can read");
+  const { sheets } = sheetsOf(workbook, rels);
+
+  const slots: XlsxSlot[] = [];
+  const seen = new Set<string>();
+  let defined: Record<string, string> | null = null;
+  let text = "";
+  for (const e of scan(workbook)) {
+    if (e.kind === "open" && e.name === "definedName") {
+      defined = e.attrs;
+      text = "";
+    } else if (e.kind === "text" && defined) {
+      text += e.text;
+    } else if (e.kind === "close" && e.name === "definedName" && defined) {
+      const name = defined.name ?? "";
+      const cell = ONE_CELL.exec(text.trim());
+      const hidden = defined.hidden === "1" || defined.hidden === "true";
+      if (cell && name && !name.startsWith("_xlnm.") && !hidden && !seen.has(name.toLowerCase())) {
+        seen.add(name.toLowerCase());
+        const sheet = cell[1]?.replace(/''/g, "'") ?? cell[2] ?? "";
+        slots.push({ name, kind: "value", where: `${sheet}!${cell[3]}${cell[4]}` });
+      }
+      defined = null;
+    }
+  }
+
+  // Each sheet's tables, through the sheet's relationships.
+  const tableParts: { part: string; sheet: string }[] = [];
+  for (const sheet of sheets) {
+    const slash = sheet.part.lastIndexOf("/");
+    const dir = sheet.part.slice(0, slash);
+    const sheetRels = part(meta, `${dir}/_rels/${sheet.part.slice(slash + 1)}.rels`);
+    if (!sheetRels) continue;
+    for (const e of scan(sheetRels)) {
+      if (e.kind === "open" && e.name === "Relationship" && e.attrs.Type?.endsWith("/table")) {
+        tableParts.push({ part: resolveTarget(e.attrs.Target ?? "", dir), sheet: sheet.name });
+      }
+    }
+  }
+  const wanted = new Set(tableParts.map((t) => t.part));
+  const tables = tableParts.length ? unzip(bytes, (n) => wanted.has(n)) : {};
+  for (const t of tableParts) {
+    const xml = part(tables, t.part);
+    if (!xml) continue;
+    let name = "";
+    let ref = "";
+    const columns: string[] = [];
+    for (const e of scan(xml)) {
+      if (e.kind !== "open") continue;
+      if (e.name === "table") {
+        name = e.attrs.displayName ?? e.attrs.name ?? "";
+        ref = e.attrs.ref ?? "";
+      } else if (e.name === "tableColumn") {
+        columns.push(e.attrs.name ?? "");
+      }
+    }
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    slots.push({ name, kind: "table", columns, where: `${t.sheet}, ${ref}` });
+  }
+  return slots;
 }
 
 /** The cell formats (`s`, an index into cellXfs) that show a date or time. */

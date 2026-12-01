@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { utf8 } from "../runtime";
-import { ContentIntegrityError, ContentStore, contentKey, sha256Hex } from "./content";
+import {
+  ContentIntegrityError,
+  ContentStore,
+  contentKey,
+  platformContentKey,
+  sha256Hex,
+} from "./content";
 import { MemoryObjectStore } from "./memory";
 import { type R2BucketLike, type R2ObjectBodyLike, R2ObjectStore } from "./r2";
 import { s3UrlSigner } from "./signed-url";
@@ -85,6 +91,9 @@ describe("sha256 content addressing", () => {
     expect(contentKey(tenantA, ABC)).toBe(`tenants/${tenantA}/content/ba/${ABC}`);
     expect(() => contentKey(tenantA, "nothex")).toThrow();
     expect(() => contentKey("../other", ABC)).toThrow();
+    // Report templates (RT1): a template agent's file, shared by the clients forked from it.
+    expect(platformContentKey(ABC)).toBe(`platform/content/ba/${ABC}`);
+    expect(() => platformContentKey("../x")).toThrow();
   });
 });
 

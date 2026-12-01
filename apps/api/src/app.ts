@@ -155,6 +155,7 @@ import { opsModelRoutes } from "./routes/ops-models";
 import { opsOversightRoutes } from "./routes/ops-oversight";
 import { opsReadTableRoutes } from "./routes/ops-read-table";
 import { opsRecordRoutes } from "./routes/ops-records";
+import { opsReportTemplateRoutes } from "./routes/ops-report-templates";
 import { opsReshapeRoutes } from "./routes/ops-reshape";
 import { opsSkillRoutes } from "./routes/ops-skills";
 import { opsStepSkillRoutes } from "./routes/ops-step-skills";
@@ -315,6 +316,7 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   // Reshape data (2026-11-11): propose a Reshape step's mapping, and its sample values.
   opsReshapeRoutes(app);
   opsReadTableRoutes(app);
+  opsReportTemplateRoutes(app);
   // Collect reports (owner, 2026-11-24): a report's sample file.
   opsCollectRoutes(app);
   // Step model §10f: record types and custom fields.

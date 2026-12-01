@@ -252,9 +252,10 @@ Next:
   - [ ] A conversation that ended short (`not_found`, nothing could be sent) or succeeded under
     `checkpoints` or `all` isn't reviewed; a retry can't change an ended one [decision].
   - [ ] Run a failing Contact step's retry on staging [check].
-- [ ] **Report templates** (owner, 2026-12-01): a designed Excel, HTML/PDF or Google Sheets
-  report filled at the end of a run. Proposed in `docs/report-templates-plan.md`; agree its §4
-  decisions, then build RT1–RT8 [decision].
+- [ ] **Report templates** (owner, 2026-12-01; `docs/report-templates-plan.md`, decisions agreed):
+  a designed Excel, HTML/PDF or Google Sheets report filled at the end of a run. RT1 is built
+  (`docs/plan.md` §1.254); RT2–RT8 to build, in order [code]. Whether Browser Run is covered for
+  a HIPAA client, before RT5 [check].
 
 ## Where things stand
 

@@ -6388,6 +6388,24 @@ action, not just mark it... if it is an issue, just because I say it is closed d
 | Not built | The client as an owner: no step yet sends an item to the client and closes it by their answer (the requirements request asks the intake form's fields, not an item). Until there is one, "Client" is only set by the fit-gap's preconditions. |
 | Checked | `apps/api/src/build-settled-by-step.test.ts` (done by hand refused, a drop, a note done, the Builder's close left out; a put-off gap given to engineering then the Builder, closed by its change and opened by its undo; a test closed by a full passing run and not by a failing or partial one), `apps/web/src/ops/builds/closeout.test.tsx` and `builds.test.tsx` (no selects; Put off, Drop it, Reopen; Take it up on a put-off gap). The skill build's go-live closing has no test of its own. |
 
+### 1.254 Report templates, RT1: a designed report on the agent's version (owner, 2026-12-01; no migration)
+
+The first item of `docs/report-templates-plan.md`, whose five decisions the owner agreed on
+2026-12-01. An operator uploads a report they designed; the places it fills are read from it in
+code and kept with the version. Nothing fills it yet (RT3–RT6).
+
+| Topic | Decision |
+|---|---|
+| The version's part | `definition.reportTemplates` (`packages/core/src/schemas/report-template.ts`): at most 20, each an id, a name, a kind (`xlsx` or `html`), its file (`asset`: scope, sha256, file name, size, at most 5 MB) and its places (`slots`: a value or a table with its columns, and where it is). Optional with no default, so bundles without it parse and hash as they were. Google Sheets join the kinds with RT6. // DECISION |
+| Where the bytes are | `ContentStore`, written once at the sha256: a template agent's under `platform/content/` (`platformContentKey`), which every client agent forked from it reads; a client agent's under the client's own `tenants/<id>/content/`, so it goes with a purge of the client. The scope is stored on the asset, not read from the agent, because a fork refers to its template's file; a `client` file is always read from the agent's own client. // DECISION |
+| Excel's places | `readXlsxSlots` (`packages/connectors/src/upload/xlsx.ts`): each defined name that is one cell is a value, each Excel Table a table with its columns; print areas, ranges and hidden names are left out. Not "a sheet called Data": a Table says which columns and where, grows with its rows, and is what charts and formulas refer to. // DECISION |
+| HTML's places | `readHtmlSlots`: `{{name}}` is a value, `{{#name}}…{{/name}}` a list whose `{{field}}`s are its columns; lists don't nest, and anything else in `{{…}}` is refused, so a template saved now never means something else once RT4 adds formats. The page's safety check (no scripts or external URLs) is RT4's, where it is first rendered. // DECISION |
+| Upload | `POST /api/ops/agents/:id/report-templates`, operator only, audited: a name, the file as base64 (as the Read table sample, so the MCP server can send one), and `id` to replace one. A file with nothing to fill is refused saying how to mark places (422 `no_places`), as is one that can't be read (`unreadable_file`, `unreadable_template`). It saves a new draft from the newest version with the template added or replaced, and answers what would stop a publish. Removing one is an edit of the definition. // DECISION |
+| Fork, copy and promotion | A fork copies the reference. A promotion or a copy to another client keeps `platform` files and puts each client file back to the base template's of the same id, or leaves it out (`scrubReportTemplates`, invariant 11). A template whose version names a client's file can't be published (`report_template_scope`). |
+| Not checked at save | Whether a saved version's file exists: a version can only name a file of the platform or of its own client, so a wrong one fails only that agent's fill, with a clear error (RT3). // DECISION |
+| Back office | Settings, Makes a new draft, Report templates: each template with its kind, file, whose file it is and the places it fills; add one by name and file, or replace a file. |
+| Checked | `packages/core/src/schemas/report-template.test.ts`, `packages/connectors/src/upload/xlsx.test.ts` (`readXlsxSlots` on a hand-made workbook), `storage.test.ts`, `packages/agents/src/registry/promotion-v5.unit.test.ts`, `apps/api/src/report-templates.test.ts` (platform and client storage, fork, the publish check, refusals, another operator refused), `apps/web/src/ops/agents/ReportTemplatesPart.test.tsx`. |
+
 ### 1.253 Autonomy and What if on a client agent's page (owner, 2026-11-30; no migration)
 
 Two things on the agent's page from its first draft to live, agreed on a mock-up (the Autonomy tab

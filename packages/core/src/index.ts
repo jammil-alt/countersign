@@ -388,6 +388,7 @@ export * from "./schemas/pack-config";
 export * from "./schemas/permissions";
 // §1.213: file and email intake's report profiles.
 export * from "./schemas/report-profile";
+export * from "./schemas/report-template";
 export * from "./schemas/rules";
 export * from "./schemas/skill";
 // The skill model (owner, 2026-11-10): parameters, rule rows, kinds, models, versions, writes.

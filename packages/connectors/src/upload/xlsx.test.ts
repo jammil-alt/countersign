@@ -7,7 +7,7 @@
 import type { tableFiles } from "@countersign/core";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { isDateFormat, readXlsx, writeXlsx, XlsxError, xlsxSheetName } from "./xlsx";
+import { isDateFormat, readXlsx, readXlsxSlots, writeXlsx, XlsxError, xlsxSheetName } from "./xlsx";
 
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n';
 const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -135,5 +135,60 @@ describe("writeXlsx", () => {
   it("names sheets as Excel allows", () => {
     expect(xlsxSheetName("")).toBe("Sheet1");
     expect(xlsxSheetName("a".repeat(40))).toHaveLength(31);
+  });
+});
+
+// Report templates (docs/report-templates-plan.md RT1): the places a designed workbook has to fill.
+describe("readXlsxSlots", () => {
+  const PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
+  function designed(): Uint8Array {
+    return zipSync({
+      "[Content_Types].xml": strToU8(`${HEAD}<Types/>`),
+      "xl/workbook.xml": strToU8(
+        `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="Q4 &amp; year" sheetId="1" r:id="rId1"/><sheet name="Data" sheetId="2" r:id="rId2"/></sheets><definedNames>` +
+          `<definedName name="_xlnm.Print_Area" localSheetId="0">'Q4 &amp; year'!$A$1:$F$40</definedName>` +
+          `<definedName name="Period">'Q4 &amp; year'!$B$2</definedName>` +
+          `<definedName name="Total">'Q4 &amp; year'!B$20</definedName>` +
+          `<definedName name="Rates">Data!$A$1:$B$9</definedName>` +
+          `<definedName name="Secret" hidden="1">Data!$Z$1</definedName>` +
+          "</definedNames></workbook>",
+      ),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        `${HEAD}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`,
+      ),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `${HEAD}<worksheet xmlns="${MAIN}"><sheetData/></worksheet>`,
+      ),
+      "xl/worksheets/sheet2.xml": strToU8(
+        `${HEAD}<worksheet xmlns="${MAIN}" xmlns:r="${REL}"><sheetData/><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>`,
+      ),
+      "xl/worksheets/_rels/sheet2.xml.rels": strToU8(
+        `${HEAD}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/table" Target="../tables/table1.xml"/></Relationships>`,
+      ),
+      "xl/tables/table1.xml": strToU8(
+        `${HEAD}<table xmlns="${MAIN}" id="1" name="Table1" displayName="Sales" ref="A1:C2"><autoFilter ref="A1:C2"/><tableColumns count="3"><tableColumn id="1" name="Customer"/><tableColumn id="2" name="Invoice"/><tableColumn id="3" name="Amount"/></tableColumns></table>`,
+      ),
+    });
+  }
+
+  it("reads named cells and tables, and leaves out print areas, ranges and hidden names", () => {
+    expect(readXlsxSlots(designed())).toEqual([
+      { name: "Period", kind: "value", where: "Q4 & year!B2" },
+      { name: "Total", kind: "value", where: "Q4 & year!B20" },
+      {
+        name: "Sales",
+        kind: "table",
+        columns: ["Customer", "Invoice", "Amount"],
+        where: "Data, A1:C2",
+      },
+    ]);
+  });
+
+  it("finds nothing in a plain workbook", () => {
+    expect(readXlsxSlots(writeXlsx({ headers: ["A"], rows: [] }))).toEqual([]);
+  });
+
+  it("refuses a file that isn't a workbook", () => {
+    expect(() => readXlsxSlots(strToU8("not a zip"))).toThrow(XlsxError);
   });
 });

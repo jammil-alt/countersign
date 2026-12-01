@@ -1,7 +1,8 @@
-# Report templates: a designed report, filled by a run (proposed, 2026-12-01)
+# Report templates: a designed report, filled by a run (agreed, 2026-12-01)
 
-> **Status (2026-12-01): Proposed.** Not agreed, nothing built. The decisions in §4 are the
-> owner's. Outside ARCHITECTURE v0.15 §1, like the Marketing and Bookkeeping areas.
+> **Status (2026-12-01): Agreed; RT1 built** (`docs/plan.md` §1.254). RT2–RT8 to build, in order.
+> The owner agreed all five decisions in §4 on 2026-12-01. Outside ARCHITECTURE v0.15 §1, like the
+> Marketing and Bookkeeping areas.
 
 Owner, 2026-12-01: a run should be able to end by sending out a report. "We would design the
 excel document, upload it … that would then create a step to update and maintain it." And: "an
@@ -50,15 +51,15 @@ row (invariant 4), a recipe can be previewed and checked, and each run gives the
 
 Eight items, in order. Each ends green with its tests.
 
-### RT1. Template files on an agent version (no migration)
+### RT1. Template files on an agent version (no migration) — built, `docs/plan.md` §1.254
 
-- A version's definition gains `reportTemplates: [{ id, name, kind: "xlsx" | "html" | "gsheet", asset, slots }]`.
+- A version's definition gains `reportTemplates: [{ id, name, kind: "xlsx" | "html", asset, slots }]`.
   `asset` is the file's SHA-256 and name; the bytes are in R2 under the client's prefix (client
-  agents) or `platform/` (templates), written once and never changed. A Google Sheet is its file
-  id and the connection it belongs to.
-- `slots` are read from the file when it is uploaded: for `.xlsx`, defined names and Excel Tables;
-  for HTML, its `{{…}}` places; for a Google Sheet, named ranges and a data tab. Stored with the
-  version so the builder can type them.
+  agents) or `platform/` (templates), written once and never changed. RT6 adds the `gsheet` kind
+  (a file id and the connection it belongs to).
+- `slots` are read from the file when it is uploaded: for `.xlsx`, one-cell defined names and
+  Excel Tables; for HTML, its `{{…}}` places. Stored with the version so the builder can type
+  them. RT6 reads a Google Sheet's named ranges and data tab.
 - A fork copies the reference. A promotion keeps the template's own report files and never
   carries a client's, as promotion already scrubs `clientSpecific` parameters
   (`packages/agents/src/registry/lineage.ts`).
@@ -148,19 +149,16 @@ Eight items, in order. Each ends green with its tests.
   PDF) → Email with the PDF attached, approval on. A second fills a living Google Sheet.
 - Tested in the Sandbox with the agent-scenarios skill.
 
-## 4. Decisions for the owner
+## 4. Decisions (agreed by the owner, 2026-12-01)
 
-1. **Filter and sort.** Reshape leaves them out (2026-11-11). Proposed: they live only in Clean
-   table, and Reshape stays as it is.
-2. **New file or living file by default** for Excel and Google Sheets. Proposed: a new file each
-   run for Excel and PDF (simpler, a record of each period); the operator chooses for Google
-   Sheets.
-3. **Who writes the HTML.** Proposed: the operator edits the starter template, and the Builder
-   can draft one from a description. Clients don't edit templates (they don't edit agents).
-4. **PDF from HTML with Browser Run**, rather than drawing PDFs with `pdf-lib` as the Weekly Table
-   does. Proposed: Browser Run, since the report is designed once as HTML and both come from it.
-5. **Excel online living workbooks**, like the Google Sheets one. Proposed: later (§5); the
-   Spreadsheets steps already add rows to one.
+1. **Filter and sort** live only in Clean table; Reshape stays as it is (2026-11-11).
+2. **A new file each run** for Excel and PDF (a record of each period); the operator chooses
+   between a living sheet and a copy per period for Google Sheets.
+3. **The operator edits the HTML**, starting from our starter template, and the Builder can draft
+   one from a description. Clients don't edit templates (they don't edit agents).
+4. **PDF from HTML with Browser Run**, not drawn with `pdf-lib` as the Weekly Table is.
+5. **Excel online living workbooks come later** (§5); the Spreadsheets steps already add rows to
+   one.
 
 ## 5. For later
 
