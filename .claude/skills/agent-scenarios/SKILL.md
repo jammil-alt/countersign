@@ -36,8 +36,9 @@ says no or doesn't answer, and anything with a file. Then for each:
 2. **Start it** the way the scenario says: a persona writes first (`opsPersonaReply` with `to` =
    the agent's own address or number, or `opsSandboxTestMessage`), or a manual run
    (`opsRunAgent`). Note the run id (`runs_list` if the start doesn't say).
-3. **Follow the run.** `run_get` until it ends or waits. Don't poll faster than every few
-   seconds; a run step that calls a model can take a minute.
+3. **Follow the run.** `run_get` every 30 seconds until it ends or waits (owner, 2026-12-01: 30
+   seconds is plenty). A step that waits for hours (a timed wait, a reach-out's escalation): report
+   the scenario as waiting at that step instead of polling on.
 4. **Play the people.** When it waits:
    - on a persona's reply: `opsPersonaInbox` (`query.contact` = the persona) shows what they got;
      answer in character with `opsPersonaReply` (`answers` = the inbox message's id; files as
