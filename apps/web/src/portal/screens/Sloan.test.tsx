@@ -132,6 +132,11 @@ describe("Sloan", () => {
     expect(posts).toEqual([
       { id: LATEST, body: { text: "Pause Cole until Monday", documents: [] } },
     ]);
+    // Staging, 2026-12-01: your words show at once, with the answer on its way under them, until
+    // the stored message comes back (this fake never stores it).
+    expect(screen.getByTestId("portal-sloan-sending")).toHaveTextContent("Pause Cole until Monday");
+    expect(screen.getByTestId("portal-sloan-thinking")).toBeInTheDocument();
+    expect(screen.getByTestId("portal-sloan-input")).toHaveValue("");
   });
 
   it("is asked in a side panel from any page, on the latest conversation", async () => {

@@ -242,6 +242,9 @@ export function Conversation({
   const [text, setText] = useState(() => prefill || (params.get("ask") ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Staging, 2026-12-01: "you don't see the prompt go up". Your words show at once, with the
+  // answer on its way under them, until the stored message comes back in the list.
+  const [pending, setPending] = useState<{ text: string; ids: readonly string[] } | null>(null);
   const messages = useApi(
     apiRoutes.portalThreadMessages,
     threadId ? { params: { id: threadId }, query: {} } : null,
@@ -250,7 +253,13 @@ export function Conversation({
   const last = list[list.length - 1];
   const asked = last?.sender.you ? last : null;
   const wait = useAnswerWait(asked?.id ?? null, asked?.createdAt ?? null);
-  const waitingForAnswer = wait.waiting;
+  // Shown until a message of yours that wasn't there when you sent it comes back.
+  const sending =
+    pending && !list.some((m) => m.sender.you && !pending.ids.includes(m.id)) ? pending : null;
+  const waitingForAnswer = wait.waiting || sending !== null;
+  useEffect(() => {
+    if (pending && !sending) setPending(null);
+  }, [pending, sending]);
   useBackoffPoll(messages.reload, waitingForAnswer, ANSWER_POLL, messages.loading, last?.id);
 
   // Opening a conversation reads it up to now.
@@ -264,9 +273,13 @@ export function Conversation({
   async function send(body: string, files: AttachedFile[]): Promise<boolean> {
     setBusy(true);
     setError(null);
+    setPending({ text: body, ids: list.map((m) => m.id) });
     try {
       const id = threadId ?? (await start());
-      if (!id) return false;
+      if (!id) {
+        setPending(null);
+        return false;
+      }
       await api.call(apiRoutes.portalPostMessage, {
         params: { id },
         body: { text: body, documents: files.map((f) => f.id), ...(about ? { about } : {}) },
@@ -276,6 +289,7 @@ export function Conversation({
       return true;
     } catch (err) {
       setError(err);
+      setPending(null);
       return false;
     } finally {
       setBusy(false);
@@ -288,7 +302,7 @@ export function Conversation({
       <div className={cx("flex flex-col gap-6", !bare && "ui-card__body", bare && "flex-1")}>
         {messages.error ? <ErrorNotice error={messages.error} onRetry={messages.reload} /> : null}
         {threadId && messages.loading && !messages.data ? <Loading /> : null}
-        {list.length === 0 && !messages.loading ? (
+        {list.length === 0 && !messages.loading && !sending ? (
           <p className="text-ink-muted" data-testid="portal-sloan-empty">
             {t("sloan.empty")}
           </p>
@@ -296,12 +310,15 @@ export function Conversation({
         {list.length > 0 || waitingForAnswer ? (
           <ChatLog
             roomy
-            follow={`${list.length}:${waitingForAnswer}`}
+            follow={`${list.length}:${waitingForAnswer}:${sending ? 1 : 0}`}
             testId="portal-sloan-messages"
           >
             {list.map((m) => (
               <Message key={m.id} message={m} onAnswered={messages.reload} />
             ))}
+            {sending ? (
+              <YouSaid text={sending.text} above={t("sloan.you")} testId="portal-sloan-sending" />
+            ) : null}
             {waitingForAnswer ? (
               <Thinking
                 badge={<AgentBadge name={t("sloan.title")} size="sm" />}
@@ -331,7 +348,9 @@ export function Conversation({
       <div
         className={cx(
           "ui-composer",
-          bare ? "sticky bottom-0 flex flex-col gap-2 bg-surface pt-3" : "ui-card__foot",
+          // Staging, 2026-12-01: the panel's padding under the box let the chat show through as
+          // it scrolled; the box's ground now reaches the panel's foot.
+          bare ? "sticky -bottom-5 flex flex-col gap-2 bg-surface pt-3 pb-5" : "ui-card__foot",
         )}
       >
         <Composer
