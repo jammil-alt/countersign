@@ -785,8 +785,30 @@ export interface QuotedLineInput {
   unit?: string | undefined;
   unitPrice?: string | undefined;
   leadTimeDays?: number | undefined;
+  /** yyyy-mm-dd: the day the vendor says it delivers, when it gave a date, not a lead time. */
+  deliveryDate?: string | undefined;
   available?: boolean | undefined;
   notes?: string | undefined;
+}
+
+/**
+ * A quoted line's lead time in days: as the vendor stated it, else from the delivery date it gave,
+ * counted from the client's day the quote came in (never below 0); else none.
+ */
+// DECISION (staging test of "Material quotes from vendors", 2026-12-01): a date ("delivery
+// Friday 12/4") becomes a lead time rather than a new column, so the comparison's needed-by check
+// (`late`) uses it as it is.
+export function leadTimeOf(
+  line: Pick<QuotedLineInput, "leadTimeDays" | "deliveryDate">,
+  quotedOn: string,
+): number | null {
+  if (line.leadTimeDays !== undefined) return line.leadTimeDays;
+  if (line.deliveryDate === undefined) return null;
+  const days = Math.round(
+    (Date.parse(`${line.deliveryDate}T00:00:00Z`) - Date.parse(`${quotedOn}T00:00:00Z`)) /
+      86_400_000,
+  );
+  return Number.isFinite(days) ? Math.max(0, days) : null;
 }
 
 export interface RecordQuoteInput {
@@ -1075,8 +1097,15 @@ export async function recordQuote(
     if (problems.length > 0) throw new PurchasingError("invalid", problems.join("; "));
     await checkAnswer(tx, ctx.tenantId, input);
     const currency = input.currency ?? q.currency;
+    // The client's own day the quote came in (its time zone).
+    const quotedOn = await clientDay(
+      tx,
+      ctx.tenantId,
+      input.receivedAt ? new Date(input.receivedAt) : new Date(),
+    );
     const recorded: RecordedLine[] = [];
     for (const l of input.lines) {
+      const leadTimeDays = leadTimeOf(l, quotedOn);
       const asked = byId.get(l.requestLineId) as {
         row: RequestLineRow;
         item: CatalogItemRow | null;
@@ -1110,7 +1139,7 @@ export async function recordQuote(
         currency,
         unitPriceStd: std.unitPriceStd,
         standardUom: std.standardUom as QuoteLineRow["standardUom"],
-        leadTimeDays: l.leadTimeDays ?? null,
+        leadTimeDays,
         available: l.available ?? true,
         notes: l.notes ?? null,
       };
@@ -1141,13 +1170,8 @@ export async function recordQuote(
           lineText: l.description ?? null,
           unitPrice,
           unitPriceStd: std.unitPriceStd,
-          leadTimeDays: l.leadTimeDays ?? null,
-          // The client's own day the quote came in (its time zone).
-          on: await clientDay(
-            tx,
-            ctx.tenantId,
-            input.receivedAt ? new Date(input.receivedAt) : new Date(),
-          ),
+          leadTimeDays,
+          on: quotedOn,
           sourceId: row.id,
           currency,
         });

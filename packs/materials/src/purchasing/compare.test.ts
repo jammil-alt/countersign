@@ -6,8 +6,9 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogItemRow } from "../catalog/store";
 import { type CompareLine, type CompareOfferInput, compareOffers } from "./compare";
-import { quotedQtyAsAsked, standardPrice } from "./quotes";
+import { leadTimeOf, quotedQtyAsAsked, standardPrice } from "./quotes";
 import type { RequestLineRow } from "./requests";
+import { QuotedLineIn } from "./tools";
 
 const REQ = "req-1";
 const sheet = (id: string, lineNo: number, qty: string): CompareLine => ({
@@ -53,6 +54,39 @@ const std = (price: string, more: Partial<CompareOfferInput> = {}) => ({
 const base = { requestId: REQ, neededBy: null, asOf: "2026-11-08", quotes };
 
 describe("compareOffers", () => {
+  it("reads a delivery date as a lead time from the quote's day, and a vendor delivering after needed-by is late", () => {
+    // "Delivery Friday 12/4" and "earliest 12/10", quoted on 12/1.
+    expect(leadTimeOf({ deliveryDate: "2026-12-04" }, "2026-12-01")).toBe(3);
+    expect(leadTimeOf({ deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(9);
+    expect(leadTimeOf({ leadTimeDays: 5, deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(5);
+    expect(leadTimeOf({ deliveryDate: "2026-11-20" }, "2026-12-01")).toBe(0);
+    expect(leadTimeOf({}, "2026-12-01")).toBeNull();
+    // quote.record takes the reading's date as it is; null is not stated.
+    const id = "0190a1b2-0000-7000-8000-000000000001";
+    expect(QuotedLineIn.parse({ requestLineId: id, deliveryDate: "2026-12-04" })).toMatchObject({
+      deliveryDate: "2026-12-04",
+    });
+    expect(QuotedLineIn.parse({ requestLineId: id, deliveryDate: null }).deliveryDate).toBe(
+      undefined,
+    );
+    expect(QuotedLineIn.safeParse({ requestLineId: id, deliveryDate: "12/4" }).success).toBe(false);
+    const c = compareOffers({
+      ...base,
+      neededBy: "2026-12-07",
+      asOf: "2026-12-01",
+      lines: [sheet("l1", 1, "1.0000")],
+      offers: [
+        offer("q-a", "l1", std("10.0000", { leadTimeDays: 9 })),
+        offer("q-b", "l1", std("11.0000", { leadTimeDays: 3 })),
+      ],
+    });
+    expect(c.vendors.map((v) => [v.vendorName, v.late])).toEqual([
+      ["Atlas Panel", true],
+      ["Birch Supply", false],
+    ]);
+    expect(c.suggestion).toMatchObject({ kind: "single", vendorId: "v-b" });
+  });
+
   it("lists the lines fewer vendors priced than the minimum: no answer or unavailable don't count", () => {
     const lines = [sheet("l1", 1, "1.0000"), sheet("l2", 2, "1.0000"), sheet("l3", 3, "1.0000")];
     const offers = [
