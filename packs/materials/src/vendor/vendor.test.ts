@@ -1856,10 +1856,13 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
         sku: "HF-34225712",
         qboItemId: null,
         qboItemName: null,
+        qboAccountId: null,
+        qboAccountName: null,
         unit: "RL",
         pack: null,
         qty: "3.0000",
         unitPrice: "41.5000",
+        amount: null,
         currency: "USD",
       },
     ]);

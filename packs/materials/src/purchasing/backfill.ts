@@ -6,7 +6,8 @@
 // other item line is listed in `newItemLines` for the Master item manager, whose answers
 // (`answers`: a line and its master item) come back here to be recorded, with a vendor item tied
 // to the line's QuickBooks item. Idempotent: one observation per bill line.
-// What it can't use (account lines, lines without a quantity) is in packs/materials/NOTES.md.
+// Account lines (no item, no quantity) are listed too, and recorded at their amount once answered
+// (owner, 2026-12-01). What it can't use is in packs/materials/NOTES.md.
 // C2.4 (docs/plan.md §1.205): a recorded line's QuickBooks item becomes its catalog item's, when
 // it has none, so purchase orders order it as that item.
 
@@ -44,7 +45,7 @@ export interface BackfillResult {
   bills: number;
   lines: number;
   itemLines: number;
-  /** Expense lines on an account, with no item or quantity: not priced. */
+  /** Expense lines on an account, with no item or quantity: listed, and priced once answered. */
   accountLines: number;
   recorded: number;
   alreadyRecorded: number;
@@ -56,10 +57,10 @@ export interface BackfillResult {
   newVendorItems: number;
   /** C2.4: catalog items this call tied to the QuickBooks item their bill line named. */
   qboItemsTied: number;
-  /** Item lines without a quantity or unit price, or with no conversion rule. */
+  /** Lines without a quantity or unit price (an account line without an amount), or with no conversion rule. */
   skipped: number;
   /**
-   * Item lines no vendor item has by their unique id, at most 50, for the Master item manager;
+   * Lines no vendor item has by their unique id (account lines included), at most 50, for the Master item manager;
    * left unpriced until answered (§5.2, DQ-003).
    */
   newItemLines: NewItemLine[];
@@ -79,12 +80,33 @@ function readCursor(after: string | undefined): { date: string; id: string } | n
   return { date: after.slice(0, 10), id: after.slice(11) };
 }
 
-function itemLine(l: QboLine): {
+interface BillLine {
   description: string;
   qty: string;
   unitPrice: string;
+  amount: string | null;
   itemName: string | null;
-} | null {
+  /** An account line: its amount only, recorded as one of the master item's standard unit. */
+  account: { id: string | null; name: string | null } | null;
+}
+
+/** What a bill line gives to price: an item line's quantity and price, an account line's amount. */
+function billLine(l: QboLine): BillLine | null {
+  if (l.DetailType === "AccountBasedExpenseLineDetail") {
+    const ref = l.AccountBasedExpenseLineDetail?.AccountRef;
+    const description = (l.Description ?? ref?.name ?? "").trim();
+    if (!description || l.Amount === undefined) return null;
+    const amount = qboAmount(l.Amount);
+    if (!dec(amount).greaterThan(0)) return null;
+    return {
+      description,
+      qty: "1",
+      unitPrice: amount,
+      amount,
+      itemName: null,
+      account: { id: ref?.value ?? null, name: ref?.name ?? null },
+    };
+  }
   const d = l.ItemBasedExpenseLineDetail;
   const itemName = d?.ItemRef?.name ?? null;
   const description = (l.Description ?? itemName ?? "").trim();
@@ -92,7 +114,8 @@ function itemLine(l: QboLine): {
   const qty = qboAmount(d.Qty);
   const unitPrice = qboAmount(d.UnitPrice);
   if (!dec(qty).greaterThan(0) || dec(unitPrice).lessThan(0)) return null;
-  return { description, qty, unitPrice, itemName };
+  const amount = l.Amount === undefined ? null : qboAmount(l.Amount);
+  return { description, qty, unitPrice, amount, itemName, account: null };
 }
 
 /** The line's QuickBooks item id, when it names one QuickBooks can (digits only). */
@@ -249,7 +272,7 @@ export async function backfillFromBills(
       bill: NonNullable<ReturnType<typeof readBill>>,
       l: QboLine,
       lineId: string,
-      line: NonNullable<ReturnType<typeof itemLine>>,
+      line: BillLine,
       item: CatalogItemRow,
       vi: VendorItemRow | null,
       how: "qbo_item" | "answer",
@@ -293,6 +316,10 @@ export async function backfillFromBills(
             source: "qbo_bill",
             qboBillId: bill.Id,
             item: line.itemName,
+            // DECISION (owner, 2026-12-01, through the coordinating session): an account line
+            // is spend too: recorded as one of the master item's standard unit at its amount,
+            // marked so a price analysis can tell it from a unit price.
+            ...(line.account ? { amountOnly: true, account: line.account } : {}),
             matchMethod: how,
             uomAssumed: true,
             conversion: conv.rule,
@@ -345,8 +372,14 @@ export async function backfillFromBills(
         const lines = bill?.Line ?? [];
         const i = lines.findIndex((l, n) => lineIdOf(l, n) === a.lineId);
         const l = lines[i];
-        if (!b || !bill || !l || l.DetailType !== "ItemBasedExpenseLineDetail") {
-          throw new PurchasingError("not_found", `no bill item line ${a.lineRef}`);
+        if (
+          !b ||
+          !bill ||
+          !l ||
+          (l.DetailType !== "ItemBasedExpenseLineDetail" &&
+            l.DetailType !== "AccountBasedExpenseLineDetail")
+        ) {
+          throw new PurchasingError("not_found", `no bill line ${a.lineRef}`);
         }
         const item = await liveItem(tx, ctx.tenantId, a.catalogItemId);
         if (!item) throw new PurchasingError("not_found", `master item ${a.catalogItemId}`);
@@ -354,7 +387,7 @@ export async function backfillFromBills(
           out.alreadyRecorded++;
           continue;
         }
-        const line = itemLine(l);
+        const line = billLine(l);
         if (!line) {
           out.skipped++;
           continue;
@@ -365,7 +398,8 @@ export async function backfillFromBills(
         // this master item, else the vendor's item for it in the standard unit (as a bill line
         // is priced), else a new one named as the line reads, without a SKU (QuickBooks' item is
         // the client's, not the vendor's); either is tied to the QuickBooks item, so the next
-        // line with it matches. A line with none is recorded with no vendor item.
+        // line with it matches. A line with none (an account line included) is recorded with no
+        // vendor item.
         let vi: VendorItemRow | null = null;
         if (qboItemId && !ctx.testRun) {
           const tied = await byQboItem(tx, ctx.tenantId, vendorId, qboItemId);
@@ -424,14 +458,11 @@ export async function backfillFromBills(
       out.bills++;
       const currency = (bill.CurrencyRef?.value ?? "USD").toUpperCase();
       for (const [i, l] of (bill.Line ?? []).entries()) {
-        if (l.DetailType === "AccountBasedExpenseLineDetail") {
-          out.lines++;
-          out.accountLines++;
-          continue;
-        }
-        if (l.DetailType !== "ItemBasedExpenseLineDetail") continue;
+        const isAccount = l.DetailType === "AccountBasedExpenseLineDetail";
+        if (!isAccount && l.DetailType !== "ItemBasedExpenseLineDetail") continue;
         out.lines++;
-        out.itemLines++;
+        if (isAccount) out.accountLines++;
+        else out.itemLines++;
         // DECISION: a line is known across the bill's versions: a bill edited after its prices
         // were recorded keeps the first price.
         const lineId = lineIdOf(l, i);
@@ -443,7 +474,7 @@ export async function backfillFromBills(
           if (live) await tie(live.id, l);
           continue;
         }
-        const line = itemLine(l);
+        const line = billLine(l);
         if (!line) {
           out.skipped++;
           continue;
@@ -469,10 +500,13 @@ export async function backfillFromBills(
             sku: null,
             qboItemId: ref?.value ?? null,
             qboItemName: ref?.name ?? null,
+            qboAccountId: line.account?.id ?? null,
+            qboAccountName: line.account?.name ?? null,
             unit: null,
             pack: null,
-            qty: line.qty,
-            unitPrice: line.unitPrice,
+            qty: line.account ? null : line.qty,
+            unitPrice: line.account ? null : line.unitPrice,
+            amount: line.amount,
             currency,
           });
         }

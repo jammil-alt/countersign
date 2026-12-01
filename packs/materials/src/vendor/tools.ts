@@ -95,10 +95,13 @@ export const NewItemLineOut = z.object({
   sku: z.string().nullable(),
   qboItemId: z.string().nullable(),
   qboItemName: z.string().nullable(),
+  qboAccountId: z.string().nullable(),
+  qboAccountName: z.string().nullable(),
   unit: z.string().nullable(),
   pack: z.string().nullable(),
   qty: z.string().nullable(),
   unitPrice: z.string().nullable(),
+  amount: z.string().nullable(),
   currency: z.string(),
 });
 

@@ -22,9 +22,12 @@ What it uses:
 What it can't use, and leaves:
 
 - **Account lines** (`AccountBasedExpenseLineDetail`): an amount on an expense account, with no
-  item, quantity or unit price. A bill entered as one "Materials" line has no price to record.
-  They are counted (`accountLines`) and left. Itemized bills (one line per item) are what gives
-  prices; the invoice workflow's itemizing step makes them.
+  item, quantity or unit price. Owner, 2026-12-01: every bill line goes to the master data, so
+  overall spend can be analyzed. Each is counted (`accountLines`) and listed in `newItemLines`
+  with its amount and account; once the Master item manager answers, it is recorded against that
+  master item with no vendor item, as one of its standard unit at the line's amount, marked
+  `amountOnly` (and its account) on the observation, so a price analysis can tell it from a unit
+  price. Priced once, like any line.
 - **Units.** QBO bill lines carry no unit of measure. The price is taken to be per the catalog
   item's standard unit (a sheet, a board foot, each, ...), as a document line without a unit is,
   and marked `uomAssumed` on the observation. A bill that prices oak per thousand board feet, or

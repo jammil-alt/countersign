@@ -921,7 +921,7 @@ export const poDocument = defineTool({
 export const backfillFromBillsTool = defineTool({
   id: "materials.backfill-from-bills",
   description:
-    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other item line is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one. Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.",
+    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other line, account lines (an amount on an expense account) included, is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one (an account line gets none and is recorded at its amount). Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.",
   sideEffect: "internal",
   entity: "vendor_item",
   summary:

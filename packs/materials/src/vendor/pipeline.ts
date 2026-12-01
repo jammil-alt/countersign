@@ -590,10 +590,15 @@ export interface NewItemLine {
   sku: string | null;
   qboItemId: string | null;
   qboItemName: string | null;
+  /** DQ-003: a bill's account line (no item, no quantity): its expense account. */
+  qboAccountId: string | null;
+  qboAccountName: string | null;
   unit: string | null;
   pack: string | null;
   qty: string | null;
   unitPrice: string | null;
+  /** The line's amount (a bill line's; an account line has only this). */
+  amount: string | null;
   currency: string;
 }
 
@@ -921,10 +926,13 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
         sku,
         qboItemId: null,
         qboItemName: null,
+        qboAccountId: null,
+        qboAccountName: null,
         unit: line.uomRaw?.trim() || null,
         pack: parseLine(line.rawDescription).attributes.pack_size ?? null,
         qty: line.qty,
         unitPrice: line.unitPrice,
+        amount: null,
         currency: doc.currency,
       });
       result.lines.push({ ...base, note: "new everywhere: listed for the Master item manager" });
