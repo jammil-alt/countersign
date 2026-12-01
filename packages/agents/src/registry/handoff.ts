@@ -3,13 +3,7 @@
 // server validates hand-off steps with it at publish, and the builder gets the same list, so both
 // say the same thing (invariant 4: one validator).
 
-import {
-  type AgentBundle,
-  collectRefs,
-  type processes,
-  steps,
-  type ToolSpec,
-} from "@countersign/core";
+import { type AgentBundle, collectRefs, processes, steps, type ToolSpec } from "@countersign/core";
 import { agent, agentVersion, type Tx } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import type { RegistryContext } from "./agents";
@@ -49,6 +43,7 @@ export async function handoffAgents(
       name,
       workflow: wf.slug,
       steps: stepModelTargets(wf.workflow, ctx.tools.specs(a.bindings)),
+      outputs: processes.declaredOutputFields(wf.workflow.outputs),
     });
   }
   return out;

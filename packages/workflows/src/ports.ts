@@ -1136,7 +1136,23 @@ export interface HandoffRequest {
   nodeId: string;
   to: { agent: string; step: string; workflow?: string | undefined };
   input: unknown;
+  /** Hand off and wait (2026-12-01): the step waits for the started run's reply. */
+  reply?: boolean | undefined;
 }
+
+/**
+ * Hand off and wait: how the run a waiting hand-off started stands. `running` until it ends; then
+ * its status and, when it succeeded, what its End passed on (an object's fields; anything else
+ * under `output`) with the records it rests on.
+ */
+export type HandoffReply =
+  | { status: "running" }
+  | {
+      status: "succeeded" | "failed" | "cancelled";
+      fields: Record<string, unknown>;
+      sources: string[];
+      reason?: string | undefined;
+    };
 
 /** What people call the target and its entry step ("Price checker", "5 · Itemize the invoice"). */
 export interface HandoffNames {
@@ -1159,4 +1175,6 @@ export interface HandoffPort {
     | (HandoffNames & { runId: string })
     | (Partial<HandoffNames> & { refused: string; notStarted?: boolean })
   >;
+  /** Hand off and wait: the reply of a run this run's hand-off step started (only such a run). */
+  reply?(request: { run: RunInfo; runId: string }): Promise<HandoffReply>;
 }

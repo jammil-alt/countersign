@@ -79,6 +79,13 @@ export interface TimelineWords {
   wouldHandOff(agent: string, at: string): string;
   /** A hand-off to an agent that isn't started: "Price checker isn't started, so the hand-off didn't run". */
   handOffNotStarted(agent: string): string;
+  // Hand off and wait (owner, 2026-12-01)
+  /** "Handed off to Vendor manager (run R-1a2b3c), waiting for its reply". */
+  awaitingHandoff(agent: string, run: string): string;
+  /** "Vendor manager replied (run R-1a2b3c)". */
+  replied(agent: string, run: string): string;
+  /** The run it waited on failed or was cancelled: "Vendor manager's run ended without a reply (run R-1a2b3c)". */
+  noReply(agent: string, run: string): string;
 }
 
 /** What an End's output does: a report is sent, a save saved, a hand off handed off, pass on passed on. */
@@ -157,6 +164,9 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Handed off to ${a} (run ${r})`,
     wouldHandOff: (a, at) => `Would hand off to ${a} at ${at} (test run, nothing started)`,
     handOffNotStarted: (a) => `${a} isn't started, so the hand-off didn't run`,
+    awaitingHandoff: (a, r) => `Handed off to ${a} (run ${r}), waiting for its reply`,
+    replied: (a, r) => `${a} replied (run ${r})`,
+    noReply: (a, r) => `${a}'s run ended without a reply (run ${r})`,
   },
   es: {
     done: "hecho",
@@ -210,6 +220,9 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Pasado a ${a} (ejecución ${r})`,
     wouldHandOff: (a, at) => `Se pasaría a ${a} en ${at} (prueba, no se inició nada)`,
     handOffNotStarted: (a) => `${a} no está iniciado, así que no se pasó el trabajo`,
+    awaitingHandoff: (a, r) => `Pasado a ${a} (ejecución ${r}), esperando su respuesta`,
+    replied: (a, r) => `${a} respondió (ejecución ${r})`,
+    noReply: (a, r) => `La ejecución de ${a} terminó sin respuesta (ejecución ${r})`,
   },
   fr: {
     done: "terminé",
@@ -263,6 +276,9 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Transmis à ${a} (exécution ${r})`,
     wouldHandOff: (a, at) => `Serait transmis à ${a} à l'étape ${at} (test, rien n'est lancé)`,
     handOffNotStarted: (a) => `${a} n'est pas démarré : le travail n'a pas été transmis`,
+    awaitingHandoff: (a, r) => `Transmis à ${a} (exécution ${r}), en attente de sa réponse`,
+    replied: (a, r) => `${a} a répondu (exécution ${r})`,
+    noReply: (a, r) => `L'exécution de ${a} s'est terminée sans réponse (exécution ${r})`,
   },
   "pt-BR": {
     done: "concluído",
@@ -316,6 +332,9 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Passado para ${a} (execução ${r})`,
     wouldHandOff: (a, at) => `Passaria para ${a} em ${at} (teste, nada iniciado)`,
     handOffNotStarted: (a) => `${a} não está ativo, então o trabalho não foi passado`,
+    awaitingHandoff: (a, r) => `Passado para ${a} (execução ${r}), aguardando a resposta`,
+    replied: (a, r) => `${a} respondeu (execução ${r})`,
+    noReply: (a, r) => `A execução de ${a} terminou sem resposta (execução ${r})`,
   },
   it: {
     done: "fatto",
@@ -369,6 +388,9 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Passato a ${a} (esecuzione ${r})`,
     wouldHandOff: (a, at) => `Passerebbe a ${a} al passo ${at} (prova, nulla avviato)`,
     handOffNotStarted: (a) => `${a} non è avviato, quindi il lavoro non è stato passato`,
+    awaitingHandoff: (a, r) => `Passato a ${a} (esecuzione ${r}), in attesa della risposta`,
+    replied: (a, r) => `${a} ha risposto (esecuzione ${r})`,
+    noReply: (a, r) => `L'esecuzione di ${a} è terminata senza risposta (esecuzione ${r})`,
   },
   de: {
     done: "erledigt",
@@ -423,5 +445,8 @@ export const TIMELINE_WORDS: Record<Locale, TimelineWords> = {
     handedOff: (a, r) => `Übergeben an ${a} (Ablauf ${r})`,
     wouldHandOff: (a, at) => `Würde an ${a} bei ${at} übergeben (Testlauf, nichts gestartet)`,
     handOffNotStarted: (a) => `${a} ist nicht gestartet, daher wurde nicht übergeben`,
+    awaitingHandoff: (a, r) => `Übergeben an ${a} (Ablauf ${r}), wartet auf die Antwort`,
+    replied: (a, r) => `${a} hat geantwortet (Ablauf ${r})`,
+    noReply: (a, r) => `Der Ablauf von ${a} endete ohne Antwort (Ablauf ${r})`,
   },
 };

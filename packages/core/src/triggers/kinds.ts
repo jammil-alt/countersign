@@ -178,6 +178,14 @@ export async function handoffRunId(input: { fromRunId: string; nodeId: string })
   return uuidv5(`handoff:${input.fromRunId}:${input.nodeId}`, RUN_ID_NAMESPACE);
 }
 
+/**
+ * Hand off and wait (2026-12-01): the event a waiting hand-off step's run waits on, sent to it
+ * when the run it started (`runId`) ends.
+ */
+export function handoffReplyEventType(runId: string): string {
+  return `handoffreply-${runId.replace(/-/g, "")}`;
+}
+
 /** A webhook trigger's run with a `dedupeKey`: the same key twice derives the same run. */
 export async function webhookRunId(input: {
   agentId: string;

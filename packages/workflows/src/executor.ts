@@ -32,6 +32,8 @@ import {
   // Collect reports (owner, 2026-11-24): each link is a "Request info" step.
   FORMS_REQUEST_SKILL,
   flowFixTestEventType,
+  // Hand off and wait (2026-12-01)
+  handoffReplyEventType,
   isoToday,
   isPlainObject,
   LEAD_ASSIGNEE,
@@ -103,6 +105,7 @@ import {
   conversationEventType,
   type FlowFixPort,
   type HandoffPort,
+  type HandoffReply,
   type HoursAnswer,
   type HoursPort,
   type InboxPort,
@@ -4737,20 +4740,25 @@ class Executor {
   /**
    * A hand-off step: its input resolved over this run, then another agent's run started at the
    * step it names, with that input (the port: same client, started, not this agent, at most three
-   * handoffs deep). It doesn't wait: the run it starts is its own. A test run starts nothing and
-   * says what it would have handed off. A refusal fails the step in plain words.
+   * handoffs deep). Without `wait` it doesn't wait: the run it starts is its own. With `wait`
+   * (Hand off and wait, 2026-12-01) this run pauses there until that run replies
+   * (`awaitReply`). A test run starts nothing and says what it would have handed off. A refusal
+   * fails the step in plain words.
    */
   async handoff(step: processes.HandoffStep, name: string, frame: Frame): Promise<void> {
     const { run, log } = this.ctx;
     const port = this.ctx.handoff;
     const delivered = this.delivering.get(step);
+    const waits = step.wait !== undefined;
     const ended = await this.runner.do(name, async () => {
       const input = resolveTemplate(step.input, frame.scope);
       const id = await log.start({ runId: run.id, nodeId: name, nodeType: "handoff", input });
-      const request = { run, nodeId: name, to: step.to, input };
+      const request = { run, nodeId: name, to: step.to, input, ...(waits ? { reply: true } : {}) };
       if (this.testRun) {
         const names = port ? await port.names(request) : { name: step.to.agent, at: step.to.step };
-        const output = handoffOutput(step);
+        // DECISION: a test run starts nothing, so a waiting hand-off has no reply to read; it
+        // hands on `succeeded` with no fields, and the steps after it run on that.
+        const output = { ...handoffOutput(step), ...(waits ? { status: "succeeded" } : {}) };
         await log.update(id, {
           status: "succeeded",
           output,
@@ -4775,6 +4783,14 @@ class Executor {
         return { refused: r.refused };
       }
       const output = { runId: r.runId, ...handoffOutput(step) };
+      if (step.wait) {
+        await log.update(id, {
+          status: "waiting",
+          output,
+          summary: this.words.awaitingHandoff(r.name, shortRunId(r.runId)),
+        });
+        return { output, stepRunId: id, agentName: r.name };
+      }
       await log.update(id, {
         status: "succeeded",
         output,
@@ -4792,7 +4808,92 @@ class Executor {
         errorKey: this.errorKeyOf(step, ended.refused),
       });
     }
+    if (step.wait && "stepRunId" in ended && ended.stepRunId && "runId" in ended.output) {
+      return this.awaitReply(step, step.wait, name, frame, {
+        output: ended.output,
+        runId: ended.output.runId,
+        stepRunId: ended.stepRunId,
+        agentName: ended.agentName ?? step.to.agent,
+      });
+    }
     this.record(frame, step, ended.output);
+  }
+
+  /**
+   * Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1): the run the step started
+   * is read (the port, in a durable step); while it is going, this run waits for its end's event
+   * (`handoffReplyEventType`), at most `wait.after`, then reads it again. Its reply is the step's
+   * output: `{ runId, agent, step, status, ...fields }`, the fields what its End passed on. If it
+   * hasn't ended when the time is up: `stop` fails this run there, `proceed` hands on
+   * `status: no_reply` and goes on. The reply resumes this run; it starts none.
+   */
+  // DECISION: the event only wakes the run; what it hands on is read from the run it started (its
+  // row and its `run.succeeded`), so a lost or repeated event changes nothing but when it wakes.
+  async awaitReply(
+    step: processes.HandoffStep,
+    wait: processes.HandoffWait,
+    name: string,
+    frame: Frame,
+    started: {
+      output: Record<string, unknown>;
+      runId: string;
+      stepRunId: string;
+      agentName: string;
+    },
+  ): Promise<void> {
+    const { run, log } = this.ctx;
+    const port = this.ctx.handoff;
+    const read = async (): Promise<HandoffReply> =>
+      port?.reply ? port.reply({ run, runId: started.runId }) : { status: "running" };
+    let reply = await this.runner.do(`${name}:reply`, read);
+    if (reply.status === "running") {
+      try {
+        await this.runner.waitForEvent(`${name}:wait`, {
+          type: handoffReplyEventType(started.runId),
+          timeout: wait.after,
+        });
+      } catch (error) {
+        if (!isWaitTimeout(error)) throw error;
+      }
+      reply = await this.runner.do(`${name}:replied`, read);
+    }
+    const label = clientLabel(step);
+    const short = shortRunId(started.runId);
+    if (reply.status === "running") {
+      const output = { ...started.output, status: "no_reply" };
+      await this.runner.do(`${name}:done`, async () => {
+        await log.update(started.stepRunId, {
+          status: wait.ifNoAnswer === "stop" ? "failed" : "succeeded",
+          output,
+          summary: `${label}: ${this.words.noAnswerInTime}`,
+        });
+        return null;
+      });
+      if (wait.ifNoAnswer === "stop") {
+        throw new RunEnd({ status: "failed", reason: "timeout", nodeId: name });
+      }
+      this.record(frame, step, output, { outcome: "no_answer" });
+      return;
+    }
+    // The fields first, so a field of the same name never hides how the run ended.
+    const output = {
+      ...reply.fields,
+      ...started.output,
+      status: reply.status,
+      ...(reply.sources.length > 0 ? { sources: reply.sources } : {}),
+    };
+    await this.runner.do(`${name}:done`, async () => {
+      await log.update(started.stepRunId, {
+        status: "succeeded",
+        output,
+        summary:
+          reply.status === "succeeded"
+            ? this.words.replied(started.agentName, short)
+            : this.words.noReply(started.agentName, short),
+      });
+      return null;
+    });
+    this.record(frame, step, output);
   }
 
   // ── v0.12 W2-B: use steps (ARCHITECTURE §10.7; docs/plan.md §1.45); R3: `process` steps ──────

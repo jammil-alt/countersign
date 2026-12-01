@@ -329,7 +329,23 @@ export const SELF_AGENT = "@self";
  * it starts is its own, with its own approvals. Its output is `{ runId, agent, step }`.
  * With `to.agent: "@self"` (2026-11-23) it starts this agent's own workflow `to.workflow` instead,
  * on the same version as this run: a second way in that forks out into the first.
+ *
+ * Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1): with `wait`, this run pauses
+ * at the step until the run it started ends, at most `wait.after`. Its output is then that run's
+ * reply: `{ runId, agent, step, status, ...fields }`, the fields being what the End that ended it
+ * passed on, `status` how it ended (`succeeded`, `failed`, `cancelled`) or `no_reply` when the
+ * time ran out first and `ifNoAnswer` is `proceed`; with `stop` (the default) this run fails there.
  */
+export const HandoffWait = z.strictObject({
+  after: Duration,
+  ifNoAnswer: z.enum(["stop", "proceed"]).default("stop"),
+});
+export type HandoffWait = z.infer<typeof HandoffWait>;
+
+/** How a waiting hand-off's step says the run it started ended. */
+export const HANDOFF_REPLY_STATUSES = ["succeeded", "failed", "cancelled", "no_reply"] as const;
+export type HandoffReplyStatus = (typeof HANDOFF_REPLY_STATUSES)[number];
+
 export const HandoffStep = z.object({
   ...base,
   kind: z.literal("handoff"),
@@ -343,6 +359,7 @@ export const HandoffStep = z.object({
     workflow: Slug.optional(),
   }),
   input: TemplateObject.default({}),
+  wait: HandoffWait.optional(),
 });
 
 // Collect reports (owner, 2026-11-24): several reports, each from its own owner, in and checked.

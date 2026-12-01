@@ -9,6 +9,16 @@ import type { AgentModels } from "./runsOn";
 import type { SuggestFn } from "./suggest";
 import type { Field, Step, Workflow } from "./types";
 
+/** One of the client's other agents, as a Hand off picks it. */
+export interface HandoffChoice {
+  slug: string;
+  name: string;
+  /** Its live workflow's top-level steps (where a hand-off can start). */
+  steps?: readonly { id: string; name: string }[] | undefined;
+  /** Its live workflow's declared outputs' fields (what a waiting hand-off hands on). */
+  outputs?: readonly Field[] | undefined;
+}
+
 /** What a form reads about the workflow it is in and what the step may use. */
 export interface StepFormEnv {
   workflow: Workflow;
@@ -23,8 +33,8 @@ export interface StepFormEnv {
   models: readonly { id: string; label: string }[];
   /** The agent's own model and its per-skill models: what an AI step runs on when it sets none. */
   agentModels?: AgentModels | null | undefined;
-  /** The client's other agents a Hand off may go to, by slug and name. */
-  agents?: readonly { slug: string; name: string }[] | undefined;
+  /** The client's other agents a Hand off may go to: slug, name, top-level steps, outputs' fields. */
+  agents?: readonly HandoffChoice[] | undefined;
   /** Save as skill; absent where the host can't save one. */
   saveAsSkill?: SaveAsSkill | undefined;
   /**
