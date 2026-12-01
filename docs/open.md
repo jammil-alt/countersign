@@ -72,6 +72,9 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
+- [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
+  item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
+  (`docs/ap-agents-plan.md`).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
