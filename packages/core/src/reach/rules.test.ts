@@ -8,7 +8,12 @@ import { bundle, edit } from "../testing/fixtures";
 import {
   consentBlockFor,
   emailSubjectFrom,
+  isLimitNoticeSubject,
+  isResetReply,
+  limitNotice,
+  limitNoticeSubject,
   nextEscalation,
+  nextUtcMidnight,
   ownForEmail,
   type PlanInput,
   pickMessage,
@@ -165,6 +170,24 @@ describe("planReachOut: how often and only if", () => {
     expect(plan({ sentToday: 3, conditions: { maxPerDay: 3 } }).ok).toBe(false);
     expect(plan({ sentToday: 3, conditions: { maxPerDay: 5 } }).ok).toBe(true);
   });
+  it("at the cap alone, holds the plan it would have made; any other refusal holds nothing", () => {
+    const capped = plan({ sentToday: 25 });
+    expect(capped).toMatchObject({
+      ok: false,
+      outcome: "not_allowed",
+      reason: "already reached 25 times today (the limit is 25)",
+      held: { ok: true, channels: ["email", "sms", "whatsapp", "voice"] },
+    });
+    // The cap and something else: refused as before, nothing held.
+    for (const p of [
+      plan({ sentToday: 25, contact: contact({ consent: {} }) }),
+      plan({ sentToday: 25, openForSubject: true }),
+      plan({ sentToday: 25, contact: contact({ optedOutAt: "2026-11-02T00:00:00.000Z" }) }),
+    ]) {
+      expect(p.ok).toBe(false);
+      expect(p.ok === false && p.held).toBeUndefined();
+    }
+  });
   it("one open reach-out per contact and subject", () => {
     const p = plan({ openForSubject: true });
     expect(p.ok).toBe(false);
@@ -178,6 +201,29 @@ describe("planReachOut: how often and only if", () => {
     expect(plan({ conditions: { onlyIf } }).ok).toBe(true);
     const p = plan({ conditions: { onlyIf }, facts: { trigger: { total: 100 } } });
     expect(p).toMatchObject({ ok: false, outcome: "not_allowed" });
+  });
+});
+
+describe("the daily limit's notice", () => {
+  it("resets at the next midnight UTC, one notice subject a UTC day", () => {
+    expect(nextUtcMidnight(new Date("2026-11-30T23:59:59.000Z")).toISOString()).toBe(
+      "2026-12-01T00:00:00.000Z",
+    );
+    expect(nextUtcMidnight(new Date("2026-12-31T00:00:00.000Z")).toISOString()).toBe(
+      "2027-01-01T00:00:00.000Z",
+    );
+    expect(limitNoticeSubject(new Date("2026-11-30T23:59:59.000Z"))).toBe("limit:2026-11-30");
+    expect(isLimitNoticeSubject("limit:2026-11-30")).toBe(true);
+    expect(isLimitNoticeSubject("PO-1042")).toBe(false);
+    expect(limitNotice("Acme").text).toContain("on behalf of Acme. If you'd like us to continue");
+  });
+  it("RESET is the reply's first word, in any case", () => {
+    for (const t of ["RESET", "  reset\n\n> We've reached our limit", "Reset.", "reset please"]) {
+      expect(isResetReply(t)).toBe(true);
+    }
+    for (const t of ["", "Please reset", "RESETS", "no thanks\nRESET"]) {
+      expect(isResetReply(t)).toBe(false);
+    }
   });
 });
 

@@ -43,8 +43,11 @@ import {
   isSendableType,
   type JsonObject,
   type Locale,
+  limitNotice,
+  limitNoticeSubject,
   type ModelChoice,
   nextEscalation,
+  nextUtcMidnight,
   ownerSignature,
   type PeopleBinding,
   parseDuration,
@@ -60,6 +63,7 @@ import {
   ReachOutInput,
   type ReachOutOutput,
   type ReachPlan,
+  type ReachPlanOk,
   type ReachReply,
   reachRef,
   reachRefKey,
@@ -100,7 +104,7 @@ import type {
   StepOutcome,
   WaitRequest,
 } from "@countersign/workflows";
-import { and, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { accountBindings, pickChannel, sendingChannels } from "../channels/resolve";
 // R7
 import { conversationEventOfSubject, sendWithConversation } from "../converse/wake";
@@ -481,7 +485,6 @@ async function contactLoad(
   subject: string,
   now: Date,
 ) {
-  const day = new Date(now.toISOString().slice(0, 10));
   const [open] = await tx
     .select({ id: reachOut.id })
     .from(reachOut)
@@ -494,19 +497,6 @@ async function contactLoad(
       ),
     )
     .limit(1);
-  const [count] = await tx
-    .select({ n: sql<number>`count(*)::int` })
-    .from(reachOut)
-    .where(
-      and(
-        eq(reachOut.tenantId, tenantId),
-        eq(reachOut.contactId, contactId),
-        gte(reachOut.createdAt, day),
-        sql`coalesce(${reachOut.outcome}, '') <> 'not_allowed'`,
-        // P-4: a conversation counts once toward the daily cap: its first message.
-        sql`(${reachOut.subject} not like 'converse:%' or ${reachOut.nodeId} like '%:m1')`,
-      ),
-    );
   // P-4: one at a time per person (§1.66): someone in an open conversation isn't reached.
   const [talking] = await tx
     .select({ id: reachOut.id })
@@ -522,9 +512,164 @@ async function contactLoad(
     .limit(1);
   return {
     openForSubject: Boolean(open),
-    sentToday: count?.n ?? 0,
+    sentToday: await dailyCount(tx, tenantId, contactId, now),
     inConversation: Boolean(talking),
   };
+}
+
+/** The notice's `reason` once its contact replied RESET (owner, 2026-11-30). */
+export const RESET_REASON = "the contact replied RESET";
+
+/**
+ * Reach-outs to one contact today (UTC), toward the daily cap: never the day's limit notice, and
+ * when the contact replied RESET to it today, only those made since (owner, 2026-11-30).
+ */
+export async function dailyCount(
+  tx: Tx,
+  tenantId: string,
+  contactId: string,
+  now: Date,
+): Promise<number> {
+  const day = new Date(now.toISOString().slice(0, 10));
+  const [reset] = await tx
+    .select({ at: reachOut.endedAt })
+    .from(reachOut)
+    .where(
+      and(
+        eq(reachOut.tenantId, tenantId),
+        eq(reachOut.contactId, contactId),
+        eq(reachOut.subject, limitNoticeSubject(now)),
+        eq(reachOut.reason, RESET_REASON),
+      ),
+    )
+    .limit(1);
+  const [count] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(reachOut)
+    .where(
+      and(
+        eq(reachOut.tenantId, tenantId),
+        eq(reachOut.contactId, contactId),
+        gte(reachOut.createdAt, reset?.at && reset.at > day ? reset.at : day),
+        sql`coalesce(${reachOut.outcome}, '') <> 'not_allowed'`,
+        // P-4: a conversation counts once toward the daily cap: its first message.
+        sql`(${reachOut.subject} not like 'converse:%' or ${reachOut.nodeId} like '%:m1')`,
+        sql`${reachOut.subject} not like 'limit:%'`,
+      ),
+    );
+  return count?.n ?? 0;
+}
+
+/**
+ * Owner, 2026-11-30: a proven RESET to the day's notice. The count starts over from now
+ * (`dailyCount`), and the contact's messages the cap holds are due now: the cron sends them, as it
+ * does a message quiet hours held.
+ */
+export async function resetDailyLimit(tx: Tx, notice: ReachOutRow, now: Date): Promise<void> {
+  await tx
+    .update(reachOut)
+    .set({ reason: RESET_REASON })
+    .where(and(eq(reachOut.id, notice.id), eq(reachOut.tenantId, notice.tenantId)));
+  await tx
+    .update(reachOut)
+    .set({ nextAttemptAt: now })
+    .where(
+      and(
+        eq(reachOut.tenantId, notice.tenantId),
+        eq(reachOut.contactId, notice.contactId),
+        inArray(reachOut.status, ["open", "awaiting_approval"]),
+        gt(reachOut.nextAttemptAt, now),
+        sql`jsonb_array_length(${reachOut.attempts}::jsonb) = 0`,
+        sql`${reachOut.subject} not like 'limit:%'`,
+      ),
+    );
+}
+
+/**
+ * Owner, 2026-11-30: the day's notice to a contact the daily cap holds a message for: one email in
+ * our words saying they can reply RESET. It is a reach-out row of its own (`limit:<day>`), at most
+ * one a contact a UTC day, sent as an automatic plain reach-out through the agent's email channel
+ * and the usual path (reply tag, reference line, signature). It is ours, not the agent's decision,
+ * so nobody signs it; consent and opt-out hold as for any email. It stays open for the RESET until
+ * the count resets, and no run waits on it.
+ */
+// DECISION: the notice always goes by email, even when the held message is a text or a call (the
+// RESET reply is matched by email only); without an email channel, address or consent its one
+// attempt fails and the held message goes at midnight. Once a day means once: a second capped
+// message after a RESET sends none (any `limit:<day>` row, open or ended, counts). It is left out
+// of the conversation's "one at a time" check and of text replies, which it can't answer.
+export async function sendLimitNotice(
+  deps: ReachDeps,
+  held: ReachOutRow,
+  now: () => Date,
+): Promise<void> {
+  const t = now();
+  const subject = limitNoticeSubject(t);
+  const notice = await withTenant(deps.db, held.tenantId, async (tx) => {
+    const [sent] = await tx
+      .select({ id: reachOut.id })
+      .from(reachOut)
+      .where(
+        and(
+          eq(reachOut.tenantId, held.tenantId),
+          eq(reachOut.contactId, held.contactId),
+          eq(reachOut.subject, subject),
+        ),
+      )
+      .limit(1);
+    if (sent) return null;
+    const [client] = await tx
+      .select({ name: tenant.name })
+      .from(tenant)
+      .where(eq(tenant.id, held.tenantId));
+    const words = limitNotice(client?.name ?? "the client");
+    const plan: StoredPlan = {
+      channels: ["email"],
+      escalateAfter: "1 day",
+      language: "en",
+      message: { template: { en: words.text } },
+      emailSubject: words.subject,
+      expectReply: true,
+      timeout: "1 day",
+      urgentOutsideHours: false,
+      automatic: true,
+      approvedBy: null,
+      replyTag: "",
+      data: {},
+      checks: [],
+    };
+    const [row] = await tx
+      .insert(reachOut)
+      .values({
+        tenantId: held.tenantId,
+        agentId: held.agentId,
+        agentVersionId: held.agentVersionId,
+        runId: held.runId,
+        stepRunId: held.stepRunId,
+        nodeId: `${held.nodeId}:${subject}`,
+        contactId: held.contactId,
+        subject,
+        purpose: "Told them we reached today's limit for contacting them",
+        urgency: "normal",
+        plan: plan as unknown as Record<string, unknown>,
+        status: "open",
+        sources: held.sources,
+        dueAt: nextUtcMidnight(t),
+        // No run waits on it: the cron never re-sends its event.
+        runReceivedAt: t,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!row) return null;
+    await tx
+      .update(reachOut)
+      .set({
+        plan: { ...plan, replyTag: newReplyTag(row.id) } as unknown as Record<string, unknown>,
+      })
+      .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, row.tenantId)));
+    return row;
+  });
+  if (notice) await attemptFrom(deps, held.tenantId, notice.id, now);
 }
 
 function truncateData(value: unknown): JsonObject {
@@ -803,9 +948,10 @@ export function reachPort(deps: ReachDeps): ReachPort {
           quietHours: clientQuietHours(tenantRow.settings),
         };
         const facts = { trigger: loaded.trigger, input: req.input };
-        let chosen: { who: ContactRow; plan: Extract<ReachPlan, { ok: true }> } | null = null;
+        let chosen: { who: ContactRow; plan: ReachPlanOk } | null = null;
         let firstRefusal: { who: ContactRow; plan: Extract<ReachPlan, { ok: false }> } | null =
           null;
+        let firstHeld: { who: ContactRow; plan: ReachPlanOk } | null = null;
         // DECISION: a role's contacts are tried in the order they were bound; the first one with a
         // channel that passes is reached (one contact per reach-out).
         for (const who of loaded.candidates) {
@@ -850,8 +996,15 @@ export function reachPort(deps: ReachDeps): ReachPort {
             chosen = { who, plan };
             break;
           }
+          if (plan.held) firstHeld ??= { who, plan: plan.held };
           firstRefusal ??= { who, plan };
         }
+        // Owner, 2026-11-30: when only the daily cap stops it, the message waits instead of
+        // failing: opened as usual, sent at midnight UTC or at the contact's RESET.
+        // DECISION: a role's contact the cap holds is reached only when no other contact of the
+        // role can be reached now.
+        const heldUntil = !chosen && firstHeld ? nextUtcMidnight(t) : null;
+        chosen ??= firstHeld;
         const sources = input.about;
         if (!chosen) {
           const r = firstRefusal as NonNullable<typeof firstRefusal>;
@@ -970,6 +1123,8 @@ export function reachPort(deps: ReachDeps): ReachPort {
               status: automatic ? "open" : "awaiting_approval",
               sources,
               ...(automatic ? { dueAt: new Date(t.getTime() + parseDuration(input.timeout)) } : {}),
+              // Held by the daily cap: its first attempt waits until then (`attemptFrom`).
+              ...(heldUntil ? { nextAttemptAt: heldUntil } : {}),
             })
             .returning();
         } catch (error) {
@@ -996,7 +1151,8 @@ export function reachPort(deps: ReachDeps): ReachPort {
           .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, row.tenantId)));
         row = { ...row, plan: stored as unknown as Record<string, unknown> };
 
-        if (automatic) return { kind: "open" as const, row };
+        const held = heldUntil !== null;
+        if (automatic) return { kind: "open" as const, row, held };
 
         // One approval covers the plan: who, why, which channels, how many attempts.
         // DECISION: a reach-out plan is matched by approver rules as a create through its first
@@ -1073,9 +1229,11 @@ export function reachPort(deps: ReachDeps): ReachPort {
           .update(reachOut)
           .set({ inboxItemId: item.id })
           .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, row.tenantId)));
-        return { kind: "approval" as const, row, inboxItemId: item.id };
+        return { kind: "approval" as const, row, inboxItemId: item.id, held };
       });
 
+      // Owner, 2026-11-30: the day's notice, once, whatever the held message waits for.
+      if (outcome.kind !== "refused" && outcome.held) await sendLimitNotice(deps, outcome.row, now);
       switch (outcome.kind) {
         case "refused":
           return { kind: "done", output: outcome.output };
@@ -1244,6 +1402,9 @@ export async function attemptFrom(
     const attempts = attemptsOf(row);
     const index = attempts.length;
     const t = now();
+    // Owner, 2026-11-30: a message the daily cap holds goes when the count resets or the contact
+    // replies RESET (`resetDailyLimit`); the cron sends it then.
+    if (index === 0 && row.nextAttemptAt && row.nextAttemptAt > t) return sentNow;
 
     const record = async (attempt: Attempt, extra: { nextAttemptAt: Date | null }) => {
       await withTenant(db, tenantId, async (tx) => {

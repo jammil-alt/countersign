@@ -193,6 +193,14 @@ Next:
 - [ ] **The Worker near its startup limit**: a staging quick deploy (2026-11-30, `abf72c1a`) was
   refused for exceeding Cloudflare's startup limits (10021) and passed when run again; measure the
   Worker's startup time before it fails a production deploy [check].
+- [ ] **The daily limit's RESET notice** (2026-11-30): a message the daily cap alone stops waits
+  until midnight UTC or the contact's RESET reply (`apps/api/src/reach/service.ts`
+  `sendLimitNotice`).
+  - [ ] The notice is English only (`limitNotice` in `packages/core/src/reach/rules.ts`) [code].
+  - [ ] A contact with no email, no email consent or an agent with no email channel gets no
+    notice: their held message just goes at midnight UTC [decision].
+  - [ ] Messages held overnight count toward the day they were made, not the day they go [decision].
+  - [ ] Send one notice and a RESET on staging; built against the Gmail fake only [check].
 
 ## Where things stand
 

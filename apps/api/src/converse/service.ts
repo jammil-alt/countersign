@@ -45,6 +45,7 @@ import {
   type JsonObject,
   type JsonSchema,
   type Locale,
+  nextUtcMidnight,
   type PeopleBinding,
   parseDuration,
   pickMessage,
@@ -78,7 +79,7 @@ import type {
   StepOutcome,
   WaitRequest,
 } from "@countersign/workflows";
-import { and, asc, eq, gte, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { accountBindings, channelFor, sendingChannels } from "../channels/resolve";
 import {
   type ContactRow,
@@ -89,12 +90,14 @@ import {
 import { lastInboundAt } from "../messaging/services";
 import {
   attemptFrom,
+  dailyCount,
   endReachOut,
   planWhyApproval,
   type ReachDeps,
   type ReachOutRow,
   reachOutEventType,
   type StoredPlan,
+  sendLimitNotice,
   unsignedSendRefusal,
 } from "../reach/service";
 import type { StoredEvent } from "./views";
@@ -1051,6 +1054,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           reason: string;
           outcome: "not_allowed" | "opted_out";
         } | null = null;
+        let heldUntil: Date | null = null;
         for (const c of candidates) {
           // One at a time per person (§1.66): no other open reach-out or conversation to them.
           await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reach:${c.id}`}))`);
@@ -1062,6 +1066,8 @@ export function conversePort(deps: ConverseDeps): ConversePort {
                 eq(reachOut.tenantId, info.tenantId),
                 eq(reachOut.contactId, c.id),
                 ne(reachOut.status, "ended"),
+                // The day's limit notice waits for a RESET, not for an answer to anything.
+                sql`${reachOut.subject} not like 'limit:%'`,
               ),
             )
             .limit(1);
@@ -1073,20 +1079,6 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             };
             continue;
           }
-          const day = new Date(t.toISOString().slice(0, 10));
-          const [count] = await tx
-            .select({ n: sql<number>`count(*)::int` })
-            .from(reachOut)
-            .where(
-              and(
-                eq(reachOut.tenantId, info.tenantId),
-                eq(reachOut.contactId, c.id),
-                gte(reachOut.createdAt, day),
-                sql`coalesce(${reachOut.outcome}, '') <> 'not_allowed'`,
-                // A conversation counts once: its first message.
-                sql`(${reachOut.subject} not like 'converse:%' or ${reachOut.nodeId} like '%:m1')`,
-              ),
-            );
           const plan = planReachOut({
             // AS8: the client's own people count as agreeing to email.
             contact: await reachContactFor(tx, c),
@@ -1100,11 +1092,18 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             client,
             facts: { trigger: who.trigger, input: req.input },
             openForSubject: false,
-            sentToday: count?.n ?? 0,
+            sentToday: await dailyCount(tx, info.tenantId, c.id, t),
             now: t,
           });
           if (plan.ok) {
             chosen = { who: c, plan };
+            break;
+          }
+          // Owner, 2026-11-30: the daily cap alone holds the first message, as quiet hours do,
+          // until midnight UTC or the contact's RESET (reach/service.ts `sendLimitNotice`).
+          if (plan.held) {
+            chosen = { who: c, plan: plan.held };
+            heldUntil = nextUtcMidnight(t);
             break;
           }
           // DECISION: quiet hours hold a conversation's message until they end (the cron sends
@@ -1190,6 +1189,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           definitionMode: definition.permissions.mode,
           stage: agentRow.stage,
           needsSignature: chosen.plan.needsSignature,
+          heldUntil,
         };
       });
 
@@ -1325,6 +1325,8 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             ...(started.automatic
               ? { dueAt: new Date(t.getTime() + parseDuration(input.limits.waitPerReply)) }
               : {}),
+            // Held by the daily cap: sent then (reach out's `attemptFrom`).
+            ...(started.heldUntil ? { nextAttemptAt: started.heldUntil } : {}),
           })
           .onConflictDoNothing()
           .returning();
@@ -1394,6 +1396,8 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           .returning();
         return withItem ?? row;
       });
+      // Owner, 2026-11-30: the day's notice, once (reach/service.ts).
+      if (made && started.heldUntil) await sendLimitNotice({ ...deps }, made, now);
       if (!made || made.status === "awaiting_approval") return advance(place);
       return send(place, made);
     },
