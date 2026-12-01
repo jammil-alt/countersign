@@ -1,39 +1,42 @@
 // Prices from QuickBooks bills (docs/plan.md §1.67, `materials.backfill-from-bills`): the bills the
 // QuickBooks sync already stored (a raw record per version, and the transaction mapped from it)
-// become catalog matches and price observations, for a range of dates. Deterministic matching
-// only (the vendor's alias, then its catalog, then the rules; a new item when the rules say so and
-// every key attribute is stated). Each priced line fills the vendor catalog (§1.189). Lines the rules aren't sure of are counted and listed for review, never
-// guessed. Idempotent: one observation per bill line, so a re-run adds nothing twice.
-// What it can't use (account lines, lines without a quantity) is in packs/materials/NOTES.md.
-// C2.4 (docs/plan.md §1.205): a matched line's QuickBooks item becomes its catalog item's, when it
-// has none, so purchase orders order it as that item.
+// become price observations, for a range of dates. DQ-003 (the owner's rule, docs/ap-agents-plan.md
+// §2): a bill line matches a vendor item on its unique id or not at all: the QuickBooks item on the
+// line, kept on the vendor item (`ext.qbo`). No matching on wording, no master item made. Every
+// other item line is listed in `newItemLines` for the Master item manager, whose answers
+// (`answers`: a line and its master item) come back here to be recorded, with a vendor item tied
+// to the line's QuickBooks item. Idempotent: one observation per bill line.
+// Account lines (no item, no quantity) are listed too, and recorded at their amount once answered
+// (owner, 2026-12-01). What it can't use is in packs/materials/NOTES.md.
+// C2.4 (docs/plan.md §1.205): a recorded line's QuickBooks item becomes its catalog item's, when
+// it has none, so purchase orders order it as that item.
 
 import { dec, type QboLine, QboTransactionRaw, qboAmount, toNumeric } from "@countersign/core";
-import { type Db, rawRecord, transaction, vendor, withTenant } from "@countersign/db";
-import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
-import { learnAlias, liveItem } from "../catalog/store";
+import { type Db, rawRecord, type Tx, transaction, vendor, withTenant } from "@countersign/db";
+import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or, type SQL } from "drizzle-orm";
+import { type CatalogItemRow, liveItem } from "../catalog/store";
 import { convert, PACKAGING_UOMS } from "../pricing/uom";
 import { priceObservation } from "../schema";
 import type { NewItemLine } from "../vendor/pipeline";
 import {
   createVendorItem,
+  keepVendorItemQbo,
   priceForVendorItem,
   recordLastPrice,
   resolveVendorItem,
   type VendorItemRow,
+  vendorItemsByQbo,
 } from "../vendor/store";
-import { matchText, type TextCandidate } from "./match-text";
 import { keepQboItem } from "./qbo";
-import type { PurchasingContext } from "./requests";
+import { type PurchasingContext, PurchasingError } from "./requests";
 
 export const BACKFILL_DEFAULT_LIMIT = 200;
 
-export interface BackfillReviewLine {
-  transactionId: string;
-  rawRecordId: string;
-  lineId: string;
-  description: string;
-  candidates: TextCandidate[];
+/** DQ-003: the Master item manager's answer for one listed line. */
+export interface BackfillAnswer {
+  /** `newItemLines[].lineRef`: `<bill transaction id>:<QuickBooks line id>`. */
+  lineRef: string;
+  catalogItemId: string;
 }
 
 export interface BackfillResult {
@@ -42,24 +45,23 @@ export interface BackfillResult {
   bills: number;
   lines: number;
   itemLines: number;
-  /** Expense lines on an account, with no item or quantity: not priced. */
+  /** Expense lines on an account, with no item or quantity: listed, and priced once answered. */
   accountLines: number;
   recorded: number;
   alreadyRecorded: number;
+  /** Lines matched to a vendor item by their QuickBooks item. */
   matched: number;
-  newItems: number;
+  /** Answered lines recorded against the master item named (DQ-003). */
+  answered: number;
   /** Vendor items this call added to the vendor catalog (§1.189). */
   newVendorItems: number;
   /** C2.4: catalog items this call tied to the QuickBooks item their bill line named. */
   qboItemsTied: number;
-  needsReview: number;
-  /** Item lines without a quantity or unit price, or with no conversion rule. */
+  /** Lines without a quantity or unit price (an account line without an amount), or with no conversion rule. */
   skipped: number;
-  /** The unsure lines, at most 50, with their candidates. */
-  review: BackfillReviewLine[];
   /**
-   * §5.2, `newMasterItems: "list"`: lines new everywhere, at most 50, listed for the Master item
-   * manager instead of made master items, and left unpriced so a later call prices them.
+   * Lines no vendor item has by their unique id (account lines included), at most 50, for the Master item manager;
+   * left unpriced until answered (§5.2, DQ-003).
    */
   newItemLines: NewItemLine[];
   newItemLineCount: number;
@@ -68,7 +70,7 @@ export interface BackfillResult {
   sources: string[];
 }
 
-const REVIEW_LIMIT = 50;
+const LIST_LIMIT = 50;
 
 /** `yyyy-mm-dd:<transaction id>`: the last bill read, for the next call. */
 function readCursor(after: string | undefined): { date: string; id: string } | null {
@@ -78,12 +80,33 @@ function readCursor(after: string | undefined): { date: string; id: string } | n
   return { date: after.slice(0, 10), id: after.slice(11) };
 }
 
-function itemLine(l: QboLine): {
+interface BillLine {
   description: string;
   qty: string;
   unitPrice: string;
+  amount: string | null;
   itemName: string | null;
-} | null {
+  /** An account line: its amount only, recorded as one of the master item's standard unit. */
+  account: { id: string | null; name: string | null } | null;
+}
+
+/** What a bill line gives to price: an item line's quantity and price, an account line's amount. */
+function billLine(l: QboLine): BillLine | null {
+  if (l.DetailType === "AccountBasedExpenseLineDetail") {
+    const ref = l.AccountBasedExpenseLineDetail?.AccountRef;
+    const description = (l.Description ?? ref?.name ?? "").trim();
+    if (!description || l.Amount === undefined) return null;
+    const amount = qboAmount(l.Amount);
+    if (!dec(amount).greaterThan(0)) return null;
+    return {
+      description,
+      qty: "1",
+      unitPrice: amount,
+      amount,
+      itemName: null,
+      account: { id: ref?.value ?? null, name: ref?.name ?? null },
+    };
+  }
   const d = l.ItemBasedExpenseLineDetail;
   const itemName = d?.ItemRef?.name ?? null;
   const description = (l.Description ?? itemName ?? "").trim();
@@ -91,12 +114,57 @@ function itemLine(l: QboLine): {
   const qty = qboAmount(d.Qty);
   const unitPrice = qboAmount(d.UnitPrice);
   if (!dec(qty).greaterThan(0) || dec(unitPrice).lessThan(0)) return null;
-  return { description, qty, unitPrice, itemName };
+  const amount = l.Amount === undefined ? null : qboAmount(l.Amount);
+  return { description, qty, unitPrice, amount, itemName, account: null };
 }
+
+/** The line's QuickBooks item id, when it names one QuickBooks can (digits only). */
+function qboItemOfLine(l: QboLine): string | null {
+  const v = l.ItemBasedExpenseLineDetail?.ItemRef?.value;
+  return v && /^[0-9]{1,20}$/.test(v) ? v : null;
+}
+
+/** A line is known by QuickBooks' line id within the bill (its position when it has none). */
+const lineIdOf = (l: QboLine, i: number) => l.Id ?? `#${i + 1}`;
+
+/**
+ * The vendor item a bill line is by its QuickBooks item, and its live master item: only when the
+ * vendor's items tied to that item all name one master item. Never by wording (DQ-003).
+ */
+async function byQboItem(
+  tx: Tx,
+  tenantId: string,
+  vendorId: string,
+  qboItemId: string,
+): Promise<{ item: CatalogItemRow; vendorItem: VendorItemRow } | null> {
+  const rows = await vendorItemsByQbo(tx, tenantId, vendorId, qboItemId);
+  const hits = new Map<string, { item: CatalogItemRow; rows: VendorItemRow[] }>();
+  for (const v of rows) {
+    const item = await liveItem(tx, tenantId, v.catalogItemId);
+    if (!item) continue;
+    const hit = hits.get(item.id) ?? { item, rows: [] };
+    hit.rows.push(v);
+    hits.set(item.id, hit);
+  }
+  // DECISION (DQ-003): one QuickBooks item on two master items (a generic item such as
+  // "Materials") is no unique id: the line is listed, never guessed.
+  const [hit] = hits.size === 1 ? [...hits.values()] : [];
+  if (!hit) return null;
+  const vendorItem =
+    hit.rows.find((v) => v.vendorUom === hit.item.standardUom) ?? (hit.rows[0] as VendorItemRow);
+  return { item: hit.item, vendorItem };
+}
+
+type BillRow = {
+  t: typeof transaction.$inferSelect;
+  raw: typeof rawRecord.$inferSelect;
+  vendorName: string | null;
+};
 
 /**
  * Reads the client's QuickBooks bills dated `from`..`to` (at most `limit` a call, oldest first) and
- * records a price for each matched item line. A test run matches and counts but writes nothing.
+ * records a price for each item line a vendor item has by its QuickBooks item; first, the lines
+ * `answers` names, against the master item given. A test run matches and counts but writes nothing.
  */
 export async function backfillFromBills(
   db: Db,
@@ -106,11 +174,15 @@ export async function backfillFromBills(
     to: string;
     limit?: number | undefined;
     after?: string | undefined;
+    // DECISION (DQ-003): still accepted so steps that set it keep validating; Backfill never
+    // makes a master item now, so every line it can't match by id is listed either way.
     newMasterItems?: "create" | "list" | undefined;
+    answers?: readonly BackfillAnswer[] | undefined;
   },
 ): Promise<BackfillResult> {
   const limit = Math.min(Math.max(input.limit ?? BACKFILL_DEFAULT_LIMIT, 1), 500);
   const cursor = readCursor(input.after);
+  const by = ctx.userId ? { userId: ctx.userId } : { agentVersionId: ctx.agentVersionId };
   const out: BackfillResult = {
     from: input.from,
     to: input.to,
@@ -121,12 +193,10 @@ export async function backfillFromBills(
     recorded: 0,
     alreadyRecorded: 0,
     matched: 0,
-    newItems: 0,
+    answered: 0,
     newVendorItems: 0,
     qboItemsTied: 0,
-    needsReview: 0,
     skipped: 0,
-    review: [],
     newItemLines: [],
     newItemLineCount: 0,
     next: null,
@@ -135,97 +205,268 @@ export async function backfillFromBills(
   // DECISION: one transaction a call, so a failure leaves nothing half-recorded; a call reads at
   // most 500 bills, and `next` continues the range.
   return withTenant(db, ctx.tenantId, async (tx) => {
-    const filters = [
-      eq(transaction.tenantId, ctx.tenantId),
-      eq(transaction.connector, "qbo"),
-      eq(transaction.kind, "bill"),
-      isNotNull(transaction.vendorId),
-      isNotNull(transaction.sourceRawRecordId),
-      gte(transaction.txnDate, input.from),
-      lte(transaction.txnDate, input.to),
-    ];
+    const bills = (where: SQL[], max: number): Promise<BillRow[]> =>
+      tx
+        .select({ t: transaction, raw: rawRecord, vendorName: vendor.name })
+        .from(transaction)
+        .innerJoin(
+          rawRecord,
+          and(
+            eq(rawRecord.id, transaction.sourceRawRecordId),
+            eq(rawRecord.tenantId, transaction.tenantId),
+          ),
+        )
+        .leftJoin(
+          vendor,
+          and(eq(vendor.id, transaction.vendorId), eq(vendor.tenantId, transaction.tenantId)),
+        )
+        .where(
+          and(
+            eq(transaction.tenantId, ctx.tenantId),
+            eq(transaction.connector, "qbo"),
+            eq(transaction.kind, "bill"),
+            isNotNull(transaction.vendorId),
+            isNotNull(transaction.sourceRawRecordId),
+            ...where,
+          ),
+        )
+        .orderBy(asc(transaction.txnDate), asc(transaction.id))
+        .limit(max);
+    // Each priced line's catalog item (C2.4: a line priced before items were tied ties now).
+    const recorded = new Map<string, string>();
+    const loadRecorded = async (transactionIds: string[]) => {
+      if (transactionIds.length === 0) return;
+      const rows = await tx
+        .select({
+          transactionId: priceObservation.transactionId,
+          line: priceObservation.rawLineId,
+          catalogItemId: priceObservation.catalogItemId,
+        })
+        .from(priceObservation)
+        .where(
+          and(
+            eq(priceObservation.tenantId, ctx.tenantId),
+            isNotNull(priceObservation.rawLineId),
+            inArray(priceObservation.transactionId, transactionIds),
+          ),
+        );
+      for (const r of rows) recorded.set(`${r.transactionId}:${r.line}`, r.catalogItemId);
+    };
+    // DECISION (C2.4): the QuickBooks item the client booked a recorded bill line to is its
+    // catalog item's, kept only when the item has none (the first bill read wins; a person
+    // changes it). A test run keeps nothing.
+    const tie = async (catalogItemId: string, l: QboLine) => {
+      const qboItemId = qboItemOfLine(l);
+      if (ctx.testRun || !qboItemId) return;
+      if (await keepQboItem(tx, ctx.tenantId, catalogItemId, qboItemId)) out.qboItemsTied++;
+    };
+    const readBill = (raw: BillRow["raw"]) => {
+      if (raw.isDeleted || raw.entityType !== "Bill") return null;
+      const parsed = QboTransactionRaw.safeParse(raw.payload);
+      return parsed.success ? parsed.data : null;
+    };
+
+    /** Records one line's price against `item`, filed under `vi` when it has one. */
+    const record = async (
+      b: BillRow,
+      bill: NonNullable<ReturnType<typeof readBill>>,
+      l: QboLine,
+      lineId: string,
+      line: BillLine,
+      item: CatalogItemRow,
+      vi: VendorItemRow | null,
+      how: "qbo_item" | "answer",
+    ): Promise<void> => {
+      await tie(item.id, l);
+      // DECISION (§1.189): a vendor item in a box, case or pail is one QuickBooks gives no unit
+      // for: no price is read from it (invariant 7), since its quantity may be packs or what
+      // they hold.
+      if (vi?.vendorUom && PACKAGING_UOMS.has(vi.vendorUom)) {
+        out.skipped++;
+        return;
+      }
+      // DECISION: QuickBooks bill lines carry no unit, so the price is taken to be per the
+      // item's standard unit (as a document line without a unit is), and marked `uomAssumed`.
+      const conv = convert(null, item.standardUom, item.attributes as Record<string, string>);
+      if (!conv.ok) {
+        out.skipped++;
+        return;
+      }
+      if (ctx.testRun) return;
+      const currency = (bill.CurrencyRef?.value ?? "USD").toUpperCase();
+      const unitPriceStd = toNumeric(dec(line.unitPrice).dividedBy(conv.factor));
+      const observedOn = bill.TxnDate ?? (b.t.txnDate as string);
+      const [row] = await tx
+        .insert(priceObservation)
+        .values({
+          tenantId: ctx.tenantId,
+          catalogItemId: item.id,
+          vendorId: b.t.vendorId as string,
+          vendorItemId: vi?.id ?? null,
+          observedOn,
+          unitPriceStd,
+          qtyStd: toNumeric(dec(line.qty).times(conv.factor)),
+          standardUom: item.standardUom,
+          currency,
+          transactionId: b.t.id,
+          rawRecordId: b.raw.id,
+          rawLineId: lineId,
+          agentVersionId: ctx.userId ? null : ctx.agentVersionId,
+          ext: {
+            source: "qbo_bill",
+            qboBillId: bill.Id,
+            item: line.itemName,
+            // DECISION (owner, 2026-12-01, through the coordinating session): an account line
+            // is spend too: recorded as one of the master item's standard unit at its amount,
+            // marked so a price analysis can tell it from a unit price.
+            ...(line.account ? { amountOnly: true, account: line.account } : {}),
+            matchMethod: how,
+            uomAssumed: true,
+            conversion: conv.rule,
+          },
+        })
+        .onConflictDoNothing()
+        .returning({ id: priceObservation.id });
+      if (!row) {
+        out.alreadyRecorded++;
+        return;
+      }
+      out.recorded++;
+      if (how === "answer") out.answered++;
+      recorded.set(`${b.t.id}:${lineId}`, item.id);
+      out.sources.push(row.id);
+      const last = vi
+        ? priceForVendorItem(vi, {
+            price: null,
+            unit: null,
+            priceStd: unitPriceStd,
+            standardUom: item.standardUom,
+          })
+        : null;
+      if (vi && last) {
+        await recordLastPrice(tx, ctx.tenantId, vi.id, {
+          ...last,
+          on: observedOn,
+          source: "qbo_bill",
+          sourceId: b.raw.id,
+          currency,
+        });
+      }
+    };
+
+    // DQ-003: the Master item manager's answers first, wherever their bills are dated.
+    const answers = input.answers ?? [];
+    if (answers.length > 0) {
+      const refs = answers.map((a) => {
+        const i = a.lineRef.indexOf(":");
+        return { ...a, transactionId: a.lineRef.slice(0, i), lineId: a.lineRef.slice(i + 1) };
+      });
+      const ids = [...new Set(refs.map((r) => r.transactionId))];
+      const answered = new Map(
+        (await bills([inArray(transaction.id, ids)], ids.length)).map((b) => [b.t.id, b]),
+      );
+      await loadRecorded([...answered.keys()]);
+      for (const a of refs) {
+        const b = answered.get(a.transactionId);
+        const bill = b ? readBill(b.raw) : null;
+        const lines = bill?.Line ?? [];
+        const i = lines.findIndex((l, n) => lineIdOf(l, n) === a.lineId);
+        const l = lines[i];
+        if (
+          !b ||
+          !bill ||
+          !l ||
+          (l.DetailType !== "ItemBasedExpenseLineDetail" &&
+            l.DetailType !== "AccountBasedExpenseLineDetail")
+        ) {
+          throw new PurchasingError("not_found", `no bill line ${a.lineRef}`);
+        }
+        const item = await liveItem(tx, ctx.tenantId, a.catalogItemId);
+        if (!item) throw new PurchasingError("not_found", `master item ${a.catalogItemId}`);
+        if (recorded.has(`${b.t.id}:${a.lineId}`)) {
+          out.alreadyRecorded++;
+          continue;
+        }
+        const line = billLine(l);
+        if (!line) {
+          out.skipped++;
+          continue;
+        }
+        const vendorId = b.t.vendorId as string;
+        const qboItemId = qboItemOfLine(l);
+        // DECISION (DQ-003): a line with a QuickBooks item gets the vendor item tied to it for
+        // this master item, else the vendor's item for it in the standard unit (as a bill line
+        // is priced), else a new one named as the line reads, without a SKU (QuickBooks' item is
+        // the client's, not the vendor's); either is tied to the QuickBooks item, so the next
+        // line with it matches. A line with none (an account line included) is recorded with no
+        // vendor item.
+        let vi: VendorItemRow | null = null;
+        if (qboItemId && !ctx.testRun) {
+          const tied = await byQboItem(tx, ctx.tenantId, vendorId, qboItemId);
+          vi =
+            tied?.item.id === item.id
+              ? tied.vendorItem
+              : await resolveVendorItem(tx, ctx.tenantId, {
+                  vendorId,
+                  catalogItemId: item.id,
+                  sku: null,
+                  vendorUom: item.standardUom,
+                });
+          if (!vi) {
+            const made = await createVendorItem(
+              tx,
+              ctx.tenantId,
+              {
+                vendorId,
+                catalogItemId: item.id,
+                name: line.description,
+                vendorUom: item.standardUom,
+                stdPerVendorUom: "1",
+                currency: (bill.CurrencyRef?.value ?? "USD").toUpperCase(),
+                origin: "qbo_bill",
+              },
+              by,
+            );
+            if (made.created) out.newVendorItems++;
+            vi = made.item;
+          }
+          await keepVendorItemQbo(tx, ctx.tenantId, vi.id, qboItemId);
+        }
+        await record(b, bill, l, a.lineId, line, item, vi, "answer");
+      }
+      for (const b of answered.values()) out.sources.push(b.raw.id);
+    }
+
+    // The range, in pages.
+    const range: SQL[] = [gte(transaction.txnDate, input.from), lte(transaction.txnDate, input.to)];
     if (cursor) {
-      filters.push(
+      range.push(
         or(
           gt(transaction.txnDate, cursor.date),
           and(eq(transaction.txnDate, cursor.date), gt(transaction.id, cursor.id)),
-        ) as NonNullable<ReturnType<typeof or>>,
+        ) as SQL,
       );
     }
-    const bills = await tx
-      .select({ t: transaction, raw: rawRecord, vendorName: vendor.name })
-      .from(transaction)
-      .innerJoin(
-        rawRecord,
-        and(
-          eq(rawRecord.id, transaction.sourceRawRecordId),
-          eq(rawRecord.tenantId, transaction.tenantId),
-        ),
-      )
-      .leftJoin(
-        vendor,
-        and(eq(vendor.id, transaction.vendorId), eq(vendor.tenantId, transaction.tenantId)),
-      )
-      .where(and(...filters))
-      .orderBy(asc(transaction.txnDate), asc(transaction.id))
-      .limit(limit + 1);
-    const page = bills.slice(0, limit);
+    const found = await bills(range, limit + 1);
+    const page = found.slice(0, limit);
     const last = page.at(-1);
-    if (bills.length > limit && last) out.next = `${last.t.txnDate}:${last.t.id}`;
-    // C2.4: each priced line's catalog item, so a line priced before items were tied ties now.
-    const recorded = new Map(
-      page.length === 0
-        ? []
-        : (
-            await tx
-              .select({
-                transactionId: priceObservation.transactionId,
-                line: priceObservation.rawLineId,
-                catalogItemId: priceObservation.catalogItemId,
-              })
-              .from(priceObservation)
-              .where(
-                and(
-                  eq(priceObservation.tenantId, ctx.tenantId),
-                  isNotNull(priceObservation.rawLineId),
-                  inArray(
-                    priceObservation.transactionId,
-                    page.map((b) => b.t.id),
-                  ),
-                ),
-              )
-          ).map((r) => [`${r.transactionId}:${r.line}`, r.catalogItemId] as const),
-    );
-    // DECISION (C2.4): the QuickBooks item the client booked a matched bill line to is its catalog
-    // item's, kept only when the item has none (the first bill read wins; a person changes it).
-    // Generic items ("Materials") tie too: that is how the client books them, so a PO books them
-    // the same way. A test run keeps nothing.
-    const tie = async (catalogItemId: string, l: QboLine) => {
-      const qboItemId = l.ItemBasedExpenseLineDetail?.ItemRef?.value;
-      if (ctx.testRun || !qboItemId || !/^[0-9]{1,20}$/.test(qboItemId)) return;
-      if (await keepQboItem(tx, ctx.tenantId, catalogItemId, qboItemId)) out.qboItemsTied++;
-    };
-    for (const { t, raw, vendorName } of page) {
-      if (raw.isDeleted || raw.entityType !== "Bill") continue;
-      const parsed = QboTransactionRaw.safeParse(raw.payload);
-      if (!parsed.success) continue;
+    if (found.length > limit && last) out.next = `${last.t.txnDate}:${last.t.id}`;
+    await loadRecorded(page.map((b) => b.t.id));
+    for (const b of page) {
+      const bill = readBill(b.raw);
+      if (!bill) continue;
       out.bills++;
-      const bill = parsed.data;
       const currency = (bill.CurrencyRef?.value ?? "USD").toUpperCase();
       for (const [i, l] of (bill.Line ?? []).entries()) {
-        if (l.DetailType === "AccountBasedExpenseLineDetail") {
-          out.lines++;
-          out.accountLines++;
-          continue;
-        }
-        if (l.DetailType !== "ItemBasedExpenseLineDetail") continue;
+        const isAccount = l.DetailType === "AccountBasedExpenseLineDetail";
+        if (!isAccount && l.DetailType !== "ItemBasedExpenseLineDetail") continue;
         out.lines++;
-        out.itemLines++;
-        // DECISION: a line is known by QuickBooks' line id within the bill (its position when it
-        // has none), across the bill's versions: a bill edited after its prices were recorded
-        // keeps the first price.
-        const lineId = l.Id ?? `#${i + 1}`;
-        const priced = recorded.get(`${t.id}:${lineId}`);
+        if (isAccount) out.accountLines++;
+        else out.itemLines++;
+        // DECISION: a line is known across the bill's versions: a bill edited after its prices
+        // were recorded keeps the first price.
+        const lineId = lineIdOf(l, i);
+        const priced = recorded.get(`${b.t.id}:${lineId}`);
         if (priced !== undefined) {
           out.alreadyRecorded++;
           // Its item may since have been merged into another: the live one is tied.
@@ -233,186 +474,44 @@ export async function backfillFromBills(
           if (live) await tie(live.id, l);
           continue;
         }
-        const line = itemLine(l);
+        const line = billLine(l);
         if (!line) {
           out.skipped++;
           continue;
         }
-        const vendorId = t.vendorId as string;
-        const m = await matchText(tx, ctx.tenantId, {
-          description: line.description,
-          vendorId,
-          // P-9: a person's import (the back office's action) makes items as that person.
-          create:
-            ctx.testRun || input.newMasterItems === "list"
-              ? null
-              : ctx.userId
-                ? { userId: ctx.userId }
-                : { agentVersionId: ctx.agentVersionId },
-        });
-        if (m.newEverywhere && input.newMasterItems === "list") {
-          out.newItemLineCount++;
-          if (out.newItemLines.length < REVIEW_LIMIT) {
-            const ref = l.ItemBasedExpenseLineDetail?.ItemRef;
-            out.newItemLines.push({
-              lineRef: `${t.id}:${lineId}`,
-              lineNo: null,
-              vendorId,
-              vendorName,
-              description: line.description,
-              // QuickBooks' item is the client's, not the vendor's SKU; bills give no unit.
-              sku: null,
-              qboItemId: ref?.value ?? null,
-              qboItemName: ref?.name ?? null,
-              unit: null,
-              pack: null,
-              qty: line.qty,
-              unitPrice: line.unitPrice,
-              currency,
-            });
-          }
+        const vendorId = b.t.vendorId as string;
+        const qboItemId = qboItemOfLine(l);
+        const hit = qboItemId ? await byQboItem(tx, ctx.tenantId, vendorId, qboItemId) : null;
+        if (hit) {
+          out.matched++;
+          await record(b, bill, l, lineId, line, hit.item, hit.vendorItem, "qbo_item");
           continue;
         }
-        if (m.decision === "unsure" || !m.item) {
-          out.needsReview++;
-          if (out.review.length < REVIEW_LIMIT) {
-            out.review.push({
-              transactionId: t.id,
-              rawRecordId: raw.id,
-              lineId,
-              description: line.description,
-              candidates: m.candidates,
-            });
-          }
-          continue;
-        }
-        if (m.decision === "new_item") out.newItems++;
-        else out.matched++;
-        await tie(m.item.id, l);
-        // DECISION (§1.189): a line named by the vendor's box, case or pail (its SKU or name in
-        // the vendor catalog, or an alias of the vendor's that names that item) is in that pack, of which QuickBooks gives no unit: no price is
-        // read from it (invariant 7), since its quantity may be packs or what they hold.
-        const named = m.vendorItem;
-        if (named?.vendorUom && PACKAGING_UOMS.has(named.vendorUom)) {
-          out.skipped++;
-          continue;
-        }
-        // DECISION: QuickBooks bill lines carry no unit, so the price is taken to be per the
-        // item's standard unit (as a document line without a unit is), and marked `uomAssumed`.
-        const conv = convert(null, m.item.standardUom, m.item.attributes as Record<string, string>);
-        if (!conv.ok) {
-          out.skipped++;
-          continue;
-        }
-        if (ctx.testRun) continue;
-        // §1.88: the vendor item the price is for. QuickBooks gives no unit, so the price is per
-        // the standard unit: the vendor item the line named when it is in that unit, else the
-        // vendor's item in that unit, else the vendor's only one for the item.
-        const vi =
-          named && named.vendorUom === m.item.standardUom
-            ? named
-            : await resolveVendorItem(tx, ctx.tenantId, {
-                vendorId,
-                catalogItemId: m.item.id,
-                sku: null,
-                vendorUom: m.item.standardUom,
-              });
-        let viFits: VendorItemRow | null =
-          vi ??
-          (await resolveVendorItem(tx, ctx.tenantId, {
+        out.newItemLineCount++;
+        if (out.newItemLines.length < LIST_LIMIT) {
+          const ref = l.ItemBasedExpenseLineDetail?.ItemRef;
+          out.newItemLines.push({
+            lineRef: `${b.t.id}:${lineId}`,
+            lineNo: null,
             vendorId,
-            catalogItemId: m.item.id,
+            vendorName: b.vendorName,
+            description: line.description,
+            // QuickBooks' item is the client's, not the vendor's SKU; bills give no unit.
             sku: null,
-            vendorUom: null,
-          }));
-        // DECISION (§1.189): the bill-price import fills the vendor catalog: a vendor with no
-        // item for the master item gets one in its standard unit (one standard unit each, as the
-        // price is read), named as the bill line wrote it, without a SKU (QuickBooks' item name
-        // is the client's, not the vendor's). Made as the person or agent importing.
-        if (!viFits) {
-          const made = await createVendorItem(
-            tx,
-            ctx.tenantId,
-            {
-              vendorId,
-              catalogItemId: m.item.id,
-              name: line.description,
-              vendorUom: m.item.standardUom,
-              stdPerVendorUom: "1",
-              currency,
-              origin: "qbo_bill",
-            },
-            ctx.userId ? { userId: ctx.userId } : { agentVersionId: ctx.agentVersionId },
-          );
-          if (made.created) out.newVendorItems++;
-          viFits = made.item;
-        }
-        if (m.method === "rules" || m.viaCatalog) {
-          await learnAlias(tx, ctx.tenantId, {
-            vendorId,
-            vendorSku: null,
-            descriptionHash: m.hash,
-            normalizedDescription: m.normalized,
-            catalogItemId: m.item.id,
-            source: "auto",
-            vendorItemId: viFits.id,
+            qboItemId: ref?.value ?? null,
+            qboItemName: ref?.name ?? null,
+            qboAccountId: line.account?.id ?? null,
+            qboAccountName: line.account?.name ?? null,
+            unit: null,
+            pack: null,
+            qty: line.account ? null : line.qty,
+            unitPrice: line.account ? null : line.unitPrice,
+            amount: line.amount,
+            currency,
           });
         }
-        const unitPriceStd = toNumeric(dec(line.unitPrice).dividedBy(conv.factor));
-        const observedOn = bill.TxnDate ?? (t.txnDate as string);
-        const [row] = await tx
-          .insert(priceObservation)
-          .values({
-            tenantId: ctx.tenantId,
-            catalogItemId: m.item.id,
-            vendorId,
-            vendorItemId: viFits?.id ?? null,
-            observedOn,
-            unitPriceStd,
-            qtyStd: toNumeric(dec(line.qty).times(conv.factor)),
-            standardUom: m.item.standardUom,
-            currency,
-            transactionId: t.id,
-            rawRecordId: raw.id,
-            rawLineId: lineId,
-            agentVersionId: ctx.userId ? null : ctx.agentVersionId,
-            ext: {
-              source: "qbo_bill",
-              qboBillId: bill.Id,
-              item: line.itemName,
-              matchMethod: m.method,
-              uomAssumed: true,
-              conversion: conv.rule,
-            },
-          })
-          .onConflictDoNothing()
-          .returning({ id: priceObservation.id });
-        if (row) {
-          out.recorded++;
-          recorded.set(`${t.id}:${lineId}`, m.item.id);
-          out.sources.push(row.id);
-          const last = viFits
-            ? priceForVendorItem(viFits, {
-                price: null,
-                unit: null,
-                priceStd: unitPriceStd,
-                standardUom: m.item.standardUom,
-              })
-            : null;
-          if (viFits && last) {
-            await recordLastPrice(tx, ctx.tenantId, viFits.id, {
-              ...last,
-              on: observedOn,
-              source: "qbo_bill",
-              sourceId: raw.id,
-              currency,
-            });
-          }
-        } else {
-          out.alreadyRecorded++;
-        }
       }
-      out.sources.push(raw.id);
+      out.sources.push(b.raw.id);
     }
     return out;
   });

@@ -11,6 +11,7 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importBillPrices, MATERIALS_ACTIONS } from "../api";
+import { vendorItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { catalogCreateItem, type PackTool, packToolContext } from "../tools";
 import { poContent } from "./po";
@@ -393,6 +394,17 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
   });
 
   it("imports bill prices page after page to the end, as the person's, and again adds nothing", async () => {
+    // DQ-003: a bill line matches only the vendor item tied to its QuickBooks item.
+    const plywood = await call(catalogCreateItem, { description: "3/4 BB/BB BALTIC BIRCH 5X5" });
+    await t.db.insert(vendorItem).values({
+      tenantId: A.tenantId,
+      vendorId: v.northline as string,
+      catalogItemId: plywood.item.id,
+      name: "3/4 BB/BB BALTIC BIRCH 5X5",
+      vendorUom: "sheet",
+      stdPerVendorUom: "1",
+      ext: { qbo: "10" },
+    });
     for (const [id, date] of [
       ["501", "2026-08-03"],
       ["502", "2026-08-10"],
@@ -420,7 +432,14 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       1,
     );
     // C2.4: the plywood is tied to the QuickBooks item its bill lines name, once.
-    expect(first).toMatchObject({ bills: 3, recorded: 3, more: false, qboItemsTied: 1 });
+    expect(first).toMatchObject({
+      bills: 3,
+      recorded: 3,
+      matched: 3,
+      newItemLineCount: 0,
+      more: false,
+      qboItemsTied: 1,
+    });
     expect(first.pages).toBeGreaterThanOrEqual(3);
     const again = await importBillPrices(
       db,

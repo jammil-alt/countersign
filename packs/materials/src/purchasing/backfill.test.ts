@@ -1,14 +1,17 @@
-// Prices from QuickBooks bills against a throwaway database, as the Worker's role: item lines
-// become catalog matches and prices (deterministic, a new item when the rules say so), account
-// lines and unsure lines are counted and left, a re-run and a bill's next version add nothing
-// twice, a test run writes nothing, the range is read in pages, and one client's bills never
-// price another's catalog (invariant 1).
+// Prices from QuickBooks bills against a throwaway database, as the Worker's role. DQ-003: a line
+// matches a vendor item only by its QuickBooks item, never by wording; every other item line is
+// listed for the Master item manager, and its answers are recorded against the master item named
+// (with a vendor item tied to the QuickBooks item, or none for a line without one). Account lines
+// are counted and left, a re-run and a bill's next version add nothing twice, a test run writes
+// nothing, the range is read in pages, and one client's bills never price another's catalog
+// (invariant 1).
 
 import { closeDb, createDb, type Db } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { catalogItem, priceObservation } from "../schema";
+import { parseLine } from "../catalog/keys";
+import { catalogItem, priceObservation, vendorItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { packToolContext } from "../tools";
 import { backfillFromBillsTool } from "./tools";
@@ -24,6 +27,10 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
   let A: ShopFixture;
   let B: ShopFixture;
   let northline: string;
+  let bb: string;
+  let oak: string;
+  let freight: string;
+  let bill145: string;
 
   const run = async (input: unknown, shop: ShopFixture = A, mode: "live" | "test" = "live") =>
     backfillFromBillsTool.output.parse(
@@ -39,6 +46,27 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     ) as J;
   const prices = (tenantId: string) =>
     t.db.select().from(priceObservation).where(eq(priceObservation.tenantId, tenantId));
+  const vendorItems = (tenantId: string) =>
+    t.db.select().from(vendorItem).where(eq(vendorItem.tenantId, tenantId));
+  const masterItem = async (shop: ShopFixture, text: string) => {
+    const p = parseLine(text);
+    const [row] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: shop.tenantId,
+        category: p.category,
+        canonicalName: text,
+        attributes: p.attributes,
+        standardUom: p.standardUom,
+      })
+      .returning();
+    return row?.id ?? "";
+  };
+  const errorOf = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: Error) => e.message,
+    );
 
   beforeAll(async () => {
     const created = await createTestDatabase();
@@ -50,7 +78,20 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     A = await insertShop(t.db, "Millwork A");
     B = await insertShop(t.db, "Millwork B");
     northline = await A.vendor("Northline Plywood");
-    await A.qboBill({
+    // The catalog knows the plywood by its very wording, and the vendor has an item named so:
+    // neither matches a bill line (DQ-003).
+    bb = await masterItem(A, "3/4 BB/BB BALTIC BIRCH 5X5");
+    oak = await masterItem(A, "4/4 RED OAK FAS");
+    freight = await masterItem(A, "FREIGHT DELIVERY");
+    await t.db.insert(vendorItem).values({
+      tenantId: A.tenantId,
+      vendorId: northline,
+      catalogItemId: bb,
+      name: "3/4 BB/BB BALTIC BIRCH 5X5",
+      vendorUom: "sheet",
+      stdPerVendorUom: "1",
+    });
+    ({ transactionId: bill145 } = await A.qboBill({
       id: "145",
       vendorId: northline,
       date: "2026-08-03",
@@ -65,10 +106,11 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         // No description: the item's name is read instead.
         { id: "2", item: "4/4 RED OAK FAS", qty: 250, unitPrice: 4.85 },
         { id: "3", account: "Freight", description: "Delivery", amount: 85 },
-        // Too vague for the rules: counted for review, never guessed.
         { id: "4", item: "Misc", description: "SHOP SUPPLIES", qty: 1, unitPrice: 14.99 },
+        // No QuickBooks item at all.
+        { id: "5", item: "", itemId: null, description: "EDGE BANDING", qty: 2, unitPrice: 5 },
       ],
-    });
+    }));
     await A.qboBill({
       id: "146",
       vendorId: northline,
@@ -121,78 +163,145 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
 
   it("writes nothing in a test run, and says what it would have done", async () => {
     const r = await run({ from: "2026-01-01", to: "2026-12-31" }, A, "test");
-    expect(r).toMatchObject({ bills: 2, itemLines: 4, accountLines: 1, recorded: 0 });
+    expect(r).toMatchObject({ bills: 2, itemLines: 5, accountLines: 1, recorded: 0 });
+    expect(r.newItemLineCount).toBe(6);
     expect(await prices(A.tenantId)).toEqual([]);
-    expect(
-      await t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, A.tenantId)),
-    ).toEqual([]);
   });
 
-  it("lists lines new everywhere for the Master item manager, making and pricing none (§5.2)", async () => {
-    const r = await run({ from: "2026-01-01", to: "2026-12-31", newMasterItems: "list" });
-    expect(r).toMatchObject({ bills: 2, recorded: 0, newItems: 0, needsReview: 1 });
-    expect(r.newItemLineCount).toBe(3);
+  it("matches no line by its wording: every line, account lines too, is listed for the Master item manager", async () => {
+    const r = await run({ from: "2026-01-01", to: "2026-12-31" });
+    expect(r).toMatchObject({
+      bills: 2,
+      lines: 6,
+      itemLines: 5,
+      accountLines: 1,
+      recorded: 0,
+      matched: 0,
+      newVendorItems: 0,
+      skipped: 0,
+      newItemLineCount: 6,
+    });
     expect(r.newItemLines[0]).toEqual({
-      lineRef: expect.stringMatching(/:1$/),
+      lineRef: `${bill145}:1`,
       lineNo: null,
       vendorId: northline,
       vendorName: "Northline Plywood",
       description: "3/4 BB/BB BALTIC BIRCH 5X5",
       sku: null,
-      qboItemId: expect.any(String),
+      qboItemId: "10",
       qboItemName: "Plywood",
       unit: null,
       pack: null,
+      qboAccountId: null,
+      qboAccountName: null,
       qty: "10.0000",
       unitPrice: "62.5000",
+      amount: "625.0000",
       currency: "USD",
     });
+    // The account line: its amount and its account, no quantity or unit price.
+    expect(r.newItemLines[2]).toMatchObject({
+      lineRef: `${bill145}:3`,
+      description: "Delivery",
+      qboItemId: null,
+      qboAccountId: "7",
+      qboAccountName: "Freight",
+      qty: null,
+      unitPrice: null,
+      amount: "85.0000",
+    });
+    expect(r.newItemLines.map((l: J) => [l.description, l.qboItemId])).toEqual([
+      ["3/4 BB/BB BALTIC BIRCH 5X5", "10"],
+      ["4/4 RED OAK FAS", "11"],
+      ["Delivery", null],
+      ["SHOP SUPPLIES", "13"],
+      ["EDGE BANDING", null],
+      ["3/4 BB/BB BALTIC BIRCH 5X5", "10"],
+    ]);
+    // No master item made, no vendor item, no price.
     expect(await prices(A.tenantId)).toEqual([]);
     expect(
       await t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, A.tenantId)),
-    ).toEqual([]);
+    ).toHaveLength(3);
+    expect(await vendorItems(A.tenantId)).toHaveLength(1);
   });
 
-  it("matches item lines, records their prices, and leaves account and unsure lines", async () => {
-    const r = await run({ from: "2026-01-01", to: "2026-12-31" });
-    expect(r).toMatchObject({
-      bills: 2,
-      lines: 5,
-      itemLines: 4,
-      accountLines: 1,
-      recorded: 3,
-      alreadyRecorded: 0,
-      // The plywood and the oak are new items by the rules; the second plywood line matches by
-      // the alias the first one taught.
-      newItems: 2,
-      matched: 1,
-      needsReview: 1,
-      skipped: 0,
-      next: null,
-    });
-    expect(r.review).toEqual([
-      expect.objectContaining({ lineId: "4", description: "SHOP SUPPLIES" }),
-    ]);
-    const rows = await prices(A.tenantId);
-    expect(rows.map((p) => [p.observedOn, p.unitPriceStd, p.qtyStd, p.standardUom]).sort()).toEqual(
-      [
-        ["2026-08-03", "4.8500", "250.0000", "board_foot"],
-        ["2026-08-03", "62.5000", "10.0000", "sheet"],
-        ["2026-09-10", "64.0000", "20.0000", "sheet"],
+  it("records the answered lines against the master item named; the next line with that QuickBooks item matches by it", async () => {
+    const r = await run({
+      from: "2026-08-01",
+      to: "2026-08-31",
+      answers: [
+        { lineRef: `${bill145}:1`, catalogItemId: bb },
+        { lineRef: `${bill145}:2`, catalogItemId: oak },
+        { lineRef: `${bill145}:5`, catalogItemId: oak },
+        { lineRef: `${bill145}:3`, catalogItemId: freight },
       ],
+    });
+    expect(r).toMatchObject({
+      bills: 1,
+      recorded: 4,
+      answered: 4,
+      // The page reads bill 145 after its answers: those lines are priced already.
+      alreadyRecorded: 4,
+      matched: 0,
+      // The oak had no vendor item: one is made, tied to its QuickBooks item.
+      newVendorItems: 1,
+      newItemLineCount: 1,
+    });
+    expect(r.newItemLines.map((l: J) => l.description)).toEqual(["SHOP SUPPLIES"]);
+    const vis = await vendorItems(A.tenantId);
+    // The vendor's plywood item in sheets is tied to QuickBooks item 10; the oak's is new.
+    expect(vis.map((v) => [v.catalogItemId, v.ext]).sort()).toEqual(
+      [
+        [bb, { qbo: "10" }],
+        [oak, { from: "qbo_bill", qbo: "11" }],
+      ].sort(),
     );
+    const rows = await prices(A.tenantId);
+    expect(
+      rows.map((p) => [p.rawLineId, p.catalogItemId, p.unitPriceStd, p.vendorItemId]).sort(),
+    ).toEqual(
+      [
+        ["1", bb, "62.5000", vis.find((v) => v.catalogItemId === bb)?.id],
+        ["2", oak, "4.8500", vis.find((v) => v.catalogItemId === oak)?.id],
+        // No QuickBooks item: recorded with no vendor item.
+        ["5", oak, "5.0000", null],
+        // The account line: its amount, as one standard unit, with no vendor item.
+        ["3", freight, "85.0000", null],
+      ].sort(),
+    );
+    expect(rows.find((p) => p.rawLineId === "3")).toMatchObject({
+      qtyStd: "1.0000",
+      ext: expect.objectContaining({
+        amountOnly: true,
+        account: { id: "7", name: "Freight" },
+      }),
+    });
     for (const p of rows) {
-      expect(p.rawRecordId).not.toBeNull();
-      expect(p.rawLineId).not.toBeNull();
       expect(p.agentVersionId).toBe(A.agentVersionId);
-      expect(p.ext).toMatchObject({ source: "qbo_bill", uomAssumed: true });
+      expect(p.ext).toMatchObject({ source: "qbo_bill", matchMethod: "answer", uomAssumed: true });
     }
-    expect(r.sources).toEqual(expect.arrayContaining(rows.map((p) => p.id)));
+    expect(vis.find((v) => v.catalogItemId === bb)).toMatchObject({ lastPrice: "62.5000" });
+
+    // Bill 146's plywood line names QuickBooks item 10: matched by it, never by its words.
+    const next = await run({ from: "2026-09-01", to: "2026-09-30" });
+    expect(next).toMatchObject({ bills: 1, recorded: 1, matched: 1, newItemLineCount: 0 });
+    const [p146] = (await prices(A.tenantId)).filter((p) => p.observedOn === "2026-09-10");
+    expect(p146).toMatchObject({
+      catalogItemId: bb,
+      unitPriceStd: "64.0000",
+      vendorItemId: vis.find((v) => v.catalogItemId === bb)?.id,
+      ext: expect.objectContaining({ matchMethod: "qbo_item" }),
+    });
   });
 
-  it("adds nothing twice: a re-run, or a bill's next version", async () => {
-    const again = await run({ from: "2026-01-01", to: "2026-12-31" });
-    expect(again).toMatchObject({ recorded: 0, alreadyRecorded: 3, needsReview: 1 });
+  it("adds nothing twice: a re-run, an answer again, or a bill's next version", async () => {
+    const again = await run({
+      from: "2026-01-01",
+      to: "2026-12-31",
+      answers: [{ lineRef: `${bill145}:1`, catalogItemId: oak }],
+    });
+    expect(again).toMatchObject({ recorded: 0, answered: 0, alreadyRecorded: 6 });
     // QuickBooks sends bill 146 again with a new SyncToken (edited after the price was recorded).
     await A.qboBill({
       id: "146",
@@ -210,34 +319,86 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
       ],
     });
     const edited = await run({ from: "2026-01-01", to: "2026-12-31" });
-    expect(edited).toMatchObject({ recorded: 0, alreadyRecorded: 3 });
-    expect(await prices(A.tenantId)).toHaveLength(3);
+    expect(edited).toMatchObject({ recorded: 0, alreadyRecorded: 5 });
+    expect(await prices(A.tenantId)).toHaveLength(5);
+  });
+
+  it("refuses an answer for a line or a master item it can't find", async () => {
+    expect(
+      await errorOf(
+        run({
+          from: "2026-01-01",
+          to: "2026-12-31",
+          answers: [{ lineRef: `${bill145}:9`, catalogItemId: bb }],
+        }),
+      ),
+    ).toMatch(/no bill line/);
+    expect(
+      await errorOf(
+        run({
+          from: "2026-01-01",
+          to: "2026-12-31",
+          answers: [{ lineRef: `${bill145}:4`, catalogItemId: northline }],
+        }),
+      ),
+    ).toMatch(/master item/);
+    expect(
+      await errorOf(
+        run({
+          from: "2026-01-01",
+          to: "2026-12-31",
+          answers: [{ lineRef: "145:1", catalogItemId: bb }],
+        }),
+      ),
+    ).toMatch(/lineRef/);
   });
 
   it("reads a long range in pages, continuing from `next`", async () => {
     const first = await run({ from: "2025-01-01", to: "2026-12-31", limit: 1 });
-    expect(first).toMatchObject({ bills: 1, recorded: 1 });
+    // Bill 147's plywood line matches by its QuickBooks item.
+    expect(first).toMatchObject({ bills: 1, recorded: 1, matched: 1 });
     expect(first.next).toMatch(/^2025-12-30:/);
     const second = await run({ from: "2025-01-01", to: "2026-12-31", limit: 1, after: first.next });
-    expect(second).toMatchObject({ bills: 1, recorded: 0, alreadyRecorded: 2 });
+    expect(second).toMatchObject({ bills: 1, recorded: 0, alreadyRecorded: 4 });
     const third = await run({ from: "2025-01-01", to: "2026-12-31", limit: 5, after: second.next });
     expect(third).toMatchObject({ bills: 1, next: null });
-    expect(await prices(A.tenantId)).toHaveLength(4);
+    expect(await prices(A.tenantId)).toHaveLength(6);
     await expect(async () =>
       backfillFromBillsTool.run({ from: "2026-02-01", to: "2026-01-01" }, {} as never),
     ).rejects.toThrow(/after/);
   });
 
   it("prices each client's bills into its own catalog only", async () => {
+    // B's plywood line names QuickBooks item 10 too, but A's vendor item is A's: listed.
     const r = await run({ from: "2026-01-01", to: "2026-12-31" }, B);
-    expect(r).toMatchObject({ bills: 1, recorded: 1, newItems: 1 });
-    const bPrices = await prices(B.tenantId);
-    expect(bPrices.map((p) => p.unitPriceStd)).toEqual(["70.0000"]);
-    const aItems = await t.db
-      .select()
-      .from(catalogItem)
-      .where(eq(catalogItem.tenantId, A.tenantId));
-    expect(aItems.map((i) => i.id)).not.toContain(bPrices[0]?.catalogItemId);
-    expect(await prices(A.tenantId)).toHaveLength(4);
+    expect(r).toMatchObject({ bills: 1, recorded: 0, matched: 0, newItemLineCount: 1 });
+    // A's master item and A's bill line are not B's to answer with.
+    const bLine = r.newItemLines[0].lineRef;
+    expect(
+      await errorOf(
+        run(
+          {
+            from: "2026-01-01",
+            to: "2026-12-31",
+            answers: [{ lineRef: bLine, catalogItemId: bb }],
+          },
+          B,
+        ),
+      ),
+    ).toMatch(/master item/);
+    expect(
+      await errorOf(
+        run(
+          {
+            from: "2026-01-01",
+            to: "2026-12-31",
+            answers: [{ lineRef: `${bill145}:4`, catalogItemId: bb }],
+          },
+          B,
+        ),
+      ),
+    ).toMatch(/no bill line/);
+    expect(await prices(B.tenantId)).toEqual([]);
+    expect(await prices(A.tenantId)).toHaveLength(6);
   });
 });

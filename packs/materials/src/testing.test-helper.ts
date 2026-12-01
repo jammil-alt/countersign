@@ -80,7 +80,15 @@ export interface QboBillFixture {
   date: string;
   syncToken?: string;
   lines: (
-    | { id: string; item: string; description?: string; qty: number; unitPrice: number }
+    | {
+        id: string;
+        item: string;
+        description?: string;
+        qty: number;
+        unitPrice: number;
+        /** The QuickBooks item's id (its position + 10 by default); null for a line without one. */
+        itemId?: string | null;
+      }
     | { id: string; account: string; description?: string; amount: number }
   )[];
 }
@@ -260,7 +268,9 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
                 Amount: l.qty * l.unitPrice,
                 DetailType: "ItemBasedExpenseLineDetail",
                 ItemBasedExpenseLineDetail: {
-                  ItemRef: { value: `${i + 10}`, name: l.item },
+                  ...(l.itemId === null
+                    ? {}
+                    : { ItemRef: { value: l.itemId ?? `${i + 10}`, name: l.item } }),
                   Qty: l.qty,
                   UnitPrice: l.unitPrice,
                 },

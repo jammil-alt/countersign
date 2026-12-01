@@ -725,6 +725,16 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       date: "2026-11-05",
       lines: [{ id: "1", item: "Walnut", description: "WALNUT 4/4 FAS", qty: 100, unitPrice: 9.5 }],
     });
+    // DQ-003: not by its wording. Listed until the vendor item is tied to its QuickBooks item.
+    const listed = (await backfillFromBillsTool.run(
+      { from: "2026-11-01", to: "2026-11-30" },
+      ctxA,
+    )) as J;
+    expect(listed).toMatchObject({ recorded: 0, matched: 0, newItemLineCount: 1 });
+    await t.db
+      .update(vendorItem)
+      .set({ ext: { qbo: "10" } })
+      .where(eq(vendorItem.sku, "WAL44"));
     const r = (await backfillFromBillsTool.run(
       { from: "2026-11-01", to: "2026-11-30" },
       ctxA,
@@ -1748,11 +1758,20 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       date: "2026-11-05",
       lines: [{ id: "1", item: "Screws", description: text, qty: 200, unitPrice: 0.11 }],
     });
-    const r = (await backfillFromBillsTool.run(
+    // DQ-003: answered by the Master item manager, as no vendor item has QuickBooks item 10.
+    const listed = (await backfillFromBillsTool.run(
       { from: "2026-11-01", to: "2026-11-30" },
       ctx(shop, t.db),
     )) as J;
-    expect(r).toMatchObject({ recorded: 1 });
+    const r = (await backfillFromBillsTool.run(
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        answers: [{ lineRef: listed.newItemLines[0].lineRef, catalogItemId: screws }],
+      },
+      ctx(shop, t.db),
+    )) as J;
+    expect(r).toMatchObject({ recorded: 1, answered: 1 });
     const [price] = await t.db
       .select()
       .from(priceObservation)
@@ -1764,7 +1783,7 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       vendorUom: "each",
       stdPerVendorUom: "1.0000",
       lastPrice: "0.1100",
-      ext: { from: "qbo_bill" },
+      ext: { from: "qbo_bill", qbo: "10" },
     });
     expect(await vendorItemRow(box.id)).toMatchObject({ lastPrice: "9.0000" });
   });
@@ -1837,10 +1856,13 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
         sku: "HF-34225712",
         qboItemId: null,
         qboItemName: null,
+        qboAccountId: null,
+        qboAccountName: null,
         unit: "RL",
         pack: null,
         qty: "3.0000",
         unitPrice: "41.5000",
+        amount: null,
         currency: "USD",
       },
     ]);
