@@ -195,6 +195,8 @@ describe("portal access page", () => {
       },
     });
     renderAt(api);
+    // Staging, 2026-12-01: each tool to set up is a card; its form opens in a side sheet.
+    await userEvent.click(await screen.findByTestId("vault-tile-setup-acme"));
     const form = await screen.findByTestId("vault-form-acme");
     const save = within(form).getByTestId("vault-form-save");
     expect(save).toBeDisabled();
@@ -208,7 +210,8 @@ describe("portal access page", () => {
     await userEvent.click(save);
     await waitFor(() => expect(puts.length).toBe(1));
     expect(puts[0]).toEqual({ values: { username: "agent@demo.example.com", password: "s3cret" } });
-    await waitFor(() => expect(password).toHaveValue(""));
+    // Saved: the sheet closes.
+    await waitFor(() => expect(screen.queryByTestId("vault-sheet")).toBeNull());
   });
 
   it("a client user reads it all and changes nothing", async () => {
@@ -297,6 +300,8 @@ describe("portal access page", () => {
         },
       });
       renderAt(api);
+      // Staging, 2026-12-01: each site is a card; its form opens in a side sheet.
+      await userEvent.click(await screen.findByTestId("vault-tile-site-supplier"));
       const offer = await screen.findByTestId("vault-browser-offer-supplier");
       expect(within(offer).getByTestId("vault-browser-tier")).toHaveTextContent("Low risk");
       expect(offer).toHaveTextContent("Changes need your approval unless you allow them.");
@@ -305,8 +310,10 @@ describe("portal access page", () => {
       await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
       await userEvent.click(submit);
       await waitFor(() => expect(posts).toEqual([{ site: "supplier" }]));
+      await waitFor(() => expect(screen.queryByTestId("vault-sheet")).toBeNull());
       // An authenticator site asks for its setup link, as a hidden field.
-      const orders = screen.getByTestId("vault-browser-offer-orders");
+      await userEvent.click(screen.getByTestId("vault-tile-site-orders"));
+      const orders = await screen.findByTestId("vault-browser-offer-orders");
       expect(orders).toHaveTextContent("Every change needs approval.");
       const link = within(orders).getByTestId("vault-browser-authenticator");
       expect(link).toHaveAttribute("type", "password");
@@ -336,6 +343,7 @@ describe("portal access page", () => {
         },
       });
       renderAt(api);
+      await userEvent.click(await screen.findByTestId("vault-tile-site-airline"));
       const offer = await screen.findByTestId("vault-browser-offer-airline");
       await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
       const submit = within(offer).getByTestId("vault-browser-setup-submit");
