@@ -93,15 +93,16 @@ export function serviceChipState(status: string): ChipState {
 // web of cells with a spark of electricity bouncing from one to the next, each cell lighting as it
 // arrives. Slate moves; the web stays in the faint line colour. Still with reduced motion.
 
+// Owner, 2026-12-01: "make the circle less regular, just a bit".
 const CUE_CELLS: readonly (readonly [number, number])[] = [
-  [5, 8.4],
-  [10.6, 4.4],
-  [17.6, 5.6],
-  [19.8, 12.8],
-  [15.4, 19.2],
-  [8, 18.8],
-  [4, 13.6],
-  [12.4, 11.6],
+  [5.6, 7.8],
+  [10, 4.9],
+  [18.1, 4.9],
+  [19.3, 13.6],
+  [16.2, 18.4],
+  [8.4, 19.8],
+  [3.7, 14.5],
+  [12.9, 11],
 ];
 const CUE_LINKS: readonly (readonly [number, number])[] = [
   [0, 1],
