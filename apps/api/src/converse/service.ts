@@ -182,6 +182,7 @@ export function transcriptOf(rows: ReachOutRow[]): ConverseLine[] {
         text: reply.text,
         at: reply.at,
         sourceId: reply.rawRecordId ?? r.id,
+        ...(reply.documents?.length ? { documents: reply.documents } : {}),
       });
     }
   }

@@ -968,6 +968,8 @@ export interface ConversationResult {
   declined?: true;
   /** The records it rests on: its messages and replies (invariant 10). */
   sources?: string[];
+  /** Owner, 2026-12-01: the documents the person sent during it (a quote's PDF), ids only. */
+  documents?: string[];
   /**
    * `failed`: the conversation stopped part-way (a turn that failed, a step it couldn't take) and
    * can be taken up again where it stopped: asked again with a `wake`, its next turn is tried and

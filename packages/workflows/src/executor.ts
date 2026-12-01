@@ -3722,6 +3722,8 @@ class Executor {
       summary: result.summary,
       conversationId: result.conversationId,
       ...(result.sources?.length ? { sources: result.sources } : {}),
+      // Owner, 2026-12-01 (R-cea57b): the documents they sent, for a later step to read.
+      ...(result.documents?.length ? { documents: result.documents } : {}),
     };
     if (result.declined === true) {
       // A message wasn't approved, or a person ended it: the step's approval `onReject`.

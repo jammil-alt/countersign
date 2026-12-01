@@ -121,6 +121,8 @@ export const ConverseLine = z.object({
   at: z.string().nullable(),
   /** The reach-out of our message; the raw record (or thread message) of theirs. */
   sourceId: z.string().nullable(),
+  /** Theirs: the documents their reply came with (a quote's PDF), ids only (owner, 2026-12-01). */
+  documents: z.array(z.string()).optional(),
 });
 export type ConverseLine = z.infer<typeof ConverseLine>;
 

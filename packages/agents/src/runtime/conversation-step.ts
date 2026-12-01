@@ -292,7 +292,16 @@ async function endedResult(
   const { step } = input;
   const who = out.who?.name ?? "them";
   const by = CHANNEL_WORDS[step.channel];
-  const base = { conversationId: id, sources: out.sources };
+  // Owner, 2026-12-01 (R-cea57b): what they sent comes with the step's output (a quote's PDF),
+  // so a later step reads it; the conversation itself only had their words.
+  const documents = [
+    ...new Set(out.transcript.flatMap((l) => (l.direction === "in" ? (l.documents ?? []) : []))),
+  ];
+  const base = {
+    conversationId: id,
+    sources: out.sources,
+    ...(documents.length > 0 ? { documents } : {}),
+  };
 
   // Owner, 2026-11-27: a Sandbox test run with people in it really talks, with its test person
   // (the engine checks it against the run's own row).

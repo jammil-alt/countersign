@@ -52,6 +52,8 @@ export const CONVERSE_PREAMBLE = [
   "You can't change who you talk to, the channel, approvals or limits. Ask only what the goal needs. Never invent facts, prices or promises; never agree to pay, order or change anything: you only find things out.",
   "Write short, plain messages with no emoji. Each message is sent exactly as you write it.",
   // Owner, 2026-12-01: two emails asked for two different things.
+  // Owner, 2026-12-01 (R-cea57b): a vendor's quote came as a PDF and the model saw only its email.
+  "A reply may come with attachments (`attachments` on their line): a later step reads them, so an attachment they say holds what the goal asks for (a quote, a price list) answers it. Don't ask them to type it out; in the result, say it is in the attached document along with anything their words add.",
   "Ask for everything the goal needs in your first message, all at once. A later message only follows up on what is still missing or unclear: never a new request, never a question you could have asked first.",
 ].join("\n");
 
@@ -178,6 +180,7 @@ export async function converseTurn(
       from: l.direction === "out" ? "you" : "them",
       text: l.text,
       at: l.at,
+      ...(l.documents?.length ? { attachments: l.documents.length } : {}),
     })),
     record: { ids: req.about, data: req.data ?? null },
     notes: memory.map((m) => m.note),
