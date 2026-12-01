@@ -40,6 +40,7 @@ import {
   CardGo,
   EmptyState,
   ErrorNotice,
+  IdCopy,
   PageHeader,
   Tag,
 } from "../../ui/primitives";
@@ -356,6 +357,7 @@ function AgentCard({ service: s, tools }: { service: Service; tools: string[] })
           {s.description ? (
             <span className="line-clamp-2 text-sm text-ink-muted">{s.description}</span>
           ) : null}
+          <IdCopy id={s.id} plain testId={`home-agent-id-${s.id}`} />
         </span>
         <CardGo />
       </span>

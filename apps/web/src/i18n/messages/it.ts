@@ -2654,6 +2654,7 @@ export const it: Messages = {
   "agent.recentRuns": "Esecuzioni recenti",
   "agent.allRuns": "Tutte le esecuzioni",
   "agent.actionItems": "Da fare",
+  "agent.actionAsked": "Chiesto il {date}",
   "agent.noActionItems": "Niente di {name} aspetta te.",
   "agent.documents": "Documenti",
   "agent.documentsAll": "Tutti i documenti",

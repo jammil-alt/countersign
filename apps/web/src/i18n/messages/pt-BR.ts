@@ -2643,6 +2643,7 @@ export const ptBR: Messages = {
   "agent.recentRuns": "Execuções recentes",
   "agent.allRuns": "Todas as execuções",
   "agent.actionItems": "Pendências",
+  "agent.actionAsked": "Pedido em {date}",
   "agent.noActionItems": "Nada de {name} espera por você.",
   "agent.documents": "Documentos",
   "agent.documentsAll": "Todos os documentos",
