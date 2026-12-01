@@ -789,6 +789,50 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(j(live.json).agent.liveVersionId).toBe(r.data().version.id);
   });
 
+  // Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1).
+  it("sets a hand-off to wait for the reply with agent_edit", async () => {
+    const bundle = testBundle("MCP waiter");
+    bundle.workflows = [
+      {
+        ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+        slug: "wait",
+        name: "Wait",
+        workflow: v5Workflow([]),
+      },
+    ];
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-waiter",
+      bundle,
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).agent.id as string;
+    const hand = {
+      id: "s_hand",
+      kind: "handoff",
+      name: "Set up the vendor",
+      to: { agent: "vendor-manager", step: "s_match" },
+      input: { vendorName: "{{trigger.vendor}}" },
+    };
+    await ok("agent_edit", {
+      agent: id,
+      ops: [
+        { op: "add", step: hand, at: { before: "end" } },
+        { op: "set", step: "s_hand", set: { wait: { after: "14 days", ifNoAnswer: "proceed" } } },
+      ],
+    });
+    let r = await ok("agent_steps", { agent: id });
+    const step = r
+      .data()
+      .workflows[0].steps.find((s: { settings: { id: string } }) => s.settings.id === "s_hand");
+    expect(step.settings.wait).toEqual({ after: "14 days", ifNoAnswer: "proceed" });
+    // A wait that isn't a duration is refused.
+    r = await tool("agent_edit", {
+      agent: id,
+      ops: [{ op: "set", step: "s_hand", set: { "wait.after": "soon" } }],
+    });
+    expect(r.text).toContain("invalid_workflow");
+  });
+
   it("finds and calls the back office's routes: reads at once, draft writes at once, others with a confirm", async () => {
     let r = await ok("ops_routes", { find: "pause" });
     const pause = r.data().find((x: { name: string }) => x.name === "opsPause");

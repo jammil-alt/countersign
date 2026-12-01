@@ -116,6 +116,12 @@ export type RunTrigger =
        * durable name, told when this run ends (core `OWNER_CALL_TRIGGER`, `readOwnerCall`).
        */
       ownerCallOf?: { runId: string; nodeId: string };
+      /**
+       * Hand off and wait (2026-12-01): the hand-off step waits for this run's reply, so its end
+       * tells `fromRunId` (core `handoffReplyEventType`). The reply resumes that run; it starts
+       * none, so it counts toward no depth.
+       */
+      reply?: true;
     };
 
 // v0.12 W2-E
@@ -515,6 +521,8 @@ export interface HandoffAsk {
   };
   to: { agent: string; step: string };
   input: unknown;
+  /** Hand off and wait: the step waits for the run's reply (the run's trigger says so). */
+  reply?: boolean | undefined;
 }
 
 /**
@@ -572,6 +580,7 @@ export async function handoffRunRequest(
         at: ask.to.step,
         fromAgentId: ask.from.agentId,
         fromStep: ask.from.nodeId,
+        ...(ask.reply ? { reply: true as const } : {}),
       },
       payload,
     },
@@ -647,6 +656,7 @@ export async function selfHandoffRunRequest(
         at: ask.to.step,
         fromAgentId: ask.from.agentId,
         fromStep: ask.from.nodeId,
+        ...(ask.reply ? { reply: true as const } : {}),
       },
       payload,
     },

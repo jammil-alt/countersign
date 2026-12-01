@@ -13,7 +13,15 @@ import { Duration } from "../duration";
 import { StepReview } from "../oversight/decision";
 import { COLLECT_ITEMS_MAX, CollectItem } from "../process/collect";
 import { ReshapeMapping } from "../process/reshape";
-import { Checks, CollectEscalation, Deadline, NotifyCheck, OnError, Who } from "../process/schema";
+import {
+  Checks,
+  CollectEscalation,
+  Deadline,
+  HandoffWait,
+  NotifyCheck,
+  OnError,
+  Who,
+} from "../process/schema";
 import { NodeId, SkillRef, Slug, TemplateObject, TemplateString, ToolId } from "../schemas/common";
 import { ApprovalRequirement } from "../schemas/permissions";
 import { Rules } from "../schemas/rules";
@@ -264,6 +272,8 @@ export const HandoffStep = z.object({
     workflow: Slug.optional(),
   }),
   input: TemplateObject.default({}),
+  /** Hand off and wait (2026-12-01): pause until the run it starts replies (`HandoffWait`). */
+  wait: HandoffWait.optional(),
 });
 export type HandoffStep = z.infer<typeof HandoffStep>;
 

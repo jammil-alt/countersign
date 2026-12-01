@@ -523,6 +523,7 @@ export function HandoffForm(props: StepFormProps<Of<"handoff">>) {
   const mine = step.to.agent === "@self";
   // A step of this agent's own workflow, or (another agent) written as its id.
   const own = flatIds(env.workflow.steps);
+  const target = mine ? undefined : env.agents?.find((a) => a.slug === step.to.agent);
   const set = (to: Partial<Of<"handoff">["to"]>) =>
     props.onChange({ ...step, to: { ...step.to, ...to } });
   return (
@@ -544,21 +545,80 @@ export function HandoffForm(props: StepFormProps<Of<"handoff">>) {
           ))}
         </SmallSelect>
       </Field>
-      {mine ? (
+      {mine || target ? (
         <Row label="At step">
           <SmallSelect
             aria-label="At step"
             value={step.to.step}
             onChange={(e) => set({ step: e.target.value })}
           >
-            <option value="">Its first step</option>
-            {own.map((s) => (
+            <option value="">{mine ? "Its first step" : "Pick a step"}</option>
+            {(mine ? own : (target?.steps ?? [])).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name || s.id}
               </option>
             ))}
           </SmallSelect>
         </Row>
+      ) : null}
+      <HandoffWaitFields
+        wait={step.wait}
+        onChange={(wait) => {
+          const { wait: _, ...rest } = step;
+          props.onChange(wait ? { ...rest, wait } : rest);
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Hand off and wait (owner, 2026-12-01): pause this run until the run it starts ends, for at most
+ * a while, and what then. The reply's fields come after it as this step's output.
+ */
+function HandoffWaitFields({
+  wait,
+  onChange,
+}: {
+  wait: Of<"handoff">["wait"];
+  onChange: (wait: Of<"handoff">["wait"]) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="flex items-center gap-2 border border-line px-3 py-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          checked={wait !== undefined}
+          onChange={(e) =>
+            onChange(e.target.checked ? { after: "7 days", ifNoAnswer: "stop" } : undefined)
+          }
+          aria-label="Wait for the reply"
+          data-testid="handoff-wait"
+        />
+        Wait for the reply
+      </label>
+      {wait ? (
+        <>
+          <DurationPicker
+            label="Wait at most"
+            field="wait.after"
+            testId="handoff-wait-after"
+            value={wait.after}
+            onChange={(after) => onChange({ ...wait, after })}
+          />
+          <Row label="If no reply by then">
+            <SmallSelect
+              aria-label="If no reply by then"
+              value={wait.ifNoAnswer}
+              onChange={(e) =>
+                onChange({ ...wait, ifNoAnswer: e.target.value as "stop" | "proceed" })
+              }
+            >
+              <option value="stop">Stop the run</option>
+              <option value="proceed">Go on without it</option>
+            </SmallSelect>
+          </Row>
+        </>
       ) : null}
     </div>
   );

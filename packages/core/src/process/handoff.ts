@@ -3,6 +3,7 @@
 // versions; the builder gets the same list from the server, so both validate with the same facts.
 
 import type { JsonSchema } from "../schemas/common";
+import type { Field } from "../steps/schema";
 import { collectRefs } from "../template/template";
 import type { TypingContext } from "../template/typer";
 import { stepInputSchema } from "./reshape";
@@ -30,6 +31,26 @@ export interface HandoffAgent {
   workflow: string | null;
   /** That process's top-level steps, in order; empty without a live version. */
   steps: HandoffTargetStep[];
+  /**
+   * Hand off and wait (2026-12-01): the fields of that workflow's declared outputs, once each by
+   * name: what a waiting hand-off's step hands on, beside `status` and `runId`.
+   */
+  outputs?: Field[] | undefined;
+}
+
+/** The fields of a workflow's declared outputs, once each by name (the first wins). */
+export function declaredOutputFields(outputs: readonly { fields: readonly Field[] }[]): Field[] {
+  const seen = new Set<string>();
+  const out: Field[] = [];
+  for (const o of outputs) {
+    if (!Array.isArray(o?.fields)) continue;
+    for (const f of o.fields) {
+      if (seen.has(f.name)) continue;
+      seen.add(f.name);
+      out.push(f);
+    }
+  }
+  return out;
 }
 
 /** The kinds a hand-off can start at: work steps, which take an input. */

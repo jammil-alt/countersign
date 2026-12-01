@@ -286,7 +286,13 @@ function loadOne(
     case "wait":
       return { ...base, kind: "wait", for: step.for } as processes.Step;
     case "handoff":
-      return { ...base, kind: "handoff", to: step.to, input: step.input } as processes.Step;
+      return {
+        ...base,
+        kind: "handoff",
+        to: step.to,
+        input: step.input,
+        ...(step.wait ? { wait: step.wait } : {}),
+      } as processes.Step;
     case "end":
       // Its outputs are delivered by the executor (`Executor.end`), then it ends the run as a Stop.
       return { ...base, kind: "stop", status: step.status } as processes.Step;

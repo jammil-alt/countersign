@@ -1078,6 +1078,22 @@ describe("loading a v5 workflow", () => {
     expect(loaded.process.steps[0]).toMatchObject({ kind: "skill", agent: "reader" });
   });
 
+  it("loads a Hand off that waits with its wait (Hand off and wait, 2026-12-01)", () => {
+    const hand = {
+      id: "s_hand",
+      kind: "handoff",
+      name: "Set up the vendor",
+      to: { agent: "vendor-manager", step: "s_match" },
+      input: { vendorName: "{{trigger.vendor}}" },
+      wait: { after: "14 days" },
+    };
+    const loaded = loadStepModel(wf([hand, end()]), () => undefined);
+    expect(loaded.process.steps[0]).toMatchObject({
+      kind: "handoff",
+      wait: { after: "14 days", ifNoAnswer: "stop" },
+    });
+  });
+
   // Staging, 2026-11-27: a Contact step's field with an `about` couldn't start its conversation.
   it("asks a Contact step's output fields by their types, never by what they mean", () => {
     const contact = {

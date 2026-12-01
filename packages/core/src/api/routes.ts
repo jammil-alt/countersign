@@ -657,6 +657,8 @@ export const HandoffAgentView = z.object({
       ids: z.array(z.string()),
     }),
   ),
+  /** Hand off and wait (2026-12-01): its workflow's declared outputs' fields. */
+  outputs: StepFields.optional(),
 });
 
 export const PortalRunSummary = z.object({

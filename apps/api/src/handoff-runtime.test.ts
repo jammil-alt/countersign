@@ -5,7 +5,7 @@
 // target started); a test run starts nothing.
 
 import { TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { bundleHash } from "@countersign/core";
+import { bundleHash, handoffReplyEventType } from "@countersign/core";
 import { agent, agentVersion, connection, event, run, stepRun } from "@countersign/db";
 import { FakeModel } from "@countersign/llm";
 import { and, eq, inArray } from "drizzle-orm";
@@ -373,6 +373,85 @@ describe.skipIf(!h)("hand-off steps in apps/api", () => {
     const failing = params();
     expect(await twice(failing)).toMatchObject({ status: "failed" });
     expect(await endsOf(failing.runId)).toEqual([{ type: "run.failed" }]);
+  });
+
+  // Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1).
+  it("waits for the reply: the run it started ends, its End's fields come back, the caller resumes", async () => {
+    const manager = await clientAgent(
+      "vendor-manager",
+      "Vendor manager",
+      v5Workflow(
+        [
+          read("match", "Match the vendor", { nameContains: "{{trigger.name}}" }),
+          { id: "end", kind: "end", name: "Reply", outputs: ["out-vendor"] },
+        ],
+        {
+          outputs: [
+            // biome-ignore lint/suspicious/noExplicitAny: a whole declared output, as stored.
+            <any>{
+              id: "out-vendor",
+              name: "The vendor",
+              kind: "pass_on",
+              fields: [
+                { name: "vendorId", type: "text", required: true },
+                { name: "qboVendorId", type: "text", required: true },
+              ],
+              passOn: { output: { vendorId: "v-1", qboVendorId: "58" } },
+            },
+          ],
+        },
+      ),
+    );
+    const waiting = await version(
+      ids.clerk,
+      200,
+      "AP bill clerk",
+      v5Workflow(
+        [
+          {
+            id: "hand",
+            name: "Set up the vendor",
+            kind: "handoff",
+            to: { agent: "vendor-manager", step: "match" },
+            input: { nameContains: "{{trigger.vendor}}" },
+            wait: { after: "14 days" },
+          },
+          read("after", "Book it", { nameContains: "{{steps.hand.output.vendorId}}" }),
+        ],
+        { triggers: [MANUAL] },
+      ),
+    );
+    const p = params({ agentVersionId: waiting });
+    // While the caller waits, the run it started runs to its End.
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      const [child] = startedFrom(p.runId);
+      if (!child) throw new Error("nothing was handed off");
+      expect(type).toBe(handoffReplyEventType(child.runId));
+      expect(child.trigger).toMatchObject({ reply: true, depth: 1 });
+      expect(await go(child)).toMatchObject({ status: "succeeded" });
+      // Its end told the run that waits.
+      expect(H.instances.events).toContainEqual({
+        runId: p.runId,
+        event: { type: handoffReplyEventType(child.runId), payload: {} },
+      });
+      return {};
+    });
+    expect(await executeRun(deps(), p, cloudflareStepRunner(step))).toEqual(ended());
+    const [child] = startedFrom(p.runId);
+    expect(child?.agentId).toBe(manager.id);
+    const rows = await rowsOf(p.runId);
+    const hand = rows.find((r) => r.nodeId === "hand");
+    expect(hand).toMatchObject({
+      status: "succeeded",
+      output: {
+        runId: child?.runId,
+        status: "succeeded",
+        vendorId: "v-1",
+        qboVendorId: "58",
+      },
+    });
+    expect(hand?.summary).toMatch(/^Vendor manager replied \(run R-[0-9a-f]{6}\)$/);
+    expect(rows.find((r) => r.nodeId === "after")?.input).toEqual({ nameContains: "v-1" });
   });
 
   it("a finish landing after the run was cancelled leaves it cancelled, with no event", async () => {
