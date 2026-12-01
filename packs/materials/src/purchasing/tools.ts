@@ -921,7 +921,7 @@ export const poDocument = defineTool({
 export const backfillFromBillsTool = defineTool({
   id: "materials.backfill-from-bills",
   description:
-    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other line, account lines (an amount on an expense account) included, is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one (an account line gets none and is recorded at its amount). Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue.",
+    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other line, account lines (an amount on an expense account) included, is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one (an account line gets none and is recorded at its amount). Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue. With `listOnly`, records nothing and lists in unrecordedBills the bills with lines not recorded yet (its transaction, vendor, number and attached documents).",
   sideEffect: "internal",
   entity: "vendor_item",
   summary:
@@ -951,6 +951,8 @@ export const backfillFromBillsTool = defineTool({
         )
         .max(500)
         .optional(),
+      // AP agents (2026-12-01): list the bills with lines not recorded yet, recording nothing.
+      listOnly: z.boolean().optional(),
     })
     .refine((v) => v.from <= v.to, { message: "`from` is after `to`" }),
   output: z.object({
@@ -973,6 +975,18 @@ export const backfillFromBillsTool = defineTool({
     skipped: z.number(),
     newItemLines: z.array(NewItemLineOut),
     newItemLineCount: z.number(),
+    unrecordedBills: z.array(
+      z.object({
+        transactionId: z.string(),
+        qboId: z.string(),
+        vendorId: z.string(),
+        vendorName: z.string().nullable(),
+        docNumber: z.string().nullable(),
+        txnDate: z.string().nullable(),
+        lineCount: z.number(),
+        documentIds: z.array(z.string()),
+      }),
+    ),
     next: z.string().nullable(),
     sources: z.array(z.string()),
   }),

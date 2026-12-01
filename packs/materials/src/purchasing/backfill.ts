@@ -16,6 +16,7 @@ import {
   type Db,
   docExtraction,
   docLine,
+  document,
   rawRecord,
   type Tx,
   transaction,
@@ -50,6 +51,22 @@ export interface BackfillAnswer {
   catalogItemId?: string | null | undefined;
 }
 
+/** A synced bill with lines not recorded yet (`listOnly`). */
+export interface UnrecordedBill {
+  transactionId: string;
+  /** QuickBooks' id for the bill. */
+  qboId: string;
+  vendorId: string;
+  vendorName: string | null;
+  /** The bill's number (QuickBooks' DocNumber), or null. */
+  docNumber: string | null;
+  txnDate: string | null;
+  /** Item and account lines not recorded yet. */
+  lineCount: number;
+  /** Its attachments as documents, as `docs.qbo_bills` gives them. */
+  documentIds: string[];
+}
+
 export interface BackfillResult {
   from: string;
   to: string;
@@ -76,6 +93,8 @@ export interface BackfillResult {
    */
   newItemLines: NewItemLine[];
   newItemLineCount: number;
+  /** `listOnly`: the bills in the range with lines not recorded yet; empty otherwise. */
+  unrecordedBills: UnrecordedBill[];
   /** Where the next call starts when there are more bills in the range; null when done. */
   next: string | null;
   sources: string[];
@@ -189,8 +208,13 @@ export async function backfillFromBills(
     // makes a master item now, so every line it can't match by id is listed either way.
     newMasterItems?: "create" | "list" | undefined;
     answers?: readonly BackfillAnswer[] | undefined;
+    /** Lists the bills with lines not recorded yet and records nothing. */
+    listOnly?: boolean | undefined;
   },
 ): Promise<BackfillResult> {
+  if (input.listOnly && (input.answers?.length ?? 0) > 0) {
+    throw new PurchasingError("invalid", "list the bills, or record answers: not both");
+  }
   const limit = Math.min(Math.max(input.limit ?? BACKFILL_DEFAULT_LIMIT, 1), 500);
   const cursor = readCursor(input.after);
   const by = ctx.userId ? { userId: ctx.userId } : { agentVersionId: ctx.agentVersionId };
@@ -210,6 +234,7 @@ export async function backfillFromBills(
     skipped: 0,
     newItemLines: [],
     newItemLineCount: 0,
+    unrecordedBills: [],
     next: null,
     sources: [],
   };
@@ -514,6 +539,31 @@ export async function backfillFromBills(
       const bill = readBill(b.raw);
       if (!bill) continue;
       out.bills++;
+      // AP agents (2026-12-01): list mode reads the same lines with the same rules (a line
+      // recorded, a bill booked from a registered invoice) and records nothing.
+      if (input.listOnly) {
+        const open = (bill.Line ?? []).filter(
+          (l, i) =>
+            (l.DetailType === "ItemBasedExpenseLineDetail" ||
+              l.DetailType === "AccountBasedExpenseLineDetail") &&
+            !registered.has(b.t.id) &&
+            !recorded.has(`${b.t.id}:${lineIdOf(l, i)}`),
+        ).length;
+        if (open > 0) {
+          out.unrecordedBills.push({
+            transactionId: b.t.id,
+            qboId: bill.Id,
+            vendorId: b.t.vendorId as string,
+            vendorName: b.vendorName,
+            docNumber: bill.DocNumber ?? null,
+            txnDate: b.t.txnDate,
+            lineCount: open,
+            documentIds: [],
+          });
+          out.sources.push(b.raw.id);
+        }
+        continue;
+      }
       const currency = (bill.CurrencyRef?.value ?? "USD").toUpperCase();
       for (const [i, l] of (bill.Line ?? []).entries()) {
         const isAccount = l.DetailType === "AccountBasedExpenseLineDetail";
@@ -574,6 +624,24 @@ export async function backfillFromBills(
         }
       }
       out.sources.push(b.raw.id);
+    }
+    // Each listed bill's attachments, as `docs.qbo_bills` finds them (its documents).
+    if (out.unrecordedBills.length > 0) {
+      const docs = await tx
+        .select({ id: document.id, transactionId: document.transactionId })
+        .from(document)
+        .where(
+          and(
+            eq(document.tenantId, ctx.tenantId),
+            inArray(
+              document.transactionId,
+              out.unrecordedBills.map((u) => u.transactionId),
+            ),
+          ),
+        );
+      for (const u of out.unrecordedBills) {
+        u.documentIds = docs.filter((d) => d.transactionId === u.transactionId).map((d) => d.id);
+      }
     }
     return out;
   });
