@@ -65,6 +65,12 @@ export const STANDARD_UOMS = [
   "each",
   "gallon",
   "quart",
+  // AP agents (2026-12-01): an `other` item billed by the day, hour, month or load keeps that
+  // unit, so a rate's price is compared per day or hour (invariant 7).
+  "day",
+  "hour",
+  "month",
+  "load",
 ] as const;
 export type StandardUom = (typeof STANDARD_UOMS)[number];
 
