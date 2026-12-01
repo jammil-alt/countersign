@@ -136,7 +136,7 @@ export async function contractCheckFor(
   lines: readonly Observation[],
   vendorItemOf: ReadonlyMap<string | null, string | null>,
   names: (catalogItemId: string) => Names,
-  /** Each doc line's wording, to tell an overtime line. */
+  /** Each doc line's wording: it names the rate rules that hold on the line. */
   descriptions: ReadonlyMap<string | null, string> = new Map(),
 ): Promise<ReturnType<typeof checkContract> | null> {
   const contracts = await vendorContracts(tx, tenantId, doc.vendorId);
@@ -155,21 +155,19 @@ export async function contractCheckFor(
     vendorName: doc.vendorName,
     contracts,
     // DECISION: the line's own vendor item when it is on the contract and its price converts to
-    // the line's unit, else one of the item's whose price converts (invariant 7); else one that
-    // doesn't, so the line is listed as unchecked rather than as not on the contract.
+    // the line's unit, else the item's agreed prices that convert (invariant 7), then those that
+    // don't, so a line with none that converts is listed as unchecked, not as off the contract.
     agreedFor: (o, c) => {
       const list = agreed.filter(
         (p) => p.contractId === c.id && p.catalogItemId === o.catalogItemId,
       );
       const own = vendorItemOf.get(o.docLineId);
       const converts = (p: (typeof list)[number]) => agreedPriceStd(p, o.standardUom) !== null;
-      return (
-        list.find((p) => p.vendorItemId === own && converts(p)) ??
-        list.find(converts) ??
-        list.find((p) => p.vendorItemId === own) ??
-        list[0] ??
-        null
-      );
+      // §1.254: the line's own vendor item when it converts; else every agreed price of the item,
+      // those that convert first, for the check to take the one whose rate fits the line.
+      const mine = list.find((p) => p.vendorItemId === own && converts(p));
+      if (mine) return mine;
+      return [...list.filter(converts), ...list.filter((p) => !converts(p))];
     },
     hasPrices: (c) => agreed.some((p) => p.contractId === c.id),
     invoice: {

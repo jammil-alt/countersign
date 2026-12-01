@@ -13,6 +13,8 @@ import {
   type ExpenseTerm,
   type FreightTerm,
   type OtherTerm,
+  type RateRule,
+  type RateRuleKind,
   vendorContract,
   vendorItem,
 } from "../schema";
@@ -45,7 +47,8 @@ export function contractTerms(r: ContractRow) {
     terminationNoticeDays: r.terminationNoticeDays,
     priceHoldUntil: r.priceHoldUntil,
     maxIncreasePct: r.maxIncreasePct,
-    overtimeMultiplier: r.overtimeMultiplier,
+    rateRules: r.rateRules,
+    multiplierCap: r.multiplierCap,
     minBillableHours: r.minBillableHours,
     notToExceedAmount: r.notToExceedAmount,
     expenses: r.expenses,
@@ -141,13 +144,65 @@ export interface ContractInput {
   terminationNoticeDays?: number | null | undefined;
   priceHoldUntil?: string | null | undefined;
   maxIncreasePct?: string | null | undefined;
-  overtimeMultiplier?: string | null | undefined;
+  /** Rate rules as read: the items each applies to by their names or SKUs on the contract. */
+  rateRules?: readonly RateRuleInput[] | undefined;
+  multiplierCap?: string | null | undefined;
   minBillableHours?: string | null | undefined;
   notToExceedAmount?: string | null | undefined;
   expenses?: ExpenseTerm | undefined;
   expensesMarkupPct?: string | null | undefined;
   coversAllItems?: boolean | undefined;
   otherTerms?: readonly OtherTerm[] | undefined;
+}
+
+/** A rate rule as the contract reading gives it: `appliesTo` names the contract's items. */
+export interface RateRuleInput {
+  kind: RateRuleKind;
+  name: string;
+  value: string;
+  words?: readonly string[] | undefined;
+  states?: readonly string[] | undefined;
+  appliesTo?: readonly string[] | undefined;
+}
+
+/**
+ * The rules with their items named by vendor item id: each name or SKU in `appliesTo` matched,
+ * case and spacing aside, to an item saved with the contract. A name that matches none is listed.
+ */
+// DECISION: a rule names items as the contract does ("Standard labor", "Trip charge — Zone 1"); an
+// unmatched name is listed for the person approving the save, never guessed. A rule whose names
+// all miss keeps no items, so it applies to the rates per hour or day only.
+export function resolveRateRules(
+  rules: readonly RateRuleInput[],
+  rows: readonly { sku: string | null; name: string | null; vendorItemId: string | null }[],
+): { rules: RateRule[]; unmatched: string[] } {
+  const norm = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  const unmatched: string[] = [];
+  const out = rules.map((r) => {
+    const ids = new Set<string>();
+    for (const name of r.appliesTo ?? []) {
+      const hits = rows.filter(
+        (row) =>
+          row.vendorItemId !== null &&
+          [row.sku, row.name].some((v) => v !== null && norm(v) === norm(name)),
+      );
+      if (hits.length === 0) unmatched.push(`${r.name}: ${name}`);
+      for (const h of hits) ids.add(h.vendorItemId as string);
+    }
+    return {
+      kind: r.kind,
+      name: r.name.trim().slice(0, 100),
+      value: dec(r.value).toString(),
+      words: [...new Set((r.words ?? []).map((w) => w.trim().slice(0, 40)).filter(Boolean))],
+      states: [...new Set((r.states ?? []).map((st) => st.trim().toUpperCase()))],
+      vendorItemIds: [...ids],
+    };
+  });
+  return { rules: out, unmatched };
 }
 
 export interface SaveContractInput {
@@ -167,6 +222,8 @@ export interface SaveContractInput {
 
 export interface SavedContract {
   contract: ContractRow;
+  /** Items a rate rule names that the contract's items don't have ("Weekend: Standard labor"). */
+  unmatchedRateItems: string[];
   created: boolean;
   vendorId: string;
   vendorName: string;
@@ -232,7 +289,7 @@ export async function saveContract(tx: Tx, input: SaveContractInput): Promise<Sa
     terminationNoticeDays: c.terminationNoticeDays ?? null,
     priceHoldUntil: c.priceHoldUntil ?? null,
     maxIncreasePct: c.maxIncreasePct ? dec(c.maxIncreasePct).toFixed(2) : null,
-    overtimeMultiplier: c.overtimeMultiplier ? dec(c.overtimeMultiplier).toFixed(2) : null,
+    multiplierCap: c.multiplierCap ? dec(c.multiplierCap).toFixed(2) : null,
     minBillableHours: c.minBillableHours ? dec(c.minBillableHours).toFixed(2) : null,
     notToExceedAmount: c.notToExceedAmount ? toNumeric(c.notToExceedAmount) : null,
     // DECISION: a markup with no percent reads as the contract not saying (the check would refuse
@@ -285,8 +342,16 @@ export async function saveContract(tx: Tx, input: SaveContractInput): Promise<Sa
     testRun: false,
     contractId: row.id,
   });
+  // §1.254: the rate rules once the contract's items have ids.
+  const rates = resolveRateRules(c.rateRules ?? [], prices.rows);
+  const [saved] = await tx
+    .update(vendorContract)
+    .set({ rateRules: rates.rules })
+    .where(and(eq(vendorContract.id, row.id), eq(vendorContract.tenantId, tenantId)))
+    .returning();
   return {
-    contract: row,
+    contract: saved ?? row,
+    unmatchedRateItems: rates.unmatched,
     created: !existing,
     vendorId: vendorRow.id,
     vendorName: vendorRow.name,

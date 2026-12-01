@@ -9,12 +9,12 @@ import { alert, closeDb, createDb, type Db } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { matchLine } from "../catalog/match";
+import { decideLine, matchLine } from "../catalog/match";
 import { latestMatch } from "../catalog/store";
 import { checkPrices } from "../pricing/check";
 import { recordPrices } from "../pricing/record";
 import { priceSettingsFrom } from "../pricing/rules";
-import { vendorContract, vendorItem } from "../schema";
+import { catalogItem, vendorContract, vendorItem } from "../schema";
 import {
   type InvoiceLine,
   type InvoiceOptions,
@@ -537,7 +537,7 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
           terminationNoticeDays: 30,
           priceHoldUntil: "2029-06-30",
           maxIncreasePct: "3",
-          overtimeMultiplier: "1.5",
+          multiplierCap: "2",
           minBillableHours: "2",
           notToExceedAmount: "250",
           expenses: "markup",
@@ -552,7 +552,7 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
       leadTimeDays: 10,
       autoRenew: true,
       maxIncreasePct: "3.00",
-      overtimeMultiplier: "1.50",
+      multiplierCap: "2.00",
       minBillableHours: "2.00",
       notToExceedAmount: "250.0000",
       expenses: "markup",
@@ -581,6 +581,160 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
     ]);
     expect(caps[2]).toEqual([
       expect.objectContaining({ severity: "critical", dollarImpact: "50.0000" }),
+    ]);
+  });
+
+  // §1.254: a field-service contract's rate rules, saved with their items and used on an invoice.
+  it("saves rate rules with their items and checks labor and trips by them", async () => {
+    const redline = await A.vendor("Redline Terminal Services");
+    const [labor, trip] = await t.db
+      .insert(catalogItem)
+      .values([
+        {
+          tenantId: A.tenantId,
+          category: "other",
+          canonicalName: "Field service labor",
+          standardUom: "hour",
+        },
+        {
+          tenantId: A.tenantId,
+          category: "other",
+          canonicalName: "Trip charge",
+          standardUom: "each",
+        },
+      ])
+      .returning({ id: catalogItem.id });
+    const saved = (await contractSave.run(
+      {
+        vendorId: redline,
+        contract: {
+          name: "RTS-KAS-0425",
+          effectiveFrom: "2027-01-01",
+          netDays: 45,
+          multiplierCap: "2",
+          rateRules: [
+            { kind: "multiplier", name: "Weekend", value: "1.5", words: ["weekend"] },
+            {
+              kind: "uplift",
+              name: "Prevailing wage",
+              value: "20",
+              states: ["ca"],
+              appliesTo: [
+                "Standard labor",
+                "Trip charge - Zone 1",
+                "TRP2140",
+                "PM flat - Financial class",
+              ],
+            },
+          ],
+        },
+        items: [
+          {
+            sku: "LAB105",
+            name: "Standard labor",
+            vendorUom: "hour",
+            listPrice: "105.00",
+            catalogItemId: labor?.id,
+          },
+          {
+            sku: "TRP195",
+            name: "Trip charge - Zone 1",
+            vendorUom: "each",
+            listPrice: "95.00",
+            catalogItemId: trip?.id,
+          },
+          {
+            sku: "TRP2140",
+            name: "Trip charge - Zone 2",
+            vendorUom: "each",
+            listPrice: "140.00",
+            catalogItemId: trip?.id,
+          },
+        ],
+      },
+      tools(A),
+    )) as {
+      contract: { rateRules: { name: string; states: string[]; vendorItemIds: string[] }[] };
+      unmatchedRateItems: string[];
+    };
+    // The uplift's items by name or SKU; a name the contract's items don't have is listed.
+    expect(saved.unmatchedRateItems).toEqual(["Prevailing wage: PM flat - Financial class"]);
+    expect(saved.contract.rateRules[1]).toMatchObject({ states: ["CA"] });
+    expect(saved.contract.rateRules[1]?.vendorItemIds).toHaveLength(3);
+    expect(saved.contract.rateRules[0]?.vendorItemIds).toEqual([]);
+
+    const doc = await A.invoiceDoc(
+      redline,
+      [
+        // Weekend in California: 105 × 1.5 × 1.2 = $189.
+        {
+          sku: "LAB105",
+          description: "Labor weekend - Fresno, CA 93721",
+          qty: "2",
+          uom: "HR",
+          unitPrice: "189.00",
+        },
+        // Zone 2 in California: 140 × 1.2 = $168.
+        {
+          sku: "TRP2140",
+          description: "Trip charge - Fresno CA",
+          qty: "1",
+          uom: "EA",
+          unitPrice: "168.00",
+        },
+      ],
+      { date: "2027-06-01", header: { invoiceNumber: "RTS-1001" } },
+    );
+    const other = await A.invoiceDoc(
+      redline,
+      // California's 20% on a line that names no state.
+      [
+        {
+          sku: "LAB105",
+          description: "Labor - corrective repair",
+          qty: "3",
+          uom: "HR",
+          unitPrice: "126.00",
+        },
+      ],
+      { date: "2027-06-02", header: { invoiceNumber: "RTS-1002" } },
+    );
+    // The catalog's rules are for millwork: a person places each service line on its item.
+    const placed: [string, string | undefined][] = [
+      [doc.lineIds[0] as string, labor?.id],
+      [doc.lineIds[1] as string, trip?.id],
+      [other.lineIds[0] as string, labor?.id],
+    ];
+    for (const [docLineId, catalogItemId] of placed) {
+      await decideLine(db, {
+        tenantId: A.tenantId,
+        docLineId,
+        userId: A.userId,
+        decision: "matched",
+        catalogItemId,
+        vendorId: redline,
+      });
+    }
+    const checked = [];
+    for (const d of [doc, other]) {
+      await recordPrices(db, pricing(A), { documentId: d.documentId });
+      checked.push(
+        await checkPrices(db, pricing(A), {
+          documentId: d.documentId,
+          settings: priceSettingsFrom({}),
+        }),
+      );
+    }
+    const [first, second] = checked;
+    expect(first?.checked).toBe(2);
+    expect(first?.alerts.filter((a) => a.catalogItemId !== null)).toEqual([]);
+    expect(second?.alerts.filter((a) => a.catalogItemId !== null)).toEqual([
+      expect.objectContaining({
+        kind: "rate_unverified",
+        dollarImpact: "63.0000",
+        title:
+          "Field service labor at Redline Terminal Services billed with Prevailing wage (CA), which the line doesn't show",
+      }),
     ]);
   });
 });

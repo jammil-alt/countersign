@@ -3,6 +3,7 @@
 // terms, each rule at its edge, and one dedupe key per alert as the decision says.
 
 import { describe, expect, it } from "vitest";
+import type { RateRule } from "../schema";
 import {
   agreedPriceStd,
   type ContractTerms,
@@ -264,49 +265,219 @@ describe("the contract rules", () => {
     expect(r.alerts).toEqual([]);
   });
 
-  it("checks an overtime line against the agreed rate times the multiplier", () => {
-    const rate = { ...BUNDLE, vendorUom: "hour", price: "80.0000", stdPerVendorUom: null };
-    const hours = (price: string, description: string) =>
-      checkContract({
-        vendorId: "v1",
-        vendorName: "Northline",
-        contracts: [{ ...C, overtimeMultiplier: "1.50" }],
-        agreedFor: () => rate,
-        hasPrices: () => true,
-        invoice: INVOICE,
-        lines: [obs({ standardUom: "hour", unitPriceStd: price, qtyStd: "4.0000" })],
-        names: () => names,
-        describe: () => description,
-      }).alerts;
-    // Time and a half at the agreed rate is no variance.
-    expect(hours("120.0000", "Lead installer, overtime")).toEqual([]);
-    // Billed above it: $10.00 an hour over on 4 hours.
-    const [over] = hours("130.0000", "Lead installer OT");
-    expect(over).toMatchObject({
-      kind: "above_contract",
-      dollarImpact: "40.0000",
-      title: "Baltic birch 3/4in above the agreed overtime rate at Northline",
-      facts: { overtime: true, overtimeMultiplier: "1.5000" },
+  // §1.254: the rate rules of a field-service contract (multipliers capped together, premiums,
+  // prevailing wage by state, an emergency trip), on the owner's test contract's numbers.
+  describe("rate rules", () => {
+    const LABOR = {
+      vendorItemId: "vi-labor",
+      catalogItemId: "item-labor",
+      price: "105.0000",
+      vendorUom: "hour",
+      stdPerVendorUom: null,
+    };
+    const PM_FIN = {
+      vendorItemId: "vi-pm-fin",
+      catalogItemId: "item-pm",
+      price: "165.0000",
+      vendorUom: "each",
+      stdPerVendorUom: null,
+    };
+    const PM_RET = {
+      vendorItemId: "vi-pm-ret",
+      catalogItemId: "item-pm",
+      price: "110.0000",
+      vendorUom: "each",
+      stdPerVendorUom: null,
+    };
+    const TRIP1 = {
+      vendorItemId: "vi-trip1",
+      catalogItemId: "item-trip",
+      price: "95.0000",
+      vendorUom: "each",
+      stdPerVendorUom: null,
+    };
+    const TRIP2 = {
+      vendorItemId: "vi-trip2",
+      catalogItemId: "item-trip",
+      price: "140.0000",
+      vendorUom: "each",
+      stdPerVendorUom: null,
+    };
+    const FUEL = {
+      vendorItemId: "vi-fuel",
+      catalogItemId: "item-fuel",
+      price: "8.5000",
+      vendorUom: "each",
+      stdPerVendorUom: null,
+    };
+    const PRICES = [LABOR, PM_FIN, PM_RET, TRIP1, TRIP2, FUEL];
+    const rule = (r: Partial<RateRule> & Pick<RateRule, "kind" | "name" | "value">): RateRule => ({
+      words: [],
+      states: [],
+      vendorItemIds: [],
+      ...r,
     });
-    // The same price on a regular line is $40.00 an hour over.
-    expect(hours("120.0000", "Lead installer")[0]).toMatchObject({
-      kind: "above_contract",
-      dollarImpact: "160.0000",
-    });
-    // No multiplier on the contract: an overtime line is checked against the rate itself.
-    expect(
-      checkContract({
+    const uplifted = ["vi-labor", "vi-pm-fin", "vi-pm-ret", "vi-trip1", "vi-trip2"];
+    const REDLINE: ContractTerms = {
+      ...C,
+      name: "RTS-KAS-0425",
+      paymentTerms: "Net 45",
+      netDays: 45,
+      earlyPayDiscountPct: null,
+      earlyPayDays: null,
+      freight: "unknown",
+      multiplierCap: "2.00",
+      rateRules: [
+        rule({
+          kind: "multiplier",
+          name: "After-hours",
+          value: "1.35",
+          words: ["after hours", "afterhours"],
+        }),
+        rule({
+          kind: "multiplier",
+          name: "Weekend",
+          value: "1.5",
+          words: ["weekend", "saturday", "sunday"],
+        }),
+        rule({ kind: "multiplier", name: "Holiday", value: "2", words: ["holiday"] }),
+        rule({ kind: "premium", name: "Same-day response", value: "25", words: ["same day"] }),
+        rule({ kind: "premium", name: "Emergency response", value: "50", words: ["emergency"] }),
+        rule({
+          kind: "multiplier",
+          name: "Emergency trip",
+          value: "1.5",
+          words: ["emergency"],
+          vendorItemIds: ["vi-trip1", "vi-trip2"],
+        }),
+        rule({
+          kind: "uplift",
+          name: "Prevailing wage",
+          value: "20",
+          states: ["CA"],
+          vendorItemIds: uplifted,
+        }),
+        rule({
+          kind: "uplift",
+          name: "Prevailing wage",
+          value: "15",
+          states: ["IL"],
+          vendorItemIds: uplifted,
+        }),
+        rule({
+          kind: "uplift",
+          name: "Prevailing wage",
+          value: "10",
+          states: ["WA"],
+          vendorItemIds: uplifted,
+        }),
+      ],
+    };
+    const check = (
+      text: string,
+      price: string,
+      item: "labor" | "pm" | "trip" | "fuel",
+      qty = "1.0000",
+    ) => {
+      const byItem = { labor: "item-labor", pm: "item-pm", trip: "item-trip", fuel: "item-fuel" };
+      const r = checkContract({
         vendorId: "v1",
-        vendorName: "Northline",
-        contracts: [C],
-        agreedFor: () => rate,
+        vendorName: "Redline",
+        contracts: [REDLINE],
+        agreedFor: (o) => PRICES.filter((p) => p.catalogItemId === o.catalogItemId),
         hasPrices: () => true,
-        invoice: INVOICE,
-        lines: [obs({ standardUom: "hour", unitPriceStd: "120.0000", qtyStd: "4.0000" })],
-        names: () => names,
-        describe: () => "overtime",
-      }).alerts[0],
-    ).toMatchObject({ kind: "above_contract", dollarImpact: "160.0000" });
+        invoice: { ...INVOICE, paymentTerms: "Net 45", dueDate: null },
+        lines: [
+          obs({
+            catalogItemId: byItem[item],
+            standardUom: item === "labor" ? "hour" : "each",
+            unitPriceStd: price,
+            qtyStd: qty,
+          }),
+        ],
+        names: () => ({ item: item, vendor: () => "Redline" }),
+        describe: () => text,
+      });
+      return r.alerts;
+    };
+
+    it("takes the rate the line names: multipliers capped together, premiums, the state's uplift", () => {
+      expect(check("Labor, standard", "105.0000", "labor", "2.0000")).toEqual([]);
+      expect(check("Labor - weekend", "157.5000", "labor")).toEqual([]);
+      // 1.5 × 1.35 = 2.025, held to 2.0: $210, not $212.63.
+      expect(check("Labor - Weekend After-Hours", "210.0000", "labor")).toEqual([]);
+      // Holiday and weekend: 3.0, held to 2.0.
+      expect(check("Labor, holiday (Sunday)", "210.0000", "labor")).toEqual([]);
+      // Weekend 1.5, then California's 20%: $189.
+      expect(check("WO 4471 Fresno, CA 93721 - Labor weekend", "189.0000", "labor")).toEqual([]);
+      // Emergency +50% on after-hours labor: 105 × 1.35 × 1.5 = $212.625.
+      expect(check("Labor after hours, EMERGENCY", "212.6250", "labor")).toEqual([]);
+      // An emergency trip in Zone 2 is 1.5 × $140, in Illinois plus 15%: $241.50.
+      expect(check("Trip charge Zone 2 emergency - Peoria, Illinois", "241.5000", "trip")).toEqual(
+        [],
+      );
+      // PM by class: the financial class's $165 in Washington, plus 10%.
+      expect(check("PM Financial class NCR SS84 Seattle WA", "181.5000", "pm")).toEqual([]);
+      expect(check("PM retail class Genmega G2500", "110.0000", "pm")).toEqual([]);
+      // Fuel takes no uplift.
+      expect(check("Fuel surcharge Fresno CA", "8.5000", "fuel")).toEqual([]);
+    });
+
+    it("flags a rate above what the line names, with how the rate was worked out", () => {
+      // The uncapped 2.025: $2.63 an hour over on 2 hours.
+      // $220 fits no reading of the rules: $10.00 an hour over the capped $210 on 2 hours.
+      const [capped] = check("Labor - Weekend After-Hours", "220.0000", "labor", "2.0000");
+      expect(capped).toMatchObject({ kind: "above_contract", dollarImpact: "20.0000" });
+      expect(capped?.body).toContain(
+        "$105.00 × 1.35 After-hours × 1.5 Weekend, multipliers held to 2",
+      );
+      expect(capped?.facts.rate).toMatchObject({ capped: true, factor: "2" });
+      // Fuel with California's uplift on it.
+      expect(check("Fuel surcharge Fresno CA", "10.2000", "fuel")[0]).toMatchObject({
+        kind: "above_contract",
+        dollarImpact: "1.7000",
+      });
+      // A Texas site with California's 20%: Texas has no uplift, so it is an overcharge.
+      expect(check("Labor - Dallas, TX 75244", "126.0000", "labor")[0]).toMatchObject({
+        kind: "above_contract",
+        dollarImpact: "21.0000",
+      });
+    });
+
+    it("asks to confirm a price that fits only rules the line doesn't name", () => {
+      // $126 is California's 20% on a line naming no state.
+      const [state] = check("Labor - corrective repair", "126.0000", "labor", "3.0000");
+      expect(state).toMatchObject({
+        kind: "rate_unverified",
+        severity: "warning",
+        dollarImpact: "63.0000",
+        title: "labor at Redline billed with Prevailing wage (CA), which the line doesn't show",
+        facts: { unnamed: [{ name: "Prevailing wage", state: "CA" }] },
+      });
+      // The weekend rate on a line that doesn't say weekend; the same price is also the plain
+      // rate with the 50% emergency premium, and both readings are named.
+      const [either] = check("Labor - corrective repair", "157.5000", "labor");
+      expect(either?.kind).toBe("rate_unverified");
+      expect(either?.title).toBe(
+        "labor at Redline billed with Weekend or Emergency response, which the line doesn't show",
+      );
+      // The uncapped weekend after-hours rate is also after-hours with the emergency premium.
+      expect(check("Labor - Weekend After-Hours", "212.6250", "labor")[0]).toMatchObject({
+        kind: "rate_unverified",
+        facts: { unnamed: [{ name: "Emergency response" }] },
+      });
+      // A weekend line billed at the plain rate is below the rate it names, not a question.
+      expect(check("Labor weekend", "105.0000", "labor")[0]).toMatchObject({
+        kind: "below_contract",
+      });
+    });
+
+    it("checks a trip against the zone whose price fits, never the wrong zone's", () => {
+      expect(check("Trip charge", "140.0000", "trip")).toEqual([]);
+      expect(check("Trip charge", "95.0000", "trip")).toEqual([]);
+      // $150 fits neither zone: over the first zone that converts ($95).
+      expect(check("Trip charge", "150.0000", "trip")[0]).toMatchObject({ kind: "above_contract" });
+    });
   });
 
   it("notes spend near a not-to-exceed amount once, and past it with the amount over", () => {

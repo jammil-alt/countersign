@@ -85,7 +85,13 @@ export interface VendorContractView {
   terminationNoticeDays: number | null;
   priceHoldUntil: string | null;
   maxIncreasePct: string | null;
-  overtimeMultiplier: string | null;
+  rateRules: {
+    kind: "multiplier" | "premium" | "uplift";
+    name: string;
+    value: string;
+    states: string[];
+  }[];
+  multiplierCap: string | null;
   minBillableHours: string | null;
   notToExceedAmount: string | null;
   expenses: string;
@@ -125,8 +131,20 @@ export function contractLines(c: VendorContractView, i18n: I18n): string[] {
     c.maxIncreasePct
       ? t("materials.vendors.contract.maxIncrease", { pct: num(c.maxIncreasePct) })
       : null,
-    c.overtimeMultiplier
-      ? t("materials.vendors.contract.overtime", { multiplier: num(c.overtimeMultiplier) })
+    // §1.254: each rate rule; its name is the contract's own word.
+    ...c.rateRules.map((r) =>
+      r.kind === "multiplier"
+        ? t("materials.vendors.contract.multiplier", { name: r.name, value: num(r.value) })
+        : r.kind === "premium"
+          ? t("materials.vendors.contract.premium", { name: r.name, pct: num(r.value) })
+          : t("materials.vendors.contract.uplift", {
+              name: r.name,
+              pct: num(r.value),
+              states: r.states.join(", "),
+            }),
+    ),
+    c.multiplierCap
+      ? t("materials.vendors.contract.multiplierCap", { value: num(c.multiplierCap) })
       : null,
     c.minBillableHours
       ? t("materials.vendors.contract.minHours", { hours: num(c.minBillableHours) })

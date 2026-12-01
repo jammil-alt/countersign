@@ -8,9 +8,10 @@ import { withTenant } from "@countersign/db";
 import { z } from "zod";
 import { contractCheckFor } from "../pricing/check";
 import { CONTRACT_ALERT_KINDS, contractOn } from "../pricing/contract";
+import { STATE_CODES } from "../pricing/rates";
 import { loadPricedDocument, priceLines } from "../pricing/record";
 import { moneyIn } from "../pricing/rules";
-import { EXPENSE_TERMS, FREIGHT_TERMS } from "../schema";
+import { EXPENSE_TERMS, FREIGHT_TERMS, RATE_RULE_KINDS } from "../schema";
 import { defineTool, type PackTool } from "../tools";
 import {
   readTolerance,
@@ -24,6 +25,48 @@ import { agreedPrices, contractTerms, saveContract, vendorContracts } from "./st
 const Uuid = z.uuid();
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date, yyyy-mm-dd");
 const Money = z.string().regex(/^\d{1,10}(\.\d{1,4})?$/, 'a decimal string, e.g. "62.50"');
+const Multiplier = z
+  .string()
+  .regex(/^\d(\.\d{1,3})?$/, 'a multiplier, e.g. "1.5" or "1.35"')
+  .refine((v) => Number(v) >= 1, "at least 1");
+
+/**
+ * One rate rule as read (§1.254): a multiplier (`value` its factor, "1.5"), a premium or an uplift
+ * (`value` a percent, "25"); `words` an invoice line uses for it; an uplift's `states`; the
+ * contract's items it applies to by name or SKU (`appliesTo`; none: rates per hour or day).
+ */
+const RateRuleIn = z
+  .object({
+    kind: z.enum(RATE_RULE_KINDS),
+    name: z.string().trim().min(1).max(100),
+    value: z.string().regex(/^\d{1,3}(\.\d{1,3})?$/, 'a number, e.g. "1.5" or "20"'),
+    words: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+    states: z
+      .array(
+        z
+          .string()
+          .trim()
+          .toUpperCase()
+          .pipe(z.enum(STATE_CODES as [string, ...string[]])),
+      )
+      .max(60)
+      .optional(),
+    appliesTo: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
+  })
+  .refine(
+    (r) =>
+      r.kind === "multiplier"
+        ? Number(r.value) >= 1 && Number(r.value) <= 5
+        : Number(r.value) > 0 && Number(r.value) < 100,
+    { message: "a multiplier from 1 to 5, or a percent under 100" },
+  )
+  .refine((r) => r.kind !== "uplift" || (r.states ?? []).length > 0, {
+    message: "an uplift names its states",
+  })
+  .refine((r) => r.kind === "uplift" || (r.words ?? []).length > 0, {
+    message: "a multiplier or premium names the words an invoice uses for it",
+  });
+
 const Pct = z.string().regex(/^\d{1,2}(\.\d{1,2})?$/, 'a percent, e.g. "3" or "2.5"');
 
 /** A contract's terms, as the contract reading and a person give them. */
@@ -54,12 +97,9 @@ export const ContractIn = z.object({
   terminationNoticeDays: z.number().int().min(0).max(730).nullable().optional(),
   priceHoldUntil: Day.nullable().optional(),
   maxIncreasePct: Pct.nullable().optional(),
-  overtimeMultiplier: z
-    .string()
-    .regex(/^\d(\.\d{1,2})?$/, 'a multiplier, e.g. "1.5"')
-    .refine((v) => Number(v) >= 1, "at least 1")
-    .nullable()
-    .optional(),
+  // §1.254: how agreed rates change, and the most a line's multipliers come to together.
+  rateRules: z.array(RateRuleIn).max(12).optional(),
+  multiplierCap: Multiplier.nullable().optional(),
   minBillableHours: z
     .string()
     .regex(/^\d{1,4}(\.\d{1,2})?$/, 'hours, e.g. "2" or "0.5"')
@@ -122,7 +162,17 @@ const ContractOut = z.object({
   terminationNoticeDays: z.number().nullable(),
   priceHoldUntil: z.string().nullable(),
   maxIncreasePct: z.string().nullable(),
-  overtimeMultiplier: z.string().nullable(),
+  rateRules: z.array(
+    z.object({
+      kind: z.string(),
+      name: z.string(),
+      value: z.string(),
+      words: z.array(z.string()),
+      states: z.array(z.string()),
+      vendorItemIds: z.array(z.string()),
+    }),
+  ),
+  multiplierCap: z.string().nullable(),
   minBillableHours: z.string().nullable(),
   notToExceedAmount: z.string().nullable(),
   expenses: z.string(),
@@ -221,6 +271,8 @@ export const contractSave = defineTool({
     vendorId: z.string(),
     vendorName: z.string(),
     vendorCreated: z.boolean(),
+    /** Items a rate rule names that the contract's items don't have. */
+    unmatchedRateItems: z.array(z.string()),
     prices: z.object({
       updated: z.number().int(),
       created: z.number().int(),
@@ -262,6 +314,7 @@ export const contractSave = defineTool({
           vendorId: saved.vendorId,
           vendorName: saved.vendorName,
           vendorCreated: saved.vendorCreated,
+          unmatchedRateItems: saved.unmatchedRateItems,
           prices: {
             updated: saved.prices.updated,
             created: saved.prices.created,
@@ -500,8 +553,13 @@ export const invoiceReview = defineTool({
               : contract.freight === "charged"
                 ? "freight charged"
                 : null,
-            contract.overtimeMultiplier
-              ? `overtime at ${dec(contract.overtimeMultiplier).toString()} times the rate`
+            ...(contract.rateRules ?? []).map((r) =>
+              r.kind === "multiplier"
+                ? `${r.name} ${dec(r.value).toString()} times the rate`
+                : `${r.name} +${dec(r.value).toString()}%${r.states.length ? ` (${r.states.join(", ")})` : ""}`,
+            ),
+            contract.multiplierCap
+              ? `multipliers together at most ${dec(contract.multiplierCap).toString()} times`
               : null,
             contract.notToExceedAmount
               ? `not to exceed ${money(contract.notToExceedAmount, contract.currency)}`

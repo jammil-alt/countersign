@@ -7,8 +7,9 @@
 // dollar impact; the same alert table, dedupe and test-run behaviour as the price rules.
 
 import { Decimal, dec, toNumeric } from "@countersign/core";
-import type { FreightTerm, StandardUom } from "../schema";
+import type { FreightTerm, RateRule, StandardUom } from "../schema";
 import { moneyIn } from "./money";
+import { namedRate, possibleRates, type RateOption, rateWords } from "./rates";
 import type { AlertDraft, Names, Observation } from "./rules";
 
 export const CONTRACT_ALERT_KINDS = [
@@ -21,6 +22,8 @@ export const CONTRACT_ALERT_KINDS = [
   "terms_mismatch",
   // 0110: spend under a contract with a not-to-exceed amount, near it (80%) and past it.
   "contract_cap",
+  // §1.254: a price that fits rate rules the line doesn't name (a weekend rate, a state's uplift).
+  "rate_unverified",
 ] as const;
 export type ContractAlertKind = (typeof CONTRACT_ALERT_KINDS)[number];
 
@@ -41,11 +44,12 @@ export interface ContractTerms {
   currency: string;
   documentId: string | null;
   sources: string[];
-  // 0110: the rules read these three; the rest of the terms are shown, not checked.
+  // 0110: the rules read these four; the rest of the terms are shown, not checked.
   /** Every item from the vendor should have an agreed price: a line off it is flagged. */
   coversAllItems?: boolean | undefined;
-  /** Overtime lines may cost this many times the agreed rate. */
-  overtimeMultiplier?: string | null | undefined;
+  /** How agreed rates change (multipliers, premiums, uplifts by state), and the multipliers' cap. */
+  rateRules?: readonly RateRule[] | undefined;
+  multiplierCap?: string | null | undefined;
   /** The most the client pays under the contract over its term. */
   notToExceedAmount?: string | null | undefined;
 }
@@ -185,14 +189,6 @@ export function contractNotInEffect(input: {
   };
 }
 
-// DECISION: a line is overtime when its wording says so ("overtime", "OT", "time and a half",
-// "double time"); nothing is inferred from its hours or its price (deterministic first).
-export function isOvertime(description: string | null | undefined): boolean {
-  return /\b(overtime|over-time|ot|time and a half|time-and-a-half|double time)\b/i.test(
-    (description ?? "").slice(0, 500),
-  );
-}
-
 // DECISION: a line varies from its agreed price when the difference on this invoice (per standard
 // unit, times the line's quantity) is at least a cent either way, so a conversion's rounding never
 // raises one. Its dollar impact is that amount: positive to claim back, negative a saving.
@@ -232,21 +228,52 @@ export function contractVariance(
   agreed: ContractPrice | null,
   contract: ContractTerms,
   names: Names,
-  /** The line's wording says overtime (`isOvertime`). */
-  overtime = false,
+  /** The line's wording, which names the rate rules that hold on it. */
+  text = "",
 ): AlertDraft | null {
   if (!agreed) return null;
   const baseStd = agreedPriceStd(agreed, current.standardUom);
   if (baseStd === null) return null;
-  // 0110: an overtime line on a contract with an overtime multiplier is checked against the agreed
-  // rate times the multiplier, so time and a half at the agreed rate is no variance and overtime
-  // billed above it is one.
-  const multiplier =
-    overtime && contract.overtimeMultiplier ? dec(contract.overtimeMultiplier) : null;
-  const agreedStd = multiplier ? baseStd.times(multiplier) : baseStd;
-  const perUnit = dec(current.unitPriceStd).minus(agreedStd);
+  // §1.254: the agreed rate as the line's wording names its rules (multipliers, premiums, a
+  // state's uplift); with no rules, the agreed price itself.
+  const rules = contract.rateRules ?? [];
+  const rateLine = {
+    vendorItemId: agreed.vendorItemId,
+    perTime: current.standardUom === "hour" || current.standardUom === "day",
+    text,
+  };
+  const rate = namedRate(rules, contract.multiplierCap, rateLine);
+  const agreedStd = baseStd.times(rate.factor);
+  const price = dec(current.unitPriceStd);
+  const perUnit = price.minus(agreedStd);
   const variance = perUnit.times(current.qtyStd);
   if (variance.abs().lessThan(MIN_VARIANCE)) return null;
+  if (rules.length > 0) {
+    // Only a fit that adds a rule the line doesn't name: a price under the named rate is a
+    // variance below it, not a question.
+    const named = new Set(rate.applied.map(ruleKey));
+    const fits = possibleRates(rules, contract.multiplierCap, rateLine).filter(
+      (o) =>
+        o.applied.some((a) => !named.has(ruleKey(a))) &&
+        price.minus(baseStd.times(o.factor)).times(current.qtyStd).abs().lessThan(MIN_VARIANCE),
+    );
+    // The plainest fits (fewest rules), all of them: one price can fit two readings (the
+    // weekend rate, or the plain rate with a 50% premium), and the person confirms which.
+    const fewest = Math.min(...fits.map((o) => o.applied.length));
+    const plainest = fits.filter((o) => o.applied.length === fewest);
+    if (plainest.length > 0) {
+      return rateUnverified({
+        current,
+        agreed,
+        contract,
+        names,
+        baseStd,
+        rate,
+        fits: plainest,
+        variance,
+      });
+    }
+  }
   const allowance = toleranceStd(agreed, agreedStd, current.standardUom);
   const within = perUnit.abs().lessThanOrEqualTo(allowance);
   const above = variance.greaterThan(0);
@@ -256,21 +283,23 @@ export function contractVariance(
   const item = names.item;
   const at = names.vendor(current.vendorId);
   const cur = contract.currency;
-  const rate = multiplier
-    ? ` (the overtime rate, ${multiplier.toString()} × ${money(baseStd, cur)})`
-    : "";
-  const against = `${money(current.unitPriceStd, cur)} against ${money(agreedStd, cur)} agreed in "${contract.name}"${rate}`;
+  const how =
+    rate.applied.length > 0
+      ? ` (${money(baseStd, cur)} ${rateWords(rate, contract.multiplierCap)})`
+      : "";
+  const against = `${money(current.unitPriceStd, cur)} against ${money(agreedStd, cur)} agreed in "${contract.name}"${how}`;
   const amount = money(variance.abs(), cur);
   const toleranceWords = allowance.isZero() ? "" : ` (tolerance ${money(allowance, cur)})`;
   const kind = within ? "within_tolerance" : above ? "above_contract" : "below_contract";
+  const what = rate.applied.length > 0 ? "rate" : "price";
   return {
     kind,
     severity: kind === "above_contract" ? "warning" : "info",
     catalogItemId: current.catalogItemId,
     vendorId: current.vendorId,
     title: within
-      ? `${item} ${above ? "above" : "below"} the agreed ${multiplier ? "overtime rate" : "price"} at ${at}, within tolerance`
-      : `${item} ${above ? "above" : "below"} the agreed ${multiplier ? "overtime rate" : "price"} at ${at}`,
+      ? `${item} ${above ? "above" : "below"} the agreed ${what} at ${at}, within tolerance`
+      : `${item} ${above ? "above" : "below"} the agreed ${what} at ${at}`,
     body: `${against}${toleranceWords}: ${amount} ${above ? "more" : "less"} on this invoice.`,
     evidence: unique([
       ...lineEvidence(current),
@@ -287,7 +316,81 @@ export function contractVariance(
       agreed: toNumeric(agreedStd),
       current: current.unitPriceStd,
       changePct: pct?.toString() ?? null,
-      ...(multiplier ? { overtime: true, overtimeMultiplier: toNumeric(multiplier) } : {}),
+      ...(rate.applied.length > 0 ? { rate: rateFacts(baseStd, rate) } : {}),
+      qtyStd: current.qtyStd,
+      standardUom: current.standardUom,
+      currency: cur,
+      lines: 1,
+    },
+  };
+}
+
+const ruleKey = (a: { name: string; state?: string | undefined }) => `${a.name}|${a.state ?? ""}`;
+
+/** What a rate came to, for an alert's facts. */
+function rateFacts(baseStd: Decimal, o: RateOption) {
+  return {
+    base: toNumeric(baseStd),
+    factor: o.factor.toDecimalPlaces(6).toString(),
+    capped: o.capped,
+    applied: o.applied,
+  };
+}
+
+/**
+ * `rate_unverified` (§1.254): the line's price is the agreed rate under rate rules its wording
+ * doesn't name (a weekend multiplier on a line that doesn't say weekend, a state's uplift on a line
+ * naming no state). Not an overcharge yet: a person confirms the condition held. Its dollar
+ * impact is what the unnamed rules add on this invoice.
+ */
+// DECISION: a warning, not a pass: a multiplier or uplift that is charged but not shown to hold is
+// money at stake until someone confirms it. Of the fits, the plainest (fewest rules) is named.
+function rateUnverified(input: {
+  current: Observation;
+  agreed: ContractPrice;
+  contract: ContractTerms;
+  names: Names;
+  baseStd: Decimal;
+  rate: RateOption;
+  /** The plainest ways the rules fit the price, at least one. */
+  fits: readonly RateOption[];
+  variance: Decimal;
+}): AlertDraft {
+  const { current, contract: c, names, rate, baseStd } = input;
+  const unnamed = input.fits[0] as RateOption;
+  const cur = c.currency;
+  const named = new Set(rate.applied.map(ruleKey));
+  const extraOf = (o: RateOption) => o.applied.filter((a) => !named.has(ruleKey(a)));
+  const extra = extraOf(unnamed);
+  const listOf = (o: RateOption) =>
+    extraOf(o)
+      .map((a) => `${a.name}${a.state ? ` (${a.state})` : ""}`)
+      .join(" and ");
+  const list = [...new Set(input.fits.map(listOf))].join(" or ");
+  const fitted = baseStd.times(unnamed.factor);
+  const how = input.fits
+    .map((o) => `${money(baseStd, cur)} ${rateWords(o, c.multiplierCap)}`)
+    .join(", or ");
+  return {
+    kind: "rate_unverified",
+    severity: "warning",
+    catalogItemId: current.catalogItemId,
+    vendorId: current.vendorId,
+    title: `${names.item} at ${names.vendor(current.vendorId)} billed with ${list}, which the line doesn't show`,
+    body: `${money(current.unitPriceStd, cur)} is ${how} in "${c.name}" (${money(fitted, cur)}), but the line doesn't say ${list} applies. Confirm it did before paying: ${money(input.variance.abs(), cur)} on this invoice against the rate the line names (${money(baseStd.times(rate.factor), cur)}).`,
+    evidence: unique([...lineEvidence(current), input.agreed.vendorItemId, ...contractEvidence(c)]),
+    dollarImpact: toNumeric(input.variance),
+    facts: {
+      contractId: c.id,
+      vendorItemId: input.agreed.vendorItemId,
+      agreed: toNumeric(baseStd.times(rate.factor)),
+      current: current.unitPriceStd,
+      rate: rateFacts(baseStd, unnamed),
+      named: rate.applied,
+      unnamed: extra,
+      alternatives: input.fits.slice(1).map(extraOf),
+      direction: input.variance.greaterThan(0) ? "above" : "below",
+      tolerance: "0.0000",
       qtyStd: current.qtyStd,
       standardUom: current.standardUom,
       currency: cur,
@@ -320,10 +423,22 @@ export function sumVariances(alerts: readonly AlertDraft[], contract: ContractTe
     first.facts.direction === direction
       ? first.title
       : first.title.replace(String(first.facts.direction), direction);
+  // §1.254: lines of one item at different agreed rates (a regular and a weekend hour) each say
+  // their own price and rate.
+  const rates = new Set(alerts.map((a) => String(a.facts.agreed)));
+  const lines =
+    rates.size === 1
+      ? `${alerts.length} lines at ${prices.join(" and ")} against ${agreed} agreed in "${contract.name}"`
+      : `${alerts.length} lines against their agreed rates in "${contract.name}" (${alerts
+          .map(
+            (a) =>
+              `${money(String(a.facts.current), cur)} against ${money(String(a.facts.agreed), cur)}`,
+          )
+          .join("; ")})`;
   return {
     ...first,
     title,
-    body: `${alerts.length} lines at ${prices.join(" and ")} against ${agreed} agreed in "${contract.name}"${toleranceWords}: ${money(total.abs(), cur)} ${above ? "more" : "less"} on this invoice.`,
+    body: `${lines}${toleranceWords}: ${money(total.abs(), cur)} ${above ? "more" : "less"} on this invoice.`,
     evidence: unique(alerts.flatMap((a) => a.evidence)),
     dollarImpact: toNumeric(total),
     facts: { ...first.facts, direction, qtyStd: toNumeric(qty), lines: alerts.length },
@@ -533,6 +648,34 @@ export function contractCap(input: {
 }
 
 /**
+ * Of an item's agreed prices, the one to check a line against: the first whose rate explains the
+ * line's price (no variance), else the first a rate the line doesn't name explains, else the
+ * first that converts to the line's unit (invariant 7), else the first.
+ */
+// DECISION: with several agreed prices for one item and no SKU to choose by (a trip charge by zone,
+// PM by equipment class), the price that fits is taken: a line is never called an overcharge
+// against the wrong one of its own contract's prices.
+function pickAgreed(
+  found: ContractPrice | readonly ContractPrice[] | null,
+  o: Observation,
+  contract: ContractTerms,
+  names: Names,
+  text: string,
+): ContractPrice | null {
+  const list: readonly ContractPrice[] = found === null ? [] : "price" in found ? [found] : found;
+  if (list.length <= 1) return list[0] ?? null;
+  const converts = list.filter((p) => agreedPriceStd(p, o.standardUom) !== null);
+  const result = (p: ContractPrice) => contractVariance(o, p, contract, names, text);
+  return (
+    converts.find((p) => result(p) === null) ??
+    converts.find((p) => result(p)?.kind === "rate_unverified") ??
+    converts[0] ??
+    list[0] ??
+    null
+  );
+}
+
+/**
  * Every contract alert for one invoice: whether a contract holds on its date, then each priced
  * line against it, then its terms. Lines whose item has no agreed price in a contract that lists
  * prices are named once each.
@@ -542,13 +685,21 @@ export function checkContract(input: {
   vendorName: string;
   contracts: readonly ContractTerms[];
   /** The agreed price of a priced line's item under the contract in effect, if it has one. */
-  agreedFor: (line: Observation, contract: ContractTerms) => ContractPrice | null;
+  /**
+   * The agreed prices a priced line's item has under the contract in effect, the likeliest first
+   * (one, a list, or none). With several (a Zone 1 and a Zone 2 trip), the one whose rate fits the
+   * line's price is used.
+   */
+  agreedFor: (
+    line: Observation,
+    contract: ContractTerms,
+  ) => ContractPrice | readonly ContractPrice[] | null;
   /** Whether the contract lists any agreed prices (else it is terms only). */
   hasPrices: (contract: ContractTerms) => boolean;
   invoice: InvoiceTerms & { total?: string | undefined };
   lines: readonly Observation[];
   names: (catalogItemId: string) => Names;
-  /** A line's wording (its doc line's description), to tell an overtime line. */
+  /** A line's wording (its doc line's description): it names the rate rules that hold on it. */
   describe?: ((line: Observation) => string | null) | undefined;
   /** Spend under the contract in effect before this invoice, when it has a not-to-exceed amount. */
   spentBefore?: string | null | undefined;
@@ -588,8 +739,9 @@ export function checkContract(input: {
       );
       continue;
     }
-    const agreed = input.agreedFor(o, contract);
+    const text = input.describe?.(o) ?? "";
     const names = input.names(o.catalogItemId);
+    const agreed = pickAgreed(input.agreedFor(o, contract), o, contract, names, text);
     // An agreed price with no conversion to the line's unit is on the contract but can't be
     // compared (invariant 7): listed as unchecked, never "not on contract".
     if (agreed && agreedPriceStd(agreed, o.standardUom) === null) {
@@ -600,7 +752,7 @@ export function checkContract(input: {
       continue;
     }
     if (agreed) priced.add(o.id);
-    const variance = contractVariance(o, agreed, contract, names, isOvertime(input.describe?.(o)));
+    const variance = contractVariance(o, agreed, contract, names, text);
     if (variance) {
       const key = contractDedupeKey(variance);
       variances.set(key, [...(variances.get(key) ?? []), variance]);
