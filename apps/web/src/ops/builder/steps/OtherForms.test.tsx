@@ -194,4 +194,32 @@ describe("the other forms", () => {
     const none = { ...workflow, steps: [plain, next] } as unknown as Workflow;
     expect(inputOptions(none, next.id, uses)).toEqual([]);
   });
+
+  it("a waiting Hand off to @self hands on its own other workflow's output fields", () => {
+    const hand = {
+      ...(newStep("handoff", id) as Extract<Step, { kind: "handoff" }>),
+      name: "Book it",
+      to: { agent: "@self", workflow: "main", step: "s_book" },
+      wait: { after: "1 day", ifNoAnswer: "stop" as const },
+    };
+    const next = newStep("wait", id);
+    const workflow = { schemaVersion: 5, triggers: [], outputs: [], steps: [hand, next] };
+    const uses = {
+      ...NO_USES_CONTEXT,
+      // Another agent of the same slug as the workflow is never taken for it.
+      agents: [
+        { slug: "main", outputs: [{ name: "wrong", type: "text" as const, required: true }] },
+      ],
+      workflows: [
+        { slug: "intake", outputs: [] },
+        { slug: "main", outputs: [{ name: "billId", type: "text" as const, required: true }] },
+      ],
+    };
+    const labels = inputOptions(workflow as unknown as Workflow, next.id, uses).map((o) => o.ref);
+    expect(labels).toEqual([
+      `{{steps.${hand.id}.output.status}}`,
+      `{{steps.${hand.id}.output.runId}}`,
+      `{{steps.${hand.id}.output.billId}}`,
+    ]);
+  });
 });

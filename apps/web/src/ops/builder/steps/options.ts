@@ -111,16 +111,21 @@ export interface UsesContext {
   loops?: readonly LoopChoice[];
   /** The client's other agents, with their declared outputs' fields (a waiting Hand off's). */
   agents?: readonly { slug: string; outputs?: readonly Field[] | undefined }[] | undefined;
+  /** This agent's own workflows, with their declared outputs' fields (a hand-off to `@self`). */
+  workflows?: readonly { slug: string; outputs: readonly Field[] }[] | undefined;
 }
 
 /**
  * Hand off and wait (2026-12-01): what a waiting Hand off hands on: how the run it started ended,
- * that run, and the fields its workflow's declared outputs name (another agent's; none for this
- * agent's own other workflow).
+ * that run, and the fields its workflow's declared outputs name: another agent's live workflow, or
+ * for `@self` this agent's own workflow `to.workflow` as the draft holds it.
  */
 export function handoffReplyFields(step: Extract<Step, { kind: "handoff" }>, ctx: UsesContext) {
   if (!step.wait) return [];
-  const target = ctx.agents?.find((a) => a.slug === step.to.agent);
+  const target =
+    step.to.agent === "@self"
+      ? ctx.workflows?.find((w) => w.slug === step.to.workflow)
+      : ctx.agents?.find((a) => a.slug === step.to.agent);
   const own: Field[] = [
     {
       name: "status",
