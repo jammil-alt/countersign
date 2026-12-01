@@ -42,6 +42,7 @@ function endedOf(output: ConverseOutput): ConversationEnded {
     replies: output.replies,
     transcript: output.transcript,
     sources: output.sources,
+    documents: output.documents ?? [],
     reason: output.reason,
     ...(output.testRun ? { testRun: true } : {}),
     ...(output.opening ? { opening: output.opening } : {}),

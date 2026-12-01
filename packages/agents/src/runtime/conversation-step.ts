@@ -65,6 +65,8 @@ export interface ConversationStepResult {
   declined?: true;
   /** The records it rests on: the messages and replies (invariant 10). */
   sources?: string[];
+  /** The documents the person sent with their replies, for later steps. */
+  documents?: string[];
 }
 
 /** What the executor's StepRunner gets: `conversation(input)`. */
@@ -122,6 +124,8 @@ export interface ConversationEnded {
   replies: number;
   transcript: ConverseLine[];
   sources: string[];
+  /** The documents the person sent with their replies (a call's: none). */
+  documents?: string[] | undefined;
   reason: string | null;
   testRun?: boolean | undefined;
   opening?: string | undefined;
@@ -281,7 +285,7 @@ async function endedResult(
   const { step } = input;
   const who = out.who?.name ?? "them";
   const by = CHANNEL_WORDS[step.channel];
-  const base = { conversationId: id, sources: out.sources };
+  const base = { conversationId: id, sources: out.sources, documents: out.documents ?? [] };
 
   // Owner, 2026-11-27: a Sandbox test run with people in it really talks, with its test person
   // (the engine checks it against the run's own row).

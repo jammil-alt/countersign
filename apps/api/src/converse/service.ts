@@ -166,6 +166,12 @@ export function setupOf(rows: ReachOutRow[]): ConverseSetup {
   return setup;
 }
 
+/** The documents the person sent with their replies, oldest first, each once. */
+export function documentsOf(rows: ReachOutRow[]): string[] {
+  const ids = rows.flatMap((r) => (r.reply as ReachReply | null)?.documents ?? []);
+  return [...new Set(ids)];
+}
+
 /** Who is talking, as the transcript reads it. */
 export function transcriptOf(rows: ReachOutRow[]): ConverseLine[] {
   const lines: ConverseLine[] = [];
@@ -394,6 +400,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       replies: transcript.filter((l) => l.direction === "in").length,
       transcript,
       sources: [...new Set(sources)],
+      documents: documentsOf(rows),
       reason: end.reason,
       costUsd: cost.toFixed(4),
     };

@@ -196,6 +196,7 @@ function doOutput(step: DoStep, ctx: ShapeContext): Shape {
       found: find,
       summary: TEXT,
       conversationId: TEXT,
+      documents: { type: "list", of: TEXT, about: "the documents they sent with their replies" },
       sources: SOURCES,
     });
   }

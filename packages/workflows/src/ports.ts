@@ -962,6 +962,8 @@ export interface ConversationResult {
   declined?: true;
   /** The records it rests on: its messages and replies (invariant 10). */
   sources?: string[];
+  /** The documents the person sent with their replies, for later steps (`documents.0`). */
+  documents?: string[];
 }
 
 export interface ConversationRequest {

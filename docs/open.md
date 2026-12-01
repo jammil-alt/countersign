@@ -187,6 +187,15 @@ Next:
     its number as the invoice number) [code].
   - [ ] The request's notes repeat the read step's "No purchase request was opened" after the
     request is opened [code].
+- [ ] **Material quotes from vendors, tested again** (2026-12-01, run R-91610d): a vendor's
+  emailed quote PDF now reaches later steps (a Contact step hands on `documents`), and each vendor
+  is asked only about the lines it sells.
+  - [ ] The Sandbox agent's draft: Read the vendor's quote takes `documents.0` again (v14 dropped
+    it so v13 would validate) and `{{item}}` as its `quote`, which has the lines asked; then run
+    the happy path and save it as a test case [check].
+  - [ ] A Sandbox test run with people ("Ask me") emails every message to the operator for real, so
+    its personas can't answer; only an agent in its trial keeps messages. Whether a test run
+    should keep them while the Sandbox's delivery is unset [decision].
 - [ ] **Production on a retired model** (2026-11-30): Anthropic retired `claude-sonnet-4-5`;
   calls to it run on `claude-sonnet-5-5` once a release carries `currentModel`
   (`packages/llm/src/models.ts`). Until then any production agent saved on it fails [owner].

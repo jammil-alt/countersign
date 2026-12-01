@@ -3607,6 +3607,7 @@ class Executor {
       found: result.found,
       summary: result.summary,
       conversationId: result.conversationId,
+      documents: result.documents ?? [],
       ...(result.sources?.length ? { sources: result.sources } : {}),
     };
     if (result.declined === true) {

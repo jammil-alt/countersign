@@ -139,6 +139,8 @@ export const ConverseOutput = z
     replies: z.number().int(),
     transcript: z.array(ConverseLine),
     sources: z.array(z.string()),
+    /** The replies' PDFs and images, stored as this client's documents, oldest first. */
+    documents: z.array(z.string()).optional(),
     reason: z.string().nullable(),
     costUsd: z.string(),
     /** A test run: the first message as it would have gone; nothing was sent. */

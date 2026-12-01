@@ -409,7 +409,13 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       description: BB,
       vendorDescription: expect.stringContaining("BALTIC BIRCH"),
     });
-    expect(r.quotes[0].lines).toHaveLength(4);
+    // Each vendor is asked only about what it sells: the oak is Northline's alone; the line with
+    // no item goes to both.
+    const asked = (q: J) => q.lines.map((l: J) => l.catalogItemName?.slice(0, 12) ?? null);
+    expect(r.quotes.map(asked)).toEqual([
+      ["Baltic birch", "Baltic birch", null],
+      ["Baltic birch", "Baltic birch", "Red oak 4/4 ", null],
+    ]);
     const again = await call(quoteCreate, { requestId, vendorIds: [vendors.keystone] });
     expect(again.quotes).toEqual([expect.objectContaining({ id: quoteRequestId, created: false })]);
     expect(r.sources).toEqual(expect.arrayContaining([requestId, quoteRequestId, northlineQuote]));

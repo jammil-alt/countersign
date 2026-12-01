@@ -424,7 +424,7 @@ describe("the wiring between steps, at publish", () => {
         .map((i) => i.message),
     ).toEqual([
       'Reads `lines`, which "Each line" doesn\'t hand on: it hands on `count`, `failed`, `items` and `itemsTooLarge`.',
-      'Reads `reply`, which "Unclear?" doesn\'t hand on: it hands on `answer`, `status`, `found`, `summary`, `conversationId`, `sources`, `pathId` and `pathName`.',
+      'Reads `reply`, which "Unclear?" doesn\'t hand on: it hands on `answer`, `status`, `found`, `summary`, `conversationId`, `documents`, `sources`, `pathId` and 1 more.',
     ]);
     // A For each's list must be a list.
     const notList = wf([read, { ...each, over: "{{steps.s_read.output.total}}" }]);

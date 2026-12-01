@@ -44,7 +44,7 @@ import {
   user,
   v5Workflow,
 } from "./api.test-helper";
-import { conversePort } from "./converse/service";
+import { conversePort, documentsOf } from "./converse/service";
 import { quietNever } from "./quiet-hours.test-helper";
 import { reachOutTick } from "./reach/service";
 import { credentialsFor, executeRun, reachDepsFor } from "./runs/execute";
@@ -212,6 +212,20 @@ function bundle(step = talkStep(), definition: Record<string, unknown> = {}): Ag
 }
 
 const turn = (input: Record<string, unknown>): FakeTurn => ({ toolUse: { name: "turn", input } });
+
+describe("what a conversation hands on", () => {
+  it("hands on the documents sent with the replies, oldest first, each once", () => {
+    const row = (reply: unknown) => ({ reply }) as Parameters<typeof documentsOf>[0][number];
+    expect(
+      documentsOf([
+        row({ text: "Quote attached", documents: ["doc-1", "doc-2"] }),
+        row(null),
+        row({ text: "Again, with the PDF", documents: ["doc-2", "doc-3"] }),
+      ]),
+    ).toEqual(["doc-1", "doc-2", "doc-3"]);
+    expect(documentsOf([row({ text: "No files" })])).toEqual([]);
+  });
+});
 
 describe.skipIf(!h)("conversations through the API", () => {
   const H = h as ApiHarness;

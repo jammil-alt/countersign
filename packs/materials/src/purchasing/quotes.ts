@@ -49,6 +49,7 @@ import {
 } from "../vendor/store";
 // P-9
 import { vendorContacts } from "./contacts";
+import { vendorsForItems } from "./history";
 import {
   clientDay,
   type PurchasingContext,
@@ -240,6 +241,38 @@ export async function vendorAliases(tx: Tx, tenantId: string, vendorId: string, 
   };
 }
 
+/**
+ * Which of the request's lines a vendor is asked about: the lines whose item it sells, by the
+ * rule `materials.vendors-for-items` finds vendors with (its prices over the last year, its own
+ * name for the item, or an active item in its catalog). A line with no item is asked of every
+ * vendor (nothing says who sells it).
+ */
+// DECISION: a vendor that sells none of the lines (chosen anyway) is asked about all of them, so
+// no RFQ goes out empty.
+async function carriedLines(
+  tx: Tx,
+  tenantId: string,
+  lines: Awaited<ReturnType<typeof requestLines>>,
+): Promise<(vendorId: string) => typeof lines> {
+  const itemIds = lines.flatMap((l) => (l.item ? [l.item.id] : []));
+  const sells = new Map<string, Set<string>>();
+  if (itemIds.length > 0) {
+    const found = await vendorsForItems(tx, tenantId, {
+      catalogItemIds: itemIds,
+      today: await clientDay(tx, tenantId, new Date()),
+    });
+    for (const i of found.items) {
+      const vendors = new Set(i.vendors.map((v) => v.vendorId));
+      sells.set(i.askedId, vendors);
+      sells.set(i.catalogItemId, vendors);
+    }
+  }
+  return (vendorId) => {
+    const own = lines.filter((l) => !l.item || sells.get(l.item.id)?.has(vendorId));
+    return own.some((l) => l.item) ? own : lines;
+  };
+}
+
 /** One draft RFQ per vendor; a vendor already asked keeps its RFQ (one per vendor and request). */
 export async function createQuotes(
   db: Db,
@@ -287,6 +320,7 @@ export async function createQuotes(
       .where(eq(tenant.id, ctx.tenantId))
       .limit(1);
     const contacts = await vendorContacts(tx, ctx.tenantId, vendorIds);
+    const carried = await carriedLines(tx, ctx.tenantId, lines);
     for (const v of [...vendors].sort((a, b) => a.name.localeCompare(b.name))) {
       const [made] = await tx
         .insert(quoteRequest)
@@ -318,7 +352,7 @@ export async function createQuotes(
         )[0];
       if (!q) throw new Error("quote_request vanished after a conflicting insert");
       const rfq: RfqLine[] = [];
-      for (const { row, item } of lines) {
+      for (const { row, item } of carried(v.id)) {
         const alias = item
           ? await vendorAliases(tx, ctx.tenantId, v.id, item.id)
           : { sku: null, description: null };
