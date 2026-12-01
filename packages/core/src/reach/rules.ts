@@ -475,8 +475,10 @@ export function limitNotice(client: string): { subject: string; text: string } {
  * any punctuation after it. Code, never a model: the reply's words stay data (invariant 9).
  */
 export function isResetReply(text: string): boolean {
-  const first = text.trim().split(/\s+/, 1)[0] ?? "";
-  return first.replace(/[.!,;:]+$/, "").toLowerCase() === "reset";
+  // CodeQL (2026-12-01): an anchored test over a short head, never a trailing `+$` scan of
+  // their whole text (polynomial on a reply of many "!").
+  const first = text.trimStart().slice(0, 32).split(/\s/, 1)[0] ?? "";
+  return /^reset[.!,;:]*$/i.test(first);
 }
 
 // ── Escalation ───────────────────────────────────────────────────────────────────────────────────
