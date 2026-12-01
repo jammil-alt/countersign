@@ -718,6 +718,9 @@ export const de: Messages = {
   "vault.browser.tierHelp.blocked": "Agenten melden sich bei dieser Website nie an.",
   "vault.browser.confirm":
     "Das Konto, das wir für den Agenten anlegen, gehört uns, und die Nutzungsbedingungen der Website erlauben automatisierten Zugriff.",
+  "vault.browser.personPhone": "Ihre Mobilnummer",
+  "vault.browser.personPhoneHint":
+    "Die Nummer, an die die Website ihren Anmeldecode schickt, mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
   "vault.browser.authenticator": "Einrichtungslink des Authenticators",
   "vault.browser.authenticatorHint":
     "Der otpauth://-Link, den die Website zeigt, wenn Sie für das Konto des Agenten eine Authenticator-App einschalten.",

@@ -6,6 +6,7 @@
 import {
   type AddPhoneInput,
   type AlertsInput,
+  type AskInput,
   type CancelWaitInput,
   type ClaimInput,
   type CodesErrorCode,
@@ -55,6 +56,7 @@ export function codesClient(binding: CodesService) {
     openWait: (input: OpenWaitInput) => unwrap("openWait", binding.openWait(input)),
     claim: (input: ClaimInput) => unwrap("claim", binding.claim(input)),
     cancelWait: (input: CancelWaitInput) => unwrap("cancelWait", binding.cancelWait(input)),
+    ask: (input: AskInput) => unwrap("ask", binding.ask(input)),
     alerts: (input: AlertsInput) => unwrap("alerts", binding.alerts(input)),
     deleteIdentity: (input: DeleteIdentityInput) =>
       unwrap("deleteIdentity", binding.deleteIdentity(input)),

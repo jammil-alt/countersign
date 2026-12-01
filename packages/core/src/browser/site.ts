@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { CodesIdentityId, CodesPattern, CodesSender } from "../codes/service";
+import { E164 } from "../messaging/rules";
 
 // ── Tiers ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -405,7 +406,9 @@ const CodeEntry = {
 
 /**
  * How the site asks for a second factor: none, an authenticator code (the code service computes
- * it), or a code by text or email (the code service reads it out of the message with `pattern`).
+ * it), a code by text or email (the code service reads it out of the message with `pattern`), or
+ * a code the site sends to a person, who texts it to the agent's number when we ask (`person`:
+ * the client's own account; the number is the connection's `personPhone`).
  */
 export const BrowserSecondFactor = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("none") }),
@@ -422,6 +425,10 @@ export const BrowserSecondFactor = z.discriminatedUnion("kind", [
     pattern: CodesPattern,
     ...CodeEntry,
   }),
+  // DECISION (owner, 2026-12-01): for a site that texts its code to the client's own phone, the
+  // code service texts that person and takes the code from their reply (or the site's text
+  // forwarded), so the code still reaches only the code service.
+  z.strictObject({ kind: z.literal("person"), pattern: CodesPattern, ...CodeEntry }),
 ]);
 export type BrowserSecondFactor = z.infer<typeof BrowserSecondFactor>;
 
@@ -573,6 +580,8 @@ export const BrowserConnectionConfig = z.object({
     .object({ id: CodesIdentityId, email: z.string(), phone: z.string().nullable() })
     .nullable(),
   stricter: BrowserStricter.default({ noWrites: false, personSignIn: false }),
+  /** For a site whose second factor is `person`: the client's mobile we text for the code. */
+  personPhone: E164.nullable().default(null),
   caps: BrowserCaps.default({ signInsPerDay: BROWSER_SIGN_INS_PER_DAY, hours: null }),
 });
 export type BrowserConnectionConfig = z.infer<typeof BrowserConnectionConfig>;

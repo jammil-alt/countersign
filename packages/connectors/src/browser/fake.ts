@@ -63,6 +63,10 @@ export class FakeCodesService implements CodesService {
   readonly identities = new Map<string, IdentityView>();
   readonly waits: FakeWait[] = [];
   readonly alertsRaised: CodeAlert[] = [];
+  /** The texts `ask` sent: who to, for which site. */
+  readonly asked: { to: string; siteName: string }[] = [];
+  /** Plays the person who was asked (a test answers by text with `deliver`). */
+  onAsk: ((to: string) => void) | null = null;
   now = () => Date.now();
 
   async createIdentity(input: { tenantId: string; label: string }) {
@@ -146,6 +150,15 @@ export class FakeCodesService implements CodesService {
     w.code = null;
     return ok({ cancelled: true });
   }
+  async ask(input: { tenantId: string; identityId: string; waitId: string; siteName: string }) {
+    const i = this.identities.get(input.identityId);
+    if (!i || i.tenantId !== input.tenantId) return notFound();
+    const w = this.waits.find((x) => x.id === input.waitId && x.identityId === input.identityId);
+    if (!w || w.claimed || w.channel !== "sms" || !w.sender?.startsWith("+")) return notFound();
+    this.asked.push({ to: w.sender, siteName: input.siteName });
+    this.onAsk?.(w.sender);
+    return ok({ sent: true as const });
+  }
   async alerts(input: { tenantId: string }) {
     return ok({
       alerts: this.alertsRaised.filter(
@@ -206,6 +219,9 @@ export function fakeCodesPort(service: CodesService, tenantId: string): BrowserC
     claim: async (input) => unwrap(await service.claim({ ...input, tenantId })),
     cancel: async (input) => {
       unwrap(await service.cancelWait({ ...input, tenantId }));
+    },
+    ask: async (input) => {
+      unwrap(await service.ask({ ...input, tenantId }));
     },
   };
 }

@@ -35,6 +35,8 @@ export interface BrowserCodesPort {
   claim(input: { identityId: string; waitId: string }): Promise<z.output<typeof ClaimResult>>;
   /** Closes a wait the sign-in gave up on, so a later sign-in's code can't land in it. */
   cancel(input: { identityId: string; waitId: string }): Promise<void>;
+  /** Texts the person a text wait is from, asking for the code the site sent them. */
+  ask(input: { identityId: string; waitId: string; siteName: string }): Promise<void>;
 }
 
 /** One browser session (one tool call): what it did, kept on the connection's log. */

@@ -13,6 +13,7 @@ import {
   type CodeAlert,
   type CodeAlertKind,
   type CodesResponse,
+  E164_RE,
   type IdentityView,
   type OpenWaitResult,
 } from "@countersign/core";
@@ -381,6 +382,28 @@ export class Identity extends DurableObject<CodesEnv> {
     );
     logEvent("wait.claimed", meta);
     return ok({ status: "code", code });
+  }
+
+  /**
+   * Who to text for an open text wait's code, and from which number: the wait's sender, when it is
+   * a person's number (never a short code), and this identity's number (`ask`, a browser site
+   * whose second factor is `person`).
+   */
+  async askTarget(input: {
+    tenantId: string;
+    waitId: string;
+  }): Promise<CodesResponse<{ to: string; from: string }>> {
+    const r = this.owned(input.tenantId);
+    if (!r) return NOT_FOUND();
+    const w = this.sql.exec<WaitRow>("select * from wait where id = ?", input.waitId).toArray()[0];
+    if (!w || w.status !== "open" || Date.now() >= w.expires_at) {
+      return fail("not_found", "no open wait to ask for");
+    }
+    if (w.channel !== "sms" || !w.sender || !E164_RE.test(w.sender)) {
+      return fail("invalid", "only a text wait from a person's number can ask for its code");
+    }
+    if (!r.phone) return fail("not_configured", "this identity has no phone number");
+    return ok({ to: w.sender, from: r.phone });
   }
 
   /**

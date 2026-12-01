@@ -710,6 +710,9 @@ export const fr: Messages = {
   "vault.browser.tierHelp.blocked": "Les agents ne se connectent jamais à ce site.",
   "vault.browser.confirm":
     "Le compte que nous créons pour l'agent nous appartient, et les conditions du site autorisent l'accès automatisé.",
+  "vault.browser.personPhone": "Votre numéro de mobile",
+  "vault.browser.personPhoneHint":
+    "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
   "vault.browser.authenticator": "Lien de configuration de l'authentificateur",
   "vault.browser.authenticatorHint":
     "Le lien otpauth:// que le site affiche quand vous activez une application d'authentification pour le compte de l'agent.",

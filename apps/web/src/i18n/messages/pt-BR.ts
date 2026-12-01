@@ -696,6 +696,9 @@ export const ptBR: Messages = {
   "vault.browser.tierHelp.blocked": "Os agentes nunca entram neste site.",
   "vault.browser.confirm":
     "A conta que criamos para o agente é nossa, e os termos do site permitem acesso automatizado.",
+  "vault.browser.personPhone": "Seu número de celular",
+  "vault.browser.personPhoneHint":
+    "O número para o qual o site envia o código de acesso, com o código do país (+55 …). Quando ele enviar, mandaremos uma mensagem do número do nosso agente pedindo o código: responda com ele.",
   "vault.browser.authenticator": "Link de configuração do autenticador",
   "vault.browser.authenticatorHint":
     "O link otpauth:// que o site mostra quando você ativa um app autenticador para a conta do agente.",
