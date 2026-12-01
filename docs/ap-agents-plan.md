@@ -4,6 +4,35 @@ Owner, 2026-12-01. Four Purchasing templates, built through the back office's MC
 staging and tested in the Sandbox client. Each is a template (Purchasing area), copied into the
 Sandbox as a client agent for its tests. Two code changes come with them (§5).
 
+## 0. Redesign: five small agents (owner, 2026-12-01 evening)
+
+Supersedes §1 and §3 D where they differ. Testing showed the nightly agent itemized QuickBooks bill
+lines (mostly account lines: a description and an amount, no SKU, quantity or unit price) instead of
+the invoices behind them, and never made vendor items. The owner's design: five small, specialized
+agents, each with one job, all built by changing the agents that exist.
+
+| Agent (template slug) | Its one job | In | Out |
+|---|---|---|---|
+| AP intake (`ap-invoice-booking`) | Book the invoice in QuickBooks | An invoice by email, text or upload | The bill, with the invoice attached; a hand-off to the analyst |
+| Nightly catch-up (`nightly-bill-catch-up`) | Find the QuickBooks bills not yet recorded | 2:00 a.m. | A hand-off per bill to the analyst |
+| Item pricing analyst (`invoice-price-review`) | Record what was bought at what price, and flag changes | An invoice, or a bill with no invoice | Prices recorded; price alerts; hand-offs for anything new |
+| Master item manager (`master-item-manager`) | Keep the master list clean | Lines with no master item | A master item per line |
+| Vendor manager (`vendor-manager`) | Set vendors up properly | A new vendor | The vendor in QuickBooks and our records |
+
+- **Hand-offs.** AP intake → Vendor manager (and waits: a bill needs its vendor). AP intake → analyst
+  and the nightly agent → analyst, without waiting: bookkeeping never waits on items. Analyst →
+  Master item manager (and waits). Nothing else.
+- **AP intake** keeps reading, asking the sender, coding and booking; its item steps move to the
+  analyst; it always attaches the invoice to the bill it books.
+- **Nightly catch-up** only finds bills not yet recorded and hands each one off, with its attached
+  invoice when there is one.
+- **Item pricing analyst** (the "Invoice price review" agent, changed): with an invoice, read it,
+  Register lines (SKU match records the price; new lines listed), hand the new lines to the Master
+  item manager, Register its answers (a vendor item mapped to the master item, and the price), then
+  Check prices (code, not AI arithmetic) raises the alerts in the client's inbox. With a bill and no
+  invoice, Backfill that bill's lines (amounts only), through the Master item manager the same way.
+- **Employee receipts** stay out for now (a later step: their items to the analyst too).
+
 ## 1. How they work together
 
 | From | To | When | Answer back |
@@ -93,7 +122,7 @@ Triggers: a hand off (from A or D), and an email from the client's team asking f
    category's required attributes; that goes to a person).
 5. End: reply to the caller with each line's master item, or email the person who asked.
 
-### D. Nightly bill catch-up (`nightly-bill-catch-up`)
+### D. Nightly bill catch-up (`nightly-bill-catch-up`) — superseded by §0
 
 Trigger: every night (2:00 a.m., the client's time zone).
 
