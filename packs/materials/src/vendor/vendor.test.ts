@@ -46,6 +46,7 @@ import {
   vendorItemsForItem,
   vendorItemsImport,
   vendorItemsList,
+  vendorItemsRegister,
   vendorItemUpsert,
   writeEmbeddings,
 } from "./tools";
@@ -1867,6 +1868,24 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       },
     ]);
     expect(r.lines[0]).toMatchObject({ recorded: false, catalogItemId: null, createdItem: false });
+    expect(await items()).toHaveLength(before);
+    // An entry the Master item manager left unanswered (an empty or null id) is skipped, not
+    // refused; extra fields are dropped by the tool's input.
+    const unanswered = vendorItemsRegister.input.parse({
+      documentId: doc.documentId,
+      vendorId: northline,
+      resolved: [
+        { ...decided(1, text, { decision: "matched" }), catalogItemId: "", lineRef: "x" },
+        { ...decided(1, text, { decision: "matched" }), catalogItemId: null },
+      ],
+    }) as { resolved?: object[] };
+    expect(unanswered.resolved?.[0]).not.toHaveProperty("lineRef");
+    const skipped = await registerLines(t.db, {
+      ...input,
+      lines: [],
+      resolved: unanswered.resolved as never,
+    });
+    expect(skipped.lines).toEqual([]);
     expect(await items()).toHaveLength(before);
     // The caller registers it again with the master item the Master item manager named.
     const named =

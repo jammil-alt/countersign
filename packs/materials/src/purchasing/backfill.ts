@@ -36,7 +36,8 @@ export const BACKFILL_DEFAULT_LIMIT = 200;
 export interface BackfillAnswer {
   /** `newItemLines[].lineRef`: `<bill transaction id>:<QuickBooks line id>`. */
   lineRef: string;
-  catalogItemId: string;
+  /** Empty or null: not answered; the line stays listed and unpriced. */
+  catalogItemId?: string | null | undefined;
 }
 
 export interface BackfillResult {
@@ -355,7 +356,9 @@ export async function backfillFromBills(
     };
 
     // DQ-003: the Master item manager's answers first, wherever their bills are dated.
-    const answers = input.answers ?? [];
+    const answers = (input.answers ?? []).flatMap((a) =>
+      a.catalogItemId ? [{ lineRef: a.lineRef, catalogItemId: a.catalogItemId }] : [],
+    );
     if (answers.length > 0) {
       const refs = answers.map((a) => {
         const i = a.lineRef.indexOf(":");
