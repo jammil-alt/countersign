@@ -57,7 +57,9 @@ const FORWARDING = "in.staging.mezonas.com";
 const resend = fakeResend();
 const twilio = fakeTwilio();
 const routed: FetchLike = (url, init) =>
-  String(url).includes("twilio.com") ? twilio.fetch(url, init) : resend.fetch(url, init);
+  new URL(String(url)).hostname.endsWith(".twilio.com")
+    ? twilio.fetch(url, init)
+    : resend.fetch(url, init);
 
 const h = await createApiHarness({
   connectors: () => [
