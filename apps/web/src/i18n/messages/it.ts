@@ -504,6 +504,13 @@ export const it: Messages = {
   "stepPanel.raw.show": "Mostra i dati grezzi",
   "stepPanel.raw.hide": "Nascondi i dati grezzi",
   "stepPanel.more": { one: "e altri {count}", other: "e altri {count}" },
+  "stepPanel.table.open": "Apri la tabella completa",
+  "stepPanel.table.back": "Torna al passaggio",
+  "stepPanel.table.rows": { one: "{count} riga", other: "{count} righe" },
+  "stepPanel.table.columns": {
+    one: "{shown} di {count} colonna",
+    other: "{shown} di {count} colonne",
+  },
   "stepPanel.checks": "Controlli e approvazioni",
   "stepPanel.changes": "Modifiche ai tuoi strumenti",
   "stepPanel.data.records": "Record",

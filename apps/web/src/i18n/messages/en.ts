@@ -488,6 +488,13 @@ export const en = {
   "stepPanel.raw.show": "Show raw data",
   "stepPanel.raw.hide": "Hide raw data",
   "stepPanel.more": { one: "and {count} more", other: "and {count} more" },
+  "stepPanel.table.open": "Open the full table",
+  "stepPanel.table.back": "Back to the step",
+  "stepPanel.table.rows": { one: "{count} row", other: "{count} rows" },
+  "stepPanel.table.columns": {
+    one: "Showing {shown} of {count} column",
+    other: "Showing {shown} of {count} columns",
+  },
   "stepPanel.checks": "Checks and approvals",
   "stepPanel.changes": "Changes to your tools",
   "stepPanel.data.records": "Records",

@@ -496,6 +496,13 @@ export const es: Messages = {
   "stepPanel.raw.show": "Ver datos sin formato",
   "stepPanel.raw.hide": "Ocultar datos sin formato",
   "stepPanel.more": { one: "y {count} más", other: "y {count} más" },
+  "stepPanel.table.open": "Abrir la tabla completa",
+  "stepPanel.table.back": "Volver al paso",
+  "stepPanel.table.rows": { one: "{count} fila", other: "{count} filas" },
+  "stepPanel.table.columns": {
+    one: "Se ven {shown} de {count} columna",
+    other: "Se ven {shown} de {count} columnas",
+  },
   "stepPanel.checks": "Revisiones y aprobaciones",
   "stepPanel.changes": "Cambios en sus herramientas",
   "stepPanel.data.records": "Registros",
