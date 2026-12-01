@@ -31,6 +31,7 @@ import type { PlainKey } from "../../i18n/catalog";
 import { dateLocaleFor } from "../../i18n/format";
 import { type I18n, useI18n } from "../../i18n/i18n";
 import { StatusFilter } from "../../inbox/StatusFilter";
+import { itemLine, itemTitle } from "../../inbox/titles";
 import { packReportPath } from "../../packs/registry";
 import { PortalPeopleList } from "../../people/PeoplePanel";
 import { shortTime } from "../../runs/format";
@@ -49,6 +50,7 @@ import {
   EmbeddedPage,
   EmptyState,
   ErrorNotice,
+  IdCopy,
   PageHeader,
   Tabs,
   Tag,
@@ -164,18 +166,21 @@ export function AgentScreen({ tab: asked = "overview" }: { tab?: AgentTab }) {
           )
         }
         title={name ?? (detail.error ? "" : <SkeletonLine width={220} size="title" />)}
-        badge={
+        // DECISION: no line when the agent has no description (the role is written for us).
+        subtitle={description ?? undefined}
+        // Staging, 2026-11-30: the state beside a long name wrapped into the line under it; it
+        // has its own row under what the agent does, with the agent's id (owner, 2026-12-01).
+        below={
           chip ? (
-            <span className="flex items-center gap-2">
+            <span className="flex flex-wrap items-center gap-2">
               <StatusChip state={chip.state} testId="agent-state">
                 {chip.label}
               </StatusChip>
               {stage ? <Tag>{stage}</Tag> : null}
+              <IdCopy id={id} testId="agent-id" />
             </span>
           ) : null
         }
-        // DECISION: no line when the agent has no description (the role is written for us).
-        subtitle={description ?? undefined}
         actions={
           isAdmin && control && name !== null ? (
             <PauseControl
@@ -982,6 +987,7 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
             <div className="divide-y divide-line">
               {items.map((item) => {
                 const kind = KIND_LABEL[item.kind];
+                const line = itemLine(item);
                 return (
                   <div
                     key={item.id}
@@ -997,7 +1003,18 @@ function ActionItems({ id, name }: { id: string; name: string | null }) {
                         </StatusChip>
                       ) : null}
                     </span>
-                    <p className="line-clamp-2 font-medium text-ink">{item.title}</p>
+                    <p className="line-clamp-2 font-medium text-ink">{itemTitle(item, t)}</p>
+                    {line ? (
+                      <p
+                        className="line-clamp-4 whitespace-pre-line text-sm text-ink"
+                        data-testid={`agent-action-${item.id}-line`}
+                      >
+                        {line}
+                      </p>
+                    ) : null}
+                    <p className="text-xs text-ink-muted">
+                      {t("agent.actionAsked", { date: shortTime(item.createdAt, undefined, i18n) })}
+                    </p>
                     <Link
                       to={`${PORTAL_PATHS.inbox}?item=${encodeURIComponent(item.id)}`}
                       className={buttonClass("primary", "self-start", "sm")}

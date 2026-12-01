@@ -37,6 +37,7 @@ import {
   Card,
   EmptyState,
   ErrorNotice,
+  IdCopy,
   Loading,
   SectionLabel,
   Tabs,
@@ -853,6 +854,9 @@ function AgentBar({
                 </p>
               ) : null}
               {lineage ? <div className="mt-1">{lineage}</div> : null}
+              <div className="mt-1">
+                <IdCopy id={view.id} testId="agent-bar-id" />
+              </div>
             </div>
           </div>
           {actions}

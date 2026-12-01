@@ -421,6 +421,28 @@ describe("AgentScreen", () => {
     });
     expect(await screen.findByTestId("agent-runs-tab")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Get it live" })).toBeNull();
+    // Its id, under its name, to copy (owner, 2026-12-01).
+    expect(screen.getByTestId("agent-bar-id")).toHaveTextContent(ID);
+    cleanup();
+
+    // A test copy only test-runs and has no report (staging, 2026-12-01: it showed "We couldn't
+    // find this agent"): its Runs tab asks for none and lists its runs.
+    let reportAsked = false;
+    setup(BASE, {
+      [`GET /api/ops/agents/${ID}`]: () => ({
+        ...AGENT_DETAIL,
+        agent: { ...AGENT_SUMMARY, stage: "live", testCopy: true },
+      }),
+      [`GET /api/ops/agents/${ID}/report`]: () => {
+        reportAsked = true;
+        return {};
+      },
+      "GET /api/ops/runs": () => ({ runs: [], agents: [] }),
+    });
+    expect(await screen.findByTestId("agent-runs-test-copy")).toBeInTheDocument();
+    expect(screen.queryByTestId("agent-runs-figures")).toBeNull();
+    expect(screen.queryByTestId("agent-full-report")).toBeNull();
+    expect(reportAsked).toBe(false);
   });
 
   it("prefetches a tab's data on hover: a client agent's Runs, never a template's (1.6)", async () => {

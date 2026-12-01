@@ -6,7 +6,7 @@
 // tab's list of records, documents and changes with links where a page exists.
 
 import { isPlainObject, isUuid } from "@countersign/core";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useI18n } from "../i18n/i18n";
 import { fieldLabel, formatValue } from "../inbox/change";
@@ -161,6 +161,202 @@ export function tableColumns(rows: readonly unknown[]): string[] | null {
   return columns.length > 0 && columns.length <= 6 ? columns : null;
 }
 
+/** A list of records with more fields than fit (an invoice's lines): every field, in order. */
+export function recordColumns(rows: readonly unknown[]): string[] | null {
+  if (rows.length === 0 || !rows.every(isPlainObject)) return null;
+  const columns: string[] = [];
+  for (const row of rows as Record<string, unknown>[]) {
+    for (const k of Object.keys(row)) if (!columns.includes(k)) columns.push(k);
+  }
+  return columns.length > 0 ? columns : null;
+}
+
+/** The fields a person reads a line by, in this order; the rest wait in the full table. */
+const SUMMARY_RANK: readonly RegExp[] = [
+  /desc|name|title|label|item|product|memo/i,
+  /^qty$|quantity|count/i,
+  /unit.?price|^price$|rate/i,
+  /amount|total|ext.?price|subtotal/i,
+  /sku|code|number/i,
+];
+const SUMMARY_COLUMNS = 4;
+const SUMMARY_ROWS = 10;
+
+/**
+ * The few columns a summary of a long list shows (staging, 2026-12-01: a step's invoice lines read
+ * as one card of nine fields per line, "hard to comprehend"): scalar columns with a value, never an
+ * id, the most telling first (what it is, how many, at what price, for how much, its code).
+ */
+export function summaryColumns(
+  rows: readonly Record<string, unknown>[],
+  columns: readonly string[],
+) {
+  const usable = columns.filter((c) => {
+    const values = rows.map((r) => r[c]).filter((v) => v !== undefined && v !== null && v !== "");
+    return (
+      values.length > 0 &&
+      values.every(isScalar) &&
+      !values.every((v) => typeof v === "string" && isUuid(v))
+    );
+  });
+  const rank = (c: string) => {
+    const i = SUMMARY_RANK.findIndex((re) => re.test(c));
+    return i === -1 ? SUMMARY_RANK.length : i;
+  };
+  return [...usable]
+    .sort((a, b) => rank(a) - rank(b) || usable.indexOf(a) - usable.indexOf(b))
+    .slice(0, SUMMARY_COLUMNS);
+}
+
+function RowsTable({
+  rows,
+  columns,
+  testId,
+}: {
+  rows: readonly Record<string, unknown>[];
+  columns: readonly string[];
+  testId?: string;
+}) {
+  const i18n = useI18n();
+  return (
+    <div className="ui-stepdata__table" data-testid={testId}>
+      <table>
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c} scope="col">
+                {fieldLabel(c)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a stored list, in order.
+            <tr key={i}>
+              {columns.map((c) => {
+                const v = row[c];
+                return (
+                  <td key={c}>
+                    {v === undefined || isScalar(v) ? (
+                      <ScalarText value={(v ?? null) as Scalar} />
+                    ) : (
+                      formatValue(v, i18n)
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * A long list in the panel: a summary table of its telling columns, and the whole of it, every row
+ * and column, on a page of its own over everything (Esc or Back returns to the step).
+ */
+function SummaryTable({
+  rows,
+  columns,
+  label,
+}: {
+  rows: readonly Record<string, unknown>[];
+  columns: readonly string[];
+  label: string | undefined;
+}) {
+  const { t } = useI18n();
+  const [full, setFull] = useState(false);
+  const shown = summaryColumns(rows, columns);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5" data-testid="step-data-summary">
+      <RowsTable rows={rows.slice(0, SUMMARY_ROWS)} columns={shown} />
+      <p className="text-sm text-ink-muted">
+        {t("stepPanel.table.rows", { count: rows.length })} ·{" "}
+        {t("stepPanel.table.columns", { count: columns.length, shown: shown.length })}
+      </p>
+      <Button
+        variant="link"
+        size="sm"
+        className="self-start"
+        data-testid="step-data-open-table"
+        onClick={() => setFull(true)}
+      >
+        {t("stepPanel.table.open")}
+      </Button>
+      {full ? (
+        <FullTable
+          rows={rows}
+          // The summary's columns first, so the two read alike; then the rest, as stored.
+          columns={[...shown, ...columns.filter((c) => !shown.includes(c))]}
+          title={label ?? t("stepPanel.table.rows", { count: rows.length })}
+          onClose={() => setFull(false)}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function FullTable({
+  rows,
+  columns,
+  title,
+  onClose,
+}: {
+  rows: readonly Record<string, unknown>[];
+  columns: readonly string[];
+  title: string;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    heading.current?.focus();
+    // In the capture phase, so Esc closes this page and not the step's sheet under it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      close.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="ui-fulltable"
+      data-testid="step-data-full-table"
+    >
+      <div className="ui-fulltable__head">
+        <Button
+          variant="link"
+          size="sm"
+          data-testid="step-data-full-table-back"
+          onClick={() => close.current()}
+        >
+          <Icon name="arrow" size={14} className="rotate-180" />
+          {t("stepPanel.table.back")}
+        </Button>
+        <h2 ref={heading} tabIndex={-1} className="type-subheading text-ink outline-none">
+          {title}
+        </h2>
+        <p className="text-sm text-ink-muted">
+          {t("stepPanel.table.rows", { count: rows.length })}
+        </p>
+      </div>
+      <div className="ui-fulltable__body">
+        <RowsTable rows={rows} columns={columns} />
+      </div>
+    </div>
+  );
+}
+
 function ScalarText({ value }: { value: Scalar }) {
   const i18n = useI18n();
   const { t, fmt } = i18n;
@@ -193,7 +389,16 @@ function More({ count }: { count: number }) {
  * table, other lists one item under another, ids by their tail, times and figures in the reader's
  * locale. Never JSON.
  */
-export function FieldsView({ value, depth = 0 }: { value: unknown; depth?: number }) {
+export function FieldsView({
+  value,
+  depth = 0,
+  label,
+}: {
+  value: unknown;
+  depth?: number;
+  /** The field it is the value of, for a full table's title. */
+  label?: string;
+}) {
   const i18n = useI18n();
   if (value === undefined) return <span className="text-ink-muted">—</span>;
   if (isScalar(value)) return <ScalarText value={value} />;
@@ -251,6 +456,11 @@ export function FieldsView({ value, depth = 0 }: { value: unknown; depth?: numbe
         </div>
       );
     }
+    // Records with more fields than fit: a summary, and the whole as a table of its own.
+    const all = recordColumns(value);
+    if (all && all.length > 1) {
+      return <SummaryTable rows={value as Record<string, unknown>[]} columns={all} label={label} />;
+    }
     return (
       <div className="flex min-w-0 flex-col gap-2">
         {shown.map((v, i) => (
@@ -272,7 +482,7 @@ export function FieldsView({ value, depth = 0 }: { value: unknown; depth?: numbe
           <div key={k} className="contents">
             <dt>{fieldLabel(k)}</dt>
             <dd>
-              <FieldsView value={v} depth={depth + 1} />
+              <FieldsView value={v} depth={depth + 1} label={fieldLabel(k)} />
             </dd>
           </div>
         ))}
