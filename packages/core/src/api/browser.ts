@@ -52,7 +52,11 @@ export const NewBrowserSiteVersion = z.strictObject({
   profile: BrowserSiteProfile,
   changeNote: z.string().trim().max(500).optional(),
 });
-export const SetBrowserSiteTier = z.strictObject({ tier: BrowserTier, notes: TierNotes });
+/** Setting a tier without a note keeps the site's notes as they are. */
+export const SetBrowserSiteTier = z.strictObject({
+  tier: BrowserTier,
+  notes: z.string().trim().max(2000).optional(),
+});
 
 /** A site the client admin may set a browser connection up on (never a blocked one). */
 export const BrowserSiteOffer = z.object({

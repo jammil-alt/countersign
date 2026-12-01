@@ -148,7 +148,11 @@ export function browserRoutes(app: Hono<AppEnv>): void {
     const site = await siteRow(tx, params.slug);
     await tx
       .update(browserSite)
-      .set({ tier: body.tier, notes: body.notes, updatedBy: session.user.id })
+      .set({
+        tier: body.tier,
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+        updatedBy: session.user.id,
+      })
       .where(eq(browserSite.id, site.id));
     // Each client connection on the site keeps a line in its own log (clients this operator serves).
     const affected = await tx
