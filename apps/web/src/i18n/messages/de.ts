@@ -522,6 +522,13 @@ export const de: Messages = {
   "stepPanel.raw.show": "Rohdaten anzeigen",
   "stepPanel.raw.hide": "Rohdaten ausblenden",
   "stepPanel.more": { one: "und {count} weitere", other: "und {count} weitere" },
+  "stepPanel.table.open": "Ganze Tabelle öffnen",
+  "stepPanel.table.back": "Zurück zum Schritt",
+  "stepPanel.table.rows": { one: "{count} Zeile", other: "{count} Zeilen" },
+  "stepPanel.table.columns": {
+    one: "{shown} von {count} Spalte",
+    other: "{shown} von {count} Spalten",
+  },
   "stepPanel.checks": "Prüfungen und Freigaben",
   "stepPanel.changes": "Änderungen in Ihren Tools",
   "stepPanel.data.records": "Datensätze",
@@ -711,6 +718,9 @@ export const de: Messages = {
   "vault.browser.tierHelp.blocked": "Agenten melden sich bei dieser Website nie an.",
   "vault.browser.confirm":
     "Dieses Konto gehört uns, und wir erlauben Mezonas, sich für uns daran anzumelden. Ob die Nutzungsbedingungen der Website das erlauben, prüfen wir selbst: Mezonas prüft es nicht.",
+  "vault.browser.personPhone": "Ihre Mobilnummer",
+  "vault.browser.personPhoneHint":
+    "Die Nummer, an die die Website ihren Anmeldecode schickt, mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
   "vault.browser.authenticator": "Einrichtungslink des Authenticators",
   "vault.browser.authenticatorHint":
     "Der otpauth://-Link, den die Website zeigt, wenn Sie für das Konto des Agenten eine Authenticator-App einschalten.",
@@ -2699,6 +2709,7 @@ export const de: Messages = {
   "agent.recentRuns": "Letzte Läufe",
   "agent.allRuns": "Alle Läufe",
   "agent.actionItems": "Aufgaben für Sie",
+  "agent.actionAsked": "Angefragt am {date}",
   "agent.noActionItems": "Von {name} wartet nichts auf Sie.",
   "agent.documents": "Dokumente",
   "agent.documentsAll": "Alle Dokumente",

@@ -445,6 +445,44 @@ describe.skipIf(!h)("browser connections through the API", () => {
         (await H.call(admin("b"), "PUT", path, { noWrites: true, personSignIn: true })).status,
       ).toBe(404);
     });
+
+    it("a site that texts the client's own phone takes that number and gives the agent one", async () => {
+      const made = await H.call(OPERATOR, "POST", "/api/ops/browser-sites", {
+        slug: "airline",
+        name: "Airline",
+        tier: "low",
+        notes: "The client's own account",
+        profile: {
+          ...PROFILE,
+          login: {
+            ...PROFILE.login,
+            secondFactor: {
+              kind: "person",
+              pattern: "\\b(\\d{6})\\b",
+              codeField: "#code",
+              codeButton: "#verify",
+            },
+          },
+        },
+      });
+      expect(made.status, JSON.stringify(made.json)).toBe(200);
+      const noPhone = await H.call(admin("a"), "POST", "/api/access/browser", { site: "airline" });
+      expect(noPhone.status).toBe(422);
+      const set = await H.call(admin("a"), "POST", "/api/access/browser", {
+        site: "airline",
+        personPhone: "+15125550111",
+      });
+      expect(set.status, JSON.stringify(set.json)).toBe(200);
+      const [row] = await H.t.db
+        .select()
+        .from(connection)
+        .where(eq(connection.id, j(set.json).connectionId));
+      expect(row?.config).toMatchObject({
+        site: "airline",
+        personPhone: "+15125550111",
+        identity: { phone: expect.stringMatching(/^\+1/) },
+      });
+    });
   });
 
   describe("M12: an agent signs in, downloads an invoice and signs out", () => {

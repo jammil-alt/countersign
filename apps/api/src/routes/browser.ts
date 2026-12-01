@@ -214,6 +214,13 @@ export function browserRoutes(app: Hono<AppEnv>): void {
         "this site uses an authenticator app: paste the setup link it shows",
       );
     }
+    if (factor.kind === "person" && !body.personPhone) {
+      throw new HttpError(
+        422,
+        "invalid_setup",
+        "this site texts its code to your phone: enter the mobile number it texts",
+      );
+    }
     // The agent identity for its codes: an address on our agent domain, a number for texts, or
     // the site's authenticator key (sent to the code service, never kept here).
     let identity: { id: string; email: string; phone: string | null } | null = null;
@@ -229,7 +236,10 @@ export function browserRoutes(app: Hono<AppEnv>): void {
           label: `${entry.site.name} agent account`.slice(0, 120),
         });
         madeId = made.id;
-        if (factor.kind === "sms") made = await codes.addPhone({ tenantId, identityId: made.id });
+        // A person's code comes back by text to the agent's number too.
+        if (factor.kind === "sms" || factor.kind === "person") {
+          made = await codes.addPhone({ tenantId, identityId: made.id });
+        }
         if (factor.kind === "totp") {
           await codes.setAuthenticator({
             tenantId,
@@ -251,6 +261,7 @@ export function browserRoutes(app: Hono<AppEnv>): void {
         site: entry.site.slug,
         siteVersionId: entry.current.id,
         identity,
+        personPhone: factor.kind === "person" ? body.personPhone : null,
       });
       await tx.insert(connection).values({
         id,

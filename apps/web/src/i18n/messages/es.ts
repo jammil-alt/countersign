@@ -496,6 +496,13 @@ export const es: Messages = {
   "stepPanel.raw.show": "Ver datos sin formato",
   "stepPanel.raw.hide": "Ocultar datos sin formato",
   "stepPanel.more": { one: "y {count} más", other: "y {count} más" },
+  "stepPanel.table.open": "Abrir la tabla completa",
+  "stepPanel.table.back": "Volver al paso",
+  "stepPanel.table.rows": { one: "{count} fila", other: "{count} filas" },
+  "stepPanel.table.columns": {
+    one: "Se ven {shown} de {count} columna",
+    other: "Se ven {shown} de {count} columnas",
+  },
   "stepPanel.checks": "Revisiones y aprobaciones",
   "stepPanel.changes": "Cambios en sus herramientas",
   "stepPanel.data.records": "Registros",
@@ -683,6 +690,9 @@ export const es: Messages = {
   "vault.browser.tierHelp.blocked": "Los agentes nunca entran en este sitio.",
   "vault.browser.confirm":
     "Esta cuenta es nuestra y damos permiso a Mezonas para iniciar sesión en ella por nosotros. Si las condiciones del sitio lo permiten nos toca comprobarlo a nosotros: Mezonas no lo verifica.",
+  "vault.browser.personPhone": "Su número de móvil",
+  "vault.browser.personPhoneHint":
+    "El número al que el sitio envía su código de acceso, con el prefijo del país (+34 …). Cuando lo envíe, le escribiremos desde el número de nuestro agente para pedirle el código: responda con él.",
   "vault.browser.authenticator": "Enlace de configuración del autenticador",
   "vault.browser.authenticatorHint":
     "El enlace otpauth:// que muestra el sitio al activar una app de autenticación para la cuenta del agente.",
@@ -2638,6 +2648,7 @@ export const es: Messages = {
   "agent.recentRuns": "Ejecuciones recientes",
   "agent.allRuns": "Todas las ejecuciones",
   "agent.actionItems": "Pendientes",
+  "agent.actionAsked": "Pedido el {date}",
   "agent.noActionItems": "Nada de {name} espera por usted.",
   "agent.documents": "Documentos",
   "agent.documentsAll": "Todos los documentos",

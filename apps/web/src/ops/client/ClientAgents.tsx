@@ -9,7 +9,7 @@ import { useApi } from "../../api/useApi";
 import { connectorName } from "../../inbox/change";
 import { AgentBadge } from "../../ui/badges";
 import { Columns, Section } from "../../ui/page";
-import { Badge, buttonClass, Card, EmptyState, Tag } from "../../ui/primitives";
+import { Badge, buttonClass, Card, EmptyState, IdCopy, Tag } from "../../ui/primitives";
 import { Skeleton, SkeletonCard } from "../../ui/skeleton";
 import { StatusChip } from "../../ui/status";
 import { prefetchAgent, useIntent } from "../agents/prefetch";
@@ -35,10 +35,15 @@ export function ClientAgentsScreen() {
       }
     >
       {/* v0.19: the area owners above the processes they oversee (ARCHITECTURE §10.15). */}
-      <OwnersSection clientId={clientId} />
+      <Owners clientId={clientId} />
       <Agents clientId={clientId} />
     </ClientFrame>
   );
+}
+
+function Owners({ clientId }: { clientId: string }) {
+  const { data } = useClientPage();
+  return <OwnersSection clientId={clientId} activity={data?.activity} />;
 }
 
 function Agents({ clientId }: { clientId: string }) {
@@ -137,12 +142,15 @@ function AgentCard({
             <Tag key={c}>{names[c] ?? connectorName(c)}</Tag>
           ))}
         </div>
-        {/* §1.163: the agent's page in the client's portal, read only. */}
-        <ClientViewLink
-          clientId={clientId}
-          agent={agent}
-          className="self-start text-sm text-link hover:underline"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {/* §1.163: the agent's page in the client's portal, read only. */}
+          <ClientViewLink
+            clientId={clientId}
+            agent={agent}
+            className="text-sm text-link hover:underline"
+          />
+          <IdCopy id={agent.id} testId={`ops-agent-card-${agent.slug}-id`} />
+        </div>
       </div>
     </Card>
   );

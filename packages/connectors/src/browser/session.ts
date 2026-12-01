@@ -327,6 +327,8 @@ export async function withBrowserSession<T>(
           tab,
           profile: site.profile,
           siteKey: site.slug,
+          siteName: site.name,
+          personPhone: config.personPhone,
           username: login.username,
           password: login.password,
           identityId: config.identity?.id ?? null,

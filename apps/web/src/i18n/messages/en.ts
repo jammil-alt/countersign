@@ -488,6 +488,13 @@ export const en = {
   "stepPanel.raw.show": "Show raw data",
   "stepPanel.raw.hide": "Hide raw data",
   "stepPanel.more": { one: "and {count} more", other: "and {count} more" },
+  "stepPanel.table.open": "Open the full table",
+  "stepPanel.table.back": "Back to the step",
+  "stepPanel.table.rows": { one: "{count} row", other: "{count} rows" },
+  "stepPanel.table.columns": {
+    one: "Showing {shown} of {count} column",
+    other: "Showing {shown} of {count} columns",
+  },
   "stepPanel.checks": "Checks and approvals",
   "stepPanel.changes": "Changes to your tools",
   "stepPanel.data.records": "Records",
@@ -669,6 +676,9 @@ export const en = {
   "vault.browser.tierHelp.blocked": "Agents never sign in to this site.",
   "vault.browser.confirm":
     "This account is ours and we give Mezonas permission to sign in to it for us. Whether the site's terms allow that is ours to check: Mezonas doesn't verify it.",
+  "vault.browser.personPhone": "Your mobile number",
+  "vault.browser.personPhoneHint":
+    "The number the site texts its sign-in code to, with its country code (+1 …). When it does, we text you from our agent's number to ask for the code: reply with it.",
   "vault.browser.authenticator": "Authenticator setup link",
   "vault.browser.authenticatorHint":
     "The otpauth:// link the site shows when you turn on an authenticator app for the agent's account.",
@@ -2576,6 +2586,7 @@ export const en = {
   "agent.recentRuns": "Recent runs",
   "agent.allRuns": "All runs",
   "agent.actionItems": "Action items",
+  "agent.actionAsked": "Asked {date}",
   "agent.noActionItems": "Nothing waits on you from {name}.",
   "agent.documents": "Documents",
   "agent.documentsAll": "All documents",

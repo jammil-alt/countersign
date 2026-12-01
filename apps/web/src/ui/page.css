@@ -1844,3 +1844,64 @@ a.ui-chat-file__name:hover {
   border-color: var(--slate);
   background: var(--slate-tint);
 }
+
+/* ── IdCopy: a record's id, small and quiet, copied with one click ── */
+.ui-idcopy {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  max-width: 100%;
+  cursor: pointer;
+  font: 400 11px / 1.4 var(--font-mono);
+  color: var(--ink-muted);
+}
+.ui-idcopy:hover {
+  color: var(--ink);
+}
+.ui-idcopy:focus-visible {
+  outline: 2px solid var(--slate);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.ui-idcopy__label {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.ui-idcopy__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── A step's long list on a page of its own, over the step's sheet ── */
+.ui-fulltable {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.ui-fulltable__head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.ui-fulltable__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5) var(--space-6);
+}
+.ui-fulltable__body .ui-stepdata__table {
+  background: var(--surface);
+}
+.ui-fulltable__body .ui-stepdata__table th {
+  position: sticky;
+  top: 0;
+}
