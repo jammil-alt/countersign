@@ -1139,7 +1139,12 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
     ]);
     for (const m of rfqs) {
       expect(m.from).toBe(MAILBOX);
-      expect(m.subject).toMatch(refSubject("Request for quote from Client A: 2 items"));
+      // Each vendor is asked only about what it sold: Cedar Ridge never sold the oak.
+      expect(m.subject).toMatch(
+        refSubject(
+          `Request for quote from Client A: ${m.to[0] === "cy@cedar.example" ? "1 item" : "2 items"}`,
+        ),
+      );
       // Keystone in its own catalog's words and SKU; the others in the shop's.
       expect(m.text).toContain(
         m.to[0] === "kim@keystone.example"

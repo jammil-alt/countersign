@@ -22,6 +22,8 @@ import {
   vendor,
 } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
+import { descriptionHash, normalize } from "./catalog/normalize";
+import { itemAlias } from "./schema";
 
 const BUNDLE: AgentBundle = {
   schemaVersion: 1,
@@ -66,6 +68,11 @@ export interface ShopFixture {
   ): Promise<{ documentId: string; extractionId: string; lineIds: string[] }>;
   /** P-5: a contact in the client's directory. */
   contact(name: string): Promise<string>;
+  /**
+   * The vendor's name for a catalog item (an alias by its description), as an invoice teaches
+   * it: the vendor carries the item, so an RFQ asks it about the item.
+   */
+  carries(vendorId: string, catalogItemId: string, description: string): Promise<void>;
   /**
    * P-5: a QuickBooks bill as sync stores it: a raw record (Bill, its QBO payload) and the
    * transaction mapped from it, with its lines. A later `syncToken` is the bill's next version.
@@ -233,6 +240,20 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
         ids.push(dl.id);
       }
       return { documentId: d.id, extractionId: ex.id, lineIds: ids };
+    },
+    async carries(vendorId, catalogItemId, description) {
+      const normalized = normalize(description);
+      await db
+        .insert(itemAlias)
+        .values({
+          tenantId,
+          vendorId,
+          catalogItemId,
+          descriptionHash: await descriptionHash(normalized),
+          normalizedDescription: normalized,
+          source: "auto",
+        })
+        .onConflictDoNothing();
     },
     async contact(contactName) {
       const [c] = await db

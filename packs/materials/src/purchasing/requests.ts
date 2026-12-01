@@ -733,8 +733,19 @@ export interface LineChange {
 export async function updateLines(
   db: Db,
   ctx: PurchasingContext,
-  input: { requestId: string; lines: readonly LineChange[] },
-): Promise<{ request: RequestView; changed: { lineId: string; fields: string[] }[] }> {
+  input: {
+    requestId: string;
+    lines: readonly LineChange[];
+    /** The request's own fields a person's answer gave; null or left out is not stated. */
+    neededBy?: string | null | undefined;
+    fulfillment?: Fulfillment | null | undefined;
+    deliverTo?: string | null | undefined;
+  },
+): Promise<{
+  request: RequestView;
+  changed: { lineId: string; fields: string[] }[];
+  requestChanged: string[];
+}> {
   return withTenant(db, ctx.tenantId, async (tx) => {
     const r = await requestRow(tx, ctx.tenantId, input.requestId);
     if (r.status !== "open") {
@@ -787,12 +798,26 @@ export async function updateLines(
         );
       changed.push({ lineId: line.row.id, fields });
     }
-    if (changed.length > 0) {
+    // Staging, 2026-12-01: the requester's answers ("deliver to the shop, by Monday") reach the
+    // request itself, so its RFQs carry them. Only what was stated: null never clears a field.
+    const head: Partial<typeof purchaseRequest.$inferInsert> = {};
+    const requestChanged: string[] = [];
+    // DECISION: an address to deliver to with no word on delivery or pickup is a delivery, so the
+    // RFQ and its PDF say where (they print the address only with one of the two).
+    const fulfillment =
+      input.fulfillment ?? (input.deliverTo && r.fulfillment === null ? "delivery" : undefined);
+    for (const key of ["neededBy", "fulfillment", "deliverTo"] as const) {
+      const value = key === "fulfillment" ? fulfillment : input[key];
+      if (value === undefined || value === null || value === r[key]) continue;
+      head[key] = value as never;
+      requestChanged.push(key);
+    }
+    if (changed.length > 0 || requestChanged.length > 0) {
       await tx
         .update(purchaseRequest)
-        .set({ updatedAt: new Date() })
+        .set({ ...head, updatedAt: new Date() })
         .where(and(eq(purchaseRequest.tenantId, ctx.tenantId), eq(purchaseRequest.id, r.id)));
     }
-    return { request: await loadRequest(tx, ctx.tenantId, r.id), changed };
+    return { request: await loadRequest(tx, ctx.tenantId, r.id), changed, requestChanged };
   });
 }

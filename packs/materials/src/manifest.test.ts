@@ -121,6 +121,11 @@ describe("the Purchasing area's tools and skills", () => {
         "sources",
       );
     }
+    // Staging, 2026-12-01: questions only for a missing quantity, unit or price-changing detail,
+    // never about the catalog or a count of pieces.
+    const reading = MATERIALS_SKILLS.find((s) => s.id === "materials.read-request")?.instructions;
+    expect(reading).toMatch(/Never ask about the catalog, matching/);
+    expect(reading).toMatch(/is that many pieces/);
     // The step model (R1): no skill stands for one tool; a step uses the tool as an action.
     const purchasing = MATERIALS_SKILLS.filter((s) => s.category === "Purchasing");
     expect(purchasing.map((s) => s.id)).toEqual(["materials.read-request"]);
