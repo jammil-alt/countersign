@@ -189,10 +189,10 @@ Next:
     request is opened [code].
 - [ ] **Material quotes from vendors, tested again** (2026-12-01, run R-91610d): a vendor's
   emailed quote PDF now reaches later steps (a Contact step hands on `documents`), and each vendor
-  is asked only about the lines it sells.
-  - [ ] The Sandbox agent's draft: Read the vendor's quote takes `documents.0` again (v14 dropped
-    it so v13 would validate) and `{{item}}` as its `quote`, which has the lines asked; then run
-    the happy path and save it as a test case [check].
+  is asked only about the lines it sells, and a send can name its person by contact id.
+  - [ ] Publish the Sandbox agent's fixed draft (v17 or later: the vendor's PDF, the lines asked,
+    a quote only when one was found, the recommendation's send), start its trial, run the happy
+    path and save it as a test case [check].
   - [ ] A Sandbox test run with people ("Ask me") emails every message to the operator for real, so
     its personas can't answer; only an agent in its trial keeps messages. Whether a test run
     should keep them while the Sandbox's delivery is unset [decision].

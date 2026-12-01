@@ -37,6 +37,7 @@ import {
   type JsonObject,
   levelFor,
   pickLocalized,
+  type ReachChannel,
   recipientOf,
   releaseOf,
   releaseSettingProblem,
@@ -252,6 +253,33 @@ export interface ScopeEffects {
 }
 
 /** Calls a tool for a step, logging a `tool_call` row whatever happens. */
+const CONTACT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A send whose recipient (`spec.recipient`) is a contact's id goes to that contact's address for
+ * the channel (2026-12-01: a v5 Send email step names the person by id, `{{trigger.contactId}}`).
+ * Everything after reads the address, as for any send: consent, autonomy, the test person, the card.
+ */
+// DECISION: a contact id with no address, or not the client's, is left as given: the tool's own
+// input check refuses it, as before.
+async function addressed(
+  deps: RuntimeDeps,
+  tenantId: string,
+  spec: { recipient?: { path: string; channel: ReachChannel } | undefined },
+  input: unknown,
+): Promise<unknown> {
+  const where = spec.recipient;
+  if (!where || where.path.includes(".") || !deps.ports.store.contactAddress) return input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+  const to = (input as Record<string, unknown>)[where.path];
+  if (typeof to !== "string" || !CONTACT_ID.test(to.trim())) return input;
+  const address = await deps.ports.store.contactAddress(tenantId, {
+    channel: where.channel,
+    contactId: to.trim(),
+  });
+  return address ? { ...input, [where.path]: address } : input;
+}
+
 export async function callTool(
   deps: RuntimeDeps,
   step: StepContext,
@@ -270,7 +298,12 @@ export async function callTool(
   }
   // v0.16: the skill run's scope (a browsing skill's sites and pages), before anything else runs.
   const scoped = call.scope ? call.scope.check(call.toolId, call.input) : null;
-  const input = scoped?.ok ? scoped.input : call.input;
+  const input = await addressed(
+    deps,
+    step.tenantId,
+    tool.spec,
+    scoped?.ok ? scoped.input : call.input,
+  );
   const started = Date.now();
   const toolCallId = await log.startToolCall(step.tenantId, {
     stepRunId: step.stepRunId,
