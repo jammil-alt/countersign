@@ -584,7 +584,7 @@ export const ACCOUNT_TOOLS: readonly InternalTool[] = [
 export const accountHelp = defineInternalTool({
   id: "account.help",
   description:
-    "How to do something in the portal: the steps and the screen's path, from the portal's own guide. Use it for any 'how do I…' question.",
+    "How to do something in the portal: the steps and the screen's path, from the portal's own guide. Use it for any 'how do I…' question. Cite each entry you use by its `ref` in your sources: the person gets a button to its page.",
   sideEffect: "none",
   verb: "read",
   summary: "Looked up how to do it",
@@ -595,7 +595,14 @@ export const accountHelp = defineInternalTool({
   }),
   output: z.object({
     entries: z.array(
-      z.object({ id: z.string(), title: z.string(), path: z.string(), steps: z.array(z.string()) }),
+      z.object({
+        id: z.string(),
+        /** What to cite in sources (`help:<id>`): the portal shows a button to the entry's page. */
+        ref: z.string(),
+        title: z.string(),
+        path: z.string(),
+        steps: z.array(z.string()),
+      }),
     ),
   }),
   async run(input) {
@@ -603,7 +610,13 @@ export const accountHelp = defineInternalTool({
       question: input.question,
       ...(input.path ? { path: input.path } : {}),
     });
-    return { entries: entries.map(({ words: _w, ...e }) => ({ ...e, steps: [...e.steps] })) };
+    return {
+      entries: entries.map(({ words: _w, ...e }) => ({
+        ...e,
+        ref: `help:${e.id}`,
+        steps: [...e.steps],
+      })),
+    };
   },
 });
 
