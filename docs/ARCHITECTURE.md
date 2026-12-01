@@ -1473,8 +1473,9 @@ the next sign-in.
 and asks a person; two failed sign-ins disable the connection so the client's account is never locked.
 Each connection has a daily cap on sign-ins and optional hours. Each session records the pages visited,
 the actions and screenshots; the client sees a plain summary in the run timeline and can disconnect, which
-deletes the stored login and session at once. The client confirms it owns the account and that the
-site's terms allow automated access; the operator checks the terms before allowing a site.
+deletes the stored login and session at once. The client confirms the account is its own and gives us
+permission to sign in; whether the site's terms allow automated access is the client's responsibility,
+and we do not verify it (owner, 2026-12-01).
 
 ### 6.11 New connectors (v0.12, design; build order below)
 

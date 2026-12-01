@@ -38,7 +38,7 @@ const site = (over: Record<string, unknown> = {}) => ({
   slug: "supplier",
   name: "Supplier portal",
   tier: "low",
-  notes: "Terms checked by J. M. on 2026-11-05",
+  notes: "Pilot supplier portal",
   updatedAt: "2026-11-05T10:00:00.000Z",
   current: {
     id: "00000000-0000-4000-8000-0000000b5101",
@@ -72,7 +72,7 @@ describe("ops websites", () => {
     const card = await screen.findByTestId("site-supplier");
     expect(within(card).getByTestId("site-tier")).toHaveTextContent("Low");
     expect(card).toHaveTextContent("Agents sign in on their own. Writes need approval by default");
-    expect(card).toHaveTextContent("Terms checked by J. M. on 2026-11-05");
+    expect(card).toHaveTextContent("Pilot supplier portal");
     expect(card).toHaveTextContent("version 1 of 1 · 2 client logins");
     expect(card).toHaveTextContent("https://portal.supplier.test");
     expect(screen.getByTestId("site-default-blocked")).toHaveTextContent("billing and payment");
@@ -199,8 +199,6 @@ describe("ops websites", () => {
     expect(card).toHaveTextContent("Agents never sign in");
     const notes = within(card).getByTestId("site-notes");
     await userEvent.clear(notes);
-    await userEvent.click(within(card).getByTestId("site-save-tier"));
-    expect(puts).toEqual([]);
     await userEvent.type(notes, "Now takes payments");
     await userEvent.click(within(card).getByTestId("site-save-tier"));
     await waitFor(() => expect(puts).toEqual([{ tier: "blocked", notes: "Now takes payments" }]));
@@ -222,14 +220,14 @@ describe("ops websites", () => {
     expect(within(form).getByTestId("site-create")).toBeDisabled();
     await userEvent.type(within(form).getByTestId("site-slug"), "acme");
     await userEvent.type(within(form).getByTestId("site-name"), "Acme supply");
-    await userEvent.type(within(form).getByTestId("site-notes"), "Terms checked by J. M.");
+    // Notes are optional: we don't check a site's terms (owner, 2026-12-01).
     await userEvent.click(within(form).getByTestId("site-create"));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({
       slug: "acme",
       name: "Acme supply",
       tier: "low",
-      notes: "Terms checked by J. M.",
+      notes: "",
       profile: { login: { origins: ["https://portal.example.com"] } },
     });
   });

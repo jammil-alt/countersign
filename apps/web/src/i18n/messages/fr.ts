@@ -709,7 +709,7 @@ export const fr: Messages = {
   "vault.browser.tierHelp.high": "Une personne se connecte. Ce n'est pas encore disponible.",
   "vault.browser.tierHelp.blocked": "Les agents ne se connectent jamais à ce site.",
   "vault.browser.confirm":
-    "Le compte que nous créons pour l'agent nous appartient, et les conditions du site autorisent l'accès automatisé.",
+    "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
   "vault.browser.personPhone": "Votre numéro de mobile",
   "vault.browser.personPhoneHint":
     "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",

@@ -320,17 +320,18 @@ What a person does:
       `recording: false` are accepted.
 - [ ] **Check the RPC tab on staging** (`apps/browser/NOTES.md`): a website login's tab is an RPC
       target that lives across calls; check one sign-in, read and sign-out end to end.
-- [ ] **Add the first real site** in the back office (Websites → Add a site), after checking its
-      terms allow automated access; write who checked and when in the notes. Pick a low-tier site
+- [ ] **Add the first real site** in the back office (Websites → Add a site). We don't check a
+      site's terms: the client is responsible for them and gives us permission when it sets the
+      login up (owner, 2026-12-01). Pick a low-tier site
       (supplier portal, price list, invoice downloads) and allow only the pages the pilot reads, e.g.
       `https://portal.example.com/invoices*`. Emailed codes are off until the code service's email
       check is done (above), so start with a site that sends codes by text, uses an authenticator
       app or has no second factor, or do that check first. Fill in the selectors from the site's
       login page (browser developer tools) and set `signedIn` to something only a signed-in page has.
 - [ ] **Offer it to the pilot client** (the client's Connections settings: offer "Website logins").
-      The client admin sets the login up on Access: confirms the account is theirs and the terms
-      allow it, makes the agent's account on the site with the shown address (and number), with the
-      smallest role, then enters its username and password. Bind the agent as `browser:<slug>` on its
+      The client admin sets the login up on Access: confirms the account is theirs and gives us
+      permission to sign in, uses their own account or makes one for the agent with the shown
+      address (and number) and the smallest role, then enters its username and password. Bind the agent as `browser:<slug>` on its
       Operation panel and give it a read-only grant.
 - [ ] **Watch the first runs**: the connection's log has a `browser_session` line per call (pages,
       screenshots, signed out); a CAPTCHA, an unusual page or two failed sign-ins stop the login and

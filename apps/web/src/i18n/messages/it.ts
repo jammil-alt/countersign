@@ -696,7 +696,7 @@ export const it: Messages = {
   "vault.browser.tierHelp.high": "Accede una persona. Non è ancora disponibile.",
   "vault.browser.tierHelp.blocked": "Gli agenti non accedono mai a questo sito.",
   "vault.browser.confirm":
-    "L'account che creiamo per l'agente è nostro e i termini del sito consentono l'accesso automatizzato.",
+    "Questo account è nostro e autorizziamo Mezonas ad accedervi per noi. Spetta a noi verificare che i termini del sito lo consentano: Mezonas non lo verifica.",
   "vault.browser.personPhone": "Il tuo numero di cellulare",
   "vault.browser.personPhoneHint":
     "Il numero a cui il sito invia il codice di accesso, con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",

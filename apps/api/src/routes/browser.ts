@@ -1,6 +1,6 @@
 // Browser connections (ARCHITECTURE §6.10, docs/plan.md §1.26 phase 3). The back office keeps the
 // catalogue of sites agents may sign in to: add a site (version 1), add a version (connections keep
-// the one they pinned), set the tier with a note of who checked the site's terms. The portal's
+// the one they pinned), set the tier with an optional note. The portal's
 // client admin sets up a browser login on an offered site (it pins the site's current version and
 // gets an agent identity at the code service) and may make it stricter, never looser. The login
 // itself goes through the write-only credentials route (routes/access.ts).
@@ -148,7 +148,11 @@ export function browserRoutes(app: Hono<AppEnv>): void {
     const site = await siteRow(tx, params.slug);
     await tx
       .update(browserSite)
-      .set({ tier: body.tier, notes: body.notes, updatedBy: session.user.id })
+      .set({
+        tier: body.tier,
+        ...(body.notes !== undefined ? { notes: body.notes } : {}),
+        updatedBy: session.user.id,
+      })
       .where(eq(browserSite.id, site.id));
     // Each client connection on the site keeps a line in its own log (clients this operator serves).
     const affected = await tx

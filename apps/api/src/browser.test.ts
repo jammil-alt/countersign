@@ -281,11 +281,14 @@ describe.skipIf(!h)("browser connections through the API", () => {
           })
         ).status,
       ).toBe(409);
-      // A tier needs its note.
-      expect(
-        (await H.call(OPERATOR, "PUT", "/api/ops/browser-sites/supplier/tier", { tier: "medium" }))
-          .status,
-      ).toBe(400);
+      // A tier needs no note (owner, 2026-12-01); without one the site's notes stay.
+      const noNote = await H.call(OPERATOR, "PUT", "/api/ops/browser-sites/supplier/tier", {
+        tier: "low",
+      });
+      expect(noNote.status, JSON.stringify(noNote.json)).toBe(200);
+      expect(j(noNote.json).site.notes).toBe(
+        "Terms allow automated access (checked by J. M., 2026-11-05)",
+      );
       const keeper = await H.call(OPERATOR, "POST", "/api/ops/browser-sites", {
         slug: "keeper",
         name: "Price lists",
