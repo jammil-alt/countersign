@@ -688,7 +688,7 @@ export const ptBR: Messages = {
   "vault.browser.tierHelp.high": "Uma pessoa entra. Isso ainda não está disponível.",
   "vault.browser.tierHelp.blocked": "Os agentes nunca entram neste site.",
   "vault.browser.confirm":
-    "A conta que criamos para o agente é nossa, e os termos do site permitem acesso automatizado.",
+    "Esta conta é nossa e damos permissão à Mezonas para entrar nela por nós. Cabe a nós verificar se os termos do site permitem isso: a Mezonas não verifica.",
   "vault.browser.authenticator": "Link de configuração do autenticador",
   "vault.browser.authenticatorHint":
     "O link otpauth:// que o site mostra quando você ativa um app autenticador para a conta do agente.",

@@ -702,7 +702,7 @@ export const fr: Messages = {
   "vault.browser.tierHelp.high": "Une personne se connecte. Ce n'est pas encore disponible.",
   "vault.browser.tierHelp.blocked": "Les agents ne se connectent jamais à ce site.",
   "vault.browser.confirm":
-    "Le compte que nous créons pour l'agent nous appartient, et les conditions du site autorisent l'accès automatisé.",
+    "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
   "vault.browser.authenticator": "Lien de configuration de l'authentificateur",
   "vault.browser.authenticatorHint":
     "Le lien otpauth:// que le site affiche quand vous activez une application d'authentification pour le compte de l'agent.",

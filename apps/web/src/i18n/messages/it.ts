@@ -689,7 +689,7 @@ export const it: Messages = {
   "vault.browser.tierHelp.high": "Accede una persona. Non è ancora disponibile.",
   "vault.browser.tierHelp.blocked": "Gli agenti non accedono mai a questo sito.",
   "vault.browser.confirm":
-    "L'account che creiamo per l'agente è nostro e i termini del sito consentono l'accesso automatizzato.",
+    "Questo account è nostro e autorizziamo Mezonas ad accedervi per noi. Spetta a noi verificare che i termini del sito lo consentano: Mezonas non lo verifica.",
   "vault.browser.authenticator": "Link di configurazione dell'autenticatore",
   "vault.browser.authenticatorHint":
     "Il link otpauth:// che il sito mostra quando attivi un'app di autenticazione per l'account dell'agente.",

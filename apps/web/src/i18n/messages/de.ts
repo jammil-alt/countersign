@@ -710,7 +710,7 @@ export const de: Messages = {
   "vault.browser.tierHelp.high": "Eine Person meldet sich an. Das ist noch nicht verfügbar.",
   "vault.browser.tierHelp.blocked": "Agenten melden sich bei dieser Website nie an.",
   "vault.browser.confirm":
-    "Das Konto, das wir für den Agenten anlegen, gehört uns, und die Nutzungsbedingungen der Website erlauben automatisierten Zugriff.",
+    "Dieses Konto gehört uns, und wir erlauben Mezonas, sich für uns daran anzumelden. Ob die Nutzungsbedingungen der Website das erlauben, prüfen wir selbst: Mezonas prüft es nicht.",
   "vault.browser.authenticator": "Einrichtungslink des Authenticators",
   "vault.browser.authenticatorHint":
     "Der otpauth://-Link, den die Website zeigt, wenn Sie für das Konto des Agenten eine Authenticator-App einschalten.",

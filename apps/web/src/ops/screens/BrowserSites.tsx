@@ -1,5 +1,5 @@
 // `/ops/browser-sites` (docs/plan.md §1.26 phase 3): the catalogue of websites agents may sign in
-// to. Each site: its risk tier and what it means, the notes of who checked its terms, its current
+// to. Each site: its risk tier and what it means, the operator's notes, its current
 // version (login page and origins, second factor, allowed and blocked pages) and how many client
 // logins use it. Editing a profile saves a new version (client logins keep the one they pinned);
 // the tier is set on its own, with a note, and applies to every login on the site at once.
@@ -226,7 +226,7 @@ function TierFields({
       </Field>
       <Field
         label="Notes"
-        hint="Who checked the site's terms allow automated access, and when; why this tier."
+        hint="Optional: why this tier, anything odd about the site. The client is responsible for the site's terms; we don't check them."
       >
         <TextArea
           data-testid="site-notes"
@@ -249,7 +249,7 @@ function NewSiteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const check = parseProfile(text);
-  const ready = slug.trim() && name.trim() && notes.trim().length >= 3 && check.ok;
+  const ready = slug.trim() && name.trim() && check.ok;
 
   async function save() {
     if (!check.ok) return;
@@ -817,7 +817,7 @@ function SiteCard({ site, onChanged }: { site: Site; onChanged: () => void }) {
               <Button
                 data-testid="site-save-tier"
                 variant="primary"
-                disabled={notes.trim().length < 3 || busy}
+                disabled={busy}
                 onClick={() =>
                   void run(() =>
                     api.call(apiRoutes.opsSetBrowserSiteTier, {

@@ -476,7 +476,7 @@ export const BrowserSiteProfile = z
       .default([]),
     /** Keep the session between sign-ins (low tier only, encrypted in the vault). */
     session: z.strictObject({ keep: z.boolean().default(false) }).default({ keep: false }),
-    /** For the operator: terms checked, by whom, anything odd about the site. */
+    /** For the operator: anything odd about the site. */
     notes: z.string().max(2000).default(""),
   })
   .superRefine((p, ctx) => {

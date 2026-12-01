@@ -37,8 +37,9 @@ export const BrowserSiteView = z.object({
 });
 export type BrowserSiteView = z.infer<typeof BrowserSiteView>;
 
-/** Notes are required when the tier is set: who checked the site's terms, and when. */
-const TierNotes = z.string().trim().min(3).max(2000);
+// DECISION (owner, 2026-12-01): we don't check a site's terms; the client is responsible for them
+// and gives us permission when it sets a login up. Notes are optional: why this tier, anything odd.
+const TierNotes = z.string().trim().max(2000).default("");
 
 export const CreateBrowserSite = z.strictObject({
   slug: BrowserSiteSlug,
