@@ -57,6 +57,15 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+/**
+ * Every category a catalog item may have: the goods categories above, plus `charges` (owner,
+ * 2026-12-02: freight, surcharges, fees, tax, discounts and credits as master items of their own
+ * kind, never price-compared like goods) and `supplies` (abrasives, tape, gloves). Migration 0113.
+ */
+// DECISION: kept apart from CATEGORIES, which the parsers and the model read: a charge item is made
+// only from the fixed charge list, never by matching or by the model reading a line.
+export const STORED_CATEGORIES = [...CATEGORIES, "charges", "supplies"] as const;
+
 /** The unit a category's prices are compared in (invariant 7: never across different units). */
 export const STANDARD_UOMS = [
   "sheet",
@@ -124,7 +133,7 @@ export const catalogItem = pgTable(
       columns: [t.mergedIntoId, t.tenantId],
       foreignColumns: [t.id, t.tenantId],
     }),
-    check("catalog_item_category_check", oneOf(t.category, CATEGORIES)),
+    check("catalog_item_category_check", oneOf(t.category, STORED_CATEGORIES)),
     check("catalog_item_standard_uom_check", oneOf(t.standardUom, STANDARD_UOMS)),
     check("catalog_item_not_merged_into_self", sql`${t.mergedIntoId} is distinct from ${t.id}`),
     check(
@@ -671,8 +680,18 @@ export const priceObservation = pgTable(
     rawLineId: text("raw_line_id"),
     // §1.88 (0047): which vendor product the price was for; null as for item_alias.
     vendorItemId: uuid("vendor_item_id"),
+    // Migration 0113 (owner, 2026-12-02): a charge (freight, a fee, tax, a discount) is recorded
+    // against its charge item with its bill's goods subtotal (the lines before freight,
+    // surcharges and tax) and its share of it, in percent; both null for goods, and the share
+    // null when the subtotal is zero or unknown.
+    goodsSubtotal: decimal("goods_subtotal"),
+    subtotalPct: decimal("subtotal_pct"),
+    // A charge printed in a reading's totals (freight, a surcharge, tax) has no document line:
+    // this keys it (`<extraction id>:freight`), so recording it again adds nothing.
+    chargeRef: text("charge_ref"),
   },
   (t) => [
+    unique("price_observation_charge_ref_key").on(t.tenantId, t.chargeRef),
     foreignKey({
       name: "price_observation_vendor_item_fk",
       columns: [t.vendorItemId, t.tenantId],
