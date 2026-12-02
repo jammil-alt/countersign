@@ -1017,4 +1017,6 @@ export const MATERIALS_TABLES = [
   "vendor_item",
   // §1.104 (0051)
   "vendor_contract",
+  // §1.257 (0112)
+  "service_work_order",
 ] as const;
