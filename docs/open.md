@@ -762,6 +762,8 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   those too would let more clients add sites themselves (2026-12-01, own websites PR).
 - **One agent number per client for codes**: each own website with a mobile buys its own codes
   number; one per client would cost less (2026-12-01, own websites PR).
+- **A logo for websites added before 2 Dec**: their cards show initials; fetching it on "Check the
+  login" would brand them too (2026-12-02, website login cards PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
   client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
   high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).
@@ -781,6 +783,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
   month or year can break them again; a clock passed in would make them steady (2026-12-01,
   jammil-alt/countersign#827).
+- **Neon scales to zero**: would save most of the remaining compute cost (about $37 a month at
+  0.25 CU); needs Hyperdrive to stop holding idle connections and the every-minute cron to touch
+  the database only when work is due (2026-12-02, jammil-alt/countersign#873).
 
 ## 18. Docs housekeeping
 

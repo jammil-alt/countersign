@@ -874,6 +874,10 @@ export const quoteLine = pgTable(
     available: boolean("available").notNull().default(true),
     notes: text("notes"),
     createdAt: createdAt(),
+    // 0111: how much one of the vendor's selling units holds, as the vendor stated it ("250 ft
+    // roll" is 250 linear_foot); null when the vendor didn't say. Used only for this quote.
+    packQty: decimal("pack_qty"),
+    packUnit: text("pack_unit").$type<StandardUom>(),
   },
   (t) => [
     unique("quote_line_id_tenant_key").on(t.id, t.tenantId),
@@ -901,6 +905,11 @@ export const quoteLine = pgTable(
     check("quote_line_qty_check", sql`${t.qty} is null or ${t.qty} > 0`),
     check("quote_line_price_check", sql`${t.unitPrice} is null or ${t.unitPrice} >= 0`),
     check("quote_line_lead_time_check", sql`${t.leadTimeDays} is null or ${t.leadTimeDays} >= 0`),
+    // 0111
+    check(
+      "quote_line_pack_check",
+      sql`(${t.packQty} is null) = (${t.packUnit} is null) and (${t.packQty} is null or ${t.packQty} > 0) and (${t.packUnit} is null or ${oneOf(t.packUnit, STANDARD_UOMS)})`,
+    ),
   ],
 );
 

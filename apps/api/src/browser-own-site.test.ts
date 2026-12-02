@@ -66,6 +66,25 @@ const h = await createApiHarness({
     opened.push({ hosts: options.hosts });
     return fakeTab();
   },
+  // The site's own icon, for its card (owner, 2026-12-02); every other address answers nothing.
+  fetch: async (url) => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const page = url === "https://www.airline.test/";
+    const icon = url === "https://www.airline.test/touch.png";
+    return {
+      status: page || icon ? 200 : 404,
+      ok: page || icon,
+      headers: {
+        get: (n: string) => (n === "content-type" ? (icon ? "image/png" : "text/html") : null),
+      },
+      text: async () => (page ? '<link rel="apple-touch-icon" href="/touch.png">' : ""),
+      arrayBuffer: async () =>
+        (icon
+          ? png
+          : new TextEncoder().encode(page ? '<link rel="apple-touch-icon" href="/touch.png">' : "")
+        ).slice().buffer,
+    };
+  },
 });
 afterAll(() => h?.close());
 
@@ -97,6 +116,8 @@ describe.skipIf(!h)("a website the client adds itself", () => {
     expect(config.personPhone).toBe("+15125550111");
     expect(config.identity?.phone).toBeTruthy();
     expect(config.ownSite?.name).toBe("Airline");
+    // Its logo, fetched from the site for its card.
+    expect(config.ownSite?.logo).toBe("data:image/png;base64,iVBORw==");
     expect(config.ownSite?.profile.login).toMatchObject({
       url: "https://www.airline.test/login",
       origins: ["https://www.airline.test"],
@@ -111,7 +132,10 @@ describe.skipIf(!h)("a website the client adds itself", () => {
     const item = j(view.json).items.find(
       (i: { connectionId: string }) => i.connectionId === j(res.json).connectionId,
     );
-    expect(item).toMatchObject({ name: "Airline", browser: { site: { tier: "low" } } });
+    expect(item).toMatchObject({
+      name: "Airline",
+      browser: { site: { tier: "low", logo: "data:image/png;base64,iVBORw==" } },
+    });
     // One login a site.
     expect((await add({ name: "Again", address: "https://www.airline.test/login" })).status).toBe(
       409,

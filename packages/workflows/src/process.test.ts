@@ -871,6 +871,42 @@ describe("conversation steps", () => {
     ]);
   });
 
+  // AP tests, 2026-12-02 (Vendor manager run e0ea22ab): the deadline counted from the step's
+  // start, though the first message went out after its approval and undo window.
+  it("counts the deadline from when the first message went, once", async () => {
+    let n = 0;
+    const p = {
+      conversation: async (req: ConversationRequest): Promise<ConversationResult> => {
+        n++;
+        if (req.wake?.deadlinePassed) {
+          return { status: "no_answer", found: {}, conversationId: "c", summary: "" };
+        }
+        return {
+          status: "pending",
+          found: {},
+          conversationId: "c",
+          summary: "",
+          waitFor: n === 1 ? "conversation-c_csigned" : "conversation-c_creply",
+          wakeAt: null,
+          waitingOn: n === 1 ? "signature" : "reply",
+        };
+      },
+    };
+    const h = new Harness();
+    const runner = new FakeStepRunner({ onWait: "timeout" });
+    await executeProcess(
+      runner,
+      h.context({ conversation: p }),
+      proc([talk({ deadline: { after: "2 days", ifNoAnswer: "skip" } })]),
+      { vendor: "v" },
+    );
+    // Set again once, when the message was out and its reply waited on.
+    expect(runner.calls.filter((c) => c.kind === "do" && c.name === "ask:due")).toHaveLength(1);
+    const wait = runner.calls.find((c) => c.kind === "wait") as { type: string; timeout: string };
+    expect(wait.type).toBe("conversation-c_creply");
+    expect(Number.parseInt(wait.timeout, 10)).toBeGreaterThan(2 * 24 * 60 * 60 - 120);
+  });
+
   it("a conversation turned down takes the approval's onReject", async () => {
     for (const onReject of ["stop", "continue"] as const) {
       const p = port(() => ({

@@ -2,6 +2,7 @@
 // clients with their upload connections, an in-memory object store, and a model client that
 // replays fixtures/llm (LLM_MODE=record re-records them with ANTHROPIC_API_KEY).
 
+import { crc32, deflateSync } from "node:zlib";
 import { ContentStore, ensureUploadConnection, MemoryObjectStore } from "@countersign/connectors";
 import { createDb, type Db, type Tx, tenant, withTenant } from "@countersign/db";
 import { createTestDatabase, type TestDatabase } from "@countersign/db/testing";
@@ -75,4 +76,32 @@ export async function createHarness(): Promise<Harness | null> {
       await t.drop();
     },
   };
+}
+
+/** A PNG of `width` x `height`, `depth` bits of gray a pixel (all white). */
+export function grayPng(width: number, height: number, depth: 1 | 8): Uint8Array {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = depth;
+  ihdr[9] = 0;
+  const row = Math.ceil((width * depth) / 8);
+  const raw = Buffer.alloc((row + 1) * height, 0xff);
+  for (let y = 0; y < height; y++) raw[y * (row + 1)] = 0;
+  return new Uint8Array(
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", ihdr),
+      chunk("IDAT", deflateSync(raw)),
+      chunk("IEND", Buffer.alloc(0)),
+    ]),
+  );
 }

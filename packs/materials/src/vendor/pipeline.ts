@@ -58,6 +58,7 @@ import {
   wordsDiffer,
 } from "../catalog/store";
 import { materialsEventRegistry } from "../events";
+import { pricedInEarlierReading } from "../pricing/record";
 import {
   convertLine,
   PACKAGING_UOMS,
@@ -1133,6 +1134,16 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
     // vendor item's last price and the price history are left as they were.
     if (unitRaw?.isNegative()) {
       priceSkipped = "credit line: a negative price is not a unit price";
+    } else if (
+      unitRaw &&
+      conv.ok &&
+      (await pricedInEarlierReading(tx, tenantId, line.id, {
+        catalogItemId: item.id,
+        unitPriceStd: toNumeric(unitRaw.dividedBy(conv.factor)),
+      }))
+    ) {
+      // A document read again that only repeats its price records nothing new.
+      priceSkipped = "priced the same from an earlier reading of this document";
     } else if (!unitRaw) {
       priceSkipped = arithmetic.problem
         ? `its quantity times its unit price isn't its amount (${arithmetic.problem}); not recorded until the reading is corrected`

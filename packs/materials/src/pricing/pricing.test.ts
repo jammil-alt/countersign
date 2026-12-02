@@ -388,6 +388,60 @@ describe.skipIf(!online)("prices and alerts (database)", () => {
     });
   });
 
+  // Staging, 2026-12-02: document 01a2301d was priced three times, once a reading.
+  it("records nothing for a reading that only repeats an earlier reading's price", async () => {
+    const F = await insertShop(t.db, "Millwork F");
+    const doc = await matchedInvoice(
+      F,
+      "Northline Plywood",
+      [{ description: BB, qty: "10", uom: "SHT", unitPrice: "62.50" }],
+      { date: "2026-09-01" },
+    );
+    await recordPrices(db, ctx(F), { documentId: doc.documentId });
+    expect(await observations(F.tenantId)).toHaveLength(1);
+    const readAgain = async (unitPrice: string, extPrice: string, ms: number) => {
+      const [again] = await t.db
+        .insert(docExtraction)
+        .values({
+          tenantId: F.tenantId,
+          documentId: doc.documentId,
+          model: "test-model",
+          header: { vendorName: "Northline Plywood", invoiceDate: "2026-09-01" },
+          subtotal: extPrice,
+          total: extPrice,
+          linesSum: extPrice,
+          totalsMatch: true,
+          createdAt: new Date(Date.now() + ms),
+        })
+        .returning();
+      const [line] = await t.db
+        .insert(docLine)
+        .values({
+          tenantId: F.tenantId,
+          extractionId: again?.id as string,
+          lineNo: 1,
+          rawDescription: BB,
+          qty: "10",
+          uomRaw: "SHT",
+          unitPrice,
+          extPrice,
+        })
+        .returning();
+      await matchLine(
+        { db },
+        { tenantId: F.tenantId, agentVersionId: F.agentVersionId, docLineId: line?.id as string },
+      );
+      return recordPrices(db, ctx(F), { documentId: doc.documentId });
+    };
+    // Read twice more at the same price: nothing new.
+    await readAgain("62.50", "625.00", 60_000);
+    await readAgain("62.50", "625.00", 120_000);
+    expect(await observations(F.tenantId)).toHaveLength(1);
+    // A reading that corrects the price is still recorded (the latest reading counts).
+    await readAgain("6.25", "62.50", 180_000);
+    expect(await observations(F.tenantId)).toHaveLength(2);
+  });
+
   it("keeps a line that doesn't add up out of price history, and reads a price per thousand", async () => {
     const D = await insertShop(t.db, "Millwork D");
     const doc = await matchedInvoice(

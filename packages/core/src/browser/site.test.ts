@@ -434,8 +434,8 @@ describe("a website a client adds itself (owner, 2026-12-01)", () => {
       submitButton: "#go",
       person: false,
     });
-    expect(ownPinnedSite({ ...config, ownSite: { name: "Bank", profile: bank } })?.tier).toBe(
-      "blocked",
-    );
+    expect(
+      ownPinnedSite({ ...config, ownSite: { name: "Bank", profile: bank, logo: null } })?.tier,
+    ).toBe("blocked");
   });
 });

@@ -35,6 +35,7 @@ import {
   PDF_PAGES_PER_CALL,
   PdfSplitError,
   partRequest,
+  pngAsPdf,
   splitPdf,
 } from "./split";
 import { DocumentError, type DocumentRow } from "./store";
@@ -478,10 +479,13 @@ export async function extractDocument(
         doc.pageCount > PDF_PAGES_PER_CALL ||
         stored.bytes.length > PDF_MAX_PART_BYTES);
     const parts = long ? await splitPdf(stored.bytes).catch(tooLong) : null;
+    const asPdf = parts ? null : await pngAsPdf(stored.bytes);
     answer = parts
       ? await readParts(deps, input, doc, parts)
       : await deps.llm.callTool({
-          ...extractionCall(doc.mimeType, stored.bytes, input.model),
+          ...(asPdf
+            ? extractionCall("application/pdf", asPdf, input.model)
+            : extractionCall(doc.mimeType, stored.bytes, input.model)),
           label: `docs.extract:${doc.id}`,
         });
   } catch (error) {
@@ -780,11 +784,13 @@ export async function readingFile(
       `${doc.filename} is too long to read in one step (over ${PDF_PAGES_PER_CALL} pages); use Read a document, which reads it in parts`,
     );
   }
+  // A PNG the model can't read goes as a PDF of it (`pngAsPdf`).
+  const asPdf = await pngAsPdf(stored.bytes);
   return {
     documentId: doc.id,
     filename: doc.filename,
-    mimeType: doc.mimeType,
-    bytes: stored.bytes,
-    pageCount: doc.pageCount,
+    mimeType: asPdf ? "application/pdf" : doc.mimeType,
+    bytes: asPdf ?? stored.bytes,
+    pageCount: asPdf ? 1 : doc.pageCount,
   };
 }

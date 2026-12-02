@@ -101,6 +101,11 @@ export interface ConverseTurnRequest {
    * `give_up`, and sends nothing.
    */
   finished?: boolean | undefined;
+  /**
+   * They haven't replied to our last message by a reminder time (the step's `deadline.remind`):
+   * the turn writes a short reminder of it.
+   */
+  reminder?: boolean | undefined;
 }
 
 /** How each channel is named to the model: the engine's, and a call's. */
@@ -155,6 +160,11 @@ export async function converseTurn(
   const conversation = req.finished
     ? `## This conversation\nYou talked with ${person} by ${channelWords}, for ${req.clientName}. It is over: send nothing.\nGoal: ${req.goal}\nRead what was said and answer \`done\` with the result, using only what the person said (\`confirmed: true\` only if they confirmed it). If they clearly said they won't or can't do it, answer \`done\` with \`refused: true\` and a result that says so. If it isn't there, answer \`give_up\` with the reason.`
     : `## This conversation\nYou are writing to ${person} by ${channelWords}, for ${req.clientName}.\nGoal: ${req.goal}\nThe first message: ${req.opening}\n${finishing}\nIf the person clearly says they won't or can't do what the goal asks (for example they can't quote this time), that is their answer: answer \`done\` with \`refused: true\`, a result that records it and a short thank-you as \`closing\`; no confirm is needed. If you can't reach the goal otherwise (they don't know, it isn't clear, or it needs someone else), answer \`give_up\` with the reason; a person takes over.`;
+  // AP tests, 2026-12-02: a reminder time passed with no reply to our last message.
+  const reminder =
+    req.reminder && !req.finished
+      ? "\nThey haven't replied to your last message. Send a short, polite reminder that asks again for what it asked (`ask`, or `confirm` if it was a confirm), without repeating all of it."
+      : "";
   // B6: a conversation contacts a person, so it reads the contacting people policies too.
   const governance = await readGovernance(
     deps,
@@ -166,7 +176,7 @@ export async function converseTurn(
     CONVERSE_PREAMBLE,
     `## Who you are\n${definition.identity.name}: ${definition.identity.role}. ${definition.identity.mission}`,
     `## How you work\n${definition.instructions}`,
-    conversation,
+    conversation + reminder,
     ...(req.channel === "email" ? [`## Email layout\n${CONVERSE_EMAIL_FORMAT}`] : []),
     `## Limits\nYou may send ${req.messagesLeft} more message${req.messagesLeft === 1 ? "" : "s"}. Each message at most ${req.maxChars} characters.`,
     `## Language\nWrite every message in ${LOCALE_ENGLISH_NAMES[req.language]}. Field values in the result keep the person's own words for names and items.`,

@@ -83,6 +83,14 @@ export interface KeyComparison {
   missingRequired: string[];
 }
 
+/**
+ * A model number as it compares: case, spaces, underscores and hyphens aside, so one product
+ * keyed by two parser versions (`strongbolt2`, `strong_bolt_2`) is the same model.
+ */
+// DECISION (AP tests, 2026-12-02): only the model is compared this way; other keys are words a
+// parser already writes one way (a species, a finish), where `_` can matter.
+const modelKey = (v: string) => v.toLowerCase().replace(/[\s_-]/g, "");
+
 export function compareKeys(
   a: { category: Category; attributes: Attributes },
   b: { category: Category; attributes: Attributes },
@@ -107,7 +115,8 @@ export function compareKeys(
   for (const k of spec.keys) {
     const x = a.attributes[k];
     const y = b.attributes[k];
-    if (x && y) (x === y ? out.equal : out.differ).push(k);
+    const same = k === "model" && x && y ? modelKey(x) === modelKey(y) : x === y;
+    if (x && y) (same ? out.equal : out.differ).push(k);
     else if (x || y) out.oneSided.push(k);
   }
   const required = new Set([...spec.required(a.attributes), ...spec.required(b.attributes)]);

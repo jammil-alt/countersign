@@ -535,6 +535,26 @@ export const OWNER_WATCHED_KINDS = ["skill", "action", "read", "write", "convers
 /** A step the owner watches. */
 export type OwnerWatchedStep = ReadStep | ProcessSkillStep | WriteStep | ConversationStep;
 
+/**
+ * A failure running the step again can't get past: the model refused the file itself, or the file
+ * can't be read at all. AP tests, 2026-12-02: on "Could not process image" the owner retried the
+ * same file ("Before we try again") and its question to the sender was never sent.
+ */
+// DECISION: matched on the error's words, as the providers and our documents capability write
+// them; anything not listed may still pass, and keeps every decision it had.
+const CANNOT_PASS = [
+  /could not process image/i,
+  /image (?:is )?(?:not supported|too large|invalid)/i,
+  /unsupported (?:image|file|media) (?:type|format)/i,
+  /(?:pdf|document) (?:is )?(?:password[- ]protected|encrypted|corrupt|damaged)/i,
+  /can't be (?:read|extracted)/i,
+  /too long to read in one step/i,
+];
+
+export function cannotPassByRetrying(error: string): boolean {
+  return CANNOT_PASS.some((p) => p.test(error));
+}
+
 export function ownerWatches(step: { kind: string }): boolean {
   return (OWNER_WATCHED_KINDS as readonly string[]).includes(step.kind);
 }

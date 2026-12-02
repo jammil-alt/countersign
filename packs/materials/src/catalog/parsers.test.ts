@@ -167,6 +167,26 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // AP tests, 2026-12-02 (Master item manager run 3db2e93d): "for 18in base cabinet" made a
+  // waste container the master item "Base" (a moulding, by the linear foot).
+  it.each([
+    "Pull-out waste container, double 35 qt, bottom mount, for 18in base cabinet, white (Rev-A-Shelf 4WCTM-18DM2)",
+    "Rev-A-Shelf 4WCTM-18DM2 double 35 qt pull-out waste container, white, bottom mount, for 18in base cabinet",
+  ])("reads a base cabinet as what it fits: %s", (raw) => {
+    const parsed = parseLine(raw);
+    expect(parsed.category).toBe("hardware");
+    expect(parsed.attributes).toMatchObject({
+      brand: "rev_a_shelf",
+      kind: "waste_container",
+      model: "4wctm18dm2",
+    });
+    expect(parsed.standardUom).toBe("each");
+  });
+
+  it("still reads base moulding as a moulding", () => {
+    expect(parseLine("3-1/4 PRIMED MDF BASE 16FT").category).toBe("mouldings");
+  });
+
   // Staging, 2026-12-02 (Master item manager run f6831524): the invoice line and the manager's
   // "Kind, size (Brand Model)" form of it must parse to the same keys, or Register vetoes the match.
   it.each([
@@ -207,6 +227,26 @@ describe("hardware", () => {
     expect(a.attributes).toMatchObject(expected);
     expect(b.attributes).toMatchObject(expected);
     expect(keySignature(b.category, b.attributes)).toBe(keySignature(a.category, a.attributes));
+  });
+
+  // AP tests, 2026-12-02 (Bastrop BBS-7702 line 4): item bcc9, keyed before #914 as model
+  // `strongbolt2`, was vetoed against the same product read now as `strong_bolt_2`.
+  it("compares a model the same across parser versions", () => {
+    const keyed = {
+      category: "hardware" as const,
+      attributes: { brand: "simpson", model: "strongbolt2", size: "3/8x5" },
+    };
+    const read = parseLine("Simpson Strong-Bolt 2 wedge anchor 3/8 x 5");
+    expect(read.attributes.model).toBe("strong_bolt_2");
+    expect(compareKeys(read, keyed).differ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "Strong-Bolt 2" } })
+        .differ,
+    ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "stb23850" } })
+        .differ,
+    ).toEqual(["model"]);
   });
 
   it("keeps a part number over the product line's name", () => {
