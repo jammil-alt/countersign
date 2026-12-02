@@ -534,7 +534,7 @@ const ThinLineOut = z.object({
 export const quoteCreate = defineTool({
   id: "materials.quote.create",
   description:
-    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
+    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. `requested` adds lines a person asked to have quoted at a vendor (marked requestedBy: person), carried or not, and asks that vendor even if it carries nothing; they count toward uncovered and thinLines. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
   sideEffect: "internal",
   // docs/plan.md §1.188: each RFQ by its vendor.
   about: [{ kind: "vendor", each: "quotes", id: "vendorId", label: "vendorName" }],
@@ -549,6 +549,12 @@ export const quoteCreate = defineTool({
     withDocument: z.boolean().optional(),
     /** A line on fewer of these RFQs than this comes back in `thinLines` (default 2). */
     minVendorsPerLine: z.number().int().min(0).max(10).optional(),
+    // Owner, 2026-12-02: lines the requester asked to have quoted at a vendor it has no history
+    // for; that vendor is asked about them (and asked at all, even carrying nothing else).
+    requested: z
+      .array(z.object({ vendorId: z.uuid(), requestLineIds: z.array(z.uuid()).min(1).max(50) }))
+      .max(10)
+      .optional(),
   }),
   output: z.object({
     requestId: z.string(),
@@ -570,6 +576,8 @@ export const quoteCreate = defineTool({
             catalogItemName: z.string().nullable(),
             vendorDescription: z.string().nullable(),
             vendorSku: z.string().nullable(),
+            /** "person": the requester asked to have it quoted here; null: the vendor carries it. */
+            requestedBy: z.literal("person").nullable(),
           }),
         ),
       }),

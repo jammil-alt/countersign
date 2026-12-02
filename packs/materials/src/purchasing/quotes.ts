@@ -172,6 +172,8 @@ export interface RfqLine {
   /** What this vendor called the item before (its alias), when it did. */
   vendorDescription: string | null;
   vendorSku: string | null;
+  /** "person": a person asked to have it quoted at this vendor (`requested`), carried or not. */
+  requestedBy: "person" | null;
 }
 
 /** A request line on fewer RFQs (or, in a comparison, quotes) than the minimum asked for. */
@@ -314,16 +316,33 @@ export async function carriedItems(
   return out;
 }
 
-/** The request's lines a vendor is asked about: those whose catalog item it carries. */
-export async function linesForVendor<L extends { item: CatalogItemRow | null }>(
+/**
+ * The request's lines a person asked to have quoted at a vendor (`createQuotes`' `requested`),
+ * kept on the request (`ext.requested`, by vendor).
+ */
+export function requestedAt(r: { ext: unknown }, vendorId: string): Set<string> {
+  const kept = (r.ext as { requested?: Record<string, unknown> } | null)?.requested?.[vendorId];
+  return new Set(Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : []);
+}
+
+/**
+ * The request's lines a vendor is asked about: those whose catalog item it carries, and those a
+ * person asked to have quoted there (`requestedAt`).
+ */
+export async function linesForVendor<
+  L extends { item: CatalogItemRow | null; row: { id: string } },
+>(
   tx: Tx,
   tenantId: string,
   vendorId: string,
   lines: readonly L[],
+  requested: ReadonlySet<string> = new Set(),
 ): Promise<L[]> {
   const itemIds = lines.flatMap((l) => (l.item ? [l.item.id] : []));
   const carried = (await carriedItems(tx, tenantId, [vendorId], itemIds)).get(vendorId);
-  return lines.filter((l) => l.item !== null && carried?.has(l.item.id) === true);
+  return lines.filter(
+    (l) => requested.has(l.row.id) || (l.item !== null && carried?.has(l.item.id) === true),
+  );
 }
 
 /**
@@ -345,6 +364,11 @@ export async function createQuotes(
     withDocument?: boolean | undefined;
     /** A line on fewer RFQs than this comes back in `thinLines` (default 2). */
     minVendorsPerLine?: number | undefined;
+    /**
+     * Lines a person asked to have quoted at a vendor (the requester's own suggestion): on its
+     * RFQ though it has no history for them; a vendor here is asked even if it carries nothing.
+     */
+    requested?: readonly { vendorId: string; requestLineIds: readonly string[] }[] | undefined;
   },
 ): Promise<{
   requestId: string;
@@ -369,7 +393,14 @@ export async function createQuotes(
         `line ${noQty.join(", ")} has no quantity yet; set it before asking for quotes`,
       );
     }
-    const vendorIds = [...new Set(input.vendorIds)];
+    // Owner, 2026-12-02: the requester may name a vendor for lines no known vendor carries.
+    const requested = input.requested ?? [];
+    const onRequest = new Set(lines.map((l) => l.row.id));
+    const strays = requested.flatMap((x) => x.requestLineIds.filter((id) => !onRequest.has(id)));
+    if (strays.length > 0) {
+      throw new PurchasingError("not_found", `line ${strays.join(", ")} is not on this request`);
+    }
+    const vendorIds = [...new Set([...input.vendorIds, ...requested.map((x) => x.vendorId)])];
     const vendors = await tx
       .select({ id: vendor.id, name: vendor.name })
       .from(vendor)
@@ -392,8 +423,26 @@ export async function createQuotes(
       vendorIds,
       lines.flatMap((l) => (l.item ? [l.item.id] : [])),
     );
-    const linesOf = (vendorId: string) =>
-      lines.filter((l) => l.item !== null && carried.get(vendorId)?.has(l.item.id) === true);
+    // Kept on the request, so its PDF and quote.get ask the same lines (`linesForVendor`).
+    if (requested.length > 0) {
+      const kept = { ...((r.ext as { requested?: Record<string, string[]> }).requested ?? {}) };
+      for (const x of requested) {
+        kept[x.vendorId] = [...new Set([...(kept[x.vendorId] ?? []), ...x.requestLineIds])];
+      }
+      r.ext = { ...(r.ext as Record<string, unknown>), requested: kept };
+      await tx
+        .update(purchaseRequest)
+        .set({ ext: r.ext, updatedAt: new Date() })
+        .where(and(eq(purchaseRequest.tenantId, ctx.tenantId), eq(purchaseRequest.id, r.id)));
+    }
+    const linesOf = (vendorId: string) => {
+      const asked = requestedAt(r, vendorId);
+      return lines.filter(
+        (l) =>
+          asked.has(l.row.id) ||
+          (l.item !== null && carried.get(vendorId)?.has(l.item.id) === true),
+      );
+    };
     const asked = new Map<string, number>();
     for (const v of [...vendors].sort((a, b) => a.name.localeCompare(b.name))) {
       const own = linesOf(v.id);
@@ -429,6 +478,7 @@ export async function createQuotes(
         )[0];
       if (!q) throw new Error("quote_request vanished after a conflicting insert");
       const rfq: RfqLine[] = [];
+      const byPerson = requestedAt(r, v.id);
       for (const { row, item } of own) {
         const alias = item
           ? await vendorAliases(tx, ctx.tenantId, v.id, item.id)
@@ -442,6 +492,7 @@ export async function createQuotes(
           catalogItemName: item?.canonicalName ?? null,
           vendorDescription: alias.description,
           vendorSku: alias.sku,
+          requestedBy: byPerson.has(row.id) ? "person" : null,
         });
       }
       const who = contacts.find((c) => c.vendorId === v.id);
@@ -753,8 +804,11 @@ export async function getQuote(db: Db, ctx: PurchasingContext, quoteRequestId: s
     // The lines this vendor was asked about (`createQuotes`), and any it already answered.
     const recorded = await quoteLines(tx, ctx.tenantId, [q.id]);
     const all = await requestLines(tx, ctx.tenantId, q.purchaseRequestId);
+    const r = await requestRow(tx, ctx.tenantId, q.purchaseRequestId);
     const own = new Set(
-      (await linesForVendor(tx, ctx.tenantId, q.vendorId, all)).map((l) => l.row.id),
+      (await linesForVendor(tx, ctx.tenantId, q.vendorId, all, requestedAt(r, q.vendorId))).map(
+        (l) => l.row.id,
+      ),
     );
     const lines = all.filter(
       (l) => own.has(l.row.id) || recorded.some((x) => x.purchaseRequestLineId === l.row.id),

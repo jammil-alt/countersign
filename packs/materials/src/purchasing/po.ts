@@ -11,7 +11,7 @@ import { countPages } from "@countersign/documents";
 import { and, eq } from "drizzle-orm";
 import { PageSizes, PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
 import { unitInWords, unitKey } from "../pricing/uom";
-import { linesForVendor, quoteLines, quoteRow, vendorAliases } from "./quotes";
+import { linesForVendor, quoteLines, quoteRow, requestedAt, vendorAliases } from "./quotes";
 import {
   clientDay,
   type PurchasingContext,
@@ -523,6 +523,7 @@ export async function rfqDocument(
       ctx.tenantId,
       q.vendorId,
       await requestLines(tx, ctx.tenantId, r.id),
+      requestedAt(r, q.vendorId),
     );
     const lines: PoLine[] = [];
     for (const { row, item } of asked) {

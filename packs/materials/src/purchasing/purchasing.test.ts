@@ -429,6 +429,51 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
     );
   });
 
+  it("asks a vendor the requester named about lines it has no history for (owner, 2026-12-02)", async () => {
+    const own = await call(requestCreate, {
+      channel: "email",
+      lines: [
+        { description: BB, qty: "6", unit: "sheets" },
+        { description: "1/4 lauan underlayment", qty: "20", unit: "sheets" },
+      ],
+    });
+    const [bb, lauan] = own.request.lines;
+    const named = await A.vendor("Lauan Direct");
+    const r = await call(quoteCreate, {
+      requestId: own.request.id,
+      vendorIds: [vendors.keystone],
+      requested: [{ vendorId: named, requestLineIds: [lauan.id] }],
+      minVendorsPerLine: 1,
+    });
+    // Keystone carries the plywood; Lauan Direct, which carries nothing, is asked for the lauan.
+    expect(
+      r.quotes.map((q: J) => [q.vendorName, q.lines.map((l: J) => [l.lineNo, l.requestedBy])]),
+    ).toEqual([
+      ["Keystone Lumber", [[1, null]]],
+      ["Lauan Direct", [[2, "person"]]],
+    ]);
+    expect(r.uncovered).toEqual([]);
+    expect(r.thinLines).toEqual([]);
+    // Its RFQ keeps the line: quote.get asks the same.
+    const view = await call(quoteGet, { quoteRequestId: r.quotes[1].id });
+    expect(view.requestLines.map((l: J) => l.id)).toEqual([lauan.id]);
+    // Only this request's lines, of this client's vendors.
+    expect(
+      await fails(quoteCreate, {
+        requestId: own.request.id,
+        vendorIds: [vendors.keystone],
+        requested: [{ vendorId: named, requestLineIds: [requestId] }],
+      }),
+    ).toMatch(/not on this request/);
+    expect(
+      await fails(quoteCreate, {
+        requestId: own.request.id,
+        vendorIds: [vendors.keystone],
+        requested: [{ vendorId: vendors.bVendor, requestLineIds: [bb.id] }],
+      }),
+    ).toMatch(/vendor .* not found/);
+  });
+
   it("marks a quote request sent, and the request is out for quotes", async () => {
     const r = await call(quoteMarkSent, {
       quoteRequestId,
