@@ -6,7 +6,16 @@
 
 import { inflateSync } from "node:zlib";
 import { ContentStore, MemoryObjectStore } from "@countersign/connectors";
-import { closeDb, createDb, type Db, document, event, withTenant } from "@countersign/db";
+import {
+  agent,
+  closeDb,
+  createDb,
+  type Db,
+  document,
+  event,
+  run,
+  withTenant,
+} from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -769,6 +778,27 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       { limit: 100, includeTest: true },
     );
     expect(all.length).toBe(listed.length + 1);
+  });
+
+  // Staging, 2026-12-02: a reply to a run's email finds the request that run opened.
+  it("lists only the requests a run opened, by its id", async () => {
+    const [a] = await t.db.select().from(agent).where(eq(agent.tenantId, A.tenantId));
+    const [r] = await t.db
+      .insert(run)
+      .values({
+        tenantId: A.tenantId,
+        agentId: a?.id as string,
+        agentVersionId: A.agentVersionId,
+        workflowSlug: "buy",
+      })
+      .returning();
+    const runId = r?.id as string;
+    const opened = requestCreate.output.parse(
+      await requestCreate.run({ channel: "email", lines: [] }, { ...ctx(A), runId }),
+    ) as J;
+    const byRun = await call(requestList, { runId });
+    expect(byRun.requests.map((x: J) => x.id)).toEqual([opened.request.id]);
+    expect((await call(requestList, { runId }, B)).requests).toEqual([]);
   });
 
   it("reports the requests with their quotes and order, for the portal, as JSON and CSV", async () => {

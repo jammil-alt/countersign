@@ -239,12 +239,13 @@ export const requestGet = defineTool({
 export const requestList = defineTool({
   id: "materials.request.list",
   description:
-    "The client's purchase requests, newest first, optionally only some statuses: lines, matched lines, quotes and quotes received for each.",
+    "The client's purchase requests, newest first, optionally only some statuses, or only those a run opened (`runId`: a reply's `{{trigger.inReplyTo.runId}}` finds the request its email was about): lines, matched lines, quotes and quotes received for each.",
   sideEffect: "none",
   entity: "purchase_request",
   input: z.object({
     statuses: z.array(z.enum(REQUEST_STATUSES)).max(6).optional(),
     limit: z.number().int().min(1).max(100).optional(),
+    runId: z.uuid().optional(),
   }),
   output: z.object({
     requests: z.array(

@@ -641,7 +641,12 @@ describe.skipIf(!h)("replies to the Sandbox's redirected plain sends", () => {
     expect(lines[0]?.body).toMatchObject({ direction: "in", channel: "email", status: null });
     const evs = await messages();
     expect(evs.map((e) => e.payload)).toContainEqual(
-      expect.objectContaining({ agentId: s?.agentId, channel: "email", contactId: s?.dana }),
+      expect.objectContaining({
+        agentId: s?.agentId,
+        channel: "email",
+        contactId: s?.dana,
+        inReplyTo: { runId },
+      }),
     );
     // Its words are data on the kept record, for `inbound.get` (invariant 9).
     const [kept] = await H.t.db
@@ -702,10 +707,12 @@ describe.skipIf(!h)("replies to the Sandbox's redirected plain sends", () => {
         .from(event)
         .where(and(eq(event.tenantId, sandbox), eq(event.type, "inbound.message")))
         .orderBy(desc(event.createdAt));
+      // Which run's email it answers, for its workflow to tell a reply from a new request.
       expect(evs[0]?.payload).toMatchObject({
         agentId: s?.agentId,
         channel: "email",
         contactId: s?.dana,
+        inReplyTo: { runId },
       });
     } finally {
       expect((await delivery({ email: ME, phone: MY_PHONE })).status).toBe(200);

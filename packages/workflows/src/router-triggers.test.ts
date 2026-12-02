@@ -161,7 +161,21 @@ describe("message triggers", () => {
     const stranger = { sender: async () => ({ kind: "stranger" as const }) };
     const ok = await routeEvent(inbound(remy.id), [remy, other], cardholder);
     expect(ok.runs.map((r) => r.agentId)).toEqual([remy.id]);
-    expect(ok.runs[0]?.payload).toMatchObject({ channel: "email", contactId: CONTACT });
+    expect(ok.runs[0]?.payload).toMatchObject({
+      channel: "email",
+      contactId: CONTACT,
+      inReplyTo: null,
+    });
+    // Staging, 2026-12-02: a reply to the agent's plain email names the run that sent it, so its
+    // workflow tells it from a new request (`{{trigger.inReplyTo.runId}}`).
+    const sentBy = uuid();
+    const reply = inbound(remy.id);
+    const replied = await routeEvent(
+      { ...reply, payload: { ...reply.payload, inReplyTo: { runId: sentBy } } },
+      [remy],
+      cardholder,
+    );
+    expect(replied.runs[0]?.payload).toMatchObject({ inReplyTo: { runId: sentBy } });
     expect((await routeEvent(inbound(remy.id), [remy], stranger)).runs).toEqual([]);
     expect((await routeEvent(inbound(remy.id), [remy])).runs).toEqual([]);
     expect((await routeEvent(inbound(remy.id, "sms"), [remy], cardholder)).runs).toEqual([]);

@@ -42,6 +42,11 @@ export const InboundMessagePayload = z.strictObject({
   rawRecordId: Id,
   documents: z.array(Id).max(20),
   receivedAt: z.string(),
+  /**
+   * Staging, 2026-12-02: the run whose plain email this message answers (proven to be from the
+   * contact it went to), so a workflow tells a reply from a new request. Absent: none.
+   */
+  inReplyTo: z.strictObject({ runId: Id }).nullish(),
 });
 export type InboundMessagePayload = z.infer<typeof InboundMessagePayload>;
 
@@ -112,6 +117,13 @@ export const MESSAGE_PAYLOAD: JsonSchema = OBJ(
     threadId: NULLABLE_ID,
     messageId: NULLABLE_ID,
     documents: IDS,
+    /** A reply to an agent's plain email: the run that sent it; null for a new message. */
+    inReplyTo: {
+      type: ["object", "null"],
+      properties: { runId: { type: "string" } },
+      required: ["runId"],
+      additionalProperties: false,
+    },
   },
   ["channel", "contactId", "userId", "rawRecordId", "threadId", "messageId", "documents"],
 );
@@ -146,6 +158,8 @@ export interface MessageRunPayload {
   threadId: string | null;
   messageId: string | null;
   documents: string[];
+  /** A reply to an agent's plain email: the run that sent it; null for a new message. */
+  inReplyTo: { runId: string } | null;
 }
 
 /** A handoff trigger's run payload. */

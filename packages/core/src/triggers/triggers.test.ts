@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import { Process } from "../process/schema";
 import { processTriggerSchema, validateProcess } from "../process/validate";
 import { Workflow } from "../steps/schema";
+import { schemaAtPath } from "../template/typer";
 import { agentAddress, agentStepAddress, parseAgentAddress, sameAgentAddress } from "./address";
 import { INBOUND_TEXT_MAX, inboundText } from "./inbound";
-import { acceptingTriggers, acceptsSloan, passToAgentEvent } from "./kinds";
+import {
+  acceptingTriggers,
+  acceptsSloan,
+  InboundMessagePayload,
+  MESSAGE_PAYLOAD,
+  passToAgentEvent,
+} from "./kinds";
 import { matchesPeople } from "./people";
 
 const CLIENT = "0192f7a0-0000-7000-8000-00000000c00a";
@@ -239,5 +246,28 @@ describe("Sloan's handoff", () => {
     expect(() =>
       passToAgentEvent({ agentId: "x", threadId: OTHER, messageId: CONTACT, userId: CONTACT }),
     ).toThrow();
+  });
+});
+
+// Staging, 2026-12-02: a reply to an agent's plain email names the run that sent it.
+describe("a message trigger's reply field", () => {
+  it("is in the event's payload, optional, and typed for `{{trigger.inReplyTo.runId}}`", () => {
+    const base = {
+      agentId: CLIENT,
+      channel: "email",
+      contactId: CONTACT,
+      userId: null,
+      rawRecordId: OTHER,
+      documents: [],
+      receivedAt: "2026-12-02T15:00:00.000Z",
+    };
+    expect(InboundMessagePayload.parse(base).inReplyTo).toBeUndefined();
+    expect(InboundMessagePayload.parse({ ...base, inReplyTo: { runId: OTHER } }).inReplyTo).toEqual(
+      { runId: OTHER },
+    );
+    expect(InboundMessagePayload.safeParse({ ...base, inReplyTo: { runId: "x" } }).success).toBe(
+      false,
+    );
+    expect(schemaAtPath(MESSAGE_PAYLOAD, ["inReplyTo", "runId"])).toMatchObject({ ok: true });
   });
 });

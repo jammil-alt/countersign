@@ -129,17 +129,25 @@ async function taggedPlainEmail(
   };
 }
 
-/** The agent (and its version) whose external action made the send under this key, if any. */
+/** The agent (its version and run) whose external action made the send under this key, if any. */
 async function senderAgentOf(tx: Tx, tenantId: string, idempotencyKey: string) {
   const [action] = await tx
-    .select({ agentVersionId: externalAction.agentVersionId, agentId: run.agentId })
+    .select({
+      agentVersionId: externalAction.agentVersionId,
+      agentId: run.agentId,
+      runId: run.id,
+    })
     .from(externalAction)
     .leftJoin(run, and(eq(run.id, externalAction.runId), eq(run.tenantId, externalAction.tenantId)))
     .where(
       and(eq(externalAction.tenantId, tenantId), eq(externalAction.idempotencyKey, idempotencyKey)),
     )
     .limit(1);
-  return { agentId: action?.agentId ?? null, agentVersionId: action?.agentVersionId ?? null };
+  return {
+    agentId: action?.agentId ?? null,
+    agentVersionId: action?.agentVersionId ?? null,
+    runId: action?.runId ?? null,
+  };
 }
 
 /**
@@ -197,7 +205,7 @@ export async function receiveRedirectedPlainReply(
   // The same message again (Email Routing retries, a resend): kept once.
   if (await inboundMessageSeen(tx, { tenantId, connectionId: conn.id, key })) return none;
   const proven = sender === "proven";
-  const { agentId, agentVersionId } = await senderAgentOf(tx, tenantId, sent.idempotencyKey);
+  const { agentId, agentVersionId, runId } = await senderAgentOf(tx, tenantId, sent.idempotencyKey);
   const events: EventRow[] = [];
   const documents: string[] = [];
   const fresh: string[] = [];
@@ -277,6 +285,9 @@ export async function receiveRedirectedPlainReply(
       rawRecordId: kept.id,
       documents,
       now,
+      // Staging, 2026-12-02: which run's email it answers, so its workflow can tell a reply from
+      // a new request (`{{trigger.inReplyTo.runId}}`).
+      ...(runId ? { inReplyTo: { runId } } : {}),
     });
     if (ev) events.push(ev);
   }
