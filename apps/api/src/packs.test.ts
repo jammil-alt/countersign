@@ -564,6 +564,16 @@ describe.skipIf(!h)("packs on the platform", () => {
       description: "BALTIC BIRCH PLYWOOD 3/4 BB/BB",
     });
     expect(twin.status, JSON.stringify(twin.json)).toBe(422);
+    // Owner, 2026-12-02: a master item that shouldn't be one is retired, never deleted.
+    const retire = `/api/ops/clients/${H.A.tenantId}/packs/materials/actions/retire-item`;
+    const retired = await H.call(OPERATOR, "POST", retire, {
+      catalogItemId: oak,
+      reason: "not an item",
+    });
+    expect(retired.status, JSON.stringify(retired.json)).toBe(200);
+    const [gone] = await H.t.db.select().from(catalogItem).where(eq(catalogItem.id, oak));
+    expect(gone).toMatchObject({ keySignature: null, ext: { retired: { reason: "not an item" } } });
+    expect((await H.call(OPERATOR, "POST", retire, { catalogItemId: oak })).status).toBe(422);
     expect((await H.call(OPERATOR, "POST", path, { fromId: "nope" })).status).toBe(400);
     expect(
       (

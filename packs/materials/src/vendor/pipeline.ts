@@ -58,6 +58,7 @@ import {
   latestMatch,
   learnAlias,
   liveItem,
+  notRetired,
   recordMatch,
   skuContradicts,
   taughtCode,
@@ -1312,6 +1313,7 @@ export async function itemsToEmbed(
       and(
         eq(catalogItem.tenantId, tenantId),
         isNull(catalogItem.mergedIntoId),
+        notRetired(),
         ids ? inArray(catalogItem.id, [...ids]) : dueSql(catalogItem.embedding, catalogItem.ext),
       ),
     )

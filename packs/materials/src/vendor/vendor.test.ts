@@ -879,7 +879,11 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       lines: [decided(1, text, { decision: "matched", catalogItemId: plywood })],
       testRun: false,
     });
-    expect(r.lines[0]).toMatchObject({ catalogItemId: null, vendorItemId: null, observationId: null });
+    expect(r.lines[0]).toMatchObject({
+      catalogItemId: null,
+      vendorItemId: null,
+      observationId: null,
+    });
     expect(r.lines[0]?.note).toMatch(/not goods we compare/);
     const [after] = await t.db
       .select()

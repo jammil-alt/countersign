@@ -7,7 +7,7 @@ import { type Db, type Tx, vendor, withTenant } from "@countersign/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decideLine } from "./catalog/match";
-import { mergeItems, renameItem } from "./catalog/merge";
+import { mergeItems, rekeyItems, renameItem, retireItem } from "./catalog/merge";
 import { contractTerms, saveContractAddingItems, vendorContracts } from "./contracts/store";
 import { ContractSaveInput } from "./contracts/tools";
 import { contractOn } from "./pricing/contract";
@@ -193,6 +193,27 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
     async run(db, ctx) {
       const input = ctx.input as { catalogItemId: string; description: string };
       return renameItem(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
+  // Owner, 2026-12-02: a master item that shouldn't be one (a discount, tax, freight) is retired,
+  // never deleted: out of search, matching and reports, its price history kept (retireItem).
+  "retire-item": {
+    input: z.strictObject({
+      catalogItemId: z.uuid(),
+      reason: z.string().trim().min(1).max(500).optional(),
+    }),
+    async run(db, ctx) {
+      const input = ctx.input as { catalogItemId: string; reason?: string };
+      return retireItem(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
+  // Owner, 2026-12-02: the client's hardware and finishes keyed again the way the parsers read
+  // them now (commodities by what makes two the same); a dry run unless `apply` (rekeyItems).
+  "rekey-items": {
+    input: z.strictObject({ apply: z.boolean().optional() }),
+    async run(db, ctx) {
+      const input = ctx.input as { apply?: boolean };
+      return rekeyItems(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
     },
   },
   // §1.88: the vendor catalog's back-office changes: the client's first choice for a master

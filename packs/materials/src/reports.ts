@@ -7,7 +7,7 @@
 import { dec, toNumeric } from "@countersign/core";
 import { alert, docExtraction, docLine, document, type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
-import { latestMatch } from "./catalog/store";
+import { latestMatch, notRetired } from "./catalog/store";
 import { PACK_ID } from "./ids";
 import { alertCurrency, atStakeOf } from "./pricing/money";
 import { fromLatestReading, unitPriced } from "./pricing/record";
@@ -294,7 +294,7 @@ export async function catalogReport(tx: Tx, tenantId: string): Promise<{ items: 
   const items = await tx
     .select()
     .from(catalogItem)
-    .where(and(eq(catalogItem.tenantId, tenantId), isNull(catalogItem.mergedIntoId)))
+    .where(and(eq(catalogItem.tenantId, tenantId), isNull(catalogItem.mergedIntoId), notRetired()))
     .orderBy(asc(catalogItem.category), asc(catalogItem.canonicalName))
     .limit(5000);
   const aliasCounts = await tx

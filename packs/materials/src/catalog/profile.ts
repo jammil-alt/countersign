@@ -28,7 +28,14 @@ import { similarMasterItems } from "../vendor/store";
 import { type ParsedLine, parseNormalized, RULE_CONFIDENCE, scorePair } from "./keys";
 import { descriptionHash, normalize } from "./normalize";
 import type { Attributes } from "./parsers";
-import { type CatalogItemRow, findAlias, findCandidates, learnAlias, liveItem } from "./store";
+import {
+  type CatalogItemRow,
+  findAlias,
+  findCandidates,
+  learnAlias,
+  liveItem,
+  notRetired,
+} from "./store";
 
 export const MASTER_ITEMS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse({
   id: "master-items",
@@ -228,6 +235,7 @@ export function masterItemsStore(ctx: MatchContext): ProfileStore {
             and(
               eq(catalogItem.tenantId, ctx.tenantId),
               isNull(catalogItem.mergedIntoId),
+              notRetired(),
               sql`${sim} > ${NAME_FLOOR}`,
             ),
           )

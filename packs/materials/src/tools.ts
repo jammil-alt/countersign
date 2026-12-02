@@ -16,16 +16,11 @@ import {
 } from "@countersign/llm";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import {
-  compareKeys,
-  notComparable,
-  notComparableReason,
-  parseNormalized,
-} from "./catalog/keys";
+import { compareKeys, notComparable, notComparableReason, parseNormalized } from "./catalog/keys";
 import { modelParse } from "./catalog/model";
 import { normalize } from "./catalog/normalize";
 import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
-import { createItem, itemView, searchCatalog } from "./catalog/store";
+import { createItem, itemView, notRetired, searchCatalog } from "./catalog/store";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
 import { priceSettingsFrom } from "./pricing/rules";
@@ -319,6 +314,7 @@ export const catalogDuplicates = defineTool({
               eq(catalogItem.tenantId, ctx.tenantId),
               eq(catalogItem.category, category),
               isNull(catalogItem.mergedIntoId),
+              notRetired(),
             ),
           )
           .orderBy(asc(catalogItem.createdAt))

@@ -9,6 +9,7 @@
 import { document, type Tx, withTenant } from "@countersign/db";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { notRetired } from "../catalog/store";
 import { catalogItem, purchaseRequest, quoteRequest } from "../schema";
 import { type Comparison, compareQuotesTx } from "./compare";
 import { quoteLines } from "./quotes";
@@ -65,7 +66,7 @@ async function catalogList(tx: Tx, tenantId: string) {
       standardUom: catalogItem.standardUom,
     })
     .from(catalogItem)
-    .where(and(eq(catalogItem.tenantId, tenantId), isNull(catalogItem.mergedIntoId)))
+    .where(and(eq(catalogItem.tenantId, tenantId), isNull(catalogItem.mergedIntoId), notRetired()))
     .orderBy(asc(catalogItem.canonicalName))
     .limit(CATALOG_LIMIT);
 }

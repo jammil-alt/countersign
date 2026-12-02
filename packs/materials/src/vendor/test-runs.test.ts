@@ -130,7 +130,12 @@ describe.skipIf(!online)("Save to records tools in a test run", () => {
   });
 
   it("catalog.create_item refuses a charge with its reason (owner, 2026-12-02)", async () => {
-    for (const description of ["FREIGHT CHARGE", "Fuel surcharge", "Sales tax", "Promotional discount"]) {
+    for (const description of [
+      "FREIGHT CHARGE",
+      "Fuel surcharge",
+      "Sales tax",
+      "Promotional discount",
+    ]) {
       await expect(catalogCreateItem.run({ description }, test())).rejects.toThrow(
         /a charge, not goods we compare/,
       );
