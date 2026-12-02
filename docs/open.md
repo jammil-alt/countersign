@@ -735,6 +735,8 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Single-use Sandbox upload links** (2026-12-02, #946): the MCP server's upload link works for 15
+  minutes, more than once; one use each would narrow it, though it only writes quiet test files.
 - **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
   semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
 - **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
