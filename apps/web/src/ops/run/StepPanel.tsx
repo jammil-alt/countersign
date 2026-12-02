@@ -74,7 +74,8 @@ export function opsStepData(
   const documents: StepDataEntry[] = stepDocumentIds(step.input, step.output).map((id) => ({
     key: `document-${id}`,
     kind: "document",
-    label: documentLabel(id, i18n.t),
+    // Its file's name where the run named it (owner, 2026-12-02).
+    label: data.sourceNames?.[id] ?? documentLabel(id, i18n.t),
     href: `/ops/clients/${run.tenantId}/documents/${id}`,
   }));
   return [...changes, ...records, ...documents];

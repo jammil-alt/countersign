@@ -43,6 +43,8 @@ export const EMAIL_ATTEMPT_ENTITY = "EmailAttempt";
 export const EMAIL_ATTEMPT_REFUSED_ENTITY = "EmailAttemptRefused";
 /** Owner, 2026-11-29: the reply tag a Sandbox-redirected send goes with, kept once per key. */
 export const SANDBOX_REPLY_TAG_ENTITY = "SandboxReplyTag";
+/** Owner, 2026-12-02: the reply tag a plain send goes with as addressed, kept once per key. */
+export const PLAIN_REPLY_TAG_ENTITY = "PlainReplyTag";
 
 // DECISION: the first try keeps the record it always had (external version null), so a send
 // started before tries were numbered still stands; try n > 1 has version "n", and a refusal of
@@ -56,18 +58,20 @@ const BLOCK_WORDS = {
 } as const;
 
 /**
- * The reply tag for a Sandbox-redirected send under this key: made once and kept (a raw record on
- * the connection, its id the tag's), so a retried send goes with the same tag.
+ * The reply tag for a send under this key (a Sandbox redirect's, or a plain send's as addressed):
+ * made once and kept (a raw record on the connection, its id the tag's), so a retried send goes
+ * with the same tag.
  */
 // DECISION (owner, 2026-11-29): a plain send has no reach-out to carry its tag, so the tag is kept
 // as its own raw record, made before the provider is called (Resend's retries under the same key
 // must carry the same Reply-To). The tag names the record by its id, as a reach-out's names the
 // reach-out, with 8 random characters a reply must match; no new table or column.
-async function sandboxReplyTag(
+async function keptReplyTag(
   tx: Tx,
   connection: ConnectionRef,
   idempotencyKey: string,
   now: Date,
+  entityType: typeof SANDBOX_REPLY_TAG_ENTITY | typeof PLAIN_REPLY_TAG_ENTITY,
 ): Promise<string | null> {
   const id = uuidv7();
   await tx
@@ -77,7 +81,7 @@ async function sandboxReplyTag(
       tenantId: connection.tenantId,
       connectionId: connection.id,
       connector: connection.connector,
-      entityType: SANDBOX_REPLY_TAG_ENTITY,
+      entityType,
       externalId: idempotencyKey,
       externalVersion: null,
       payload: { idempotencyKey, replyTag: newReplyTag(id) },
@@ -91,7 +95,7 @@ async function sandboxReplyTag(
       and(
         eq(rawRecord.tenantId, connection.tenantId),
         eq(rawRecord.connectionId, connection.id),
-        eq(rawRecord.entityType, SANDBOX_REPLY_TAG_ENTITY),
+        eq(rawRecord.entityType, entityType),
         eq(rawRecord.externalId, idempotencyKey),
       ),
     );
@@ -108,9 +112,22 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
       return withTenant(db, tenantId, async (tx) => {
         const delivery = await sandboxDeliverTo(tx, tenantId, { channel: "email", to, name });
         if (!delivery || !("to" in delivery) || !idempotencyKey) return delivery;
-        const replyTag = await sandboxReplyTag(tx, connection, idempotencyKey, new Date());
+        const replyTag = await keptReplyTag(
+          tx,
+          connection,
+          idempotencyKey,
+          new Date(),
+          SANDBOX_REPLY_TAG_ENTITY,
+        );
         return replyTag ? { ...delivery, replyTag } : delivery;
       });
+    },
+    // Owner, 2026-12-02: a plain send as addressed goes with its own reply tag, so its reply
+    // comes back to the agent that sent it (./sandbox-replies.ts) instead of to the sending domain.
+    plainReplyTag(idempotencyKey) {
+      return withTenant(db, tenantId, (tx) =>
+        keptReplyTag(tx, connection, idempotencyKey, new Date(), PLAIN_REPLY_TAG_ENTITY),
+      );
     },
     checkSend({ to }) {
       return withTenant(db, tenantId, async (tx) => {

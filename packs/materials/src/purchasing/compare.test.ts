@@ -5,7 +5,12 @@
 
 import { describe, expect, it } from "vitest";
 import type { CatalogItemRow } from "../catalog/store";
-import { type CompareLine, type CompareOfferInput, compareOffers } from "./compare";
+import {
+  type CompareLine,
+  type CompareOfferInput,
+  type CompareQuote,
+  compareOffers,
+} from "./compare";
 import { leadTimeOf, quotedQtyAsAsked, standardPrice } from "./quotes";
 import type { RequestLineRow } from "./requests";
 import { QuotedLineIn } from "./tools";
@@ -58,7 +63,11 @@ describe("compareOffers", () => {
     // "Delivery Friday 12/4" and "earliest 12/10", quoted on 12/1.
     expect(leadTimeOf({ deliveryDate: "2026-12-04" }, "2026-12-01")).toBe(3);
     expect(leadTimeOf({ deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(9);
-    expect(leadTimeOf({ leadTimeDays: 5, deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(5);
+    // Staging, 2026-12-02: a date wins over a count given with it (the reading's count was a day
+    // long); quoted on 12/2, Wed 12/9 is 7 days and Fri 12/11 is 9.
+    expect(leadTimeOf({ leadTimeDays: 8, deliveryDate: "2026-12-09" }, "2026-12-02")).toBe(7);
+    expect(leadTimeOf({ leadTimeDays: 10, deliveryDate: "2026-12-11" }, "2026-12-02")).toBe(9);
+    expect(leadTimeOf({ leadTimeDays: 5 }, "2026-12-01")).toBe(5);
     expect(leadTimeOf({ deliveryDate: "2026-11-20" }, "2026-12-01")).toBe(0);
     expect(leadTimeOf({}, "2026-12-01")).toBeNull();
     // quote.record takes the reading's date as it is; null is not stated.
@@ -157,8 +166,11 @@ describe("compareOffers", () => {
     const line = c.lines[0];
     expect(line?.best).toMatchObject({ vendorId: "v-a", per: "sheet" });
     const bundle = line?.offers.find((o) => o.vendorId === "v-b");
-    expect(bundle).toMatchObject({ comparable: false });
-    expect(bundle?.note).toBe("quoted per bundle, and no conversion rule turns that into sheet");
+    expect(bundle).toMatchObject({ comparable: false, needsPackSize: true });
+    // Owner, 2026-12-02: another unit with no pack size: ask the vendor how much one holds.
+    expect(bundle?.note).toBe(
+      "quoted per BUNDLE without saying how much one holds: ask the vendor",
+    );
     expect(c.vendors.find((v) => v.vendorId === "v-b")).toMatchObject({
       complete: false,
       linesPriced: 0,
@@ -208,6 +220,29 @@ describe("compareOffers", () => {
       ],
     });
     expect(c.lines[0]?.best).toMatchObject({ vendorId: "v-b", per: "bundle", cost: "77.0000" });
+  });
+
+  it("reads board feet asked and BF quoted as one unit (staging, 2026-12-02)", () => {
+    const oak: CompareLine = {
+      ...sheet("l1", 1, "150.0000"),
+      unit: "board feet",
+      standardUom: "board_foot",
+      qtyStd: null,
+    };
+    const bf = (price: string) => ({
+      unit: "BF",
+      qty: "150.0000",
+      unitPrice: price,
+      unitPriceStd: price,
+      standardUom: "board_foot",
+    });
+    const c = compareOffers({
+      ...base,
+      lines: [oak],
+      offers: [offer("q-a", "l1", bf("5.8000")), offer("q-b", "l1", bf("6.1000"))],
+    });
+    expect(c.lines[0]?.best).toMatchObject({ vendorId: "v-a", cost: "870.0000" });
+    expect(c.lines[0]?.offers.map((o) => o.note)).toEqual([null, null]);
   });
 
   it("never ranks boxes, cases or pails with no known pack size, even in the same word", () => {
@@ -359,9 +394,11 @@ describe("compareOffers", () => {
       ["Cedar Ridge", false],
     ]);
     expect(c.suggestion).toMatchObject({ kind: "single", vendorId: "v-b", total: "19.0000" });
-    expect(c.suggestion.reasons.at(-1)).toBe(
+    expect(c.suggestion.reasons.slice(-2)).toEqual([
       "Line 2 (line 2) is left out of the totals: no vendor's box, case or container converts to sheet with a known pack size.",
-    );
+      // Owner, 2026-12-02: C's box on a line asked per each needs its size from C.
+      "Line 1 (line 1): Cedar Ridge quoted per BX without saying how much one holds; ask them.",
+    ]);
   });
 
   it("never counts a vendor that didn't price a line left out of the totals as complete", () => {
@@ -649,5 +686,163 @@ describe("standardPrice", () => {
       { vendorUom: "pack", stdPerVendorUom: "50" },
     );
     expect(viaItem).toMatchObject({ unitPriceStd: "0.1800", standardUom: "each" });
+  });
+});
+
+// Owner, 2026-12-02: a vendor selling in another unit is compared by the pack it stated; more
+// than 10% waste is flagged for the requester; no pack is a question for the vendor.
+describe("pack sizes and waste", () => {
+  const cable = (qty: string): CompareLine => ({
+    id: "l1",
+    lineNo: 1,
+    description: "12/2 cable",
+    qty,
+    unit: "ft",
+    catalogItemId: "item-cable",
+    standardUom: "linear_foot",
+    qtyStd: qty,
+  });
+  const roll = (price: string, pack: string | null) =>
+    offer("q-a", "l1", {
+      unit: "roll",
+      unitPrice: price,
+      packQty: pack,
+      packUnit: pack === null ? null : "linear_foot",
+    });
+  const fit = (qty: string, price: string, pack: string | null) =>
+    compareOffers({
+      ...base,
+      quotes: quotes.slice(0, 1),
+      lines: [cable(qty)],
+      offers: [roll(price, pack)],
+    });
+
+  it("500 ft from 250 ft rolls: 2 rolls, no waste, priced per foot", () => {
+    const c = fit("500.0000", "80.0000", "250.0000");
+    expect(c.lines[0]?.offers[0]).toMatchObject({
+      comparable: true,
+      packsNeeded: "2",
+      qtyBought: "500",
+      wastePct: "0",
+      overWaste: false,
+      needsPackSize: false,
+      cost: "160.0000",
+    });
+    expect(c.lines[0]?.best).toMatchObject({ price: "0.3200", per: "linear_foot" });
+    expect(c.suggestion.kind).toBe("single");
+  });
+
+  // Owner, 2026-12-02: waste is measured against what is bought, (bought − needed) / bought.
+  it("30 ft from 25 ft rolls: 2 rolls, 40% waste, flagged for the requester", () => {
+    const c = fit("30.0000", "40.0000", "25.0000");
+    const o = c.lines[0]?.offers[0];
+    expect(o).toMatchObject({
+      comparable: true,
+      packsNeeded: "2",
+      qtyBought: "50",
+      wastePct: "40",
+      overWaste: true,
+      cost: "80.0000",
+    });
+    expect(o?.note).toMatch(
+      /buy 50 .* for the 30 .* needed: 40% of what is bought is waste, more than 10%: confirm with the requester/,
+    );
+    expect(c.suggestion.kind).toBe("single");
+    expect(c.suggestion.reasons.some((r) => r.includes("confirm with the requester"))).toBe(true);
+  });
+
+  it("30 ft from one 600 ft roll: 95% waste", () => {
+    expect(fit("30.0000", "200.0000", "600.0000").lines[0]?.offers[0]).toMatchObject({
+      packsNeeded: "1",
+      qtyBought: "600",
+      wastePct: "95",
+      overWaste: true,
+    });
+  });
+
+  it("500 ft from a 600 ft roll: 1 roll, 16.67% waste, over the limit unless it is raised", () => {
+    expect(fit("500.0000", "200.0000", "600.0000").lines[0]?.offers[0]).toMatchObject({
+      packsNeeded: "1",
+      qtyBought: "600",
+      wastePct: "16.67",
+      overWaste: true,
+    });
+    const raised = compareOffers({
+      ...base,
+      quotes: quotes.slice(0, 1),
+      lines: [cable("500.0000")],
+      offers: [roll("200.0000", "600.0000")],
+      maxWastePct: 25,
+    });
+    expect(raised.lines[0]?.offers[0]?.overWaste).toBe(false);
+  });
+
+  it("another unit with no pack size is not compared, and the vendor is asked", () => {
+    const c = fit("500.0000", "80.0000", null);
+    expect(c.lines[0]?.offers[0]).toMatchObject({
+      comparable: false,
+      needsPackSize: true,
+      packsNeeded: null,
+      wastePct: null,
+      overWaste: false,
+    });
+    expect(c.lines[0]?.best).toBeNull();
+    expect(c.suggestion.reasons.some((r) => r.includes("without saying how much one holds"))).toBe(
+      true,
+    );
+  });
+});
+
+// Staging, 2026-12-02: vendors' delivery charges (Northfork $60, Cascade $45, Bayline $35) were
+// left out; the suggestion compares the lines plus each vendor's charges for the whole order.
+describe("charges for the whole order", () => {
+  const lines = [sheet("l1", 1, "10.0000")];
+  const offers = [offer("q-a", "l1", std("10.0000")), offer("q-b", "l1", std("11.0000"))];
+  const charged = (a: string, b: string) =>
+    [
+      { ...quotes[0], charges: [{ description: "Delivery", amount: a }] },
+      { ...quotes[1], charges: [{ description: "Delivery", amount: b }] },
+    ] as CompareQuote[];
+
+  it("adds each vendor's charges to its total, and suggests the cheapest in all", () => {
+    const c = compareOffers({ ...base, quotes: charged("60.0000", "35.0000"), lines, offers });
+    expect(
+      c.vendors.map((v) => [v.vendorName, v.total, v.chargesTotal, v.totalWithCharges]),
+    ).toEqual([
+      ["Atlas Panel", "100.0000", "60.0000", "160.0000"],
+      ["Birch Supply", "110.0000", "35.0000", "145.0000"],
+    ]);
+    expect(c.vendors[0]?.charges).toEqual([{ description: "Delivery", amount: "60.0000" }]);
+    expect(c.suggestion).toMatchObject({ kind: "single", vendorId: "v-b", total: "145.0000" });
+    expect(c.suggestion.reasons[0]).toBe(
+      "Birch Supply quoted every line for $145.00 in total, $35.00 of it delivery and other charges, the lowest of 2 complete quotes.",
+    );
+  });
+
+  it("compares the lines alone when no vendor charges anything", () => {
+    const c = compareOffers({ ...base, lines, offers });
+    expect(c.vendors[0]).toMatchObject({ chargesTotal: "0.0000", totalWithCharges: "100.0000" });
+    expect(c.suggestion).toMatchObject({ vendorId: "v-a", total: "100.0000" });
+  });
+
+  it("counts each split vendor's own charges in the split", () => {
+    const two = [sheet("l1", 1, "10.0000"), sheet("l2", 2, "10.0000")];
+    const prices = [
+      offer("q-a", "l1", std("5.0000")),
+      offer("q-a", "l2", std("20.0000")),
+      offer("q-b", "l1", std("20.0000")),
+      offer("q-b", "l2", std("5.0000")),
+    ];
+    const c = compareOffers({
+      ...base,
+      quotes: charged("10.0000", "20.0000"),
+      lines: two,
+      offers: prices,
+    });
+    expect(c.suggestion).toMatchObject({ kind: "split", total: "130.0000" });
+    expect(c.suggestion.split.map((p) => [p.vendorId, p.total])).toEqual([
+      ["v-a", "60.0000"],
+      ["v-b", "70.0000"],
+    ]);
   });
 });

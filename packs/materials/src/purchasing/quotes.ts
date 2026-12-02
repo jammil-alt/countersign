@@ -16,7 +16,7 @@ import {
   vendor,
   withTenant,
 } from "@countersign/db";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { parseLine } from "../catalog/keys";
 import type { CatalogItemRow } from "../catalog/store";
 import {
@@ -36,6 +36,8 @@ import {
   quoteLine,
   quoteRequest,
   type RequestStatus,
+  STANDARD_UOMS,
+  type StandardUom,
   vendorItem,
 } from "../schema";
 import {
@@ -50,6 +52,7 @@ import {
 } from "../vendor/store";
 // P-9
 import { vendorContacts } from "./contacts";
+import { withDetail } from "./match-text";
 import {
   clientDay,
   type PurchasingContext,
@@ -131,6 +134,8 @@ export interface QuoteLineView {
   leadTimeDays: number | null;
   available: boolean;
   notes: string | null;
+  packQty: string | null;
+  packUnit: string | null;
 }
 
 export function quoteLineView(l: QuoteLineRow): QuoteLineView {
@@ -148,6 +153,8 @@ export function quoteLineView(l: QuoteLineRow): QuoteLineView {
     leadTimeDays: l.leadTimeDays,
     available: l.available,
     notes: l.notes,
+    packQty: l.packQty,
+    packUnit: l.packUnit,
   };
 }
 
@@ -172,6 +179,8 @@ export interface RfqLine {
   /** What this vendor called the item before (its alias), when it did. */
   vendorDescription: string | null;
   vendorSku: string | null;
+  /** "person": a person asked to have it quoted at this vendor (`requested`), carried or not. */
+  requestedBy: "person" | null;
 }
 
 /** A request line on fewer RFQs (or, in a comparison, quotes) than the minimum asked for. */
@@ -314,16 +323,33 @@ export async function carriedItems(
   return out;
 }
 
-/** The request's lines a vendor is asked about: those whose catalog item it carries. */
-export async function linesForVendor<L extends { item: CatalogItemRow | null }>(
+/**
+ * The request's lines a person asked to have quoted at a vendor (`createQuotes`' `requested`),
+ * kept on the request (`ext.requested`, by vendor).
+ */
+export function requestedAt(r: { ext: unknown }, vendorId: string): Set<string> {
+  const kept = (r.ext as { requested?: Record<string, unknown> } | null)?.requested?.[vendorId];
+  return new Set(Array.isArray(kept) ? kept.filter((x): x is string => typeof x === "string") : []);
+}
+
+/**
+ * The request's lines a vendor is asked about: those whose catalog item it carries, and those a
+ * person asked to have quoted there (`requestedAt`).
+ */
+export async function linesForVendor<
+  L extends { item: CatalogItemRow | null; row: { id: string } },
+>(
   tx: Tx,
   tenantId: string,
   vendorId: string,
   lines: readonly L[],
+  requested: ReadonlySet<string> = new Set(),
 ): Promise<L[]> {
   const itemIds = lines.flatMap((l) => (l.item ? [l.item.id] : []));
   const carried = (await carriedItems(tx, tenantId, [vendorId], itemIds)).get(vendorId);
-  return lines.filter((l) => l.item !== null && carried?.has(l.item.id) === true);
+  return lines.filter(
+    (l) => requested.has(l.row.id) || (l.item !== null && carried?.has(l.item.id) === true),
+  );
 }
 
 /**
@@ -345,6 +371,11 @@ export async function createQuotes(
     withDocument?: boolean | undefined;
     /** A line on fewer RFQs than this comes back in `thinLines` (default 2). */
     minVendorsPerLine?: number | undefined;
+    /**
+     * Lines a person asked to have quoted at a vendor (the requester's own suggestion): on its
+     * RFQ though it has no history for them; a vendor here is asked even if it carries nothing.
+     */
+    requested?: readonly { vendorId: string; requestLineIds: readonly string[] }[] | undefined;
   },
 ): Promise<{
   requestId: string;
@@ -369,7 +400,14 @@ export async function createQuotes(
         `line ${noQty.join(", ")} has no quantity yet; set it before asking for quotes`,
       );
     }
-    const vendorIds = [...new Set(input.vendorIds)];
+    // Owner, 2026-12-02: the requester may name a vendor for lines no known vendor carries.
+    const requested = input.requested ?? [];
+    const onRequest = new Set(lines.map((l) => l.row.id));
+    const strays = requested.flatMap((x) => x.requestLineIds.filter((id) => !onRequest.has(id)));
+    if (strays.length > 0) {
+      throw new PurchasingError("not_found", `line ${strays.join(", ")} is not on this request`);
+    }
+    const vendorIds = [...new Set([...input.vendorIds, ...requested.map((x) => x.vendorId)])];
     const vendors = await tx
       .select({ id: vendor.id, name: vendor.name })
       .from(vendor)
@@ -392,8 +430,26 @@ export async function createQuotes(
       vendorIds,
       lines.flatMap((l) => (l.item ? [l.item.id] : [])),
     );
-    const linesOf = (vendorId: string) =>
-      lines.filter((l) => l.item !== null && carried.get(vendorId)?.has(l.item.id) === true);
+    // Kept on the request, so its PDF and quote.get ask the same lines (`linesForVendor`).
+    if (requested.length > 0) {
+      const kept = { ...((r.ext as { requested?: Record<string, string[]> }).requested ?? {}) };
+      for (const x of requested) {
+        kept[x.vendorId] = [...new Set([...(kept[x.vendorId] ?? []), ...x.requestLineIds])];
+      }
+      r.ext = { ...(r.ext as Record<string, unknown>), requested: kept };
+      await tx
+        .update(purchaseRequest)
+        .set({ ext: r.ext, updatedAt: new Date() })
+        .where(and(eq(purchaseRequest.tenantId, ctx.tenantId), eq(purchaseRequest.id, r.id)));
+    }
+    const linesOf = (vendorId: string) => {
+      const asked = requestedAt(r, vendorId);
+      return lines.filter(
+        (l) =>
+          asked.has(l.row.id) ||
+          (l.item !== null && carried.get(vendorId)?.has(l.item.id) === true),
+      );
+    };
     const asked = new Map<string, number>();
     for (const v of [...vendors].sort((a, b) => a.name.localeCompare(b.name))) {
       const own = linesOf(v.id);
@@ -429,6 +485,7 @@ export async function createQuotes(
         )[0];
       if (!q) throw new Error("quote_request vanished after a conflicting insert");
       const rfq: RfqLine[] = [];
+      const byPerson = requestedAt(r, v.id);
       for (const { row, item } of own) {
         const alias = item
           ? await vendorAliases(tx, ctx.tenantId, v.id, item.id)
@@ -440,8 +497,13 @@ export async function createQuotes(
           qty: row.qty as string,
           unit: row.unit,
           catalogItemName: item?.canonicalName ?? null,
-          vendorDescription: alias.description,
+          // Owner, 2026-12-02: a detail asked that the item doesn't record goes with its words.
+          vendorDescription:
+            alias.description && item
+              ? withDetail(alias.description, row.description, item)
+              : alias.description,
           vendorSku: alias.sku,
+          requestedBy: byPerson.has(row.id) ? "person" : null,
         });
       }
       const who = contacts.find((c) => c.vendorId === v.id);
@@ -753,8 +815,11 @@ export async function getQuote(db: Db, ctx: PurchasingContext, quoteRequestId: s
     // The lines this vendor was asked about (`createQuotes`), and any it already answered.
     const recorded = await quoteLines(tx, ctx.tenantId, [q.id]);
     const all = await requestLines(tx, ctx.tenantId, q.purchaseRequestId);
+    const r = await requestRow(tx, ctx.tenantId, q.purchaseRequestId);
     const own = new Set(
-      (await linesForVendor(tx, ctx.tenantId, q.vendorId, all)).map((l) => l.row.id),
+      (await linesForVendor(tx, ctx.tenantId, q.vendorId, all, requestedAt(r, q.vendorId))).map(
+        (l) => l.row.id,
+      ),
     );
     const lines = all.filter(
       (l) => own.has(l.row.id) || recorded.some((x) => x.purchaseRequestLineId === l.row.id),
@@ -789,26 +854,71 @@ export interface QuotedLineInput {
   deliveryDate?: string | undefined;
   available?: boolean | undefined;
   notes?: string | undefined;
+  /** How much one of the vendor's units holds, as it stated it ("250 ft roll": 250, ft). */
+  packQty?: string | undefined;
+  packUnit?: string | undefined;
 }
 
 /**
- * A quoted line's lead time in days: as the vendor stated it, else from the delivery date it gave,
- * counted from the client's day the quote came in (never below 0); else none.
+ * The pack a vendor stated for a quoted line, its unit in one spelling: kept only when both are
+ * given and the unit is a standard unit; else none (never guessed, owner 2026-12-02).
+ */
+export function statedPackOf(line: Pick<QuotedLineInput, "packQty" | "packUnit">): {
+  packQty: string | null;
+  packUnit: StandardUom | null;
+} {
+  const unit = readUom(line.packUnit);
+  if (!line.packQty || !dec(line.packQty).greaterThan(0) || !unit) {
+    return { packQty: null, packUnit: null };
+  }
+  if (!(STANDARD_UOMS as readonly string[]).includes(unit))
+    return { packQty: null, packUnit: null };
+  return { packQty: line.packQty, packUnit: unit as StandardUom };
+}
+
+/**
+ * A quoted line's lead time in days: from the delivery date the vendor gave, counted from the
+ * client's day the quote came in (never below 0); else as the vendor stated it; else none.
  */
 // DECISION (staging test of "Material quotes from vendors", 2026-12-01): a date ("delivery
 // Friday 12/4") becomes a lead time rather than a new column, so the comparison's needed-by check
 // (`late`) uses it as it is.
+// DECISION (staging, 2026-12-02): a delivery date wins over a day count given with it. The
+// reading's own count from that date was a day long ("Wed 12/9" read as 8 days on 12/2, counted
+// from the request's sentAt or both ends included); the date is the vendor's words, the count is
+// code's (deterministic first).
 export function leadTimeOf(
   line: Pick<QuotedLineInput, "leadTimeDays" | "deliveryDate">,
   quotedOn: string,
 ): number | null {
-  if (line.leadTimeDays !== undefined) return line.leadTimeDays;
-  if (line.deliveryDate === undefined) return null;
+  if (line.deliveryDate === undefined) return line.leadTimeDays ?? null;
   const days = Math.round(
     (Date.parse(`${line.deliveryDate}T00:00:00Z`) - Date.parse(`${quotedOn}T00:00:00Z`)) /
       86_400_000,
   );
   return Number.isFinite(days) ? Math.max(0, days) : null;
+}
+
+/** A charge on a vendor's quote for the whole order (delivery, freight), not a line asked. */
+export interface QuoteCharge {
+  description: string;
+  /** In the quote's currency, a decimal string. */
+  amount: string;
+}
+
+// DECISION (staging, 2026-12-02; no migration): a quote's charges are kept on its purchase
+// request's `ext.quoteCharges`, by quote request id. A quote line can't hold one: each is one of
+// the request's lines (its key).
+/** The charges recorded with one quote, from its request's `ext`. */
+export function quoteChargesOf(ext: unknown, quoteRequestId: string): QuoteCharge[] {
+  const all = (ext as { quoteCharges?: Record<string, unknown> } | null)?.quoteCharges;
+  const kept = all?.[quoteRequestId];
+  if (!Array.isArray(kept)) return [];
+  return kept.flatMap((c) =>
+    c && typeof c.description === "string" && typeof c.amount === "string"
+      ? [{ description: c.description, amount: c.amount }]
+      : [],
+  );
 }
 
 export interface RecordQuoteInput {
@@ -820,6 +930,8 @@ export interface RecordQuoteInput {
   answerDocumentId?: string | undefined;
   notes?: string | undefined;
   lines: readonly QuotedLineInput[];
+  /** Delivery, freight and other charges for the whole order. */
+  charges?: readonly QuoteCharge[] | undefined;
 }
 
 export interface RecordedLine extends QuoteLineView {
@@ -1069,6 +1181,7 @@ export async function recordQuote(
 ): Promise<{
   quote: QuoteView;
   lines: RecordedLine[];
+  charges: QuoteCharge[];
   requestStatus: RequestStatus;
   alreadyRecorded: boolean;
 }> {
@@ -1083,6 +1196,7 @@ export async function recordQuote(
       return {
         quote: quoteView(q, name),
         lines: existing.map((l) => ({ ...quoteLineView(l), conversion: null })),
+        charges: quoteChargesOf(r.ext, q.id),
         requestStatus: r.status,
         alreadyRecorded: true,
       };
@@ -1142,6 +1256,7 @@ export async function recordQuote(
         leadTimeDays,
         available: l.available ?? true,
         notes: l.notes ?? null,
+        ...statedPackOf(l),
       };
       const [row] = await tx
         .insert(quoteLine)
@@ -1190,6 +1305,22 @@ export async function recordQuote(
         updatedAt: now,
       })
       .where(and(eq(quoteRequest.tenantId, ctx.tenantId), eq(quoteRequest.id, q.id)));
+    // Its charges for the whole order, in its currency; set in one statement, so quotes recorded
+    // at once for one request keep each other's.
+    const charges = declined
+      ? []
+      : (input.charges ?? []).map((c) => ({
+          description: c.description,
+          amount: toNumeric(c.amount),
+        }));
+    if (charges.length > 0) {
+      await tx
+        .update(purchaseRequest)
+        .set({
+          ext: sql`jsonb_set(${purchaseRequest.ext}, '{quoteCharges}', coalesce(${purchaseRequest.ext} -> 'quoteCharges', '{}'::jsonb) || jsonb_build_object(${q.id}::text, ${JSON.stringify(charges)}::jsonb))`,
+        })
+        .where(and(eq(purchaseRequest.tenantId, ctx.tenantId), eq(purchaseRequest.id, r.id)));
+    }
     // DECISION: a request is `quoted` once at least one quote is in and no RFQ sent is still
     // waiting (drafts never sent don't hold it back). P-9: shared with expiring (settleRequest).
     const requestStatus = await settleRequest(tx, ctx.tenantId, r.id, now);
@@ -1197,6 +1328,7 @@ export async function recordQuote(
     return {
       quote: quoteView(fresh, name),
       lines: recorded,
+      charges,
       requestStatus,
       alreadyRecorded: false,
     };

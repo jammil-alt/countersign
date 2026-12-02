@@ -21,6 +21,7 @@ import {
   readPause,
   readStageState,
   routes,
+  stepDocumentIds,
   stepNodeOf,
   trialProgress,
 } from "@countersign/core";
@@ -1374,7 +1375,13 @@ export async function opsRunDetail(
     wf ? { name: wf.name, workflow: wf.workflow } : undefined,
     waitedMsOf(r, items),
   );
-  const cited = steps.flatMap((s) => sourcesOf(s.output));
+  // Owner, 2026-12-02: the documents a step names, and a conversation's replies' files, by their
+  // file's name too, so each opens from the run as a named file (this client's only).
+  const cited = steps.flatMap((s) => [
+    ...sourcesOf(s.output),
+    ...stepDocumentIds(s.input, s.output),
+    ...(conversations.get(s.id)?.messages.flatMap((m) => m.documents ?? []) ?? []),
+  ]);
   const [names, stepFacts, from, owner, summaries] = await Promise.all([
     sourceNames(tx, [r.tenantId], cited),
     // Skill model (2026-11-10), wave A: each step's kind (Deterministic or AI) and write label.

@@ -394,6 +394,28 @@ describe("back office directory", () => {
       [`GET /api/ops/clients/${DEMO}/personas/inbox`]: () => ({
         messages: [
           {
+            id: "00000000-0000-4000-8000-0000000d0003",
+            at: "2026-11-30T11:00:00.000Z",
+            channel: "email",
+            contact: { id: PAT, name: "Pat Lee" },
+            from: "pat@birch.example.com",
+            to: null,
+            replyTo: null,
+            subject: null,
+            text: "Friday works. Our quote is attached.",
+            attachments: [
+              {
+                documentId: "00000000-0000-4000-8000-0000000d0004",
+                filename: "quote.pdf",
+                mimeType: "application/pdf",
+                sizeBytes: 9,
+              },
+            ],
+            via: "reply",
+            runId: "00000000-0000-4000-8000-0000000d0002",
+            agentId: null,
+          },
+          {
             id: "00000000-0000-4000-8000-0000000d0001",
             at: "2026-11-30T10:00:00.000Z",
             channel: "email",
@@ -424,8 +446,22 @@ describe("back office directory", () => {
     const list = await screen.findByTestId(`directory-person-${PAT}-inbox`);
     expect(list).toHaveTextContent("Friday's delivery");
     expect(list).toHaveTextContent("Kept, not sent");
-    expect(list).toHaveTextContent("Attached: order.pdf");
-    expect(within(list).getByRole("link", { name: "Its run" })).toHaveAttribute(
+    // A file with no document is named only; their reply's file opens on its document's page.
+    const sent = screen.getByTestId(
+      `directory-person-${PAT}-inbox-00000000-0000-4000-8000-0000000d0001-files`,
+    );
+    expect(sent).toHaveTextContent("order.pdf");
+    expect(within(sent).queryByRole("link")).toBeNull();
+    const answer = screen.getByTestId(
+      `directory-person-${PAT}-inbox-00000000-0000-4000-8000-0000000d0003`,
+    );
+    expect(answer).toHaveTextContent("Their reply");
+    expect(answer).toHaveTextContent("Friday works. Our quote is attached.");
+    expect(within(answer).getByRole("link", { name: "quote.pdf" })).toHaveAttribute(
+      "href",
+      `/ops/clients/${DEMO}/documents/00000000-0000-4000-8000-0000000d0004`,
+    );
+    expect(within(list).getAllByRole("link", { name: "Its run" })[0]).toHaveAttribute(
       "href",
       "/ops/runs/00000000-0000-4000-8000-0000000d0002",
     );

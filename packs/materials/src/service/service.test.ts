@@ -161,6 +161,10 @@ describe.skipIf(!online)("the work-order check (database)", () => {
     const second = (await serviceInvoiceCheck.run({ reading: later }, tools())) as Out;
     expect(second.check.tickets[0]?.findings.map((f) => f.code)).toContain("billed_before");
     expect(second.check.invoice.allowed).toBe("0.00");
+    // An invoice dated before RTS-240871, though checked after it: nothing on it was billed before.
+    const older = { ...later, invoiceNumber: "RTS-230001", invoiceDate: "2026-01-02" };
+    const third = (await serviceInvoiceCheck.run({ reading: older }, tools())) as Out;
+    expect(third.check.tickets[0]?.findings.map((f) => f.code)).not.toContain("billed_before");
 
     // Billed to the customer once: marked, then left to a person when billed again.
     const line = {

@@ -82,6 +82,14 @@ async function openFor(tx: Tx, tenantId: string, contactId: string): Promise<Rea
     .limit(20);
 }
 
+/** An email conversation's message: answered only by email, by its tag (§1.66). */
+function isEmailConversation(r: ReachOutRow): boolean {
+  return (
+    isConverseSubject(r.subject) &&
+    ((r.plan as { channels?: string[] } | null)?.channels ?? [])[0] === "email"
+  );
+}
+
 async function replyLine(
   tx: Tx,
   row: ReachOutRow,
@@ -216,7 +224,10 @@ export async function matchRepliesIn(
       // DECISION (P-4): in a conversation, "YES" (an opt-in word) or "HELP" is also their answer
       // to the question asked; STOP still stops everything, above.
       if (p.keyword && !talking) continue;
-      const row = (talking ?? open[0]) as ReachOutRow;
+      // Owner, 2026-12-02: a text never answers an email conversation; there may be several
+      // with this person at once, each matched by its own email reply address.
+      const row = talking ?? open.find((r) => !isEmailConversation(r));
+      if (!row) continue;
       const rawRecordId = typeof p.rawRecordId === "string" ? p.rawRecordId : null;
       const reply: ReachReply = {
         channel,
@@ -390,8 +401,9 @@ export async function receiveReachOutReply(
       : [await reachOutByReference(tx, target.tenantId, mail.from, parsed)];
     if (!tagged && byReference) return target.form === "untagged" ? null : [];
     if (!tagged) {
-      // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; its reply
-      // from where it went is the contact's (./sandbox-replies.ts). Answers no reach-out.
+      // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; owner,
+      // 2026-12-02: anywhere, a plain send's as addressed. Its reply from where it went is the
+      // contact's (./sandbox-replies.ts). Answers no reach-out.
       if (target.form === "reply" && target.tag) {
         const plain = await receiveRedirectedPlainReply(tx, {
           tenantId: target.tenantId,

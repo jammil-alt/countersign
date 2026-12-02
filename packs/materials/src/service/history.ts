@@ -18,12 +18,17 @@ import { ServiceCheckOut } from "./reading";
 export const numberKey = (v: string | null | undefined) =>
   (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-/** This vendor's work orders on its other invoices: what a later invoice is checked against. */
+/**
+ * This vendor's work orders on its earlier invoices: what a later invoice is checked against.
+ * An invoice dated after this one is not earlier, even when it was checked first; one without a
+ * date counts as earlier.
+ */
 export async function earlierWorkOrders(
   tx: Tx,
   tenantId: string,
   vendorId: string,
   invoiceNumber: string,
+  invoiceDate: string | null = null,
 ): Promise<EarlierWorkOrder[]> {
   const rows = await tx
     .select()
@@ -33,6 +38,9 @@ export async function earlierWorkOrders(
         eq(serviceWorkOrder.tenantId, tenantId),
         eq(serviceWorkOrder.vendorId, vendorId),
         ne(serviceWorkOrder.invoiceKey, numberKey(invoiceNumber)),
+        invoiceDate
+          ? sql`(${serviceWorkOrder.invoiceDate} is null or ${serviceWorkOrder.invoiceDate} <= ${invoiceDate})`
+          : sql`true`,
       ),
     );
   return rows.map((r) => ({

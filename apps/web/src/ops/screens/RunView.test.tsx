@@ -951,6 +951,7 @@ describe("back-office step panel", () => {
   const CALL = "00000000-0000-4000-8000-0000000f5001";
   const RECORD = "00000000-0000-4000-8000-0000000f8001";
   const DOC = "00000000-0000-4000-8000-0000000d0001";
+  const QUOTE = "00000000-0000-4000-8000-0000000d0002";
   const base = detail("resolved");
   const data = {
     ...base,
@@ -958,7 +959,8 @@ describe("back-office step panel", () => {
       step(STEP_ID, "update", "action", "succeeded", {
         skillRef: "testkit.record.update",
         input: { id: "r1", amount: "12.00", documentId: DOC },
-        output: { id: "r1", updated: true, sources: [RECORD] },
+        // A reply's files, as a conversation step hands them on (owner, 2026-12-02).
+        output: { id: "r1", updated: true, sources: [RECORD], documents: [QUOTE] },
         summary: "Updated record r1",
         costUsd: "0.0123",
         tokensIn: 1200,
@@ -977,7 +979,7 @@ describe("back-office step panel", () => {
         executedAt: "2026-11-03T10:00:35.000Z",
       },
     ],
-    sourceNames: { [RECORD]: "Oak board · r1" },
+    sourceNames: { [RECORD]: "Oak board · r1", [QUOTE]: "quote.pdf" },
   };
   const modelCall = {
     id: CALL,
@@ -1066,6 +1068,11 @@ describe("back-office step panel", () => {
     expect(within(list).getByRole("link", { name: "Document ·0d0001" })).toHaveAttribute(
       "href",
       `/ops/clients/${TENANT}/documents/${DOC}`,
+    );
+    // A file in a `documents` list, by its name.
+    expect(within(list).getByRole("link", { name: "quote.pdf" })).toHaveAttribute(
+      "href",
+      `/ops/clients/${TENANT}/documents/${QUOTE}`,
     );
     expect(within(list).getByTestId("ops-run-step-data-change")).toHaveTextContent("Done");
   });

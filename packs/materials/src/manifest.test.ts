@@ -121,6 +121,28 @@ describe("the Purchasing area's tools and skills", () => {
         "sources",
       );
     }
+    // Staging, 2026-12-02: a quote with pack sizes and delivery details needs room to answer.
+    expect(MATERIALS_SKILLS.find((s) => s.id === "materials.read-quote-document")?.model).toEqual({
+      id: DEFAULT_MODELS.classification,
+      maxTokens: 4096,
+    });
+    // Staging, 2026-12-02 (run 2d330910): a quote and its revision; the later file wins a line.
+    const quote = MATERIALS_SKILLS.find((s) => s.id === "materials.read-quote-document");
+    const quoteIn = quote?.input as
+      | { properties?: Record<string, Record<string, unknown>> }
+      | undefined;
+    expect(quoteIn?.properties?.documentId).toMatchObject({ "x-document": true });
+    expect(quoteIn?.properties?.documents).toMatchObject({ "x-document": true });
+    expect(quote?.instructions).toMatch(/a later one replaces an earlier one for the same line/);
+    expect(quote?.instructions).toMatch(/stands only where no later message says otherwise/);
+    // Staging, 2026-12-02: a request's documents are attached to the model, as a quote's are, so a
+    // materials list read as an invoice (no lines) is still read; unread only when nothing can be.
+    const request = MATERIALS_SKILLS.find((s) => s.id === "materials.read-request");
+    const input = request?.input as
+      | { properties?: Record<string, Record<string, unknown>> }
+      | undefined;
+    expect(input?.properties?.documents).toMatchObject({ type: "array", "x-document": true });
+    expect(request?.instructions).toMatch(/only when nothing could be read from it/);
     // Staging, 2026-12-01: questions only for a missing quantity, unit or price-changing detail,
     // never about the catalog or a count of pieces.
     const reading = MATERIALS_SKILLS.find((s) => s.id === "materials.read-request")?.instructions;

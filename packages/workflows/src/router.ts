@@ -328,6 +328,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       threadId: null,
       messageId: null,
       documents: p.documents ?? [],
+      inReplyTo: p.inReplyTo ?? null,
     };
   }
   if (event.type === "thread.message_posted") {
@@ -342,6 +343,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       threadId: p.threadId,
       messageId: p.messageId,
       documents: [],
+      inReplyTo: null,
     };
   }
   if (event.type === "account.request_passed") {
@@ -356,6 +358,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       messageId: p.messageId,
       // §1.110: the files the person's message carried go with the request.
       documents: Array.isArray(p.documents) ? p.documents : [],
+      inReplyTo: null,
     };
   }
   return null;

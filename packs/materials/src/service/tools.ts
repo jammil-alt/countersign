@@ -134,7 +134,13 @@ export const serviceInvoiceCheck = defineTool({
       }
       const prices = await agreedPrices(tx, ctx.tenantId, [contract.id]);
       const number = input.reading.invoiceNumber;
-      const earlier = await earlierWorkOrders(tx, ctx.tenantId, vendorId, number);
+      const earlier = await earlierWorkOrders(
+        tx,
+        ctx.tenantId,
+        vendorId,
+        number,
+        input.reading.invoiceDate ?? null,
+      );
       const before = await reviewedBefore(tx, ctx.tenantId, vendorId, number, ctx.runId ?? null);
       const check = checkServiceInvoice(
         input.reading,
@@ -154,6 +160,7 @@ export const serviceInvoiceCheck = defineTool({
           })),
         },
         earlier,
+        typeof ctx.settings?.model_aliases === "string" ? ctx.settings.model_aliases : "",
       );
       return {
         vendorId,

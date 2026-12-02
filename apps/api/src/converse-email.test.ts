@@ -382,4 +382,99 @@ describe.skipIf(!h)("a conversation by email", () => {
     expect(forbiddenKeys(portal.json, /model|token/i)).toEqual([]);
     expect((await H.call(admin("b"), "GET", `/api/runs/${params.runId}`)).status).toBe(404);
   });
+
+  it("talks with one person in two email conversations at once, each reply in its own", async () => {
+    const start = async (request: string) => {
+      const before = [...H.instances.started.keys()];
+      const res = await H.call(OPERATOR, "POST", `/api/ops/agents/${agentId}/run`, {
+        workflow: "main",
+        input: { contactId: dana, request },
+      });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      await H.settle();
+      const p = [...H.instances.started.entries()].find(([k]) => !before.includes(k))?.[1];
+      if (!p) throw new Error("no run started");
+      return p;
+    };
+    const OAK = { items: [{ name: "red oak", qty: 150 }], neededBy: "2026-12-10" };
+    const PLY = { items: [{ name: "maple ply", qty: 20 }], neededBy: "2026-12-12" };
+    // Staging, 2026-12-02: two requests to one vendor at once; by email both go (owner).
+    const model = new FakeModel([
+      turn({ action: "confirm", message: "To confirm: 150 BF red oak by Dec 10?", result: OAK }),
+      turn({
+        action: "confirm",
+        message: "To confirm: 20 sheets maple ply by Dec 12?",
+        result: PLY,
+      }),
+      turn({ action: "done", result: PLY, confirmed: true }),
+      turn({ action: "done", result: OAK, confirmed: true }),
+    ]);
+    const deps = {
+      db: H.db,
+      platform: H.platform,
+      transport: model,
+      instances: H.instances,
+      credentials: credentialsFor(H.db, { current: ENCRYPTION_KEY }),
+    };
+    const sentBefore = google.sent.length;
+    const tagOf = async (i: number) =>
+      (await readSentEmail(google.sent[sentBefore + i]?.message as string)).replyTo[0] as string;
+    const steps = (onReply: () => Promise<void>) =>
+      new FakeWorkflowStep(async (_name, type) => {
+        const woke = () => H.instances.events.find((e) => e.event.type === type)?.event.payload;
+        if (type.startsWith("inbox-")) {
+          const items = j((await H.call(admin("a"), "GET", "/api/inbox")).json).items;
+          const item = items.find(
+            (i: { id: string }) => `inbox-${i.id.replace(/-/g, "")}` === type,
+          );
+          const ok = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, {
+            decision: "approve",
+          });
+          expect(ok.status, JSON.stringify(ok.json)).toBe(200);
+          return woke();
+        }
+        if (!type.startsWith("reachout-")) throw new Error(`unexpected wait ${type}`);
+        await onReply();
+        return woke();
+      });
+    const oak = await start("REQ-OAK");
+    const ply = await start("REQ-PLY");
+    const outcome = await executeRun(
+      deps,
+      oak,
+      cloudflareStepRunner(
+        steps(async () => {
+          // While the oak conversation waits, the plywood one starts and both are out.
+          expect(
+            await executeRun(
+              deps,
+              ply,
+              cloudflareStepRunner(
+                steps(async () => {
+                  expect(google.sent.length - sentBefore).toBe(2);
+                  expect(await tagOf(0)).not.toBe(await tagOf(1));
+                  await replyTo(await tagOf(1), "Yes, 20 sheets of the maple by the 12th.");
+                }),
+              ),
+            ),
+          ).toEqual(ended());
+          await replyTo(await tagOf(0), "Yes, the oak.");
+        }),
+      ),
+    );
+    expect(outcome).toEqual(ended());
+    const output = async (runId: string) => {
+      const [row] = await H.t.db
+        .select()
+        .from(stepRun)
+        .where(and(eq(stepRun.runId, runId), eq(stepRun.nodeId, "talk")));
+      return j(row?.output);
+    };
+    const [a, b] = [await output(oak.runId), await output(ply.runId)];
+    expect(a).toMatchObject({ outcome: "completed", result: OAK, replies: 1 });
+    expect(b).toMatchObject({ outcome: "completed", result: PLY, replies: 1 });
+    expect(JSON.stringify(a.transcript)).toContain("Yes, the oak.");
+    expect(JSON.stringify(a.transcript)).not.toContain("maple");
+    expect(JSON.stringify(b.transcript)).toContain("maple by the 12th");
+  });
 });

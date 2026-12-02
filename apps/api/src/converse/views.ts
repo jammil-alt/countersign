@@ -196,6 +196,7 @@ export async function runConversations(
           text: reply.text,
           at: reply.at,
           status: "received",
+          ...(reply.documents?.length ? { documents: reply.documents } : {}),
           ...(() => {
             const t = reply.rawRecordId ? translated.get(reply.rawRecordId) : undefined;
             return t ? { translation: t } : {};

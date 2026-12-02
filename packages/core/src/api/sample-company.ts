@@ -177,7 +177,10 @@ const PersonaAttachmentView = z.object({
   sha256: z.string().optional(),
 });
 
-/** A message in the persona inbox: kept (never sent), sent (to the real persona), or real. */
+/**
+ * A message in the persona inbox: kept (never sent), sent (to the real persona), real, or the
+ * person's own reply as Mezonas took it in (owner, 2026-12-02), its files with their documents.
+ */
 export const PersonaMessageView = z.object({
   id: z.string(),
   at: z.string(),
@@ -189,32 +192,38 @@ export const PersonaMessageView = z.object({
   subject: z.string().nullable(),
   text: z.string(),
   attachments: z.array(PersonaAttachmentView),
-  via: z.enum(["kept", "real", "sent"]),
+  via: z.enum(["kept", "real", "sent", "reply"]),
   runId: z.string().nullable(),
   agentId: z.string().nullable(),
 });
 
-export const PersonaReplyBody = z.strictObject({
-  /** The persona (a Sandbox contact) who writes. */
-  contact: Id,
-  channel: z.enum(["email", "sms", "whatsapp"]),
-  text: z.string().trim().min(1).max(4000),
-  subject: z.string().trim().min(1).max(300).optional(),
-  /** The inbox message answered: the answer goes to its sender, the way it came. */
-  answers: Id.optional(),
-  /** Where a first message goes (an agent's address or number) when it answers nothing. */
-  to: z.string().trim().min(3).max(254).optional(),
-  files: z
-    .array(
-      z.strictObject({
-        filename: z.string().trim().min(1).max(200),
-        mimeType: z.string().trim().min(3).max(100),
-        contentBase64: z.string().min(1).max(14_000_000),
-      }),
-    )
-    .max(5)
-    .default([]),
-});
+export const PersonaReplyBody = z
+  .strictObject({
+    /** The persona (a Sandbox contact) who writes. */
+    contact: Id,
+    channel: z.enum(["email", "sms", "whatsapp"]),
+    /** Empty only with a file: an email that is only an attachment (staging, 2026-12-02). */
+    text: z.string().trim().max(4000),
+    subject: z.string().trim().min(1).max(300).optional(),
+    /** The inbox message answered: the answer goes to its sender, the way it came. */
+    answers: Id.optional(),
+    /** Where a first message goes (an agent's address or number) when it answers nothing. */
+    to: z.string().trim().min(3).max(254).optional(),
+    files: z
+      .array(
+        z.strictObject({
+          filename: z.string().trim().min(1).max(200),
+          mimeType: z.string().trim().min(3).max(100),
+          contentBase64: z.string().min(1).max(14_000_000),
+        }),
+      )
+      .max(5)
+      .default([]),
+  })
+  .refine((b) => b.text.length > 0 || b.files.length > 0, {
+    message: "write some text, or attach a file",
+    path: ["text"],
+  });
 
 export const PersonaReplyResult = z.object({
   via: z.enum(["kept", "real"]),
@@ -263,7 +272,7 @@ export const sampleCompanyRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "The persona inbox, newest first: every email and text the Sandbox sent its people (kept, or sent to the real persona) and what reached the real persona, with its run and files (422 not_sandbox in any other client)",
+      "The persona inbox, newest first: every email and text the Sandbox sent its people (kept, or sent to the real persona), what reached the real persona, and the people's own replies (`via: reply`, their files as this client's documents), with its run and files (422 not_sandbox in any other client)",
     params: z.object({ id: Id }),
     query: z.object({
       contact: Id.optional(),
