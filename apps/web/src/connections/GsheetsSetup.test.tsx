@@ -104,8 +104,12 @@ describe("the picking page's Content-Security-Policy", () => {
         "! Content-Security-Policy",
         "! Cross-Origin-Opener-Policy",
         "Cross-Origin-Opener-Policy: same-origin-allow-popups",
+        // Google checks the Picker's key against the page's origin, sent as the Referer.
+        "! Referrer-Policy",
+        "Referrer-Policy: strict-origin-when-cross-origin",
       ]),
     );
+    expect(all.map((l) => l.trim())).toContain("Referrer-Policy: same-origin");
     const policy = csp(pick);
     expect(policy).toContain(
       "script-src 'self' https://apis.google.com https://accounts.google.com/gsi/client;",
