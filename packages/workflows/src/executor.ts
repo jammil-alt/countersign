@@ -3593,6 +3593,19 @@ class Executor {
       },
       this.ctx.stepConfig,
     );
+    // AP tests, 2026-12-02: the deadline counts from when the first message went (an approval
+    // and its undo window take none of it), so it is set again once, when they are first waited on.
+    let dueAt = started.dueAt;
+    let rebased = started.result.status === "pending" && started.result.waitingOn === "reply";
+    const rebase = async (result: ConversationResult) => {
+      if (rebased || result.status !== "pending" || result.waitingOn !== "reply") return;
+      rebased = true;
+      dueAt = await this.runner.do(
+        `${name}:due`,
+        async () => (await this.dueOf(started.request.step.with, step.deadline)).dueAt,
+        this.ctx.stepConfig,
+      );
+    };
     // Until it ends: each wait under `at` (the step's name, or a retry's own `${name}:r<seq>`).
     const talk = async (first: ConversationResult, at: string): Promise<ConversationResult> => {
       let result = first;
@@ -3611,18 +3624,19 @@ class Executor {
           this.ctx.stepConfig,
         );
         if (result.status !== "pending") break;
+        await rebase(result);
         const type =
           result.waitFor ??
           (result.conversationId ? conversationEventType(result.conversationId) : null);
         if (!type) throw new Error("the conversation has nothing to wait on");
         // The deadline, or the engine's own wake time if sooner (a reply's wait).
         const wakeAt = result.wakeAt ?? null;
-        const deadlineFirst = wakeAt === null || Date.parse(started.dueAt) <= Date.parse(wakeAt);
+        const deadlineFirst = wakeAt === null || Date.parse(dueAt) <= Date.parse(wakeAt);
         let wake: NonNullable<ConversationRequest["wake"]>;
         try {
           const event = await this.runner.waitForEvent(`${at}:wait:${n}`, {
             type,
-            timeout: untilDue(deadlineFirst ? started.dueAt : (wakeAt as string)),
+            timeout: untilDue(deadlineFirst ? dueAt : (wakeAt as string)),
           });
           wake = event.payload === undefined ? {} : { payload: event.payload };
         } catch (error) {

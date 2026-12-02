@@ -723,6 +723,57 @@ describe.skipIf(!h)("conversations through the API", () => {
     });
   });
 
+  // AP tests, 2026-12-02 (Vendor manager run e0ea22ab): a silent vendor got no reminder.
+  it("reminds them once at each reminder time, then hands over when no reply comes", async () => {
+    const { agentId } = await makeAgent(
+      "purchasing-remind",
+      talkStep({ limits: { remind: ["2 days"], waitPerReply: "3 days" } }),
+    );
+    await textIn(SAM, "Need hinges");
+    const params = await startRun(agentId, sam, "REQ-9");
+    model = new FakeModel([
+      turn({ action: "ask", message: "Which hinges, and how many?" }),
+      turn({ action: "ask", message: "Just checking in: which hinges, and how many?" }),
+    ]);
+    const before = sentTo(SAM).length;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      if (type.startsWith("inbox-")) {
+        const [item] = (await H.t.db.select().from(inboxItem)).filter(
+          (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
+        );
+        if (item?.subjectType === "conversation_handover") {
+          expect(item.title).toContain("no reply in time");
+          return resolveItem(type, { decision: "reject" }, admin("a"));
+        }
+        return resolveItem(type);
+      }
+      // Each reply wait times out.
+      throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+    });
+    expect(await executeRun(deps(), params, cloudflareStepRunner(step))).toMatchObject({
+      status: "cancelled",
+    });
+    // The opening, then one reminder written as one: no second reminder, no more turns.
+    expect(
+      sentTo(SAM)
+        .slice(before)
+        .map((m) => m.body.split("\n")[0]),
+    ).toEqual(["Which hinges, and how many?", "Just checking in: which hinges, and how many?"]);
+    const system = JSON.stringify(model.requests.at(-1)?.system ?? "");
+    expect(system).toContain("They haven't replied to your last message");
+    type Plan = { timeout: string; converse: { turn: number; reminder?: boolean } };
+    const rows = (await rowsOf(params.runId))
+      .map((r) => r.plan as Plan)
+      .sort((a, b) => a.converse.turn - b.converse.turn);
+    expect(rows.map((r) => r.converse.reminder)).toEqual([undefined, true]);
+    // The opening waited until the reminder time (2 days), not the whole conversation.
+    expect(rows[0]?.timeout).toBe("2880 minutes");
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      outcome: "handed_over",
+      reason: "no reply in time",
+    });
+  });
+
   it("opens one of two conversations started together with one person, never both", async () => {
     const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
     const RAE = "+15555550199";
