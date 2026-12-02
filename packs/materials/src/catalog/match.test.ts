@@ -12,7 +12,7 @@ import { catalogItem, itemAlias, itemMatch, priceObservation } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { parseLine } from "./keys";
 import { decideLine, MatchError, matchLine } from "./match";
-import { mergeItems } from "./merge";
+import { mergeItems, renameItem } from "./merge";
 import { descriptionHash, normalize } from "./normalize";
 import { createItem, identifyingSku, learnAlias, taughtCode } from "./store";
 
@@ -661,5 +661,57 @@ describe.skipIf(!online)("matching lines (database)", () => {
         userId: A.userId,
       }),
     ).rejects.toMatchObject({ code: "different_uom" });
+  });
+
+  // AP tests, 2026-12-02 (run 3db2e93d): a waste container was made the master item "Base".
+  it("renames a master item: its keys read again, refusing missing keys, a twin, or a new unit once priced", async () => {
+    const [base] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: A.tenantId,
+        category: "mouldings",
+        canonicalName: "Base",
+        attributes: { kind: "moulding", profile: "base" },
+        standardUom: "linear_foot",
+      })
+      .returning();
+    const id = base?.id as string;
+    const rename = (description: string, catalogItemId = id) =>
+      renameItem(db, { tenantId: A.tenantId, userId: A.userId, catalogItemId, description });
+    // A description without what its category needs (a hardware model).
+    await expect(rename("Waste container, white")).rejects.toMatchObject({ code: "bad_input" });
+    const done = await rename("Pull-out waste container, double 35 qt (Rev-A-Shelf 4WCTM-18DM2)");
+    expect(done.item).toMatchObject({
+      id,
+      category: "hardware",
+      standardUom: "each",
+      attributes: { brand: "rev_a_shelf", kind: "waste_container", model: "4wctm18dm2" },
+    });
+    expect(done.was).toMatchObject({ name: "Base", category: "mouldings" });
+    const [row] = await t.db.select().from(catalogItem).where(eq(catalogItem.id, id));
+    expect(row?.ext).toMatchObject({ renamed: { by: A.userId, was: { name: "Base" } } });
+    // Keys another live item has: merge instead.
+    const hinge = await t.db.transaction((tx) =>
+      createItem(tx, A.tenantId, parseLine("BLUM 71B3550 CLIP TOP HINGE"), { userId: A.userId }),
+    );
+    await expect(rename("Blum hinge 71B3550")).rejects.toMatchObject({ code: "conflict" });
+    expect(hinge.item.id).not.toBe(id);
+    // An item with prices keeps its unit; another client's item isn't found.
+    const [priced] = await t.db
+      .select({ id: priceObservation.catalogItemId })
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, A.tenantId))
+      .limit(1);
+    await expect(rename("Blum hinge 71B9999", priced?.id as string)).rejects.toMatchObject({
+      code: "different_uom",
+    });
+    await expect(
+      renameItem(db, {
+        tenantId: B.tenantId,
+        userId: B.userId,
+        catalogItemId: id,
+        description: "Blum hinge 71B9999",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
   });
 });

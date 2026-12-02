@@ -37,6 +37,7 @@ import {
   priceForVendorItem,
   recordLastPrice,
   recordLeadTime,
+  setPack,
   updateVendorItem,
   vendorItemForUnit,
 } from "./store";
@@ -467,6 +468,44 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       updateVendorItem(tx, A.tenantId, vi?.id ?? "", { vendorUom: "pack" }),
     );
     expect(cleared.ext).not.toHaveProperty("unitWord");
+  });
+
+  // AP tests, 2026-12-02: Ridgeway RH-SP5N, sold per box, had no conversion, so no price per each.
+  it("sets a vendor item's unit and pack: its lines convert and its last price gets a price per each", async () => {
+    const screws = await item(A, "#8 X 1-1/4 WOOD SCREW");
+    const [vi] = await t.db
+      .insert(vendorItem)
+      .values({
+        tenantId: A.tenantId,
+        vendorId: cedar,
+        catalogItemId: screws,
+        sku: "RH-SP5N",
+        name: "SCREW PAN HD #8",
+        lastPrice: "42.5000",
+        lastPriceOn: "2026-12-01",
+        lastPriceSource: "invoice",
+      })
+      .returning();
+    const id = vi?.id ?? "";
+    const set = (perUnit: string, tenantId = A.tenantId) =>
+      withTenant(t.db, tenantId, (tx) =>
+        setPack(tx, tenantId, id, { unit: "BX", perUnit }, { userId: A.userId }),
+      );
+    await expect(set("0")).rejects.toMatchObject({ code: "bad_input" });
+    await expect(set("a box")).rejects.toMatchObject({ code: "bad_input" });
+    await expect(set("50", B.tenantId)).rejects.toMatchObject({ code: "not_found" });
+    const done = await set("50");
+    expect(done).toMatchObject({ stdPerVendorUom: "50.0000", packSize: "50 per pack" });
+    expect(dec(done.lastPriceStd ?? "0").toString()).toBe("0.85");
+    expect(done.ext).toMatchObject({
+      unitWord: "box",
+      packSet: { userId: A.userId, perUnit: "50" },
+    });
+    // A box line now converts by it.
+    const found = await withTenant(t.db, A.tenantId, (tx) =>
+      vendorItemForUnit(tx, A.tenantId, { vendorId: cedar, catalogItemId: screws, unitRaw: "BX" }),
+    );
+    expect(found?.id).toBe(id);
   });
 
   it("refuses a code that can't be a SKU when a vendor item is saved, rather than dropping it", async () => {
