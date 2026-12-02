@@ -11,7 +11,8 @@
 // (invariant 10).
 // Owner, 2026-12-02: a vendor that sells in another unit than the one asked is compared by the
 // pack it stated on its quote ("250 ft roll"): whole packs to cover the need, what that buys, and
-// the waste; more waste than `maxWastePct` (default 10%) is flagged for the requester to confirm.
+// the waste (the share of what is bought that isn't needed); more waste than `maxWastePct`
+// (default 10%) is flagged for the requester to confirm.
 // A vendor that sells in another unit with no pack and no rule is asked how much one holds.
 
 import { Decimal, dec, formatAmount, toNumeric } from "@countersign/core";
@@ -223,7 +224,8 @@ const askedStdOf = (line: CompareLine) => line.standardUom ?? readUom(line.unit)
  */
 // DECISION (owner, 2026-12-02): the vendor's own pack for this quote is the conversion (invariant
 // 7 holds: it is the vendor's rule, never the master item's or another vendor's). Packs are bought
-// whole; waste is (bought − needed) / needed. An offer over the limit is still compared: the
+// whole; waste is (bought − needed) / bought, the share of what is bought that isn't needed
+// (owner, 2026-12-02: 30 ft from 25 ft rolls is 40%). An offer over the limit is still compared: the
 // suggestion's reasons flag it for the requester, and nothing is held.
 function packFit(o: CompareOfferInput, line: CompareLine, maxWastePct: Decimal): PackFit | null {
   if (!o.available || o.unitPrice === null || !o.packQty || !o.packUnit) return null;
@@ -235,7 +237,7 @@ function packFit(o: CompareOfferInput, line: CompareLine, maxWastePct: Decimal):
   if (needed === null || !pack.greaterThan(0) || !dec(needed).greaterThan(0)) return null;
   const packs = dec(needed).dividedBy(pack).toDecimalPlaces(0, Decimal.ROUND_UP);
   const bought = packs.times(pack);
-  const waste = bought.minus(needed).dividedBy(needed).times(100).toDecimalPlaces(2);
+  const waste = bought.minus(needed).dividedBy(bought).times(100).toDecimalPlaces(2);
   const overWaste = waste.greaterThan(maxWastePct);
   const unit = o.unit?.trim() || "unit";
   const quotedPacks = o.qty !== null ? dec(o.qty) : packs;
@@ -256,7 +258,7 @@ function packFit(o: CompareOfferInput, line: CompareLine, maxWastePct: Decimal):
       is: "covered",
       note: waste.isZero()
         ? null
-        : `${packs.toString()} ${unit} of ${words(pack)} buy ${words(bought)} for the ${words(dec(needed))} needed: ${waste.toString()}% waste${overWaste ? `, more than ${maxWastePct.toString()}%: confirm with the requester before ordering` : ""}`,
+        : `${packs.toString()} ${unit} of ${words(pack)} buy ${words(bought)} for the ${words(dec(needed))} needed: ${waste.toString()}% of what is bought is waste${overWaste ? `, more than ${maxWastePct.toString()}%: confirm with the requester before ordering` : ""}`,
     };
   }
   return {

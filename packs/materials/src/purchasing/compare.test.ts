@@ -723,27 +723,39 @@ describe("pack sizes and waste", () => {
     expect(c.suggestion.kind).toBe("single");
   });
 
-  it("30 ft from 25 ft rolls: 2 rolls, 66.67% waste, flagged for the requester", () => {
+  // Owner, 2026-12-02: waste is measured against what is bought, (bought − needed) / bought.
+  it("30 ft from 25 ft rolls: 2 rolls, 40% waste, flagged for the requester", () => {
     const c = fit("30.0000", "40.0000", "25.0000");
     const o = c.lines[0]?.offers[0];
     expect(o).toMatchObject({
       comparable: true,
       packsNeeded: "2",
       qtyBought: "50",
-      wastePct: "66.67",
+      wastePct: "40",
       overWaste: true,
       cost: "80.0000",
     });
-    expect(o?.note).toMatch(/66\.67% waste, more than 10%: confirm with the requester/);
+    expect(o?.note).toMatch(
+      /buy 50 .* for the 30 .* needed: 40% of what is bought is waste, more than 10%: confirm with the requester/,
+    );
     expect(c.suggestion.kind).toBe("single");
     expect(c.suggestion.reasons.some((r) => r.includes("confirm with the requester"))).toBe(true);
   });
 
-  it("500 ft from a 600 ft roll: 1 roll, 20% waste, over the limit unless it is raised", () => {
+  it("30 ft from one 600 ft roll: 95% waste", () => {
+    expect(fit("30.0000", "200.0000", "600.0000").lines[0]?.offers[0]).toMatchObject({
+      packsNeeded: "1",
+      qtyBought: "600",
+      wastePct: "95",
+      overWaste: true,
+    });
+  });
+
+  it("500 ft from a 600 ft roll: 1 roll, 16.67% waste, over the limit unless it is raised", () => {
     expect(fit("500.0000", "200.0000", "600.0000").lines[0]?.offers[0]).toMatchObject({
       packsNeeded: "1",
       qtyBought: "600",
-      wastePct: "20",
+      wastePct: "16.67",
       overWaste: true,
     });
     const raised = compareOffers({
