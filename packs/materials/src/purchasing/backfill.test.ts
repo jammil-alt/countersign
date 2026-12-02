@@ -6,9 +6,9 @@
 // nothing, the range is read in pages, and one client's bills never price another's catalog
 // (invariant 1).
 
-import { closeDb, createDb, type Db, document } from "@countersign/db";
+import { closeDb, connection, createDb, type Db, document, externalAction } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseLine } from "../catalog/keys";
 import { catalogItem, priceObservation, vendorItem } from "../schema";
@@ -447,6 +447,59 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
       "#8 X 1-1/4 WOOD SCREW",
       "Delivery",
     ]);
+  });
+
+  // AP tests, 2026-12-02 (nightly run 01a23521): Northline's bill 20577 carries its invoice 20601
+  // as an attachment, and was priced again: the numbers differ, the attachment links them.
+  it("leaves a bill whose attached invoice was registered, whatever its number", async () => {
+    const E = await insertShop(t.db, "Millwork E");
+    const vendorId = await E.vendor("Northline Plywood");
+    const item = await masterItem(E, "3/4 BB/BB BALTIC BIRCH 5X5");
+    const invoice = await E.invoiceDoc(
+      vendorId,
+      [{ description: "3/4 BB/BB BALTIC BIRCH 5X5", qty: "10", uom: "SHT", unitPrice: "62.50" }],
+      { date: "2026-08-03", header: { invoiceNumber: "20601" } },
+    );
+    await t.db.insert(priceObservation).values({
+      tenantId: E.tenantId,
+      catalogItemId: item,
+      vendorId,
+      observedOn: "2026-08-03",
+      unitPriceStd: "62.5000",
+      qtyStd: "10.0000",
+      standardUom: "sheet",
+      currency: "USD",
+      docLineId: invoice.lineIds[0] ?? null,
+    });
+    const line = { id: "1", item: "Plywood", description: "3/4 BB/BB BALTIC BIRCH 5X5" };
+    await E.qboBill({
+      id: "577",
+      docNumber: "20577",
+      vendorId,
+      date: "2026-08-03",
+      lines: [{ ...line, qty: 10, unitPrice: 62.5 }],
+    });
+    const [qbo] = await t.db
+      .select({ id: connection.id })
+      .from(connection)
+      .where(and(eq(connection.tenantId, E.tenantId), eq(connection.connector, "qbo")));
+    const attach = (status: "done" | "failed", entityId: string) =>
+      t.db.insert(externalAction).values({
+        tenantId: E.tenantId,
+        connectionId: qbo?.id as string,
+        tool: "qbo.attachable.upload",
+        idempotencyKey: `attach-${entityId}-${status}`,
+        input: { documentId: invoice.documentId, entity: "Bill", entityId },
+        status,
+      });
+    // An attachment that never went through links nothing.
+    await attach("failed", "577");
+    let r = await run({ from: "2026-08-01", to: "2026-08-31", listOnly: true }, E);
+    expect(r).toMatchObject({ bills: 1, alreadyRecorded: 0 });
+    await attach("done", "577");
+    r = await run({ from: "2026-08-01", to: "2026-08-31" }, E);
+    expect(r).toMatchObject({ bills: 1, alreadyRecorded: 1, newItemLineCount: 0 });
+    expect(await prices(E.tenantId)).toHaveLength(1);
   });
 
   it("lists the bills with lines not recorded yet, with their documents, recording nothing", async () => {
