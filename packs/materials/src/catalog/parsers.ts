@@ -256,6 +256,7 @@ const BRANDS: Vocabulary = [
   [w("GRK"), "grk"],
   [w("FASTCAP"), "fastcap"],
   [w("SOSS"), "soss"],
+  [w("SIMPSON|SIMPSON STRONG-TIE"), "simpson"],
 ];
 
 const HARDWARE_KIND: Vocabulary = [
@@ -264,6 +265,7 @@ const HARDWARE_KIND: Vocabulary = [
   [w("PULL"), "pull"],
   [w("KNOB"), "knob"],
   [w("SCREW"), "screw"],
+  [w("ANCHOR"), "anchor"],
   [w("BRACKET"), "bracket"],
   [w("PLATE|MOUNTING-PLATE"), "plate"],
   [w("LOCK"), "lock"],
@@ -290,6 +292,9 @@ const HARDWARE_FINISH: Vocabulary = [
   [w("WHITE"), "white"],
   [w("GOLD"), "gold"],
 ];
+
+/** A size written width by length (`1/4X6`, `#8X1-1/4`, `3/8X5IN`). */
+const DIMENSION = /^#?\d+(?:-\d+)?(?:\/\d+)?X\d+(?:-\d+)?(?:\/\d+)?(?:"|IN)?$/;
 
 /** Tokens that are quantities or units, never a model number. */
 const NOT_A_MODEL = [
@@ -332,16 +337,25 @@ export const hardware: CategorySpec = {
         !/^(?:DEG|DEGREE|DEGREES|°)$/.test(tokens[i + 1] ?? "") &&
         !/DEG$|°$/.test(token),
     );
+    // DECISION (staging, 2026-12-02): a size written width by length (`1/4X6`) is the model only
+    // when nothing else is ("Structural screw, 1/4 x 6 (Simpson SDS25600)" is model SDS25600,
+    // size 1/4x6); a line with no other model keeps it as before, so items keyed on it still match.
     const model =
-      candidates.find((t) => /[A-Z]/.test(t) && /^[A-Z0-9][A-Z0-9.\-/]*$/.test(t)) ??
+      candidates.find(
+        (t) => /[A-Z]/.test(t) && /^[A-Z0-9][A-Z0-9.\-/]*$/.test(t) && !DIMENSION.test(t),
+      ) ??
       candidates.find((t) => /^\d{4,}(?:-\d+)?$/.test(t)) ??
       candidates[0];
     if (model) a.model = model.replace(/[^A-Z0-9]/g, "").toLowerCase();
+    const dimension = tokens.find((t) => DIMENSION.test(t));
+    if (dimension && dimension !== model) a.size = dimension.toLowerCase();
     const finish = first(text, HARDWARE_FINISH);
     if (finish) a.finish = finish;
     const size = /(?:^|\s)(\d+(?:\.\d+)?)(?:"|IN)(?=\s|$)/.exec(text);
     const mm = /(?:^|\s)(\d{2,4})MM(?=\s|$)/.exec(text);
-    if (size?.[1]) a.size = `${Number(size[1])}in`;
+    if (a.size) {
+      // The width-by-length size read above stands.
+    } else if (size?.[1]) a.size = `${Number(size[1])}in`;
     else if (mm?.[1]) a.size = `${Number(mm[1])}mm`;
     const pack =
       /(?:^|\s)(?:BX|BOX|PK|CS|CTN)\/(\d+)(?=\s|$)/.exec(text) ??

@@ -167,6 +167,25 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // Staging, 2026-12-02: the Master item manager writes "what it is, size (Brand Model)"; the size
+  // was taken for the model and the brand and model were lost ("Screw 14X6").
+  it("reads a size written width by length as the size when the line names a model", () => {
+    expect(parseLine("Structural screw, 1/4 x 6 (Simpson SDS25600)").attributes).toEqual({
+      brand: "simpson",
+      kind: "screw",
+      model: "sds25600",
+      size: "1/4x6",
+    });
+    expect(
+      parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
+    ).toMatchObject({ brand: "simpson", model: "thd25512h", size: "1/4x5-1/2" });
+    const bolt = parseLine("Wedge anchor, 3/8 x 5 (Simpson Strong-Bolt 2 STB23850)");
+    expect(bolt.category).toBe("hardware");
+    expect(bolt.attributes).toMatchObject({ kind: "anchor", model: "stb23850", size: "3/8x5" });
+    // With no other model, the size stays the model, as items already keyed on it read.
+    expect(parseLine("1/4 X 6 SDS SCREW").attributes).toEqual({ kind: "screw", model: "14x6" });
+  });
+
   it.each([
     ["BLUM 71B3550 CLIP TOP HINGE 110 DEG", { brand: "blum", model: "71b3550", kind: "hinge" }],
     ["Blum Clip Top 110 deg Hinge 71B3550 BX/50", { model: "71b3550", pack_size: "50" }],
