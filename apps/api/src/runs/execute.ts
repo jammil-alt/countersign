@@ -1009,7 +1009,8 @@ async function pinOwner(
 
 /**
  * `run.succeeded`'s payload: what the End that ended the run passed on (a `pass_on` output, at most
- * 16 KB, else left out), and the depth: the run's own handoff depth + 1.
+ * `HANDOFF_OUTPUT_MAX_BYTES`, else left out and flagged), and the depth: the run's own handoff
+ * depth + 1.
  */
 async function runSucceededPayload(
   tx: Tx,
@@ -1026,7 +1027,7 @@ async function runSucceededPayload(
   let outputTooLarge = false;
   let sources: string[] = [];
   if (passedOn) {
-    // DECISION (step model): at most 16 KB (else left out, flagged) and only record ids among the
+    // DECISION (step model): at most HANDOFF_OUTPUT_MAX_BYTES (else left out, flagged) and only record ids among the
     // sources, at most `HANDOFF_SOURCES_MAX`.
     output = passedOn.output ?? null;
     if (

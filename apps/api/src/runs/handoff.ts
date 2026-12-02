@@ -7,6 +7,7 @@
 import { AgentsError } from "@countersign/agents";
 import {
   type BundleWorkflow,
+  HANDOFF_OUTPUT_MAX_BYTES,
   type HandoffRunPayload,
   handoffReplyEventType,
   isPlainObject,
@@ -310,6 +311,16 @@ export async function handoffReply(
       .orderBy(desc(event.createdAt))
       .limit(1);
     const p = isPlainObject(ended?.payload) ? ended.payload : {};
+    // AP tests, 2026-12-02 (run 1007bba5): an answer too large to pass on reached the waiting
+    // step as nothing, and 0 of 34 lines were priced. It says so instead.
+    if (p.outputTooLarge === true) {
+      return {
+        status: "failed",
+        fields: {},
+        sources: [],
+        reason: `its answer was over ${HANDOFF_OUTPUT_MAX_BYTES / 1024} KB, too large to pass on`,
+      };
+    }
     const output = p.output ?? null;
     const sources = Array.isArray(p.sources)
       ? p.sources.filter((s): s is string => typeof s === "string").slice(0, 100)
