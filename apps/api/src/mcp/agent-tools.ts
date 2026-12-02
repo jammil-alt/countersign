@@ -189,17 +189,30 @@ export function setStepSetting(step: Json, key: string, value: unknown): string 
   return null;
 }
 
-/** Sets (or, with null, removes) a field by a dotted path such as `checks.approval.required`. */
+/**
+ * Sets (or, with null, removes) a field by a dotted path such as `checks.approval.required`. A
+ * number after a list is its item (`workflow.triggers.0.on.from`); a list is never made an object.
+ */
+// DECISION (staging, 2026-12-02): `workflow.triggers.0…` turned the triggers list into an object
+// `{ "0": … }`, which the step model then refused for any trigger change.
 function setPath(target: Json, path: string, value: unknown): void {
   const parts = path.split(".");
-  let here: Json = target;
+  let here: Json | unknown[] = target;
   for (const part of parts.slice(0, -1)) {
-    if (!isObj(here[part])) here[part] = {};
-    here = here[part] as Json;
+    const at = here as Record<string, unknown>;
+    const next = at[part];
+    if (Array.isArray(next) || isObj(next)) here = next as Json | unknown[];
+    else {
+      const fresh: Json = {};
+      at[part] = fresh;
+      here = fresh;
+    }
   }
   const last = parts.at(-1) as string;
-  if (value === null) delete here[last];
-  else here[last] = value;
+  const at = here as Record<string, unknown>;
+  if (value === null && Array.isArray(here)) here.splice(Number(last), 1);
+  else if (value === null) delete at[last];
+  else at[last] = value;
 }
 
 const Address = z

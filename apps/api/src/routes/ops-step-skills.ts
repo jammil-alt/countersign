@@ -28,7 +28,14 @@ import { actionCatalogFor, agentInScope, operatorSkills } from "./ops-lineage";
 function readWorkflow(raw: unknown): steps.Workflow {
   const parsed = steps.Workflow.safeParse(raw);
   if (!parsed.success) {
-    throw new HttpError(422, "invalid_workflow", "the workflow doesn't read in the step model");
+    // Which field and why, so a change made from the MCP server can be put right.
+    const issue = parsed.error.issues[0];
+    const where = issue?.path.length ? ` at ${issue.path.join(".")}` : "";
+    throw new HttpError(
+      422,
+      "invalid_workflow",
+      `the workflow doesn't read in the step model${where}${issue ? `: ${issue.message}` : ""}`,
+    );
   }
   return parsed.data;
 }
