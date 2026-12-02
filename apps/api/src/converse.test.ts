@@ -20,6 +20,7 @@ import {
   agentVersion,
   connection,
   contact,
+  document,
   externalAction,
   inboxItem,
   modelCall,
@@ -557,6 +558,46 @@ describe.skipIf(!h)("conversations through the API", () => {
         .where(like(reachOut.subject, `converse:${params.runId}:%`)),
     );
     expect(theirs).toHaveLength(0);
+
+    // Owner, 2026-12-02: a reply's files show on its message, named by this client's documents
+    // only: another client's id on it is never named.
+    const doc = (tenantId: string, name: string) =>
+      H.t.db
+        .insert(document)
+        .values({
+          tenantId,
+          source: "upload",
+          storageKey: `t/${name}`,
+          mimeType: "application/pdf",
+          filename: name,
+          sizeBytes: 9,
+          sha256: (name === "quote.pdf" ? "a" : "b").repeat(64),
+        })
+        .returning()
+        .then((rows) => rows[0]?.id as string);
+    const ours = await doc(params.tenantId, "quote.pdf");
+    const other = await doc(H.B.tenantId, "theirs.pdf");
+    const [answered] = await H.t.db
+      .select()
+      .from(reachOut)
+      .where(
+        and(
+          eq(reachOut.runId, params.runId),
+          like(reachOut.subject, "converse:%"),
+          eq(reachOut.outcome, "replied"),
+        ),
+      )
+      .limit(1);
+    await H.t.db
+      .update(reachOut)
+      .set({ reply: { ...j(answered?.reply), documents: [ours, other] } })
+      .where(eq(reachOut.id, answered?.id as string));
+    const again = j((await H.call(OPERATOR, "GET", `/api/ops/runs/${params.runId}`)).json);
+    const lines = again.steps.find((s: { nodeId: string }) => s.nodeId === "talk").conversation
+      .messages as { direction: string; documents?: string[] }[];
+    expect(lines.find((m) => m.documents)?.documents).toEqual([ours, other]);
+    expect(again.sourceNames[ours]).toBe("quote.pdf");
+    expect(again.sourceNames[other]).toBeUndefined();
   });
 
   it("never sends from a test run: the first message is written and shown", async () => {

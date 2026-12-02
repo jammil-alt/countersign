@@ -1,6 +1,7 @@
 // P-4: a conversation step's messages on a run page (ARCHITECTURE §10.12). The agent's words stay
 // ink; the person's carry the copper of people (brand book), with who said it and when. The back
 // office passes each turn's model and cost as `meta`; the portal never has them (invariant 11).
+import { type AttachedFile, MessageFiles } from "./attach";
 import { cx } from "./cx";
 
 export interface TranscriptLine {
@@ -17,14 +18,19 @@ export interface TranscriptLine {
   person?: boolean | undefined;
   /** P-6: `meta` is a person's doing (they changed the message before it went): copper. */
   metaPerson?: boolean | undefined;
+  /** The files it came with (owner, 2026-12-02), each opening through `fileHref`. */
+  files?: readonly AttachedFile[] | undefined;
 }
 
 export function Transcript({
   lines,
   testId,
+  fileHref,
 }: {
   lines: readonly TranscriptLine[];
   testId: string;
+  /** Where a file opens: its document's page. */
+  fileHref?: ((id: string) => string) | undefined;
 }) {
   if (lines.length === 0) return null;
   return (
@@ -47,6 +53,9 @@ export function Transcript({
             ) : null}
           </span>
           <span className="block whitespace-pre-wrap text-ink">{l.text}</span>
+          {l.files?.length ? (
+            <MessageFiles files={l.files} href={fileHref} testId={`${testId}-${l.key}-files`} />
+          ) : null}
         </li>
       ))}
     </ol>
