@@ -15,7 +15,6 @@ import { apiRoutes } from "../api/routes";
 import { useApi, useApiClient } from "../api/useApi";
 import { useI18n } from "../i18n/i18n";
 import { AgentBadge } from "../ui/badges";
-import { Select } from "../ui/forms";
 import { Button } from "../ui/primitives";
 import { SideSheet } from "../ui/sheet";
 import { PORTAL_PATHS } from "./paths";
@@ -163,31 +162,26 @@ function SloanPanel({
   }
 
   return (
+    // Owner, 2026-12-02: "the header and the footer are too big". One row like What if's: who,
+    // the conversation, a new one and the full history; who they are in one small line under it.
     <SideSheet
       wide
-      title={name}
-      eyebrow={
-        <span className="flex items-center gap-2" data-testid="portal-sloan-panel-who">
+      compact
+      title={
+        <span className="flex items-center gap-2">
           <AgentBadge name={name} size="sm" />
-          <span className="text-sm text-ink-muted">
-            {role} · {words.agentNote}
-          </span>
+          {name}
         </span>
       }
       onClose={onClose}
       testId="portal-sloan-panel"
-      tabs={
-        <div className="flex flex-wrap items-center gap-2 py-3">
-          {about ? (
-            <p className="w-full text-sm text-ink-muted" data-testid="portal-sloan-panel-about">
-              {t("sloanPanel.about", { item: about.item, agent: about.agent })}
-            </p>
-          ) : null}
+      actions={
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1">
           {all.length > 0 ? (
-            <Select
+            <select
               aria-label={t("sloan.past")}
               data-testid="portal-sloan-panel-history"
-              className="w-auto"
+              className="ui-quiet-select"
               value={current ?? ""}
               onChange={(e) => {
                 setFresh(false);
@@ -200,19 +194,36 @@ function SloanPanel({
                   {`${th.owner?.name ?? t("sloan.title")} · ${fmt.date(th.lastMessageAt ?? th.createdAt)}`}
                 </option>
               ))}
-            </Select>
+            </select>
           ) : null}
-          <Button size="sm" data-testid="portal-sloan-panel-new" onClick={() => setFresh(true)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            data-testid="portal-sloan-panel-new"
+            onClick={() => setFresh(true)}
+          >
             {t("sloanPanel.new")}
           </Button>
           <Link
             to={current ? `${PORTAL_PATHS.sloan}/${current}` : PORTAL_PATHS.sloan}
-            className="ui-link text-sm"
+            className="ui-link px-1 text-sm"
             onClick={onClose}
             data-testid="portal-sloan-panel-page"
           >
             {t("sloanPanel.full")}
           </Link>
+        </div>
+      }
+      tabs={
+        <div className="flex flex-col gap-1 py-2">
+          <p className="text-xs text-ink-muted" data-testid="portal-sloan-panel-who">
+            {role} · {words.agentNote}
+          </p>
+          {about ? (
+            <p className="text-sm text-ink-muted" data-testid="portal-sloan-panel-about">
+              {t("sloanPanel.about", { item: about.item, agent: about.agent })}
+            </p>
+          ) : null}
         </div>
       }
     >
