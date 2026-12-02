@@ -1612,6 +1612,8 @@ export const opsRoutes = {
     path: "/api/ops/clients/:id/uploads/link",
     auth: "session",
     roles: OPS,
+    // Making a link changes nothing (posting to it does, audited there), so ops_call reaches it.
+    readOnly: true,
     summary:
       "A link to upload files to the Sandbox client for 15 minutes (multipart, field `files`), stored quietly as `for=try` does, as you (403 not_sandbox in any other client)",
     params: IdParams,
