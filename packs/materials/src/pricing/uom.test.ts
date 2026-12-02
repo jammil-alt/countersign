@@ -3,7 +3,16 @@
 
 import { describe, expect, it } from "vitest";
 import { parseLine } from "../catalog/keys";
-import { convert, convertLine, packsIn, readUom, statedPack, withBilledUnit } from "./uom";
+import { rfqLineText } from "../purchasing/rfq";
+import {
+  convert,
+  convertLine,
+  packsIn,
+  readUom,
+  statedPack,
+  unitInWords,
+  withBilledUnit,
+} from "./uom";
 
 describe("units", () => {
   it("reads invoice spellings", () => {
@@ -11,6 +20,25 @@ describe("units", () => {
     expect(readUom("bd. ft.")).toBe("board_foot");
     expect(readUom("Gal")).toBe("gallon");
     expect(readUom("FURLONG")).toBeNull();
+  });
+
+  it("writes a unit in words for people, for its quantity", () => {
+    expect(unitInWords("linear_foot", "500")).toBe("linear feet");
+    expect(unitInWords("board_foot", "150.0000")).toBe("board feet");
+    expect(unitInWords("BF", "1")).toBe("board foot");
+    expect(unitInWords("sheets", "1.0000")).toBe("sheet");
+    expect(unitInWords("SHT", "12")).toBe("sheets");
+    expect(unitInWords("ea", "500")).toBe("each");
+    // A vendor's box stays its word; an unknown unit as written; none is none.
+    expect(unitInWords("BX", "5")).toBe("BX");
+    expect(unitInWords("bundle", "2")).toBe("bundle");
+    expect(unitInWords("square_yard", "2")).toBe("square yard");
+    expect(unitInWords(null, "2")).toBeNull();
+    // The RFQ's words (and its PDF's unit column) read it so.
+    const line = { lineNo: 1, description: "1x6 poplar", vendorDescription: null, vendorSku: null };
+    expect(rfqLineText({ ...line, qty: "500.0000", unit: "linear_foot" })).toBe(
+      "1. 1x6 poplar: 500 linear feet",
+    );
   });
 
   it("reads common spellings of one unit as that unit, not a conversion", () => {

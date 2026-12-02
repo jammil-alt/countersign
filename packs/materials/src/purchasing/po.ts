@@ -10,7 +10,7 @@ import { type Db, document, type Tx, tenant, vendor, withTenant } from "@counter
 import { countPages } from "@countersign/documents";
 import { and, eq } from "drizzle-orm";
 import { PageSizes, PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
-import { unitKey } from "../pricing/uom";
+import { unitInWords, unitKey } from "../pricing/uom";
 import { linesForVendor, quoteLines, quoteRow, vendorAliases } from "./quotes";
 import {
   clientDay,
@@ -193,7 +193,8 @@ export async function renderPurchaseOrder(po: PoContent): Promise<Uint8Array> {
     room(14 * wrapped.length + 4);
     text(wrapped[0] ?? "");
     text(qtyText(l.qty), { right: cols.qty });
-    text(l.unit ?? "", { x: cols.unit });
+    // A request for a quote is in our words (`linear feet`); an order keeps the vendor's unit.
+    text((rfq ? unitInWords(l.unit, l.qty) : l.unit) ?? "", { x: cols.unit });
     if (!rfq) {
       text(moneyText(l.unitPrice, po.currency), { right: cols.price });
       text(moneyText(l.amount, po.currency), { right: cols.amount });

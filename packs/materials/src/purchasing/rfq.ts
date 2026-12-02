@@ -4,6 +4,7 @@
 // model writes to a vendor and the words are the same on a retried step.
 
 import { dec } from "@countersign/core";
+import { unitInWords } from "../pricing/uom";
 
 /** Reach out's fixed messages hold at most 1600 characters; we stay under it. */
 export const RFQ_TEXT_MAX = 1500;
@@ -37,7 +38,8 @@ const qtyText = (qty: string) => dec(qty).toString();
 export function rfqLineText(l: RfqTextLine): string {
   const what = l.vendorDescription ?? l.description;
   const sku = l.vendorSku ? ` (your item ${l.vendorSku})` : "";
-  return `${l.lineNo}. ${what}${sku}: ${qtyText(l.qty)}${l.unit ? ` ${l.unit}` : ""}`;
+  const unit = unitInWords(l.unit, l.qty);
+  return `${l.lineNo}. ${what}${sku}: ${qtyText(l.qty)}${unit ? ` ${unit}` : ""}`;
 }
 
 /** The subject line of the RFQ email. */
