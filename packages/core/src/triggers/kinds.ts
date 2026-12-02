@@ -47,8 +47,11 @@ export type InboundMessagePayload = z.infer<typeof InboundMessagePayload>;
 
 /** Most handoffs one chain makes (ARCHITECTURE §10.8). */
 export const MAX_HANDOFF_DEPTH = 3;
-/** The evaluated `handoff.output`, as JSON, at most 16 KB (docs/plan.md §1.48). */
-export const HANDOFF_OUTPUT_MAX_BYTES = 16 * 1024;
+/** The evaluated `handoff.output`, as JSON, at most 256 KB (docs/plan.md §1.48). */
+// DECISION (AP tests, 2026-12-02): 16 KB dropped the Master item manager's 36 KB answer for 34
+// lines; 256 KB holds a few hundred lines and stays well under a Workflows event's and step
+// result's 1 MB. Above it, a waiting run is told so (`handoffReply`), never handed nothing.
+export const HANDOFF_OUTPUT_MAX_BYTES = 256 * 1024;
 export const HANDOFF_SOURCES_MAX = 100;
 
 /** `run.succeeded`: a live run finished well, with what its workflow passes on. */
