@@ -121,6 +121,11 @@ describe("the Purchasing area's tools and skills", () => {
         "sources",
       );
     }
+    // Staging, 2026-12-02: a quote with pack sizes and delivery details needs room to answer.
+    expect(MATERIALS_SKILLS.find((s) => s.id === "materials.read-quote-document")?.model).toEqual({
+      id: DEFAULT_MODELS.classification,
+      maxTokens: 4096,
+    });
     // Staging, 2026-12-01: questions only for a missing quantity, unit or price-changing detail,
     // never about the catalog or a count of pieces.
     const reading = MATERIALS_SKILLS.find((s) => s.id === "materials.read-request")?.instructions;
