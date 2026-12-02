@@ -103,7 +103,23 @@ function parse(
       if (again.success) return again.data;
     }
   }
-  throw new ToolCallError(code, toolId, code.replace("_", " "), r.error.issues);
+  throw new ToolCallError(code, toolId, refusal(code, r.error.issues), r.error.issues);
+}
+
+/**
+ * "invalid input: lines.2: a line's amount can't be negative": what was refused and where, so
+ * the agent (and the run's reader) can correct it. AP tests, 2026-12-02: a bill's negative line
+ * came back only as "invalid input".
+ */
+// DECISION: the first three issues; an input refused for more says how many more.
+function refusal(code: ToolCallErrorCode, issues: z.core.$ZodIssue[]): string {
+  const head = code.replace("_", " ");
+  if (code !== "invalid_input" || issues.length === 0) return head;
+  const said = issues
+    .slice(0, 3)
+    .map((i) => (i.path.length > 0 ? `${i.path.map(String).join(".")}: ${i.message}` : i.message));
+  const more = issues.length > 3 ? ` (and ${issues.length - 3} more)` : "";
+  return `${head}: ${said.join("; ")}${more}`;
 }
 
 const isMoney = (v: unknown): v is { amount: string; currency: string } =>

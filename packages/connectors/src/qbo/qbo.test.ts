@@ -868,6 +868,19 @@ describe("qbo connector: itemizing lines", () => {
     expect(s.qbo.apiCalls("POST")).toHaveLength(0);
   });
 
+  it("says which line was refused and why", async () => {
+    const s = setup();
+    const { ctx } = await signedIn(s);
+    const bad = {
+      ...itemize,
+      lines: [...itemize.lines, { accountId: "81", description: "Return", amount: "-40.75" }],
+    };
+    await expect(executeWrite(s.connector, QBO_TOOLS.billUpdateLines, bad, ctx())).rejects.toThrow(
+      `${QBO_TOOLS.billUpdateLines}: invalid input: lines.3: a line's amount can't be negative`,
+    );
+    expect(s.qbo.apiCalls("POST")).toHaveLength(0);
+  });
+
   it("refuses lines whose amount isn't qty × unit price, and unknown lines", async () => {
     const s = setup();
     const { ctx } = await signedIn(s);
