@@ -122,13 +122,14 @@ Next:
   conditions from each line's wording; a premium billed as its own line is checked only on work-order
   invoices (`docs/plan.md` §1.254, §1.255).
 - [ ] **The Invoice review and Billing agents** [check]: built in the Sandbox on staging (2026-12-02;
-  Billing live v2, Invoice review draft v2), Redline's and Cobalt's contracts loaded. Left: connect
-  Google Sheets in the Sandbox and set the asset sheet's id on Billing's "Read the asset list" [owner];
-  tag the vendor contacts who email invoices `ap-invoices` and the staff who email work orders
-  `billing`; try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
+  Billing live v4 on the owner's asset register, priced by its maintenance plans; Invoice review
+  draft v2), Redline's and Cobalt's contracts loaded. Left: connect Google Sheets in the Sandbox,
+  pick the "Mock Asset Registrar" sheet and bind the connection to Billing [owner, then us]; tag the
+  vendor contacts who email invoices `ap-invoices` and the staff who email work orders `billing`;
+  try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
 - [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
-  invoice, a site's same-model ATMs that bill differently go to a person (11 of 76 on the Redline
-  test invoice); ask the vendor for the tag or serial, or decide a default (§1.256).
+  invoice, a site's same-model ATMs that bill differently go to a person; ask the vendor for the tag
+  or serial, or decide a default (§1.256).
 - [ ] **Asset lists over 1,000 rows** [code]: Google Sheets reads 1,000 rows a call; a longer list
   needs reading in ranges before Match to a table (§1.256).
 - [ ] **A service contract's items need master items** [code]: its prices save only onto master items,
