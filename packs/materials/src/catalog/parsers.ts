@@ -13,8 +13,15 @@ export type Attributes = Record<string, string>;
 
 export interface CategorySpec {
   category: Category;
-  /** Key attributes, in signature order. */
+  /** Every key attribute the category may have, in signature order. */
   keys: readonly string[];
+  /**
+   * The key attributes of an item with these attributes, when they depend on what it is (a
+   * commodity screw is keyed by gauge and length, a hinge by its maker's model). `keys` otherwise.
+   */
+  keysFor?(attributes: Attributes): readonly string[];
+  /** Attributes that follow from the others (a hardware item's `class`), filled in place. */
+  derive?(attributes: Attributes): void;
   /** Key attributes both sides must state before a match can be automatic. */
   required(attributes: Attributes): readonly string[];
   standardUom(attributes: Attributes): StandardUom;
@@ -261,11 +268,17 @@ const BRANDS: Vocabulary = [
 ];
 
 const HARDWARE_KIND: Vocabulary = [
+  [
+    w("SHELF PIN|SHELF PINS|SHELF SUPPORT PIN|SHELF SUPPORT|SHELF SUPPORTS|SHELF PEG|SHELF PEGS"),
+    "shelf_pin",
+  ],
+  [w("DOWEL|DOWELS|DOWEL PIN|DOWEL PINS"), "dowel"],
+  [w("CAM LOCK|CAM LOCKS|CAMLOCK|CAM-LOCK|CAM FITTING"), "cam_lock"],
   [w("HINGE"), "hinge"],
   [w("SLIDE|SLIDE-SET|RUNNER"), "slide"],
   [w("PULL"), "pull"],
   [w("KNOB"), "knob"],
-  [w("SCREW"), "screw"],
+  [w("SCREW|SCREWS"), "screw"],
   [w("ANCHOR"), "anchor"],
   [w("WASTE CONTAINER|WASTE BIN|TRASH CAN|WASTEBASKET"), "waste_container"],
   [w("BRACKET"), "bracket"],
@@ -309,6 +322,7 @@ const HARDWARE_FINISH: Vocabulary = [
   [w("BRONZE"), "bronze"],
   [w("BRASS"), "brass"],
   [w("STAINLESS"), "stainless"],
+  [w("YELLOW ZINC|YZ"), "yellow_zinc"],
   [w("ZINC|ZP"), "zinc"],
   [w("WHITE"), "white"],
   [w("GOLD"), "gold"],
@@ -343,15 +357,206 @@ const NOT_A_MODEL = [
   /^\d{1,2}$/,
 ];
 
+// ── Commodity hardware (owner, 2026-12-02) ──────────────────────────────────────────────────────
+// Two of an interchangeable kind from different makers are one item: keyed by what makes them the
+// same, the way sheet goods are, with the brand kept but not in the key. Kinds where one maker's
+// product differs from another's (hinges, slides, plates, Rev-A-Shelf organizers, engineered
+// fasteners) stay keyed by maker and model (`EXACT_HARDWARE_KEYS`).
+
+const COMMODITY_HARDWARE: Readonly<
+  Record<string, { keys: readonly string[]; required: readonly string[] }>
+> = {
+  screw: {
+    keys: ["class", "kind", "gauge", "length", "head", "drive", "thread", "finish"],
+    required: ["kind", "gauge", "length"],
+  },
+  shelf_pin: {
+    keys: ["class", "kind", "diameter", "style", "finish"],
+    required: ["kind", "diameter"],
+  },
+  dowel: {
+    keys: ["class", "kind", "diameter", "length", "style"],
+    required: ["kind", "diameter", "length"],
+  },
+  cam_lock: { keys: ["class", "kind", "diameter", "finish"], required: ["kind", "diameter"] },
+  pull: { keys: ["class", "kind", "size", "finish"], required: ["kind", "size", "finish"] },
+  knob: { keys: ["class", "kind", "size", "finish"], required: ["kind", "size", "finish"] },
+};
+
+const EXACT_HARDWARE_KEYS = ["brand", "model", "finish", "size"] as const;
+
+/** Makers whose products are their own (engineered or rated fasteners, specialty organizers). */
+const BRAND_MATTERS = new Set(["simpson", "grk", "spax", "rev_a_shelf"]);
+
+/**
+ * Whether a hardware item is keyed as a commodity or by its maker's model. A commodity kind is
+ * exact when its maker's product is its own (an engineered fastener, a Rev-A-Shelf part, a named
+ * product line such as Titen HD, a structural screw), and a pull or knob is exact when it has a
+ * model number.
+ */
+// DECISION (owner, 2026-12-02): the kinds and makers above; anything else is exact, as before.
+function hardwareClass(a: Attributes, structural = false): "commodity" | "exact" {
+  if (!a.kind || !COMMODITY_HARDWARE[a.kind]) return "exact";
+  if (structural || (a.brand && BRAND_MATTERS.has(a.brand))) return "exact";
+  if ((a.kind === "pull" || a.kind === "knob") && a.model) return "exact";
+  return "commodity";
+}
+
+/** Words that make a screw or anchor an engineered fastener (Simpson's SDS and SDWS lines, lags). */
+const ENGINEERED = w("STRUCTURAL|SDS|SDWS|SDWC|SDWH|LAG");
+
+const HEAD: Vocabulary = [
+  [w("PAN|PAN HEAD|PANHEAD"), "pan"],
+  [w("FLAT|FLAT HEAD|FLATHEAD|FH"), "flat"],
+  [w("OVAL"), "oval"],
+  [w("MODIFIED TRUSS|TRUSS"), "truss"],
+  [w("WAFER"), "wafer"],
+  [w("WASHER HEAD|WASHER"), "washer"],
+  [w("BUGLE"), "bugle"],
+  [w("ROUND"), "round"],
+  [w("HEX"), "hex"],
+];
+
+const DRIVE: Vocabulary = [
+  [w("SQUARE|SQ|ROBERTSON"), "square"],
+  [w("PHILLIPS|PHIL"), "phillips"],
+  [w("TORX|STAR"), "star"],
+  [w("COMBO|COMBINATION"), "combo"],
+  [w("SLOTTED"), "slotted"],
+];
+
+const THREAD: Vocabulary = [
+  [w("COARSE"), "coarse"],
+  [w("FINE"), "fine"],
+  [w("HI-LO|HILO"), "hi_lo"],
+];
+
+const PIN_STYLE: Vocabulary = [
+  [w("SPOON"), "spoon"],
+  [w("LOCKING"), "locking"],
+  [w("SLEEVE|SLEEVED"), "sleeve"],
+  [w("FLUTED"), "fluted"],
+  [w("SPIRAL"), "spiral"],
+  [w("SMOOTH|PLAIN"), "plain"],
+];
+
+/** An inch length or diameter as the catalog writes it: `1-1/4in`, `3/8in`, `2in`. */
+function inches(value: string): string | undefined {
+  const v = value.replace(/"|IN$/g, "");
+  return /^(?:\d+-)?\d+\/\d+$|^\d+(?:\.\d+)?$/.test(v) ? `${v.toLowerCase()}in` : undefined;
+}
+
+/** A diameter: `5MM` is 5mm, `1/4` is 1/4in. */
+function diameter(tokens: readonly string[]): string | undefined {
+  for (const t of tokens) {
+    const mm = /^(\d+(?:\.\d+)?)MM$/.exec(t);
+    if (mm?.[1]) return `${Number(mm[1])}mm`;
+    if (/^(?:\d+-)?\d+\/\d+(?:"|IN)?$/.test(t)) return inches(t);
+  }
+  return undefined;
+}
+
+/** A commodity item's own key attributes, read from its words. */
+function commodityHardware(a: Attributes, text: string, tokens: readonly string[]): void {
+  const dimension = tokens.find((t) => DIMENSION.test(t));
+  const [w1, w2] = dimension ? bareDimension(dimension).split("X") : [];
+  if (a.kind === "screw") {
+    // `#8X1-1/4` is gauge 8, length 1-1/4in; a lone `#8` is the gauge, the first inch size the length.
+    const gauge = w1?.startsWith("#") ? w1 : tokens.find((t) => /^#\d{1,2}$/.test(t));
+    if (gauge) a.gauge = String(Number(gauge.slice(1)));
+    else if (w1 && /^\d{1,2}$/.test(w1) && Number(w1) <= 14) a.gauge = String(Number(w1));
+    const length =
+      (a.gauge && w2 ? inches(w2) : undefined) ??
+      tokens
+        .map((t) =>
+          /^(?:\d+-)?\d+\/\d+(?:"|IN)?$|^\d+(?:\.\d+)?(?:"|IN)$/.test(t) ? inches(t) : undefined,
+        )
+        .find(Boolean);
+    if (length) a.length = length;
+    const head = first(text, HEAD);
+    if (head) a.head = head;
+    const drive = first(text, DRIVE);
+    if (drive) a.drive = drive;
+    const thread = first(text, THREAD);
+    if (thread) a.thread = thread;
+  } else if (a.kind === "dowel") {
+    const mm = tokens.map((t) => /^(\d+)MMX(\d+)MM$/.exec(t)).find(Boolean);
+    if (mm?.[1] && mm[2]) {
+      a.diameter = `${Number(mm[1])}mm`;
+      a.length = `${Number(mm[2])}mm`;
+    } else if (w1 && w2) {
+      const d = inches(w1);
+      const l = inches(w2);
+      if (d) a.diameter = d;
+      if (l) a.length = l;
+    }
+  } else if (a.kind === "shelf_pin" || a.kind === "cam_lock") {
+    const d = diameter(tokens);
+    if (d) a.diameter = d;
+  }
+  if (a.kind !== "pull" && a.kind !== "knob") {
+    const style = first(text, PIN_STYLE);
+    if (style && a.kind !== "screw" && a.kind !== "cam_lock") a.style = style;
+    // What was read as a model or size from `#8X1-1/4` is the gauge and length.
+    const read = dimension ? bareDimension(dimension) : undefined;
+    if (read && a.model === read.replace(/[^A-Z0-9]/g, "").toLowerCase()) delete a.model;
+    if (read && a.size === read.toLowerCase()) delete a.size;
+  }
+}
+
 export const hardware: CategorySpec = {
   category: "hardware",
-  keys: ["brand", "model", "finish", "size"],
-  required: () => ["model"],
+  keys: [
+    "class",
+    "kind",
+    "brand",
+    "model",
+    "gauge",
+    "diameter",
+    "length",
+    "head",
+    "drive",
+    "thread",
+    "style",
+    "finish",
+    "size",
+  ],
+  keysFor(a) {
+    const commodity = a.class === "commodity" && a.kind ? COMMODITY_HARDWARE[a.kind] : undefined;
+    if (!commodity) return EXACT_HARDWARE_KEYS;
+    // Until its own key is stated, a commodity can't be told interchangeable: its maker and part
+    // number stand in (so two Kreg pocket screws by part number still compare).
+    return commodity.required.some((k) => !a[k])
+      ? [...commodity.keys, "brand", "model"]
+      : commodity.keys;
+  },
+  required: (a) =>
+    a.class === "commodity" && a.kind
+      ? (COMMODITY_HARDWARE[a.kind]?.required ?? ["model"])
+      : ["model"],
+  derive(a) {
+    if (a.gauge) a.gauge = a.gauge.replace(/^#/, "");
+    if (!a.class) a.class = hardwareClass(a);
+  },
   standardUom: () => "each",
   name(a) {
+    if (a.class === "commodity") {
+      return sentence([
+        a.kind ? label(a.kind) : undefined,
+        a.gauge
+          ? `#${a.gauge}${a.length ? ` x ${a.length}` : ""}`
+          : [a.diameter, a.length].filter(Boolean).join(" x ") || undefined,
+        a.head ? `${label(a.head)} head` : undefined,
+        a.drive ? `${label(a.drive)} drive` : undefined,
+        a.thread ? label(a.thread) : undefined,
+        a.style ? label(a.style) : undefined,
+        a.size,
+        a.finish ? label(a.finish) : undefined,
+      ]);
+    }
     return sentence([
       a.brand ? label(a.brand) : undefined,
-      a.kind ?? undefined,
+      a.kind ? label(a.kind) : undefined,
       a.model ? a.model.toUpperCase() : undefined,
       a.size,
       a.finish ? label(a.finish) : undefined,
@@ -407,6 +612,8 @@ export const hardware: CategorySpec = {
     // Pack size converts the unit (M8b's pricing); it is not a key attribute.
     if (pack?.[1]) a.pack_size = String(Number(pack[1]));
     else if (w("PR|PAIR").test(text)) a.pack_size = "2";
+    a.class = hardwareClass(a, Boolean(line) || ENGINEERED.test(text));
+    if (a.class === "commodity") commodityHardware(a, text, tokens);
     return a;
   },
 };
@@ -561,25 +768,109 @@ const FINISH_STOP = new Set([
   "COAT",
 ]);
 
+// Finishes and adhesives are commodities (owner, 2026-12-02): a pre-catalyzed lacquer at 35 sheen
+// is one item whoever makes it, and a stain is its colour (Espresso is not Early American). The
+// brand and product line are kept for information, not keyed; the container is a pack (priced
+// per gallon).
+
+const FINISH_KIND: Vocabulary = [
+  [w("THINNER|THINNERS|MINERAL SPIRITS|ACETONE"), "thinner"],
+  [w("REDUCER"), "reducer"],
+  [w("RETARDER"), "retarder"],
+  [w("CATALYST|HARDENER"), "catalyst"],
+  [w("CONTACT-CEMENT|CONTACT CEMENT"), "contact_cement"],
+  [w("CONSTRUCTION ADHESIVE|CONSTRUCTION"), "construction_adhesive"],
+  [w("SPRAY ADHESIVE"), "spray_adhesive"],
+  [w("EPOXY"), "epoxy"],
+  [w("CA|CYANOACRYLATE|SUPER GLUE"), "ca_glue"],
+  [w("HOT-MELT|HOTMELT"), "hot_melt"],
+  [w("CAULK"), "caulk"],
+  [w("GLUE|PVA|ADHESIVE"), "glue"],
+  [w("SANDING SEALER|SEALER"), "sealer"],
+  [w("STAIN"), "stain"],
+  [w("DYE"), "dye"],
+  [w("TONER"), "toner"],
+  [w("GLAZE"), "glaze"],
+  [w("PRIMER"), "primer"],
+  [w("PAINT|ENAMEL"), "paint"],
+  [w("CONVERSION VARNISH|VARNISH"), "varnish"],
+  [w("LACQUER|PRECAT|PRE-CAT|POSTCAT|POST-CAT"), "lacquer"],
+  [w("POLYURETHANE|POLY"), "polyurethane"],
+  [w("SHELLAC"), "shellac"],
+  [w("TOPCOAT"), "topcoat"],
+  [w("OIL"), "oil"],
+  [w("WAX"), "wax"],
+];
+
+const FINISH_TYPE: Vocabulary = [
+  [w("VINYL"), "vinyl"],
+  [w("PRE-CATALYZED|PRECATALYZED|PRE CATALYZED|PRE-CAT|PRECAT"), "pre_catalyzed"],
+  [w("POST-CATALYZED|POSTCATALYZED|POST CATALYZED|POST-CAT|POSTCAT"), "post_catalyzed"],
+  [w("CONVERSION"), "conversion"],
+  [w("NITROCELLULOSE|NITRO"), "nitrocellulose"],
+  [w("CAB-ACRYLIC|CAB ACRYLIC"), "cab_acrylic"],
+  [w("WATER-BASED|WATERBASED|WATER BASED|WATERBORNE|WATER-BORNE"), "water_based"],
+  [w("OIL-BASED|OILBASED|OIL BASED"), "oil_based"],
+  [w("WIPING"), "wiping"],
+  [w("GEL"), "gel"],
+  [w("TYPE I|TYPE 1"), "type_1"],
+  [w("TYPE II|TYPE 2"), "type_2"],
+  // DECISION: Titebond's lines say their PVA type by name: III is Type I, II is Type II.
+  [w("TITEBOND III|TITEBOND 3"), "type_1"],
+  [w("TITEBOND II|TITEBOND 2"), "type_2"],
+  [w("PVA"), "pva"],
+];
+
+/** What a thinner, reducer or retarder is for: its type. */
+const THINS: Vocabulary = [
+  [w("LACQUER"), "lacquer"],
+  [w("MINERAL SPIRITS|PAINT"), "mineral_spirits"],
+  [w("ACETONE"), "acetone"],
+  [w("ENAMEL"), "enamel"],
+  [w("WATER-BASED|WATERBASED|WATER BASED|WATER"), "water_based"],
+];
+
+/** Kinds that are their colour: the words left over name it, and it is required. */
+const COLOURED = new Set(["stain", "dye", "toner", "glaze", "paint"]);
+/** Kinds with no type to read: the kind alone (and its colour) is the item. */
+const TYPELESS = new Set(["shellac", "wax", "caulk", "hot_melt", "epoxy", "ca_glue"]);
+
+const finishRequired = (a: Attributes): readonly string[] =>
+  a.kind && COLOURED.has(a.kind)
+    ? ["kind", "colour"]
+    : a.kind && TYPELESS.has(a.kind)
+      ? ["kind"]
+      : ["kind", "type"];
+
 export const finishes: CategorySpec = {
   category: "finishes",
-  keys: ["kind", "brand", "product", "sheen"],
-  required: () => ["brand", "product"],
+  keys: ["kind", "type", "colour", "sheen", "brand", "product"],
+  // DECISION: until its kind and type (or colour) are stated, a finish can't be told
+  // interchangeable: its maker and product line stand in (`3M 77` is not `3M 90`).
+  keysFor: (a) =>
+    finishRequired(a).some((k) => !a[k])
+      ? ["kind", "type", "colour", "sheen", "brand", "product"]
+      : ["kind", "type", "colour", "sheen"],
+  required: finishRequired,
   standardUom: (a) => (a.container_unit === "each" ? "each" : "gallon"),
   name(a) {
     return sentence([
-      a.brand ? label(a.brand) : undefined,
-      a.product ? a.product.toUpperCase() : undefined,
+      a.type ? label(a.type) : undefined,
+      a.kind ? label(a.kind) : undefined,
+      a.colour ? label(a.colour) : undefined,
       a.sheen ? label(a.sheen) : undefined,
-      a.kind,
     ]);
   },
   parse(text, tokens) {
     const a: Attributes = {};
-    a.kind = ADHESIVE_WORDS.test(text) ? "adhesive" : FINISH_WORDS.test(text) ? "finish" : "";
-    if (!a.kind) delete a.kind;
+    const kind = first(text, FINISH_KIND);
+    if (kind) a.kind = kind;
     const brand = first(text, FINISH_BRANDS);
     if (brand) a.brand = brand;
+    const type = ["thinner", "reducer", "retarder"].includes(kind ?? "")
+      ? first(text, THINS)
+      : first(text, FINISH_TYPE);
+    if (type) a.type = type;
     const numeric = /(?:^|\s)(\d{1,3})(?:SH|SHEEN)(?=\s|$)/.exec(text);
     const sheen = numeric?.[1] ? `${Number(numeric[1])}_sheen` : first(text, SHEEN);
     if (sheen) a.sheen = sheen;
@@ -599,7 +890,37 @@ export const finishes: CategorySpec = {
       if (CONTAINER.test(token) || FINISH_STOP.has(token)) continue;
       product.push(ROMAN[token] ?? token);
     }
+    // The product line, for information: not part of the key.
     if (product.length > 0) a.product = product.join(" ").toLowerCase();
+    // DECISION: a coloured kind's colour is the words its kind, type, brand, sheen and container
+    // leave (`WIPING STAIN EARLY AMERICAN 1GALLON` is early_american); any other kind states a
+    // colour only in the plain colour words (white, black).
+    if (kind && COLOURED.has(kind)) {
+      let rest = ` ${text} `;
+      for (const vocab of [FINISH_KIND, FINISH_TYPE, THINS, SHEEN, FINISH_BRANDS]) {
+        for (const [pattern] of vocab) rest = rest.replace(new RegExp(pattern.source, "g"), " ");
+      }
+      const words = rest
+        .split(/\s+/)
+        .filter(
+          (t) =>
+            t &&
+            !FINISH_STOP.has(t) &&
+            !CONTAINER.test(t) &&
+            !/^\d{1,3}(?:SH|SHEEN)$/.test(t) &&
+            !/\d/.test(t) &&
+            !/^(?:OF|PER|GAL|QT|PT|EA|ML|CAMPBELL|M\.?L\.?)$/.test(t),
+        );
+      if (words.length > 0)
+        a.colour = words
+          .join("_")
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, "");
+      if (!a.colour) delete a.colour;
+    } else {
+      const colour = first(text, COLOURS);
+      if (colour && colour !== "natural") a.colour = colour;
+    }
     return a;
   },
 };
@@ -625,6 +946,12 @@ export const CATEGORY_SPECS: Readonly<Record<Category, CategorySpec>> = {
   finishes,
   other,
 };
+
+/** The key attributes of an item in `category` with these attributes. */
+export function keysOf(category: Category, attributes: Attributes): readonly string[] {
+  const spec = CATEGORY_SPECS[category];
+  return spec.keysFor?.(attributes) ?? spec.keys;
+}
 
 /** Which parser reads a description: the most specific signal wins. */
 export function detectCategory(text: string): Category {

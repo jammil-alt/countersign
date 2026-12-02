@@ -4,7 +4,7 @@
 
 import { createLlmClient, FakeModel, type LlmRequest } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
-import { parseLine } from "./keys";
+import { keySignature, parseLine } from "./keys";
 import { adjudicate, modelParse } from "./model";
 
 /** How many times `tag` closes in `text`. */
@@ -71,26 +71,24 @@ describe("materials matching prompts", () => {
 });
 
 // AP tests, 2026-12-02 (run 59e124e8): "Wiping stain, Espresso" was answered as the Early American
-// item, the model's reading having left the colour out of the product.
+// item, the model's reading having left the colour out. A stain's colour is now its own key.
 describe("modelParse of a finish", () => {
-  it("asks for the colour in the product, so two colours of one line stay two items", async () => {
+  it("asks for a stain's colour, so two colours of one line stay two items", async () => {
     const reading = (product: string) => ({
       toolUse: {
         name: "record_attributes",
         input: {
           category: "finishes",
           attributes: [
-            { name: "kind", value: "finish" },
+            { name: "kind", value: "stain" },
+            { name: "type", value: "wiping" },
             { name: "brand", value: "keystone" },
-            { name: "product", value: product },
+            { name: "colour", value: product },
           ],
         },
       },
     });
-    const model = new FakeModel([
-      reading("wiping stain early american"),
-      reading("wiping stain espresso"),
-    ]);
+    const model = new FakeModel([reading("early american"), reading("espresso")]);
     const llm = createLlmClient({ transport: model });
     const a = await modelParse(llm, {
       raw: "Wiping stain, Early American, 1 gal (Keystone)",
@@ -102,7 +100,9 @@ describe("modelParse of a finish", () => {
     });
     const system = JSON.stringify(model.requests[0]?.system ?? "");
     expect(system).toContain("colour or shade");
-    expect(a.attributes.product).toBe("wiping_stain_early_american");
-    expect(b.attributes.product).toBe("wiping_stain_espresso");
+    expect(a.attributes.colour).toBe("early_american");
+    expect(b.attributes.colour).toBe("espresso");
+    expect(a.complete && b.complete).toBe(true);
+    expect(keySignature(a.category, a.attributes)).not.toBe(keySignature(b.category, b.attributes));
   });
 });
