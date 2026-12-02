@@ -118,6 +118,15 @@ export interface RuntimeStore {
     tenantId: string,
     recipient: { channel: ReachChannel; to: string },
   ): Promise<PermissionLevel | null>;
+  /**
+   * The address for `channel` of the client's contact with this id (an email address or an E.164
+   * number); null when it isn't one of the client's or has none. A send whose recipient is a
+   * contact id goes to it. Optional: a store without it leaves the id as given.
+   */
+  contactAddress?(
+    tenantId: string,
+    input: { channel: ReachChannel; contactId: string },
+  ): Promise<string | null>;
   // v0.12 W1-A: go-live stages
   /**
    * The client agent's go-live stage (ARCHITECTURE §10.9), read fresh at every write decision like

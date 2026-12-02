@@ -225,6 +225,21 @@ export function dbRuntimeStore(db: Db): RuntimeStore {
       });
     },
 
+    contactAddress(tenantId, input) {
+      return withTenant(db, tenantId, async (tx) => {
+        const [row] = await tx
+          .select({ email: contact.email, phone: contact.phone, whatsapp: contact.whatsapp })
+          .from(contact)
+          .where(and(eq(contact.tenantId, tenantId), eq(contact.id, input.contactId)));
+        if (!row) return null;
+        return input.channel === "email"
+          ? row.email
+          : input.channel === "whatsapp"
+            ? (row.whatsapp ?? row.phone)
+            : row.phone;
+      });
+    },
+
     // v0.12 W1-A: go-live stages
     agentStage(tenantId, agentId) {
       return withTenant(db, tenantId, async (tx) => {

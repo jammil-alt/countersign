@@ -170,6 +170,30 @@ describe.skipIf(!harness)("autonomy at the gate", () => {
     expect(sent).toEqual([{ tool: "messenger.text", to: "+15555550100" }]);
   });
 
+  it("sends to a person named by their contact id at their address for the channel", async () => {
+    const before = sent.length;
+    // The id becomes the address first, so the person's own settings still apply (email is off).
+    const email = await callTool(deps, await step(), {
+      toolId: "messenger.email",
+      input: { to: contactId, text: "Hi" },
+    });
+    expect(email).toEqual({
+      status: "refused",
+      reason: "agents' emails to this person are turned off",
+    });
+    const text = await callTool(deps, await step(), {
+      toolId: "messenger.text",
+      input: { to: contactId, text: "Hi" },
+    });
+    expect(text.status).toBe("done");
+    expect(sent.slice(before)).toEqual([{ tool: "messenger.text", to: "+15555550100" }]);
+    sent.splice(before);
+    // Client B's store can't turn A's contact into an address: the id is left as given.
+    expect(
+      await deps.ports.store.contactAddress?.(h.B.tenantId, { channel: "sms", contactId }),
+    ).toBeNull();
+  });
+
   it("makes an automatic send wait for a sign when the person's channel says approval", async () => {
     await setAutonomy({ sms: "approval" });
     const text = await callTool(deps, await step(), {
