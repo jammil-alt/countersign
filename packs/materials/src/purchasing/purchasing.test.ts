@@ -11,11 +11,14 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MATERIALS_REPORTS } from "../api";
+import { parseLine } from "../catalog/keys";
 import { matchLine } from "../catalog/match";
+import { createItem } from "../catalog/store";
 import { recordPrices } from "../pricing/record";
 import { purchaseRequest, quoteLine, vendorItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { type PackTool, packToolContext } from "../tools";
+import { withDetail } from "./match-text";
 import { listRequests, matchRequestLines } from "./requests";
 import {
   catalogMatchText,
@@ -784,5 +787,56 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       report.json(tx, B.tenantId, "2026-11-08"),
     )) as J;
     expect(b.requests).toEqual([]);
+  });
+  // Owner, 2026-12-02: "match, keep the grade".
+  it("matches a line that states a detail its catalog item doesn't record, never one it records differently", async () => {
+    const MAPLE = "Maple plywood 3/4in 48x96in prefinished";
+    const made = await withTenant(db, B.tenantId, async (tx) => ({
+      maple: await createItem(tx, B.tenantId, parseLine(MAPLE), {
+        agentVersionId: B.agentVersionId,
+      }),
+      cherry: await createItem(
+        tx,
+        B.tenantId,
+        parseLine("Cherry plywood 3/4in 48x96in prefinished B2"),
+        {
+          agentVersionId: B.agentVersionId,
+        },
+      ),
+    }));
+    const maple = made.maple.item;
+    const r = await call(
+      catalogMatchText,
+      {
+        descriptions: [
+          `${MAPLE} grade A1`,
+          // The cherry item records grade B2: a line asking A1 is not it.
+          "Cherry plywood 3/4in 48x96in prefinished grade A1",
+        ],
+      },
+      B,
+    );
+    expect(r.lines.map((l: J) => [l.decision, l.catalogItemId, l.method])).toEqual([
+      ["matched", maple.id, "rules"],
+      ["unsure", null, null],
+    ]);
+    expect(r.lines[1].candidates).toEqual([]);
+    // A request line keeps its own words, grade included; a vendor's words for the item get it.
+    const req = await call(
+      requestCreate,
+      {
+        channel: "portal",
+        lines: [{ description: `${MAPLE} grade A1`, qty: "12", unit: "sheets" }],
+      },
+      B,
+    );
+    expect(req.request.lines[0]).toMatchObject({
+      catalogItemId: maple.id,
+      description: `${MAPLE} grade A1`,
+    });
+    expect(withDetail("MAPLE PLY 3/4 PF", `${MAPLE} grade A1`, maple)).toBe(
+      "MAPLE PLY 3/4 PF, grade A1",
+    );
+    expect(withDetail("MAPLE PLY 3/4 PF", MAPLE, maple)).toBe("MAPLE PLY 3/4 PF");
   });
 });

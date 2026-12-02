@@ -11,6 +11,7 @@ import { countPages } from "@countersign/documents";
 import { and, eq } from "drizzle-orm";
 import { PageSizes, PDFDocument, type PDFFont, type PDFPage, rgb, StandardFonts } from "pdf-lib";
 import { unitInWords, unitKey } from "../pricing/uom";
+import { withDetail } from "./match-text";
 import { linesForVendor, quoteLines, quoteRow, requestedAt, vendorAliases } from "./quotes";
 import {
   clientDay,
@@ -533,7 +534,11 @@ export async function rfqDocument(
       const alias = item
         ? await vendorAliases(tx, ctx.tenantId, q.vendorId, item.id)
         : { sku: null, description: null };
-      const words = alias.description ?? row.description;
+      // Owner, 2026-12-02: a detail asked that the item doesn't record goes with its words.
+      const words =
+        alias.description && item
+          ? withDetail(alias.description, row.description, item)
+          : row.description;
       lines.push({
         lineNo: row.lineNo,
         description: alias.sku ? `${words} (your item ${alias.sku})` : words,

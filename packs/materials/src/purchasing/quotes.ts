@@ -52,6 +52,7 @@ import {
 } from "../vendor/store";
 // P-9
 import { vendorContacts } from "./contacts";
+import { withDetail } from "./match-text";
 import {
   clientDay,
   type PurchasingContext,
@@ -496,7 +497,11 @@ export async function createQuotes(
           qty: row.qty as string,
           unit: row.unit,
           catalogItemName: item?.canonicalName ?? null,
-          vendorDescription: alias.description,
+          // Owner, 2026-12-02: a detail asked that the item doesn't record goes with its words.
+          vendorDescription:
+            alias.description && item
+              ? withDetail(alias.description, row.description, item)
+              : alias.description,
           vendorSku: alias.sku,
           requestedBy: byPerson.has(row.id) ? "person" : null,
         });
