@@ -257,6 +257,7 @@ const BRANDS: Vocabulary = [
   [w("FASTCAP"), "fastcap"],
   [w("SOSS"), "soss"],
   [w("SIMPSON|SIMPSON STRONG-TIE"), "simpson"],
+  [w("REV-A-SHELF|REVASHELF"), "rev_a_shelf"],
 ];
 
 const HARDWARE_KIND: Vocabulary = [
@@ -266,6 +267,7 @@ const HARDWARE_KIND: Vocabulary = [
   [w("KNOB"), "knob"],
   [w("SCREW"), "screw"],
   [w("ANCHOR"), "anchor"],
+  [w("WASTE CONTAINER|WASTE BIN|TRASH CAN|WASTEBASKET"), "waste_container"],
   [w("BRACKET"), "bracket"],
   [w("PLATE|MOUNTING-PLATE"), "plate"],
   [w("LOCK"), "lock"],
@@ -314,6 +316,7 @@ const HARDWARE_LINES: readonly (readonly [RegExp, string, string])[] = [
 /** Tokens that are quantities or units, never a model number. */
 const NOT_A_MODEL = [
   /^\d+(?:PK|PC|PCS|CT|IN|MM|FT|LB|"|')$/,
+  /^\d+(?:QT|QUARTS?|GAL|GALLONS?|OZ|L|LITERS?)$/,
   /^(?:BX|BOX|PK|CS|CTN)\/\d+$/,
   /^\d+\/(?:BX|BOX|PK|CS|CTN|PR)$/,
   /^(?:\d+-)?\d+\/\d+(?:"|IN)?$/,
@@ -393,7 +396,8 @@ export const hardware: CategorySpec = {
 
 const PROFILES: Vocabulary = [
   [w("CROWN"), "crown"],
-  [w("BASE|BASEBOARD"), "base"],
+  // "for 18in base cabinet": a base cabinet (or base mount) is what an item fits, not a moulding.
+  [/(?:^|\s)(?:BASE|BASEBOARD)(?=\s|$)(?!\s(?:CABINETS?|CABS?|MOUNT|UNITS?|PLATE))/, "base"],
   [w("CASING"), "casing"],
   [w("SHOE"), "shoe"],
   [w("COVE"), "cove"],
