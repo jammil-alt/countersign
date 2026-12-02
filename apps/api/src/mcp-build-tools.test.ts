@@ -790,6 +790,71 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(j(live.json).agent.liveVersionId).toBe(r.data().version.id);
   });
 
+  // Staging, 2026-12-02 (Sandbox AP intake): a trigger changed by a dotted path into the triggers
+  // list turned the list into an object, and the workflow no longer read in the step model.
+  it("changes a workflow's trigger with set_workflow, by a dotted path into the list", async () => {
+    const bundle = testBundle("MCP intake");
+    bundle.workflows = [
+      {
+        ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+        slug: "intake",
+        name: "Intake",
+        workflow: v5Workflow(
+          [
+            {
+              id: "s_a",
+              kind: "do",
+              name: "First",
+              doneBy: "ai",
+              input: {},
+              ai: { text: "Say yes." },
+              output: [{ name: "ok", type: "yes_no", required: true }],
+            },
+          ],
+          {
+            triggers: [
+              {
+                id: "trg-mail",
+                on: { type: "message", channels: ["email"], from: { relationships: ["employee"] } },
+              },
+            ],
+          },
+        ),
+      },
+    ];
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-intake",
+      bundle,
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).agent.id as string;
+    const triggers = async () =>
+      (await ok("agent_steps", { agent: id })).data().workflows[0].triggers;
+
+    const wanted = ["employee", "vendor", "other"];
+    await ok("agent_edit", {
+      agent: id,
+      ops: [{ op: "set_workflow", set: { "workflow.triggers.0.on.from.relationships": wanted } }],
+    });
+    expect(JSON.stringify(await triggers())).toContain(JSON.stringify(wanted));
+
+    // A trigger the step model can't read is refused, saying where and why: a message trigger
+    // needs its `from`, and a relationship is one of the directory's.
+    let bad = await tool("agent_edit", {
+      agent: id,
+      ops: [{ op: "set_workflow", set: { "workflow.triggers.0.on.from": null } }],
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("at triggers.0.on.from");
+    bad = await tool("agent_edit", {
+      agent: id,
+      ops: [{ op: "set_workflow", set: { "workflow.triggers.0.on.from.relationships": ["boss"] } }],
+    });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain("at triggers.0.on.from.relationships.0");
+    expect(JSON.stringify(await triggers())).toContain(JSON.stringify(wanted));
+  });
+
   // Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1).
   it("sets a hand-off to wait for the reply with agent_edit", async () => {
     const bundle = testBundle("MCP waiter");
