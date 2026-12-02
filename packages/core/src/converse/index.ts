@@ -61,6 +61,11 @@ export const ConverseLimits = z.strictObject({
   waitPerReply: Duration.default(CONVERSE_DEFAULTS.waitPerReply),
   /** How long the whole conversation may take. */
   deadline: Duration.default(CONVERSE_DEFAULTS.deadline),
+  /**
+   * When to remind them, as times after the first message is sent: at each, if they haven't
+   * replied, one short reminder (a message, counted in `maxMessages`).
+   */
+  remind: z.array(Duration).max(5).optional(),
   /** What its model calls may cost, in USD. */
   maxCostUsd: DecimalString.default(CONVERSE_DEFAULTS.maxCostUsd),
 });

@@ -161,8 +161,8 @@ describe("into the engine", () => {
       opening: DEFAULT_OPENING,
       about: [],
       data: { mayShare: ["PO-1042 for 12 pallets"] },
-      // The engine's cap: 12 messages. The reply wait is a day; the deadline the step's.
-      limits: { maxMessages: 12, waitPerReply: "1440 minutes", deadline: "2880 minutes" },
+      // The engine's cap: 12 messages. A reply may take until the step's deadline.
+      limits: { maxMessages: 12, waitPerReply: "2880 minutes", deadline: "2880 minutes" },
     });
     expect(parsed.goal).toContain("Confirm the delivery date and how many pallets.");
     expect(parsed.goal).toContain("Find out: deliveryDate, pallets, note (if they know).");
@@ -178,9 +178,33 @@ describe("into the engine", () => {
     ) as ConverseInput;
     expect(input.data).toBeUndefined();
     expect(input.goal).toContain("Tell them nothing about the client's records");
-    expect(input.limits).toMatchObject({ waitPerReply: "1440 minutes", deadline: "20160 minutes" });
+    expect(input.limits).toMatchObject({
+      waitPerReply: "10080 minutes",
+      deadline: "20160 minutes",
+    });
     const short = toConverseInput(step({ deadline: { after: "2 hours" } })) as ConverseInput;
     expect(short.limits).toMatchObject({ waitPerReply: "120 minutes", deadline: "120 minutes" });
+  });
+
+  // AP tests, 2026-12-02 (Vendor manager run e0ea22ab): no reminder went at 2 or 4 days, and a
+  // reply wait of a day would have handed a 5-day conversation over after one silent day.
+  it("gives the engine the step's reminders and lets a reply take until the deadline", () => {
+    const input = toConverseInput(
+      step({
+        deadline: { after: "5 days", hours: "clock", remind: ["4 days", "2 days", "6 days"] },
+      }),
+    ) as ConverseInput;
+    expect(ConverseInput.parse(input).limits).toMatchObject({
+      waitPerReply: "7200 minutes",
+      deadline: "7200 minutes",
+      // In order; a reminder at or after the deadline is dropped.
+      remind: ["2880 minutes", "5760 minutes"],
+    });
+    const business = toConverseInput(
+      step({ deadline: { after: "5 days", hours: "business", remind: ["2 days", "4 days"] } }),
+    ) as ConverseInput;
+    expect(business.limits).toMatchObject({ remind: ["2880 minutes", "5760 minutes"] });
+    expect(toConverseInput(step())?.limits).not.toHaveProperty("remind");
   });
 
   // Staging, 2026-11-28: the approval card's title carried our fixed lines, cut mid-word.
