@@ -22,6 +22,8 @@ import {
   vendor,
 } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
+import { descriptionHash, normalize } from "./catalog/normalize";
+import { itemAlias } from "./schema";
 
 const BUNDLE: AgentBundle = {
   schemaVersion: 1,
@@ -67,6 +69,11 @@ export interface ShopFixture {
   /** P-5: a contact in the client's directory. */
   contact(name: string): Promise<string>;
   /**
+   * The vendor's name for a catalog item (an alias by its description), as an invoice teaches
+   * it: the vendor carries the item, so an RFQ asks it about the item.
+   */
+  carries(vendorId: string, catalogItemId: string, description: string): Promise<void>;
+  /**
    * P-5: a QuickBooks bill as sync stores it: a raw record (Bill, its QBO payload) and the
    * transaction mapped from it, with its lines. A later `syncToken` is the bill's next version.
    */
@@ -79,8 +86,18 @@ export interface QboBillFixture {
   vendorQboId?: string;
   date: string;
   syncToken?: string;
+  /** The bill's number (QuickBooks' DocNumber). */
+  docNumber?: string;
   lines: (
-    | { id: string; item: string; description?: string; qty: number; unitPrice: number }
+    | {
+        id: string;
+        item: string;
+        description?: string;
+        qty: number;
+        unitPrice: number;
+        /** The QuickBooks item's id (its position + 10 by default); null for a line without one. */
+        itemId?: string | null;
+      }
     | { id: string; account: string; description?: string; amount: number }
   )[];
 }
@@ -224,6 +241,20 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
       }
       return { documentId: d.id, extractionId: ex.id, lineIds: ids };
     },
+    async carries(vendorId, catalogItemId, description) {
+      const normalized = normalize(description);
+      await db
+        .insert(itemAlias)
+        .values({
+          tenantId,
+          vendorId,
+          catalogItemId,
+          descriptionHash: await descriptionHash(normalized),
+          normalizedDescription: normalized,
+          source: "auto",
+        })
+        .onConflictDoNothing();
+    },
     async contact(contactName) {
       const [c] = await db
         .insert(contact)
@@ -248,6 +279,7 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
       const payload = {
         Id: bill.id,
         SyncToken: bill.syncToken ?? "0",
+        ...(bill.docNumber ? { DocNumber: bill.docNumber } : {}),
         TxnDate: bill.date,
         VendorRef: { value: bill.vendorQboId ?? "56", name: "Vendor" },
         TotalAmt: 0,
@@ -260,7 +292,9 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
                 Amount: l.qty * l.unitPrice,
                 DetailType: "ItemBasedExpenseLineDetail",
                 ItemBasedExpenseLineDetail: {
-                  ItemRef: { value: `${i + 10}`, name: l.item },
+                  ...(l.itemId === null
+                    ? {}
+                    : { ItemRef: { value: l.itemId ?? `${i + 10}`, name: l.item } }),
                   Qty: l.qty,
                   UnitPrice: l.unitPrice,
                 },

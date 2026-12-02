@@ -514,6 +514,13 @@ export const fr: Messages = {
   "stepPanel.raw.show": "Voir les données brutes",
   "stepPanel.raw.hide": "Masquer les données brutes",
   "stepPanel.more": { one: "et {count} de plus", other: "et {count} de plus" },
+  "stepPanel.table.open": "Ouvrir le tableau complet",
+  "stepPanel.table.back": "Revenir à l’étape",
+  "stepPanel.table.rows": { one: "{count} ligne", other: "{count} lignes" },
+  "stepPanel.table.columns": {
+    one: "{shown} colonne affichée sur {count}",
+    other: "{shown} colonnes affichées sur {count}",
+  },
   "stepPanel.checks": "Vérifications et approbations",
   "stepPanel.changes": "Modifications dans vos outils",
   "stepPanel.data.records": "Fiches",
@@ -702,7 +709,28 @@ export const fr: Messages = {
   "vault.browser.tierHelp.high": "Une personne se connecte. Ce n'est pas encore disponible.",
   "vault.browser.tierHelp.blocked": "Les agents ne se connectent jamais à ce site.",
   "vault.browser.confirm":
-    "Le compte que nous créons pour l'agent nous appartient, et les conditions du site autorisent l'accès automatisé.",
+    "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
+  "vault.browser.personPhone": "Votre numéro de mobile",
+  "vault.browser.personPhoneHint":
+    "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
+  "vault.own.title": "Ajouter un site web",
+  "vault.own.hint":
+    "Tout site web où vos agents doivent se connecter avec votre propre identifiant. Indiquez n'importe quelle page, comme l'accueil : nous trouvons la page de connexion.",
+  "vault.own.name": "Nom du site",
+  "vault.own.address": "Son adresse",
+  "vault.own.addressHint": "N'importe quelle page du site, comme aa.com.",
+  "vault.own.phone": "Votre mobile, si le site vous envoie un code de connexion",
+  "vault.own.add": "Ajouter le site",
+  "vault.own.finding": "Recherche de la page de connexion…",
+  "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",
+  "vault.own.unavailable":
+    "un problème est survenu de notre côté ; réessayez dans quelques minutes",
+  "vault.own.sendToUs": "Nous l'envoyer",
+  "vault.own.sent": "Envoyé à votre responsable Mezonas. Nous le configurerons pour vous.",
+  "vault.own.subject": "Un identifiant web pour {site}",
+  "vault.browser.check": "Vérifier l'identifiant",
+  "vault.browser.checking": "Connexion…",
+  "vault.browser.checked": "Connecté puis déconnecté. L'identifiant fonctionne.",
   "vault.browser.authenticator": "Lien de configuration de l'authentificateur",
   "vault.browser.authenticatorHint":
     "Le lien otpauth:// que le site affiche quand vous activez une application d'authentification pour le compte de l'agent.",
@@ -1844,8 +1872,6 @@ export const fr: Messages = {
     "Protégé par la clé propre à votre entreprise. Les agents utilisent un identifiant pour une étape à la fois. Personne chez Mezonas ne peut le lire.",
   "accounts.vault.add": "Ajouter un identifiant",
   "accounts.vault.closeAdd": "Terminé",
-  "accounts.vault.noOffers":
-    "Aucun identifiant de site web ne vous est encore proposé. Demandez à votre interlocuteur Mezonas.",
   "accounts.vault.empty": "Pas encore d'identifiants dans votre coffre.",
   "accounts.vault.needsYou": "Vous attend",
   "accounts.vault.needsLogin": "Identifiant requis",
@@ -2683,6 +2709,7 @@ export const fr: Messages = {
   "agent.recentRuns": "Exécutions récentes",
   "agent.allRuns": "Toutes les exécutions",
   "agent.actionItems": "À faire",
+  "agent.actionAsked": "Demandé le {date}",
   "agent.noActionItems": "Rien de {name} ne vous attend.",
   "agent.documents": "Documents",
   "agent.documentsAll": "Tous les documents",
@@ -2819,6 +2846,10 @@ export const fr: Messages = {
   "materials.unit.each": "unité",
   "materials.unit.gallon": "gallon",
   "materials.unit.quart": "quart de gallon",
+  "materials.unit.day": "jour",
+  "materials.unit.hour": "heure",
+  "materials.unit.month": "mois",
+  "materials.unit.load": "chargement", // fluent review
   "materials.category.sheet_goods": "Panneaux",
   "materials.category.hardwood": "Bois dur",
   "materials.category.mouldings": "Moulures et chants", // fluent review

@@ -1418,7 +1418,11 @@ raises an **alert** to the operator and the client admin, since it means someone
 account. Links in messages are never followed. Email codes count only when the message passes SPF,
 DKIM and DMARC. Each identity has a daily cap on code requests. Only `apps/api` can call the service,
 through a service binding; its only public routes are Twilio's signed inbound webhook and the email
-handler.
+handler. **A person's code** (owner, 2026-12-01): where the agent signs in as the client's own account
+and the site texts its code to the client's phone, the login's wait names that person's number as the
+sender, and once the site asks for the code the service texts that person from the identity's number,
+in fixed words naming the site; their reply, or the site's text forwarded, fills the wait as above. The
+service texts only the person an open wait is from, never a short code.
 
 **Human release (optional, owner 2026-11-05).** Any vault item can require a person to release it
 before an agent uses it. Off by default; when on, the connection names one person (a user of the client
@@ -1469,8 +1473,17 @@ the next sign-in.
 and asks a person; two failed sign-ins disable the connection so the client's account is never locked.
 Each connection has a daily cap on sign-ins and optional hours. Each session records the pages visited,
 the actions and screenshots; the client sees a plain summary in the run timeline and can disconnect, which
-deletes the stored login and session at once. The client confirms it owns the account and that the
-site's terms allow automated access; the operator checks the terms before allowing a site.
+deletes the stored login and session at once. The client confirms the account is its own and gives us
+permission to sign in; whether the site's terms allow automated access is the client's responsibility,
+and we do not verify it (owner, 2026-12-01). **A client's own websites** (owner, 2026-12-01): a client admin
+may also add a website from Connectors with any address on it. Our code opens it in a fresh browser
+held to that site's domain, follows the site's own "Log in" link at most twice, finds the username
+box, password box and sign-in button (nothing is typed), and keeps the profile on that client's login
+alone: no other client sees it. It is the low tier, signed in once the password box is gone, its
+whole domain allowed (the platform's always-blocked pages still never open), and a code the site
+sends is asked of the client by text. A host on the blocked list is refused before a browser opens.
+"Check the login" signs in and out once, so a failure shows at setup. When no form is found the
+client can send it to us as a request, and the operator adds the site to the catalogue by hand.
 
 ### 6.11 New connectors (v0.12, design; build order below)
 

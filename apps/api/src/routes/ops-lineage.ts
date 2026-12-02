@@ -647,12 +647,24 @@ export function opsLineageRoutes(app: Hono<AppEnv>): void {
     const row = await agentInScope(ctx, ctx.params.id);
     const latest = await latestVersion(ctx.tx, row.id);
     const bundle = latest?.bundle ?? null;
+    // A linked client agent's update merge validates with this catalog, and the merged bundle pins
+    // the template's newer step-skill versions (`custom:step-<template>-…@N`), which the client's
+    // own bundle doesn't name yet: list the template's live version's references too, resolved as
+    // the server resolves them on save.
+    const templateRefs: string[] = [];
+    if (row.kind === "client" && row.linked && row.templateId) {
+      const template = await getAgent(ctx.tx, row.templateId);
+      if (template.liveVersionId) {
+        const live = await getVersion(ctx.tx, template.liveVersionId);
+        templateRefs.push(...bundleSkillRefs(live.bundle));
+      }
+    }
     return builderCatalogFor(ctx, {
       tenantId: row.tenantId,
       testCopy: row.testCopy,
       bindings: row.bindings,
       latest: bundle,
-      skillRefs: bundle ? bundleSkillRefs(bundle) : [],
+      skillRefs: [...new Set([...(bundle ? bundleSkillRefs(bundle) : []), ...templateRefs])],
       stepTools: bundleStepTools(bundle),
       bundle,
       automations: true,

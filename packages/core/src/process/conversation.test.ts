@@ -149,7 +149,7 @@ describe("into the engine", () => {
     expect(splitGoal("Get the date.")).toEqual({ goal: "Get the date.", opening: null });
   });
 
-  it("is the engine's own input: fixed goal, typed result, confirm on, shares only as data", () => {
+  it("is the engine's own input: fixed goal, typed result, confirms only what is unclear, shares only as data", () => {
     const input = toConverseInput(
       step({ mayShare: ["PO-1042 for 12 pallets"], maxTurns: 15 }),
     ) as ConverseInput;
@@ -157,7 +157,7 @@ describe("into the engine", () => {
     expect(parsed).toMatchObject({
       to: { contactId: CONTACT },
       channel: "sms",
-      confirm: true,
+      confirm: false,
       opening: DEFAULT_OPENING,
       about: [],
       data: { mayShare: ["PO-1042 for 12 pallets"] },

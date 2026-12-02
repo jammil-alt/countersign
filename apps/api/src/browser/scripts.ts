@@ -46,6 +46,7 @@ import {
   fillScriptUrl,
   type JsonObject,
   mayKeepSession,
+  ownPinnedSite,
   type PinnedBrowserSite,
   type PortalBrowserScriptView,
   type RecorderAction,
@@ -359,10 +360,10 @@ export async function loginSite(
 ): Promise<{ site: PinnedBrowserSite; config: BrowserConnectionConfig }> {
   const config = BrowserConnectionConfig.safeParse(conn.config);
   if (!config.success) throw new HttpError(409, "invalid_state", "this login is not set up");
-  const site = await pinnedSiteIn(tx, {
-    slug: config.data.site,
-    versionId: config.data.siteVersionId,
-  });
+  // A website the client added itself travels with its login; any other is the catalogue's.
+  const site =
+    ownPinnedSite(config.data) ??
+    (await pinnedSiteIn(tx, { slug: config.data.site, versionId: config.data.siteVersionId }));
   if (!site) throw new HttpError(409, "invalid_state", "this site is no longer in our catalogue");
   const decision = signInDecision(site.tier, config.data.stricter);
   if (!decision.ok) throw new HttpError(409, "not_allowed", decision.reason);
@@ -372,7 +373,7 @@ export async function loginSite(
 // ── The browser, for a recording or a test ────────────────────────────────────────────────────────
 
 /** Browser Run (or a test's browser), the code service and storage for this deployment. */
-function browserDeps(services: Services): BrowserDeps {
+export function browserDeps(services: Services): BrowserDeps {
   const env = services.env;
   const open = services.deps.browserOpener
     ? services.deps.browserOpener(env)
@@ -389,7 +390,7 @@ function browserDeps(services: Services): BrowserDeps {
  * login for one session, and the recorder's own daily sign-ins (RECORDER_SIGN_INS_PER_DAY, apart
  * from the agents'). Called outside any transaction: the vault and the services open their own.
  */
-function loginContext(services: Services, conn: ConnectionRow): ToolContext {
+export function loginContext(services: Services, conn: ConnectionRow): ToolContext {
   if (!services.env.ENCRYPTION_KEY) {
     throw new HttpError(503, "not_configured", "website logins aren't available here yet");
   }
@@ -420,7 +421,7 @@ function loginContext(services: Services, conn: ConnectionRow): ToolContext {
 const SESSION = { codePoll: { intervalMs: 2_000, attempts: 45 } };
 
 /** A browser failure as the recorder and the test answer it: plain words, never a secret. */
-function browserFailure(error: unknown): never {
+export function browserFailure(error: unknown): never {
   if (error instanceof HttpError) throw error;
   if (error instanceof ScriptStepMissing) {
     throw new HttpError(422, "not_found", `${error.what} isn't on ${error.url}`);

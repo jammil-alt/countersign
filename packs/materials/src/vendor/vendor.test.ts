@@ -46,6 +46,7 @@ import {
   vendorItemsForItem,
   vendorItemsImport,
   vendorItemsList,
+  vendorItemsRegister,
   vendorItemUpsert,
   writeEmbeddings,
 } from "./tools";
@@ -725,6 +726,16 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       date: "2026-11-05",
       lines: [{ id: "1", item: "Walnut", description: "WALNUT 4/4 FAS", qty: 100, unitPrice: 9.5 }],
     });
+    // DQ-003: not by its wording. Listed until the vendor item is tied to its QuickBooks item.
+    const listed = (await backfillFromBillsTool.run(
+      { from: "2026-11-01", to: "2026-11-30" },
+      ctxA,
+    )) as J;
+    expect(listed).toMatchObject({ recorded: 0, matched: 0, newItemLineCount: 1 });
+    await t.db
+      .update(vendorItem)
+      .set({ ext: { qbo: "10" } })
+      .where(eq(vendorItem.sku, "WAL44"));
     const r = (await backfillFromBillsTool.run(
       { from: "2026-11-01", to: "2026-11-30" },
       ctxA,
@@ -1748,11 +1759,20 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       date: "2026-11-05",
       lines: [{ id: "1", item: "Screws", description: text, qty: 200, unitPrice: 0.11 }],
     });
-    const r = (await backfillFromBillsTool.run(
+    // DQ-003: answered by the Master item manager, as no vendor item has QuickBooks item 10.
+    const listed = (await backfillFromBillsTool.run(
       { from: "2026-11-01", to: "2026-11-30" },
       ctx(shop, t.db),
     )) as J;
-    expect(r).toMatchObject({ recorded: 1 });
+    const r = (await backfillFromBillsTool.run(
+      {
+        from: "2026-11-01",
+        to: "2026-11-30",
+        answers: [{ lineRef: listed.newItemLines[0].lineRef, catalogItemId: screws }],
+      },
+      ctx(shop, t.db),
+    )) as J;
+    expect(r).toMatchObject({ recorded: 1, answered: 1 });
     const [price] = await t.db
       .select()
       .from(priceObservation)
@@ -1764,7 +1784,7 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       vendorUom: "each",
       stdPerVendorUom: "1.0000",
       lastPrice: "0.1100",
-      ext: { from: "qbo_bill" },
+      ext: { from: "qbo_bill", qbo: "10" },
     });
     expect(await vendorItemRow(box.id)).toMatchObject({ lastPrice: "9.0000" });
   });
@@ -1806,6 +1826,83 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       lastPriceStd: "8.4000",
       lastPriceOn: "2026-11-03",
     });
+  });
+
+  it("lists a line new everywhere for the Master item manager instead of making a master item (§5.2)", async () => {
+    const text = "HAFELE 342.25.712 EDGE BANDING WHITE 7/8 250FT ROLL";
+    const doc = await A.invoiceDoc(northline, [
+      { description: text, sku: "HF-34225712", qty: "3", uom: "RL", unitPrice: "41.50" },
+    ]);
+    const items = () => t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, A.tenantId));
+    const before = (await items()).length;
+    const input = {
+      tenantId: A.tenantId,
+      agentVersionId: A.agentVersionId,
+      documentId: doc.documentId,
+      vendorId: northline,
+      lines: [decided(1, text, { decision: "new_item" })],
+      testRun: false,
+      newMasterItems: "list" as const,
+    };
+    const r = await registerLines(t.db, input);
+    expect(r.catalogItemIds).toEqual([]);
+    expect(r.needsPerson).toEqual([]);
+    expect(r.newItemLines).toEqual([
+      {
+        lineRef: r.lines[0]?.docLineId,
+        lineNo: 1,
+        vendorId: northline,
+        vendorName: "Northline Panel Supply",
+        description: text,
+        sku: "HF-34225712",
+        qboItemId: null,
+        qboItemName: null,
+        qboAccountId: null,
+        qboAccountName: null,
+        unit: "RL",
+        pack: null,
+        qty: "3.0000",
+        unitPrice: "41.5000",
+        amount: null,
+        currency: "USD",
+      },
+    ]);
+    expect(r.lines[0]).toMatchObject({ recorded: false, catalogItemId: null, createdItem: false });
+    expect(await items()).toHaveLength(before);
+    // An entry the Master item manager left unanswered (an empty or null id) is skipped, not
+    // refused; extra fields are dropped by the tool's input.
+    const unanswered = vendorItemsRegister.input.parse({
+      documentId: doc.documentId,
+      vendorId: northline,
+      resolved: [
+        { ...decided(1, text, { decision: "matched" }), catalogItemId: "", lineRef: "x" },
+        { ...decided(1, text, { decision: "matched" }), catalogItemId: null },
+      ],
+    }) as { resolved?: object[] };
+    expect(unanswered.resolved?.[0]).not.toHaveProperty("lineRef");
+    const skipped = await registerLines(t.db, {
+      ...input,
+      lines: [],
+      resolved: unanswered.resolved as never,
+    });
+    expect(skipped.lines).toEqual([]);
+    expect(await items()).toHaveLength(before);
+    // The caller registers it again with the master item the Master item manager named.
+    const named =
+      (
+        await registerLines(t.db, {
+          ...input,
+          lines: [decided(1, text, { decision: "new_item" })],
+          newMasterItems: undefined,
+        })
+      ).lines[0]?.catalogItemId ?? "";
+    const again = await registerLines(t.db, {
+      ...input,
+      lines: [],
+      resolved: [decided(1, text, { decision: "matched", catalogItemId: named })],
+    });
+    expect(again.newItemLines).toEqual([]);
+    expect(again.lines[0]).toMatchObject({ catalogItemId: named });
   });
 
   it("makes vendor-neutral master items: no pack size, no vendor's wording; one vendor's box never converts another's", async () => {

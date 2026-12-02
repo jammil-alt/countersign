@@ -114,3 +114,98 @@ describe.skipIf(!h)("a template's AI written in a step, in its test copy", () =>
     expect(check?.output).toMatchObject({ complete: true });
   });
 });
+
+// Staging, 2026-11-30: a client's copy forked from template v20 couldn't take v23. The merged
+// bundle pins the template's newer step-skill versions, which the client's own bundle didn't name,
+// so the merge screen's catalog called them "not found" and wouldn't save.
+describe.skipIf(!h)("a template update that moves its step skills", () => {
+  const H = h as NonNullable<typeof h>;
+
+  it("lists the template's newer pins in its client copy's builder catalog", async () => {
+    const step = (text: string) =>
+      v5Workflow([
+        {
+          id: "s_check",
+          kind: "do",
+          name: "Check the receipt",
+          doneBy: "ai",
+          input: {},
+          ai: { text },
+          output: [{ name: "complete", type: "yes_no", required: true }],
+        },
+      ]);
+    const bundleWith = (workflow: ReturnType<typeof v5Workflow>, pin?: string) => {
+      const bundle = testBundle("Receipt checker two");
+      bundle.workflows = [
+        {
+          ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+          slug: "check",
+          name: "Check",
+          workflow,
+        },
+      ];
+      if (pin) bundle.definition = { ...bundle.definition, skills: [{ skill: pin, settings: {} }] };
+      return bundle;
+    };
+    const created = await H.call(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "receipt-checker-two",
+      bundle: bundleWith(step("Say whether the receipt is complete.")),
+    });
+    expect(created.status, JSON.stringify(created.json)).toBe(200);
+    const templateId = j(j(created.json).agent).id as string;
+    let parent = j(j(created.json).version).id as string;
+
+    // Saves the step's text behind it, pins it in a new template version and publishes that.
+    const release = async (text: string) => {
+      const workflow = step(text);
+      const stored = await H.call(OPERATOR, "POST", `/api/ops/agents/${templateId}/step-skills`, {
+        workflow,
+      });
+      expect(stored.status, JSON.stringify(stored.json)).toBe(200);
+      const pin = (j(stored.json).skills as { pin: string }[])[0]?.pin as string;
+      const saved = await H.call(OPERATOR, "POST", `/api/ops/agents/${templateId}/versions`, {
+        bundle: bundleWith(workflow, pin),
+        parentVersionId: parent,
+        changeNote: text,
+      });
+      expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+      parent = j(j(saved.json).version).id as string;
+      const published = await H.call(
+        OPERATOR,
+        "POST",
+        `/api/ops/agents/${templateId}/versions/${parent}/publish`,
+      );
+      expect(published.status, JSON.stringify(published.json)).toBe(200);
+      return pin;
+    };
+
+    const first = await release("Say whether the receipt is complete.");
+    const forked = await H.call(OPERATOR, "POST", `/api/ops/templates/${templateId}/fork`, {
+      clientId: H.A.tenantId,
+      serviceName: "Receipts",
+    });
+    expect(forked.status, JSON.stringify(forked.json)).toBe(200);
+    const clientAgent = j(j(forked.json).agent).id as string;
+    const forkedVersion = j(j(forked.json).version).id as string;
+    const live = await H.call(
+      OPERATOR,
+      "POST",
+      `/api/ops/agents/${clientAgent}/versions/${forkedVersion}/publish`,
+    );
+    expect(live.status, JSON.stringify(live.json)).toBe(200);
+    const second = await release("Say whether the receipt is complete and dated.");
+    expect(second).not.toBe(first);
+
+    const catalog = await H.call(OPERATOR, "GET", `/api/ops/agents/${clientAgent}/builder-catalog`);
+    expect(catalog.status, JSON.stringify(catalog.json)).toBe(200);
+    const refs = (j(catalog.json).skills as { ref: string }[]).map((s) => s.ref);
+    expect(refs).toContain(first);
+    expect(refs).toContain(second);
+
+    // And the merge saves: the server resolves the template's newer pin too.
+    const merged = await H.call(OPERATOR, "POST", `/api/ops/agents/${clientAgent}/update`, {
+      resolutions: [],
+    });
+    expect(merged.status, JSON.stringify(merged.json)).toBe(200);
+  });
+});

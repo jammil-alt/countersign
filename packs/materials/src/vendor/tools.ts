@@ -85,6 +85,29 @@ const NeedsPersonOut = z.object({
   ),
 });
 
+/** A line new everywhere, listed for the Master item manager (`NewItemLine`, §5.2). */
+export const NewItemLineOut = z.object({
+  lineRef: z.string(),
+  lineNo: z.number().int().nullable(),
+  vendorId: z.string(),
+  vendorName: z.string().nullable(),
+  description: z.string(),
+  sku: z.string().nullable(),
+  qboItemId: z.string().nullable(),
+  qboItemName: z.string().nullable(),
+  qboAccountId: z.string().nullable(),
+  qboAccountName: z.string().nullable(),
+  unit: z.string().nullable(),
+  pack: z.string().nullable(),
+  qty: z.string().nullable(),
+  unitPrice: z.string().nullable(),
+  amount: z.string().nullable(),
+  currency: z.string(),
+});
+
+/** What a line new everywhere becomes: a master item (default), or listed for the Master item manager. */
+export const NewMasterItemsIn = z.enum(["create", "list"]).optional();
+
 /** Step 5 (and 6's answer): Save to records: register the items. */
 export const vendorItemsRegister = defineTool({
   id: "materials.vendor_items.register",
@@ -93,7 +116,7 @@ export const vendorItemsRegister = defineTool({
   usesModel:
     "embeds the master items it adds, for the search by meaning (OpenAI embeddings); vendor items are not embedded",
   description:
-    "Registers a document's decided lines: each line's match, the vendor's item (made when new), its SKU and wording, a new master item when the line is new everywhere, and the price, which becomes the vendor item's last price unless a newer one is kept. Lines nobody is sure of are listed for a person. Given a person's answers (each line's master item, or a new one) it registers them as theirs, so the vendor's wording is known next time. A line registered before is left as it is.",
+    "Registers a document's decided lines: each line's match, the vendor's item (made when new), its SKU and wording, a new master item when the line is new everywhere (or, with newMasterItems \"list\", the line listed in newItemLines for the Master item manager and left unregistered), and the price, which becomes the vendor item's last price unless a newer one is kept. Lines nobody is sure of are listed for a person. Given a person's answers (each line's master item, or a new one) it registers them as theirs, so the vendor's wording is known next time. A line registered before is left as it is.",
   sideEffect: "internal",
   entity: "vendor_item",
   summary: "Registered {{registered}} lines; {{needsPersonCount}} for a person",
@@ -108,6 +131,7 @@ export const vendorItemsRegister = defineTool({
       .optional(),
     answers: z.array(PersonAnswerIn).max(500).optional(),
     decidedBy: Uuid.nullable().optional(),
+    newMasterItems: NewMasterItemsIn,
   }),
   output: z.object({
     registered: z.number().int(),
@@ -117,6 +141,9 @@ export const vendorItemsRegister = defineTool({
     needsPerson: z.array(NeedsPersonOut),
     needsPersonCount: z.number().int(),
     anyNeedsPerson: z.boolean(),
+    newItemLines: z.array(NewItemLineOut),
+    newItemLineCount: z.number().int(),
+    anyNewItemLines: z.boolean(),
     catalogItemIds: z.array(z.string()),
     vendorItemIds: z.array(z.string()),
     testRun: z.boolean(),
@@ -137,6 +164,7 @@ export const vendorItemsRegister = defineTool({
       decidedBy: input.decidedBy,
       runId: ctx.runId,
       testRun: ctx.mode === "test",
+      newMasterItems: input.newMasterItems,
     });
     // DECISION (R10): only the master items it made are embedded, between transactions; vendor
     // items get none (nothing searches them by meaning: a SKU match or nothing). A failed
@@ -159,6 +187,8 @@ export const vendorItemsRegister = defineTool({
       vendorItemIds: [...new Set([...r.vendorItemIds, ...r.changedVendorItemIds])],
       needsPersonCount: r.needsPerson.length,
       anyNeedsPerson: r.needsPerson.length > 0,
+      newItemLineCount: r.newItemLines.length,
+      anyNewItemLines: r.newItemLines.length > 0,
       sources: [
         input.documentId,
         ...r.lines.flatMap((l) => [

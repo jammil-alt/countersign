@@ -8,22 +8,25 @@ import { AgentsError } from "@countersign/agents";
 import {
   type BundleWorkflow,
   type HandoffRunPayload,
+  handoffReplyEventType,
   isPlainObject,
   MAX_HANDOFF_DEPTH,
   processes,
+  RUN_SUCCEEDED_EVENT,
   type RunHandoffView,
 } from "@countersign/core";
-import { agent, agentVersion, type Db, type Tx, withTenant } from "@countersign/db";
+import { agent, agentVersion, type Db, event, run, type Tx, withTenant } from "@countersign/db";
 import {
   type HandoffNames,
   type HandoffPort,
   type HandoffRefusal,
+  type HandoffReply,
   type HandoffRequest,
   handoffRunRequest,
   type RunRequest,
   selfHandoffRunRequest,
 } from "@countersign/workflows";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { createRunRow } from "./dispatch";
 import type { RunInstances, RunParams } from "./instances";
 
@@ -229,6 +232,7 @@ export function handoffPort(
                   },
                   to: request.to,
                   input: request.input,
+                  ...(request.reply ? { reply: true } : {}),
                 },
                 target?.routable ?? null,
               );
@@ -256,7 +260,82 @@ export function handoffPort(
       await instances.start(started);
       return { runId: started.runId, ...named };
     },
+    reply: (req) => handoffReply(db, req.run, req.runId),
   };
+}
+
+/**
+ * Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1): how a run this run's
+ * waiting hand-off started stands. Only such a run is read (its trigger names this run and asks
+ * for the reply); anything else reads as still going, so the step's wait runs out rather than
+ * read another run's state. Once it has ended: its status and, when it succeeded, what its End
+ * passed on, as its `run.succeeded` carries it (an object's fields; anything else as `output`).
+ */
+export async function handoffReply(
+  db: Db,
+  from: { id: string; tenantId: string },
+  runId: string,
+): Promise<HandoffReply> {
+  return withTenant(db, from.tenantId, async (tx): Promise<HandoffReply> => {
+    const [r] = await tx
+      .select({ status: run.status, error: run.error, trigger: run.trigger })
+      .from(run)
+      .where(and(eq(run.id, runId), eq(run.tenantId, from.tenantId)));
+    const t = isPlainObject(r?.trigger) ? r.trigger : {};
+    if (!r || t.type !== "handoff" || t.fromRunId !== from.id || t.reply !== true) {
+      return { status: "running" };
+    }
+    if (r.status !== "succeeded" && r.status !== "failed" && r.status !== "cancelled") {
+      return { status: "running" };
+    }
+    if (r.status !== "succeeded") {
+      const why = isPlainObject(r.error) ? r.error.reason : undefined;
+      return {
+        status: r.status,
+        fields: {},
+        sources: [],
+        ...(typeof why === "string" && why ? { reason: why.slice(0, 1000) } : {}),
+      };
+    }
+    const [ended] = await tx
+      .select({ payload: event.payload })
+      .from(event)
+      .where(
+        and(
+          eq(event.tenantId, from.tenantId),
+          eq(event.type, RUN_SUCCEEDED_EVENT),
+          eq(event.subjectId, runId),
+        ),
+      )
+      .orderBy(desc(event.createdAt))
+      .limit(1);
+    const p = isPlainObject(ended?.payload) ? ended.payload : {};
+    const output = p.output ?? null;
+    const sources = Array.isArray(p.sources)
+      ? p.sources.filter((s): s is string => typeof s === "string").slice(0, 100)
+      : [];
+    return {
+      status: "succeeded",
+      fields: isPlainObject(output) ? output : output === null ? {} : { output },
+      sources,
+    };
+  });
+}
+
+/**
+ * Hand off and wait: a run a waiting hand-off started has ended, so the run that waits is told
+ * (best effort: if this is lost, the waiting run reads this run again within a slice of its wait,
+ * `handoffWaitSlices` in @countersign/workflows).
+ */
+export async function tellHandoffWaiter(
+  instances: RunInstances | undefined,
+  trigger: RunParams["trigger"],
+  runId: string,
+): Promise<void> {
+  if (!instances || trigger.type !== "handoff" || !trigger.reply) return;
+  await instances
+    .sendEvent(trigger.fromRunId, { type: handoffReplyEventType(runId), payload: {} })
+    .catch(() => undefined);
 }
 
 /** The router's self hand-off request for one step, from this run. */
@@ -281,6 +360,7 @@ async function selfRequest(
       },
       to: request.to,
       input: request.input,
+      ...(request.reply ? { reply: true } : {}),
     },
     self?.routable ?? null,
     self?.bundle ?? null,

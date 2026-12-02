@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { createQboConnector } from "@countersign/connectors";
 import { FAKE_QBO_CLIENT, fakeQbo } from "@countersign/connectors/testing";
-import { FORBIDDEN_PORTAL_FIELD } from "@countersign/core";
+import { FORBIDDEN_PORTAL_FIELD, shortRunId } from "@countersign/core";
 import {
   agent,
   agentVersion,
@@ -233,5 +233,25 @@ describe.skipIf(!h)("what a run is about", () => {
     expect(ops.status, JSON.stringify(ops.json)).toBe(200);
     const opsHit = j(ops.json).runs.find((r: { id: string }) => r.id === ids.byDoc);
     expect(opsHit?.subject).toMatchObject({ kind: "document", number: "20418" });
+  });
+
+  // Staging, 2026-12-01: "R-62ab9b" found that run and the run whose step handed off to it.
+  it("finds a run by its reference only, not the runs whose summaries name it", async () => {
+    const ref = shortRunId(ids.byHand);
+    await db.insert(stepRun).values({
+      tenantId: A(),
+      runId: ids.byDoc,
+      nodeId: "hand-off",
+      nodeType: "action",
+      status: "succeeded",
+      summary: `Handed off to Master item manager · ${ref}`,
+      startedAt: new Date(),
+    });
+    const ops = await H.call(OPERATOR, "GET", `/api/ops/search?q=${ref}`);
+    expect(ops.status, JSON.stringify(ops.json)).toBe(200);
+    expect(j(ops.json).runs.map((r: { id: string }) => r.id)).toEqual([ids.byHand]);
+    // The words alone still find the run that says them.
+    const words = await H.call(OPERATOR, "GET", "/api/ops/search?q=Handed%20off%20to%20Master");
+    expect(j(words.json).runs.map((r: { id: string }) => r.id)).toContain(ids.byDoc);
   });
 });

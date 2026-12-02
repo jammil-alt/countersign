@@ -44,7 +44,7 @@ import {
   user,
   v5Workflow,
 } from "./api.test-helper";
-import { conversePort, documentsOf } from "./converse/service";
+import { conversePort } from "./converse/service";
 import { quietNever } from "./quiet-hours.test-helper";
 import { reachOutTick } from "./reach/service";
 import { credentialsFor, executeRun, reachDepsFor } from "./runs/execute";
@@ -212,20 +212,6 @@ function bundle(step = talkStep(), definition: Record<string, unknown> = {}): Ag
 }
 
 const turn = (input: Record<string, unknown>): FakeTurn => ({ toolUse: { name: "turn", input } });
-
-describe("what a conversation hands on", () => {
-  it("hands on the documents sent with the replies, oldest first, each once", () => {
-    const row = (reply: unknown) => ({ reply }) as Parameters<typeof documentsOf>[0][number];
-    expect(
-      documentsOf([
-        row({ text: "Quote attached", documents: ["doc-1", "doc-2"] }),
-        row(null),
-        row({ text: "Again, with the PDF", documents: ["doc-2", "doc-3"] }),
-      ]),
-    ).toEqual(["doc-1", "doc-2", "doc-3"]);
-    expect(documentsOf([row({ text: "No files" })])).toEqual([]);
-  });
-});
 
 describe.skipIf(!h)("conversations through the API", () => {
   const H = h as ApiHarness;
@@ -505,7 +491,16 @@ describe.skipIf(!h)("conversations through the API", () => {
     // The turn tool has no recipient, channel, approval or limit.
     const tool = last?.tools?.find((t) => "name" in t && t.name === "turn");
     expect(Object.keys(j(tool).input_schema.properties).sort()).toEqual(
-      ["action", "closing", "confirmed", "message", "reason", "result"].sort(),
+      [
+        "action",
+        "closing",
+        "confirmed",
+        "message",
+        "reason",
+        "refused",
+        "result",
+        "subject",
+      ].sort(),
     );
 
     // Replaying the run sends nothing more and asks the model nothing.
@@ -655,6 +650,48 @@ describe.skipIf(!h)("conversations through the API", () => {
     expect(row?.status).toBe("succeeded");
   });
 
+  it("ends on a clear no as the person's answer, with no confirm round and no hand-over", async () => {
+    const { agentId } = await makeAgent(
+      "purchasing-refused",
+      talkStep({
+        goal: "Get a price for 12 sheets of 3/4 birch ply, or that they can't quote.",
+        result: {
+          type: "object",
+          properties: { quote: { type: "string" } },
+          required: ["quote"],
+        },
+      }),
+    );
+    await textIn(SAM, "Quote me birch ply?");
+    const params = await startRun(agentId, sam, "REQ-9");
+    model = new FakeModel([
+      turn({ action: "ask", message: "Can you quote 12 sheets of 3/4 birch ply?" }),
+      turn({ action: "done", refused: true, result: { quote: "They can't quote this one." } }),
+    ]);
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      if (type.startsWith("reachout-")) {
+        await textIn(SAM, "Sorry, we have to pass on this one. Try us next time.");
+        return null;
+      }
+      if (type.startsWith("inbox-")) {
+        const [item] = (await H.t.db.select().from(inboxItem)).filter(
+          (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
+        );
+        expect(item?.subjectType).not.toBe("conversation_handover");
+        return resolveItem(type);
+      }
+      throw new Error(`unexpected wait ${type}`);
+    });
+    expect(await executeRun(deps(), params, cloudflareStepRunner(step))).toEqual(ended());
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      outcome: "completed",
+      result: { quote: "They can't quote this one." },
+      confirmed: false,
+      messages: 1,
+      replies: 1,
+    });
+  });
+
   it("hands over when no reply comes in time", async () => {
     const { agentId } = await makeAgent("purchasing-silent");
     await textIn(SAM, "Also need screws");
@@ -686,12 +723,49 @@ describe.skipIf(!h)("conversations through the API", () => {
     });
   });
 
+  it("opens one of two conversations started together with one person, never both", async () => {
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const RAE = "+15555550199";
+    const rae = await newContact({ name: "Rae Race", phone: RAE, whatsapp: RAE, consent });
+    const { agentId } = await makeAgent("purchasing-race");
+    await textIn(RAE, "Need a quote");
+    const runs = [await startRun(agentId, rae, "REQ-R1"), await startRun(agentId, rae, "REQ-R2")];
+    model = new FakeModel([
+      turn({ action: "ask", message: "Which items do you need?" }),
+      turn({ action: "ask", message: "Which items do you need?" }),
+    ]);
+    // Both pass the first check before either opens its message. The one that opens waits for
+    // its signature until the other run ends (refused, once checked again under the lock), then
+    // is turned down; were both opened, both would wait here until the timer.
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+      setTimeout(r, 3000);
+    });
+    const step = () =>
+      new FakeWorkflowStep(async (_name, type) => {
+        if (!type.startsWith("inbox-")) throw new Error(`unexpected wait ${type}`);
+        await gate;
+        return resolveItem(type, { decision: "reject" }, admin("a"));
+      });
+    await Promise.all(
+      runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step())).finally(release)),
+    );
+    const outcomes = await Promise.all(
+      runs.map(async (p) => (await stepOutput(p.runId, "talk"))?.outcome),
+    );
+    expect(outcomes.sort()).toEqual(["declined", "not_allowed"]);
+    expect(sentTo(RAE)).toHaveLength(0);
+  });
+
   it("routes a reply to the conversation, not another reach-out; one at a time per person", async () => {
     const { agentId } = await makeAgent("purchasing-route");
     await textIn(DANA, "One more thing to order");
     const params = await startRun(agentId, dana, "REQ-9");
     model = new FakeModel([
       turn({ action: "ask", message: "What else do you need?" }),
+      // Told why and asked once more (owner, 2026-12-01), it answers the same: the turn fails.
+      turn({ action: "done", result: ITEMS, confirmed: false }),
       turn({ action: "done", result: ITEMS, confirmed: false }),
     ]);
     let other = "";
@@ -1008,7 +1082,8 @@ describe.skipIf(!h)("conversations through the API", () => {
     const params = await startRun(agentId, olive, "REQ-16");
     model = new FakeModel([
       turn({ action: "ask", message: "How many metres?" }),
-      // Turn 2 fails: `done` without confirming first.
+      // Turn 2 fails: `done` without confirming first, twice (told why and asked once more).
+      turn({ action: "done", result: ITEMS, confirmed: true }),
       turn({ action: "done", result: ITEMS, confirmed: true }),
       { toolUse: { name: "finish", input: { action: "retry", note: "Ask again.", sources: [] } } },
       turn({ action: "confirm", message: "So 12 sheets by Friday?", result: ITEMS }),
@@ -1162,6 +1237,150 @@ describe.skipIf(!h)("conversations through the API", () => {
     const rows = await rowsOf(params.runId);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.status !== "ended" || r.runReceivedAt !== null)).toBe(true);
+  });
+
+  // Owner, 2026-12-01: the owner is the first pass on a failure. A v5 Contact step whose turn
+  // fails goes to the owner before the run fails; a retry goes on in the same conversation.
+  it("a v5 Contact step whose turn fails goes to the owner, and its retry goes on where it stopped", async () => {
+    const { agentId } = await makeAgent("purchasing-v5-overseen", talkStep(), {
+      oversight: { review: "failures" },
+    });
+    const PIA = "+15555550191";
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const pia = await newContact({ name: "Pia Holt", phone: PIA, whatsapp: PIA, consent });
+    await textIn(PIA, "Need ply for the Holt job");
+    const [v1] = await H.t.db.select().from(agentVersion).where(eq(agentVersion.agentId, agentId));
+    if (!v1) throw new Error("no version");
+    const stored = {
+      ...v1.bundle,
+      workflows: [
+        {
+          slug: "main",
+          name: "Main",
+          workflow: {
+            schemaVersion: 5,
+            triggers: [{ id: "trg", on: { type: "manual", input: {} } }],
+            outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+            steps: [
+              {
+                id: "talk",
+                name: "Ask Pia",
+                kind: "do",
+                doneBy: "contact",
+                contact: {
+                  with: "{{trigger.contactId}}",
+                  channel: "whatsapp",
+                  goal: "Find out how many sheets of ply they need and by when.",
+                  mayShare: [],
+                  maxTurns: 4,
+                  messages: { first: "required", later: "within_goal" },
+                  deadline: { after: "3 days", hours: "clock", ifNoAnswer: "stop" },
+                },
+                output: [
+                  { name: "qty", type: "number", required: true, about: "How many sheets" },
+                  { name: "neededBy", type: "text", required: true, about: "By when" },
+                ],
+              },
+              { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+            ],
+          },
+        },
+      ],
+    };
+    expect(stored.definition.oversight).toMatchObject({ review: "failures" });
+    const [v5] = await H.t.db
+      .insert(agentVersion)
+      .values({
+        tenantId: A(),
+        agentId,
+        version: v1.version + 1,
+        // biome-ignore lint/suspicious/noExplicitAny: a v5 workflow is stored as written.
+        bundle: stored as any,
+        bundleHash: "v5-overseen",
+        authorType: "operator",
+      })
+      .returning({ id: agentVersion.id });
+    const params = {
+      runId: crypto.randomUUID(),
+      tenantId: A(),
+      agentId,
+      agentVersionId: v5?.id as string,
+      workflowSlug: "main",
+      mode: "live" as const,
+      trigger: { type: "manual" as const },
+      payload: { contactId: pia },
+    } as Parameters<typeof executeRun>[1];
+    const OPENING = "Hi Pia, how many sheets do you need, and by when?";
+    const CONFIRM = "To confirm: 12 sheets by Friday?";
+    const FOUND = { qty: 12, neededBy: "Friday" };
+    model = new FakeModel([
+      turn({ action: "ask", message: OPENING }),
+      // Turn 2 doesn't fit, twice (the turn's own one retry): a message too long to send.
+      turn({ action: "ask", message: "x".repeat(5000) }),
+      turn({ action: "ask", message: "x".repeat(5000) }),
+      // The owner's review of the failed step.
+      {
+        toolUse: {
+          name: "finish",
+          input: { action: "retry", note: "Confirm first.", sources: [] },
+        },
+      },
+      turn({ action: "confirm", message: CONFIRM, result: FOUND }),
+      turn({ action: "done", result: FOUND, confirmed: true }),
+    ]);
+    const conversation = `conversation-${params.runId}_ctalk`;
+    const waits: string[] = [];
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      waits.push(type);
+      expect(type).toBe(conversation);
+      const before = H.instances.events.length;
+      if (waits.length === 1) {
+        const [item] = await H.t.db
+          .select()
+          .from(inboxItem)
+          .where(and(eq(inboxItem.runId, params.runId), eq(inboxItem.status, "open")));
+        if (!item) throw new Error("no signature asked");
+        const done = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, {
+          decision: "approve",
+        });
+        expect(done.status, JSON.stringify(done.json)).toBe(200);
+      } else if (waits.length === 2) {
+        await textIn(PIA, "12 sheets, by Friday");
+      } else {
+        // The retry took the failed turn again: the confirmation, the opening not sent again.
+        expect(sentTo(PIA).map((m) => unsigned(m.body))).toEqual([OPENING, CONFIRM]);
+        await textIn(PIA, "Yes");
+      }
+      const woke = H.instances.events.slice(before).find((e) => e.event.type === conversation);
+      if (!woke) throw new Error("the conversation's event wasn't sent");
+      return woke.event.payload;
+    });
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    expect(waits).toHaveLength(3);
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      status: "done",
+      found: FOUND,
+      conversationId: `${params.runId}:talk`,
+    });
+    const decisions = await H.t.db
+      .select()
+      .from(oversightDecision)
+      .where(eq(oversightDecision.runId, params.runId));
+    expect(decisions.map((d) => [d.nodeId, d.cause, d.action])).toEqual([
+      ["talk", "failed", "retry"],
+    ]);
+    // The owner read what was said so far, as data in the tool result, never in its instructions.
+    const review = model.requests.find((r) => JSON.stringify(r).includes("read_step"));
+    const data = JSON.stringify(review?.messages);
+    expect(data).toContain("transcript");
+    expect(data).toContain("12 sheets, by Friday");
+    expect(String(review?.system)).toContain("holds a conversation by whatsapp");
+    expect(String(review?.system)).not.toContain("12 sheets, by Friday");
+    // One conversation, one thread: every message under the same subject, each sent once.
+    const rows = await rowsOf(params.runId);
+    expect(new Set(rows.map((r) => r.subject)).size).toBe(1);
+    expect(sentTo(PIA).map((m) => unsigned(m.body))).toEqual([OPENING, CONFIRM]);
   });
 
   // Wave 3c: who may take a live conversation over or end it reads a v4 step's approval check, as

@@ -35,3 +35,21 @@ export function itemTitle(item: { title: string; payload?: unknown }, t: Transla
   const text = tr(key, { name });
   return text === key ? item.title : text;
 }
+
+/**
+ * What the item is about, under its title (staging, 2026-11-30: "make it more descriptive"): its
+ * summary when one was written; a go-live sign-off's trial in numbers and what approving does;
+ * otherwise nothing (the title says it).
+ */
+export function itemLine(item: {
+  payload?: unknown;
+  summary?: string | null | undefined;
+}): string | null {
+  if (item.summary) return item.summary;
+  // Its words only (GoLivePayload's text and ask): an older item's counts may differ.
+  const goLive = isPlainObject(item.payload) ? item.payload.goLive : undefined;
+  if (isPlainObject(goLive) && typeof goLive.text === "string") {
+    return typeof goLive.ask === "string" ? `${goLive.text} ${goLive.ask}` : goLive.text;
+  }
+  return null;
+}

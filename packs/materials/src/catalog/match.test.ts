@@ -257,6 +257,23 @@ describe.skipIf(!online)("matching lines (database)", () => {
     expect(r).toMatchObject({ decision: "unsure", needsReview: true, category: "other" });
   });
 
+  // AP agents (2026-12-01), migration 0109: an `other` item keeps the day it was billed in.
+  it("a new other item keeps the day, hour, month or load its line was billed in", async () => {
+    const vendorId = await A.vendor("Harbor Equipment Rental");
+    const [byDay, byEach] = await A.invoice(vendorId, [
+      { description: "FORKLIFT RENTAL", uom: "DAYS", qty: "3", unitPrice: "180.00" },
+      { description: "PALLET DEPOSIT", uom: "EA", qty: "2", unitPrice: "15.00" },
+    ]);
+    const decide = (docLineId: string) =>
+      decideLine(db, { tenantId: A.tenantId, docLineId, userId: A.userId, decision: "new_item" });
+    const day = await decide(byDay as string);
+    const each = await decide(byEach as string);
+    const made = await items(A.tenantId);
+    const unitOf = (id: string | null) => made.find((i) => i.id === id)?.standardUom;
+    expect(unitOf(day.catalogItemId)).toBe("day");
+    expect(unitOf(each.catalogItemId)).toBe("each");
+  });
+
   it("an unusable model answer is unsure, never a guess", async () => {
     const vendorId = await A.vendor("Keystone Lumber");
     const [lineId] = await A.invoice(vendorId, [{ description: "BALTIC BIRCH 3/4 5X5 PANEL" }]);

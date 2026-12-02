@@ -320,17 +320,18 @@ What a person does:
       `recording: false` are accepted.
 - [ ] **Check the RPC tab on staging** (`apps/browser/NOTES.md`): a website login's tab is an RPC
       target that lives across calls; check one sign-in, read and sign-out end to end.
-- [ ] **Add the first real site** in the back office (Websites → Add a site), after checking its
-      terms allow automated access; write who checked and when in the notes. Pick a low-tier site
+- [ ] **Add the first real site** in the back office (Websites → Add a site). We don't check a
+      site's terms: the client is responsible for them and gives us permission when it sets the
+      login up (owner, 2026-12-01). Pick a low-tier site
       (supplier portal, price list, invoice downloads) and allow only the pages the pilot reads, e.g.
       `https://portal.example.com/invoices*`. Emailed codes are off until the code service's email
       check is done (above), so start with a site that sends codes by text, uses an authenticator
       app or has no second factor, or do that check first. Fill in the selectors from the site's
       login page (browser developer tools) and set `signedIn` to something only a signed-in page has.
 - [ ] **Offer it to the pilot client** (the client's Connections settings: offer "Website logins").
-      The client admin sets the login up on Access: confirms the account is theirs and the terms
-      allow it, makes the agent's account on the site with the shown address (and number), with the
-      smallest role, then enters its username and password. Bind the agent as `browser:<slug>` on its
+      The client admin sets the login up on Access: confirms the account is theirs and gives us
+      permission to sign in, uses their own account or makes one for the agent with the shown
+      address (and number) and the smallest role, then enters its username and password. Bind the agent as `browser:<slug>` on its
       Operation panel and give it a read-only grant.
 - [ ] **Watch the first runs**: the connection's log has a `browser_session` line per call (pages,
       screenshots, signed out); a CAPTCHA, an unusual page or two failed sign-ins stop the login and
@@ -1639,7 +1640,9 @@ are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
   owner 2026-11-30). On each change to `docs/open.md` on main and hourly, each To do and §17 item gets
   one issue (labelled `open.md`) and a card with Status, Area and Kind set from the facts; Mondays,
   the weekly review issue (`weekly-review`) deletes branches with nothing main lacks and lists the
-  rest. **Owner setting:** the `PROJECT_TOKEN` secret, a classic token with `project` and `repo`
+  rest. Each open PR is a card too, In progress, with the Area most of its files belong to. A daily
+  Claude Code scheduled task, "Issue summaries", writes a plain one- or two-sentence summary at the
+  top of each `open.md` issue that has none; the sync keeps it. **Owner setting:** the `PROJECT_TOKEN` secret, a classic token with `project` and `repo`
   (expires 2027-11-30); without it the issues sync and the board is left as it is.
 - **`bootstrap.yml`**: by hand only; creates or updates the Neon project, branches and roles, Hyperdrive
   configs and R2 buckets (§1). Safe to re-run; it rotates `cs_worker`'s passwords only when asked.

@@ -15,6 +15,7 @@ import {
   emptyBrowserState,
   type JsonObject,
   mayKeepSession,
+  ownPinnedSite,
   type PinnedBrowserSite,
   signInAllowed,
   signInDecision,
@@ -214,7 +215,10 @@ async function siteOf(ctx: ToolContext, call: BrowserCall) {
   if (call.site !== config.site) {
     throw new BrowserRefused(`this browser login is for ${config.site}, not ${call.site}`);
   }
-  const pinned = await services.site({ slug: config.site, versionId: config.siteVersionId });
+  // A website the client added itself travels with its login; any other is the catalogue's.
+  const pinned =
+    ownPinnedSite(config) ??
+    (await services.site({ slug: config.site, versionId: config.siteVersionId }));
   if (!pinned) throw new BrowserRefused("this site is no longer in our catalogue");
   // A site with a host on the blocked list is the blocked tier, whatever the services say.
   const site = { ...pinned, tier: siteTier(pinned.tier, pinned.profile) };
@@ -327,6 +331,8 @@ export async function withBrowserSession<T>(
           tab,
           profile: site.profile,
           siteKey: site.slug,
+          siteName: site.name,
+          personPhone: config.personPhone,
           username: login.username,
           password: login.password,
           identityId: config.identity?.id ?? null,

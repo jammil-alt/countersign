@@ -1,5 +1,5 @@
 // `/ops/browser-sites` (docs/plan.md §1.26 phase 3): the catalogue of websites agents may sign in
-// to. Each site: its risk tier and what it means, the notes of who checked its terms, its current
+// to. Each site: its risk tier and what it means, the operator's notes, its current
 // version (login page and origins, second factor, allowed and blocked pages) and how many client
 // logins use it. Editing a profile saves a new version (client logins keep the one they pinned);
 // the tier is set on its own, with a note, and applies to every login on the site at once.
@@ -226,7 +226,7 @@ function TierFields({
       </Field>
       <Field
         label="Notes"
-        hint="Who checked the site's terms allow automated access, and when; why this tier."
+        hint="Optional: why this tier, anything odd about the site. The client is responsible for the site's terms; we don't check them."
       >
         <TextArea
           data-testid="site-notes"
@@ -249,7 +249,7 @@ function NewSiteForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const check = parseProfile(text);
-  const ready = slug.trim() && name.trim() && notes.trim().length >= 3 && check.ok;
+  const ready = slug.trim() && name.trim() && check.ok;
 
   async function save() {
     if (!check.ok) return;
@@ -321,6 +321,7 @@ const SECOND_WORDS: Record<string, string> = {
   totp: "Authenticator app code",
   sms: "Code by text",
   email: "Code by email",
+  person: "Code texted to the client's phone (we ask them by text)",
 };
 
 /** A profile being edited: what the form reads and writes, before core's schema checks it. */
@@ -481,7 +482,9 @@ function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (next: Draft
           ? { kind: "none" }
           : next === "totp"
             ? { kind: next, ...code }
-            : { kind: next, sender: second.sender ?? "", pattern: second.pattern ?? "", ...code },
+            : next === "person"
+              ? { kind: next, pattern: second.pattern || "\\b(\\d{6})\\b", ...code }
+              : { kind: next, sender: second.sender ?? "", pattern: second.pattern ?? "", ...code },
     });
   };
   const text = (
@@ -570,6 +573,15 @@ function ProfileForm({ draft, onChange }: { draft: Draft; onChange: (next: Draft
             ))}
           </Select>
         </Field>
+        {kind === "person"
+          ? text(
+              "The code in their reply",
+              second.pattern,
+              (pattern) => setSecond({ pattern }),
+              "site-form-pattern",
+              "We text the client's own number for the code the site sent them; a pattern with the code in brackets, such as \\b(\\d{6})\\b.",
+            )
+          : null}
         {kind === "sms" || kind === "email" ? (
           <div className="grid gap-3 md:grid-cols-2">
             {text(
@@ -817,7 +829,7 @@ function SiteCard({ site, onChanged }: { site: Site; onChanged: () => void }) {
               <Button
                 data-testid="site-save-tier"
                 variant="primary"
-                disabled={notes.trim().length < 3 || busy}
+                disabled={busy}
                 onClick={() =>
                   void run(() =>
                     api.call(apiRoutes.opsSetBrowserSiteTier, {

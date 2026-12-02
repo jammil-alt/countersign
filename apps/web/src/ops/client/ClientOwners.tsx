@@ -1,18 +1,33 @@
 // v0.19 O4 (ARCHITECTURE §10.15, docs/plan.md §1.117): the client's area owners, at the top of the
-// client page's Agents tab. One card per owner: its name (renamable), the area it owns and the
-// processes in it, the model it reasons on (any priced provider, or each process's own), its notes
-// (Markdown, the "memory file"), how closely it reviews processes that saved no setting, and the
-// memory notes it saved from its own decisions, each deletable. Saving makes the owner's next
-// version; renaming makes none.
+// client page's Agents tab. One card per owner, in the agent cards' style (staging, 2026-12-01:
+// "owner cards similar to the agent cards, listing the agents they supervise, opening in a side
+// modal"): its badge, name, area and version, and each agent it watches, linked to its page. The
+// card opens a side sheet with its settings: its name (renamable), the model it reasons on (any
+// priced provider, or each process's own), its notes (Markdown, the "memory file"), how closely it
+// reviews processes that saved no setting, and the memory notes it saved from its own decisions,
+// each deletable. Saving makes the owner's next version; renaming makes none.
 
-import { type OpsOwnerView, OVERSIGHT_REVIEWS, type OversightReview } from "@countersign/core";
+import {
+  type OpsAgentActivity,
+  type OpsOwnerView,
+  OVERSIGHT_REVIEWS,
+  type OversightReview,
+} from "@countersign/core";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
+import { fullTime, lastRunWords } from "../../runs/format";
+import { AgentBadge } from "../../ui/badges";
+import { Clamp } from "../../ui/Clamp";
 import { Field, Select, TextArea, TextInput } from "../../ui/forms";
-import { Section } from "../../ui/page";
-import { Button, Card, ErrorNotice, Tag } from "../../ui/primitives";
+import { Columns, Section } from "../../ui/page";
+import { Button, Card, CardGo, ErrorNotice, IdCopy, Tag } from "../../ui/primitives";
+import { SideSheet } from "../../ui/sheet";
+import { type ChipState, RunningCue, StatusChip } from "../../ui/status";
 import { MODEL_OPTIONS, modelOptionLabel } from "../agents/definition-form";
+import { OPS_PATHS } from "../paths";
+import { runChip } from "../run/words";
 
 const AREA_WORDS: Record<OpsOwnerView["area"], string> = {
   purchasing: "Purchasing",
@@ -31,8 +46,18 @@ const REVIEW_WORDS: Record<OversightReview | "default", string> = {
   all: "Every step (about twice the model calls)",
 };
 
-export function OwnersSection({ clientId }: { clientId: string }) {
+export function OwnersSection({
+  clientId,
+  activity,
+}: {
+  clientId: string;
+  /** Each agent's runs, from the client page: its last run and state on the owner's card. */
+  activity?: readonly OpsAgentActivity[] | undefined;
+}) {
   const owners = useApi(apiRoutes.opsClientOwners, { params: { id: clientId } });
+  const [openId, setOpenId] = useState<string | null>(null);
+  const list = owners.data?.owners ?? [];
+  const open = list.find((o) => o.id === openId) ?? null;
   return (
     <Section title="Owners" testId="ops-client-owners-section">
       <p className="mb-3 text-sm text-ink-muted">
@@ -43,16 +68,154 @@ export function OwnersSection({ clientId }: { clientId: string }) {
       {owners.data?.owners.length === 0 ? (
         <p className="text-sm text-ink-muted">No owners yet: they appear with the first process.</p>
       ) : null}
-      <div className="flex flex-col gap-4">
-        {(owners.data?.owners ?? []).map((o) => (
-          <OwnerCard key={o.id} owner={o} onSaved={owners.reload} />
-        ))}
-      </div>
+      {list.length > 0 ? (
+        <Columns count={2}>
+          {list.map((o) => (
+            <OwnerCard key={o.id} owner={o} activity={activity} onOpen={() => setOpenId(o.id)} />
+          ))}
+        </Columns>
+      ) : null}
+      {open ? (
+        <SideSheet
+          testId={`ops-owner-${open.area}`}
+          eyebrow={
+            <span className="flex items-center gap-2">
+              <Tag>{AREA_WORDS[open.area]}</Tag>
+              <span className="text-sm text-ink-muted">Version {open.version}</span>
+            </span>
+          }
+          title={open.name}
+          onClose={() => setOpenId(null)}
+        >
+          <OwnerForm key={open.id} owner={open} onSaved={owners.reload} />
+        </SideSheet>
+      ) : null}
     </Section>
   );
 }
 
-function OwnerCard({ owner, onSaved }: { owner: OpsOwnerView; onSaved: () => void }) {
+/** The owner as a card, like an agent's: who it is, its area, and every agent it watches. */
+function OwnerCard({
+  owner,
+  activity,
+  onOpen,
+}: {
+  owner: OpsOwnerView;
+  /** Each agent's runs, from the client page (its last run and state). */
+  activity: readonly OpsAgentActivity[] | undefined;
+  onOpen: () => void;
+}) {
+  const testId = `ops-owner-card-${owner.area}`;
+  const n = owner.processes.length;
+  return (
+    <Card testId={testId} className="ui-cardlink">
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-haspopup="dialog"
+          data-testid={`${testId}-open`}
+          className="flex w-full min-w-0 items-start justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-slate"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <AgentBadge name={owner.name} seed={owner.id} />
+            <span className="min-w-0">
+              <span className="block font-medium text-ink">{owner.name}</span>
+              <span className="block truncate text-sm text-ink-muted">
+                {AREA_WORDS[owner.area]} owner · version {owner.version}
+              </span>
+            </span>
+          </span>
+          <CardGo />
+        </button>
+        <div className="flex flex-col gap-1.5">
+          <span className="eyebrow text-ink-muted">
+            {n === 1 ? "Supervises 1 agent" : `Supervises ${n} agents`}
+          </span>
+          {n === 0 ? (
+            <span className="text-sm text-ink-muted">None yet</span>
+          ) : (
+            // Staging, 2026-12-01: each agent's last run and state, in columns that line up: when
+            // (its exact date and time on hover), and a chip in the operator's colours (failed in
+            // risk, waiting on someone in signal, done in positive) opening that run; a spark
+            // bouncing round a web of cells while it runs.
+            <ul className="ui-runlist" data-testid={`${testId}-agents`}>
+              <li className="ui-runlist__head" aria-hidden="true">
+                <span />
+                <span />
+                <span>Last run</span>
+                <span />
+                <span>Status</span>
+              </li>
+              {owner.processes.map((p) => {
+                const a = activity?.find((x) => x.agentId === p.agentId);
+                const last = a?.lastRun ?? null;
+                const chip = a ? lastRunChip(a) : null;
+                const running = last?.status === "running";
+                return (
+                  <li key={p.agentId} data-testid={`${testId}-agent-${p.agentId}`}>
+                    <AgentBadge name={p.name} seed={p.agentId} size="sm" />
+                    <Link to={`/ops/agents/${p.agentId}`} className="ui-link truncate text-link">
+                      {p.name}
+                    </Link>
+                    <span className="ui-runlist__when">
+                      {last ? (
+                        <Clamp
+                          lines={1}
+                          tip={`Last run ${fullTime(last.at)}`}
+                          testId={`${testId}-agent-${p.agentId}-last`}
+                        >
+                          {lastRunWords(last.at)}
+                        </Clamp>
+                      ) : (
+                        "No runs yet"
+                      )}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {running ? (
+                        <RunningCue testId={`${testId}-agent-${p.agentId}-running`} />
+                      ) : null}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {chip && last ? (
+                        <Link
+                          to={`${OPS_PATHS.runs}/${last.id}`}
+                          className="no-underline"
+                          aria-label={`Last run: ${chip.words}`}
+                        >
+                          <StatusChip
+                            state={chip.state}
+                            testId={`${testId}-agent-${p.agentId}-status`}
+                          >
+                            {chip.words}
+                          </StatusChip>
+                        </Link>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <IdCopy id={owner.id} testId={`${testId}-id`} />
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * An agent's last run as a chip: waiting on someone (any of its runs) first, then how its last run
+ * ended, in the run list's words.
+ */
+export function lastRunChip(a: OpsAgentActivity): { state: ChipState; words: string } | null {
+  if (!a.lastRun) return null;
+  if (a.waitingRuns > 0 || a.lastRun.waiting) return runChip("waiting");
+  return runChip(a.lastRun.status);
+}
+
+/** Its settings, in the side sheet its card opens. */
+function OwnerForm({ owner, onSaved }: { owner: OpsOwnerView; onSaved: () => void }) {
   const api = useApiClient();
   const [name, setName] = useState(owner.name);
   const [model, setModel] = useState(owner.model?.id ?? "");
@@ -82,17 +245,8 @@ function OwnerCard({ owner, onSaved }: { owner: OpsOwnerView; onSaved: () => voi
     review !== (owner.oversight?.review ?? "default");
 
   return (
-    <Card
-      testId={testId}
-      title={
-        <span className="flex items-center gap-2">
-          <span className="font-semibold">{owner.name}</span>
-          <Tag>{AREA_WORDS[owner.area]}</Tag>
-        </span>
-      }
-      meta={<span className="text-sm text-ink-muted">Version {owner.version}</span>}
-    >
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <div className="flex flex-col">
+      <div className="grid grid-cols-1 gap-4">
         <Field label="Name" hint="2 to 12 letters. The client admin can rename it too.">
           <span className="flex gap-2">
             <TextInput
@@ -224,6 +378,6 @@ function OwnerCard({ owner, onSaved }: { owner: OpsOwnerView; onSaved: () => voi
           </ul>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

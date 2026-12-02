@@ -118,8 +118,8 @@ export interface PackActionHandler {
 export const IMPORT_PAGES_MAX = 40;
 
 /**
- * Every synced QuickBooks bill dated in the range into catalog items and prices, page after page
- * (`next`), at most IMPORT_PAGES_MAX pages. Safe to run again: a bill line is priced once. A
+ * Every synced QuickBooks bill dated in the range into prices (a line matched by its QuickBooks
+ * item only, DQ-003), page after page (`next`), at most IMPORT_PAGES_MAX pages. Safe to run again: a bill line is priced once. A
  * person's action, so the items and prices are theirs.
  */
 export async function importBillPrices(
@@ -133,8 +133,7 @@ export async function importBillPrices(
     recorded: 0,
     alreadyRecorded: 0,
     matched: 0,
-    newItems: 0,
-    needsReview: 0,
+    newItemLineCount: 0,
     skipped: 0,
     accountLines: 0,
     qboItemsTied: 0,

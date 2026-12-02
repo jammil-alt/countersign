@@ -10,6 +10,7 @@
 // the Worker from CI's replayed run) and each suite run's (the latest finished full run per version,
 // workflow and scope).
 
+import { withTestMessage } from "@countersign/agents";
 import {
   Decimal,
   evalsRoutes as evalsRouteSpecs,
@@ -152,7 +153,10 @@ export function evalsRoutes(app: Hono<AppEnv>): void {
         parameters[parseSkillRef(ref.skill).id] = ref.parameters;
     }
     const trigger = isPlainObject(r.trigger) ? r.trigger : {};
-    const payload = isPlainObject(trigger.payload) ? trigger.payload : {};
+    const kept = isPlainObject(trigger.payload) ? trigger.payload : {};
+    // A run an email or text started: the case carries its words (`testMessage`), which a test
+    // run's `inbound.get` reads, as the kept message is this client's own record.
+    const payload = await withTestMessage(tx, tenantId, kept);
     const name =
       body.name ?? `${corrected ? "Corrected" : "Approved"}: ${item.title}`.slice(0, 200);
     const [row] = await tx

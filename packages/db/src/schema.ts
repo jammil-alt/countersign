@@ -3352,7 +3352,7 @@ export const browserSite = pgTable(
     slug: text("slug").notNull().unique(),
     name: text("name").notNull(),
     tier: text("tier").$type<(typeof BROWSER_TIERS)[number]>().notNull(),
-    /** Who checked the site's terms allow automated access, and when; why this tier. */
+    /** Why this tier; anything odd about the site (optional). */
     notes: text("notes").notNull().default(""),
     createdBy: uuid("created_by").references(() => appUser.id),
     createdAt: createdAt(),

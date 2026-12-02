@@ -11,6 +11,7 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { importBillPrices, MATERIALS_ACTIONS } from "../api";
+import { vendorItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { catalogCreateItem, type PackTool, packToolContext } from "../tools";
 import { poContent } from "./po";
@@ -66,6 +67,24 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     return null;
   };
   const v: Record<string, string> = {};
+  /**
+   * An RFQ asks a vendor only about the items it carries: each line gets a catalog item (added,
+   * and chosen by a person, when it has none) the vendors carry.
+   */
+  const carried = async (requestId: string, lines: J[], vendorIds: string[]) => {
+    for (const l of lines) {
+      let itemId = l.catalogItemId as string | null;
+      if (!itemId) {
+        itemId = (await call(catalogCreateItem, { description: l.description })).item.id as string;
+        await matchRequestLines(
+          db,
+          { tenantId: A.tenantId, agentVersionId: A.agentVersionId, runId: null, testRun: false },
+          { requestId, choices: [{ lineId: l.id, catalogItemId: itemId }] },
+        );
+      }
+      for (const vendorId of vendorIds) await A.carries(vendorId, itemId, l.description);
+    }
+  };
 
   beforeAll(async () => {
     const created = await createTestDatabase();
@@ -133,6 +152,41 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     expect(await fails(vendorQboTool, { vendorId: v.cedar }, B)).toMatch(/not found/);
   });
 
+  it("adds our vendor from a new QuickBooks id without waiting for the sync (DQ-005)", async () => {
+    const made = await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners" });
+    expect(made).toMatchObject({
+      qboVendorId: "300",
+      vendorName: "Harbor Fasteners",
+      how: "created",
+    });
+    const rows = await t.db.select().from(vendor).where(eq(vendor.tenantId, A.tenantId));
+    const harbor = rows.filter((r) => r.name === "Harbor Fasteners");
+    // Keyed by external_refs.qbo, as the QuickBooks sync finds a vendor first, so it updates this row.
+    expect(harbor).toHaveLength(1);
+    expect(harbor[0]?.id).toBe(made.vendorId);
+    expect(harbor[0]?.externalRefs).toMatchObject({ qbo: "300" });
+    // Again with the same id: the same vendor, no second row.
+    expect(
+      await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners Inc" }),
+    ).toMatchObject({ vendorId: made.vendorId, how: "stored" });
+    // A vendor we already have by name is tied, not doubled; one tied elsewhere is refused.
+    const pine = await A.vendor("Pine Hardware");
+    expect(await call(vendorQboTool, { qboVendorId: "301", name: "PINE hardware" })).toMatchObject({
+      vendorId: pine,
+      vendorName: "Pine Hardware",
+      how: "created",
+    });
+    expect(await fails(vendorQboTool, { qboVendorId: "302", name: "Northline Plywood" })).toMatch(
+      /already QuickBooks vendor 71/,
+    );
+    // Client B's QuickBooks 300 is its own vendor, never client A's (invariant 1).
+    const theirs = await call(vendorQboTool, { qboVendorId: "300", name: "Harbor Fasteners" }, B);
+    expect(theirs.how).toBe("created");
+    expect(theirs.vendorId).not.toBe(made.vendorId);
+    // Neither vendorId nor a name: refused.
+    expect(vendorQboTool.input.safeParse({ qboVendorId: "303" }).success).toBe(false);
+  });
+
   let requestId: string;
   let lineIds: string[];
   let quotes: Record<string, string>;
@@ -148,6 +202,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     });
     requestId = r.request.id;
     lineIds = r.request.lines.map((l: J) => l.id);
+    await carried(requestId, r.request.lines, [v.keystone as string, v.northline as string]);
     const rfq = await call(quoteCreate, { requestId, vendorIds: [v.keystone, v.northline] });
     quotes = Object.fromEntries(rfq.quotes.map((q: J) => [q.vendorName, q.id]));
     for (const id of Object.values(quotes)) {
@@ -205,6 +260,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       ],
     });
     const ids = r.request.lines.map((l: J) => l.id);
+    await carried(r.request.id, r.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -236,6 +292,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       channel: "email",
       lines: [{ description: "#8 X 1-5/8 WOOD SCREW", qty: "500", unit: "EA" }],
     });
+    await carried(r.request.id, r.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -257,6 +314,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       channel: "email",
       lines: [{ description: "#8 X 2 WOOD SCREW 100/BX", qty: "5", unit: "BX" }],
     });
+    await carried(boxes.request.id, boxes.request.lines, [v.keystone as string]);
     const rfq2 = await call(quoteCreate, { requestId: boxes.request.id, vendorIds: [v.keystone] });
     const q2 = rfq2.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: q2, sentVia: "email" });
@@ -282,6 +340,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
         channel: "email",
         lines: [{ description: "3/4 BB/BB BALTIC BIRCH 5X5", qty: "2", unit: "sheets" }],
       });
+      await carried(r.request.id, r.request.lines, [v.keystone as string]);
       const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
       const quoteId = rfq.quotes[0].id;
       await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });
@@ -358,6 +417,17 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
   });
 
   it("imports bill prices page after page to the end, as the person's, and again adds nothing", async () => {
+    // DQ-003: a bill line matches only the vendor item tied to its QuickBooks item.
+    const plywood = await call(catalogCreateItem, { description: "3/4 BB/BB BALTIC BIRCH 5X5" });
+    await t.db.insert(vendorItem).values({
+      tenantId: A.tenantId,
+      vendorId: v.northline as string,
+      catalogItemId: plywood.item.id,
+      name: "3/4 BB/BB BALTIC BIRCH 5X5",
+      vendorUom: "sheet",
+      stdPerVendorUom: "1",
+      ext: { qbo: "10" },
+    });
     for (const [id, date] of [
       ["501", "2026-08-03"],
       ["502", "2026-08-10"],
@@ -385,7 +455,14 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
       1,
     );
     // C2.4: the plywood is tied to the QuickBooks item its bill lines name, once.
-    expect(first).toMatchObject({ bills: 3, recorded: 3, more: false, qboItemsTied: 1 });
+    expect(first).toMatchObject({
+      bills: 3,
+      recorded: 3,
+      matched: 3,
+      newItemLineCount: 0,
+      more: false,
+      qboItemsTied: 1,
+    });
     expect(first.pages).toBeGreaterThanOrEqual(3);
     const again = await importBillPrices(
       db,
@@ -428,6 +505,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     const [bb, oak] = matched.request.lines.map((l: J) => l.catalogItemId as string);
     expect(bb).toBeTruthy();
     expect(oak).toBe(oakItem.item.id);
+    await carried(r.request.id, matched.request.lines, [v.keystone as string]);
     const rfq = await call(quoteCreate, { requestId: r.request.id, vendorIds: [v.keystone] });
     const quoteId = rfq.quotes[0].id;
     await call(quoteMarkSent, { quoteRequestId: quoteId, sentVia: "email" });

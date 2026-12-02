@@ -8,6 +8,7 @@ import {
   type BrowserLogin,
   type BrowserSiteProfile,
   onLoginOrigin,
+  siteDomain,
   urlHost,
   urlMatches,
 } from "@countersign/core";
@@ -151,9 +152,15 @@ async function fillOnLogin(
 }
 
 export async function isSignedIn(tab: BrowserTab, login: BrowserLogin): Promise<boolean> {
-  const { url, selector } = login.signedIn;
+  const { url, selector, gone } = login.signedIn;
   if (url !== undefined && !urlMatches(url, tab.url())) return false;
   if (selector !== undefined && !(await tab.has(selector))) return false;
+  if (gone !== undefined) {
+    // The password box gone is not enough while the site asks for a code.
+    if (await tab.has(gone)) return false;
+    const factor = login.secondFactor;
+    if (factor.kind !== "none" && (await tab.has(factor.codeField))) return false;
+  }
   return true;
 }
 
@@ -161,6 +168,10 @@ export interface SignInInput {
   tab: BrowserTab;
   profile: BrowserSiteProfile;
   siteKey: string;
+  /** The site's name, in the text that asks a person for a code. */
+  siteName: string;
+  /** For a `person` second factor: the client's mobile the site texts its code to. */
+  personPhone: string | null;
   username: string;
   password: string;
   identityId: string | null;
@@ -173,6 +184,8 @@ export interface SignInInput {
 
 /** How long a sign-in's wait for a code stays open at the code service. */
 const WAIT_SECONDS = 180;
+/** A person reading a text and answering it takes longer: the code service's longest wait. */
+const PERSON_WAIT_SECONDS = 300;
 
 async function openWait(input: SignInInput) {
   const factor = input.profile.login.secondFactor;
@@ -183,13 +196,28 @@ async function openWait(input: SignInInput) {
   if (!input.identityId) {
     throw new BrowserRefused("this browser login has no agent identity for its codes");
   }
-  const base = { identityId: input.identityId, siteKey: input.siteKey, ttlSeconds: WAIT_SECONDS };
+  if (factor.kind === "person" && !input.personPhone) {
+    throw new BrowserRefused("this site texts its code to a person, and no number is set up");
+  }
+  const base = {
+    identityId: input.identityId,
+    siteKey: input.siteKey,
+    ttlSeconds: factor.kind === "person" ? PERSON_WAIT_SECONDS : WAIT_SECONDS,
+  };
   let wait: Awaited<ReturnType<BrowserCodesPort["openWait"]>>;
   try {
     wait = await input.codes.openWait(
       factor.kind === "totp"
         ? { ...base, channel: "totp" }
-        : { ...base, channel: factor.kind, sender: factor.sender, pattern: factor.pattern },
+        : factor.kind === "person"
+          ? // The person's reply, or the site's text forwarded, comes from their own number.
+            {
+              ...base,
+              channel: "sms",
+              sender: input.personPhone as string,
+              pattern: factor.pattern,
+            }
+          : { ...base, channel: factor.kind, sender: factor.sender, pattern: factor.pattern },
     );
   } catch (error) {
     throw codesUnavailable(error);
@@ -206,7 +234,15 @@ type OpenWait = { waitId: string; identityId: string; codes: BrowserCodesPort };
  */
 async function claimCode(wait: OpenWait, input: SignInInput): Promise<string | null> {
   let failed: unknown = null;
-  for (let i = 0; i < input.poll.attempts; i++) {
+  const factor = input.profile.login.secondFactor;
+  // A person has the whole wait to answer; the browser is touched each round so Browser Run
+  // doesn't close it as idle meanwhile.
+  const person = factor.kind === "person";
+  const attempts = person
+    ? Math.max(input.poll.attempts, Math.ceil((PERSON_WAIT_SECONDS * 1000) / input.poll.intervalMs))
+    : input.poll.attempts;
+  for (let i = 0; i < attempts; i++) {
+    if (person && i > 0) await input.tab.has(factor.codeField).catch(() => false);
     try {
       const r = await wait.codes.claim({ identityId: wait.identityId, waitId: wait.waitId });
       if (r.status === "code") return r.code;
@@ -295,6 +331,13 @@ async function submitLogin(
         "the site did not ask for a code and did not sign in; the username or password may be wrong",
       );
     }
+    if (factor.kind === "person") {
+      // DECISION: a failed ask doesn't stop the sign-in: the person still got the site's own text
+      // and may forward it to the agent's number within the wait.
+      await wait.codes
+        .ask({ identityId: wait.identityId, waitId: wait.waitId, siteName: input.siteName })
+        .catch(() => undefined);
+    }
     const code = await claimCode(wait, input);
     if (code === null) throw new SignInFailed("no sign-in code arrived in time");
     got.code = true;
@@ -336,4 +379,115 @@ export async function signOut(tab: BrowserTab, profile: BrowserSiteProfile): Pro
   } catch {
     return false;
   }
+}
+
+// ── Finding a sign-in form on a site a client added (owner, 2026-12-01) ─────────────────────────────
+
+const PASSWORD_BOX = 'input[type="password"]:visible';
+/** Where a username is typed, most telling first. */
+const USERNAME_BOXES = [
+  'input[autocomplete="username"]:visible',
+  'input[type="email"]:visible',
+  'input[name*="user" i]:visible',
+  'input[id*="user" i]:visible',
+  'input[name*="email" i]:visible',
+  'input[id*="email" i]:visible',
+  'input[name*="login" i]:visible',
+  'input[id*="login" i]:visible',
+  'input[name*="account" i]:visible',
+  'form:has(input[type="password"]) input[type="text"]:visible',
+  'form:has(input[type="password"]) input[type="tel"]:visible',
+  'form:has(input[type="password"]) input:not([type]):visible',
+];
+/** The button that sends the sign-in, most telling first. */
+const SIGN_IN_BUTTONS = [
+  'form:has(input[type="password"]) button[type="submit"]:visible',
+  'form:has(input[type="password"]) input[type="submit"]:visible',
+  'form:has(input[type="password"]) button:visible',
+  'button:has-text("Log in"):visible',
+  'button:has-text("Sign in"):visible',
+  'button[type="submit"]:visible',
+  'input[type="submit"]:visible',
+];
+/** The words of a site's own link or button to its sign-in page. */
+const SIGN_IN_WORDS = /\b(log ?in|sign ?in|my account)\b/i;
+/** How many of the site's own sign-in links are followed from the address given. */
+const LOGIN_HOPS = 2;
+
+export type FoundLogin =
+  | {
+      ok: true;
+      /** The sign-in page's address: its origin and path (a query can hold a one-time token). */
+      loginUrl: string;
+      usernameField: string;
+      passwordField: string;
+      submitButton: string;
+    }
+  | { ok: false; reason: string };
+
+async function firstPresent(tab: BrowserTab, selectors: readonly string[]) {
+  for (const s of selectors) if (await tab.has(s)) return s;
+  return null;
+}
+
+/**
+ * Finds a site's sign-in form from any address on it: the page itself, else the site's own "Log
+ * in" or "Sign in" link, followed at most twice and never off the site's domain. Our code reads the
+ * page; nothing is typed. The reasons are the client's to read.
+ */
+export async function findLoginForm(tab: BrowserTab, address: string): Promise<FoundLogin> {
+  const start = urlHost(address);
+  if (!start) return { ok: false, reason: "that isn't a web address" };
+  const domain = siteDomain(start);
+  const onSite = (url: string) => {
+    const host = urlHost(url);
+    return host !== null && siteDomain(host) === domain;
+  };
+  try {
+    await tab.goto(address);
+  } catch {
+    return { ok: false, reason: "the page didn't open" };
+  }
+  for (let hop = 0; ; hop++) {
+    const here = tab.where ? await tab.where() : tab.url();
+    if (!onSite(here)) {
+      return { ok: false, reason: `the site sent us to ${urlHost(here) ?? "another site"}` };
+    }
+    if (await tab.has(PASSWORD_BOX)) {
+      const usernameField = await firstPresent(tab, USERNAME_BOXES);
+      if (!usernameField) {
+        return { ok: false, reason: "we found a password box but no username box" };
+      }
+      const submitButton = await firstPresent(tab, SIGN_IN_BUTTONS);
+      if (!submitButton) return { ok: false, reason: "we found no sign-in button" };
+      const u = /^(https?:\/\/[^/?#]+)([^?#]*)/.exec(here);
+      return {
+        ok: true,
+        loginUrl: u ? `${u[1]}${u[2] || "/"}` : here,
+        usernameField,
+        passwordField: PASSWORD_BOX,
+        submitButton,
+      };
+    }
+    if (hop >= LOGIN_HOPS) break;
+    const controls = tab.controls ? await tab.controls() : [];
+    const next = controls.find(
+      (c) => (c.kind === "link" || c.kind === "button") && SIGN_IN_WORDS.test(c.label),
+    );
+    if (!next) {
+      if (await firstPresent(tab, USERNAME_BOXES.slice(0, 9))) {
+        return {
+          ok: false,
+          reason: "this site asks for the username on a page of its own, before the password",
+        };
+      }
+      break;
+    }
+    try {
+      await tab.click(next.selector);
+    } catch {
+      break;
+    }
+  }
+  return { ok: false, reason: "we couldn't find a sign-in form on this site" };
 }

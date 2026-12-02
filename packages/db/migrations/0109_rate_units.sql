@@ -1,0 +1,6 @@
+ALTER TABLE "catalog_item" DROP CONSTRAINT "catalog_item_standard_uom_check";--> statement-breakpoint
+ALTER TABLE "price_observation" DROP CONSTRAINT "price_observation_standard_uom_check";--> statement-breakpoint
+ALTER TABLE "quote_line" DROP CONSTRAINT "quote_line_standard_uom_check";--> statement-breakpoint
+ALTER TABLE "catalog_item" ADD CONSTRAINT "catalog_item_standard_uom_check" CHECK ("catalog_item"."standard_uom" in ('sheet', 'board_foot', 'linear_foot', 'each', 'gallon', 'quart', 'day', 'hour', 'month', 'load'));--> statement-breakpoint
+ALTER TABLE "price_observation" ADD CONSTRAINT "price_observation_standard_uom_check" CHECK ("price_observation"."standard_uom" in ('sheet', 'board_foot', 'linear_foot', 'each', 'gallon', 'quart', 'day', 'hour', 'month', 'load'));--> statement-breakpoint
+ALTER TABLE "quote_line" ADD CONSTRAINT "quote_line_standard_uom_check" CHECK ("quote_line"."standard_uom" is null or "quote_line"."standard_uom" in ('sheet', 'board_foot', 'linear_foot', 'each', 'gallon', 'quart', 'day', 'hour', 'month', 'load'));

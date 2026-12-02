@@ -56,7 +56,7 @@ export function stepInRouteHandlers(app: Hono<AppEnv>): void {
       seen: {
         fingerprint,
         of: (row: InboxRow) =>
-          opsShownFingerprint(row, steppingIn(session.user.id), services.platform),
+          opsShownFingerprint(row, steppingIn(session.user.id), services.platform, fingerprint),
       },
     });
     afterwards(ctx, services, outcome, collect);

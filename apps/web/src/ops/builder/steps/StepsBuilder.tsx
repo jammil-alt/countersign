@@ -22,6 +22,7 @@ import {
   type OversightReview,
   type OversightSettings,
   oversightReviewOf,
+  processes,
   steps,
   triggerOnSchema,
   uuidv7,
@@ -61,7 +62,7 @@ import { useWorkflowCheck } from "./check";
 import { Drawer, DrawerTab } from "./Drawer";
 import { type BoxWords, boxWords, displayProcess } from "./display";
 import { fixFor, type IssueFix } from "./fixes";
-import type { SaveAsSkill, StepFormEnv } from "./form-kit";
+import type { HandoffChoice, SaveAsSkill, StepFormEnv } from "./form-kit";
 import { canRedo, canUndo, commit, redo, startHistory, undo } from "./history";
 import { type BuilderIssue, canPublish, issuesByStep, publishSummary } from "./issues";
 import {
@@ -84,7 +85,7 @@ import { SupervisorControl, SupervisorField, supervisorMarks } from "./Superviso
 import { statusesFor, stepCounts } from "./status";
 import { guardedSuggestion, type SuggestFn, suggestBody, withStep } from "./suggest";
 import { TryPanel } from "./TryPanel";
-import type { Step, StepKind, Workflow } from "./types";
+import type { Field, Step, StepKind, Workflow } from "./types";
 import { forgetKept, keptToOffer, readKept, useKeepUnsaved, useLeaveGuard } from "./unsaved";
 import { hasWrittenSteps, withStepSkillPins } from "./written";
 
@@ -186,7 +187,12 @@ export default function StepsBuilder(props: StepsBuilderProps) {
       people={people}
       handoffAgents={(handoff.data?.agents ?? [])
         .filter((a) => a.slug !== props.agent.slug)
-        .map((a) => ({ slug: a.slug, name: a.name }))}
+        .map((a) => ({
+          slug: a.slug,
+          name: a.name,
+          steps: a.steps.map((st) => ({ id: st.id, name: st.name })),
+          outputs: a.outputs ?? [],
+        }))}
       frame={frame}
     />
   );
@@ -197,7 +203,7 @@ function Body(
     start: Workflow;
     catalog: ReturnType<typeof useStepsCatalog>;
     people: People;
-    handoffAgents: readonly { slug: string; name: string }[];
+    handoffAgents: readonly HandoffChoice[];
     frame(child: ReactNode, withAbove?: boolean): ReactNode;
   },
 ) {
@@ -210,6 +216,19 @@ function Body(
     () =>
       (props.bundle as { workflows: { slug: string; name: string; enabled?: boolean }[] })
         .workflows,
+    [props.bundle],
+  );
+  // Each of this agent's workflows with its declared outputs' fields, for a hand-off to `@self`.
+  const ownOutputs = useMemo(
+    () =>
+      (
+        props.bundle as { workflows: { slug: string; workflow?: { outputs?: unknown } }[] }
+      ).workflows.map((w) => ({
+        slug: w.slug,
+        outputs: processes.declaredOutputFields(
+          Array.isArray(w.workflow?.outputs) ? (w.workflow.outputs as never) : [],
+        ) as Field[],
+      })),
     [props.bundle],
   );
   // The workflow as stored: nothing is worked out or filled in as the page opens (staging,
@@ -385,7 +404,9 @@ function Body(
   const env = useMemo<StepFormEnv>(
     () => ({
       workflow,
-      uses: catalog.uses,
+      // A waiting Hand off hands on its target's declared outputs' fields (2026-12-01): another
+      // agent's, or for `@self` this agent's own workflow's, as the draft holds it.
+      uses: { ...catalog.uses, agents: props.handoffAgents, workflows: ownOutputs },
       trigger: triggerFields(workflow, catalog.events),
       people: props.people,
       suggest,
@@ -405,6 +426,7 @@ function Body(
       props.people,
       suggest,
       props.handoffAgents,
+      ownOutputs,
       saveAsSkill,
       agentModels,
       openedSteps,

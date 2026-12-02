@@ -13,8 +13,12 @@ import {
   emptyBrowserState,
   mayKeepSession,
   onLoginOrigin,
+  ownPinnedSite,
+  ownSiteProfile,
+  ownSiteSlug,
   signInAllowed,
   signInDecision,
+  siteDomain,
   siteTier,
   stricterLoosening,
   urlMatches,
@@ -391,5 +395,47 @@ describe("caps", () => {
         new Date("2026-11-05T09:00:00Z"),
       ),
     ).toEqual({ ok: true });
+  });
+});
+
+describe("a website a client adds itself (owner, 2026-12-01)", () => {
+  it("names its domain and slug", () => {
+    expect(siteDomain("www.aa.com")).toBe("aa.com");
+    expect(siteDomain("login.example.co.uk")).toBe("example.co.uk");
+    expect(ownSiteSlug("www.aa.com")).toBe("aa-com");
+  });
+
+  it("allows the whole site, is signed in once the password box goes, and stays blocked on a bank", () => {
+    const profile = ownSiteProfile({
+      loginUrl: "https://login.airline.test/signin",
+      usernameField: "#u",
+      passwordField: "#p",
+      submitButton: "#go",
+      person: true,
+    });
+    expect(profile.allow).toEqual(["https://airline.test/*", "https://login.airline.test/*"]);
+    expect(profile.login.signedIn).toEqual({ gone: "#p" });
+    expect(profile.login.secondFactor.kind).toBe("person");
+    const config = BrowserConnectionConfig.parse({
+      site: "airline-test",
+      siteVersionId: "0190f5e8-8a3c-7d6e-8f00-00000000eeee",
+      identity: null,
+      ownSite: { name: "Airline", profile },
+    });
+    expect(ownPinnedSite(config)).toMatchObject({
+      name: "Airline",
+      tier: "low",
+      slug: "airline-test",
+    });
+    const bank = ownSiteProfile({
+      loginUrl: "https://secure.chase.com/login",
+      usernameField: "#u",
+      passwordField: "#p",
+      submitButton: "#go",
+      person: false,
+    });
+    expect(ownPinnedSite({ ...config, ownSite: { name: "Bank", profile: bank } })?.tier).toBe(
+      "blocked",
+    );
   });
 });

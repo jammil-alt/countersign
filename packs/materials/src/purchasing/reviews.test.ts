@@ -9,7 +9,7 @@ import { createTestDatabase, databaseAvailable, type TestDatabase } from "@count
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MATERIALS_REPORTS, MATERIALS_REVIEWS } from "../api";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
-import { type PackTool, packToolContext } from "../tools";
+import { catalogCreateItem, type PackTool, packToolContext } from "../tools";
 import {
   catalogMatchText,
   quoteChosen,
@@ -53,20 +53,9 @@ describe.skipIf(!online)("the Purchasing area's cards and page (database)", () =
     db = createDb(url.toString(), { max: 2 });
     A = await insertShop(t.db, "Millwork A");
     B = await insertShop(t.db, "Millwork B");
-    // One catalog item, made by the backfill's rules from a first request.
-    const v = await A.vendor("Keystone Lumber");
-    await A.qboBill({
-      id: "9",
-      vendorId: v,
-      date: "2026-10-01",
-      lines: [{ id: "1", item: "Ply", description: BB, qty: 1, unitPrice: 60 }],
-    });
-    const { backfillFromBills } = await import("./backfill");
-    await backfillFromBills(
-      db,
-      { tenantId: A.tenantId, agentVersionId: A.agentVersionId, runId: null, testRun: false },
-      { from: "2026-10-01", to: "2026-10-31" },
-    );
+    // One catalog item (DQ-003: Backfill from bills no longer makes one).
+    await A.vendor("Keystone Lumber");
+    await call(catalogCreateItem, { description: BB });
     item = (await call(catalogMatchText, { descriptions: [BB] })).lines[0].catalogItemId;
   });
   afterAll(async () => {
@@ -140,6 +129,9 @@ describe.skipIf(!online)("the Purchasing area's cards and page (database)", () =
   it("takes a person's vendor choice among this request's received quotes, which the run reads", async () => {
     const k = await A.vendor("Keystone Lumber");
     const n = await A.vendor("Northline Plywood");
+    // Both carry the plywood, so both are asked about it.
+    await A.carries(k, item, BB);
+    await A.carries(n, item, BB);
     const rfq = await call(quoteCreate, { requestId, vendorIds: [k, n] });
     quotes = Object.fromEntries(rfq.quotes.map((q: J) => [q.vendorName, q.id]));
     for (const id of Object.values(quotes)) {

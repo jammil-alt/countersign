@@ -4,6 +4,7 @@
 // units without a conversion rule, so a line whose unit can't be converted is not recorded.
 
 import { type Decimal, dec } from "@countersign/core";
+import type { ParsedLine } from "../catalog/keys";
 import type { Attributes } from "../catalog/parsers";
 import type { StandardUom } from "../schema";
 
@@ -56,7 +57,37 @@ const SPELLINGS: Record<string, string> = {
   CAN: "container",
   DRUM: "container",
   KIT: "container",
+  // AP agents (2026-12-01): rates billed by time or by the load (rentals, labour, haulage).
+  DAY: "day",
+  DAYS: "day",
+  DY: "day",
+  HR: "hour",
+  HRS: "hour",
+  HOUR: "hour",
+  HOURS: "hour",
+  MO: "month",
+  MOS: "month",
+  MTH: "month",
+  MONTH: "month",
+  MONTHS: "month",
+  LOAD: "load",
+  LOADS: "load",
+  LD: "load",
 };
+
+/** The units a rate is billed in, kept as an `other` item's standard unit when its line states one. */
+const RATE_UOMS: ReadonlySet<StandardUom> = new Set(["day", "hour", "month", "load"]);
+
+// DECISION: an `other` item (freight, fees, rentals, services) has no unit in its description to
+// read, so the unit its first line was billed in decides: a day, an hour, a month or a load is kept
+// as its standard unit, so its prices compare per day or hour (invariant 7); any other unit, or
+// none, stays `each` as before. Items already in the catalog keep theirs.
+/** A parsed line with an `other` item's standard unit taken from the unit it was billed in. */
+export function withBilledUnit(parsed: ParsedLine, uomRaw: string | null | undefined): ParsedLine {
+  if (parsed.category !== "other") return parsed;
+  const unit = readUom(uomRaw) as StandardUom | null;
+  return unit && RATE_UOMS.has(unit) ? { ...parsed, standardUom: unit } : parsed;
+}
 
 // A box, a case and a carton are all a `pack` to the conversion table, but not the same pack: the
 // word a vendor wrote, in one spelling, tells a vendor's box from its case.

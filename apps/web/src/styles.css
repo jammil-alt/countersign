@@ -143,7 +143,9 @@
  * component CSS clears outlines and draws its own on buttons, choices and fields; everything else
  * (links, nav items, tabs, cards that open something) gets the ring here. Unlayered, so it wins.
  * A conversation's box shows focus on its frame (`.ui-chat-composer__box:focus-within`), so its
- * bare text box draws no second ring inside it (2026-11-21). */
+ * bare text box draws no second ring inside it (2026-11-21). An element only code focuses
+ * (`tabindex="-1"`: a side sheet's title, so a screen reader starts there) gets none: staging,
+ * 2026-12-01, Sloan's panel opened with its name boxed. */
 :focus-visible:where(
   :not(
     .ds-btn,
@@ -154,7 +156,8 @@
     .ds-textarea,
     .dt-sort,
     .ui-search__input,
-    .ui-chat-input--bare
+    .ui-chat-input--bare,
+    [tabindex="-1"]
   )
 ) {
   outline: 2px solid var(--focus-ring);

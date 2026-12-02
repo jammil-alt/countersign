@@ -4,7 +4,7 @@
 // then the vendor catalog (a vendor item's SKU or name, docs/plan.md §1.189), then the attribute
 // rules over the candidates. A description the rules aren't sure of comes back
 // with its candidates, never guessed. No model is called here, and nothing is written unless the
-// caller asks for a new item to be created (the backfill).
+// caller asks for a new item to be created.
 
 import { type Tx, vendor } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
@@ -265,7 +265,8 @@ export async function matchText(
       confidence: RULE_CONFIDENCE.exact,
     };
   }
-  if (input.create && possible.length === 0 && parsed.complete && parsed.category !== "other") {
+  const isNew = possible.length === 0 && parsed.complete && parsed.category !== "other";
+  if (input.create && isNew) {
     const made = await createItem(tx, tenantId, parsed, input.create);
     return {
       ...base,

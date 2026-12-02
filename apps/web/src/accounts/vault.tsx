@@ -3,7 +3,12 @@
 // secret), and each agent that can use it with what. The client admin enters a login (write-only),
 // sets a website login up, tightens or revokes an agent's access (never loosens: only we do), and
 // disconnects; a client user sees all of it read-only. The API enforces the same rules.
-import type { GrantLimits, PermissionLevel, Verb } from "@countersign/core";
+import {
+  type GrantLimits,
+  normalizePhone,
+  type PermissionLevel,
+  type Verb,
+} from "@countersign/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { isApiError, type ResponseOf } from "../api/client";
 import { apiRoutes } from "../api/routes";
@@ -16,7 +21,8 @@ import { ReleaseSection } from "../portal/screens/AccessRelease";
 import { shortTime } from "../runs/format";
 import { AgentBadge } from "../ui/badges";
 import { Field, Select, TextInput } from "../ui/forms";
-import { Badge, Button, ErrorNotice } from "../ui/primitives";
+import { Badge, Button, CardGo, ErrorNotice } from "../ui/primitives";
+import { SideSheet } from "../ui/sheet";
 import { StatusChip } from "../ui/status";
 
 export type VaultView = ResponseOf<typeof apiRoutes.portalAccess>;
@@ -136,6 +142,19 @@ export function VaultCard({
     .slice()
     .sort((a, b) => Number(b.slug === site) - Number(a.slug === site));
   const setups = view.canEdit ? view.setup : [];
+  // Staging, 2026-12-01: "make these cards and then side modals for whatever is needed". Each site
+  // and tool to set up is a card; its form opens in a side sheet (a site chosen from its "Enter a
+  // login" opens at once).
+  const [form, setForm] = useState<{ site: string } | { setup: string } | null>(() =>
+    site ? { site } : null,
+  );
+  const openSite = form && "site" in form ? offers.find((o) => o.slug === form.site) : undefined;
+  const openSetup =
+    form && "setup" in form ? setups.find((x) => x.connector === form.setup) : undefined;
+  const saved = () => {
+    setForm(null);
+    onChanged();
+  };
   return (
     <div className="ds-card" data-testid="vault-card">
       <div className="ui-card__head">
@@ -160,35 +179,54 @@ export function VaultCard({
           className="flex flex-col gap-5 border-t border-line px-6 py-4"
           data-testid="vault-add-panel"
         >
+          <AddOwnSiteCard onSaved={onChanged} />
           {offers.length > 0 ? (
             <section data-testid="vault-browser-setup" className="flex flex-col gap-3">
               <h3 className="eyebrow text-ink-muted">{t("vault.browser.setupTitle")}</h3>
               <p className="text-sm text-ink-muted">{t("vault.browser.setupHint")}</p>
-              {offers.map((s) => (
-                <BrowserSetupCard
-                  key={s.slug}
-                  site={s}
-                  chosen={s.slug === site}
-                  onSaved={onChanged}
-                />
-              ))}
+              <div className="ui-cols ui-cols--3">
+                {offers.map((o) => (
+                  <SetupTile
+                    key={o.slug}
+                    name={o.name}
+                    line={t(TIER_HELP[o.tier])}
+                    end={<TierBadge tier={o.tier} />}
+                    testId={`vault-tile-site-${o.slug}`}
+                    onOpen={() => setForm({ site: o.slug })}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
           {setups.length > 0 ? (
             <section data-testid="vault-setup" className="flex flex-col gap-3">
               <h3 className="eyebrow text-ink-muted">{t("vault.setupTitle")}</h3>
               <p className="text-sm text-ink-muted">{t("vault.setupHint")}</p>
-              {setups.map((s) => (
-                <SetupCard key={s.connector} setup={s} onSaved={onChanged} />
-              ))}
+              <div className="ui-cols ui-cols--3">
+                {setups.map((x) => (
+                  <SetupTile
+                    key={x.connector}
+                    name={x.name}
+                    connector={x.connector}
+                    line={x.description}
+                    testId={`vault-tile-setup-${x.connector}`}
+                    onOpen={() => setForm({ setup: x.connector })}
+                  />
+                ))}
+              </div>
             </section>
           ) : null}
-          {offers.length === 0 && setups.length === 0 ? (
-            <p className="text-sm text-ink-muted" data-testid="vault-no-offers">
-              {t("accounts.vault.noOffers")}
-            </p>
-          ) : null}
         </div>
+      ) : null}
+      {openSite ? (
+        <SideSheet title={openSite.name} onClose={() => setForm(null)} testId="vault-sheet">
+          <BrowserSetupCard site={openSite} chosen bare onSaved={saved} />
+        </SideSheet>
+      ) : null}
+      {openSetup ? (
+        <SideSheet title={openSetup.name} onClose={() => setForm(null)} testId="vault-sheet">
+          <SetupCard setup={openSetup} bare onSaved={saved} />
+        </SideSheet>
       ) : null}
       {items.length === 0 ? (
         <p
@@ -214,7 +252,44 @@ export function VaultCard({
   );
 }
 
-/** One login in the vault: what it is, its state, who uses it; its details on request. */
+/** A site or tool to set up, as a card; its form opens in a side sheet. */
+function SetupTile({
+  name,
+  connector,
+  line,
+  end,
+  testId,
+  onOpen,
+}: {
+  name: string;
+  connector?: string;
+  line: string;
+  end?: ReactNode;
+  testId: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      data-testid={testId}
+      className="ds-card ui-cardlink flex min-w-0 items-start gap-3 p-4 text-left"
+    >
+      <ConnectorMark name={name} {...(connector ? { connector } : {})} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-ink">{name}</span>
+          {end}
+        </span>
+        <span className="line-clamp-2 text-sm text-ink-muted">{line}</span>
+      </span>
+      <CardGo />
+    </button>
+  );
+}
+
+/** One login in the vault: what it is, its state, who uses it; its details in a side sheet. */
 function VaultLogin({
   item,
   canEdit,
@@ -273,20 +348,27 @@ function VaultLogin({
           size="sm"
           variant="ghost"
           data-testid="vault-item-open"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
         >
-          {open ? t("accounts.vault.hideDetails") : t("accounts.vault.details")}
+          {t("accounts.vault.details")}
         </Button>
       </LoginEditor>
       {open ? (
-        <VaultDetails
-          item={item}
-          canEdit={canEdit}
-          people={people}
-          onChanged={onChanged}
-          withDisconnect
-        />
+        <SideSheet
+          title={item.name}
+          eyebrow={<VaultStateChip item={item} />}
+          onClose={() => setOpen(false)}
+          testId="vault-item-sheet"
+        >
+          <VaultDetails
+            item={item}
+            canEdit={canEdit}
+            people={people}
+            onChanged={onChanged}
+            withDisconnect
+          />
+        </SideSheet>
       ) : null}
     </div>
   );
@@ -359,19 +441,32 @@ export function LoginEditor({
   );
 }
 
-export function SetupCard({ setup, onSaved }: { setup: Setup; onSaved: () => void }) {
+export function SetupCard({
+  setup,
+  onSaved,
+  bare,
+}: {
+  setup: Setup;
+  onSaved: () => void;
+  /** In a side sheet: the sheet is its frame and says its name. */
+  bare?: boolean;
+}) {
   return (
     <div
       data-testid={`vault-setup-${setup.connector}`}
-      className="rounded-md border border-line p-4"
+      className={bare ? "flex flex-col gap-3" : "rounded-md border border-line p-4"}
     >
-      <div className="mb-3 flex items-start gap-3">
-        <ConnectorMark name={setup.name} connector={setup.connector} />
-        <div className="min-w-0">
-          <p className="font-medium text-ink">{setup.name}</p>
-          <p className="text-sm text-ink-muted">{setup.description}</p>
+      {bare ? (
+        <p className="text-sm text-ink-muted">{setup.description}</p>
+      ) : (
+        <div className="mb-3 flex items-start gap-3">
+          <ConnectorMark name={setup.name} connector={setup.connector} />
+          <div className="min-w-0">
+            <p className="font-medium text-ink">{setup.name}</p>
+            <p className="text-sm text-ink-muted">{setup.description}</p>
+          </div>
         </div>
-      </div>
+      )}
       <CredentialForm
         connector={setup.connector}
         fields={setup.fields.map((f) => ({ ...f, hint: f.hint ?? null, value: null }))}
@@ -406,11 +501,14 @@ function setupError(error: unknown, authenticator: boolean, t: I18n["t"]): unkno
 export function BrowserSetupCard({
   site,
   chosen = false,
+  bare,
   onSaved,
 }: {
   site: SiteOffer;
   /** Opened from this site's "Enter a login": marked, scrolled to and focused. */
   chosen?: boolean;
+  /** In a side sheet: the sheet is its frame and says its name and tier. */
+  bare?: boolean;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
@@ -426,8 +524,14 @@ export function BrowserSetupCard({
   const [authenticator, setAuthenticator] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [phone, setPhone] = useState("");
   const needsAuthenticator = site.secondFactor === "totp";
-  const ready = confirmed && (!needsAuthenticator || authenticator.trim().length > 0);
+  const needsPhone = site.secondFactor === "person";
+  const personPhone = needsPhone ? normalizePhone(phone) : null;
+  const ready =
+    confirmed &&
+    (!needsAuthenticator || authenticator.trim().length > 0) &&
+    (!needsPhone || personPhone !== null);
 
   async function setUp() {
     setBusy(true);
@@ -437,6 +541,7 @@ export function BrowserSetupCard({
         body: {
           site: site.slug,
           ...(needsAuthenticator ? { authenticator: authenticator.trim() } : {}),
+          ...(personPhone ? { personPhone } : {}),
         },
       });
       setAuthenticator("");
@@ -453,15 +558,23 @@ export function BrowserSetupCard({
       ref={cardRef}
       data-testid={`vault-browser-offer-${site.slug}`}
       data-chosen={chosen ? "true" : undefined}
-      className={`rounded-md border p-4 ${chosen ? "border-slate" : "border-line"}`}
+      className={
+        bare ? undefined : `rounded-md border p-4 ${chosen ? "border-slate" : "border-line"}`
+      }
     >
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 items-start gap-3">
-          <ConnectorMark name={site.name} />
-          <p className="font-medium text-ink">{site.name}</p>
+      {bare ? (
+        <div className="mb-2">
+          <TierBadge tier={site.tier} />
         </div>
-        <TierBadge tier={site.tier} />
-      </div>
+      ) : (
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start gap-3">
+            <ConnectorMark name={site.name} />
+            <p className="font-medium text-ink">{site.name}</p>
+          </div>
+          <TierBadge tier={site.tier} />
+        </div>
+      )}
       <p className="mb-3 text-sm text-ink-muted">{t(TIER_HELP[site.tier])}</p>
       {needsAuthenticator ? (
         <Field label={t("vault.browser.authenticator")} hint={t("vault.browser.authenticatorHint")}>
@@ -471,6 +584,17 @@ export function BrowserSetupCard({
             autoComplete="off"
             value={authenticator}
             onChange={(e) => setAuthenticator(e.target.value)}
+          />
+        </Field>
+      ) : null}
+      {needsPhone ? (
+        <Field label={t("vault.browser.personPhone")} hint={t("vault.browser.personPhoneHint")}>
+          <TextInput
+            data-testid="vault-browser-person-phone"
+            type="tel"
+            autoComplete="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
           />
         </Field>
       ) : null}
@@ -503,6 +627,187 @@ export function BrowserSetupCard({
           {t("vault.browser.setUp")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A website the client adds itself (owner, 2026-12-01): its name, any address on it and, when the
+ * site texts a code, the client's mobile. Our code finds the sign-in page; when it can't, the
+ * reason in plain words and "Send it to us", which reaches the Mezonas lead as a request.
+ */
+export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
+  const { t } = useI18n();
+  const api = useApiClient();
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const personPhone = phone.trim() ? normalizePhone(phone) : null;
+  const ready =
+    confirmed &&
+    name.trim().length > 0 &&
+    address.trim().length > 2 &&
+    (!phone.trim() || personPhone);
+
+  async function add() {
+    setBusy(true);
+    setFailed(null);
+    setSent(false);
+    try {
+      await api.call(apiRoutes.portalAddBrowserSite, {
+        body: {
+          name: name.trim(),
+          address: address.trim(),
+          ...(personPhone ? { personPhone } : {}),
+        },
+      });
+      setName("");
+      setAddress("");
+      setPhone("");
+      setConfirmed(false);
+      onSaved();
+    } catch (e) {
+      setFailed(isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendToUs() {
+    try {
+      await api.call(apiRoutes.portalRaiseRequest, {
+        body: {
+          kind: "idea",
+          subject: t("vault.own.subject", { site: name.trim() || address.trim() }).slice(0, 200),
+          text: `${address.trim()}\n${failed ?? ""}`.slice(0, 2000),
+        },
+      });
+      setSent(true);
+    } catch {
+      setFailed(t("vault.own.unavailable"));
+    }
+  }
+
+  return (
+    <section
+      data-testid="vault-own-site"
+      className="flex flex-col gap-3 rounded-md border border-line p-4"
+    >
+      <h3 className="eyebrow text-ink-muted">{t("vault.own.title")}</h3>
+      <p className="text-sm text-ink-muted">{t("vault.own.hint")}</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label={t("vault.own.name")}>
+          <TextInput
+            data-testid="vault-own-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <Field label={t("vault.own.address")} hint={t("vault.own.addressHint")}>
+          <TextInput
+            data-testid="vault-own-address"
+            type="url"
+            inputMode="url"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+          />
+        </Field>
+      </div>
+      <Field label={t("vault.own.phone")} hint={t("vault.browser.personPhoneHint")}>
+        <TextInput
+          data-testid="vault-own-phone"
+          type="tel"
+          autoComplete="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-sm text-ink">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-slate"
+          data-testid="vault-own-confirm"
+          checked={confirmed}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        {t("vault.browser.confirm")}
+      </label>
+      {failed ? (
+        <div className="flex flex-col gap-2 text-sm" data-testid="vault-own-failed" role="alert">
+          <p className="text-risk-ink">{t("vault.own.failed", { reason: failed })}</p>
+          {sent ? (
+            <p className="text-ink-muted" data-testid="vault-own-sent">
+              {t("vault.own.sent")}
+            </p>
+          ) : (
+            <div>
+              <Button size="sm" data-testid="vault-own-send" onClick={() => void sendToUs()}>
+                {t("vault.own.sendToUs")}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      <div>
+        <Button
+          data-testid="vault-own-add"
+          variant="primary"
+          disabled={!ready || busy}
+          onClick={() => void add()}
+        >
+          {busy ? t("vault.own.finding") : t("vault.own.add")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * "Check the login": one real sign-in and sign-out now, so a wrong password, a code or a page the
+ * site added shows here and not in an agent's run (owner, 2026-12-01).
+ */
+function CheckLogin({ connectionId }: { connectionId: string }) {
+  const { t } = useI18n();
+  const api = useApiClient();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; words: string } | null>(null);
+
+  async function check() {
+    setBusy(true);
+    setResult(null);
+    try {
+      await api.call(apiRoutes.portalCheckBrowserLogin, { params: { connectionId } });
+      setResult({ ok: true, words: t("vault.browser.checked") });
+    } catch (e) {
+      setResult({
+        ok: false,
+        words: t("vault.own.failed", {
+          reason: isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable"),
+        }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3" data-testid="vault-browser-check">
+      <Button size="sm" disabled={busy} onClick={() => void check()}>
+        {busy ? t("vault.browser.checking") : t("vault.browser.check")}
+      </Button>
+      {result ? (
+        <span
+          className={`text-sm ${result.ok ? "text-positive" : "text-risk-ink"}`}
+          data-testid="vault-browser-check-result"
+          role={result.ok ? "status" : "alert"}
+        >
+          {result.words}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -577,6 +882,7 @@ function BrowserDetails({
           ? ` · ${t("vault.browser.version", { version: browser.siteVersion })}`
           : ""}
       </p>
+      {canEdit && item.secret.set ? <CheckLogin connectionId={item.connectionId} /> : null}
       {/* Why it stopped is on the login's row (VaultLogin), always in view. */}
       {editing ? (
         <div className="flex flex-col gap-2" data-testid="vault-browser-stricter">

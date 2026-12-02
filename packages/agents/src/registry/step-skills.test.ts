@@ -1,11 +1,12 @@
 // Rules and AI written in a step, stored behind it as a skill; Save as skill (stream F). Pure
 // checks first, then against a real database as cs_worker.
 
-import type { steps } from "@countersign/core";
+import type { SkillDefinition, steps } from "@countersign/core";
 import { skill, skillVersion } from "@countersign/db";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { createHarness, type Harness } from "../log/harness.test-helper";
+import { documentInputFields } from "../runtime/documents";
 import { resolveCustomSkill } from "./skills";
 import {
   agentStepSkillPrefix,
@@ -92,6 +93,28 @@ describe("what a step writes in itself", () => {
     });
     expect(a.model).toBeTruthy();
     expect(stepSkillDefinition(rulesStep({ rules: { rows: [] } }), text)).toBeNull();
+  });
+
+  it("reads the document its input names into its own fields, when done by AI (DQ-006)", () => {
+    const text = { id: "custom:s", name: "S", description: "S", category: "c" };
+    const w9 = aiStep({
+      input: { documentId: "{{steps.get.output.documentId}}", vendor: "{{trigger.vendor}}" },
+      ai: { text: "Read the W-9: the legal name and the tax id, as printed." },
+      output: [
+        { name: "legalName", type: "text", required: false },
+        { name: "taxId", type: "text", required: false },
+      ],
+    });
+    const def = stepSkillDefinition(w9, text) as SkillDefinition;
+    expect(documentInputFields(def)).toEqual(["documentId"]);
+    expect(Object.keys((def.output as { properties: object }).properties)).toEqual([
+      "legalName",
+      "taxId",
+    ]);
+    // No documentId, or Rules: nothing is attached.
+    expect(documentInputFields(stepSkillDefinition(aiStep(), text) as SkillDefinition)).toEqual([]);
+    const rules = rulesStep({ input: { documentId: "{{trigger.documentId}}" } });
+    expect(documentInputFields(stepSkillDefinition(rules, text) as SkillDefinition)).toEqual([]);
   });
 
   it("writes the output fields as a schema, required ones listed", () => {

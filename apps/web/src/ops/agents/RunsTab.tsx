@@ -86,6 +86,19 @@ export function RunsTab({
   const range = periodRange(period);
   const tryIt = `${base}/workflows/${workflow}#try`;
 
+  // Staging, 2026-12-01: a test copy only test-runs, and the report counts live runs only (it
+  // refuses a test copy), so its page showed "We couldn't find this agent". It shows its runs.
+  if (agent.testCopy) {
+    return (
+      <div className="flex flex-col gap-6" data-testid="agent-runs-tab">
+        <p className="text-sm text-ink-muted" data-testid="agent-runs-test-copy">
+          A test copy only runs tests, so it has no report. Its test runs are below.
+        </p>
+        <RunsList agentId={agent.id} tryIt={tryIt} />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6" data-testid="agent-runs-tab">
       {build ? <BuildBanner build={build} /> : null}

@@ -145,7 +145,7 @@ import { signerFor } from "../storage";
 import { oneAskPerStep } from "./asks";
 import { createRunRow, dispatchEvents, dispatchingRunner, senseEmitter } from "./dispatch";
 // Hand off (owner, 2026-11-11): hand-off steps, and a handed-off run's entry step.
-import { handoffPort, handoffStart } from "./handoff";
+import { handoffPort, handoffStart, tellHandoffWaiter } from "./handoff";
 import type { RunInstances, RunParams } from "./instances";
 import { runMatchPort } from "./match";
 import { agentPort, dbInboxPort, dbStepLog, threadNotifyPort } from "./ports";
@@ -769,6 +769,8 @@ export async function executeRun(
       await tellFlowFixWaiter(deps.instances, params.trigger, info.id, result.status);
       // v0.25 (§10.26, build stage 4): a run the owner's call started tells the run that called it.
       await tellOwnerCaller(deps.instances, params.trigger, info.id, result.status);
+      // Hand off and wait (2026-12-01): a run a waiting hand-off started tells the run that waits.
+      await tellHandoffWaiter(deps.instances, params.trigger, info.id);
       // S2.1, §1.150: a person who wrote by email or text hears it that way too (best effort).
       if (couldNotAnswer && deps.notify) {
         await deliverSloanAnswer(

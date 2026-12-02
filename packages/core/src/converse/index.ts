@@ -121,6 +121,8 @@ export const ConverseLine = z.object({
   at: z.string().nullable(),
   /** The reach-out of our message; the raw record (or thread message) of theirs. */
   sourceId: z.string().nullable(),
+  /** Theirs: the documents their reply came with (a quote's PDF), ids only (owner, 2026-12-01). */
+  documents: z.array(z.string()).optional(),
 });
 export type ConverseLine = z.infer<typeof ConverseLine>;
 
@@ -139,8 +141,6 @@ export const ConverseOutput = z
     replies: z.number().int(),
     transcript: z.array(ConverseLine),
     sources: z.array(z.string()),
-    /** The replies' PDFs and images, stored as this client's documents, oldest first. */
-    documents: z.array(z.string()).optional(),
     reason: z.string().nullable(),
     costUsd: z.string(),
     /** A test run: the first message as it would have gone; nothing was sent. */
@@ -162,15 +162,26 @@ const Message = z.string().trim().min(1).max(CONVERSE_MESSAGE_MAX);
  * One turn's answer. No field names a recipient, a channel, an approval or a limit, so nothing the
  * person writes can change them (invariant 9).
  */
+/** A first email's subject, written by the model (owner, 2026-12-01: the goal read like spam). */
+const Subject = z.string().trim().min(1).max(120);
+
 export const ConverseAnswer = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("ask"), message: Message }),
-  z.strictObject({ action: z.literal("confirm"), message: Message, result: z.unknown() }),
+  z.strictObject({ action: z.literal("ask"), message: Message, subject: Subject.optional() }),
+  z.strictObject({
+    action: z.literal("confirm"),
+    message: Message,
+    result: z.unknown(),
+    subject: Subject.optional(),
+  }),
   z.strictObject({
     action: z.literal("done"),
     result: z.unknown(),
     // Staging, 2026-11-30 (R-69840d): a step that asks for no confirm still lost every `done`
     // without `confirmed` ("the answer doesn't fit"); left out, nobody confirmed.
     confirmed: z.boolean().default(false),
+    // Staging, 2026-12-01: a vendor that said it can't quote was handed to a person. A clear no is
+    // the person's answer: `refused` ends with a result that says so, with no confirm round.
+    refused: z.boolean().default(false),
     closing: Message.optional(),
   }),
   z.strictObject({ action: z.literal("give_up"), reason: z.string().trim().min(1).max(1000) }),
@@ -188,11 +199,25 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
         type: "string",
         enum: ["ask", "confirm", "done", "give_up"],
         description:
-          "ask: send `message` and wait for the reply. confirm: send `message` restating `result` and asking the person to confirm it. done: the goal is met (`result`, and whether the person `confirmed` it). give_up: you can't reach the goal (`reason`).",
+          "ask: send `message` and wait for the reply. confirm: send `message` restating `result` and asking the person to confirm it. done: the goal is met (`result`, and whether the person `confirmed` it), or the person clearly said they won't or can't do it (`refused`, and a `result` that says so). give_up: you can't reach the goal (`reason`).",
       },
       message: { type: "string", maxLength: CONVERSE_MESSAGE_MAX },
-      result: r,
+      subject: {
+        type: "string",
+        maxLength: 60,
+        description:
+          "With the first email only: its subject, a few plain words naming what it's about (e.g. Delivery address for Maple Court).",
+      },
+      result: {
+        ...r,
+        description: "Required with confirm and done: everything the goal asks for.",
+      },
       confirmed: { type: "boolean" },
+      refused: {
+        type: "boolean",
+        description:
+          "With done: true when the person clearly said they won't or can't do what the goal asks; `result` records that answer. Needs no confirm.",
+      },
       closing: {
         type: "string",
         maxLength: CONVERSE_MESSAGE_MAX,
@@ -206,14 +231,15 @@ export function converseTurnSchema(result: JsonSchema): Record<string, unknown> 
 
 /**
  * Whether `done` may end the conversation: with `confirm`, only right after a `confirm` message was
- * answered, and with `confirmed: true`. Null when it may, else why not.
+ * answered, and with `confirmed: true`; a clear refusal (`refused`) needs no confirm. Null when it
+ * may, else why not.
  */
 export function doneProblem(
   answer: Extract<ConverseAnswer, { action: "done" }>,
   needsConfirm: boolean,
   lastAsked: "ask" | "confirm" | null,
 ): string | null {
-  if (!needsConfirm) return null;
+  if (!needsConfirm || answer.refused) return null;
   if (lastAsked !== "confirm") return "confirm the result with the person before finishing";
   if (!answer.confirmed) return "the person hasn't confirmed the result";
   return null;

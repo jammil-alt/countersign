@@ -83,12 +83,16 @@ const latestSummary = sql<string | null>`(select ${stepRun.summary} from ${stepR
 
 export async function searchRuns(tx: Tx, scope: SearchScope, q: SearchText) {
   const p = likeContaining(q.text);
-  const matches: SQL[] = [ilike(agent.name, p), ilike(agent.serviceName, p)];
-  if (q.runTail) matches.push(sql`right(replace(${run.id}::text, '-', ''), 6) = ${q.runTail}`);
+  const byId = q.runTail ? sql`right(replace(${run.id}::text, '-', ''), 6) = ${q.runTail}` : null;
+  // Staging, 2026-12-01: "R-62ab9b" found that run and the run whose step handed off to it (its
+  // summary names it). A run's reference finds that run only; six bare characters may be words.
+  const reference = byId !== null && /^r-/i.test(q.text.trim());
+  const matches: SQL[] = reference ? [] : [ilike(agent.name, p), ilike(agent.serviceName, p)];
+  if (byId) matches.push(byId);
   // DECISION: the back office also matches workflows, errors and step summaries; the portal only
   // short ids and service names, since its timeline shows only client-visible steps and an
   // internal step's summary must not make a run turn up.
-  if (scope.surface === "ops") {
+  if (scope.surface === "ops" && !reference) {
     matches.push(
       ilike(run.workflowSlug, p),
       sql`${run.error}->>'reason' ilike ${p}`,

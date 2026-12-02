@@ -17,6 +17,7 @@ import {
   answerFields,
   automationSkillRef,
   CONTINUED_ON_DRAFT,
+  type ConverseLine,
   collectRefs,
   DEFAULT_APPROVAL,
   type DeliveredKind,
@@ -31,6 +32,8 @@ import {
   // Collect reports (owner, 2026-11-24): each link is a "Request info" step.
   FORMS_REQUEST_SKILL,
   flowFixTestEventType,
+  // Hand off and wait (2026-12-01)
+  handoffReplyEventType,
   isoToday,
   isPlainObject,
   LEAD_ASSIGNEE,
@@ -54,6 +57,7 @@ import {
   type OwnerCheckReason,
   // R6
   type OwnerWatchedStep,
+  ownerAllowedActions,
   ownerCallAnswer,
   ownerCallEventType,
   ownerStepApproval,
@@ -87,6 +91,7 @@ import {
   ownerAfterSuccess,
   ownerErrorKey,
   ownerReviewsFailureOf,
+  ownerStepInput,
 } from "./oversight";
 import {
   type AgentPort,
@@ -100,6 +105,7 @@ import {
   conversationEventType,
   type FlowFixPort,
   type HandoffPort,
+  type HandoffReply,
   type HoursAnswer,
   type HoursPort,
   type InboxPort,
@@ -379,7 +385,7 @@ interface WorkOptions {
   /** The step model: a Loop's goal, reads and limits, for the runtime's loop (§8). */
   loop?: StepLoop;
   /** The step's row kind: the engine step's own (its port view of a write is an `action`). */
-  nodeType: "read" | "skill" | "write";
+  nodeType: "read" | "skill" | "write" | "conversation";
   // R6
   /** The step the owner watches. */
   watched: OwnerWatchedStep;
@@ -409,7 +415,17 @@ interface WorkOptions {
    * (`Executor.restsOnUnwritten`). Absent: none, and the step runs as in a live run.
    */
   afterUnwritten?: readonly string[];
+  /**
+   * A step that isn't a skill or action (a conversation): how the owner's loop runs it again, in
+   * place of `Executor.attempt`. Throws as an attempt does; the loop turns that into `thrown`.
+   */
+  rerun?: (retry: AttemptRetry) => Promise<Attempt>;
+  /** A conversation that stopped part-way: what was said so far, for the owner's review. */
+  transcript?: () => readonly ConverseLine[] | undefined;
 }
+
+/** A step the owner's loop (`Executor.overseen`) runs: a skill or action step, or a conversation. */
+type OverseenStep = SkillStep | ActionStep | processes.ConversationStep;
 
 /** What `Executor.work` comes back with: the step ran on, or why it didn't (wave 5). */
 type WorkDone =
@@ -514,6 +530,18 @@ function attemptOutcomeOf(a: Attempt | { thrown: unknown }): OwnerCheckAttempt {
 
 function withDiagnosis(diagnosis: string | undefined): { diagnosis?: string } {
   return diagnosis === undefined ? {} : { diagnosis };
+}
+
+/** A conversation that stopped part-way and may be taken up again: the owner's to review. */
+function stopsPartWay(r: ConversationResult): boolean {
+  return r.status === "failed" && r.declined !== true && r.resumable === true;
+}
+
+/** A review's transcript, when there is one: lines only (`OversightRequest.transcript`). */
+function transcriptOf(lines: readonly ConverseLine[] | undefined): {
+  transcript?: readonly ConverseLine[];
+} {
+  return lines && lines.length > 0 ? { transcript: lines } : {};
 }
 
 /**
@@ -822,6 +850,25 @@ function timeoutOf(deadline: processes.Deadline, dueAt: string): Duration {
 /** A deadline's `ifNoAnswer`, `stop` when the stored step left it out. */
 function thenOf(d: processes.Deadline | undefined): processes.DeadlineThen {
   return d?.ifNoAnswer ?? "stop";
+}
+
+/** The shortest slice a waiting hand-off waits before it reads the run it started again. */
+const HANDOFF_SLICE_MS = 15 * 60_000;
+/** At most this many slices, so a long wait stays a few dozen durable steps. */
+const HANDOFF_MAX_SLICES = 48;
+
+// DECISION: a waiting hand-off reads the run it started again at least every 15 minutes, or
+// every 1/48 of its wait when that is longer (a day's wait: every 30 minutes), so a lost wake
+// costs at most one slice and a long wait at most 96 durable steps.
+/** A waiting hand-off's `after`, as the timeouts of its slices, in order; they add up to it. */
+export function handoffWaitSlices(after: Duration): Duration[] {
+  const total = parseDuration(after);
+  const slice = Math.max(HANDOFF_SLICE_MS, Math.ceil(total / HANDOFF_MAX_SLICES / 1000) * 1000);
+  const out: Duration[] = [];
+  for (let left = total; left > 0; left -= slice) {
+    out.push(`${Math.ceil(Math.min(slice, left) / 1000)} seconds` as Duration);
+  }
+  return out.length > 0 ? out : [after];
 }
 
 class Executor {
@@ -3546,54 +3593,143 @@ class Executor {
       },
       this.ctx.stepConfig,
     );
-    let result: ConversationResult = started.result;
-    for (let n = 1; result.status === "pending"; n++) {
-      // Check before waiting, as for an inbox item: it may have moved on while the run wasn't
-      // listening (a replay after a restart reads the stored result above). A call without a
-      // wake only reports where the conversation is; still pending, it is what the run waits on
-      // (its event, its wake time) and what the step's row says it waits for.
-      result = await this.runner.do(
-        `${name}:check:${n}`,
-        async () => {
-          const now = await port.conversation(started.request);
-          await waiting(started.stepRunId, now);
-          return now;
-        },
-        this.ctx.stepConfig,
-      );
-      if (result.status !== "pending") break;
-      const type =
-        result.waitFor ??
-        (result.conversationId ? conversationEventType(result.conversationId) : null);
-      if (!type) throw new Error("the conversation has nothing to wait on");
-      // The deadline, or the engine's own wake time if sooner (a reply's wait).
-      const wakeAt = result.wakeAt ?? null;
-      const deadlineFirst = wakeAt === null || Date.parse(started.dueAt) <= Date.parse(wakeAt);
-      let wake: NonNullable<ConversationRequest["wake"]>;
-      try {
-        const event = await this.runner.waitForEvent(`${name}:wait:${n}`, {
-          type,
-          timeout: untilDue(deadlineFirst ? started.dueAt : (wakeAt as string)),
-        });
-        wake = event.payload === undefined ? {} : { payload: event.payload };
-      } catch (error) {
-        if (!isWaitTimeout(error)) throw error;
-        wake = deadlineFirst ? { deadlinePassed: true } : { timedOut: true };
+    // Until it ends: each wait under `at` (the step's name, or a retry's own `${name}:r<seq>`).
+    const talk = async (first: ConversationResult, at: string): Promise<ConversationResult> => {
+      let result = first;
+      for (let n = 1; result.status === "pending"; n++) {
+        // Check before waiting, as for an inbox item: it may have moved on while the run wasn't
+        // listening (a replay after a restart reads the stored result above). A call without a
+        // wake only reports where the conversation is; still pending, it is what the run waits on
+        // (its event, its wake time) and what the step's row says it waits for.
+        result = await this.runner.do(
+          `${at}:check:${n}`,
+          async () => {
+            const now = await port.conversation(started.request);
+            await waiting(started.stepRunId, now);
+            return now;
+          },
+          this.ctx.stepConfig,
+        );
+        if (result.status !== "pending") break;
+        const type =
+          result.waitFor ??
+          (result.conversationId ? conversationEventType(result.conversationId) : null);
+        if (!type) throw new Error("the conversation has nothing to wait on");
+        // The deadline, or the engine's own wake time if sooner (a reply's wait).
+        const wakeAt = result.wakeAt ?? null;
+        const deadlineFirst = wakeAt === null || Date.parse(started.dueAt) <= Date.parse(wakeAt);
+        let wake: NonNullable<ConversationRequest["wake"]>;
+        try {
+          const event = await this.runner.waitForEvent(`${at}:wait:${n}`, {
+            type,
+            timeout: untilDue(deadlineFirst ? started.dueAt : (wakeAt as string)),
+          });
+          wake = event.payload === undefined ? {} : { payload: event.payload };
+        } catch (error) {
+          if (!isWaitTimeout(error)) throw error;
+          wake = deadlineFirst ? { deadlinePassed: true } : { timedOut: true };
+        }
+        result = await this.runner.do(
+          `${at}:result:${n}`,
+          async () => {
+            const next = await port.conversation({ ...started.request, wake });
+            await waiting(started.stepRunId, next);
+            return next;
+          },
+          this.ctx.stepConfig,
+        );
+        // The deadline passed: whatever the port says, the step stops waiting.
+        if (wake.deadlinePassed && result.status === "pending") {
+          result = { ...result, status: "no_answer" };
+        }
       }
-      result = await this.runner.do(
-        `${name}:result:${n}`,
-        async () => {
-          const next = await port.conversation({ ...started.request, wake });
-          await waiting(started.stepRunId, next);
-          return next;
-        },
-        this.ctx.stepConfig,
-      );
-      // The deadline passed: whatever the port says, the step stops waiting.
-      if (wake.deadlinePassed && result.status === "pending") {
-        result = { ...result, status: "no_answer" };
-      }
+      return result;
+    };
+    // Owner, 2026-12-01: the owner is the first pass on a failure. A conversation that stopped
+    // part-way goes to the owner before the run fails (the work steps' loop, `overseen`): a
+    // `retry` takes it up again where it stopped, in the same conversation with the same person
+    // and thread, its failed turn tried again and nothing already sent sent again (the engine
+    // carries on from its rows; each message is keyed). It is never run with a new input.
+    let latest: ConversationResult = started.result;
+    const attemptOf = (r: ConversationResult): Attempt => {
+      latest = r;
+      return {
+        stepRunId: started.stepRunId,
+        outcome: stopsPartWay(r)
+          ? { kind: "failed", error: r.summary || "the conversation failed" }
+          : { kind: "done", output: r },
+        rejected: false,
+      };
+    };
+    const reviewed: processes.ConversationStep = started.request.step;
+    const opts: WorkOptions = {
+      nodeType: "conversation",
+      watched: reviewed,
+      // Asked again with a wake, the engine moves it on from its rows: the failed turn again.
+      rerun: async (retry) => {
+        const again = await this.runner.do(
+          `${name}:retry:${retry.seq}`,
+          async () => {
+            const next = await port.conversation({ ...started.request, wake: {} });
+            await waiting(started.stepRunId, next);
+            return next;
+          },
+          this.ctx.stepConfig,
+        );
+        return attemptOf(await talk(again, `${name}:r${retry.seq}`));
+      },
+      transcript: () => (stopsPartWay(latest) ? latest.transcript : undefined),
+    };
+    let last: Attempt | { thrown: unknown };
+    try {
+      last = attemptOf(await talk(started.result, name));
+    } catch (error) {
+      if (error instanceof RunEnd) throw error;
+      last = { thrown: error };
     }
+    let diagnosis: string | undefined;
+    // DECISION: only a conversation that stopped part-way (or whose wait broke) is reviewed; one
+    // the contact or the gate ended (declined, nothing could be sent, no answer) is their answer
+    // and goes as before, and one that ended well isn't reviewed here.
+    if (failedAttempt(last) && this.oversees(opts)) {
+      const done = await this.overseen(reviewed, name, frame, ownerStepApproval(reviewed), opts, {
+        attempt: last,
+        conversation: [],
+        seq: 1,
+        attempts: 0,
+        input: ownerStepInput(reviewed),
+        keyNode: name,
+      });
+      if (done.kind === "skipped") {
+        // A person the owner asked said no, and the step's `onReject` is `continue`: the run goes
+        // on without it (`overseen` marked the row skipped), as after a person's no in it.
+        this.record(frame, step, null, { outcome: "declined" });
+        return;
+      }
+      diagnosis = done.diagnosis;
+      if (done.kind === "cancelled") {
+        throw new RunEnd({
+          status: "cancelled",
+          reason: done.reason,
+          nodeId: name,
+          ...withDiagnosis(diagnosis),
+        });
+      }
+      last = done.kind === "thrown" ? { thrown: done.error } : done.attempt;
+    }
+    if ("thrown" in last) {
+      if (diagnosis === undefined) throw last.thrown;
+      const reason = message(last.thrown);
+      await this.recordFailure(step, name, reason);
+      throw new RunEnd({
+        status: "failed",
+        reason,
+        nodeId: name,
+        errorKey: this.errorKeyOf(step, reason),
+        diagnosis,
+      });
+    }
+    const result: ConversationResult = latest;
     // What it found is handed on under its own names too (staging, 2026-11-27: a v5 Contact step
     // says its output is `answers`, the fields it finds, but they were only under `found`, so a
     // step reading `answers` got nothing). The conversation's own fields win a clash.
@@ -3607,8 +3743,9 @@ class Executor {
       found: result.found,
       summary: result.summary,
       conversationId: result.conversationId,
-      documents: result.documents ?? [],
       ...(result.sources?.length ? { sources: result.sources } : {}),
+      // Owner, 2026-12-01 (R-cea57b): the documents they sent, for a later step to read.
+      ...(result.documents?.length ? { documents: result.documents } : {}),
     };
     if (result.declined === true) {
       // A message wasn't approved, or a person ended it: the step's approval `onReject`.
@@ -3650,6 +3787,7 @@ class Executor {
         status: "failed",
         reason: result.summary || "conversation failed",
         nodeId: name,
+        ...withDiagnosis(diagnosis),
       });
     }
     if (result.status === "no_answer") {
@@ -4621,20 +4759,25 @@ class Executor {
   /**
    * A hand-off step: its input resolved over this run, then another agent's run started at the
    * step it names, with that input (the port: same client, started, not this agent, at most three
-   * handoffs deep). It doesn't wait: the run it starts is its own. A test run starts nothing and
-   * says what it would have handed off. A refusal fails the step in plain words.
+   * handoffs deep). Without `wait` it doesn't wait: the run it starts is its own. With `wait`
+   * (Hand off and wait, 2026-12-01) this run pauses there until that run replies
+   * (`awaitReply`). A test run starts nothing and says what it would have handed off. A refusal
+   * fails the step in plain words.
    */
   async handoff(step: processes.HandoffStep, name: string, frame: Frame): Promise<void> {
     const { run, log } = this.ctx;
     const port = this.ctx.handoff;
     const delivered = this.delivering.get(step);
+    const waits = step.wait !== undefined;
     const ended = await this.runner.do(name, async () => {
       const input = resolveTemplate(step.input, frame.scope);
       const id = await log.start({ runId: run.id, nodeId: name, nodeType: "handoff", input });
-      const request = { run, nodeId: name, to: step.to, input };
+      const request = { run, nodeId: name, to: step.to, input, ...(waits ? { reply: true } : {}) };
       if (this.testRun) {
         const names = port ? await port.names(request) : { name: step.to.agent, at: step.to.step };
-        const output = handoffOutput(step);
+        // DECISION: a test run starts nothing, so a waiting hand-off has no reply to read; it
+        // hands on `succeeded` with no fields, and the steps after it run on that.
+        const output = { ...handoffOutput(step), ...(waits ? { status: "succeeded" } : {}) };
         await log.update(id, {
           status: "succeeded",
           output,
@@ -4659,6 +4802,14 @@ class Executor {
         return { refused: r.refused };
       }
       const output = { runId: r.runId, ...handoffOutput(step) };
+      if (step.wait) {
+        await log.update(id, {
+          status: "waiting",
+          output,
+          summary: this.words.awaitingHandoff(r.name, shortRunId(r.runId)),
+        });
+        return { output, stepRunId: id, agentName: r.name };
+      }
       await log.update(id, {
         status: "succeeded",
         output,
@@ -4676,7 +4827,97 @@ class Executor {
         errorKey: this.errorKeyOf(step, ended.refused),
       });
     }
+    if (step.wait && "stepRunId" in ended && ended.stepRunId && "runId" in ended.output) {
+      return this.awaitReply(step, step.wait, name, frame, {
+        output: ended.output,
+        runId: ended.output.runId,
+        stepRunId: ended.stepRunId,
+        agentName: ended.agentName ?? step.to.agent,
+      });
+    }
     this.record(frame, step, ended.output);
+  }
+
+  /**
+   * Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1): the run the step started
+   * is read (the port, in a durable step); while it is going, this run waits for its end's event
+   * (`handoffReplyEventType`), at most `wait.after`, then reads it again. Its reply is the step's
+   * output: `{ runId, agent, step, status, ...fields }`, the fields what its End passed on. If it
+   * hasn't ended when the time is up: `stop` fails this run there, `proceed` hands on
+   * `status: no_reply` and goes on. The reply resumes this run; it starts none.
+   */
+  // DECISION: the event only wakes the run; what it hands on is read from the run it started (its
+  // row and its `run.succeeded`), so a lost or repeated event changes nothing but when it wakes.
+  async awaitReply(
+    step: processes.HandoffStep,
+    wait: processes.HandoffWait,
+    name: string,
+    frame: Frame,
+    started: {
+      output: Record<string, unknown>;
+      runId: string;
+      stepRunId: string;
+      agentName: string;
+    },
+  ): Promise<void> {
+    const { run, log } = this.ctx;
+    const port = this.ctx.handoff;
+    const read = async (): Promise<HandoffReply> =>
+      port?.reply ? port.reply({ run, runId: started.runId }) : { status: "running" };
+    let reply = await this.runner.do(`${name}:reply`, read);
+    // The wait in slices (`handoffWaitSlices`), the started run read again after each: its end's
+    // event is sent once, best effort, so if it is lost this run still wakes within a slice of
+    // that run ending rather than at the end of `wait.after`. The event, when it comes, wakes it
+    // sooner. The first slice keeps the names a run waiting before this change has stored.
+    const slices = handoffWaitSlices(wait.after);
+    for (let n = 0; reply.status === "running" && n < slices.length; n++) {
+      try {
+        await this.runner.waitForEvent(n === 0 ? `${name}:wait` : `${name}:wait:${n}`, {
+          type: handoffReplyEventType(started.runId),
+          timeout: slices[n] as Duration,
+        });
+      } catch (error) {
+        if (!isWaitTimeout(error)) throw error;
+      }
+      reply = await this.runner.do(n === 0 ? `${name}:replied` : `${name}:replied:${n}`, read);
+    }
+    const label = clientLabel(step);
+    const short = shortRunId(started.runId);
+    if (reply.status === "running") {
+      const output = { ...started.output, status: "no_reply" };
+      await this.runner.do(`${name}:done`, async () => {
+        await log.update(started.stepRunId, {
+          status: wait.ifNoAnswer === "stop" ? "failed" : "succeeded",
+          output,
+          summary: `${label}: ${this.words.noAnswerInTime}`,
+        });
+        return null;
+      });
+      if (wait.ifNoAnswer === "stop") {
+        throw new RunEnd({ status: "failed", reason: "timeout", nodeId: name });
+      }
+      this.record(frame, step, output, { outcome: "no_answer" });
+      return;
+    }
+    // The fields first, so a field of the same name never hides how the run ended.
+    const output = {
+      ...reply.fields,
+      ...started.output,
+      status: reply.status,
+      ...(reply.sources.length > 0 ? { sources: reply.sources } : {}),
+    };
+    await this.runner.do(`${name}:done`, async () => {
+      await log.update(started.stepRunId, {
+        status: "succeeded",
+        output,
+        summary:
+          reply.status === "succeeded"
+            ? this.words.replied(started.agentName, short)
+            : this.words.noReply(started.agentName, short),
+      });
+      return null;
+    });
+    this.record(frame, step, output);
   }
 
   // ── v0.12 W2-B: use steps (ARCHITECTURE §10.7; docs/plan.md §1.45); R3: `process` steps ──────
@@ -4797,7 +5038,7 @@ class Executor {
    * plainly off, which rides on the review.
    */
   afterSuccess(
-    step: SkillStep | ActionStep,
+    step: { id: string },
     name: string,
     attempt: Attempt | { thrown: unknown },
     opts: WorkOptions,
@@ -4805,6 +5046,10 @@ class Executor {
     if ("thrown" in attempt || attempt.outcome.kind !== "done" || attempt.rejected) {
       return { review: false, signals: [], found: [] };
     }
+    // DECISION (owner, 2026-12-01: the owner is the first pass on a failure): a conversation is
+    // reviewed only when it fails. One taken up again that then ends well goes on as one that
+    // never failed does, unreviewed, so `checkpoints` and `all` read every conversation alike.
+    if (opts.nodeType === "conversation") return { review: false, signals: [], found: [] };
     const verdicts = verdictsOf(opts.verdicts?.());
     const short = opts.lookahead?.(attempt.outcome.output) ?? null;
     return ownerAfterSuccess(this.ctx.oversight, opts.watched, {
@@ -4818,7 +5063,7 @@ class Executor {
 
   /** Whether an attempt still needs the owner: it failed, or the watch sees it ending short. */
   stillShort(
-    step: SkillStep | ActionStep,
+    step: { id: string },
     name: string,
     attempt: Attempt | { thrown: unknown },
     opts: WorkOptions,
@@ -4909,7 +5154,7 @@ class Executor {
 
   /** The first attempt and its thrown error, if any: a review never hides the step's own error. */
   async tryAttempt(
-    step: SkillStep | ActionStep,
+    step: OverseenStep,
     name: string,
     frame: Frame,
     approval: Approval,
@@ -4917,6 +5162,10 @@ class Executor {
     opts: WorkOptions,
   ): Promise<Attempt | { thrown: unknown }> {
     try {
+      if (step.kind === "conversation") {
+        if (!opts.rerun || !retry) throw new Error("unreachable: a conversation's first attempt");
+        return await opts.rerun(retry);
+      }
       return await this.attempt(step, name, frame, approval, retry, opts);
     } catch (error) {
       if (error instanceof RunEnd) {
@@ -4936,7 +5185,7 @@ class Executor {
    * a verdict of `none`, the last attempt stands and the step fails exactly as without oversight.
    */
   async overseen(
-    step: SkillStep | ActionStep,
+    step: OverseenStep,
     name: string,
     frame: Frame,
     approval: Approval,
@@ -5069,7 +5318,7 @@ class Executor {
         await flag("limit");
         break;
       }
-      if (seq === firstSeq && !from) {
+      if (seq === firstSeq && !from && step.kind !== "conversation") {
         try {
           input = this.stepInput(step, frame, opts);
         } catch {
@@ -5115,6 +5364,8 @@ class Executor {
               ...(failing ? {} : { output }),
               ...(after && after.signals.length > 0 ? { signals: after.signals } : {}),
               ...(conversation.length > 0 ? { conversation: [...conversation] } : {}),
+              // A conversation that stopped part-way: what was said so far, as data.
+              ...transcriptOf(opts.transcript?.()),
               // v0.25: the owner may propose one of the agent's writes, a few per run.
               ...(this.ownerChanges < OWNER_CHANGES_PER_RUN
                 ? { changes: { left: OWNER_CHANGES_PER_RUN - this.ownerChanges } }
@@ -5141,6 +5392,16 @@ class Executor {
       // v0.25: its lookups are moves, whatever it decided.
       this.ownerMoves += verdict.lookups ?? 0;
       if (verdict.action === "none") {
+        await flag("no_decision");
+        break;
+      }
+      // A conversation is never run again with a new input, changed, called around or redrafted
+      // (core `ownerAllowedActions`; invariant 9): any other answer is no decision, and the step
+      // fails as it would have.
+      if (
+        step.kind === "conversation" &&
+        !ownerAllowedActions(step, cause).includes(verdict.action)
+      ) {
         await flag("no_decision");
         break;
       }
@@ -5185,7 +5446,7 @@ class Executor {
       // its own (`${name}:owner:${seq}:change`, its own row and idempotency key) with approval required,
       // signed by the step's approver (else the client's lead), never made in a test run. What
       // came of it goes back to the owner, who reviews the same attempt again and may retry it.
-      if (verdict.action === "change") {
+      if (verdict.action === "change" && step.kind !== "conversation") {
         this.ownerChanges += 1;
         const made = await this.ownerChange(step, name, frame, seq, verdict, reviewed);
         conversation.push(made);

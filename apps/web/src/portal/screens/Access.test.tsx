@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { AppProviders, AppRoutes } from "../../App";
 import { NO_CONNECTORS } from "../../test/connectors";
-import { CLIENT_SESSION, fakeApi } from "../../test/fixtures";
+import { CLIENT_SESSION, fakeApi, Reply } from "../../test/fixtures";
 
 const DEMO = CLIENT_SESSION.activeTenantId as string;
 const CONN = "00000000-0000-4000-8000-0000000c0001";
@@ -195,6 +195,8 @@ describe("portal access page", () => {
       },
     });
     renderAt(api);
+    // Staging, 2026-12-01: each tool to set up is a card; its form opens in a side sheet.
+    await userEvent.click(await screen.findByTestId("vault-tile-setup-acme"));
     const form = await screen.findByTestId("vault-form-acme");
     const save = within(form).getByTestId("vault-form-save");
     expect(save).toBeDisabled();
@@ -208,7 +210,8 @@ describe("portal access page", () => {
     await userEvent.click(save);
     await waitFor(() => expect(puts.length).toBe(1));
     expect(puts[0]).toEqual({ values: { username: "agent@demo.example.com", password: "s3cret" } });
-    await waitFor(() => expect(password).toHaveValue(""));
+    // Saved: the sheet closes.
+    await waitFor(() => expect(screen.queryByTestId("vault-sheet")).toBeNull());
   });
 
   it("a client user reads it all and changes nothing", async () => {
@@ -297,6 +300,8 @@ describe("portal access page", () => {
         },
       });
       renderAt(api);
+      // Staging, 2026-12-01: each site is a card; its form opens in a side sheet.
+      await userEvent.click(await screen.findByTestId("vault-tile-site-supplier"));
       const offer = await screen.findByTestId("vault-browser-offer-supplier");
       expect(within(offer).getByTestId("vault-browser-tier")).toHaveTextContent("Low risk");
       expect(offer).toHaveTextContent("Changes need your approval unless you allow them.");
@@ -305,8 +310,10 @@ describe("portal access page", () => {
       await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
       await userEvent.click(submit);
       await waitFor(() => expect(posts).toEqual([{ site: "supplier" }]));
+      await waitFor(() => expect(screen.queryByTestId("vault-sheet")).toBeNull());
       // An authenticator site asks for its setup link, as a hidden field.
-      const orders = screen.getByTestId("vault-browser-offer-orders");
+      await userEvent.click(screen.getByTestId("vault-tile-site-orders"));
+      const orders = await screen.findByTestId("vault-browser-offer-orders");
       expect(orders).toHaveTextContent("Every change needs approval.");
       const link = within(orders).getByTestId("vault-browser-authenticator");
       expect(link).toHaveAttribute("type", "password");
@@ -316,6 +323,107 @@ describe("portal access page", () => {
       await userEvent.click(within(orders).getByTestId("vault-browser-setup-submit"));
       await waitFor(() => expect(posts).toHaveLength(2));
       expect(posts[1]).toEqual({ site: "orders", authenticator: "otpauth://totp/x?secret=ABC" });
+    });
+
+    it("adds a website of the client's own, and offers to send it to us when it can't", async () => {
+      const posts: unknown[] = [];
+      const requests: unknown[] = [];
+      let answer: "ok" | "none" = "none";
+      const api = fakeApi({
+        "GET /api/session": () => CLIENT_SESSION,
+        "GET /api/overview": () => overview,
+        "GET /api/access": () => ({
+          items: [],
+          setup: [],
+          browserSites: [],
+          canEdit: true,
+          people: [],
+        }),
+        "POST /api/access/browser/own": ({ init }) => {
+          posts.push(JSON.parse(String(init.body)));
+          if (answer === "ok") return { connectionId: BROWSER_CONN };
+          return new Reply(422, {
+            error: {
+              code: "no_login_form",
+              message: "we couldn't find a sign-in form on this site",
+            },
+          });
+        },
+        "POST /api/requests": ({ init }) => {
+          requests.push(JSON.parse(String(init.body)));
+          return {
+            item: {
+              id: "00000000-0000-4000-8000-0000000d0002",
+              subject: "A website login for Airline",
+              text: "",
+              service: null,
+              status: "open",
+              raisedBy: null,
+              createdAt: "2026-12-01T00:00:00.000Z",
+              resolvedAt: null,
+              note: null,
+              changes: [],
+            },
+          };
+        },
+      });
+      renderAt(api);
+      await userEvent.click((await screen.findAllByTestId("vault-add"))[0] as HTMLElement);
+      const card = await screen.findByTestId("vault-own-site");
+      const add = within(card).getByTestId("vault-own-add");
+      await userEvent.type(within(card).getByTestId("vault-own-name"), "Airline");
+      await userEvent.type(within(card).getByTestId("vault-own-address"), "aa.com");
+      expect(add).toBeDisabled();
+      await userEvent.click(within(card).getByTestId("vault-own-confirm"));
+      await userEvent.type(within(card).getByTestId("vault-own-phone"), "512 555");
+      expect(add).toBeDisabled();
+      await userEvent.clear(within(card).getByTestId("vault-own-phone"));
+      await userEvent.click(add);
+      await waitFor(() =>
+        expect(within(card).getByTestId("vault-own-failed")).toHaveTextContent(
+          "We couldn't set this up: we couldn't find a sign-in form on this site.",
+        ),
+      );
+      expect(posts[0]).toEqual({ name: "Airline", address: "aa.com" });
+      await userEvent.click(within(card).getByTestId("vault-own-send"));
+      await waitFor(() => expect(within(card).getByTestId("vault-own-sent")).toBeInTheDocument());
+      expect(requests[0]).toMatchObject({ kind: "idea", subject: "A website login for Airline" });
+      answer = "ok";
+      await userEvent.click(add);
+      await waitFor(() => expect(posts).toHaveLength(2));
+    });
+
+    it("asks for the client's mobile on a site that texts its code to them", async () => {
+      const posts: unknown[] = [];
+      const api = fakeApi({
+        "GET /api/session": () => CLIENT_SESSION,
+        "GET /api/overview": () => overview,
+        "GET /api/access": () => ({
+          items: [],
+          setup: [],
+          browserSites: [{ slug: "airline", name: "Airline", tier: "low", secondFactor: "person" }],
+          canEdit: true,
+          people: [],
+        }),
+        "POST /api/access/browser": ({ init }) => {
+          posts.push(JSON.parse(String(init.body)));
+          return { connectionId: BROWSER_CONN };
+        },
+      });
+      renderAt(api);
+      await userEvent.click(await screen.findByTestId("vault-tile-site-airline"));
+      const offer = await screen.findByTestId("vault-browser-offer-airline");
+      await userEvent.click(within(offer).getByTestId("vault-browser-confirm"));
+      const submit = within(offer).getByTestId("vault-browser-setup-submit");
+      const phone = within(offer).getByTestId("vault-browser-person-phone");
+      await userEvent.type(phone, "512 555");
+      expect(submit).toBeDisabled();
+      await userEvent.clear(phone);
+      await userEvent.type(phone, "+1 (512) 555-0111");
+      await userEvent.click(submit);
+      await waitFor(() =>
+        expect(posts).toEqual([{ site: "airline", personPhone: "+15125550111" }]),
+      );
     });
 
     it("shows the site, its tier, the agent's address, and takes the login for that connection", async () => {

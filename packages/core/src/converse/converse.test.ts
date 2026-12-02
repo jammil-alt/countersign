@@ -160,7 +160,16 @@ describe("the model's answer", () => {
   it("has no field for a recipient, channel, approval or limit", () => {
     const schema = converseTurnSchema(RESULT);
     expect(Object.keys(schema.properties as object).sort()).toEqual(
-      ["action", "closing", "confirmed", "message", "reason", "result"].sort(),
+      [
+        "action",
+        "closing",
+        "confirmed",
+        "message",
+        "reason",
+        "refused",
+        "result",
+        "subject",
+      ].sort(),
     );
     expect(
       ConverseAnswer.safeParse({ action: "ask", message: "hi", to: "+15550000000" }).success,
@@ -175,10 +184,22 @@ describe("the model's answer", () => {
   });
 
   it("finishes only after a confirmed confirm, when asked to confirm", () => {
-    const done = { action: "done" as const, result: {}, confirmed: true };
+    const done = { action: "done" as const, result: {}, confirmed: true, refused: false };
     expect(doneProblem(done, true, "ask")).toMatch(/confirm/);
     expect(doneProblem({ ...done, confirmed: false }, true, "confirm")).toMatch(/hasn't/);
     expect(doneProblem(done, true, "confirm")).toBeNull();
     expect(doneProblem({ ...done, confirmed: false }, false, null)).toBeNull();
+  });
+
+  it("ends on a clear refusal without a confirm round: the person's no is the answer", () => {
+    const parsed = ConverseAnswer.parse({
+      action: "done",
+      result: { quote: "They can't quote this one." },
+      refused: true,
+    });
+    expect(parsed).toMatchObject({ refused: true, confirmed: false });
+    expect(doneProblem(parsed as never, true, "ask")).toBeNull();
+    // Left out, it isn't a refusal.
+    expect(ConverseAnswer.parse({ action: "done", result: {} })).toMatchObject({ refused: false });
   });
 });

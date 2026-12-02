@@ -11,6 +11,7 @@ import {
   auditEvent,
   build,
   document,
+  inboxItem,
   run,
   skill,
   skillVersion,
@@ -789,6 +790,50 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(j(live.json).agent.liveVersionId).toBe(r.data().version.id);
   });
 
+  // Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1).
+  it("sets a hand-off to wait for the reply with agent_edit", async () => {
+    const bundle = testBundle("MCP waiter");
+    bundle.workflows = [
+      {
+        ...(bundle.workflows[0] as (typeof bundle.workflows)[number]),
+        slug: "wait",
+        name: "Wait",
+        workflow: v5Workflow([]),
+      },
+    ];
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-waiter",
+      bundle,
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).agent.id as string;
+    const hand = {
+      id: "s_hand",
+      kind: "handoff",
+      name: "Set up the vendor",
+      to: { agent: "vendor-manager", step: "s_match" },
+      input: { vendorName: "{{trigger.vendor}}" },
+    };
+    await ok("agent_edit", {
+      agent: id,
+      ops: [
+        { op: "add", step: hand, at: { before: "end" } },
+        { op: "set", step: "s_hand", set: { wait: { after: "14 days", ifNoAnswer: "proceed" } } },
+      ],
+    });
+    let r = await ok("agent_steps", { agent: id });
+    const step = r
+      .data()
+      .workflows[0].steps.find((s: { settings: { id: string } }) => s.settings.id === "s_hand");
+    expect(step.settings.wait).toEqual({ after: "14 days", ifNoAnswer: "proceed" });
+    // A wait that isn't a duration is refused.
+    r = await tool("agent_edit", {
+      agent: id,
+      ops: [{ op: "set", step: "s_hand", set: { "wait.after": "soon" } }],
+    });
+    expect(r.text).toContain("invalid_workflow");
+  });
+
   it("finds and calls the back office's routes: reads at once, draft writes at once, others with a confirm", async () => {
     let r = await ok("ops_routes", { find: "pause" });
     const pause = r.data().find((x: { name: string }) => x.name === "opsPause");
@@ -837,6 +882,73 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       const out = await tool("ops_call", { route, body: {} });
       expect(out.isError).toBe(true);
       expect(out.text).toContain("not_found");
+    }
+  });
+
+  // Staging, 2026-12-01: an item with a long payload (shortened in the answer) and a tax id
+  // (redacted) is answered with the fingerprint given beside it, never recomputed.
+  it("gives each inbox item its fingerprint, which answers it however long its payload", async () => {
+    await H.t.db
+      .update(tenant)
+      .set({ settings: { sandbox: true } })
+      .where(eq(tenant.id, H.B.tenantId));
+    const [item] = await H.t.db
+      .insert(inboxItem)
+      .values({
+        tenantId: H.B.tenantId,
+        kind: "review",
+        title: "Check the new vendor",
+        assigneeRole: "operator",
+        payload: { check: { taxId: "12-3456789", notes: "n".repeat(3000) } },
+      })
+      .returning();
+    if (!item) throw new Error("no item");
+    let r = await ok("inbox_list", { client: H.B.tenantId });
+    const listed = r.data().items.find((i: { id: string }) => i.id === item.id);
+    expect(listed.payload).toMatchObject({ truncated: true });
+    expect(listed.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    r = await ok("ops_call", {
+      route: "opsInbox",
+      query: { client: H.B.tenantId, assigned: "all" },
+    });
+    const viaCall = r.data().items.find((i: { id: string }) => i.id === item.id);
+    expect(viaCall.fingerprint).toBe(listed.fingerprint);
+    expect(JSON.stringify(r.data())).not.toContain("12-3456789");
+
+    r = await ok("ops_call", {
+      route: "opsResolveInbox",
+      params: { id: item.id },
+      body: { decision: "approve", fingerprint: listed.fingerprint },
+    });
+    expect(r.text).toContain("done");
+    const [after] = await H.t.db.select().from(inboxItem).where(eq(inboxItem.id, item.id));
+    expect(after?.status).not.toBe("open");
+  });
+
+  // Owner, 2026-12-01: a run is cancelled from here on staging, with the two-step confirm; the
+  // production server doesn't offer it.
+  it("cancels a run through ops_call outside production only, with the confirm", async () => {
+    let r = await ok("ops_routes", { route: "opsCancelRun" });
+    expect(r.data()).toMatchObject({ method: "POST", write: true, confirm: true });
+    const cancel = { route: "opsCancelRun", params: { id: crypto.randomUUID() } };
+    r = await ok("ops_call", cancel);
+    expect(r.text).toContain("Preview, nothing changed yet");
+    // Confirmed, it reaches the back office's route: no such run here.
+    const done = await tool("ops_call", { ...cancel, confirm_token: token(r.text) });
+    expect(done.isError).toBe(true);
+    expect(done.text).toContain("not_found");
+    expect(done.text).not.toContain("no such route here");
+
+    const env = H.env as { ENVIRONMENT?: string };
+    env.ENVIRONMENT = "production";
+    try {
+      const out = await tool("ops_call", cancel);
+      expect(out.isError).toBe(true);
+      expect(out.text).toContain("no such route here");
+      r = await ok("ops_routes", { find: "cancel" });
+      expect(r.data().map((x: { name: string }) => x.name)).not.toContain("opsCancelRun");
+    } finally {
+      env.ENVIRONMENT = "staging";
     }
   });
 

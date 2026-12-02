@@ -23,6 +23,8 @@ import {
   bytesMatchType,
   colleagueAddress,
   isConverseSubject,
+  isLimitNoticeSubject,
+  isResetReply,
   REPLY_DOCUMENTS_MAX,
   type ReachChannel,
   type ReachReply,
@@ -54,7 +56,7 @@ import type { RunInstances } from "../runs/instances";
 import { replyAttachments } from "./reply-media";
 import { redirectedEmailSender, redirectedOpenFor, testPersonReplyFrom } from "./sandbox-delivery";
 import { receiveRedirectedPlainReply } from "./sandbox-replies";
-import { endReachOut, type ReachOutRow, reachOutEventType } from "./service";
+import { endReachOut, type ReachOutRow, reachOutEventType, resetDailyLimit } from "./service";
 
 interface Wake {
   id: string;
@@ -72,6 +74,8 @@ async function openFor(tx: Tx, tenantId: string, contactId: string): Promise<Rea
         eq(reachOut.tenantId, tenantId),
         eq(reachOut.contactId, contactId),
         eq(reachOut.status, "open"),
+        // The day's limit notice is an email: only an email reply answers it.
+        sql`${reachOut.subject} not like 'limit:%'`,
       ),
     )
     .orderBy(desc(reachOut.updatedAt))
@@ -570,6 +574,14 @@ export async function receiveReachOutReply(
     if (!w) throw new ReplyTaken();
     filed.events = kept.events;
     filed.fresh = kept.fresh;
+    // Owner, 2026-11-30: a reply to the day's limit notice ends it like any reply and wakes
+    // nothing (no run waits on it). RESET, from the contact's own proven address (or the test
+    // person's, as above), starts the count over and sends what the cap held; any other words
+    // are only kept in their thread.
+    if (isLimitNoticeSubject(row.subject)) {
+      if (isResetReply(parsed.text)) await resetDailyLimit(tx, row, options.now);
+      return [];
+    }
     return [w];
   }).catch((error: unknown) => {
     if (error instanceof ReplyTaken) return [] as Wake[];

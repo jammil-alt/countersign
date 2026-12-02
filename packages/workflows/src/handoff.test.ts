@@ -1,10 +1,11 @@
 // Hand off (owner, 2026-11-11; docs/plan.md §1.96): a hand-off step starts another agent's run at
 // one of its steps; a run so started skips its earlier steps and takes the input handed over.
-import type { AgentBundle, processes } from "@countersign/core";
+import { type AgentBundle, handoffReplyEventType, type processes } from "@countersign/core";
 import { describe, expect, it } from "vitest";
+import { handoffWaitSlices } from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN } from "./fakes.test-helper";
-import type { HandoffPort, HandoffRequest } from "./ports";
+import type { HandoffPort, HandoffReply, HandoffRequest } from "./ports";
 import {
   acceptsOwnerCall,
   type HandoffAsk,
@@ -173,6 +174,170 @@ describe("the hand-off step", () => {
   });
 });
 
+// Hand off and wait (owner, 2026-12-01; docs/ap-agents-plan.md §5.1).
+describe("the hand-off step that waits for the reply", () => {
+  const CHILD = "0192f7a0-0000-7000-8000-0000000abcde";
+  const waiting = (ifNoAnswer: "stop" | "proceed" = "stop") =>
+    proc([
+      {
+        id: "hand",
+        kind: "handoff",
+        name: "Set up the vendor",
+        to: { agent: "vendor-manager", step: "match" },
+        input: { vendorName: "{{trigger.vendor}}" },
+        wait: { after: "14 days", ifNoAnswer },
+      },
+      skill("after", { vendorId: "{{steps.hand.output.vendorId}}" }),
+    ]);
+
+  function port(replies: HandoffReply[]) {
+    const calls: { start: HandoffRequest[]; reply: string[] } = { start: [], reply: [] };
+    const p: HandoffPort = {
+      names: async () => ({ name: "Vendor manager", at: "1 · match" }),
+      start: async (req) => {
+        calls.start.push(req);
+        return { runId: CHILD, name: "Vendor manager", at: "1 · match" };
+      },
+      reply: async ({ runId }) => {
+        calls.reply.push(runId);
+        return replies.shift() ?? { status: "running" };
+      },
+    };
+    return { p, calls };
+  }
+
+  it("pauses until the run it started ends, then hands on its reply with its status", async () => {
+    const h = new Harness();
+    const { p, calls } = port([
+      { status: "running" },
+      {
+        status: "succeeded",
+        fields: { vendorId: "v-1", qboVendorId: "58", name: "Acme Supply" },
+        sources: ["v-1"],
+      },
+    ]);
+    const runner = new FakeStepRunner({ onWait: "block" });
+    runner.onWaitStarted = (_name, type) => {
+      // The run waits on the reply of the run it started, not on anything else.
+      expect(type).toBe(handoffReplyEventType(CHILD));
+      runner.deliver(type, {});
+    };
+    const result = await executeProcess(runner, h.context({ handoff: p }), waiting(), {
+      vendor: "Acme",
+    });
+    expect(result.status).toBe("succeeded");
+    // The run it starts is told to reply.
+    expect(calls.start[0]).toMatchObject({ reply: true, input: { vendorName: "Acme" } });
+    expect(calls.reply).toEqual([CHILD, CHILD]);
+    expect(h.row("hand")).toMatchObject({
+      status: "succeeded",
+      output: {
+        runId: CHILD,
+        agent: "vendor-manager",
+        step: "match",
+        status: "succeeded",
+        vendorId: "v-1",
+        qboVendorId: "58",
+        name: "Acme Supply",
+        sources: ["v-1"],
+      },
+      summary: "Vendor manager replied (run R-0abcde)",
+    });
+    // Later steps wire to the reply's fields.
+    expect(h.agentCalls.map((c) => c.input)).toEqual([{ vendorId: "v-1" }]);
+  });
+
+  it("goes on at once when the run already ended, and a failed run is a reply too", async () => {
+    const h = new Harness();
+    const { p } = port([{ status: "failed", fields: {}, sources: [], reason: "no W-9" }]);
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(runner, h.context({ handoff: p }), waiting(), {});
+    expect(result.status).toBe("succeeded");
+    expect(runner.calls.some((c) => c.kind === "wait")).toBe(false);
+    expect(h.row("hand")).toMatchObject({
+      output: { runId: CHILD, status: "failed" },
+      summary: "Vendor manager's run ended without a reply (run R-0abcde)",
+    });
+  });
+
+  it("wakes without the reply's event: it reads the run again after each slice of its wait", async () => {
+    const h = new Harness();
+    const { p, calls } = port([
+      { status: "running" },
+      { status: "running" },
+      { status: "succeeded", fields: { vendorId: "v-2" }, sources: [] },
+    ]);
+    // The default fake runner times every wait out: the event never comes (lost).
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(runner, h.context({ handoff: p }), waiting(), {});
+    expect(result.status).toBe("succeeded");
+    expect(calls.reply).toEqual([CHILD, CHILD, CHILD]);
+    const waits = runner.calls.filter((c) => c.kind === "wait");
+    expect(waits.map((c) => c.name)).toEqual(["hand:wait", "hand:wait:1"]);
+    // 14 days in 48 slices of 7 hours, not one wait of 14 days.
+    expect(waits.map((c) => (c as { timeout: string }).timeout)).toEqual([
+      "25200 seconds",
+      "25200 seconds",
+    ]);
+    expect(h.row("hand")).toMatchObject({ output: { status: "succeeded", vendorId: "v-2" } });
+  });
+
+  it("slices a wait at least every 15 minutes, at most 48 slices, adding up to the wait", () => {
+    const secs = (d: string[]) => d.map((x) => Number.parseInt(x, 10));
+    expect(handoffWaitSlices("1 hour")).toEqual([
+      "900 seconds",
+      "900 seconds",
+      "900 seconds",
+      "900 seconds",
+    ]);
+    expect(secs(handoffWaitSlices("10 minutes"))).toEqual([600]);
+    expect(handoffWaitSlices("1 day")).toHaveLength(48);
+    const week = handoffWaitSlices("1 week");
+    expect(week.length).toBeLessThanOrEqual(48);
+    expect(secs(week).reduce((a, b) => a + b, 0)).toBe(7 * 86_400);
+    expect(secs(handoffWaitSlices("50 minutes"))).toEqual([900, 900, 900, 300]);
+  });
+
+  it("with no reply in time, stops the run there by default", async () => {
+    const h = new Harness();
+    const { p } = port([]);
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ handoff: p }),
+      waiting(),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed", reason: "timeout", nodeId: "hand" });
+    expect(h.row("hand")).toMatchObject({ status: "failed", output: { status: "no_reply" } });
+    expect(h.agentCalls).toEqual([]);
+  });
+
+  it("with no reply in time and proceed, hands on no_reply and goes on", async () => {
+    const h = new Harness();
+    const { p } = port([]);
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ handoff: p }),
+      waiting("proceed"),
+      {},
+    );
+    expect(result.status).toBe("succeeded");
+    expect(h.row("hand")).toMatchObject({ status: "succeeded", output: { status: "no_reply" } });
+    expect(h.agentCalls.map((c) => c.step.id)).toEqual(["after"]);
+  });
+
+  it("in a test run starts nothing and hands on succeeded without waiting", async () => {
+    const h = new Harness({ ...RUN, mode: "test" });
+    const { p, calls } = port([]);
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(runner, h.context({ handoff: p }), waiting(), {});
+    expect(result.status).toBe("succeeded");
+    expect(calls.start).toEqual([]);
+    expect(calls.reply).toEqual([]);
+    expect(h.row("hand")?.output).toMatchObject({ status: "succeeded" });
+  });
+});
+
 describe("handoffRunRequest", () => {
   const TENANT = RUN.tenantId;
   const bundle = {
@@ -230,6 +395,31 @@ describe("handoffRunRequest", () => {
     // Asking twice derives the same run.
     const again = await handoffRunRequest(ask(), target());
     expect("run" in again && again.run.runId).toBe(r.run.runId);
+  });
+
+  it("starts one run per for each item: each item's node id gives its own run id", async () => {
+    // AP agents (2026-12-01): the nightly agent hands off each bill from inside a for each.
+    const id = async (nodeId: string) => {
+      const r = await handoffRunRequest(ask({ nodeId }), target());
+      if (!("run" in r)) throw new Error(r.refused);
+      return r.run.runId;
+    };
+    const [first, second, firstAgain] = [
+      await id("each:0:hand"),
+      await id("each:1:hand"),
+      await id("each:0:hand"),
+    ];
+    expect(first).not.toBe(second);
+    // Asking again for the same item derives the same run.
+    expect(firstAgain).toBe(first);
+  });
+
+  it("records on the run that a waiting hand-off wants its reply, and only then", async () => {
+    const r = await handoffRunRequest({ ...ask(), reply: true }, target());
+    if (!("run" in r)) throw new Error(r.refused);
+    expect(r.run.trigger).toMatchObject({ type: "handoff", fromRunId: "run-a", reply: true });
+    const plain = await handoffRunRequest(ask(), target());
+    expect("run" in plain && "reply" in plain.run.trigger).toBe(false);
   });
 
   it("holds the handoff rules: never the same agent, at most three deep, started, same client", async () => {

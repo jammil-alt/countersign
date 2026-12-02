@@ -101,6 +101,10 @@ const UNIT_WORD: Record<StandardUom, string> = {
   each: "each",
   gallon: "gallon",
   quart: "quart",
+  day: "day",
+  hour: "hour",
+  month: "month",
+  load: "load",
 };
 
 /** An observation's currency (USD when not stated). */

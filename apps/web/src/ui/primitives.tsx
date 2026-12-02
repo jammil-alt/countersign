@@ -338,6 +338,7 @@ export function PageHeader({
   badge,
   eyebrow,
   beside,
+  below,
 }: {
   /** "THURSDAY, NOVEMBER 5", "RUNS / R-2287": a kicker above the title. */
   eyebrow?: ReactNode;
@@ -348,6 +349,8 @@ export function PageHeader({
   actions?: ReactNode;
   leading?: ReactNode;
   badge?: ReactNode;
+  /** A row under the subtitle (an agent's state and id). */
+  below?: ReactNode;
 }) {
   const embedded = useContext(EmbeddedPageContext);
   if (embedded) {
@@ -389,6 +392,7 @@ export function PageHeader({
             {badge}
           </div>
           {subtitle ? <p className="mt-1 text-ink-muted">{subtitle}</p> : null}
+          {below ? <div className="mt-2.5">{below}</div> : null}
         </div>
       </div>
       {actions ? <div className="flex max-w-full shrink-0 flex-wrap gap-2">{actions}</div> : null}
@@ -698,6 +702,55 @@ export function ShowAll({ text, chars = 280 }: { text: string; chars?: number })
  * Copy a value in one click (owner, 2026-11-30: an agent's email address and numbers). Says
  * "Copied" for two seconds after.
  */
+/**
+ * A record's id, whole, in small type, copied with one click (owner, 2026-12-01: "add the agent ID
+ * in all of the agent profiles both in their cards and their profiles"). Quiet: the id is for
+ * looking things up, not reading.
+ */
+export function IdCopy({
+  id,
+  testId,
+  plain,
+}: {
+  id: string;
+  testId?: string;
+  /** Text only, for inside a link (a whole card that opens the agent): no button in a link. */
+  plain?: boolean;
+}) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  if (plain) {
+    return (
+      <span className="ui-idcopy" data-testid={testId}>
+        <span className="ui-idcopy__label">ID</span>
+        <span className="ui-idcopy__value">{id}</span>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="ui-idcopy"
+      data-testid={testId}
+      title={t("common.copy")}
+      aria-label={`${t("common.copy")} ID ${id}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void navigator.clipboard?.writeText(id).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        });
+      }}
+    >
+      <span className="ui-idcopy__label">ID</span>
+      <span className="ui-idcopy__value">{id}</span>
+      <Icon name={copied ? "check" : "copy"} size={14} />
+      {copied ? <span className="sr-only">{t("common.copied")}</span> : null}
+    </button>
+  );
+}
+
 export function CopyButton({
   text,
   testId,

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { StepFormEnv } from "./form-kit";
 import { newStep } from "./model";
 import { ForEachForm, ForkForm, HandoffForm, LoopForm, RepeatForm, WaitForm } from "./OtherForms";
-import { indexCatalog, NO_USES_CONTEXT } from "./options";
+import { indexCatalog, inputOptions, NO_USES_CONTEXT } from "./options";
 import type { Step, Workflow } from "./types";
 
 let n = 0;
@@ -136,5 +136,90 @@ describe("the other forms", () => {
     );
     expect(screen.getByText(/Pick who this hands off to/)).toBeTruthy();
     expect(screen.getByRole("option", { name: "AP clerk" })).toBeTruthy();
+  });
+
+  // Hand off and wait (owner, 2026-12-01).
+  it("a Hand off picks the other agent's step and can wait for its reply", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const hand = {
+      ...(newStep("handoff", id) as Extract<Step, { kind: "handoff" }>),
+      to: { agent: "vendor-manager", step: "" },
+    };
+    const agents = [
+      {
+        slug: "vendor-manager",
+        name: "Vendor manager",
+        steps: [{ id: "s_match", name: "Match the vendor" }],
+        outputs: [{ name: "vendorId", type: "text" as const, required: true }],
+      },
+    ];
+    render(<HandoffForm step={hand} env={env({ agents })} issues={[]} onChange={onChange} />);
+    await user.selectOptions(screen.getByLabelText("At step"), "s_match");
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ to: { agent: "vendor-manager", step: "s_match" } }),
+    );
+    await user.click(screen.getByTestId("handoff-wait"));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ wait: { after: "7 days", ifNoAnswer: "stop" } }),
+    );
+  });
+
+  it("a waiting Hand off hands on how the run ended and the other workflow's output fields", () => {
+    const hand = {
+      ...(newStep("handoff", id) as Extract<Step, { kind: "handoff" }>),
+      name: "Set up the vendor",
+      to: { agent: "vendor-manager", step: "s_match" },
+      wait: { after: "7 days", ifNoAnswer: "stop" as const },
+    };
+    const next = newStep("wait", id);
+    const workflow = { schemaVersion: 5, triggers: [], outputs: [], steps: [hand, next] };
+    const uses = {
+      ...NO_USES_CONTEXT,
+      agents: [
+        {
+          slug: "vendor-manager",
+          outputs: [{ name: "vendorId", type: "text" as const, required: true }],
+        },
+      ],
+    };
+    const labels = inputOptions(workflow as unknown as Workflow, next.id, uses).map((o) => o.ref);
+    expect(labels).toEqual([
+      `{{steps.${hand.id}.output.status}}`,
+      `{{steps.${hand.id}.output.runId}}`,
+      `{{steps.${hand.id}.output.vendorId}}`,
+    ]);
+    // Without waiting it hands on nothing to wire to.
+    const { wait: _, ...plain } = hand;
+    const none = { ...workflow, steps: [plain, next] } as unknown as Workflow;
+    expect(inputOptions(none, next.id, uses)).toEqual([]);
+  });
+
+  it("a waiting Hand off to @self hands on its own other workflow's output fields", () => {
+    const hand = {
+      ...(newStep("handoff", id) as Extract<Step, { kind: "handoff" }>),
+      name: "Book it",
+      to: { agent: "@self", workflow: "main", step: "s_book" },
+      wait: { after: "1 day", ifNoAnswer: "stop" as const },
+    };
+    const next = newStep("wait", id);
+    const workflow = { schemaVersion: 5, triggers: [], outputs: [], steps: [hand, next] };
+    const uses = {
+      ...NO_USES_CONTEXT,
+      // Another agent of the same slug as the workflow is never taken for it.
+      agents: [
+        { slug: "main", outputs: [{ name: "wrong", type: "text" as const, required: true }] },
+      ],
+      workflows: [
+        { slug: "intake", outputs: [] },
+        { slug: "main", outputs: [{ name: "billId", type: "text" as const, required: true }] },
+      ],
+    };
+    const labels = inputOptions(workflow as unknown as Workflow, next.id, uses).map((o) => o.ref);
+    expect(labels).toEqual([
+      `{{steps.${hand.id}.output.status}}`,
+      `{{steps.${hand.id}.output.runId}}`,
+      `{{steps.${hand.id}.output.billId}}`,
+    ]);
   });
 });

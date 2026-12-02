@@ -164,7 +164,7 @@ export function ImportBillPrices({ clientId }: { clientId: string }) {
       </div>
       {done ? (
         <p className="text-sm text-ink" data-testid="ops-import-bill-prices-done">
-          {`Recorded ${String(done.recorded)} prices from ${String(done.bills)} bills; ${String(done.needsReview)} lines to review.`}
+          {`Recorded ${String(done.recorded)} prices from ${String(done.bills)} bills; ${String(done.newItemLineCount)} lines waiting for a master item.`}
           {done.more ? " There are more bills: run it again." : ""}
         </p>
       ) : null}

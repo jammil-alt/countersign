@@ -1234,7 +1234,10 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       // §1.164: a finished pack card answers its run with what was recorded.
       reviewAnswer: packReviewAnswer(services),
       // Compared under the item's lock with the item as the back office shows it now.
-      seen: { fingerprint, of: (row: InboxRow) => opsShownFingerprint(row, by, services.platform) },
+      seen: {
+        fingerprint,
+        of: (row: InboxRow) => opsShownFingerprint(row, by, services.platform, fingerprint),
+      },
     });
     // v0.26 (§10.26, build stage 3): making an area owner's draft fix permanent publishes it as
     // the agent's next version, in this transaction (a publish refused leaves the item open);

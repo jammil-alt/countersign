@@ -65,6 +65,56 @@ export async function vendorItemBySku(
   return row ?? null;
 }
 
+/**
+ * DQ-003: the vendor's items tied to this QuickBooks item (`ext.qbo`), discontinued ones too. A
+ * bill line's QuickBooks item is its unique id for the vendor (docs/ap-agents-plan.md §2).
+ */
+export async function vendorItemsByQbo(
+  tx: Tx,
+  tenantId: string,
+  vendorId: string,
+  qboItemId: string,
+): Promise<VendorItemRow[]> {
+  return tx
+    .select()
+    .from(vendorItem)
+    .where(
+      and(
+        eq(vendorItem.tenantId, tenantId),
+        eq(vendorItem.vendorId, vendorId),
+        sql`${vendorItem.ext}->>'qbo' = ${qboItemId}`,
+      ),
+    )
+    .orderBy(asc(vendorItem.createdAt))
+    .limit(20);
+}
+
+/** Keeps `qboItemId` as the vendor item's QuickBooks item when it has none; true when kept now. */
+// DECISION (DQ-003): the first QuickBooks item a vendor item is recorded under stays its id, as a
+// catalog item's does (`keepQboItem`); a person changes it.
+export async function keepVendorItemQbo(
+  tx: Tx,
+  tenantId: string,
+  vendorItemId: string,
+  qboItemId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .update(vendorItem)
+    .set({
+      ext: sql`${vendorItem.ext} || ${JSON.stringify({ qbo: qboItemId })}::jsonb`,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(vendorItem.id, vendorItemId),
+        eq(vendorItem.tenantId, tenantId),
+        sql`${vendorItem.ext}->>'qbo' is null`,
+      ),
+    )
+    .returning({ id: vendorItem.id });
+  return rows.length > 0;
+}
+
 /** The vendor's items for one master item, active first, newest price first. */
 export async function vendorItemsFor(
   tx: Tx,

@@ -65,8 +65,10 @@ export interface ConversationStepResult {
   declined?: true;
   /** The records it rests on: the messages and replies (invariant 10). */
   sources?: string[];
-  /** The documents the person sent with their replies, for later steps. */
-  documents?: string[];
+  /** `failed`: it stopped part-way and can be taken up again where it stopped (the executor's). */
+  resumable?: true;
+  /** A `resumable` failure: what was said so far. Their words are data (invariant 9). */
+  transcript?: ConverseLine[];
 }
 
 /** What the executor's StepRunner gets: `conversation(input)`. */
@@ -124,8 +126,6 @@ export interface ConversationEnded {
   replies: number;
   transcript: ConverseLine[];
   sources: string[];
-  /** The documents the person sent with their replies (a call's: none). */
-  documents?: string[] | undefined;
   reason: string | null;
   testRun?: boolean | undefined;
   opening?: string | undefined;
@@ -134,7 +134,8 @@ export interface ConversationEnded {
 export type ConversationProgress =
   | { kind: "ended"; output: ConversationEnded }
   | { kind: "waiting"; on: ConversationWait; wakeAt?: string | null | undefined }
-  | { kind: "failed"; error: string };
+  // The engine may hand back what was said so far, for the owner's review of the failure.
+  | { kind: "failed"; error: string; transcript?: ConverseLine[] | undefined };
 
 /**
  * P-4's engine as the runner needs it. apps/api implements it over `conversePort` (text) and the
@@ -258,7 +259,13 @@ export async function runConversationStep(
   });
   switch (progress.kind) {
     case "failed":
-      return failed(`The conversation stopped: ${progress.error}.`);
+      // Stopped part-way: asked again with a wake, the engine takes the failed turn again from
+      // its rows, so the owner may retry it (docs/plan.md §1.66).
+      return {
+        ...failed(`The conversation stopped: ${progress.error}.`),
+        resumable: true,
+        ...(progress.transcript ? { transcript: progress.transcript } : {}),
+      };
     case "waiting":
       return {
         status: "pending",
@@ -285,7 +292,16 @@ async function endedResult(
   const { step } = input;
   const who = out.who?.name ?? "them";
   const by = CHANNEL_WORDS[step.channel];
-  const base = { conversationId: id, sources: out.sources, documents: out.documents ?? [] };
+  // Owner, 2026-12-01 (R-cea57b): what they sent comes with the step's output (a quote's PDF),
+  // so a later step reads it; the conversation itself only had their words.
+  const documents = [
+    ...new Set(out.transcript.flatMap((l) => (l.direction === "in" ? (l.documents ?? []) : []))),
+  ];
+  const base = {
+    conversationId: id,
+    sources: out.sources,
+    ...(documents.length > 0 ? { documents } : {}),
+  };
 
   // Owner, 2026-11-27: a Sandbox test run with people in it really talks, with its test person
   // (the engine checks it against the run's own row).

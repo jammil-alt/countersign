@@ -17,7 +17,7 @@ import { z } from "zod";
 import { HttpError, invokeRoute } from "../http";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
-import { clip, dataResult } from "./output";
+import { clip, dataResult, mcpFingerprint } from "./output";
 import type { Tool } from "./protocol";
 import { issueFor, useToken } from "./two-step";
 
@@ -86,6 +86,13 @@ const SANDBOX_FREE: ReadonlySet<Name> = new Set<Name>([
   "opsSandboxSender",
 ]);
 
+/**
+ * Writes reachable outside production only (owner, 2026-12-01: cancelling a run while testing
+ * agents on staging). Each takes the two-step confirm like any other write.
+ */
+// DECISION: by environment, not by client: a run cancelled from here is a test's, on staging.
+const NOT_IN_PRODUCTION: ReadonlySet<Name> = new Set<Name>(["opsCancelRun"]);
+
 /** Writes refused here outside the Sandbox: approving a client's real write is a person's click. */
 const SANDBOX_ONLY: ReadonlySet<Name> = new Set<Name>(["opsResolveInbox"]);
 
@@ -93,14 +100,19 @@ export function isWrite(spec: RouteSpec): boolean {
   return spec.method !== "GET" && !spec.readOnly;
 }
 
-/** The routes reachable here: the back office's, with a session, none that shows a secret once. */
-export function reachable(): [Name, RouteSpec][] {
+/**
+ * The routes reachable here: the back office's, with a session, none that shows a secret once;
+ * in `environment` (the MCP server's: production leaves out NOT_IN_PRODUCTION).
+ */
+export function reachable(environment: string): [Name, RouteSpec][] {
   return (Object.entries(routes) as [Name, RouteSpec][]).filter(
-    ([, s]) =>
+    ([n, s]) =>
       s.auth === "session" &&
       s.path.startsWith("/api/ops/") &&
       !s.secretShownOnce?.length &&
-      (!isWrite(s) || WRITE_PREFIXES.some((p) => s.path.startsWith(p))),
+      (!isWrite(s) ||
+        WRITE_PREFIXES.some((p) => s.path.startsWith(p)) ||
+        (NOT_IN_PRODUCTION.has(n) && environment !== "production")),
   );
 }
 
@@ -169,9 +181,9 @@ const opsRoutes: Tool<OpsToolCtx> = {
     idempotentHint: true,
     openWorldHint: false,
   },
-  async run(_ctx, args) {
+  async run(ctx, args) {
     const a = args as { find?: string; route?: string };
-    const all = reachable();
+    const all = reachable(ctx.config.environment);
     if (a.route) {
       const found = all.find(([n]) => n === a.route);
       if (!found)
@@ -245,7 +257,7 @@ const opsCall: Tool<OpsToolCtx> = {
       body?: unknown;
       [CONFIRM_ARG]?: string;
     };
-    const found = reachable().find(([n]) => n === a.route);
+    const found = reachable(ctx.config.environment).find(([n]) => n === a.route);
     if (!found) throw new HttpError(404, "not_found", "no such route here: ops_routes lists them");
     const [name, spec] = found;
     const params = Object.fromEntries(
@@ -292,8 +304,30 @@ const opsCall: Tool<OpsToolCtx> = {
       ctx.via ?? "mcp",
     );
     if (isWrite(spec)) ctx.audit.outcome = "done";
-    return dataResult("ops_call", `${spec.method} ${spec.path}: done.`, clip(out, 60_000));
+    return dataResult(
+      "ops_call",
+      `${spec.method} ${spec.path}: done.`,
+      clip(name === "opsInbox" ? await withFingerprints(out) : out, 60_000),
+    );
   },
 };
+
+/**
+ * opsInbox's items, each with the fingerprint opsResolveInbox takes for it (`mcpFingerprint`), so
+ * an item answered from here never needs its whole payload recomputed (staging, 2026-12-01).
+ */
+async function withFingerprints(out: unknown): Promise<unknown> {
+  const items = (out as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return out;
+  return {
+    ...(out as object),
+    items: await Promise.all(
+      items.map(async (i: { id: string; title: string }) => ({
+        ...i,
+        fingerprint: await mcpFingerprint(i),
+      })),
+    ),
+  };
+}
 
 export const ROUTE_TOOLS: readonly Tool<OpsToolCtx>[] = [opsRoutes, opsCall];
