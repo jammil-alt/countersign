@@ -356,15 +356,20 @@ export function redirectedReply(
 
 /**
  * The reply tag a send goes with: the step's or the Sandbox redirect's (`redirectedReply`), else,
- * for a plain send going as addressed, its own (`plainReplyTag`), which its record keeps.
+ * for a plain send going as addressed or kept in the Sandbox, its own (`plainReplyTag`), which its
+ * record keeps.
  */
+// DECISION (staging, 2026-12-02): a kept send (the Sandbox with no delivery address) is recorded
+// as sent to the contact, so it gets the tag a send as addressed gets: the persona's reply to it
+// comes back to the agent that sent it, as the contact's own would.
 export async function sendReplyTag(
   services: EmailServices,
   redirected: ReturnType<typeof redirectedReply>,
   delivery: SendDelivery | null,
   idempotencyKey: string,
 ): Promise<{ replyTag: string | undefined; record: { deliveredTo?: string; replyTag?: string } }> {
-  if (redirected.replyTag !== undefined || delivery !== null) return redirected;
+  const redirect = delivery !== null && !("keep" in delivery);
+  if (redirected.replyTag !== undefined || redirect) return redirected;
   const own = (await services.plainReplyTag?.(idempotencyKey)) ?? undefined;
   return own ? { replyTag: own, record: { ...redirected.record, replyTag: own } } : redirected;
 }

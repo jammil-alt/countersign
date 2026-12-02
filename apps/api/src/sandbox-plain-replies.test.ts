@@ -662,4 +662,53 @@ describe.skipIf(!h)("replies to the Sandbox's redirected plain sends", () => {
     expect((await contactLines(a)).filter((m) => m.senderId === s?.dana)).toHaveLength(1);
     expect(await messages()).toHaveLength(evs.length);
   });
+  // Staging, 2026-12-02: with no delivery address the Sandbox keeps what it sends. A kept plain
+  // email goes with a reply tag of its own, as one sent as addressed does, so the persona's reply
+  // (from the contact's own address, as opsPersonaReply sends it) reaches the agent that sent it.
+  it("tags a kept plain email, and the persona's reply reaches the agent that sent it", async () => {
+    const s = setups.get(sandbox);
+    const delivery = (body: unknown) =>
+      H.call(OPERATOR, "PUT", `/api/ops/clients/${sandbox}/sandbox-delivery`, body);
+    expect((await delivery({ email: null, phone: null })).status).toBe(200);
+    try {
+      const before = resend.emails.length;
+      const { runId, output } = await plainSend(sandbox, {
+        toolId: EMAIL_SEND_TOOL,
+        connectionId: s?.email as string,
+        input: { to: DANA, subject: SUBJECT, text: "Can you confirm Friday's delivery?" },
+      });
+      // Kept: handed to no provider, recorded as sent to Dana, with a tagged reply address.
+      expect(resend.emails.length).toBe(before);
+      const replyTo = output.replyTo as string;
+      expect(replyTo).toMatch(/^r-[a-z2-7]{26}\+[a-z2-7]{34}@in\.mezonas\.test$/);
+      const [tag] = await H.t.db
+        .select()
+        .from(rawRecord)
+        .where(
+          and(eq(rawRecord.tenantId, sandbox), eq(rawRecord.entityType, PLAIN_REPLY_TAG_ENTITY)),
+        )
+        .orderBy(desc(rawRecord.syncedAt))
+        .limit(1);
+      expect(tag?.externalId).toBe(`${runId}:send:0`);
+      expect(replyTo).toContain(`+${j(tag?.payload).replyTag}@`);
+
+      await emailIn(DANA, replyTo, "Friday works for us.", "kept-reply-1");
+      const lines = (await contactLines(sandbox)).filter(
+        (m) => m.senderId === s?.dana && j(m.body).text?.includes("Friday works for us."),
+      );
+      expect(lines).toHaveLength(1);
+      const evs = await H.t.db
+        .select()
+        .from(event)
+        .where(and(eq(event.tenantId, sandbox), eq(event.type, "inbound.message")))
+        .orderBy(desc(event.createdAt));
+      expect(evs[0]?.payload).toMatchObject({
+        agentId: s?.agentId,
+        channel: "email",
+        contactId: s?.dana,
+      });
+    } finally {
+      expect((await delivery({ email: ME, phone: MY_PHONE })).status).toBe(200);
+    }
+  });
 });

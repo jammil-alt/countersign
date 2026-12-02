@@ -18,6 +18,7 @@ import {
   EmailBlockedError,
   type EmailServices,
   redirectedReply,
+  sendReplyTag,
   taggedReplyTo,
 } from "./index";
 
@@ -248,5 +249,27 @@ describe("a Sandbox redirect's reply tag (owner, 2026-11-29)", () => {
       replyTag: "ownTag1",
       record: { deliveredTo: "me@realmail.co" },
     });
+  });
+});
+
+// Staging, 2026-12-02: a send kept in the Sandbox (no delivery address) got no reply tag, so the
+// persona's reply came back untagged and was dropped. It gets a plain send's own, as addressed.
+describe("a plain send's own reply tag", () => {
+  const services = {
+    plainReplyTag: async (key: string) => `own-${key}`,
+  } as unknown as EmailServices;
+  const tagOf = (delivery: Parameters<typeof redirectedReply>[1], stepTag?: string) =>
+    sendReplyTag(services, redirectedReply(stepTag, delivery), delivery, "k1");
+  it("goes with a send as addressed and with a kept one, and their records keep it", async () => {
+    const own = { replyTag: "own-k1", record: { replyTag: "own-k1" } };
+    expect(await tagOf(null)).toEqual(own);
+    expect(await tagOf({ keep: true })).toEqual(own);
+  });
+  it("leaves a redirect's tag and a reach-out's own as they are", async () => {
+    expect(await tagOf({ to: "me@realmail.co", replyTag: "redir" })).toEqual({
+      replyTag: "redir",
+      record: { deliveredTo: "me@realmail.co", replyTag: "redir" },
+    });
+    expect(await tagOf({ keep: true }, "ownTag1")).toEqual({ replyTag: "ownTag1", record: {} });
   });
 });
