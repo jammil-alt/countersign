@@ -24,7 +24,13 @@ import { convertLine, PACKAGING_UOMS, readUom, unitKey } from "../pricing/uom";
 import { quoteRequest, vendorItem } from "../schema";
 import { vendorItemForUnit } from "../vendor/store";
 import { cents } from "./po";
-import { quotedConversion, quoteLines, type ThinLine } from "./quotes";
+import {
+  type QuoteCharge,
+  quoteChargesOf,
+  quotedConversion,
+  quoteLines,
+  type ThinLine,
+} from "./quotes";
 import { type PurchasingContext, PurchasingError, requestLines, requestRow } from "./requests";
 
 /** A split is suggested only when it saves at least this much on the best single vendor. */
@@ -51,6 +57,8 @@ export interface CompareQuote {
   receivedAt: string | null;
   /** §1.189: how many of the request's lines this vendor is the client's preferred vendor for. */
   preferredLines?: number | undefined;
+  /** Its charges for the whole order (delivery, freight), recorded with the quote. */
+  charges?: readonly QuoteCharge[] | undefined;
 }
 
 export interface CompareOfferInput {
@@ -140,6 +148,11 @@ export interface VendorTotal {
   late: boolean;
   /** §1.189: lines of the request this is the client's preferred vendor for. */
   preferredLines: number;
+  /** Staging, 2026-12-02: its charges for the whole order (delivery, freight). */
+  charges: QuoteCharge[];
+  chargesTotal: string;
+  /** `total` plus `chargesTotal`: what the suggestion compares. */
+  totalWithCharges: string;
 }
 
 export interface Suggestion {
@@ -559,6 +572,8 @@ export function compareOffers(input: {
     }
     const late =
       input.neededBy !== null && lead !== null && addDays(input.asOf, lead) > input.neededBy;
+    const charges = [...(q.charges ?? [])];
+    const chargesTotal = charges.reduce((sum, c) => sum.plus(c.amount), dec("0"));
     return {
       quoteRequestId: q.id,
       vendorId: q.vendorId,
@@ -581,6 +596,9 @@ export function compareOffers(input: {
       maxLeadTimeDays: lead,
       late,
       preferredLines: q.preferredLines ?? 0,
+      charges,
+      chargesTotal: toNumeric(chargesTotal),
+      totalWithCharges: toNumeric(total.plus(chargesTotal)),
     };
   });
 
@@ -661,13 +679,21 @@ function suggest(
   const lines = allLines.filter((l) => l.compared);
   if (lines.length === 0) return none(left);
 
+  // DECISION (staging, 2026-12-02): vendors are compared on what they would charge in all: the
+  // lines as asked plus their charges for the whole order (delivery, freight).
+  const cost = (v: VendorTotal) => v.totalWithCharges;
+  const chargesOf = (v: VendorTotal) =>
+    dec(v.chargesTotal).isZero()
+      ? ""
+      : `, ${money(v.chargesTotal, v.currency)} of it delivery and other charges`;
+  const chargesById = new Map(vendors.map((v) => [v.quoteRequestId, v.chargesTotal]));
   // DECISION (§1.189): the client's preferred vendor wins a tie on the total (before lead time);
   // it is never suggested at a higher total, and the reasons say what it would cost.
   const complete = vendors
     .filter((v) => v.complete)
     .sort(
       (a, b) =>
-        dec(a.total).comparedTo(dec(b.total)) ||
+        dec(cost(a)).comparedTo(dec(cost(b))) ||
         b.preferredLines - a.preferredLines ||
         (a.maxLeadTimeDays ?? 0) - (b.maxLeadTimeDays ?? 0) ||
         a.vendorName.localeCompare(b.vendorName),
@@ -709,6 +735,12 @@ function suggest(
       parts.set(b.quoteRequestId, part);
       splitTotal = splitTotal.plus(b.cost as string);
     }
+    // Each vendor in the split charges its own delivery.
+    for (const part of parts.values()) {
+      const charges = chargesById.get(part.quoteRequestId) ?? "0";
+      part.total = part.total.plus(charges);
+      splitTotal = splitTotal.plus(charges);
+    }
   }
   const currency = single?.currency ?? vendors.find((v) => v.currency)?.currency ?? null;
   const split = [...parts.values()].map((p) => ({
@@ -722,20 +754,20 @@ function suggest(
 
   if (single) {
     const reasons = [
-      `${single.vendorName} quoted every line for ${money(single.total, currency)} in total, the lowest of ${complete.length} complete ${complete.length === 1 ? "quote" : "quotes"}.`,
+      `${single.vendorName} quoted every line for ${money(cost(single), currency)} in total${chargesOf(single)}, the lowest of ${complete.length} complete ${complete.length === 1 ? "quote" : "quotes"}.`,
     ];
     const next = pool[1];
     if (next) {
       reasons.push(
-        `Next is ${next.vendorName} at ${money(next.total, currency)}, ${money(dec(next.total).minus(single.total), currency)} more.`,
+        `Next is ${next.vendorName} at ${money(cost(next), currency)}${chargesOf(next)}, ${money(dec(cost(next)).minus(cost(single)), currency)} more.`,
       );
     }
     const cheaperLate = complete.find(
-      (v) => v.late && dec(v.total).lessThan(single.total) && onTime.length > 0,
+      (v) => v.late && dec(cost(v)).lessThan(cost(single)) && onTime.length > 0,
     );
     if (cheaperLate && input.neededBy) {
       reasons.push(
-        `${cheaperLate.vendorName} is cheaper at ${money(cheaperLate.total, currency)} but can't deliver by ${input.neededBy}.`,
+        `${cheaperLate.vendorName} is cheaper at ${money(cost(cheaperLate), currency)} but can't deliver by ${input.neededBy}.`,
       );
     }
     if (single.late && input.neededBy) {
@@ -746,13 +778,13 @@ function suggest(
       reasons.push(
         preferred.vendorId === single.vendorId
           ? `${single.vendorName} is your preferred vendor for ${preferredWords(preferred.preferredLines)}.`
-          : `${preferred.vendorName}, your preferred vendor for ${preferredWords(preferred.preferredLines)}, quoted every line for ${money(preferred.total, currency)}, ${money(dec(preferred.total).minus(single.total), currency)} more.`,
+          : `${preferred.vendorName}, your preferred vendor for ${preferredWords(preferred.preferredLines)}, quoted every line for ${money(cost(preferred), currency)}, ${money(dec(cost(preferred)).minus(cost(single)), currency)} more.`,
       );
     }
     if (mixed) reasons.push(mixedReason);
     if (covered && parts.size > 1) {
-      const saving = dec(single.total).minus(splitTotal);
-      const pct = dec(single.total).isZero() ? dec("0") : saving.dividedBy(single.total).times(100);
+      const saving = dec(cost(single)).minus(splitTotal);
+      const pct = dec(cost(single)).isZero() ? dec("0") : saving.dividedBy(cost(single)).times(100);
       if (saving.greaterThan(0) && pct.greaterThanOrEqualTo(minPct)) {
         return {
           kind: "split",
@@ -781,7 +813,7 @@ function suggest(
       kind: "single",
       quoteRequestId: single.quoteRequestId,
       vendorId: single.vendorId,
-      total: single.total,
+      total: cost(single),
       currency,
       split: [],
       reasons: [...reasons, ...left],
@@ -944,6 +976,7 @@ export async function compareQuotesTx(
         vendorName,
         receivedAt: q.receivedAt ? q.receivedAt.toISOString() : null,
         preferredLines: preferredLines(q.vendorId),
+        charges: quoteChargesOf(r.ext, q.id),
       })),
       offers: offers.map((o) => ({
         id: o.id,

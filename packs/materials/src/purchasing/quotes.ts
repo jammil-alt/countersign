@@ -16,7 +16,7 @@ import {
   vendor,
   withTenant,
 } from "@countersign/db";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { parseLine } from "../catalog/keys";
 import type { CatalogItemRow } from "../catalog/store";
 import {
@@ -899,6 +899,28 @@ export function leadTimeOf(
   return Number.isFinite(days) ? Math.max(0, days) : null;
 }
 
+/** A charge on a vendor's quote for the whole order (delivery, freight), not a line asked. */
+export interface QuoteCharge {
+  description: string;
+  /** In the quote's currency, a decimal string. */
+  amount: string;
+}
+
+// DECISION (staging, 2026-12-02; no migration): a quote's charges are kept on its purchase
+// request's `ext.quoteCharges`, by quote request id. A quote line can't hold one: each is one of
+// the request's lines (its key).
+/** The charges recorded with one quote, from its request's `ext`. */
+export function quoteChargesOf(ext: unknown, quoteRequestId: string): QuoteCharge[] {
+  const all = (ext as { quoteCharges?: Record<string, unknown> } | null)?.quoteCharges;
+  const kept = all?.[quoteRequestId];
+  if (!Array.isArray(kept)) return [];
+  return kept.flatMap((c) =>
+    c && typeof c.description === "string" && typeof c.amount === "string"
+      ? [{ description: c.description, amount: c.amount }]
+      : [],
+  );
+}
+
 export interface RecordQuoteInput {
   quoteRequestId: string;
   declined?: boolean | undefined;
@@ -908,6 +930,8 @@ export interface RecordQuoteInput {
   answerDocumentId?: string | undefined;
   notes?: string | undefined;
   lines: readonly QuotedLineInput[];
+  /** Delivery, freight and other charges for the whole order. */
+  charges?: readonly QuoteCharge[] | undefined;
 }
 
 export interface RecordedLine extends QuoteLineView {
@@ -1157,6 +1181,7 @@ export async function recordQuote(
 ): Promise<{
   quote: QuoteView;
   lines: RecordedLine[];
+  charges: QuoteCharge[];
   requestStatus: RequestStatus;
   alreadyRecorded: boolean;
 }> {
@@ -1171,6 +1196,7 @@ export async function recordQuote(
       return {
         quote: quoteView(q, name),
         lines: existing.map((l) => ({ ...quoteLineView(l), conversion: null })),
+        charges: quoteChargesOf(r.ext, q.id),
         requestStatus: r.status,
         alreadyRecorded: true,
       };
@@ -1279,6 +1305,22 @@ export async function recordQuote(
         updatedAt: now,
       })
       .where(and(eq(quoteRequest.tenantId, ctx.tenantId), eq(quoteRequest.id, q.id)));
+    // Its charges for the whole order, in its currency; set in one statement, so quotes recorded
+    // at once for one request keep each other's.
+    const charges = declined
+      ? []
+      : (input.charges ?? []).map((c) => ({
+          description: c.description,
+          amount: toNumeric(c.amount),
+        }));
+    if (charges.length > 0) {
+      await tx
+        .update(purchaseRequest)
+        .set({
+          ext: sql`jsonb_set(${purchaseRequest.ext}, '{quoteCharges}', coalesce(${purchaseRequest.ext} -> 'quoteCharges', '{}'::jsonb) || jsonb_build_object(${q.id}::text, ${JSON.stringify(charges)}::jsonb))`,
+        })
+        .where(and(eq(purchaseRequest.tenantId, ctx.tenantId), eq(purchaseRequest.id, r.id)));
+    }
     // DECISION: a request is `quoted` once at least one quote is in and no RFQ sent is still
     // waiting (drafts never sent don't hold it back). P-9: shared with expiring (settleRequest).
     const requestStatus = await settleRequest(tx, ctx.tenantId, r.id, now);
@@ -1286,6 +1328,7 @@ export async function recordQuote(
     return {
       quote: quoteView(fresh, name),
       lines: recorded,
+      charges,
       requestStatus,
       alreadyRecorded: false,
     };

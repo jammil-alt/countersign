@@ -6,6 +6,7 @@
 
 import { inflateSync } from "node:zlib";
 import { ContentStore, MemoryObjectStore } from "@countersign/connectors";
+import { dec } from "@countersign/core";
 import {
   agent,
   closeDb,
@@ -608,7 +609,10 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
         { requestLineId: oak.id, unitPrice: "1.10", unit: "LF" },
         { requestLineId: lauan.id, available: false },
       ],
+      // Staging, 2026-12-02: its delivery charge, kept for the comparison.
+      charges: [{ description: "Delivery", amount: "60" }],
     });
+    expect(northline.charges).toEqual([{ description: "Delivery", amount: "60.0000" }]);
     expect(northline.lines[2]).toMatchObject({
       unitPriceStd: null,
       conversion: "no conversion rule from linear_foot to board_foot",
@@ -659,10 +663,15 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
     });
     const keystone = r.vendors.find((v: J) => v.vendorId === vendors.keystone);
     expect(keystone).toMatchObject({ complete: true, total: "1904.9000", maxLeadTimeDays: 5 });
-    expect(r.vendors.find((v: J) => v.vendorId === vendors.northline)).toMatchObject({
+    expect(keystone).toMatchObject({ chargesTotal: "0.0000", totalWithCharges: "1904.9000" });
+    const northline = r.vendors.find((v: J) => v.vendorId === vendors.northline);
+    expect(northline).toMatchObject({
       complete: false,
       linesUnavailable: 1,
+      charges: [{ description: "Delivery", amount: "60.0000" }],
+      chargesTotal: "60.0000",
     });
+    expect(northline.totalWithCharges).toBe(dec(northline.total).plus(60).toFixed(4));
     expect(r.suggestion).toMatchObject({
       kind: "single",
       vendorId: vendors.keystone,

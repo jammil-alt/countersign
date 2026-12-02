@@ -5,7 +5,12 @@
 
 import { describe, expect, it } from "vitest";
 import type { CatalogItemRow } from "../catalog/store";
-import { type CompareLine, type CompareOfferInput, compareOffers } from "./compare";
+import {
+  type CompareLine,
+  type CompareOfferInput,
+  type CompareQuote,
+  compareOffers,
+} from "./compare";
 import { leadTimeOf, quotedQtyAsAsked, standardPrice } from "./quotes";
 import type { RequestLineRow } from "./requests";
 import { QuotedLineIn } from "./tools";
@@ -785,5 +790,59 @@ describe("pack sizes and waste", () => {
     expect(c.suggestion.reasons.some((r) => r.includes("without saying how much one holds"))).toBe(
       true,
     );
+  });
+});
+
+// Staging, 2026-12-02: vendors' delivery charges (Northfork $60, Cascade $45, Bayline $35) were
+// left out; the suggestion compares the lines plus each vendor's charges for the whole order.
+describe("charges for the whole order", () => {
+  const lines = [sheet("l1", 1, "10.0000")];
+  const offers = [offer("q-a", "l1", std("10.0000")), offer("q-b", "l1", std("11.0000"))];
+  const charged = (a: string, b: string) =>
+    [
+      { ...quotes[0], charges: [{ description: "Delivery", amount: a }] },
+      { ...quotes[1], charges: [{ description: "Delivery", amount: b }] },
+    ] as CompareQuote[];
+
+  it("adds each vendor's charges to its total, and suggests the cheapest in all", () => {
+    const c = compareOffers({ ...base, quotes: charged("60.0000", "35.0000"), lines, offers });
+    expect(
+      c.vendors.map((v) => [v.vendorName, v.total, v.chargesTotal, v.totalWithCharges]),
+    ).toEqual([
+      ["Atlas Panel", "100.0000", "60.0000", "160.0000"],
+      ["Birch Supply", "110.0000", "35.0000", "145.0000"],
+    ]);
+    expect(c.vendors[0]?.charges).toEqual([{ description: "Delivery", amount: "60.0000" }]);
+    expect(c.suggestion).toMatchObject({ kind: "single", vendorId: "v-b", total: "145.0000" });
+    expect(c.suggestion.reasons[0]).toBe(
+      "Birch Supply quoted every line for $145.00 in total, $35.00 of it delivery and other charges, the lowest of 2 complete quotes.",
+    );
+  });
+
+  it("compares the lines alone when no vendor charges anything", () => {
+    const c = compareOffers({ ...base, lines, offers });
+    expect(c.vendors[0]).toMatchObject({ chargesTotal: "0.0000", totalWithCharges: "100.0000" });
+    expect(c.suggestion).toMatchObject({ vendorId: "v-a", total: "100.0000" });
+  });
+
+  it("counts each split vendor's own charges in the split", () => {
+    const two = [sheet("l1", 1, "10.0000"), sheet("l2", 2, "10.0000")];
+    const prices = [
+      offer("q-a", "l1", std("5.0000")),
+      offer("q-a", "l2", std("20.0000")),
+      offer("q-b", "l1", std("20.0000")),
+      offer("q-b", "l2", std("5.0000")),
+    ];
+    const c = compareOffers({
+      ...base,
+      quotes: charged("10.0000", "20.0000"),
+      lines: two,
+      offers: prices,
+    });
+    expect(c.suggestion).toMatchObject({ kind: "split", total: "130.0000" });
+    expect(c.suggestion.split.map((p) => [p.vendorId, p.total])).toEqual([
+      ["v-a", "60.0000"],
+      ["v-b", "70.0000"],
+    ]);
   });
 });
