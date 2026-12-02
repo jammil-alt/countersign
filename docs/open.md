@@ -735,6 +735,9 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Read a very long service invoice in parts** (2026-12-02, #945): Read a service invoice answers in
+  up to 64,000 tokens, about 150 work orders; a longer invoice would need reading by page range and
+  joining the readings.
 - **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
   semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
 - **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
