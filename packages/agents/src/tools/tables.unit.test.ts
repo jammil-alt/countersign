@@ -265,6 +265,30 @@ describe("Match to a table", () => {
       } as unknown as ToolInvocation,
     )) as { counts: unknown; matched: { row: Record<string, unknown> }[] };
     expect(out.counts).toEqual({ items: 2, matched: 1, unmatched: 1 });
+    // A sheet read in two parts: the second part's rows have no header of their own.
+    const parts = (await matchTableTool.run(
+      {
+        items: [
+          {
+            number: "WO-3",
+            site: { street: "1 Elm St", city: "Reno", state: "NV", zip: "89501" },
+            model: "SS84",
+          },
+        ],
+        table: [["Client ID", "Street", "City", "State", "ZIP", "Model", "Ownership"]],
+        more: [["C-300", "1 Elm Street", "Reno", "NV", "89501", "SelfServ 84", "Leased"]],
+      },
+      {
+        settings: {
+          address_field: "site",
+          table_address: "Street, City, State, ZIP",
+          model_field: "model",
+          table_model: "Model",
+          model_aliases: "SS84 = SelfServ 84",
+        },
+      } as unknown as ToolInvocation,
+    )) as { matched: { row: Record<string, unknown> }[] };
+    expect(parts.matched[0]?.row["Client ID"]).toBe("C-300");
     expect(out.matched[0]?.row).toMatchObject({ "Client ID": "C-200", Ownership: "Owned" });
   });
 });

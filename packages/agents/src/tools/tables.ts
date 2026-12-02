@@ -354,6 +354,13 @@ export const matchTableTool: InternalTool = defineInternalTool({
       .array(z.unknown())
       .max(processes.TABLE_MAX_ROWS + 1)
       .describe("The table: rows of fields, or a sheet's cells with its header row first"),
+    // §1.256: a sheet read in parts (Google Sheets reads 1,000 rows a call): the rows after the
+    // first part's, without a header row of their own.
+    more: z
+      .array(z.unknown())
+      .max(processes.TABLE_MAX_ROWS)
+      .default([])
+      .describe("More rows of the same table, read after it, without a header row"),
   }),
   output: z.object({
     matched: z.array(
@@ -378,7 +385,11 @@ export const matchTableTool: InternalTool = defineInternalTool({
     if (!keys.serial && !keys.address) {
       throw new Error("Match to a table needs a serial or an address to match by: set its fields");
     }
-    const r = matchTable(input.items, input.table, keys);
+    const more = input.more ?? [];
+    if (input.table.length + more.length > processes.TABLE_MAX_ROWS + 1) {
+      throw new Error(`Match to a table reads at most ${processes.TABLE_MAX_ROWS} rows`);
+    }
+    const r = matchTable(input.items, [...input.table, ...more], keys);
     return {
       ...r,
       counts: {
