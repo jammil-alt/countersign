@@ -4,7 +4,9 @@
 // promises. Placement is the host's.
 
 import { steps } from "@countersign/core";
+import { useState } from "react";
 import { Badge, Button } from "../../../ui/primitives";
+import { SideSheet } from "../../../ui/sheet";
 import { SmallInput, SmallSelect } from "../fields";
 import { PeopleList } from "../people";
 import { OUTPUT_KIND_WORDS } from "./EndCard";
@@ -51,6 +53,10 @@ export function withKind(
 
 export function OutputsEditor({ workflow, env, issues, onChange }: OutputsEditorProps) {
   const ends = endSteps(workflow);
+  // Staging, 2026-12-02: "make this a summary and a side modal". Each output is a summary row;
+  // its form opens in a side sheet (a new one at once).
+  const [open, setOpen] = useState<string | null>(null);
+  const editing = workflow.outputs.find((o) => o.id === open);
   return (
     <section className="flex flex-col gap-3" data-testid="workflow-outputs">
       <div>
@@ -59,32 +65,103 @@ export function OutputsEditor({ workflow, env, issues, onChange }: OutputsEditor
           The ways out. Every End picks one or more of these, and every one is picked by an End.
         </p>
       </div>
-      {workflow.outputs.map((o) => {
-        const by = ends.filter((e) => e.outputs.includes(o.id));
-        const mine = issues.filter((i) => i.at === o.id);
-        return (
-          <OutputCard
-            key={o.id}
-            output={o}
-            env={env}
-            deliveredBy={by.map((e) => e.name.trim() || "An End")}
-            issues={mine}
-            onChange={(edit) => onChange(updateOutput(workflow, o.id, edit))}
-            onRemove={() => onChange(removeOutput(workflow, o.id))}
-          />
-        );
-      })}
+      {workflow.outputs.map((o) => (
+        <OutputSummary
+          key={o.id}
+          output={o}
+          deliveredBy={deliveredBy(ends, o.id)}
+          issues={issues.filter((i) => i.at === o.id)}
+          onOpen={() => setOpen(o.id)}
+        />
+      ))}
       <Button
         size="sm"
         className="self-start"
-        onClick={() => onChange(addOutput(workflow, newOutput("")))}
+        onClick={() => {
+          const o = newOutput("");
+          onChange(addOutput(workflow, o));
+          setOpen(o.id);
+        }}
       >
         Add an output
       </Button>
+      {editing ? (
+        <SideSheet
+          wide
+          title={editing.name.trim() || "New output"}
+          onClose={() => setOpen(null)}
+          testId={`output-${editing.id}-sheet`}
+        >
+          <OutputCard
+            output={editing}
+            env={env}
+            deliveredBy={deliveredBy(ends, editing.id)}
+            issues={issues.filter((i) => i.at === editing.id)}
+            onChange={(edit) => onChange(updateOutput(workflow, editing.id, edit))}
+            onRemove={() => {
+              setOpen(null);
+              onChange(removeOutput(workflow, editing.id));
+            }}
+          />
+        </SideSheet>
+      ) : null}
     </section>
   );
 }
 
+function deliveredBy(ends: ReturnType<typeof endSteps>, id: string): string[] {
+  return ends.filter((e) => e.outputs.includes(id)).map((e) => e.name.trim() || "An End");
+}
+
+/** An output in one row: its kind, name and line, who delivers it, and what needs fixing. */
+function OutputSummary({
+  output: o,
+  deliveredBy: by,
+  issues,
+  onOpen,
+}: {
+  output: WorkflowOutput;
+  deliveredBy: string[];
+  issues: readonly BuilderIssue[];
+  onOpen(): void;
+}) {
+  const label = o.name.trim() || "New output";
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-line px-3 py-2.5"
+      id={`output-${o.id}`}
+      data-testid={`output-${o.id}`}
+    >
+      <Badge>{OUTPUT_KIND_WORDS[o.kind]}</Badge>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-ink">{label}</span>
+        {o.about?.trim() ? (
+          <span className="block truncate text-xs text-ink-muted">{o.about}</span>
+        ) : null}
+      </span>
+      {by.length > 0 ? (
+        <span className="text-xs text-ink-muted">Delivered by: {by.join(", ")}</span>
+      ) : (
+        <Badge tone="warning">No End delivers this yet</Badge>
+      )}
+      {o.kind === "write" ? <Badge tone="accent">Needs approval</Badge> : null}
+      {issues.length > 0 ? (
+        <Badge tone="warning">{issues.length === 1 ? "1 to fix" : `${issues.length} to fix`}</Badge>
+      ) : null}
+      <Button
+        size="sm"
+        aria-haspopup="dialog"
+        aria-label={`Edit ${label}`}
+        data-testid={`output-${o.id}-edit`}
+        onClick={onOpen}
+      >
+        Edit
+      </Button>
+    </div>
+  );
+}
+
+/** Its form, in the side sheet the summary opens. */
 function OutputCard({
   output: o,
   env,
@@ -113,11 +190,7 @@ function OutputCard({
   );
   const chosen = o.action ? env.uses.actions.get(o.action.action) : undefined;
   return (
-    <div
-      className="flex flex-col gap-3 border border-line p-3"
-      id={`output-${o.id}`}
-      data-testid={`output-${o.id}`}
-    >
+    <div className="flex flex-col gap-3" data-testid={`output-${o.id}-form`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Badge>{OUTPUT_KIND_WORDS[o.kind]}</Badge>

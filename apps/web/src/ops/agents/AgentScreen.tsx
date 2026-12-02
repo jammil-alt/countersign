@@ -510,6 +510,7 @@ export function AgentScreen({
                 <StepsBuildBar key={latest.id} build={build} />
               ) : null}
               <TriggersPanel
+                folded
                 agent={view}
                 latest={latest}
                 bundle={latestAny}

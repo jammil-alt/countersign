@@ -36,6 +36,7 @@ export function SandboxInbound({
   fired,
   onChanged,
   upload = sandboxUpload,
+  bare = false,
 }: {
   agentId: string;
   clientId: string;
@@ -46,13 +47,20 @@ export function SandboxInbound({
   onChanged(): void;
   /** The Sandbox upload (tests pass their own). */
   upload?: (file: File, clientId: string) => ReturnType<typeof uploadFiles>;
+  /** In a side sheet: the sheet is its frame and title. */
+  bare?: boolean;
 }) {
-  return (
+  const body = (
+    <div className="flex flex-col gap-6" data-testid={bare ? "sandbox-inbound" : undefined}>
+      <AddressField agentId={agentId} name={name} fired={fired} onChanged={onChanged} />
+      <TestMessage agentId={agentId} clientId={clientId} name={name} upload={upload} />
+    </div>
+  );
+  return bare ? (
+    body
+  ) : (
     <Card title="Try it with a message" testId="sandbox-inbound">
-      <div className="flex flex-col gap-6">
-        <AddressField agentId={agentId} name={name} fired={fired} onChanged={onChanged} />
-        <TestMessage agentId={agentId} clientId={clientId} name={name} upload={upload} />
-      </div>
+      {body}
     </Card>
   );
 }
