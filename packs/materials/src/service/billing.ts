@@ -13,6 +13,7 @@
 import { type Decimal, dec, jsonText } from "@countersign/core";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../tools";
+import { billedBeforeIn } from "./history";
 
 const Row = z.record(z.string(), z.unknown());
 
@@ -331,6 +332,11 @@ export function billWorkOrders(
         a.workOrder.localeCompare(b.workOrder) ||
         a.category.localeCompare(b.category),
     );
+  return { lines, clients: clientsOf(lines), exceptions };
+}
+
+/** Each client's work orders and total, in the lines' order. */
+function clientsOf(lines: readonly BillingLine[]) {
   const byClient = new Map<
     string,
     { clientName: string | null; orders: Set<string>; total: Decimal }
@@ -345,16 +351,12 @@ export function billWorkOrders(
     c.total = c.total.plus(l.amount);
     byClient.set(l.clientId, c);
   }
-  return {
-    lines,
-    clients: [...byClient].map(([clientId, c]) => ({
-      clientId,
-      clientName: c.clientName,
-      workOrders: c.orders.size,
-      total: money(c.total),
-    })),
-    exceptions,
-  };
+  return [...byClient].map(([clientId, c]) => ({
+    clientId,
+    clientName: c.clientName,
+    workOrders: c.orders.size,
+    total: money(c.total),
+  }));
 }
 
 const BillingLineOut = z.object({
@@ -379,6 +381,29 @@ const BillingLineOut = z.object({
   amount: z.string(),
 });
 
+/** Takes out the work orders already billed: each goes to a person, with when and where. */
+export function alreadyBilled(
+  r: ReturnType<typeof billWorkOrders>,
+  done: ReadonlyMap<string, { invoiceNumber: string; at: string }>,
+): ReturnType<typeof billWorkOrders> {
+  const key = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const lines = r.lines.filter((l) => !done.has(key(l.workOrder)));
+  const exceptions = [...r.exceptions];
+  const seen = new Set<string>();
+  for (const l of r.lines) {
+    const d = done.get(key(l.workOrder));
+    if (!d || seen.has(l.workOrder)) continue;
+    seen.add(l.workOrder);
+    exceptions.push({
+      workOrder: l.workOrder,
+      reason: `already billed to ${l.clientId} on ${d.at.slice(0, 10)}, from invoice ${d.invoiceNumber}`,
+      item: { number: l.workOrder },
+      candidates: [],
+    });
+  }
+  return { lines, clients: clientsOf(lines), exceptions };
+}
+
 export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
@@ -402,6 +427,8 @@ export const billWorkOrdersTool = defineTool({
       .max(10_000)
       .default([])
       .describe("Match to a table's unmatched: billed when every candidate row bills the same"),
+    /** The vendor: its work orders already billed to a customer are left to a person. */
+    vendorId: z.uuid().nullable().optional(),
   }),
   output: z.object({
     lines: z.array(BillingLineOut),
@@ -422,8 +449,18 @@ export const billWorkOrdersTool = defineTool({
       }),
     ),
   }),
-  run: async (input, ctx) =>
-    billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched),
+  run: async (input, ctx) => {
+    const r = billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched);
+    if (!input.vendorId) return r;
+    // Owner, 2026-12-02: a work order is billed to a customer once.
+    const done = await billedBeforeIn(
+      ctx,
+      input.vendorId,
+      r.lines.map((l) => l.workOrder),
+    );
+    if (done.size === 0) return r;
+    return alreadyBilled(r, done);
+  },
 });
 
 export const BILLING_TOOLS: readonly PackTool[] = [billWorkOrdersTool];
