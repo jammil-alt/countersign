@@ -93,7 +93,6 @@ import {
   attemptFrom,
   dailyCount,
   endReachOut,
-  overdueEnd,
   planWhyApproval,
   type ReachDeps,
   type ReachOutRow,
@@ -101,7 +100,6 @@ import {
   type StoredPlan,
   sendLimitNotice,
   unsignedSendRefusal,
-  waitingTurn,
 } from "../reach/service";
 import type { StoredEvent } from "./views";
 
@@ -129,6 +127,8 @@ export interface ConverseMeta {
   key: string;
   turn: number;
   kind: "ask" | "confirm" | "closing";
+  /** A reminder of the message before, sent when a reminder time passed with no reply. */
+  reminder?: boolean;
   /** A `confirm` message's proposed result. */
   proposed?: unknown;
   model: string;
@@ -171,6 +171,53 @@ export function setupOf(rows: ReachOutRow[]): ConverseSetup {
   if (!setup) throw new Error("the conversation has no setup");
   return setup;
 }
+
+/**
+ * When the conversation's time runs out: its deadline counted from the first message sent (an
+ * approval or an undo window before it takes none of it), else from its start.
+ */
+// DECISION (AP tests, 2026-12-02): counted from the first send, as the step's own deadline is.
+export function deadlineOf(rows: ReachOutRow[], setup: ConverseSetup): number {
+  const first = rows.map(sentAt).find((at) => at !== null);
+  return first
+    ? Date.parse(first) + parseDuration(setup.input.limits.deadline)
+    : Date.parse(setup.deadlineAt);
+}
+
+/** Reminders sent so far, and whether another may go now (a message is left, time is left). */
+function reminderDue(rows: ReachOutRow[], setup: ConverseSetup, t: Date): boolean {
+  const remind = setup.input.limits.remind ?? [];
+  const sent = rows.filter((r) => sentAt(r)).length;
+  const reminders = rows.filter((r) => metaOf(r).reminder).length;
+  return (
+    sent > 0 &&
+    reminders < remind.length &&
+    sent < setup.input.limits.maxMessages &&
+    t.getTime() < deadlineOf(rows, setup)
+  );
+}
+
+/**
+ * How long a message sent at `t` waits for a reply: until the next reminder time, else the
+ * deadline, at most `waitPerReply`. Reminder times count from the first message sent (`t` for
+ * the first).
+ */
+export function replyWaitMs(rows: ReachOutRow[], setup: ConverseSetup, t: Date): number {
+  const first = rows.map(sentAt).find((at) => at !== null);
+  const from = first ? Date.parse(first) : t.getTime();
+  const reminders = rows.filter((r) => metaOf(r).reminder).length;
+  const next = (setup.input.limits.remind ?? [])
+    .slice(reminders)
+    .map((d) => from + parseDuration(d))
+    .find((at) => at > t.getTime());
+  const end = first
+    ? deadlineOf(rows, setup)
+    : t.getTime() + parseDuration(setup.input.limits.deadline);
+  const until = Math.min(next ?? end, end) - t.getTime();
+  return Math.max(60_000, Math.min(parseDuration(setup.input.limits.waitPerReply), until));
+}
+
+const asMinutes = (ms: number) => `${Math.ceil(ms / 60_000)} minutes`;
 
 /** Who is talking, as the transcript reads it. */
 export function transcriptOf(rows: ReachOutRow[]): ConverseLine[] {
@@ -291,8 +338,13 @@ export interface ConversePort {
   /**
    * R7: `perMessage` makes every message after the first wait for its own signature (a v4 step's
    * `messages.later: required`), on top of the person's autonomy and the agent's stage.
+   * `queueWhenBusy`: a person already in another reach-out or conversation makes it wait and try
+   * again (`QUEUE_RETRY`) rather than refuse; the caller calls `start` again after the wait.
    */
-  start(req: SkillStepRequest, options?: { perMessage?: boolean }): Promise<StepOutcome>;
+  start(
+    req: SkillStepRequest,
+    options?: { perMessage?: boolean; queueWhenBusy?: boolean },
+  ): Promise<StepOutcome>;
   resume(req: ResumeRequest): Promise<StepOutcome>;
   waitDone(req: WaitRequest): Promise<boolean>;
   afterWait(req: WaitRequest & { timedOut: boolean }): Promise<StepOutcome>;
@@ -481,10 +533,10 @@ export function conversePort(deps: ConverseDeps): ConversePort {
   };
 
   /** The wait for a reply to an open message (or its send, held by quiet hours). */
-  const waitFor = (row: ReachOutRow, setup: ConverseSetup, key: string): StepOutcome => {
+  const waitFor = (rows: ReachOutRow[], row: ReachOutRow, key: string): StepOutcome => {
     const due = Math.min(
       row.dueAt?.getTime() ?? Number.POSITIVE_INFINITY,
-      new Date(setup.deadlineAt).getTime(),
+      deadlineOf(rows, setupOf(rows)),
     );
     const remaining = Math.max(60_000, due - now().getTime());
     return {
@@ -507,7 +559,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         .select()
         .from(reachOut)
         .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, row.tenantId)));
-      if (r && r.status === "open" && !sentAt(r) && r.nextAttemptAt && !waitingTurn(r)) {
+      if (r && r.status === "open" && !sentAt(r) && r.nextAttemptAt) {
         const plan = planOf(r);
         const dueAt = new Date(r.nextAttemptAt.getTime() + parseDuration(plan.timeout));
         const [u] = await tx
@@ -531,6 +583,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       | Extract<ConverseAnswer, { action: "ask" | "confirm" }>
       | { action: "closing"; message: string },
     usage: { model: string; costUsd: string; tokensIn: number; tokensOut: number },
+    reminder = false,
   ): Promise<StepOutcome> => {
     const setup = setupOf(rows);
     const first = rows[0] as ReachOutRow;
@@ -549,6 +602,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         );
       }
     }
+    const wait = replyWaitMs(rows, setup, t);
     const firstPlan = planOf(first);
     const plan: ConversePlan = {
       ...firstPlan,
@@ -561,12 +615,14 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         key: place.key,
         turn: n,
         kind: answer.action === "closing" ? "closing" : answer.action,
+        ...(reminder ? { reminder: true } : {}),
         ...(answer.action === "confirm" ? { proposed: answer.result } : {}),
         ...usage,
       },
+      // Until the next reminder time, else the deadline (`replyWaitMs`).
+      timeout: asMinutes(wait),
     };
     delete (plan as Partial<StoredPlan>).whatsappTemplate;
-    delete (plan as Partial<StoredPlan>).waitsTurn;
     const perMessage = setup.perMessage && answer.action !== "closing";
     const row = await withTenant(db, info.tenantId, async (tx) => {
       const [made] = await tx
@@ -586,9 +642,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           plan: json(plan),
           status: perMessage ? "awaiting_approval" : "open",
           sources: setup.input.about,
-          ...(perMessage
-            ? {}
-            : { dueAt: new Date(t.getTime() + parseDuration(setup.input.limits.waitPerReply)) }),
+          ...(perMessage ? {} : { dueAt: new Date(t.getTime() + wait) }),
         })
         .onConflictDoNothing()
         .returning();
@@ -681,7 +735,11 @@ export function conversePort(deps: ConverseDeps): ConversePort {
     });
 
   /** One turn: the model's answer, from the rows as they are. */
-  const turn = async (place: Place, rows: ReachOutRow[]): Promise<ConverseTurnResult> => {
+  const turn = async (
+    place: Place,
+    rows: ReachOutRow[],
+    reminder = false,
+  ): Promise<ConverseTurnResult> => {
     const setup = setupOf(rows);
     const { run: info } = place;
     const [t] = await withTenant(db, info.tenantId, (tx) =>
@@ -712,6 +770,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       lastAsked: lastKind === "closing" ? null : lastKind,
       messagesLeft: Math.max(0, setup.input.limits.maxMessages - sent),
       maxChars: converseMaxChars(setup.input.channel),
+      ...(reminder ? { reminder: true } : {}),
     });
   };
 
@@ -747,6 +806,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       };
     }
     const t = now();
+    let reminder = false;
     if (last.status === "open") {
       const attempted = ((last.attempts ?? []) as unknown[]).length > 0;
       // Opened but not tried (a crash between), and not held by quiet hours: send it now.
@@ -761,14 +821,13 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       const overdue =
         timedOut ||
         (last.dueAt !== null && last.dueAt <= t) ||
-        new Date(setup.deadlineAt).getTime() <= t.getTime();
-      if (!overdue) return waitFor(last, setup, place.key);
-      const ended = await withTenant(db, last.tenantId, (tx) =>
-        endReachOut(tx, last, overdueEnd(last), t),
+        deadlineOf(rows, setup) <= t.getTime();
+      if (!overdue) return waitFor(rows, last, place.key);
+      await withTenant(db, last.tenantId, (tx) =>
+        endReachOut(tx, last, { outcome: "no_reply", reason: "no reply in time" }, t),
       );
-      // Never sent for want of its turn: it ends as not sent, with nobody to hand over to.
-      if (!ended || ended.outcome === "not_allowed") return advance(place);
-      return handOver(place, [...rows.slice(0, -1), ended], "no reply in time", meta.proposed);
+      // Ended without a reply: a reminder if one is due, else handed over (below).
+      return advance(place);
     }
 
     // The last message ended.
@@ -808,20 +867,25 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             end ?? { outcome: "completed", result: null, confirmed: false, reason: null },
           );
         }
-        return handOver(place, rows, "no reply in time", meta.proposed);
+        // AP tests, 2026-12-02: a reminder time passed with no reply: remind them, once each.
+        if (!reminderDue(rows, setup, t)) {
+          return handOver(place, rows, "no reply in time", meta.proposed);
+        }
+        reminder = true;
+        break;
       default:
         break;
     }
 
-    // Replied: the next turn, within the limits.
-    if (new Date(setup.deadlineAt).getTime() <= t.getTime()) {
+    // Replied (or a reminder is due): the next turn, within the limits.
+    if (deadlineOf(rows, setup) <= t.getTime()) {
       return handOver(place, rows, "the conversation's time ran out", meta.proposed);
     }
     const spent = rows.reduce((s, r) => s.plus(metaOf(r).costUsd || "0"), new Decimal(0));
     if (spent.gte(setup.input.limits.maxCostUsd)) {
       return handOver(place, rows, "it reached its spending limit", meta.proposed);
     }
-    const r = await turn(place, rows);
+    const r = await turn(place, rows, reminder);
     if (!r.ok) {
       // Kept on the last message's cost, then the step fails: oversight may retry the turn.
       await addTurnCost(last, r);
@@ -879,7 +943,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             answer.action === "confirm" ? answer.result : meta.proposed,
           );
         }
-        return nextMessage(place, rows, answer, usage);
+        return nextMessage(place, rows, answer, usage, reminder);
       }
     }
   };
@@ -951,10 +1015,9 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         };
       }
       if (last.status === "open") {
-        const setup = setupOf(rows);
         const due = Math.min(
           last.dueAt?.getTime() ?? Number.POSITIVE_INFINITY,
-          new Date(setup.deadlineAt).getTime(),
+          deadlineOf(rows, setupOf(rows)),
         );
         return { kind: "reply", wakeAt: new Date(due).toISOString() };
       }
@@ -1026,11 +1089,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       // Owner, 2026-11-27: a test run with people in it talks as a live run does; its messages go
       // to the test person only (reach out's `attemptFrom`).
       const test = info.mode === "test" && !info.testPeople;
-      // DECISION (owner, 2026-12-02): one at a time per person only where a reply can't say
-      // which conversation it answers: a text or a WhatsApp message carries no tag. Each email
-      // conversation's messages carry its own reply address (its first message's tag), and a
-      // reply is matched by it (or our Message-ID or reference), so two requests to one vendor
-      // by email talk at once.
+      // DECISION (owner, 2026-12-02): one at a time per person (§1.66) only where a reply can't
+      // say which conversation it answers: a text or a WhatsApp message carries no tag, so there a
+      // second conversation waits its turn (`queueWhenBusy`). Each email conversation's messages
+      // carry its own reply address (its first message's tag), and a reply is matched by it (or
+      // our Message-ID or reference), so by email a person already in another reach-out or
+      // conversation is not busy: the same vendor gets requests from several runs at once.
       const oneAtATime = input.channel !== "email";
 
       if (!test) {
@@ -1065,27 +1129,23 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           quietHours: clientQuietHours(tenantRow.settings),
         };
         const channel = input.channel as ReachChannel;
-        type Planned = Extract<ReturnType<typeof planReachOut>, { ok: true }>;
-        let chosen: { who: ContactRow; plan: Planned } | null = null;
+        let chosen: {
+          who: ContactRow;
+          plan: Extract<ReturnType<typeof planReachOut>, { ok: true }>;
+        } | null = null;
         let refusal: {
           who: ContactRow;
           reason: string;
           outcome: "not_allowed" | "opted_out";
         } | null = null;
         let heldUntil: Date | null = null;
-        // Staging, 2026-12-02: one at a time per person (§1.66) by text and WhatsApp. Someone
-        // already in another reach-out or conversation is taken only when nobody free is: the
-        // conversation then waits its turn with them (reach out's `turnTaken`), within its
-        // deadline. By email, several at once (`oneAtATime`).
-        let waiting: {
-          who: ContactRow;
-          plan: Planned;
-          heldUntil: Date | null;
-        } | null = null;
         for (const c of candidates) {
-          const busy = oneAtATime && (await busyWith(tx, info.tenantId, c.id));
-          let pick: Planned;
-          let held: Date | null = null;
+          // One at a time per person (§1.66) by text and WhatsApp: no other open reach-out or
+          // conversation to them. By email, several at once (`oneAtATime`).
+          if (oneAtATime && (await busyWith(tx, info.tenantId, c.id))) {
+            refusal ??= { who: c, reason: BUSY, outcome: "not_allowed" };
+            continue;
+          }
           const plan = planReachOut({
             // AS8: the client's own people count as agreeing to email.
             contact: await reachContactFor(tx, c),
@@ -1103,37 +1163,32 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             now: t,
           });
           if (plan.ok) {
-            pick = plan;
-          } else if (plan.held) {
-            // Owner, 2026-11-30: the daily cap alone holds the first message, as quiet hours do,
-            // until midnight UTC or the contact's RESET (reach/service.ts `sendLimitNotice`).
-            pick = plan.held;
-            held = nextUtcMidnight(t);
-          } else if (plan.checks.length === 1 && plan.checks[0]?.block === "quiet_hours") {
-            // DECISION: quiet hours hold a conversation's message until they end (the cron sends
-            // it), rather than refuse the conversation: it is one channel, with nothing to fall to.
-            pick = {
-              ok: true as const,
-              channels: [channel],
-              escalateAfter: input.limits.waitPerReply,
-              checks: plan.checks,
-              needsSignature: reachContactOf(c).autonomy?.[channel] === "approval",
+            chosen = { who: c, plan };
+            break;
+          }
+          // Owner, 2026-11-30: the daily cap alone holds the first message, as quiet hours do,
+          // until midnight UTC or the contact's RESET (reach/service.ts `sendLimitNotice`).
+          if (plan.held) {
+            chosen = { who: c, plan: plan.held };
+            heldUntil = nextUtcMidnight(t);
+            break;
+          }
+          // DECISION: quiet hours hold a conversation's message until they end (the cron sends
+          // it), rather than refuse the conversation: it is one channel, with nothing to fall to.
+          if (plan.checks.length === 1 && plan.checks[0]?.block === "quiet_hours") {
+            chosen = {
+              who: c,
+              plan: {
+                ok: true,
+                channels: [channel],
+                escalateAfter: input.limits.waitPerReply,
+                checks: plan.checks,
+                needsSignature: reachContactOf(c).autonomy?.[channel] === "approval",
+              },
             };
-          } else {
-            refusal ??= { who: c, reason: plan.reason, outcome: plan.outcome };
-            continue;
+            break;
           }
-          if (busy) {
-            waiting ??= { who: c, plan: pick, heldUntil: held };
-            continue;
-          }
-          chosen = { who: c, plan: pick };
-          heldUntil = held;
-          break;
-        }
-        if (!chosen && waiting) {
-          chosen = { who: waiting.who, plan: waiting.plan };
-          heldUntil = waiting.heldUntil;
+          refusal ??= { who: c, reason: plan.reason, outcome: plan.outcome };
         }
         if (!chosen) {
           const r = refusal;
@@ -1205,6 +1260,9 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         };
       });
 
+      if (started.kind === "refused" && started.reason === BUSY && options.queueWhenBusy) {
+        return queued(key);
+      }
       if (started.kind === "refused") {
         return {
           kind: "done",
@@ -1300,7 +1358,8 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           CONVERSATION_SUBJECT_MAX,
         ),
         expectReply: true,
-        timeout: input.limits.waitPerReply,
+        // Until the first reminder time, else the deadline, from when it is sent.
+        timeout: asMinutes(replyWaitMs([], setup, t)),
         urgentOutsideHours: false,
         automatic: started.automatic,
         approvedBy: null,
@@ -1323,14 +1382,15 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       const made = await withTenant(db, info.tenantId, async (tx) => {
         // The check above ran in its own transaction, before the opening turn; its lock ended
         // with it. Checked again under the lock in the one that opens the conversation, so two
-        // conversations with one person can't both start (staging, 2026-12-01): the second
-        // waits its turn (staging, 2026-12-02). Our own first message, from a retry, isn't
-        // another conversation: the insert below finds it.
-        const waits =
+        // conversations with one person can't both pass (staging, 2026-12-01). Our own first
+        // message, from a retry, isn't another conversation: the insert below finds it. By
+        // email, several at once (`oneAtATime`).
+        if (
           oneAtATime &&
-          (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key)));
-        const own: ConversePlan = waits ? { ...plan, waitsTurn: true } : plan;
-        const deadline = new Date(setup.deadlineAt);
+          (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key)))
+        ) {
+          return "busy" as const;
+        }
         const [row] = await tx
           .insert(reachOut)
           .values({
@@ -1345,30 +1405,20 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             subject: converseSubject(info.id, key),
             purpose: input.goal.slice(0, 500),
             urgency: "normal",
-            plan: json(own),
+            plan: json(plan),
             status: started.automatic ? "open" : "awaiting_approval",
             sources: input.about,
-            // Waiting its turn, it waits at most until the conversation's deadline.
             ...(started.automatic
-              ? {
-                  dueAt: waits
-                    ? deadline
-                    : new Date(t.getTime() + parseDuration(input.limits.waitPerReply)),
-                }
+              ? { dueAt: new Date(t.getTime() + replyWaitMs([], setup, t)) }
               : {}),
-            // Held by the daily cap: sent then; waiting its turn: tried by the cron each minute
-            // (reach out's `attemptFrom`).
-            ...(started.heldUntil
-              ? { nextAttemptAt: started.heldUntil }
-              : waits
-                ? { nextAttemptAt: t }
-                : {}),
+            // Held by the daily cap: sent then (reach out's `attemptFrom`).
+            ...(started.heldUntil ? { nextAttemptAt: started.heldUntil } : {}),
           })
           .onConflictDoNothing()
           .returning();
         if (!row) return null;
         // Replies by email find the conversation by its first message's tag.
-        const tagged: ConversePlan = { ...own, replyTag: newReplyTag(row.id) };
+        const tagged: ConversePlan = { ...plan, replyTag: newReplyTag(row.id) };
         await tx
           .update(reachOut)
           .set({ plan: json(tagged) })
@@ -1432,6 +1482,16 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           .returning();
         return withItem ?? row;
       });
+      if (made === "busy" && options.queueWhenBusy) return queued(key);
+      if (made === "busy") {
+        return {
+          kind: "done",
+          output: {
+            ...refusedOutput(input, { id: setup.contactId, name: setup.contactName }, BUSY),
+            costUsd: r.costUsd,
+          },
+        };
+      }
       // Owner, 2026-11-30: the day's notice, once (reach/service.ts).
       if (made && started.heldUntil) await sendLimitNotice({ ...deps }, made, now);
       if (!made || made.status === "awaiting_approval") return advance(place);
@@ -1674,6 +1734,28 @@ export const CONVERSE_HANDOVER_SUBJECT = "conversation_handover";
  * (held to the end of `tx`): one at a time per person (§1.66). `except` is a conversation's own
  * subject.
  */
+const BUSY = "already waiting on them: another reach-out or conversation is open";
+
+/**
+ * AP tests, 2026-12-02: a second run's conversation with someone already in one waited on nobody:
+ * it was refused, and a step that goes on after an error dropped its question. It waits instead,
+ * and tries again after `QUEUE_RETRY`, until the other one ends (or the step's deadline passes).
+ */
+// DECISION: it checks again every 15 minutes rather than being woken when the other ends: the
+// other conversation's run is the only one its end wakes, and a check is one query.
+export const QUEUE_RETRY = "15 minutes";
+
+function queued(key: string): StepOutcome {
+  return {
+    kind: "waiting",
+    wait: {
+      eventType: `converse-queued-${key}`,
+      timeout: QUEUE_RETRY,
+      state: { converse: { key, queued: true } },
+    },
+  };
+}
+
 async function busyWith(
   tx: Tx,
   tenantId: string,

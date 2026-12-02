@@ -549,6 +549,21 @@ describe.skipIf(!h)("packs on the platform", () => {
     const oak = await insert("4/4 RED OAK FAS");
     const refused = await H.call(OPERATOR, "POST", path, { fromId: oak, intoId: bb?.id });
     expect(refused.status).toBe(422);
+    // AP tests, 2026-12-02: renaming a master item reads its keys again; a twin's keys are a 422.
+    const rename = `/api/ops/clients/${H.A.tenantId}/packs/materials/actions/rename-item`;
+    const renamed = await H.call(OPERATOR, "POST", rename, {
+      catalogItemId: oak,
+      description: "4/4 WHITE OAK FAS",
+    });
+    expect(renamed.status, JSON.stringify(renamed.json)).toBe(200);
+    expect((renamed.json as J).result).toMatchObject({
+      item: { id: oak, attributes: { species: "white_oak" } },
+    });
+    const twin = await H.call(OPERATOR, "POST", rename, {
+      catalogItemId: oak,
+      description: "BALTIC BIRCH PLYWOOD 3/4 BB/BB",
+    });
+    expect(twin.status, JSON.stringify(twin.json)).toBe(422);
     expect((await H.call(OPERATOR, "POST", path, { fromId: "nope" })).status).toBe(400);
     expect(
       (

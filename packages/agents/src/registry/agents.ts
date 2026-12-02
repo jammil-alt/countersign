@@ -47,7 +47,7 @@ import {
   tenantPack,
 } from "@countersign/db";
 import { knownModelIds } from "@countersign/llm";
-import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { AgentsError, notFound } from "../errors";
 // v0.12 W2-B: automations
 import {
@@ -681,7 +681,10 @@ export async function publish(
     .where(eq(agentVersion.id, v.id))
     .returning();
   if (!live) throw new Error("publish updated nothing");
-  await tx.update(agent).set({ liveVersionId: v.id }).where(eq(agent.id, row.id));
+  await tx
+    .update(agent)
+    .set({ liveVersionId: v.id, ...(await followedName(tx, row, v)) })
+    .where(eq(agent.id, row.id));
   await insertAgentChange(tx, row, input.actorId, {
     kind: "publish",
     versionId: v.id,
@@ -689,6 +692,29 @@ export async function publish(
     previousVersionId: row.liveVersionId,
   });
   return live;
+}
+
+/**
+ * AP tests, 2026-12-02 ("AP invoice booking" listed as "AP intake"): the agent's listed name
+ * follows its identity's name when a version that renames it is published, unless the listed
+ * name was set apart from any identity (then a person chose it, and it stays).
+ */
+// DECISION: the name follows on publish, not on a draft: the list shows the agent as it runs.
+async function followedName(tx: Tx, row: AgentRow, v: AgentVersionRow): Promise<{ name?: string }> {
+  const next = parseVersionBundle(v.bundle).definition.identity.name;
+  if (!next || next === row.name) return {};
+  const [fromIdentity] = await tx
+    .select({ id: agentVersion.id })
+    .from(agentVersion)
+    .where(
+      and(
+        eq(agentVersion.agentId, row.id),
+        ne(agentVersion.id, v.id),
+        sql`${agentVersion.bundle} -> 'definition' -> 'identity' ->> 'name' = ${row.name}`,
+      ),
+    )
+    .limit(1);
+  return fromIdentity ? { name: next } : {};
 }
 
 /** Rollback: the older version's bundle copied as a new version and published. */

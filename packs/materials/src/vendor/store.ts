@@ -652,6 +652,60 @@ export async function setTolerance(
   return row;
 }
 
+/**
+ * A vendor item's unit and pack, set by a person (the back office's vendor catalog): the unit it
+ * is sold in, how many of its master item's standard unit one is, and the words for its pack.
+ * Its lines convert from then on (`convertLine` reads the vendor item's own conversion), and a
+ * last price kept without a per-standard-unit price gets one.
+ */
+// DECISION (AP tests, 2026-12-02: Ridgeway RH-SP5N sold per box, its prices unrecorded): the
+// number is the person's, never parsed from the words (invariant 7); `ext.packSet` names them.
+export async function setPack(
+  tx: Tx,
+  tenantId: string,
+  id: string,
+  input: { unit: string; perUnit: string; packSize?: string | null | undefined },
+  by: VendorItemCreator,
+): Promise<VendorItemRow> {
+  const current = await vendorItemById(tx, tenantId, id);
+  if (!current) throw new VendorItemError("not_found", `vendor item ${id} not found`);
+  let factor: ReturnType<typeof dec>;
+  try {
+    factor = dec(input.perUnit);
+  } catch {
+    throw new VendorItemError("bad_input", "how many a unit holds is a number, like 50");
+  }
+  if (!factor.isFinite() || factor.lte(0)) {
+    throw new VendorItemError("bad_input", "how many a unit holds is a number above 0");
+  }
+  const vendorUom = readUom(input.unit) ?? input.unit.trim().toLowerCase();
+  const updated = await updateVendorItem(tx, tenantId, id, {
+    vendorUom,
+    unitWord: unitWord(input.unit),
+    stdPerVendorUom: toNumeric(factor),
+    packSize: input.packSize?.trim() || `${factor.toString()} per ${vendorUom}`,
+  });
+  const lastStd =
+    updated.lastPrice !== null && updated.lastPriceStd === null
+      ? toNumeric(dec(updated.lastPrice).dividedBy(factor))
+      : null;
+  const stamp = {
+    ...by,
+    unit: vendorUom,
+    perUnit: factor.toString(),
+    at: new Date().toISOString(),
+  };
+  const [row] = await tx
+    .update(vendorItem)
+    .set({
+      ...(lastStd !== null ? { lastPriceStd: lastStd } : {}),
+      ext: sql`${vendorItem.ext} || ${JSON.stringify({ packSet: stamp })}::jsonb`,
+    })
+    .where(and(eq(vendorItem.id, id), eq(vendorItem.tenantId, tenantId)))
+    .returning();
+  return row ?? updated;
+}
+
 export class VendorItemError extends Error {
   override name = "VendorItemError";
   constructor(

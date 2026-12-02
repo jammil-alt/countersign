@@ -165,67 +165,6 @@ export interface StoredPlan {
   // P-3
   /** The documents sent with each attempt, checked as this client's when the plan was made. */
   attachments?: AttachmentSummary[];
-  /**
-   * Staging, 2026-12-02: a conversation's first message, opened while another reach-out or
-   * conversation to the person was open: sent when its turn comes (`turnTaken`), one at a time.
-   */
-  waitsTurn?: boolean;
-}
-
-/** Why a conversation that waited its turn ended unsent. */
-export const TURN_NOT_COME =
-  "already waiting on them: another reach-out or conversation was still open at the deadline";
-
-/** A conversation's first message still waiting for its turn with the person (unsent). */
-export function waitingTurn(row: ReachOutRow): boolean {
-  return (row.plan as { waitsTurn?: unknown }).waitsTurn === true && attemptsOf(row).length === 0;
-}
-
-/** The deadline of the conversation a waiting first message opens, when it has one. */
-function turnDeadline(row: ReachOutRow): Date | null {
-  const plan = row.plan as { converse?: { setup?: { deadlineAt?: unknown } } };
-  const at = plan.converse?.setup?.deadlineAt;
-  return typeof at === "string" ? new Date(at) : null;
-}
-
-/** How an overdue open reach-out ends: no reply, or, never sent for want of its turn, not sent. */
-export function overdueEnd(row: ReachOutRow): {
-  outcome: "no_reply" | "not_allowed";
-  reason: string;
-} {
-  return waitingTurn(row)
-    ? { outcome: "not_allowed", reason: TURN_NOT_COME }
-    : { outcome: "no_reply", reason: "no reply in time" };
-}
-
-// DECISION (staging, 2026-12-02): a conversation that finds the person busy waits rather than
-// fails; first come, first sent, tried by the cron each minute, until its own deadline. No column:
-// the flag is on the plan.
-/**
- * Whether a message waiting its turn (`waitsTurn`) must wait on: another reach-out or
- * conversation to the person is open, other than one also waiting that opened after it (first
- * come, first sent). Under the per-person lock, held to the end of `tx` (§1.66).
- */
-export async function turnTaken(tx: Tx, row: ReachOutRow): Promise<boolean> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`reach:${row.contactId}`}))`);
-  const [other] = await tx
-    .select({ id: reachOut.id })
-    .from(reachOut)
-    .where(
-      and(
-        eq(reachOut.tenantId, row.tenantId),
-        eq(reachOut.contactId, row.contactId),
-        ne(reachOut.status, "ended"),
-        ne(reachOut.subject, row.subject),
-        // The day's limit notice waits for a RESET, not for an answer to anything.
-        sql`${reachOut.subject} not like 'limit:%'`,
-        sql`not (coalesce(${reachOut.plan}->>'waitsTurn', '') = 'true'
-          and jsonb_array_length(${reachOut.attempts}::jsonb) = 0
-          and (${reachOut.createdAt}, ${reachOut.id}) > (${row.createdAt}, ${row.id}))`,
-      ),
-    )
-    .limit(1);
-  return other !== undefined;
 }
 
 export interface Attempt {
@@ -1466,30 +1405,6 @@ export async function attemptFrom(
     // Owner, 2026-11-30: a message the daily cap holds goes when the count resets or the contact
     // replies RESET (`resetDailyLimit`); the cron sends it then.
     if (index === 0 && row.nextAttemptAt && row.nextAttemptAt > t) return sentNow;
-    // Staging, 2026-12-02: one at a time per person. A conversation opened while another was open
-    // waits its turn (the cron tries it each minute) until its deadline, then ends unsent.
-    if (waitingTurn(row)) {
-      const deadline = turnDeadline(row);
-      const waits = await withTenant(db, tenantId, async (tx) => {
-        if (!(await turnTaken(tx, row))) return "go" as const;
-        if (deadline && deadline <= t) {
-          return endReachOut(tx, row, { outcome: "not_allowed", reason: TURN_NOT_COME }, t);
-        }
-        await tx
-          .update(reachOut)
-          .set({
-            nextAttemptAt: new Date(t.getTime() + 60_000),
-            ...(deadline ? { dueAt: deadline } : {}),
-          })
-          .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, tenantId)));
-        return "wait" as const;
-      });
-      if (waits === "wait") return sentNow;
-      if (waits !== "go") {
-        if (waits) await wake(deps, waits);
-        return sentNow;
-      }
-    }
 
     const record = async (attempt: Attempt, extra: { nextAttemptAt: Date | null }) => {
       await withTenant(db, tenantId, async (tx) => {
@@ -1498,10 +1413,6 @@ export async function attemptFrom(
           .set({
             attempts: [...attempts, attempt] as unknown as Record<string, unknown>[],
             nextAttemptAt: extra.nextAttemptAt,
-            // Its turn came: the wait for a reply starts when it goes.
-            ...(attempt.status === "sent" && waitingTurn(row)
-              ? { dueAt: new Date(t.getTime() + parseDuration(plan.timeout)) }
-              : {}),
           })
           .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, tenantId)))
           .returning();
@@ -1820,7 +1731,7 @@ export async function reachOutTick(
       .limit(200);
     const ended: ReachOutRow[] = [];
     for (const row of rows) {
-      const e = await endReachOut(tx, row, overdueEnd(row), at);
+      const e = await endReachOut(tx, row, { outcome: "no_reply", reason: "no reply in time" }, at);
       if (e) ended.push(e);
     }
     return ended;

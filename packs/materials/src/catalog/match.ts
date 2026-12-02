@@ -94,7 +94,9 @@ export class MatchError extends Error {
       | "not_found"
       | "different_category"
       | "different_uom"
-      | "same_item",
+      | "same_item"
+      | "bad_input"
+      | "conflict",
     message: string,
   ) {
     super(message);

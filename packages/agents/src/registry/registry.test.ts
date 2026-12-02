@@ -130,6 +130,37 @@ describe.skipIf(!harness)("agent registry", () => {
     });
   });
 
+  // AP tests, 2026-12-02: "AP invoice booking" was still listed as "AP intake".
+  it("lists the agent by its identity's name once a renamed version is published, not a name a person chose", async () => {
+    await h.ops(async (tx) => {
+      const { agent: tpl, version: v1 } = await createTemplate(tx, {
+        slug: "renamed",
+        bundle: makeBundle(),
+      });
+      await publish(tx, { agentId: tpl.id, versionId: v1.id, ctx: h.ctx });
+      const renamed = cloneJson(v1.bundle);
+      renamed.definition.identity.name = "AP invoice booking";
+      const v2 = await createVersion(tx, { agentId: tpl.id, bundle: renamed });
+      // A draft changes nothing listed.
+      expect((await getAgent(tx, tpl.id)).name).toBe(v1.bundle.definition.identity.name);
+      await publish(tx, { agentId: tpl.id, versionId: v2.id, ctx: h.ctx });
+      expect((await getAgent(tx, tpl.id)).name).toBe("AP invoice booking");
+
+      // A name set apart from any identity stays.
+      const { agent: named, version: n1 } = await createTemplate(tx, {
+        slug: "named",
+        name: "Front desk",
+        bundle: makeBundle(),
+      });
+      await publish(tx, { agentId: named.id, versionId: n1.id, ctx: h.ctx });
+      const other = cloneJson(n1.bundle);
+      other.definition.identity.name = "Someone else";
+      const n2 = await createVersion(tx, { agentId: named.id, bundle: other });
+      await publish(tx, { agentId: named.id, versionId: n2.id, ctx: h.ctx });
+      expect((await getAgent(tx, named.id)).name).toBe("Front desk");
+    });
+  });
+
   it("publish refuses a bundle that does not validate", async () => {
     await h.ops(async (tx) => {
       const bad = makeBundle();

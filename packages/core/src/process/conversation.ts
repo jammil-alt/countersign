@@ -324,11 +324,14 @@ function findLine(find: Record<string, string>): string {
 
 /**
  * The engine's limits for a step: at most `maxTurns` messages (the engine's cap, 12), a reply wait
- * of a day or the deadline if shorter, the default spend.
+ * up to the deadline (the engine's 7-day cap), the step's reminders, the default spend.
  */
 // DECISION: the step's deadline is the executor's (business hours included); the engine's own
 // `deadline` is a backstop: the step's for clock time, the engine's cap (14 days) for business
 // time. Within it, a limit hands the conversation to a person as §10.12 always has.
+// DECISION (AP tests, 2026-12-02): a reply may take until the deadline (it was a day, so one
+// silent day handed a 5-day conversation over); `deadline.remind` are the engine's reminders,
+// times after the first message is sent, read as clock time (business hours too).
 export function conversationLimits(step: Pick<ConversationStep, "maxTurns" | "deadline">) {
   const capMs = CONVERSE_CAPS.deadlineMs;
   let deadlineMs = capMs;
@@ -340,11 +343,24 @@ export function conversationLimits(step: Pick<ConversationStep, "maxTurns" | "de
     deadlineMs = capMs;
   }
   const minutes = (ms: number) => `${Math.max(1, Math.ceil(ms / 60_000))} minutes`;
-  const waitMs = Math.min(parseDuration(CONVERSE_DEFAULTS.waitPerReply), deadlineMs);
+  const waitMs = Math.min(CONVERSE_CAPS.waitPerReplyMs, deadlineMs);
+  const remind = [
+    ...new Set(
+      (step.deadline.remind ?? []).flatMap((d) => {
+        try {
+          const ms = parseDuration(d);
+          return ms > 0 && ms < deadlineMs ? [ms] : [];
+        } catch {
+          return [];
+        }
+      }),
+    ),
+  ].sort((a, b) => a - b);
   return {
     maxMessages: Math.min(step.maxTurns, CONVERSE_CAPS.maxMessages),
     waitPerReply: minutes(waitMs),
     deadline: minutes(deadlineMs),
+    ...(remind.length > 0 ? { remind: remind.map(minutes) } : {}),
     maxCostUsd: CONVERSE_DEFAULTS.maxCostUsd,
   };
 }

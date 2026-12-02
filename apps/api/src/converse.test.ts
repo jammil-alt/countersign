@@ -46,7 +46,7 @@ import {
 } from "./api.test-helper";
 import { conversePort } from "./converse/service";
 import { quietNever } from "./quiet-hours.test-helper";
-import { reachOutTick, TURN_NOT_COME } from "./reach/service";
+import { reachOutTick } from "./reach/service";
 import { credentialsFor, executeRun, reachDepsFor } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -723,7 +723,58 @@ describe.skipIf(!h)("conversations through the API", () => {
     });
   });
 
-  it("starts one of two conversations started together with one person; the other waits its turn", async () => {
+  // AP tests, 2026-12-02 (Vendor manager run e0ea22ab): a silent vendor got no reminder.
+  it("reminds them once at each reminder time, then hands over when no reply comes", async () => {
+    const { agentId } = await makeAgent(
+      "purchasing-remind",
+      talkStep({ limits: { remind: ["2 days"], waitPerReply: "3 days" } }),
+    );
+    await textIn(SAM, "Need hinges");
+    const params = await startRun(agentId, sam, "REQ-9");
+    model = new FakeModel([
+      turn({ action: "ask", message: "Which hinges, and how many?" }),
+      turn({ action: "ask", message: "Just checking in: which hinges, and how many?" }),
+    ]);
+    const before = sentTo(SAM).length;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      if (type.startsWith("inbox-")) {
+        const [item] = (await H.t.db.select().from(inboxItem)).filter(
+          (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
+        );
+        if (item?.subjectType === "conversation_handover") {
+          expect(item.title).toContain("no reply in time");
+          return resolveItem(type, { decision: "reject" }, admin("a"));
+        }
+        return resolveItem(type);
+      }
+      // Each reply wait times out.
+      throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+    });
+    expect(await executeRun(deps(), params, cloudflareStepRunner(step))).toMatchObject({
+      status: "cancelled",
+    });
+    // The opening, then one reminder written as one: no second reminder, no more turns.
+    expect(
+      sentTo(SAM)
+        .slice(before)
+        .map((m) => m.body.split("\n")[0]),
+    ).toEqual(["Which hinges, and how many?", "Just checking in: which hinges, and how many?"]);
+    const system = JSON.stringify(model.requests.at(-1)?.system ?? "");
+    expect(system).toContain("They haven't replied to your last message");
+    type Plan = { timeout: string; converse: { turn: number; reminder?: boolean } };
+    const rows = (await rowsOf(params.runId))
+      .map((r) => r.plan as Plan)
+      .sort((a, b) => a.converse.turn - b.converse.turn);
+    expect(rows.map((r) => r.converse.reminder)).toEqual([undefined, true]);
+    // The opening waited until the reminder time (2 days), not the whole conversation.
+    expect(rows[0]?.timeout).toBe("2880 minutes");
+    expect(await stepOutput(params.runId, "talk")).toMatchObject({
+      outcome: "handed_over",
+      reason: "no reply in time",
+    });
+  });
+
+  it("opens one of two conversations started together with one person, never both", async () => {
     const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
     const RAE = "+15555550199";
     const rae = await newContact({ name: "Rae Race", phone: RAE, whatsapp: RAE, consent });
@@ -734,63 +785,28 @@ describe.skipIf(!h)("conversations through the API", () => {
       turn({ action: "ask", message: "Which items do you need?" }),
       turn({ action: "ask", message: "Which items do you need?" }),
     ]);
-    // Both are signed and opened; one goes, the other waits for it (staging, 2026-12-02: a second
-    // run's conversations with the same vendors failed at once). Never both sent together.
-    let waiting = 0;
-    let bothWaiting = () => {};
-    const both = new Promise<void>((r) => {
-      bothWaiting = r;
-    });
-    let checked = () => {};
-    const done = new Promise<void>((r) => {
-      checked = r;
+    // Both pass the first check before either opens its message. The one that opens waits for
+    // its signature until the other run ends (refused, once checked again under the lock), then
+    // is turned down; were both opened, both would wait here until the timer.
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+      setTimeout(r, 3000);
     });
     const step = () =>
       new FakeWorkflowStep(async (_name, type) => {
-        if (type.startsWith("inbox-")) {
-          const [item] = (await H.t.db.select().from(inboxItem)).filter(
-            (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
-          );
-          if (item?.subjectType === "conversation_handover") {
-            return resolveItem(type, { decision: "reject" }, admin("a"));
-          }
-          return resolveItem(type);
-        }
-        if (!type.startsWith("reachout-")) throw new Error(`unexpected wait ${type}`);
-        waiting += 1;
-        if (waiting === 2) {
-          bothWaiting();
-          const rows = (await Promise.all(runs.map((p) => rowsOf(p.runId)))).flat();
-          const sent = rows.filter((r) => (r.attempts as unknown[]).length > 0);
-          const queued = rows.filter((r) => (r.plan as { waitsTurn?: boolean }).waitsTurn);
-          expect(sent).toHaveLength(1);
-          expect(queued).toHaveLength(1);
-          const [first] = sent;
-          const [next] = queued;
-          if (!first || !next) throw new Error("no rows");
-          expect(next).toMatchObject({ status: "open", attempts: [] });
-          expect(sentTo(RAE)).toHaveLength(1);
-          // Still Rae's turn with the first: the cron leaves the second waiting.
-          await reachOutTick(reachDepsFor(deps()), A(), new Date());
-          expect(sentTo(RAE)).toHaveLength(1);
-          // The first ends: the second goes at the next tick, and its reply wait starts then.
-          await H.t.db
-            .update(reachOut)
-            .set({ status: "ended", outcome: "no_reply" })
-            .where(eq(reachOut.id, first.id));
-          const at = new Date(Date.now() + 2 * 60_000);
-          await reachOutTick(reachDepsFor(deps()), A(), at);
-          expect(sentTo(RAE)).toHaveLength(2);
-          const [now] = await H.t.db.select().from(reachOut).where(eq(reachOut.id, next.id));
-          expect(now?.dueAt?.getTime()).toBe(at.getTime() + 24 * 3600_000);
-          checked();
-        }
-        await both;
-        await done;
-        throw Object.assign(new Error("timed out"), { name: "WorkflowTimeoutError" });
+        if (!type.startsWith("inbox-")) throw new Error(`unexpected wait ${type}`);
+        await gate;
+        return resolveItem(type, { decision: "reject" }, admin("a"));
       });
-    await Promise.all(runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step()))));
-    expect(sentTo(RAE)).toHaveLength(2);
+    await Promise.all(
+      runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step())).finally(release)),
+    );
+    const outcomes = await Promise.all(
+      runs.map(async (p) => (await stepOutput(p.runId, "talk"))?.outcome),
+    );
+    expect(outcomes.sort()).toEqual(["declined", "not_allowed"]);
+    expect(sentTo(RAE)).toHaveLength(0);
   });
 
   it("routes a reply to the conversation, not another reach-out; one at a time per person", async () => {
@@ -799,7 +815,6 @@ describe.skipIf(!h)("conversations through the API", () => {
     const params = await startRun(agentId, dana, "REQ-9");
     model = new FakeModel([
       turn({ action: "ask", message: "What else do you need?" }),
-      turn({ action: "ask", message: "Anything for REQ-10?" }),
       // Told why and asked once more (owner, 2026-12-01), it answers the same: the turn fails.
       turn({ action: "done", result: ITEMS, confirmed: false }),
       turn({ action: "done", result: ITEMS, confirmed: false }),
@@ -808,29 +823,14 @@ describe.skipIf(!h)("conversations through the API", () => {
     const step = new FakeWorkflowStep(async (_name, type) => {
       if (type.startsWith("inbox-")) return resolveItem(type);
       if (type.startsWith("reachout-")) {
-        // A second conversation to Dana while this one is open waits its turn, sending nothing;
-        // still waiting at its deadline, it ends unsent.
+        // A second conversation to Dana while this one is open is refused.
         const second = await startRun(agentId, dana, "REQ-10");
-        const sent = sentTo(DANA).length;
-        const r2 = await executeRun(
-          deps(),
-          second,
-          cloudflareStepRunner(
-            new FakeWorkflowStep(async (_n, t2) => {
-              if (t2.startsWith("inbox-")) return resolveItem(t2);
-              const [queued] = await rowsOf(second.runId);
-              expect(queued).toMatchObject({ status: "open", attempts: [] });
-              expect(queued?.plan).toMatchObject({ waitsTurn: true });
-              throw Object.assign(new Error("timed out"), { name: "WorkflowTimeoutError" });
-            }),
-          ),
-        );
+        const r2 = await executeRun(deps(), second, cloudflareStepRunner(signsOff()));
         expect(r2.status).toBe("succeeded");
         expect(await stepOutput(second.runId, "talk")).toMatchObject({
           outcome: "not_allowed",
-          reason: TURN_NOT_COME,
+          reason: "already waiting on them: another reach-out or conversation is open",
         });
-        expect(sentTo(DANA)).toHaveLength(sent);
         // An open reach-out to Dana that got past the rules (a race) doesn't take her reply.
         const [first] = await rowsOf(params.runId);
         const [made] = await H.t.db
@@ -1288,6 +1288,125 @@ describe.skipIf(!h)("conversations through the API", () => {
     const rows = await rowsOf(params.runId);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.status !== "ended" || r.runReceivedAt !== null)).toBe(true);
+  });
+
+  // AP tests, 2026-12-02: a second run's Contact step with someone already in a conversation was
+  // refused ("already waiting on them"), and a step going on after an error dropped its question.
+  it("a v5 Contact step waits its turn behind another conversation, then starts", async () => {
+    const { agentId } = await makeAgent("purchasing-v5-queue");
+    const TESS = "+15555550146";
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const tess = await newContact({ name: "Tess Wren", phone: TESS, whatsapp: TESS, consent });
+    await textIn(TESS, "Need edge banding");
+    // Another run's message to Tess, still open.
+    const other = await startRun(agentId, tess, "REQ-OTHER");
+    const [blocker] = await H.t.db
+      .insert(reachOut)
+      .values({
+        tenantId: A(),
+        agentId,
+        agentVersionId: other.agentVersionId,
+        runId: other.runId,
+        nodeId: "ask",
+        contactId: tess,
+        subject: `other:${other.runId}`,
+        purpose: "Another question",
+        urgency: "normal",
+        plan: {},
+        status: "open",
+      })
+      .returning();
+    if (!blocker) throw new Error("no blocker");
+    const v1 = (
+      await H.t.db.select().from(agentVersion).where(eq(agentVersion.agentId, agentId))
+    )[0];
+    if (!v1) throw new Error("no version");
+    const [v5] = await H.t.db
+      .insert(agentVersion)
+      .values({
+        tenantId: A(),
+        agentId,
+        version: v1.version + 1,
+        bundle: {
+          ...v1.bundle,
+          workflows: [
+            {
+              slug: "main",
+              name: "Main",
+              workflow: {
+                schemaVersion: 5,
+                triggers: [{ id: "trg", on: { type: "manual", input: {} } }],
+                outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+                steps: [
+                  {
+                    id: "talk",
+                    name: "Ask Tess",
+                    kind: "do",
+                    doneBy: "contact",
+                    contact: {
+                      with: "{{trigger.contactId}}",
+                      channel: "whatsapp",
+                      goal: "Find out how much edge banding they need.",
+                      mayShare: [],
+                      maxTurns: 4,
+                      messages: { first: "required", later: "within_goal" },
+                      deadline: { after: "3 days", hours: "clock", ifNoAnswer: "stop" },
+                    },
+                    output: [
+                      { name: "feet", type: "number", required: true, about: "How many feet" },
+                    ],
+                  },
+                  { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+                ],
+              },
+            },
+          ],
+          // biome-ignore lint/suspicious/noExplicitAny: a v5 process is stored as written.
+        } as any,
+        bundleHash: "v5-queue",
+        authorType: "operator",
+      })
+      .returning({ id: agentVersion.id });
+    const params = {
+      runId: crypto.randomUUID(),
+      tenantId: A(),
+      agentId,
+      agentVersionId: v5?.id as string,
+      workflowSlug: "main",
+      mode: "live" as const,
+      trigger: { type: "manual" as const },
+      payload: { contactId: tess },
+    } as Parameters<typeof executeRun>[1];
+    model = new FakeModel([turn({ action: "ask", message: "How many feet of banding?" })]);
+    let waits = 0;
+    const step = new FakeWorkflowStep(async () => {
+      waits++;
+      if (waits === 1) {
+        // Waiting its turn: nothing written or asked yet, and the step isn't refused.
+        expect(await rowsOf(params.runId)).toEqual([]);
+        expect(model.requests).toHaveLength(0);
+        await H.t.db
+          .update(reachOut)
+          .set({ status: "ended", outcome: "no_reply", endedAt: new Date() })
+          .where(eq(reachOut.id, blocker.id));
+        throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+      }
+      // The other one ended: it started, and its first message waits for a signature.
+      const [item] = await H.t.db
+        .select()
+        .from(inboxItem)
+        .where(and(eq(inboxItem.runId, params.runId), eq(inboxItem.status, "open")));
+      if (!item) throw new Error("no signature asked");
+      const res = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, {
+        decision: "reject",
+      });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+    });
+    await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(waits).toBeGreaterThanOrEqual(2);
+    expect(await rowsOf(params.runId)).toHaveLength(1);
+    expect(model.requests).toHaveLength(1);
   });
 
   // Owner, 2026-12-01: the owner is the first pass on a failure. A v5 Contact step whose turn

@@ -5,7 +5,8 @@ import type { InvoiceExtraction } from "@countersign/core";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { sumRecords } from "./extract";
-import { mergeExtractions, PdfSplitError, partRequest, splitPdf } from "./split";
+import { grayPng } from "./harness.test-helper";
+import { mergeExtractions, PdfSplitError, partRequest, pngAsPdf, splitPdf } from "./split";
 
 async function pdf(pages: number): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -168,5 +169,25 @@ describe("reading a long PDF's parts", () => {
     expect(sum.usage).toMatchObject({ inputTokens: 300, outputTokens: 30, cacheReadTokens: 15 });
     expect(sum.costUsd).toBe("0.300003");
     expect(sum.durationMs).toBe(21);
+  });
+});
+
+// Staging, 2026-12-02 (run 3ce57983): a valid 562x408 1-bit PNG was refused by the model.
+describe("pngAsPdf", () => {
+  it("turns a 1-bit PNG into a one-page PDF of its size, the same each time", async () => {
+    const png = grayPng(562, 408, 1);
+    const pdf = await pngAsPdf(png);
+    expect(pdf).not.toBeNull();
+    const doc = await PDFDocument.load(pdf as Uint8Array);
+    expect(doc.getPageCount()).toBe(1);
+    expect(doc.getPage(0).getSize()).toEqual({ width: 562, height: 408 });
+    expect(Buffer.from((await pngAsPdf(png)) as Uint8Array)).toEqual(
+      Buffer.from(pdf as Uint8Array),
+    );
+  });
+
+  it("leaves an 8-bit PNG and other files as they are", async () => {
+    expect(await pngAsPdf(grayPng(4, 4, 8))).toBeNull();
+    expect(await pngAsPdf(new TextEncoder().encode("%PDF-1.7"))).toBeNull();
   });
 });
