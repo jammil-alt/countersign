@@ -47,14 +47,20 @@ export async function documentAttachments(
   }
   const values = (input ?? {}) as Record<string, unknown>;
   const blocks: AttachedBlock[] = [];
+  // A document two fields name (a step passing `documentId` and the list holding it) goes once.
+  const seen = new Set<unknown>();
   for (const field of fields) {
     const id = values[field];
     if (id === undefined || id === null || id === "") continue;
     if (Array.isArray(id)) {
-      blocks.push(...(await listedAttachments(documents, tenantId, id)));
+      const fresh = id.filter((x) => !seen.has(x));
+      for (const x of fresh) seen.add(x);
+      blocks.push(...(await listedAttachments(documents, tenantId, fresh)));
       continue;
     }
     if (typeof id !== "string") return { ok: false, error: `${field} is a document id` };
+    if (seen.has(id)) continue;
+    seen.add(id);
     try {
       const file = await documents.file(tenantId, id);
       blocks.push(documentBlock(file.mimeType, base64(file.bytes)));

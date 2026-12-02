@@ -69,6 +69,32 @@ describe("documents an AI skill reads", () => {
     });
   });
 
+  // Staging, 2026-12-02 (run 2d330910): a quote and its revision, both read, in the order sent.
+  it("attaches a single field and a list together, in order, each document once", async () => {
+    const both = {
+      mode: "task" as const,
+      input: {
+        type: "object",
+        properties: {
+          documentId: { type: "string", "x-document": true },
+          documents: { type: "array", "x-document": true },
+        },
+      },
+    };
+    const docs = port({
+      "t1/q1": { mimeType: "application/pdf", bytes: new Uint8Array([1]) },
+      "t1/q1-rev1": { mimeType: "image/png", bytes: new Uint8Array([2]) },
+    });
+    const listed = await documentAttachments(docs, "t1", both, { documents: ["q1", "q1-rev1"] });
+    expect(listed).toMatchObject({ ok: true, blocks: [{ type: "document" }, { type: "image" }] });
+    const twice = await documentAttachments(docs, "t1", both, {
+      documentId: "q1",
+      documents: ["q1", "q1-rev1"],
+    });
+    expect(twice).toMatchObject({ ok: true, blocks: [{ type: "document" }, { type: "image" }] });
+    expect(twice.ok && twice.blocks.length).toBe(2);
+  });
+
   it("attaches nothing for a code skill", async () => {
     const code = { ...read, mode: "tool" as const };
     expect(await documentAttachments(undefined, "t1", code, { documentId: "d1" })).toEqual({
