@@ -373,6 +373,9 @@ describe("portal access page", () => {
       const add = within(card).getByTestId("vault-own-add");
       await userEvent.type(within(card).getByTestId("vault-own-name"), "Airline");
       await userEvent.type(within(card).getByTestId("vault-own-address"), "aa.com");
+      await userEvent.type(within(card).getByTestId("vault-own-username"), "AA123");
+      expect(within(card).getByTestId("vault-own-password")).toHaveAttribute("type", "password");
+      await userEvent.type(within(card).getByTestId("vault-own-password"), "pw-secret");
       expect(add).toBeDisabled();
       await userEvent.click(within(card).getByTestId("vault-own-confirm"));
       await userEvent.type(within(card).getByTestId("vault-own-phone"), "512 555");
@@ -388,9 +391,22 @@ describe("portal access page", () => {
       await userEvent.click(within(card).getByTestId("vault-own-send"));
       await waitFor(() => expect(within(card).getByTestId("vault-own-sent")).toBeInTheDocument());
       expect(requests[0]).toMatchObject({ kind: "idea", subject: "A website login for Airline" });
+      // Found: the login is saved through the write-only route, then checked once.
       answer = "ok";
+      const saved: unknown[] = [];
+      api.on("PUT /api/connections/browser/credentials", ({ init }) => {
+        saved.push(JSON.parse(String(init.body)));
+        return { item: browserItem() };
+      });
+      api.on(`POST /api/access/browser/${BROWSER_CONN}/check`, () => ({ ok: true }));
       await userEvent.click(add);
-      await waitFor(() => expect(posts).toHaveLength(2));
+      await waitFor(() =>
+        expect(within(card).getByTestId("vault-own-checked")).toBeInTheDocument(),
+      );
+      expect(saved).toEqual([
+        { values: { username: "AA123", password: "pw-secret" }, connectionId: BROWSER_CONN },
+      ]);
+      expect(posts).toHaveLength(2);
     });
 
     it("asks for the client's mobile on a site that texts its code to them", async () => {

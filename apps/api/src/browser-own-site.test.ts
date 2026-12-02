@@ -131,7 +131,7 @@ describe.skipIf(!h)("a website the client adds itself", () => {
     expect(none.status).toBe(422);
     expect(j(none.json).error).toMatchObject({
       code: "no_login_form",
-      message: "we couldn't find a sign-in form on this site",
+      message: expect.stringMatching(/showed us nothing to click/),
     });
     const before = opened.length;
     const bank = await add({ name: "Bank", address: "https://www.chase.com/" });

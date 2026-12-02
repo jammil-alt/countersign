@@ -700,6 +700,13 @@ export const es: Messages = {
   "vault.own.address": "Su dirección",
   "vault.own.addressHint": "Cualquier página del sitio, como aa.com.",
   "vault.own.phone": "Su móvil, si el sitio le envía un código de acceso",
+  "vault.own.username": "Usuario o número de cuenta",
+  "vault.own.password": "Contraseña",
+  "vault.own.saving": "Guardando el acceso…",
+  "vault.own.checking":
+    "Iniciando sesión para comprobarlo… (si el sitio le envía un código, responda a nuestro mensaje)",
+  "vault.own.checked":
+    "Añadido y comprobado: iniciamos y cerramos sesión. Sus agentes pueden usarlo.",
   "vault.own.add": "Añadir sitio",
   "vault.own.finding": "Buscando la página de acceso…",
   "vault.own.failed": "No pudimos configurarlo: {reason}.",

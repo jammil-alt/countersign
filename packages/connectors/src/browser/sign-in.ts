@@ -413,6 +413,12 @@ const SIGN_IN_BUTTONS = [
 const SIGN_IN_WORDS = /\b(log ?in|sign ?in|my account)\b/i;
 /** How many of the site's own sign-in links are followed from the address given. */
 const LOGIN_HOPS = 2;
+/**
+ * A sign-in form often opens in a panel on the same page a moment after its link is clicked: the
+ * page is looked at again this many times, this far apart, before the finder gives up on it.
+ */
+const FORM_LOOKS = 6;
+const FORM_LOOK_MS = 1_000;
 
 export type FoundLogin =
   | {
@@ -435,7 +441,11 @@ async function firstPresent(tab: BrowserTab, selectors: readonly string[]) {
  * in" or "Sign in" link, followed at most twice and never off the site's domain. Our code reads the
  * page; nothing is typed. The reasons are the client's to read.
  */
-export async function findLoginForm(tab: BrowserTab, address: string): Promise<FoundLogin> {
+export async function findLoginForm(
+  tab: BrowserTab,
+  address: string,
+  sleep: (ms: number) => Promise<void> = async () => {},
+): Promise<FoundLogin> {
   const start = urlHost(address);
   if (!start) return { ok: false, reason: "that isn't a web address" };
   const domain = siteDomain(start);
@@ -448,12 +458,19 @@ export async function findLoginForm(tab: BrowserTab, address: string): Promise<F
   } catch {
     return { ok: false, reason: "the page didn't open" };
   }
+  let clicked: string | null = null;
   for (let hop = 0; ; hop++) {
+    // After a click, the form may come a moment later, in a panel on the same page.
+    let hasPassword = await tab.has(PASSWORD_BOX);
+    for (let look = 1; !hasPassword && clicked !== null && look < FORM_LOOKS; look++) {
+      await sleep(FORM_LOOK_MS);
+      hasPassword = await tab.has(PASSWORD_BOX);
+    }
     const here = tab.where ? await tab.where() : tab.url();
     if (!onSite(here)) {
       return { ok: false, reason: `the site sent us to ${urlHost(here) ?? "another site"}` };
     }
-    if (await tab.has(PASSWORD_BOX)) {
+    if (hasPassword) {
       const usernameField = await firstPresent(tab, USERNAME_BOXES);
       if (!usernameField) {
         return { ok: false, reason: "we found a password box but no username box" };
@@ -469,25 +486,43 @@ export async function findLoginForm(tab: BrowserTab, address: string): Promise<F
         submitButton,
       };
     }
-    if (hop >= LOGIN_HOPS) break;
+    if (await firstPresent(tab, USERNAME_BOXES.slice(0, 9))) {
+      return {
+        ok: false,
+        reason: `this site asks for the username on a page of its own, before the password (${here})`,
+      };
+    }
+    // What the finder saw, in the reason, so the client (and we) can tell what went wrong.
+    if (clicked !== null && hop >= LOGIN_HOPS) {
+      return { ok: false, reason: `after "${clicked}" we found no password box on ${here}` };
+    }
     const controls = tab.controls ? await tab.controls() : [];
+    if (controls.length === 0) {
+      return {
+        ok: false,
+        reason: `${here} showed us nothing to click; the site may not let automated browsers in`,
+      };
+    }
     const next = controls.find(
       (c) => (c.kind === "link" || c.kind === "button") && SIGN_IN_WORDS.test(c.label),
     );
     if (!next) {
-      if (await firstPresent(tab, USERNAME_BOXES.slice(0, 9))) {
-        return {
-          ok: false,
-          reason: "this site asks for the username on a page of its own, before the password",
-        };
-      }
-      break;
+      return {
+        ok: false,
+        reason:
+          clicked === null
+            ? `we found no sign-in form or "Log in" link on ${here}`
+            : `after "${clicked}" we found no password box on ${here}`,
+      };
     }
     try {
       await tab.click(next.selector);
+      clicked = next.label.trim().slice(0, 40);
     } catch {
-      break;
+      return {
+        ok: false,
+        reason: `we couldn't click "${next.label.trim().slice(0, 40)}" on ${here}`,
+      };
     }
   }
-  return { ok: false, reason: "we couldn't find a sign-in form on this site" };
 }

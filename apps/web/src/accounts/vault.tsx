@@ -632,9 +632,11 @@ export function BrowserSetupCard({
 }
 
 /**
- * A website the client adds itself (owner, 2026-12-01): its name, any address on it and, when the
- * site texts a code, the client's mobile. Our code finds the sign-in page; when it can't, the
- * reason in plain words and "Send it to us", which reaches the Mezonas lead as a request.
+ * A website the client adds itself (owner, 2026-12-01), all in one place: its name, any address on
+ * it, the login and, when the site texts a code, the client's mobile. One click finds the sign-in
+ * page, saves the login (the write-only credentials route, as "Enter login" does) and checks it
+ * by signing in and out once. When a step fails: the reason in plain words and "Send it to us",
+ * which reaches the Mezonas lead as a request; a login already saved stays, to check again.
  */
 export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
   const { t } = useI18n();
@@ -642,8 +644,11 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<null | "finding" | "saving" | "checking">(null);
+  const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const personPhone = phone.trim() ? normalizePhone(phone) : null;
@@ -651,29 +656,54 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
     confirmed &&
     name.trim().length > 0 &&
     address.trim().length > 2 &&
+    username.trim().length > 0 &&
+    password.length > 0 &&
     (!phone.trim() || personPhone);
+  const reason = (e: unknown) =>
+    isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable");
 
   async function add() {
-    setBusy(true);
     setFailed(null);
     setSent(false);
+    setChecked(false);
+    let connectionId: string;
     try {
-      await api.call(apiRoutes.portalAddBrowserSite, {
-        body: {
-          name: name.trim(),
-          address: address.trim(),
-          ...(personPhone ? { personPhone } : {}),
-        },
+      setBusy("finding");
+      connectionId = (
+        await api.call(apiRoutes.portalAddBrowserSite, {
+          body: {
+            name: name.trim(),
+            address: address.trim(),
+            ...(personPhone ? { personPhone } : {}),
+          },
+        })
+      ).connectionId;
+      setBusy("saving");
+      await api.call(apiRoutes.portalSetCredentials, {
+        params: { connector: "browser" },
+        body: { values: { username: username.trim(), password }, connectionId },
       });
+    } catch (e) {
+      setFailed(reason(e));
+      setBusy(null);
+      return;
+    }
+    setPassword("");
+    onSaved();
+    try {
+      setBusy("checking");
+      await api.call(apiRoutes.portalCheckBrowserLogin, { params: { connectionId } });
+      setChecked(true);
       setName("");
       setAddress("");
       setPhone("");
+      setUsername("");
       setConfirmed(false);
-      onSaved();
     } catch (e) {
-      setFailed(isApiError(e) && e.status < 500 ? e.message : t("vault.own.unavailable"));
+      // The login is saved: "Check the login" on it tries again once fixed.
+      setFailed(reason(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -717,6 +747,25 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
           />
         </Field>
       </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label={t("vault.own.username")}>
+          <TextInput
+            data-testid="vault-own-username"
+            autoComplete="off"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </Field>
+        <Field label={t("vault.own.password")}>
+          <TextInput
+            data-testid="vault-own-password"
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </Field>
+      </div>
       <Field label={t("vault.own.phone")} hint={t("vault.browser.personPhoneHint")}>
         <TextInput
           data-testid="vault-own-phone"
@@ -736,6 +785,11 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
         />
         {t("vault.browser.confirm")}
       </label>
+      {checked ? (
+        <p className="text-sm text-positive" data-testid="vault-own-checked" role="status">
+          {t("vault.own.checked")}
+        </p>
+      ) : null}
       {failed ? (
         <div className="flex flex-col gap-2 text-sm" data-testid="vault-own-failed" role="alert">
           <p className="text-risk-ink">{t("vault.own.failed", { reason: failed })}</p>
@@ -756,10 +810,16 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
         <Button
           data-testid="vault-own-add"
           variant="primary"
-          disabled={!ready || busy}
+          disabled={!ready || busy !== null}
           onClick={() => void add()}
         >
-          {busy ? t("vault.own.finding") : t("vault.own.add")}
+          {busy === "finding"
+            ? t("vault.own.finding")
+            : busy === "saving"
+              ? t("vault.own.saving")
+              : busy === "checking"
+                ? t("vault.own.checking")
+                : t("vault.own.add")}
         </Button>
       </div>
     </section>

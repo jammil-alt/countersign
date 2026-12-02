@@ -720,6 +720,13 @@ export const fr: Messages = {
   "vault.own.address": "Son adresse",
   "vault.own.addressHint": "N'importe quelle page du site, comme aa.com.",
   "vault.own.phone": "Votre mobile, si le site vous envoie un code de connexion",
+  "vault.own.username": "Identifiant ou numéro de compte",
+  "vault.own.password": "Mot de passe",
+  "vault.own.saving": "Enregistrement de l'identifiant…",
+  "vault.own.checking":
+    "Connexion pour vérifier… (si le site vous envoie un code, répondez à notre message)",
+  "vault.own.checked":
+    "Ajouté et vérifié : nous nous sommes connectés puis déconnectés. Vos agents peuvent l'utiliser.",
   "vault.own.add": "Ajouter le site",
   "vault.own.finding": "Recherche de la page de connexion…",
   "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",
