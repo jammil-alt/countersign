@@ -69,3 +69,40 @@ describe("materials matching prompts", () => {
     expect(sent).toContain('"id":"item-1"');
   });
 });
+
+// AP tests, 2026-12-02 (run 59e124e8): "Wiping stain, Espresso" was answered as the Early American
+// item, the model's reading having left the colour out of the product.
+describe("modelParse of a finish", () => {
+  it("asks for the colour in the product, so two colours of one line stay two items", async () => {
+    const reading = (product: string) => ({
+      toolUse: {
+        name: "record_attributes",
+        input: {
+          category: "finishes",
+          attributes: [
+            { name: "kind", value: "finish" },
+            { name: "brand", value: "keystone" },
+            { name: "product", value: product },
+          ],
+        },
+      },
+    });
+    const model = new FakeModel([
+      reading("wiping stain early american"),
+      reading("wiping stain espresso"),
+    ]);
+    const llm = createLlmClient({ transport: model });
+    const a = await modelParse(llm, {
+      raw: "Wiping stain, Early American, 1 gal (Keystone)",
+      normalized: "WIPING STAIN EARLY AMERICAN 1GALLON KEYSTONE",
+    });
+    const b = await modelParse(llm, {
+      raw: "Wiping stain, Espresso, 1 gal (Keystone)",
+      normalized: "WIPING STAIN ESPRESSO 1GALLON KEYSTONE",
+    });
+    const system = JSON.stringify(model.requests[0]?.system ?? "");
+    expect(system).toContain("colour or shade");
+    expect(a.attributes.product).toBe("wiping_stain_early_american");
+    expect(b.attributes.product).toBe("wiping_stain_espresso");
+  });
+});
