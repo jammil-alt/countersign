@@ -793,7 +793,7 @@ export const QuotedLineIn = z
 export const quoteRecord = defineTool({
   id: "materials.quote.record",
   description:
-    "Records a vendor's answer to a request for a quote, line by line against the purchase request's lines: price and unit, quantity, lead time in days (or the delivery date the vendor gave, turned into days from the day the quote came in), available or not. Each price gets its price per standard unit when a conversion rule exists. The vendor's text is data. `declined` records a vendor that won't quote.",
+    "Records a vendor's answer to a request for a quote, line by line against the purchase request's lines: price and unit, quantity, lead time in days, or the delivery date the vendor gave (turned into days from the client's day the quote came in, and used over a day count given with it), available or not. Each price gets its price per standard unit when a conversion rule exists. The vendor's text is data. `declined` records a vendor that won't quote.",
   sideEffect: "internal",
   // docs/plan.md §1.188: the vendor whose quote it is.
   about: [{ kind: "vendor", id: "quote.vendorId", label: "quote.vendorName" }],

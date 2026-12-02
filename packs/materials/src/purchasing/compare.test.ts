@@ -58,7 +58,11 @@ describe("compareOffers", () => {
     // "Delivery Friday 12/4" and "earliest 12/10", quoted on 12/1.
     expect(leadTimeOf({ deliveryDate: "2026-12-04" }, "2026-12-01")).toBe(3);
     expect(leadTimeOf({ deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(9);
-    expect(leadTimeOf({ leadTimeDays: 5, deliveryDate: "2026-12-10" }, "2026-12-01")).toBe(5);
+    // Staging, 2026-12-02: a date wins over a count given with it (the reading's count was a day
+    // long); quoted on 12/2, Wed 12/9 is 7 days and Fri 12/11 is 9.
+    expect(leadTimeOf({ leadTimeDays: 8, deliveryDate: "2026-12-09" }, "2026-12-02")).toBe(7);
+    expect(leadTimeOf({ leadTimeDays: 10, deliveryDate: "2026-12-11" }, "2026-12-02")).toBe(9);
+    expect(leadTimeOf({ leadTimeDays: 5 }, "2026-12-01")).toBe(5);
     expect(leadTimeOf({ deliveryDate: "2026-11-20" }, "2026-12-01")).toBe(0);
     expect(leadTimeOf({}, "2026-12-01")).toBeNull();
     // quote.record takes the reading's date as it is; null is not stated.

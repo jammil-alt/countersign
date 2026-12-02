@@ -877,18 +877,21 @@ export function statedPackOf(line: Pick<QuotedLineInput, "packQty" | "packUnit">
 }
 
 /**
- * A quoted line's lead time in days: as the vendor stated it, else from the delivery date it gave,
- * counted from the client's day the quote came in (never below 0); else none.
+ * A quoted line's lead time in days: from the delivery date the vendor gave, counted from the
+ * client's day the quote came in (never below 0); else as the vendor stated it; else none.
  */
 // DECISION (staging test of "Material quotes from vendors", 2026-12-01): a date ("delivery
 // Friday 12/4") becomes a lead time rather than a new column, so the comparison's needed-by check
 // (`late`) uses it as it is.
+// DECISION (staging, 2026-12-02): a delivery date wins over a day count given with it. The
+// reading's own count from that date was a day long ("Wed 12/9" read as 8 days on 12/2, counted
+// from the request's sentAt or both ends included); the date is the vendor's words, the count is
+// code's (deterministic first).
 export function leadTimeOf(
   line: Pick<QuotedLineInput, "leadTimeDays" | "deliveryDate">,
   quotedOn: string,
 ): number | null {
-  if (line.leadTimeDays !== undefined) return line.leadTimeDays;
-  if (line.deliveryDate === undefined) return null;
+  if (line.deliveryDate === undefined) return line.leadTimeDays ?? null;
   const days = Math.round(
     (Date.parse(`${line.deliveryDate}T00:00:00Z`) - Date.parse(`${quotedOn}T00:00:00Z`)) /
       86_400_000,
