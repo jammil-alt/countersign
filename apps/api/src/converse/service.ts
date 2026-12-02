@@ -93,6 +93,7 @@ import {
   attemptFrom,
   dailyCount,
   endReachOut,
+  overdueEnd,
   planWhyApproval,
   type ReachDeps,
   type ReachOutRow,
@@ -100,6 +101,7 @@ import {
   type StoredPlan,
   sendLimitNotice,
   unsignedSendRefusal,
+  waitingTurn,
 } from "../reach/service";
 import type { StoredEvent } from "./views";
 
@@ -505,7 +507,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         .select()
         .from(reachOut)
         .where(and(eq(reachOut.id, row.id), eq(reachOut.tenantId, row.tenantId)));
-      if (r && r.status === "open" && !sentAt(r) && r.nextAttemptAt) {
+      if (r && r.status === "open" && !sentAt(r) && r.nextAttemptAt && !waitingTurn(r)) {
         const plan = planOf(r);
         const dueAt = new Date(r.nextAttemptAt.getTime() + parseDuration(plan.timeout));
         const [u] = await tx
@@ -564,6 +566,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       },
     };
     delete (plan as Partial<StoredPlan>).whatsappTemplate;
+    delete (plan as Partial<StoredPlan>).waitsTurn;
     const perMessage = setup.perMessage && answer.action !== "closing";
     const row = await withTenant(db, info.tenantId, async (tx) => {
       const [made] = await tx
@@ -761,9 +764,10 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         new Date(setup.deadlineAt).getTime() <= t.getTime();
       if (!overdue) return waitFor(last, setup, place.key);
       const ended = await withTenant(db, last.tenantId, (tx) =>
-        endReachOut(tx, last, { outcome: "no_reply", reason: "no reply in time" }, t),
+        endReachOut(tx, last, overdueEnd(last), t),
       );
-      if (!ended) return advance(place);
+      // Never sent for want of its turn: it ends as not sent, with nobody to hand over to.
+      if (!ended || ended.outcome === "not_allowed") return advance(place);
       return handOver(place, [...rows.slice(0, -1), ended], "no reply in time", meta.proposed);
     }
 
@@ -1022,6 +1026,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       // Owner, 2026-11-27: a test run with people in it talks as a live run does; its messages go
       // to the test person only (reach out's `attemptFrom`).
       const test = info.mode === "test" && !info.testPeople;
+      // DECISION (owner, 2026-12-02): one at a time per person only where a reply can't say
+      // which conversation it answers: a text or a WhatsApp message carries no tag. Each email
+      // conversation's messages carry its own reply address (its first message's tag), and a
+      // reply is matched by it (or our Message-ID or reference), so two requests to one vendor
+      // by email talk at once.
+      const oneAtATime = input.channel !== "email";
 
       if (!test) {
         const existing = await rowsOf(info.tenantId, info.id, key);
@@ -1055,26 +1065,27 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           quietHours: clientQuietHours(tenantRow.settings),
         };
         const channel = input.channel as ReachChannel;
-        let chosen: {
-          who: ContactRow;
-          plan: Extract<ReturnType<typeof planReachOut>, { ok: true }>;
-        } | null = null;
+        type Planned = Extract<ReturnType<typeof planReachOut>, { ok: true }>;
+        let chosen: { who: ContactRow; plan: Planned } | null = null;
         let refusal: {
           who: ContactRow;
           reason: string;
           outcome: "not_allowed" | "opted_out";
         } | null = null;
         let heldUntil: Date | null = null;
+        // Staging, 2026-12-02: one at a time per person (§1.66) by text and WhatsApp. Someone
+        // already in another reach-out or conversation is taken only when nobody free is: the
+        // conversation then waits its turn with them (reach out's `turnTaken`), within its
+        // deadline. By email, several at once (`oneAtATime`).
+        let waiting: {
+          who: ContactRow;
+          plan: Planned;
+          heldUntil: Date | null;
+        } | null = null;
         for (const c of candidates) {
-          // One at a time per person (§1.66): no other open reach-out or conversation to them.
-          if (await busyWith(tx, info.tenantId, c.id)) {
-            refusal ??= {
-              who: c,
-              reason: "already waiting on them: another reach-out or conversation is open",
-              outcome: "not_allowed",
-            };
-            continue;
-          }
+          const busy = oneAtATime && (await busyWith(tx, info.tenantId, c.id));
+          let pick: Planned;
+          let held: Date | null = null;
           const plan = planReachOut({
             // AS8: the client's own people count as agreeing to email.
             contact: await reachContactFor(tx, c),
@@ -1092,32 +1103,37 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             now: t,
           });
           if (plan.ok) {
-            chosen = { who: c, plan };
-            break;
-          }
-          // Owner, 2026-11-30: the daily cap alone holds the first message, as quiet hours do,
-          // until midnight UTC or the contact's RESET (reach/service.ts `sendLimitNotice`).
-          if (plan.held) {
-            chosen = { who: c, plan: plan.held };
-            heldUntil = nextUtcMidnight(t);
-            break;
-          }
-          // DECISION: quiet hours hold a conversation's message until they end (the cron sends
-          // it), rather than refuse the conversation: it is one channel, with nothing to fall to.
-          if (plan.checks.length === 1 && plan.checks[0]?.block === "quiet_hours") {
-            chosen = {
-              who: c,
-              plan: {
-                ok: true,
-                channels: [channel],
-                escalateAfter: input.limits.waitPerReply,
-                checks: plan.checks,
-                needsSignature: reachContactOf(c).autonomy?.[channel] === "approval",
-              },
+            pick = plan;
+          } else if (plan.held) {
+            // Owner, 2026-11-30: the daily cap alone holds the first message, as quiet hours do,
+            // until midnight UTC or the contact's RESET (reach/service.ts `sendLimitNotice`).
+            pick = plan.held;
+            held = nextUtcMidnight(t);
+          } else if (plan.checks.length === 1 && plan.checks[0]?.block === "quiet_hours") {
+            // DECISION: quiet hours hold a conversation's message until they end (the cron sends
+            // it), rather than refuse the conversation: it is one channel, with nothing to fall to.
+            pick = {
+              ok: true as const,
+              channels: [channel],
+              escalateAfter: input.limits.waitPerReply,
+              checks: plan.checks,
+              needsSignature: reachContactOf(c).autonomy?.[channel] === "approval",
             };
-            break;
+          } else {
+            refusal ??= { who: c, reason: plan.reason, outcome: plan.outcome };
+            continue;
           }
-          refusal ??= { who: c, reason: plan.reason, outcome: plan.outcome };
+          if (busy) {
+            waiting ??= { who: c, plan: pick, heldUntil: held };
+            continue;
+          }
+          chosen = { who: c, plan: pick };
+          heldUntil = held;
+          break;
+        }
+        if (!chosen && waiting) {
+          chosen = { who: waiting.who, plan: waiting.plan };
+          heldUntil = waiting.heldUntil;
         }
         if (!chosen) {
           const r = refusal;
@@ -1307,11 +1323,14 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       const made = await withTenant(db, info.tenantId, async (tx) => {
         // The check above ran in its own transaction, before the opening turn; its lock ended
         // with it. Checked again under the lock in the one that opens the conversation, so two
-        // conversations with one person can't both pass (staging, 2026-12-01). Our own first
-        // message, from a retry, isn't another conversation: the insert below finds it.
-        if (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key))) {
-          return "busy" as const;
-        }
+        // conversations with one person can't both start (staging, 2026-12-01): the second
+        // waits its turn (staging, 2026-12-02). Our own first message, from a retry, isn't
+        // another conversation: the insert below finds it.
+        const waits =
+          oneAtATime &&
+          (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key)));
+        const own: ConversePlan = waits ? { ...plan, waitsTurn: true } : plan;
+        const deadline = new Date(setup.deadlineAt);
         const [row] = await tx
           .insert(reachOut)
           .values({
@@ -1326,20 +1345,30 @@ export function conversePort(deps: ConverseDeps): ConversePort {
             subject: converseSubject(info.id, key),
             purpose: input.goal.slice(0, 500),
             urgency: "normal",
-            plan: json(plan),
+            plan: json(own),
             status: started.automatic ? "open" : "awaiting_approval",
             sources: input.about,
+            // Waiting its turn, it waits at most until the conversation's deadline.
             ...(started.automatic
-              ? { dueAt: new Date(t.getTime() + parseDuration(input.limits.waitPerReply)) }
+              ? {
+                  dueAt: waits
+                    ? deadline
+                    : new Date(t.getTime() + parseDuration(input.limits.waitPerReply)),
+                }
               : {}),
-            // Held by the daily cap: sent then (reach out's `attemptFrom`).
-            ...(started.heldUntil ? { nextAttemptAt: started.heldUntil } : {}),
+            // Held by the daily cap: sent then; waiting its turn: tried by the cron each minute
+            // (reach out's `attemptFrom`).
+            ...(started.heldUntil
+              ? { nextAttemptAt: started.heldUntil }
+              : waits
+                ? { nextAttemptAt: t }
+                : {}),
           })
           .onConflictDoNothing()
           .returning();
         if (!row) return null;
         // Replies by email find the conversation by its first message's tag.
-        const tagged: ConversePlan = { ...plan, replyTag: newReplyTag(row.id) };
+        const tagged: ConversePlan = { ...own, replyTag: newReplyTag(row.id) };
         await tx
           .update(reachOut)
           .set({ plan: json(tagged) })
@@ -1403,19 +1432,6 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           .returning();
         return withItem ?? row;
       });
-      if (made === "busy") {
-        return {
-          kind: "done",
-          output: {
-            ...refusedOutput(
-              input,
-              { id: setup.contactId, name: setup.contactName },
-              "already waiting on them: another reach-out or conversation is open",
-            ),
-            costUsd: r.costUsd,
-          },
-        };
-      }
       // Owner, 2026-11-30: the day's notice, once (reach/service.ts).
       if (made && started.heldUntil) await sendLimitNotice({ ...deps }, made, now);
       if (!made || made.status === "awaiting_approval") return advance(place);

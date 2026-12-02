@@ -46,7 +46,7 @@ import {
 } from "./api.test-helper";
 import { conversePort } from "./converse/service";
 import { quietNever } from "./quiet-hours.test-helper";
-import { reachOutTick } from "./reach/service";
+import { reachOutTick, TURN_NOT_COME } from "./reach/service";
 import { credentialsFor, executeRun, reachDepsFor } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -723,7 +723,7 @@ describe.skipIf(!h)("conversations through the API", () => {
     });
   });
 
-  it("opens one of two conversations started together with one person, never both", async () => {
+  it("starts one of two conversations started together with one person; the other waits its turn", async () => {
     const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
     const RAE = "+15555550199";
     const rae = await newContact({ name: "Rae Race", phone: RAE, whatsapp: RAE, consent });
@@ -734,28 +734,63 @@ describe.skipIf(!h)("conversations through the API", () => {
       turn({ action: "ask", message: "Which items do you need?" }),
       turn({ action: "ask", message: "Which items do you need?" }),
     ]);
-    // Both pass the first check before either opens its message. The one that opens waits for
-    // its signature until the other run ends (refused, once checked again under the lock), then
-    // is turned down; were both opened, both would wait here until the timer.
-    let release = () => {};
-    const gate = new Promise<void>((r) => {
-      release = r;
-      setTimeout(r, 3000);
+    // Both are signed and opened; one goes, the other waits for it (staging, 2026-12-02: a second
+    // run's conversations with the same vendors failed at once). Never both sent together.
+    let waiting = 0;
+    let bothWaiting = () => {};
+    const both = new Promise<void>((r) => {
+      bothWaiting = r;
+    });
+    let checked = () => {};
+    const done = new Promise<void>((r) => {
+      checked = r;
     });
     const step = () =>
       new FakeWorkflowStep(async (_name, type) => {
-        if (!type.startsWith("inbox-")) throw new Error(`unexpected wait ${type}`);
-        await gate;
-        return resolveItem(type, { decision: "reject" }, admin("a"));
+        if (type.startsWith("inbox-")) {
+          const [item] = (await H.t.db.select().from(inboxItem)).filter(
+            (i) => `inbox-${i.id.replace(/-/g, "")}` === type,
+          );
+          if (item?.subjectType === "conversation_handover") {
+            return resolveItem(type, { decision: "reject" }, admin("a"));
+          }
+          return resolveItem(type);
+        }
+        if (!type.startsWith("reachout-")) throw new Error(`unexpected wait ${type}`);
+        waiting += 1;
+        if (waiting === 2) {
+          bothWaiting();
+          const rows = (await Promise.all(runs.map((p) => rowsOf(p.runId)))).flat();
+          const sent = rows.filter((r) => (r.attempts as unknown[]).length > 0);
+          const queued = rows.filter((r) => (r.plan as { waitsTurn?: boolean }).waitsTurn);
+          expect(sent).toHaveLength(1);
+          expect(queued).toHaveLength(1);
+          const [first] = sent;
+          const [next] = queued;
+          if (!first || !next) throw new Error("no rows");
+          expect(next).toMatchObject({ status: "open", attempts: [] });
+          expect(sentTo(RAE)).toHaveLength(1);
+          // Still Rae's turn with the first: the cron leaves the second waiting.
+          await reachOutTick(reachDepsFor(deps()), A(), new Date());
+          expect(sentTo(RAE)).toHaveLength(1);
+          // The first ends: the second goes at the next tick, and its reply wait starts then.
+          await H.t.db
+            .update(reachOut)
+            .set({ status: "ended", outcome: "no_reply" })
+            .where(eq(reachOut.id, first.id));
+          const at = new Date(Date.now() + 2 * 60_000);
+          await reachOutTick(reachDepsFor(deps()), A(), at);
+          expect(sentTo(RAE)).toHaveLength(2);
+          const [now] = await H.t.db.select().from(reachOut).where(eq(reachOut.id, next.id));
+          expect(now?.dueAt?.getTime()).toBe(at.getTime() + 24 * 3600_000);
+          checked();
+        }
+        await both;
+        await done;
+        throw Object.assign(new Error("timed out"), { name: "WorkflowTimeoutError" });
       });
-    await Promise.all(
-      runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step())).finally(release)),
-    );
-    const outcomes = await Promise.all(
-      runs.map(async (p) => (await stepOutput(p.runId, "talk"))?.outcome),
-    );
-    expect(outcomes.sort()).toEqual(["declined", "not_allowed"]);
-    expect(sentTo(RAE)).toHaveLength(0);
+    await Promise.all(runs.map((p) => executeRun(deps(), p, cloudflareStepRunner(step()))));
+    expect(sentTo(RAE)).toHaveLength(2);
   });
 
   it("routes a reply to the conversation, not another reach-out; one at a time per person", async () => {
@@ -764,6 +799,7 @@ describe.skipIf(!h)("conversations through the API", () => {
     const params = await startRun(agentId, dana, "REQ-9");
     model = new FakeModel([
       turn({ action: "ask", message: "What else do you need?" }),
+      turn({ action: "ask", message: "Anything for REQ-10?" }),
       // Told why and asked once more (owner, 2026-12-01), it answers the same: the turn fails.
       turn({ action: "done", result: ITEMS, confirmed: false }),
       turn({ action: "done", result: ITEMS, confirmed: false }),
@@ -772,14 +808,29 @@ describe.skipIf(!h)("conversations through the API", () => {
     const step = new FakeWorkflowStep(async (_name, type) => {
       if (type.startsWith("inbox-")) return resolveItem(type);
       if (type.startsWith("reachout-")) {
-        // A second conversation to Dana while this one is open is refused.
+        // A second conversation to Dana while this one is open waits its turn, sending nothing;
+        // still waiting at its deadline, it ends unsent.
         const second = await startRun(agentId, dana, "REQ-10");
-        const r2 = await executeRun(deps(), second, cloudflareStepRunner(signsOff()));
+        const sent = sentTo(DANA).length;
+        const r2 = await executeRun(
+          deps(),
+          second,
+          cloudflareStepRunner(
+            new FakeWorkflowStep(async (_n, t2) => {
+              if (t2.startsWith("inbox-")) return resolveItem(t2);
+              const [queued] = await rowsOf(second.runId);
+              expect(queued).toMatchObject({ status: "open", attempts: [] });
+              expect(queued?.plan).toMatchObject({ waitsTurn: true });
+              throw Object.assign(new Error("timed out"), { name: "WorkflowTimeoutError" });
+            }),
+          ),
+        );
         expect(r2.status).toBe("succeeded");
         expect(await stepOutput(second.runId, "talk")).toMatchObject({
           outcome: "not_allowed",
-          reason: "already waiting on them: another reach-out or conversation is open",
+          reason: TURN_NOT_COME,
         });
+        expect(sentTo(DANA)).toHaveLength(sent);
         // An open reach-out to Dana that got past the rules (a race) doesn't take her reply.
         const [first] = await rowsOf(params.runId);
         const [made] = await H.t.db
