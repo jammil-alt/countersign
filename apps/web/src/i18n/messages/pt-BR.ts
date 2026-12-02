@@ -706,6 +706,12 @@ export const ptBR: Messages = {
   "vault.own.address": "Endereço",
   "vault.own.addressHint": "Qualquer página do site, como aa.com.",
   "vault.own.phone": "Seu celular, se o site enviar um código de acesso",
+  "vault.own.username": "Usuário ou número da conta",
+  "vault.own.password": "Senha",
+  "vault.own.saving": "Salvando o login…",
+  "vault.own.checking":
+    "Entrando para verificar… (se o site enviar um código, responda à nossa mensagem)",
+  "vault.own.checked": "Adicionado e verificado: entramos e saímos. Seus agentes podem usá-lo.",
   "vault.own.add": "Adicionar site",
   "vault.own.finding": "Procurando a página de login…",
   "vault.own.failed": "Não conseguimos configurar: {reason}.",

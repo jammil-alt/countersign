@@ -728,6 +728,13 @@ export const de: Messages = {
   "vault.own.address": "Adresse",
   "vault.own.addressHint": "Eine beliebige Seite der Website, etwa aa.com.",
   "vault.own.phone": "Ihre Mobilnummer, falls die Website Ihnen einen Anmeldecode schickt",
+  "vault.own.username": "Benutzername oder Kontonummer",
+  "vault.own.password": "Passwort",
+  "vault.own.saving": "Anmeldung wird gespeichert…",
+  "vault.own.checking":
+    "Wir melden uns zur Prüfung an… (schickt die Website Ihnen einen Code, antworten Sie auf unsere Nachricht)",
+  "vault.own.checked":
+    "Hinzugefügt und geprüft: Wir haben uns an- und abgemeldet. Ihre Agenten können sie nutzen.",
   "vault.own.add": "Website hinzufügen",
   "vault.own.finding": "Anmeldeseite wird gesucht…",
   "vault.own.failed": "Das konnten wir nicht einrichten: {reason}.",

@@ -167,6 +167,54 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // Staging, 2026-12-02 (Master item manager run f6831524): the invoice line and the manager's
+  // "Kind, size (Brand Model)" form of it must parse to the same keys, or Register vetoes the match.
+  it.each([
+    [
+      "Simpson SDS25600 structural screw 1/4 x 6",
+      "Structural screw, 1/4 x 6in (Simpson SDS25600)",
+      { brand: "simpson", model: "sds25600", size: "1/4x6" },
+    ],
+    [
+      "Simpson screw SDS25212 1/4x2-1/2in",
+      "Structural screw, 1/4 x 2-1/2 (Simpson SDS25212)",
+      { brand: "simpson", model: "sds25212", size: "1/4x2-1/2" },
+    ],
+    [
+      "Titen HD 1/4 x 5-1/2 masonry screw",
+      "Masonry screw, 1/4 x 5-1/2in (Simpson Titen HD)",
+      { brand: "simpson", model: "titen_hd", size: "1/4x5-1/2" },
+    ],
+    [
+      "Titen HD 3/8 x 4 heavy duty screw anchor",
+      "Screw anchor, 3/8 x 4 (Simpson Titen HD)",
+      { brand: "simpson", model: "titen_hd", size: "3/8x4" },
+    ],
+    [
+      "Simpson Strong-Bolt 2 wedge anchor 3/8 x 5",
+      "Wedge anchor, 3/8 x 5 (Simpson Strong-Bolt 2)",
+      { brand: "simpson", model: "strong_bolt_2", size: "3/8x5" },
+    ],
+    [
+      "Simpson Strong-Bolt 2 wedge anchor 1/2 x 4-1/4",
+      "Wedge anchor, 1/2 x 4-1/4 (Simpson Strong-Bolt 2)",
+      { brand: "simpson", model: "strong_bolt_2", size: "1/2x4-1/4" },
+    ],
+  ])("%s and %s are one item", (invoice, manager, expected) => {
+    const a = parseLine(invoice);
+    const b = parseLine(manager);
+    expect(a.category).toBe("hardware");
+    expect(a.attributes).toMatchObject(expected);
+    expect(b.attributes).toMatchObject(expected);
+    expect(keySignature(b.category, b.attributes)).toBe(keySignature(a.category, a.attributes));
+  });
+
+  it("keeps a part number over the product line's name", () => {
+    expect(
+      parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
+    ).toMatchObject({ brand: "simpson", model: "thd25512h", size: "1/4x5-1/2" });
+  });
+
   // Staging, 2026-12-02: the Master item manager writes "what it is, size (Brand Model)"; the size
   // was taken for the model and the brand and model were lost ("Screw 14X6").
   it("reads a size written width by length as the size when the line names a model", () => {
