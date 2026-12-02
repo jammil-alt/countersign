@@ -256,12 +256,27 @@ export const writeTableTool: InternalTool = defineInternalTool({
       .default([])
       .describe("The documents the rows came from (Read table's sources)"),
     filename: z.string().max(120).optional().describe("The file's name, without its extension"),
+    // §1.256: a write step (an action, so no skill parameters) names its file type and order here.
+    format: z
+      .enum(["csv", "xlsx", "json"])
+      .optional()
+      .describe("csv, xlsx or json; else the agent's setting, else csv"),
+    sort: z
+      .string()
+      .max(500)
+      .optional()
+      .describe('Fields to sort by, comma between, each "desc" for largest first'),
   }),
   output: WriteTableOutput,
   async run(input, ctx) {
     const docs = port(ctx);
     if (!docs.storeTable) throw new Error("storing a file is not available here");
-    const file = writeTable(input.rows, ctx.settings ?? {}, {
+    const parameters = {
+      ...(ctx.settings ?? {}),
+      ...(input.format ? { format: input.format } : {}),
+      ...(input.sort !== undefined ? { sort: input.sort } : {}),
+    };
+    const file = writeTable(input.rows, parameters, {
       filename: input.filename,
       today: isoToday(ctx.now?.() ?? new Date()),
     });
