@@ -1,5 +1,5 @@
 {
-  "id": "4d2020d1-f517-49a9-a7aa-1f6378d39772",
+  "id": "63de18e5-f8b9-4830-aa64-0390c6437cb3",
   "prevId": "524dff41-2402-49ee-8649-4cdd9fc5f0d2",
   "version": "7",
   "dialect": "postgresql",
@@ -27407,6 +27407,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "parts": {
+          "name": "parts",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "billed": {
           "name": "billed",
           "type": "numeric(14, 4)",
@@ -27686,7 +27693,7 @@
       "checkConstraints": {
         "service_work_order_billed_check": {
           "name": "service_work_order_billed_check",
-          "value": "(\"service_work_order\".\"billed_at\" is null) = (\"service_work_order\".\"billed_amount\" is null) and (\"service_work_order\".\"billed_amount\" is null or \"service_work_order\".\"billed_amount\" >= 0) and jsonb_typeof(\"service_work_order\".\"site\") = 'object'"
+          "value": "(\"service_work_order\".\"billed_at\" is null) = (\"service_work_order\".\"billed_amount\" is null) and (\"service_work_order\".\"billed_amount\" is null or \"service_work_order\".\"billed_amount\" >= 0) and jsonb_typeof(\"service_work_order\".\"site\") = 'object' and jsonb_typeof(\"service_work_order\".\"parts\") = 'array'"
         }
       },
       "isRLSEnabled": false

@@ -19,6 +19,7 @@ CREATE TABLE "service_work_order" (
 	"serial_key" text,
 	"site" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"model" text,
+	"parts" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"billed" numeric(14, 4) NOT NULL,
 	"allowed" numeric(14, 4) NOT NULL,
 	"payable" numeric(14, 4) NOT NULL,
@@ -36,7 +37,7 @@ CREATE TABLE "service_work_order" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "service_work_order_id_tenant_key" UNIQUE("id","tenant_id"),
 	CONSTRAINT "service_work_order_key" UNIQUE("tenant_id","vendor_id","invoice_key","work_order_key"),
-	CONSTRAINT "service_work_order_billed_check" CHECK (("service_work_order"."billed_at" is null) = ("service_work_order"."billed_amount" is null) and ("service_work_order"."billed_amount" is null or "service_work_order"."billed_amount" >= 0) and jsonb_typeof("service_work_order"."site") = 'object')
+	CONSTRAINT "service_work_order_billed_check" CHECK (("service_work_order"."billed_at" is null) = ("service_work_order"."billed_amount" is null) and ("service_work_order"."billed_amount" is null or "service_work_order"."billed_amount" >= 0) and jsonb_typeof("service_work_order"."site") = 'object' and jsonb_typeof("service_work_order"."parts") = 'array')
 );
 --> statement-breakpoint
 ALTER TABLE "service_work_order" ADD CONSTRAINT "service_work_order_tenant_id_tenant_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenant"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -48,7 +49,6 @@ ALTER TABLE "service_work_order" ADD CONSTRAINT "service_work_order_run_fk" FORE
 ALTER TABLE "service_work_order" ADD CONSTRAINT "service_work_order_billed_run_fk" FOREIGN KEY ("billed_run_id","tenant_id") REFERENCES "public"."run"("id","tenant_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "service_work_order_work_order_idx" ON "service_work_order" USING btree ("tenant_id","vendor_id","work_order_key");--> statement-breakpoint
 CREATE INDEX "service_work_order_serial_idx" ON "service_work_order" USING btree ("tenant_id","vendor_id","serial_key");
-
 --> statement-breakpoint
 COMMENT ON TABLE service_work_order IS 'pack:materials';
 --> statement-breakpoint

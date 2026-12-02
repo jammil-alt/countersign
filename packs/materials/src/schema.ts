@@ -369,6 +369,8 @@ export const serviceWorkOrder = pgTable(
     serialKey: text("serial_key"),
     site: jsonb("site").$type<Record<string, unknown>>().notNull().default({}),
     model: text("model"),
+    /** The parts it replaced, by part number (key: letters and digits): a repeat replaces the same. */
+    parts: jsonb("parts").$type<string[]>().notNull().default([]),
     /** What the vendor billed, what the contract allows, and what is payable now. */
     billed: decimal("billed").notNull(),
     allowed: decimal("allowed").notNull(),
@@ -420,7 +422,7 @@ export const serviceWorkOrder = pgTable(
     }),
     check(
       "service_work_order_billed_check",
-      sql`(${t.billedAt} is null) = (${t.billedAmount} is null) and (${t.billedAmount} is null or ${t.billedAmount} >= 0) and jsonb_typeof(${t.site}) = 'object'`,
+      sql`(${t.billedAt} is null) = (${t.billedAmount} is null) and (${t.billedAmount} is null or ${t.billedAmount} >= 0) and jsonb_typeof(${t.site}) = 'object' and jsonb_typeof(${t.parts}) = 'array'`,
     ),
     index("service_work_order_work_order_idx").on(t.tenantId, t.vendorId, t.workOrderKey),
     index("service_work_order_serial_idx").on(t.tenantId, t.vendorId, t.serialKey),
