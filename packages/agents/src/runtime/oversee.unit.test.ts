@@ -342,6 +342,32 @@ describe("the owner reviews v4 steps", () => {
   });
 
   // v0.26: a step's question: the owner may answer it, pass it on, or stop; never ask itself.
+  // AP tests, 2026-12-02: on "Could not process image" the owner retried the same file.
+  it("never offers a retry of a failure running again can't get past", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "ask",
+        question: "Can you send the invoice again as a PDF?",
+        note: "The image can't be read.",
+        sources: [],
+      }),
+    ]);
+    const { s } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(fix, {
+        error: "model call failed: 400 invalid_request_error: Could not process image",
+      }),
+    );
+    expect(verdict).toMatchObject({ action: "ask" });
+    expect(finishEnum(model.requests[0])).toEqual(["ask", "stop"]);
+    // A passing failure keeps them.
+    const again = new FakeModel([finish({ action: "retry", note: "Again.", sources: [] })]);
+    await overseeStep(deps(again), store().s, request(fix, { error: "connection reset" }));
+    expect(finishEnum(again.requests[0])).toEqual(["retry", "retry_with", "ask", "stop"]);
+  });
+
   it("decides only what the executor allows for a step's question", async () => {
     const model = new FakeModel([
       finish({ action: "ask", question: "Which?", note: "Ask.", sources: [] }),
