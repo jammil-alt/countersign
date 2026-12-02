@@ -7,7 +7,7 @@ import { type Db, type Tx, vendor, withTenant } from "@countersign/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decideLine } from "./catalog/match";
-import { mergeItems } from "./catalog/merge";
+import { mergeItems, renameItem } from "./catalog/merge";
 import { contractTerms, saveContractAddingItems, vendorContracts } from "./contracts/store";
 import { ContractSaveInput } from "./contracts/tools";
 import { contractOn } from "./pricing/contract";
@@ -28,6 +28,7 @@ import { vendorItem } from "./schema";
 import {
   discontinue,
   readTolerance,
+  setPack,
   setPreferred,
   setTolerance,
   VendorItemError,
@@ -182,6 +183,18 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
       };
     },
   },
+  // AP tests, 2026-12-02: a master item read wrongly ("Base", a moulding, for a waste container)
+  // is renamed by a person: its keys are read again from the new description (renameItem).
+  "rename-item": {
+    input: z.strictObject({
+      catalogItemId: z.uuid(),
+      description: z.string().trim().min(1).max(500),
+    }),
+    async run(db, ctx) {
+      const input = ctx.input as { catalogItemId: string; description: string };
+      return renameItem(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
   // §1.88: the vendor catalog's back-office changes: the client's first choice for a master
   // item, and an item the vendor no longer sells. A person's, so the audit row names them.
   "vendor-item-preferred": {
@@ -211,6 +224,31 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
             ),
           ),
         })),
+      ),
+  },
+  // AP tests, 2026-12-02: a vendor item's unit and pack (Ridgeway RH-SP5N sold per box of 50),
+  // set by a person so its prices convert and are recorded (setPack).
+  "vendor-item-pack": {
+    input: z.strictObject({
+      vendorItemId: z.uuid(),
+      unit: z.string().trim().min(1).max(40),
+      perUnit: z.string().trim().min(1).max(20),
+      packSize: z.string().trim().max(100).nullish(),
+    }),
+    run: (db, ctx) =>
+      vendorRefusal(() =>
+        withTenant(db, ctx.tenantId, async (tx) => {
+          const input = ctx.input as {
+            vendorItemId: string;
+            unit: string;
+            perUnit: string;
+            packSize?: string | null;
+          };
+          const item = await setPack(tx, ctx.tenantId, input.vendorItemId, input, {
+            userId: ctx.userId,
+          });
+          return { item: vendorItemView(item) };
+        }),
       ),
   },
   // §1.104 (owner, 2026-11-15): the client's tolerance on a vendor item's agreed price, set by a
