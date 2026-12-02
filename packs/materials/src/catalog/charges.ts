@@ -1,3 +1,5 @@
+import { dec, toNumeric } from "@countersign/core";
+
 // Charges on a bill (owner, 2026-12-02): freight, surcharges, fees, tax, discounts and credits are
 // kept as master items of their own category, `charges`, under one fixed list of standard names, so
 // they can be analysed by vendor and in aggregate. They are never price-compared like goods. A
@@ -70,4 +72,105 @@ export function chargeKind(...texts: readonly (string | null | undefined)[]): Ch
 /** A charge that is really nothing: free, included, no charge. Such a line is dropped. */
 export function emptyCharge(text: string): boolean {
   return /\b(?:free|included|incl\.?|no\s+charge|n\/c|waived)\b/i.test(text);
+}
+
+/**
+ * A charge's amount as stored: a credit kind (a discount, a credit or return) is negative whatever
+ * sign its source printed, so totals net; any other kind keeps its sign.
+ */
+export function signedAmount(kind: ChargeKind, amount: string): string {
+  const a = dec(amount);
+  return toNumeric(chargeSpec(kind).credit ? a.abs().negated() : a);
+}
+
+/**
+ * The charge as a percentage of the goods subtotal: amount ÷ subtotal × 100, to 4 places. Null
+ * when the subtotal is unknown or not above zero (coordinator, 2026-12-02: never 0%, never ÷ 0).
+ */
+export function subtotalPct(amount: string, goodsSubtotal: string | null): string | null {
+  if (goodsSubtotal === null || !dec(goodsSubtotal).greaterThan(0)) return null;
+  return toNumeric(dec(amount).dividedBy(goodsSubtotal).times(100));
+}
+
+/** One recorded charge, as the summary reads it. */
+export interface ChargeRow {
+  vendorId: string;
+  vendor: string | null;
+  kind: ChargeKind;
+  amount: string;
+  subtotalPct: string | null;
+}
+
+export interface ChargeStats {
+  count: number;
+  total: string;
+  averageAmount: string;
+  /** Over the charges with a percentage only; null when none has one. */
+  averagePct: string | null;
+  medianPct: string | null;
+  /** How many of `count` had a goods subtotal to take a percentage of. */
+  withPct: number;
+}
+
+/** Count, total, average amount, and average and median percentage, in decimal (invariant 6). */
+export function chargeStats(
+  rows: readonly Pick<ChargeRow, "amount" | "subtotalPct">[],
+): ChargeStats {
+  const total = rows.reduce((t, r) => t.plus(r.amount), dec("0"));
+  const pcts = rows
+    .flatMap((r) => (r.subtotalPct === null ? [] : [dec(r.subtotalPct)]))
+    .sort((a, b) => a.comparedTo(b));
+  const mid = Math.floor(pcts.length / 2);
+  const median =
+    pcts.length === 0
+      ? null
+      : pcts.length % 2 === 1
+        ? pcts[mid]
+        : pcts[mid - 1]?.plus(pcts[mid] ?? "0").dividedBy(2);
+  return {
+    count: rows.length,
+    total: toNumeric(total),
+    averageAmount: toNumeric(rows.length === 0 ? total : total.dividedBy(rows.length)),
+    averagePct:
+      pcts.length === 0
+        ? null
+        : toNumeric(pcts.reduce((t, p) => t.plus(p), dec("0")).dividedBy(pcts.length)),
+    medianPct: median ? toNumeric(median) : null,
+    withPct: pcts.length,
+  };
+}
+
+export interface ChargeSummary {
+  /** Each vendor's charges of each kind. */
+  byVendor: ({ vendorId: string; vendor: string | null; kind: ChargeKind } & ChargeStats)[];
+  /** Each kind across all vendors. */
+  allVendors: ({ kind: ChargeKind } & ChargeStats)[];
+}
+
+/** The rows grouped by vendor and kind, and by kind across vendors, in the list's order. */
+export function summarizeCharges(rows: readonly ChargeRow[]): ChargeSummary {
+  const order = (k: ChargeKind) => CHARGE_KIND_IDS.indexOf(k);
+  const byVendor = new Map<string, ChargeRow[]>();
+  const byKind = new Map<ChargeKind, ChargeRow[]>();
+  for (const r of rows) {
+    const key = `${r.vendorId}|${r.kind}`;
+    byVendor.set(key, [...(byVendor.get(key) ?? []), r]);
+    byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r]);
+  }
+  return {
+    byVendor: [...byVendor.values()]
+      .map((g) => {
+        const f = g[0] as ChargeRow;
+        return { vendorId: f.vendorId, vendor: f.vendor, kind: f.kind, ...chargeStats(g) };
+      })
+      .sort(
+        (a, b) =>
+          (a.vendor ?? "").localeCompare(b.vendor ?? "") ||
+          a.vendorId.localeCompare(b.vendorId) ||
+          order(a.kind) - order(b.kind),
+      ),
+    allVendors: [...byKind.entries()]
+      .map(([kind, g]) => ({ kind, ...chargeStats(g) }))
+      .sort((a, b) => order(a.kind) - order(b.kind)),
+  };
 }
