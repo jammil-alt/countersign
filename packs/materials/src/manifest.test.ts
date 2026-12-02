@@ -129,10 +129,10 @@ describe("the Purchasing area's tools and skills", () => {
     // Staging, 2026-12-02: a request's documents are attached to the model, as a quote's are, so a
     // materials list read as an invoice (no lines) is still read; unread only when nothing can be.
     const request = MATERIALS_SKILLS.find((s) => s.id === "materials.read-request");
-    expect(
-      (request?.input as { properties: Record<string, Record<string, unknown>> }).properties
-        .documents,
-    ).toMatchObject({ type: "array", "x-document": true });
+    const input = request?.input as
+      | { properties?: Record<string, Record<string, unknown>> }
+      | undefined;
+    expect(input?.properties?.documents).toMatchObject({ type: "array", "x-document": true });
     expect(request?.instructions).toMatch(/only when nothing could be read from it/);
     // Staging, 2026-12-01: questions only for a missing quantity, unit or price-changing detail,
     // never about the catalog or a count of pieces.
