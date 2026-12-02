@@ -760,6 +760,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **A client's own website with more than a username and password**: sign-ins that ask for the
   username on a page of its own, or an extra field (a last name), are sent to us today; finding
   those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **Website logins on the client's own computer**: sites that don't allow agent logins from our
+  browser (airlines, big retailers) often let a normal browser on the client's computer in; the
+  desktop app could drive one there, from the client's own connection (2026-12-02, agent logins PR).
 - **One agent number per client for codes**: each own website with a mobile buys its own codes
   number; one per client would cost less (2026-12-01, own websites PR).
 - **A logo for websites added before 2 Dec**: their cards show initials; fetching it on "Check the

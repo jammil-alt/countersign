@@ -727,6 +727,8 @@ export const fr: Messages = {
     "Connexion pour vérifier… (si le site vous envoie un code, répondez à notre message)",
   "vault.own.checked":
     "Ajouté et vérifié : nous nous sommes connectés puis déconnectés. Vos agents peuvent l'utiliser.",
+  "vault.own.refused":
+    "{site} n'autorise pas les connexions d'agents : nos agents ne peuvent donc pas s'y connecter. Beaucoup de sites envoient par e-mail ce que vous iriez consulter, comme les réservations, relevés et factures : un agent peut souvent travailler à partir de ces messages.",
   "vault.own.add": "Ajouter le site",
   "vault.own.finding": "Recherche de la page de connexion…",
   "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",

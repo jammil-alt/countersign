@@ -714,6 +714,8 @@ export const it: Messages = {
     "Accediamo per verificarlo… (se il sito ti invia un codice, rispondi al nostro messaggio)",
   "vault.own.checked":
     "Aggiunto e verificato: abbiamo fatto accesso e uscita. I tuoi agenti possono usarlo.",
+  "vault.own.refused":
+    "{site} non consente gli accessi degli agenti, quindi i nostri agenti non possono accedervi. Molti siti inviano per email ciò che cercheresti, come prenotazioni, estratti conto e fatture: spesso un agente può lavorare da quelle.",
   "vault.own.add": "Aggiungi sito",
   "vault.own.finding": "Cerchiamo la pagina di accesso…",
   "vault.own.failed": "Non siamo riusciti a configurarlo: {reason}.",

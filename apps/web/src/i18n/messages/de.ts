@@ -735,6 +735,8 @@ export const de: Messages = {
     "Wir melden uns zur Prüfung an… (schickt die Website Ihnen einen Code, antworten Sie auf unsere Nachricht)",
   "vault.own.checked":
     "Hinzugefügt und geprüft: Wir haben uns an- und abgemeldet. Ihre Agenten können sie nutzen.",
+  "vault.own.refused":
+    "{site} erlaubt keine Agenten-Anmeldungen, daher können sich unsere Agenten dort nicht anmelden. Viele Websites schicken per E-Mail, was Sie nachsehen würden, etwa Buchungen, Kontoauszüge und Rechnungen: Ein Agent kann oft damit arbeiten.",
   "vault.own.add": "Website hinzufügen",
   "vault.own.finding": "Anmeldeseite wird gesucht…",
   "vault.own.failed": "Das konnten wir nicht einrichten: {reason}.",

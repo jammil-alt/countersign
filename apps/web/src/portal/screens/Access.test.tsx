@@ -399,6 +399,7 @@ describe("portal access page", () => {
         ),
       );
       expect(posts[0]).toEqual({ name: "Airline", address: "aa.com" });
+      expect(within(card).queryByTestId("vault-own-refused")).toBeNull();
       await userEvent.click(within(card).getByTestId("vault-own-send"));
       await waitFor(() => expect(within(card).getByTestId("vault-own-sent")).toBeInTheDocument());
       expect(requests[0]).toMatchObject({ kind: "idea", subject: "A website login for Airline" });
@@ -418,6 +419,43 @@ describe("portal access page", () => {
         { values: { username: "AA123", password: "pw-secret" }, connectionId: BROWSER_CONN },
       ]);
       expect(posts).toHaveLength(2);
+    });
+
+    it("says calmly when a site doesn't allow agent logins, with nothing to send us", async () => {
+      const api = fakeApi({
+        "GET /api/session": () => CLIENT_SESSION,
+        "GET /api/overview": () => overview,
+        "GET /api/access": () => ({
+          items: [],
+          setup: [],
+          browserSites: [],
+          canEdit: true,
+          people: [],
+        }),
+        "POST /api/access/browser/own": () =>
+          new Reply(422, {
+            error: {
+              code: "site_refuses_agents",
+              message: "American Airlines doesn't allow agent logins",
+            },
+          }),
+      });
+      renderAt(api);
+      await userEvent.click((await screen.findAllByTestId("vault-add"))[0] as HTMLElement);
+      const card = await screen.findByTestId("vault-own-site");
+      await userEvent.type(within(card).getByTestId("vault-own-name"), "American Airlines");
+      await userEvent.type(within(card).getByTestId("vault-own-address"), "aa.com");
+      await userEvent.type(within(card).getByTestId("vault-own-username"), "AA123");
+      await userEvent.type(within(card).getByTestId("vault-own-password"), "pw");
+      await userEvent.click(within(card).getByTestId("vault-own-confirm"));
+      await userEvent.click(within(card).getByTestId("vault-own-add"));
+      const note = await within(card).findByTestId("vault-own-refused");
+      expect(note).toHaveTextContent(
+        "American Airlines doesn't allow agent logins, so our agents can't sign in there.",
+      );
+      expect(note.textContent).not.toMatch(/bot/i);
+      expect(within(card).queryByTestId("vault-own-failed")).toBeNull();
+      expect(within(card).queryByTestId("vault-own-send")).toBeNull();
     });
 
     it("asks for the client's mobile on a site that texts its code to them", async () => {
