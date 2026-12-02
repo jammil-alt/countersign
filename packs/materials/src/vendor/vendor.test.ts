@@ -805,6 +805,54 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     };
   };
 
+  it("registers a credit line without a price, leaving the last price as it was", async () => {
+    // Staging, 2026-12-02: "Adjustment per RMA 2207" at -15.00 set last_price to -15 and the
+    // whole call failed (vendor_item_last_price_check).
+    const shop = await insertShop(t.db, "Millwork Q");
+    const cedarQ = await shop.vendor("Cedar Ridge Supply");
+    const text = "3/4 BB/BB BALTIC BIRCH 5X5";
+    const plywood = await item(shop, text);
+    const [sheet] = await t.db
+      .insert(vendorItem)
+      .values({
+        tenantId: shop.tenantId,
+        vendorId: cedarQ,
+        catalogItemId: plywood,
+        name: text,
+        vendorUom: "sheet",
+        stdPerVendorUom: "1",
+        lastPrice: "62.5000",
+        lastPriceStd: "62.5000",
+        lastPriceOn: "2026-10-01",
+      })
+      .returning();
+    const credit = await shop.invoiceDoc(
+      cedarQ,
+      [{ description: text, qty: "1", uom: "SHT", unitPrice: "-15.00" }],
+      { date: "2026-11-03" },
+    );
+    const r = await registerLines(t.db, {
+      tenantId: shop.tenantId,
+      agentVersionId: shop.agentVersionId,
+      documentId: credit.documentId,
+      vendorId: cedarQ,
+      lines: [decided(1, text, { decision: "matched", catalogItemId: plywood })],
+      testRun: false,
+    });
+    expect(r.lines[0]).toMatchObject({ vendorItemId: sheet?.id, observationId: null });
+    expect(r.lines[0]?.priceSkipped).toMatch(/^credit line/);
+    const [after] = await t.db
+      .select()
+      .from(vendorItem)
+      .where(eq(vendorItem.id, sheet?.id ?? ""));
+    expect(after).toMatchObject({ lastPrice: "62.5000", lastPriceOn: "2026-10-01" });
+    const prices = await t.db
+      .select()
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, shop.tenantId));
+    expect(prices).toEqual([]);
+  });
+
   it("files a case line under the case, never the vendor's box: Register item, prices, last price", async () => {
     const shop = await insertShop(t.db, "Millwork R");
     const cedarR = await shop.vendor("Cedar Ridge Supply");

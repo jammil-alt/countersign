@@ -1128,7 +1128,12 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
           ? dec(line.extPrice).dividedBy(qty)
           : dec(line.unitPrice).dividedBy(arithmetic.per)
         : null;
-    if (!unitRaw) {
+    // DECISION (staging, 2026-12-02): a negative price (a credit, discount or return line, e.g.
+    // "Adjustment per RMA 2207" at -15.00) is no unit price: registered, not priced, and the
+    // vendor item's last price and the price history are left as they were.
+    if (unitRaw?.isNegative()) {
+      priceSkipped = "credit line: a negative price is not a unit price";
+    } else if (!unitRaw) {
       priceSkipped = arithmetic.problem
         ? `its quantity times its unit price isn't its amount (${arithmetic.problem}); not recorded until the reading is corrected`
         : "no quantity";
