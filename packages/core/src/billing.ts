@@ -537,6 +537,11 @@ export const METER_SOURCES = [
   "background_read",
   // docs/plan.md §1.243: a sandbox run's message sent to the person who asked (the client's own).
   "sandbox_preview",
+  // Model calls not recorded anywhere else (owner, 2026-12-02): Reggie's chat when its answer
+  // isn't saved, the skill test bench, and process interviews. All ours.
+  "reggie",
+  "testbench",
+  "interviews",
 ] as const;
 export type MeterSource = (typeof METER_SOURCES)[number];
 

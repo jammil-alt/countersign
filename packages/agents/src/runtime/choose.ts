@@ -155,23 +155,27 @@ async function ask(
     usage.tokensIn += tokensIn;
     usage.tokensOut += record.usage.outputTokens;
     // The choice's cost is the step's, the run's and the client's usage (§13).
-    await deps.ports.log.addUsage(
-      tenantId,
-      { runId: req.run.id, stepRunId: req.stepRunId },
-      { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
-    );
-    await recordModelCall(
-      deps.ports.modelCalls,
-      tenantId,
-      {
-        runId: req.run.id,
-        stepRunId: req.stepRunId,
-        agentVersionId: req.run.agentVersionId,
-        action: "choice",
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await deps.ports.log.addUsage(
+        tenantId,
+        { runId: req.run.id, stepRunId: req.stepRunId },
+        { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      await recordModelCall(
+        deps.ports.modelCalls,
+        tenantId,
+        {
+          runId: req.run.id,
+          stepRunId: req.stepRunId,
+          agentVersionId: req.run.agentVersionId,
+          action: "choice",
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
   let result: LlmCallResult;

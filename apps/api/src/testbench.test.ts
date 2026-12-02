@@ -4,9 +4,16 @@
 // another client or in a shared gate; a template case is a test run that writes nothing; the lab
 // lists templates with behind counts and test results.
 
-import { auditEvent, externalAction, tenant, testCaseResult } from "@countersign/db";
+import {
+  auditEvent,
+  externalAction,
+  meteredUsage,
+  tenant,
+  testCaseResult,
+  withOperator,
+} from "@countersign/db";
 import { FakeModel, type FakeTurn, type LlmRequest } from "@countersign/llm";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   type ApiHarness,
@@ -149,6 +156,20 @@ describe.skipIf(!h)("test bench (M23)", () => {
     expect(suite.metrics.precision).toBe(1);
     expect(Number(suite.metrics.costPerCase)).toBeGreaterThan(0);
     expect(Number(suite.costUsd)).toBeGreaterThan(0);
+    // Each case's model calls are in the usage ledger as ours, on no client (a shared suite).
+    const spent = await withOperator(H.db, [], (tx) =>
+      tx
+        .select()
+        .from(meteredUsage)
+        .where(
+          and(
+            eq(meteredUsage.source, "testbench"),
+            like(meteredUsage.key, `testbench:${params.suiteRunId}:%`),
+          ),
+        ),
+    );
+    expect(spent).toHaveLength(8);
+    expect(spent.every((r) => r.ours && r.tenantId === null && r.tokensIn > 0)).toBe(true);
     const failing = j(res.json).results.filter((r: { status: string }) => r.status !== "pass");
     expect(failing).toHaveLength(1);
     expect(failing[0]).toMatchObject({ name: "Pair 8", got: { verdict: "different" } });

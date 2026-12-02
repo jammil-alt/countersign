@@ -640,17 +640,20 @@ export async function readOne(
   } catch (error) {
     reportHandled("Reggie's read failed", error, { job: "reggie_read", tenant: tenantId });
   }
-  return withOperator(deps.db, [tenantId], async (tx) => {
-    // §1.210: the read's model calls are the back office's cost, opened on this client,
-    // whether or not an answer came back or was kept.
-    if (calls.length > 0) {
-      await meterModelCalls(tx, {
+  // §1.210: the read's model calls are the back office's cost, opened on this client, whether or
+  // not an answer came back or was kept: in a transaction of their own, so acting on the read
+  // can't roll them back.
+  if (calls.length > 0) {
+    await withOperator(deps.db, [tenantId], (tx) =>
+      meterModelCalls(tx, {
         tenantId,
         source: "reggie_read",
         key: `reggie_read:${issueId}:${now.toISOString()}`,
         calls,
-      });
-    }
+      }),
+    );
+  }
+  return withOperator(deps.db, [tenantId], async (tx) => {
     const [row] = await tx
       .select()
       .from(issue)

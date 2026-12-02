@@ -169,21 +169,10 @@ async function recordSummary(
   input: {
     tenantId: string;
     threadId: string;
-    record: LlmCallRecord | null;
     failed: string | null;
     at: Date;
   },
 ): Promise<void> {
-  const { record } = input;
-  if (record) {
-    // §1.210: Sloan's summary is ours, recorded on the client (failed or not).
-    await meterModelCalls(tx, {
-      tenantId: input.tenantId,
-      source: "summaries",
-      key: `summaries:${input.threadId}:${input.at.toISOString()}`,
-      calls: [record],
-    });
-  }
   await tx.insert(auditEvent).values({
     tenantId: input.tenantId,
     actorKind: "system",
@@ -301,14 +290,21 @@ export async function summarizeQuietConversations(
       console.warn(`summary failed: ${failed}`);
     }
     if (!failed && !note) failed = "the model answered with no summary";
+    // §1.210: Sloan's summary is ours, recorded on the client (failed or not), in a transaction of
+    // its own: a note that fails to save can't roll the cost back.
+    const record = last.record;
+    if (record) {
+      await withTenant(deps.db, tenantId, (tx) =>
+        meterModelCalls(tx, {
+          tenantId,
+          source: "summaries",
+          key: `summaries:${q.threadId}:${at.toISOString()}`,
+          calls: [record],
+        }),
+      );
+    }
     await withTenant(deps.db, tenantId, async (tx) => {
-      await recordSummary(tx, {
-        tenantId,
-        threadId: q.threadId,
-        record: last.record,
-        failed,
-        at,
-      });
+      await recordSummary(tx, { tenantId, threadId: q.threadId, failed, at });
       if (failed) return;
       await tx.insert(memoryNote).values({
         tenantId,

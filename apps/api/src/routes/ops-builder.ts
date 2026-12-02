@@ -116,7 +116,7 @@ import {
   notFound,
   type Services,
 } from "../http";
-import { meteredLlm, tokensMeta } from "../metering";
+import { benchModelCalls, deferredMeter, meteredLlm, tokensMeta } from "../metering";
 import { reportHandled } from "../observability/report";
 import { agentSummary, versionSummary } from "./mappers";
 import { builderAutomations } from "./ops-automations";
@@ -1310,8 +1310,16 @@ function builderSessionRoutes(app: Hono<AppEnv>): void {
             : `the ${rows.length} ${rows.length === 1 ? "row" : "rows"} of ${body.sample.filename}`;
       }
     }
+    const meter = deferredMeter(
+      { db: services.db, defer: ctx.defer },
+      { tenantId: s.tenantId, source: "testbench" },
+    );
     const result = await runSkillCase(
-      { tools: services.platform.tools, transport: transport(ctx, s.tenantId) },
+      {
+        tools: services.platform.tools,
+        transport: transport(ctx, s.tenantId),
+        modelCalls: benchModelCalls(meter.add),
+      },
       { definition: def, tenantId: s.tenantId, input, fixtures: [], files },
     );
     return {

@@ -229,24 +229,28 @@ export async function converseTurn(
       record.usage.inputTokens + record.usage.cacheWriteTokens + record.usage.cacheReadTokens;
     tokensIn += inTokens;
     tokensOut += record.usage.outputTokens;
-    await deps.ports.log.addUsage(
-      req.tenantId,
-      { runId: req.runId, stepRunId: req.stepRunId },
-      { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
-    );
-    await recordModelCall(
-      deps.ports.modelCalls,
-      req.tenantId,
-      {
-        runId: req.runId,
-        stepRunId: req.stepRunId,
-        agentVersionId: req.agentVersionId,
-        action: "conversation",
-        governance: governance.read,
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await deps.ports.log.addUsage(
+        req.tenantId,
+        { runId: req.runId, stepRunId: req.stepRunId },
+        { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      await recordModelCall(
+        deps.ports.modelCalls,
+        req.tenantId,
+        {
+          runId: req.runId,
+          stepRunId: req.stepRunId,
+          agentVersionId: req.agentVersionId,
+          action: "conversation",
+          governance: governance.read,
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const usage = (): ConverseTurnUsage => ({
     model: model.id,

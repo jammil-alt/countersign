@@ -253,6 +253,9 @@ export async function extractInBackground(
   for (const documentId of documentIds) {
     const collect = new EmittedEvents();
     calls = [];
+    // Once the read is saved its calls are on its `doc_extraction` row: a later failure (the link)
+    // mustn't record them again.
+    let saved = false;
     try {
       const read = await extractDocument(
         { db: services.db, content, llm },
@@ -263,6 +266,7 @@ export async function extractInBackground(
           onArrival: options.claim === undefined ? {} : { claim: options.claim },
         },
       );
+      saved = true;
       // A duplicate (the same invoice again) starts nothing and links to nothing: its original
       // holds the link.
       await withTenant(services.db, tenantId, async (tx) => {
@@ -279,7 +283,7 @@ export async function extractInBackground(
       ) {
         reportHandled("extracting a document failed", error, { kind: "extraction" });
       }
-      if (calls.length > 0) {
+      if (calls.length > 0 && !saved) {
         const spent = calls;
         await withTenant(services.db, tenantId, (tx) =>
           meterModelCalls(tx, {

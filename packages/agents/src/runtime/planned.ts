@@ -264,25 +264,29 @@ export async function composeReachMessage(
     onCall: async (record, exchange) => {
       const tokensIn =
         record.usage.inputTokens + record.usage.cacheWriteTokens + record.usage.cacheReadTokens;
-      await deps.ports.log.addUsage(
-        step.tenantId,
-        { runId: step.runId, stepRunId: step.stepRunId },
-        { costUsd: record.costUsd ?? "0", tokensIn, tokensOut: record.usage.outputTokens },
-      );
-      // v0.12 W1-E: the call itself, on the reach-out's step (docs/plan.md §1.40).
-      await recordModelCall(
-        deps.ports.modelCalls,
-        step.tenantId,
-        {
-          runId: step.runId,
-          stepRunId: step.stepRunId,
-          agentVersionId: step.agent.agentVersionId,
-          action: "reach_out",
-          governance: governance.read,
-        },
-        record,
-        exchange,
-      );
+      // The call's own row is written even if the step's usage write fails: it was billed.
+      try {
+        await deps.ports.log.addUsage(
+          step.tenantId,
+          { runId: step.runId, stepRunId: step.stepRunId },
+          { costUsd: record.costUsd ?? "0", tokensIn, tokensOut: record.usage.outputTokens },
+        );
+      } finally {
+        // v0.12 W1-E: the call itself, on the reach-out's step (docs/plan.md §1.40).
+        await recordModelCall(
+          deps.ports.modelCalls,
+          step.tenantId,
+          {
+            runId: step.runId,
+            stepRunId: step.stepRunId,
+            agentVersionId: step.agent.agentVersionId,
+            action: "reach_out",
+            governance: governance.read,
+          },
+          record,
+          exchange,
+        );
+      }
     },
   });
   const system = `${governance.text}\n\n${[

@@ -20,6 +20,7 @@ import {
 } from "@countersign/core";
 import { DEFAULT_MODELS, type LlmMessage, type LlmTransport } from "@countersign/llm";
 import { z } from "zod";
+import type { ModelCallPort } from "../log/model-calls";
 import { SkillCatalog } from "../registry/skills";
 import { type RegisteredTool, ToolRegistry } from "../registry/tools";
 import type { RuntimeDeps } from "../runtime/context";
@@ -71,6 +72,8 @@ export interface SkillCaseDeps {
    * live run does; without it none is switched off.
    */
   actionSwitches?: (connectorId: string) => Promise<Record<string, boolean> | null>;
+  /** Where the bench's model calls are recorded (ours); without it they are only counted. */
+  modelCalls?: ModelCallPort;
 }
 
 export interface BenchToolCall {
@@ -351,6 +354,7 @@ export async function runSkillCase(
       log,
       actions,
       platform,
+      ...(deps.modelCalls ? { modelCalls: deps.modelCalls } : {}),
       ...(input.files?.length ? { documents: benchDocuments(input.files) } : {}),
     },
     tools,

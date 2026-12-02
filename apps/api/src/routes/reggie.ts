@@ -62,6 +62,7 @@ export function reggieRoutes(app: Hono<AppEnv>): void {
         c: ctx.c,
         session: ctx.session,
         transport: transport(ctx, conversation.clientId),
+        meter: { db: ctx.services.db, defer: ctx.defer },
         inTx,
         now: () => new Date(),
       },
