@@ -21,6 +21,7 @@ import { ReleaseSection } from "../portal/screens/AccessRelease";
 import { shortTime } from "../runs/format";
 import { AgentBadge } from "../ui/badges";
 import { Field, Select, TextInput } from "../ui/forms";
+import { Icon } from "../ui/icons";
 import { Badge, Button, CardGo, ErrorNotice } from "../ui/primitives";
 import { SideSheet } from "../ui/sheet";
 import { StatusChip } from "../ui/status";
@@ -109,134 +110,49 @@ function VaultStateChip({ item }: { item: Item }) {
 }
 
 /**
- * Website logins (Connectors' Built for you; was C4's vault rail): the logins for sites without a
- * connection, each with its state and the agents that use it, and (for the client admin) the sites
- * a login can be set up on.
+ * Website logins (Connectors' Built for you; was C4's vault rail), as Browse's cards (owner,
+ * 2026-12-02): each login a card with its site's logo, opening its details in a side sheet; for the
+ * client admin, each site we offer and "Add a website", each opening its form in a side sheet.
  */
 export function VaultCard({
   view,
   items,
-  adding,
   site,
   title,
   subtitle,
-  onAdding,
   onChanged,
 }: {
   view: View;
-  /** The card's heading; the vault's own words when left out. */
+  /** The section's heading; the vault's own words when left out. */
   title?: string;
   subtitle?: string;
   /** The items this card lists (the page shows signed-in tools on their own cards). */
   items: Item[];
-  adding: boolean;
-  /** A website chosen from its "Enter a login": its setup comes first, ready to fill in. */
+  /** A website chosen from its "Enter a login": its setup opens at once. */
   site?: string | null;
-  onAdding: (open: boolean) => void;
   onChanged: () => void;
 }) {
   const { t } = useI18n();
-  // DECISION (web, wave 3b): "Enter a login" on a website opens the add panel with that site's
-  // setup first and focused; the other sites stay listed below it.
-  const offers = (view.canEdit ? view.browserSites : [])
-    .slice()
-    .sort((a, b) => Number(b.slug === site) - Number(a.slug === site));
-  const setups = view.canEdit ? view.setup : [];
-  // Staging, 2026-12-01: "make these cards and then side modals for whatever is needed". Each site
-  // and tool to set up is a card; its form opens in a side sheet (a site chosen from its "Enter a
-  // login" opens at once).
-  const [form, setForm] = useState<{ site: string } | { setup: string } | null>(() =>
-    site ? { site } : null,
-  );
-  const openSite = form && "site" in form ? offers.find((o) => o.slug === form.site) : undefined;
-  const openSetup =
-    form && "setup" in form ? setups.find((x) => x.connector === form.setup) : undefined;
+  const offers = view.canEdit ? view.browserSites : [];
+  const [form, setForm] = useState<{ site: string } | "own" | null>(() => (site ? { site } : null));
+  const openSite = form && form !== "own" ? offers.find((o) => o.slug === form.site) : undefined;
   const saved = () => {
     setForm(null);
     onChanged();
   };
   return (
-    <div className="ds-card" data-testid="vault-card">
-      <div className="ui-card__head">
-        <div className="min-w-0">
-          <h2 className="type-subheading text-ink">{title ?? t("accounts.vault.title")}</h2>
-          <p className="text-sm text-ink-muted">{subtitle ?? t("accounts.vault.subtitle")}</p>
-        </div>
-        {view.canEdit ? (
-          <Button
-            size="sm"
-            data-testid="vault-add"
-            aria-expanded={adding}
-            onClick={() => onAdding(!adding)}
-          >
-            {adding ? t("accounts.vault.closeAdd") : t("accounts.vault.add")}
-          </Button>
-        ) : null}
+    <section className="flex flex-col gap-3" data-testid="vault-card">
+      <div className="min-w-0">
+        <h2 className="type-subheading text-ink">{title ?? t("accounts.vault.title")}</h2>
+        <p className="text-sm text-ink-muted">{subtitle ?? t("accounts.vault.subtitle")}</p>
+        <p className="text-xs text-ink-muted">{t("accounts.vault.note")}</p>
       </div>
-      <p className="ui-card__body text-sm text-ink-muted">{t("accounts.vault.note")}</p>
-      {adding && view.canEdit ? (
-        <div
-          className="flex flex-col gap-5 border-t border-line px-6 py-4"
-          data-testid="vault-add-panel"
-        >
-          <AddOwnSiteCard onSaved={onChanged} />
-          {offers.length > 0 ? (
-            <section data-testid="vault-browser-setup" className="flex flex-col gap-3">
-              <h3 className="eyebrow text-ink-muted">{t("vault.browser.setupTitle")}</h3>
-              <p className="text-sm text-ink-muted">{t("vault.browser.setupHint")}</p>
-              <div className="ui-cols ui-cols--3">
-                {offers.map((o) => (
-                  <SetupTile
-                    key={o.slug}
-                    name={o.name}
-                    line={t(TIER_HELP[o.tier])}
-                    end={<TierBadge tier={o.tier} />}
-                    testId={`vault-tile-site-${o.slug}`}
-                    onOpen={() => setForm({ site: o.slug })}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-          {setups.length > 0 ? (
-            <section data-testid="vault-setup" className="flex flex-col gap-3">
-              <h3 className="eyebrow text-ink-muted">{t("vault.setupTitle")}</h3>
-              <p className="text-sm text-ink-muted">{t("vault.setupHint")}</p>
-              <div className="ui-cols ui-cols--3">
-                {setups.map((x) => (
-                  <SetupTile
-                    key={x.connector}
-                    name={x.name}
-                    connector={x.connector}
-                    line={x.description}
-                    testId={`vault-tile-setup-${x.connector}`}
-                    onOpen={() => setForm({ setup: x.connector })}
-                  />
-                ))}
-              </div>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-      {openSite ? (
-        <SideSheet title={openSite.name} onClose={() => setForm(null)} testId="vault-sheet">
-          <BrowserSetupCard site={openSite} chosen bare onSaved={saved} />
-        </SideSheet>
-      ) : null}
-      {openSetup ? (
-        <SideSheet title={openSetup.name} onClose={() => setForm(null)} testId="vault-sheet">
-          <SetupCard setup={openSetup} bare onSaved={saved} />
-        </SideSheet>
-      ) : null}
-      {items.length === 0 ? (
-        <p
-          className="border-t border-line px-6 py-4 text-sm text-ink-muted"
-          data-testid="vault-empty"
-        >
+      {items.length === 0 && !view.canEdit ? (
+        <p className="text-sm text-ink-muted" data-testid="vault-empty">
           {t("accounts.vault.empty")}
         </p>
       ) : (
-        <div data-testid="vault-items">
+        <div className="ui-cols ui-cols--3" data-testid="vault-items">
           {items.map((item) => (
             <VaultLogin
               key={item.connectionId}
@@ -246,9 +162,48 @@ export function VaultCard({
               onChanged={onChanged}
             />
           ))}
+          {offers.map((o) => (
+            <SetupTile
+              key={o.slug}
+              name={o.name}
+              line={t(TIER_HELP[o.tier])}
+              end={<TierBadge tier={o.tier} />}
+              testId={`vault-tile-site-${o.slug}`}
+              onOpen={() => setForm({ site: o.slug })}
+            />
+          ))}
+          {view.canEdit ? (
+            <button
+              type="button"
+              className="flex items-start gap-3 rounded-md border border-dashed border-line-strong bg-surface p-4 text-left hover:border-slate"
+              data-testid="vault-add"
+              aria-haspopup="dialog"
+              onClick={() => setForm("own")}
+            >
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-sm border border-line bg-surface-subtle text-ink">
+                <Icon name="add" size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="block font-medium text-ink">{t("vault.own.title")}</span>
+                <span className="mt-0.5 line-clamp-3 block text-sm text-ink-muted">
+                  {t("vault.own.hint")}
+                </span>
+              </span>
+            </button>
+          ) : null}
         </div>
       )}
-    </div>
+      {openSite ? (
+        <SideSheet title={openSite.name} onClose={() => setForm(null)} testId="vault-sheet">
+          <BrowserSetupCard site={openSite} chosen bare onSaved={saved} />
+        </SideSheet>
+      ) : null}
+      {form === "own" ? (
+        <SideSheet title={t("vault.own.title")} onClose={() => setForm(null)} testId="vault-sheet">
+          <AddOwnSiteCard bare onSaved={onChanged} />
+        </SideSheet>
+      ) : null}
+    </section>
   );
 }
 
@@ -289,7 +244,10 @@ function SetupTile({
   );
 }
 
-/** One login in the vault: what it is, its state, who uses it; its details in a side sheet. */
+/**
+ * One login in the vault, as a card: its site's logo (or initials), name, state and who uses it;
+ * the card opens its details, the login and who may use it, in a side sheet.
+ */
 function VaultLogin({
   item,
   canEdit,
@@ -305,55 +263,50 @@ function VaultLogin({
   const { t } = i18n;
   const [open, setOpen] = useState(false);
   const identity = item.browser?.identity?.email;
+  const agents = item.agents.filter((a) => !a.revoked).map((a) => a.name);
   return (
     <div
-      className="flex flex-col gap-2 border-t border-line px-6 py-4"
+      className="ui-cardlink relative flex items-start gap-3 rounded-md border border-line bg-surface p-4"
       data-testid={
         item.browser
           ? `vault-item-browser-${item.browser.site.slug}`
           : `vault-item-${item.connector}`
       }
     >
-      <div className="flex items-start gap-3">
-        <ConnectorMark
-          name={item.name}
-          // A website login is the site's, not the browser connector's: its initials.
-          connector={item.browser ? undefined : item.connector}
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="font-medium text-ink">{item.name}</p>
-            <VaultStateChip item={item} />
-          </div>
-          <p className="text-sm break-words text-ink-muted">
-            {identity
-              ? t("accounts.vault.agentLogin", { email: identity })
-              : t(KIND_LABEL[item.kind])}
-          </p>
-        </div>
-      </div>
-      {item.browser?.stopped ? (
-        <p className="text-sm ui-tone-risk" data-testid="vault-browser-stopped">
-          {t("vault.browser.stopped", { reason: item.browser.stopped.reason })}
-        </p>
-      ) : null}
-      <AgentsLine names={item.agents.filter((a) => !a.revoked).map((a) => a.name)} />
-      {item.secret.updatedAt ? (
-        <p className="text-sm text-ink-muted">
-          {t("vault.updated", { time: shortTime(item.secret.updatedAt, undefined, i18n) })}
-        </p>
-      ) : null}
-      <LoginEditor item={item} canEdit={canEdit} onChanged={onChanged}>
-        <Button
-          size="sm"
-          variant="ghost"
-          data-testid="vault-item-open"
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
-        >
-          {t("accounts.vault.details")}
-        </Button>
-      </LoginEditor>
+      <button
+        type="button"
+        className="absolute inset-0 rounded-md"
+        data-testid="vault-item-open"
+        aria-haspopup="dialog"
+        aria-label={`${item.name}: ${t("accounts.vault.details")}`}
+        onClick={() => setOpen(true)}
+      />
+      <ConnectorMark
+        name={item.name}
+        // A website login is the site's, not the browser connector's: its logo, else initials.
+        connector={item.browser ? undefined : item.connector}
+        logo={item.browser?.site.logo ?? null}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2 font-medium text-ink">
+          {item.name}
+          <VaultStateChip item={item} />
+        </span>
+        <span className="mt-0.5 block text-sm break-words text-ink-muted">
+          {identity
+            ? t("accounts.vault.agentLogin", { email: identity })
+            : t(KIND_LABEL[item.kind])}
+        </span>
+        {agents.length > 0 ? (
+          <span className="mt-2 block text-xs text-ink-muted">{agents.join(", ")}</span>
+        ) : null}
+        {item.browser?.stopped ? (
+          <span className="mt-2 block text-sm ui-tone-risk" data-testid="vault-browser-stopped">
+            {t("vault.browser.stopped", { reason: item.browser.stopped.reason })}
+          </span>
+        ) : null}
+      </span>
+      <CardGo className="ml-auto" />
       {open ? (
         <SideSheet
           title={item.name}
@@ -361,6 +314,13 @@ function VaultLogin({
           onClose={() => setOpen(false)}
           testId="vault-item-sheet"
         >
+          <AgentsLine names={agents} />
+          {item.secret.updatedAt ? (
+            <p className="text-sm text-ink-muted">
+              {t("vault.updated", { time: shortTime(item.secret.updatedAt, undefined, i18n) })}
+            </p>
+          ) : null}
+          <LoginEditor item={item} canEdit={canEdit} onChanged={onChanged} />
           <VaultDetails
             item={item}
             canEdit={canEdit}
@@ -638,7 +598,14 @@ export function BrowserSetupCard({
  * by signing in and out once. When a step fails: the reason in plain words and "Send it to us",
  * which reaches the Mezonas lead as a request; a login already saved stays, to check again.
  */
-export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
+export function AddOwnSiteCard({
+  onSaved,
+  bare,
+}: {
+  onSaved: () => void;
+  /** In a side sheet: the sheet is its frame and says its title. */
+  bare?: boolean;
+}) {
   const { t } = useI18n();
   const api = useApiClient();
   const [name, setName] = useState("");
@@ -725,9 +692,11 @@ export function AddOwnSiteCard({ onSaved }: { onSaved: () => void }) {
   return (
     <section
       data-testid="vault-own-site"
-      className="flex flex-col gap-3 rounded-md border border-line p-4"
+      className={
+        bare ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-md border border-line p-4"
+      }
     >
-      <h3 className="eyebrow text-ink-muted">{t("vault.own.title")}</h3>
+      {bare ? null : <h3 className="eyebrow text-ink-muted">{t("vault.own.title")}</h3>}
       <p className="text-sm text-ink-muted">{t("vault.own.hint")}</p>
       <div className="grid gap-3 md:grid-cols-2">
         <Field label={t("vault.own.name")}>

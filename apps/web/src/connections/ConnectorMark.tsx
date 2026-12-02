@@ -12,14 +12,18 @@ export function ConnectorMark({
   name,
   connector,
   size = "md",
+  logo,
 }: {
   name: string;
   /** The connector's id (`qbo`, `gmail`); without one, or for an unknown id, the initials. */
   connector?: string | undefined;
   /** `xs`: on a step's box in the workflow builder's chart. */
   size?: "xs" | "sm" | "md";
+  /** A website's own logo as fetched from it (a `data:` image); its initials without one. */
+  logo?: string | null | undefined;
 }) {
-  const brand = connectorBrand(connector);
+  const brand: ReturnType<typeof connectorBrand> | { kind: "image"; src: string } | undefined =
+    logo?.startsWith("data:image/") ? { kind: "image", src: logo } : connectorBrand(connector);
   const tile = cx(
     "inline-flex shrink-0 items-center justify-center rounded-sm",
     size === "xs" ? "size-6 text-[9px]" : size === "sm" ? "size-9 text-xs" : "size-10 text-sm",

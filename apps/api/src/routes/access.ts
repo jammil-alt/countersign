@@ -155,7 +155,7 @@ function browserInfo(
     : (entry?.site.tier ?? "blocked");
   const name = own?.name ?? entry?.site.name ?? config.data.site;
   return {
-    site: { slug: config.data.site, name, tier },
+    site: { slug: config.data.site, name, tier, logo: own?.logo ?? null },
     effectiveTier: effectiveTier(tier, config.data.stricter),
     siteVersion: null,
     identity: config.data.identity
