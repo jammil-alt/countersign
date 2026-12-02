@@ -177,7 +177,10 @@ const PersonaAttachmentView = z.object({
   sha256: z.string().optional(),
 });
 
-/** A message in the persona inbox: kept (never sent), sent (to the real persona), or real. */
+/**
+ * A message in the persona inbox: kept (never sent), sent (to the real persona), real, or the
+ * person's own reply as Mezonas took it in (owner, 2026-12-02), its files with their documents.
+ */
 export const PersonaMessageView = z.object({
   id: z.string(),
   at: z.string(),
@@ -189,7 +192,7 @@ export const PersonaMessageView = z.object({
   subject: z.string().nullable(),
   text: z.string(),
   attachments: z.array(PersonaAttachmentView),
-  via: z.enum(["kept", "real", "sent"]),
+  via: z.enum(["kept", "real", "sent", "reply"]),
   runId: z.string().nullable(),
   agentId: z.string().nullable(),
 });
@@ -269,7 +272,7 @@ export const sampleCompanyRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "The persona inbox, newest first: every email and text the Sandbox sent its people (kept, or sent to the real persona) and what reached the real persona, with its run and files (422 not_sandbox in any other client)",
+      "The persona inbox, newest first: every email and text the Sandbox sent its people (kept, or sent to the real persona), what reached the real persona, and the people's own replies (`via: reply`, their files as this client's documents), with its run and files (422 not_sandbox in any other client)",
     params: z.object({ id: Id }),
     query: z.object({
       contact: Id.optional(),

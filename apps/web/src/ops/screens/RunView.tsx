@@ -59,7 +59,7 @@ import {
 } from "../../runs/format";
 import { roleLabel, qualifiedToolLabel as toolLabel } from "../../runs/labels";
 import { conferTitle, StepChecks } from "../../runs/StepChecks";
-import { useStepParam } from "../../runs/StepPanel";
+import { documentLabel, useStepParam } from "../../runs/StepPanel";
 import { opsRunTitle } from "../../runs/subject";
 import { usePoll } from "../../runs/usePoll";
 import { useSession } from "../../session/session";
@@ -917,6 +917,8 @@ function Timeline({
           {s?.conversation ? (
             <Transcript
               testId={`ops-run-conversation-${r.key}`}
+              // Owner, 2026-12-02: a reply's files open on their document's page.
+              fileHref={(id) => `/ops/clients/${run.tenantId}/documents/${id}`}
               lines={[
                 ...s.conversation.messages.map((m, k) => ({
                   key: `${m.turn}-${m.direction}-${k}`,
@@ -936,6 +938,11 @@ function Timeline({
                           .filter(Boolean)
                           .join(" · ") || null
                       : null,
+                  files: m.documents?.map((id) => ({
+                    id,
+                    name: data.sourceNames?.[id] ?? documentLabel(id, i18n.t),
+                    contentType: "",
+                  })),
                 })),
                 // P-6: who took it over or ended it, and why; no model call (§1.68).
                 ...(s.conversation.events ?? []).map((e, k) => ({
