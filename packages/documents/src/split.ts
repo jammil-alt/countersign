@@ -181,3 +181,23 @@ function originalPage(page: number, p: Pick<PdfPart, "firstPage" | "lastPage">):
   if (page > size && page >= p.firstPage && page <= p.lastPage) return page;
   return p.firstPage + Math.min(Math.max(page, 1), size) - 1;
 }
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/**
+ * A PNG the model can't read, as a one-page PDF of it; null for any other file. Staging,
+ * 2026-12-02 (run 3ce57983): a valid 1-bit PNG (a scan) was refused "Could not process image",
+ * after the whole call was paid for.
+ */
+// DECISION: a PNG that isn't 8 bits a channel (a 1-bit scan, a 16-bit export) goes to the model
+// as a PDF, which pdf-lib (already here) draws from it without a new image library. Its metadata
+// is left out, so the same PNG makes the same PDF (record/replay, one call per file).
+export async function pngAsPdf(bytes: Uint8Array): Promise<Uint8Array | null> {
+  if (bytes.length < 26 || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) return null;
+  if (bytes[24] === 8) return null;
+  const pdf = await PDFDocument.create({ updateMetadata: false });
+  const image = await pdf.embedPng(bytes);
+  const page = pdf.addPage([image.width, image.height]);
+  page.drawImage(image, { x: 0, y: 0, width: image.width, height: image.height });
+  return pdf.save();
+}
