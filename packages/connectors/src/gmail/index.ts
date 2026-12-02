@@ -39,6 +39,7 @@ import {
   redirectedReply,
   refusalReason,
   sendRefusedStatus,
+  sendReplyTag,
 } from "../resend/index";
 import { fromBase64Url, fromUtf8 } from "../runtime";
 import { reachReplyTo } from "../upload/forwarding";
@@ -584,7 +585,12 @@ export function createGmailConnector(options: GmailOptions = {}): GmailConnector
               "the Sandbox keeps messages to its people only on its Mezonas email: send this one from there, or set where its messages go",
             );
           }
-          const redirected = redirectedReply(input.replyTag, delivery);
+          const redirected = await sendReplyTag(
+            services,
+            redirectedReply(input.replyTag, delivery),
+            delivery,
+            ctx.idempotencyKey,
+          );
           const from = await senderOf(ctx);
           const replyTo = await replyToFor(services, redirected.replyTag);
           const messageId = messageIdFor(ctx.idempotencyKey, from);

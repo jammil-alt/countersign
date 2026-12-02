@@ -313,6 +313,11 @@ export interface EmailServices {
   }): Promise<void>;
   /** The client's forwarding address, where replies come back; null when it has none. */
   replyAddress?(): Promise<string | null>;
+  /**
+   * Owner, 2026-12-02: the reply tag a plain send (no reach-out's, not the Sandbox's) goes with,
+   * kept once per key, so its reply comes back to the agent that sent it; null: none.
+   */
+  plainReplyTag?(idempotencyKey: string): Promise<string | null>;
   /** The email already sent under this key, if any (a re-run after a crash). */
   sentFor(idempotencyKey: string): Promise<z.infer<typeof EmailSendOutput> | null>;
   /** Stores the sent email once in the contact's thread. */
@@ -347,6 +352,26 @@ export function redirectedReply(
     replyTag: stepTag ?? own,
     record: { deliveredTo: delivery.to, ...(own ? { replyTag: own } : {}) },
   };
+}
+
+/**
+ * The reply tag a send goes with: the step's or the Sandbox redirect's (`redirectedReply`), else,
+ * for a plain send going as addressed or kept in the Sandbox, its own (`plainReplyTag`), which its
+ * record keeps.
+ */
+// DECISION (staging, 2026-12-02): a kept send (the Sandbox with no delivery address) is recorded
+// as sent to the contact, so it gets the tag a send as addressed gets: the persona's reply to it
+// comes back to the agent that sent it, as the contact's own would.
+export async function sendReplyTag(
+  services: EmailServices,
+  redirected: ReturnType<typeof redirectedReply>,
+  delivery: SendDelivery | null,
+  idempotencyKey: string,
+): Promise<{ replyTag: string | undefined; record: { deliveredTo?: string; replyTag?: string } }> {
+  const redirect = delivery !== null && !("keep" in delivery);
+  if (redirected.replyTag !== undefined || redirect) return redirected;
+  const own = (await services.plainReplyTag?.(idempotencyKey)) ?? undefined;
+  return own ? { replyTag: own, record: { ...redirected.record, replyTag: own } } : redirected;
 }
 
 export class EmailBlockedError extends Error {
@@ -458,7 +483,12 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const kept = delivery !== null && "keep" in delivery;
           const redirect = delivery && "to" in delivery ? delivery : null;
           const deliverTo = redirect ? redirect.to : input.to;
-          const redirected = redirectedReply(input.replyTag, delivery);
+          const redirected = await sendReplyTag(
+            services,
+            redirectedReply(input.replyTag, delivery),
+            delivery,
+            ctx.idempotencyKey,
+          );
           const subject = redirect
             ? redirectedSubject(input.subject, check.contact.name)
             : input.subject;

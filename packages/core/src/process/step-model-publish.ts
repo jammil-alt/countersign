@@ -11,6 +11,7 @@
 import { levelFor } from "../permissions/decide";
 import { bindingConnector } from "../permissions/grants";
 import type { AgentDefinition } from "../schemas/agent";
+import { parseSkillRef } from "../schemas/common";
 import type { PermissionMatrix, Verb } from "../schemas/permissions";
 import { isAlwaysSigned, type ToolSpec } from "../schemas/tool";
 import { mergedAction } from "../steps/catalog";
@@ -168,6 +169,41 @@ export function stepModelPublishErrors(
     if ((o.kind !== "write" && o.kind !== "save") || !o.action) continue;
     check(o.id, o.action.action, o.action.input, o.checks?.approval, "action.action");
   }
+  return errors;
+}
+
+/**
+ * Every skill a step uses is one the agent lists (`definition.skills`): the runtime runs a skill
+ * step only for an agent that has it ("agent … has no skill …", `runAgent`), so a version whose
+ * steps name one it doesn't list fails at that step on every run. Checked at every save and
+ * publish, templates included, as v4's `skill_not_allowed` was.
+ */
+// DECISION (staging, 2026-12-02: v25 of "Material quotes from vendors" published with a Reshape
+// step its skills didn't list): a Do step using a skill and a saved Loop are checked; a step
+// another agent runs (`agent`) is that agent's, and the rules and AI written in a step are pinned
+// on save (stream F), not named by the step.
+export function stepModelSkillErrors(
+  workflow: StepWorkflow,
+  agent: Pick<AgentDefinition, "skills">,
+): StepModelPublishError[] {
+  const listed = new Set(agent.skills.map((s) => parseSkillRef(s.skill).id));
+  const errors: StepModelPublishError[] = [];
+  const check = (stepId: string, field: string, ref: string) => {
+    const id = parseSkillRef(ref).id;
+    if (listed.has(id)) return;
+    errors.push({
+      stepId,
+      field,
+      code: "skill_not_allowed",
+      message: `the agent has no skill "${id}": add it to the agent's skills, or use another`,
+    });
+  };
+  eachStep(workflow.steps, ({ step }) => {
+    if (step.kind === "do" && step.agent === undefined && step.uses?.type === "skill") {
+      check(step.id, "uses.skill", step.uses.skill);
+    }
+    if (step.kind === "loop" && step.skill !== undefined) check(step.id, "skill", step.skill);
+  });
   return errors;
 }
 

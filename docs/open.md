@@ -300,18 +300,20 @@ Next:
   (`docs/plan.md` §1.254); RT2–RT8 to build, in order [code]. Whether Browser Run is covered for
   a HIPAA client, before RT5 [check].
 
-- [ ] **Material quotes agent: wire the coverage and the requester's answers** (scenarios,
-  2026-12-01, #862): add forks on `materials.quote.create`'s `uncovered`/`thinLines` and
-  `materials.quote.compare`'s `thinLines`, pass `neededBy`/`fulfillment`/`deliverTo` to
-  `materials.request.update-lines`, and tell the recommendation never to pick a vendor that misses
-  the needed-by date when one that meets it quoted (draft v23); then rerun the three scenarios
-  [agent].
-- [ ] **A request line with no catalog item gets no RFQ** (#862): it comes back in `uncovered`;
-  decide whether a person can send a line to a vendor they name [decision].
-- [ ] **Edgebanding in rolls vs linear feet isn't compared** (scenarios, 2026-12-01): needs a
-  conversion rule per vendor item (a 250 ft roll) under invariant 7 [decision].
-- [ ] **A requester's reply to the quote recommendation goes nowhere**: the email has no reply
-  address [decision].
+- [ ] **Material quotes agent, what's left after the staging scenarios** (2026-12-02, #910, #931;
+  the agent is v33 in the Sandbox):
+  - [ ] Delivery charges show in the recommendation but not in the web compare table
+    (`apps/web/src/packs/materials/CompareTable.tsx`); decide whether the purchase order carries
+    the chosen vendor's charge [code, decision].
+  - [ ] "Later file wins" for a revised quote has no recorded-model test (fixture) [code].
+  - [ ] A request with no address ("at the shop") makes the RFQ ask the vendor for one; use the
+    client's shop address or ask the requester first [agent].
+  - [ ] Ridgeway Hardware and Bluebonnet in the Sandbox have no directory contact, so they are
+    never asked [owner].
+  - [ ] In the channel test, files a real persona texts show in the run but not on the reply in the
+    persona inbox (#931) [code].
+  - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
+    how long a branch holds staging during a scenario test [decision].
 
 ## Where things stand
 
@@ -750,6 +752,16 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Act on a requester's reply to a quote recommendation** (2026-12-02, #910): today it goes to
+  the client's team; the agent could ask the vendors they name or record the choice.
+- **Send the requester's attachments with the RFQ** (2026-12-02, #910): vendors get the lines
+  typed out, not the drawing or list the requester sent.
+- **Preview a PDF inside a run or the persona inbox** (2026-12-02, #931): saves a click; needs a
+  viewer we don't have.
+- **Deliver an approval at `deliver_after`, not the next cron tick** (2026-12-02, #910): saves up
+  to a minute per signed write.
+- **Lazy route contracts in `apps/api`** (2026-12-02, #910): would cut startup work, which is close
+  to Cloudflare's limit.
 - **Single-use Sandbox upload links** (2026-12-02, #946): the MCP server's upload link works for 15
   minutes, more than once; one use each would narrow it, though it only writes quiet test files.
 - **Read a very long service invoice in parts** (2026-12-02, #945): Read a service invoice answers in

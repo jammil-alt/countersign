@@ -523,6 +523,8 @@ describe.skipIf(!h)("the Purchasing area on the platform", () => {
                 leadTimeDays: 3,
                 available: true,
                 notes: null,
+                packQty: null,
+                packUnit: null,
               },
               {
                 requestLineId: lineIds[1],
@@ -533,6 +535,8 @@ describe.skipIf(!h)("the Purchasing area on the platform", () => {
                 leadTimeDays: null,
                 available: false,
                 notes: "No oak this month.",
+                packQty: null,
+                packUnit: null,
               },
             ],
             unmatched: [],

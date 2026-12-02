@@ -751,6 +751,8 @@ describe.skipIf(!h)("a buyer that works by email, end to end", () => {
             leadTimeDays: null,
             available: true,
             notes: null,
+            packQty: null,
+            packUnit: null,
             ...l,
           })),
           unmatched: [],

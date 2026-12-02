@@ -3,12 +3,20 @@
 // only: the vendor's alias (with no vendor, every vendor's description alias when they agree),
 // then the vendor catalog (a vendor item's SKU or name, docs/plan.md §1.189), then the attribute
 // rules over the candidates. A description the rules aren't sure of comes back
-// with its candidates, never guessed. No model is called here, and nothing is written unless the
+// with its candidates, never guessed. Owner, 2026-12-02: a description that states a detail its one
+// close item doesn't record (a grade), and differs in nothing else, is that item; the detail stays
+// in the line's own words, and the vendor's words for the item carry it (`withDetail`). No model is called here, and nothing is written unless the
 // caller asks for a new item to be created.
 
 import { type Tx, vendor } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
-import { type ParsedLine, parseNormalized, RULE_CONFIDENCE, scorePair } from "../catalog/keys";
+import {
+  type ParsedLine,
+  parseLine,
+  parseNormalized,
+  RULE_CONFIDENCE,
+  scorePair,
+} from "../catalog/keys";
 import { RULE_NEW_ITEM_CONFIDENCE } from "../catalog/match";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import {
@@ -52,6 +60,46 @@ export interface TextMatch {
   vendorItem: VendorItemRow | null;
   /** Matched through the vendor catalog (a vendor item's SKU or name), not an alias or a rule. */
   viaCatalog: boolean;
+  /** Owner, 2026-12-02: the key details the description states that the item doesn't record. */
+  extraDetail: Record<string, string> | null;
+}
+
+/**
+ * The key attributes a line states that an item doesn't record, when they are all that is between
+ * them: nothing differs, nothing required is missing, and the item states nothing the line doesn't.
+ * Null otherwise.
+ */
+export function extraDetail(
+  parsed: Pick<ParsedLine, "category" | "attributes">,
+  item: Pick<CatalogItemRow, "category" | "attributes">,
+): Record<string, string> | null {
+  const attributes = item.attributes as Record<string, string>;
+  const score = scorePair(parsed, { category: item.category, attributes });
+  if (score.confidence !== RULE_CONFIDENCE.oneSided) return null;
+  const extra: Record<string, string> = {};
+  for (const k of score.comparison.oneSided) {
+    const v = parsed.attributes[k];
+    if (!v || attributes[k]) return null;
+    extra[k] = v;
+  }
+  return extra;
+}
+
+/**
+ * The vendor's words for an item with the details a request line asked for that the item doesn't
+ * record ("MAPLE PLY 3/4 PF, grade A1"), so the vendor quotes what was asked.
+ */
+export function withDetail(
+  words: string,
+  description: string,
+  item: Pick<CatalogItemRow, "category" | "attributes">,
+): string {
+  const extra = extraDetail(parseLine(description), item);
+  if (!extra) return words;
+  const said = Object.entries(extra).map(
+    ([k, v]) => `${k.replace(/_/g, " ")} ${k === "grade" ? v.toUpperCase() : v.replace(/_/g, " ")}`,
+  );
+  return `${words}, ${said.join(", ")}`;
 }
 
 async function vendorAbbreviations(
@@ -188,6 +236,7 @@ export async function matchText(
     candidates: [],
     vendorItem: null,
     viaCatalog: false,
+    extraDetail: null,
   };
 
   const alias = input.vendorId
@@ -263,6 +312,22 @@ export async function matchText(
       item: exact[0].item,
       method: "rules",
       confidence: RULE_CONFIDENCE.exact,
+    };
+  }
+  // DECISION (owner, 2026-12-02: "match, keep the grade"): with no exact item, the one close item
+  // whose only difference is a detail the line states and it doesn't record is the match, at the
+  // one-sided confidence; a detail it records differently is still a veto (invariant 7's hard
+  // rules), and two close items stay unsure. The line keeps its own words, detail included.
+  const close = possible.filter((s) => s.score.confidence >= RULE_CONFIDENCE.oneSided);
+  const fuller = close.length === 1 && close[0] ? extraDetail(parsed, close[0].item) : null;
+  if (exact.length === 0 && close[0] && fuller) {
+    return {
+      ...base,
+      decision: "matched",
+      item: close[0].item,
+      method: "rules",
+      confidence: RULE_CONFIDENCE.oneSided,
+      extraDetail: fuller,
     };
   }
   const isNew = possible.length === 0 && parsed.complete && parsed.category !== "other";

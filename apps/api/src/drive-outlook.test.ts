@@ -344,12 +344,17 @@ describe.skipIf(!h)("Google Drive and Outlook through the API", () => {
         from: "pat.lee@acme.example",
         subject: "Entrega del viernes",
       });
-      // The attempt was recorded before Graph was called, and the email once in María's thread.
+      // The attempt was recorded before Graph was called, and the email once in María's thread
+      // (owner, 2026-12-02: with the reply tag it went with).
       const records = await H.t.db
         .select()
         .from(rawRecord)
         .where(and(eq(rawRecord.connectionId, outlookConn)));
-      expect(records.map((r) => r.entityType).sort()).toEqual(["EmailAttempt", "EmailMessage"]);
+      expect(records.map((r) => r.entityType).sort()).toEqual([
+        "EmailAttempt",
+        "EmailMessage",
+        "PlainReplyTag",
+      ]);
       expect(records.every((r) => r.connector === "outlook")).toBe(true);
 
       await executeRun(deps(), params, cloudflareStepRunner(step));

@@ -197,27 +197,33 @@ export const PersonaMessageView = z.object({
   agentId: z.string().nullable(),
 });
 
-export const PersonaReplyBody = z.strictObject({
-  /** The persona (a Sandbox contact) who writes. */
-  contact: Id,
-  channel: z.enum(["email", "sms", "whatsapp"]),
-  text: z.string().trim().min(1).max(4000),
-  subject: z.string().trim().min(1).max(300).optional(),
-  /** The inbox message answered: the answer goes to its sender, the way it came. */
-  answers: Id.optional(),
-  /** Where a first message goes (an agent's address or number) when it answers nothing. */
-  to: z.string().trim().min(3).max(254).optional(),
-  files: z
-    .array(
-      z.strictObject({
-        filename: z.string().trim().min(1).max(200),
-        mimeType: z.string().trim().min(3).max(100),
-        contentBase64: z.string().min(1).max(14_000_000),
-      }),
-    )
-    .max(5)
-    .default([]),
-});
+export const PersonaReplyBody = z
+  .strictObject({
+    /** The persona (a Sandbox contact) who writes. */
+    contact: Id,
+    channel: z.enum(["email", "sms", "whatsapp"]),
+    /** Empty only with a file: an email that is only an attachment (staging, 2026-12-02). */
+    text: z.string().trim().max(4000),
+    subject: z.string().trim().min(1).max(300).optional(),
+    /** The inbox message answered: the answer goes to its sender, the way it came. */
+    answers: Id.optional(),
+    /** Where a first message goes (an agent's address or number) when it answers nothing. */
+    to: z.string().trim().min(3).max(254).optional(),
+    files: z
+      .array(
+        z.strictObject({
+          filename: z.string().trim().min(1).max(200),
+          mimeType: z.string().trim().min(3).max(100),
+          contentBase64: z.string().min(1).max(14_000_000),
+        }),
+      )
+      .max(5)
+      .default([]),
+  })
+  .refine((b) => b.text.length > 0 || b.files.length > 0, {
+    message: "write some text, or attach a file",
+    path: ["text"],
+  });
 
 export const PersonaReplyResult = z.object({
   via: z.enum(["kept", "real"]),

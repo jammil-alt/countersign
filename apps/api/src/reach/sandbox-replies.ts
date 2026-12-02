@@ -5,6 +5,9 @@
 // went (`redirectedTo`) and, for an email, the reply tag it went with; in the Sandbox only, the
 // operator's reply from there counts as the contact's: in that contact's thread, and to the agent
 // that sent it (`inbound.message`) or, for a text, everything a text from the contact starts.
+// Owner, 2026-12-02: a plain email sent as addressed, in any client, goes with a reply tag of its
+// own (`PlainReplyTag`); the contact's reply to it is theirs in the same way, to the agent that
+// sent it.
 
 import {
   type ContentStore,
@@ -23,10 +26,10 @@ import {
 import { contact, externalAction, message, rawRecord, run, type Tx } from "@countersign/db";
 import { attachmentsToKeep, storeEmailAttachments } from "@countersign/documents";
 import type { EventRow } from "@countersign/senses";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type ContactRow, contactThread, type ThreadMessageBody } from "../messaging/contacts";
 import { emitInboundMessage, inboundMessageSeen } from "../triggers/inbound-message";
-import { EMAIL_MESSAGE_ENTITY, SANDBOX_REPLY_TAG_ENTITY } from "./email";
+import { EMAIL_MESSAGE_ENTITY, PLAIN_REPLY_TAG_ENTITY, SANDBOX_REPLY_TAG_ENTITY } from "./email";
 import { redirectedOpenFor, sandboxSettings } from "./sandbox-delivery";
 
 /** At most this many of a reply's PDFs and images are kept, as for mail to an agent. */
@@ -60,8 +63,11 @@ export function redirectedReplySender(input: {
   return claimed ? "claimed" : null;
 }
 
-/** The redirected plain email a reply tag names, in the Sandbox only; null anywhere else. */
-async function redirectedPlainEmail(
+/**
+ * The plain email a reply tag names: a redirected one in the Sandbox only, or one sent as
+ * addressed (owner, 2026-12-02) in any client; null when it names neither.
+ */
+async function taggedPlainEmail(
   tx: Tx,
   tenantId: string,
   tag: string,
@@ -70,13 +76,15 @@ async function redirectedPlainEmail(
   contactId: string;
   deliveredTo: string;
   idempotencyKey: string;
+  redirected: boolean;
 } | null> {
   const id = replyTagReachOutId(tag);
-  if (!id || !(await sandboxSettings(tx, tenantId))) return null;
+  if (!id) return null;
   const [kept] = await tx
     .select({
       connectionId: rawRecord.connectionId,
       externalId: rawRecord.externalId,
+      entityType: rawRecord.entityType,
       payload: rawRecord.payload,
     })
     .from(rawRecord)
@@ -84,9 +92,11 @@ async function redirectedPlainEmail(
       and(
         eq(rawRecord.id, id),
         eq(rawRecord.tenantId, tenantId),
-        eq(rawRecord.entityType, SANDBOX_REPLY_TAG_ENTITY),
+        inArray(rawRecord.entityType, [SANDBOX_REPLY_TAG_ENTITY, PLAIN_REPLY_TAG_ENTITY]),
       ),
     );
+  const redirected = kept?.entityType === SANDBOX_REPLY_TAG_ENTITY;
+  if (redirected && !(await sandboxSettings(tx, tenantId))) return null;
   // The reply address's tag must be the one kept for the send (its id alone is not enough).
   const sent = (kept?.payload as { replyTag?: unknown } | undefined)?.replyTag;
   if (!kept || typeof sent !== "string" || !sameTag(sent, tag)) return null;
@@ -102,32 +112,47 @@ async function redirectedPlainEmail(
       ),
     )
     .limit(1);
-  const p = (out?.payload ?? {}) as { contactId?: unknown; redirectedTo?: unknown };
-  if (!out || typeof p.contactId !== "string" || typeof p.redirectedTo !== "string") return null;
+  const p = (out?.payload ?? {}) as {
+    contactId?: unknown;
+    redirectedTo?: unknown;
+    output?: { to?: unknown };
+  };
+  // Where it went: the Sandbox's delivery address, or the contact's own as addressed.
+  const deliveredTo = redirected ? p.redirectedTo : p.output?.to;
+  if (!out || typeof p.contactId !== "string" || typeof deliveredTo !== "string") return null;
   return {
     outboundId: out.id,
     contactId: p.contactId,
-    deliveredTo: p.redirectedTo,
+    deliveredTo,
     idempotencyKey: kept.externalId,
+    redirected,
   };
 }
 
-/** The agent (and its version) whose external action made the send under this key, if any. */
+/** The agent (its version and run) whose external action made the send under this key, if any. */
 async function senderAgentOf(tx: Tx, tenantId: string, idempotencyKey: string) {
   const [action] = await tx
-    .select({ agentVersionId: externalAction.agentVersionId, agentId: run.agentId })
+    .select({
+      agentVersionId: externalAction.agentVersionId,
+      agentId: run.agentId,
+      runId: run.id,
+    })
     .from(externalAction)
     .leftJoin(run, and(eq(run.id, externalAction.runId), eq(run.tenantId, externalAction.tenantId)))
     .where(
       and(eq(externalAction.tenantId, tenantId), eq(externalAction.idempotencyKey, idempotencyKey)),
     )
     .limit(1);
-  return { agentId: action?.agentId ?? null, agentVersionId: action?.agentVersionId ?? null };
+  return {
+    agentId: action?.agentId ?? null,
+    agentVersionId: action?.agentVersionId ?? null,
+    runId: action?.runId ?? null,
+  };
 }
 
 /**
- * An email to a reply address whose tag names no reach-out: in the Sandbox, the reply to a
- * redirected plain send, when it is from where that send went. Proven, it is the contact's: kept
+ * An email to a reply address whose tag names no reach-out: the reply to a plain send (in the
+ * Sandbox, a redirected one; anywhere, one sent as addressed), when it is from where it went. Proven, it is the contact's: kept
  * (a raw record `InboundMessage` on the upload connection, its PDFs and images as documents), in
  * their thread as theirs, and `inbound.message` to the agent that sent it, from the contact. Only
  * claimed (no DMARC, SPF not passing), it is kept in their thread as unverified and goes no
@@ -149,7 +174,7 @@ export async function receiveRedirectedPlainReply(
   },
 ): Promise<{ events: EventRow[]; fresh: string[] } | null> {
   const { tenantId, mail, parsed, now } = input;
-  const sent = await redirectedPlainEmail(tx, tenantId, input.tag);
+  const sent = await taggedPlainEmail(tx, tenantId, input.tag);
   if (!sent) return null;
   const sender = redirectedReplySender({
     deliveredTo: sent.deliveredTo,
@@ -166,7 +191,9 @@ export async function receiveRedirectedPlainReply(
     .from(contact)
     .where(and(eq(contact.id, sent.contactId), eq(contact.tenantId, tenantId)));
   if (!who || !sender) {
-    console.log("email to a Sandbox reply address not from where it went; dropped", { tenantId });
+    console.log("email to a plain send's reply address not from where it went; dropped", {
+      tenantId,
+    });
     return null;
   }
   const none = { events: [] as EventRow[], fresh: [] as string[] };
@@ -174,11 +201,11 @@ export async function receiveRedirectedPlainReply(
   if (parsed.automatic === "auto_reply") return none;
   const conn = await ensureUploadConnection(tx, tenantId);
   const messageKey = parsed.messageId?.slice(0, 300) || (await sha256Hex(mail.raw));
-  const key = `sandbox:${sent.outboundId}:${messageKey}`;
+  const key = `${sent.redirected ? "sandbox" : "plain"}:${sent.outboundId}:${messageKey}`;
   // The same message again (Email Routing retries, a resend): kept once.
   if (await inboundMessageSeen(tx, { tenantId, connectionId: conn.id, key })) return none;
   const proven = sender === "proven";
-  const { agentId, agentVersionId } = await senderAgentOf(tx, tenantId, sent.idempotencyKey);
+  const { agentId, agentVersionId, runId } = await senderAgentOf(tx, tenantId, sent.idempotencyKey);
   const events: EventRow[] = [];
   const documents: string[] = [];
   const fresh: string[] = [];
@@ -201,7 +228,7 @@ export async function receiveRedirectedPlainReply(
           authenticatedAs: sent.deliveredTo,
           agentId,
           // Played by the operator from the Sandbox's delivery address.
-          sandboxFor: who.id,
+          ...(sent.redirected ? { sandboxFor: who.id } : {}),
         },
       },
     });
@@ -225,10 +252,10 @@ export async function receiveRedirectedPlainReply(
       payload: {
         agentId,
         channel: "email",
-        // As the contact's: the operator played them from the delivery address.
+        // As the contact's (in the Sandbox, the operator played them from the delivery address).
         from: who.email,
         contactId: who.id,
-        sandboxDeliveredTo: sent.deliveredTo,
+        ...(sent.redirected ? { sandboxDeliveredTo: sent.deliveredTo } : {}),
         inReplyTo: sent.outboundId,
         subject: parsed.subject?.slice(0, 300) ?? null,
         messageId: parsed.messageId,
@@ -258,6 +285,9 @@ export async function receiveRedirectedPlainReply(
       rawRecordId: kept.id,
       documents,
       now,
+      // Staging, 2026-12-02: which run's email it answers, so its workflow can tell a reply from
+      // a new request (`{{trigger.inReplyTo.runId}}`).
+      ...(runId ? { inReplyTo: { runId } } : {}),
     });
     if (ev) events.push(ev);
   }

@@ -411,6 +411,8 @@ export interface ListRequestsInput {
   statuses?: readonly RequestStatus[] | undefined;
   limit?: number | undefined;
   includeTest?: boolean | undefined;
+  /** Only the requests this run opened (`purchase_request.run_id`). */
+  runId?: string | undefined;
 }
 
 export interface RequestSummary {
@@ -437,6 +439,7 @@ export async function listRequests(
     if (input.statuses && input.statuses.length > 0) {
       filters.push(inArray(purchaseRequest.status, [...input.statuses]));
     }
+    if (input.runId) filters.push(eq(purchaseRequest.runId, input.runId));
     if (!input.includeTest) {
       filters.push(sql`not coalesce((${purchaseRequest.ext} ->> 'testRun')::boolean, false)`);
     }

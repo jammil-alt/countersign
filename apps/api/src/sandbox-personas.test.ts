@@ -400,6 +400,23 @@ describe.skipIf(!h)("the Sandbox's personas", () => {
     expect(shown).toMatchObject({ via: "reply", text: "See attached", attachments: [] });
   });
 
+  // Staging, 2026-12-02: an email that is only an attachment, as a vendor's often is.
+  it("takes an email answer with a file and no words; refuses one with neither", async () => {
+    const id = await reachDana("kept-file-only", "email");
+    const [msg] = await inbox(`?contact=${dana}`);
+    const empty = await reply({ contact: dana, channel: "email", answers: msg.id, text: "" });
+    expect(empty.status).toBe(400);
+    const res = await reply({
+      contact: dana,
+      channel: "email",
+      answers: msg.id,
+      text: "",
+      files: [{ filename: "note.pdf", mimeType: "application/pdf", contentBase64: pdfBase64 }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(await rowOf(id)).toMatchObject({ status: "ended", outcome: "replied" });
+  });
+
   it("takes Dana's text answer in through Twilio's signed webhook, as her reply", async () => {
     const sent = twilio.messages.size;
     const id = await reachDana("kept-text", "sms");

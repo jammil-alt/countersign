@@ -1089,6 +1089,13 @@ export function conversePort(deps: ConverseDeps): ConversePort {
       // Owner, 2026-11-27: a test run with people in it talks as a live run does; its messages go
       // to the test person only (reach out's `attemptFrom`).
       const test = info.mode === "test" && !info.testPeople;
+      // DECISION (owner, 2026-12-02): one at a time per person (§1.66) only where a reply can't
+      // say which conversation it answers: a text or a WhatsApp message carries no tag, so there a
+      // second conversation waits its turn (`queueWhenBusy`). Each email conversation's messages
+      // carry its own reply address (its first message's tag), and a reply is matched by it (or
+      // our Message-ID or reference), so by email a person already in another reach-out or
+      // conversation is not busy: the same vendor gets requests from several runs at once.
+      const oneAtATime = input.channel !== "email";
 
       if (!test) {
         const existing = await rowsOf(info.tenantId, info.id, key);
@@ -1133,8 +1140,9 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         } | null = null;
         let heldUntil: Date | null = null;
         for (const c of candidates) {
-          // One at a time per person (§1.66): no other open reach-out or conversation to them.
-          if (await busyWith(tx, info.tenantId, c.id)) {
+          // One at a time per person (§1.66) by text and WhatsApp: no other open reach-out or
+          // conversation to them. By email, several at once (`oneAtATime`).
+          if (oneAtATime && (await busyWith(tx, info.tenantId, c.id))) {
             refusal ??= { who: c, reason: BUSY, outcome: "not_allowed" };
             continue;
           }
@@ -1375,8 +1383,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         // The check above ran in its own transaction, before the opening turn; its lock ended
         // with it. Checked again under the lock in the one that opens the conversation, so two
         // conversations with one person can't both pass (staging, 2026-12-01). Our own first
-        // message, from a retry, isn't another conversation: the insert below finds it.
-        if (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key))) {
+        // message, from a retry, isn't another conversation: the insert below finds it. By
+        // email, several at once (`oneAtATime`).
+        if (
+          oneAtATime &&
+          (await busyWith(tx, info.tenantId, setup.contactId, converseSubject(info.id, key)))
+        ) {
           return "busy" as const;
         }
         const [row] = await tx

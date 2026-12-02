@@ -277,3 +277,51 @@ describe("a v5 workflow at publish", () => {
     expect(codes(r)).toEqual([]);
   });
 });
+
+// Staging, 2026-12-02: v25 published with a Reshape step its skills didn't list, and every run
+// failed there ("agent … has no skill data.reshape"). The validator refuses it, at save and publish.
+describe("a v5 workflow's skills", () => {
+  const usingSkill = (skill: string, skills: { skill: string; settings: object }[]) =>
+    validateBundle(
+      {
+        schemaVersion: 1,
+        definition: { ...definition(), skills },
+        workflows: [
+          {
+            slug: "w",
+            name: "W",
+            workflow: {
+              ...workflow(READ.id),
+              steps: [
+                {
+                  id: "s_shape",
+                  kind: "do",
+                  name: "Reshape",
+                  doneBy: "rules",
+                  uses: { type: "skill", skill },
+                  input: {},
+                },
+                { id: "s_end", kind: "end", name: "Done", outputs: ["o_done"] },
+              ],
+            },
+          },
+        ],
+      },
+      { tools: TOOLS, publish: { matrices: {} } },
+    ).errors.filter((e) => e.code === "skill_not_allowed");
+
+  it("refuses a step using a skill the agent doesn't list, naming it", () => {
+    const errors = usingSkill("data.reshape", []);
+    expect(errors.map((e) => [e.stepId, e.field, e.workflow])).toEqual([
+      ["s_shape", "uses.skill", "w"],
+    ]);
+    expect(errors[0]?.message).toBe(
+      'the agent has no skill "data.reshape": add it to the agent\'s skills, or use another',
+    );
+  });
+
+  it("passes a skill the agent lists, by id whatever its pinned version", () => {
+    expect(usingSkill("data.reshape", [{ skill: "data.reshape", settings: {} }])).toEqual([]);
+    expect(usingSkill("custom:x@3", [{ skill: "custom:x@2", settings: {} }])).toEqual([]);
+  });
+});

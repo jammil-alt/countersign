@@ -119,6 +119,10 @@ function emailServices() {
     async deliverTo() {
       return null;
     },
+    // Owner, 2026-12-02: no reply tag of its own here (apps/api's reply tests cover it).
+    async plainReplyTag() {
+      return null;
+    },
     async checkSend({ to }) {
       return to === "maria@proveedor.example"
         ? { ok: true, contact: { id: "c1", name: "María Núñez" } }
