@@ -10,6 +10,7 @@ import {
   BROWSER_PAGE_READ_TOOL,
   type FoundLogin,
   findLoginForm,
+  globalFetch,
   runReadTool,
 } from "@countersign/connectors";
 import {
@@ -39,6 +40,7 @@ import {
 } from "@countersign/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Hono } from "hono";
+import { siteLogo } from "../browser/logo";
 import { browserDeps, browserFailure, loginContext, loginSite } from "../browser/scripts";
 import { catalogue, catalogueForClient, siteView } from "../browser/sites";
 import { type CodesClient, CodesServiceError, codesFor } from "../codes/client";
@@ -280,6 +282,8 @@ async function addOwnSite(
   if (profileBlockedHost(profile)) {
     throw new HttpError(409, "not_allowed", "agents never sign in to this site");
   }
+  // Its logo for its card, from the site itself; none when the site gives none in time.
+  const logo = await siteLogo(found.loginUrl, services.deps.fetch?.(services.env) ?? globalFetch());
   return inTx((tx) =>
     createLogin(tx, services, userId, tenantId, {
       slug,
@@ -288,7 +292,7 @@ async function addOwnSite(
       version: 1,
       factor: profile.login.secondFactor,
       personPhone: body.personPhone,
-      ownSite: { name: body.name, profile },
+      ownSite: { name: body.name, profile, logo },
     }),
   );
 }
