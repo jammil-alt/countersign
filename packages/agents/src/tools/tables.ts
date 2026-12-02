@@ -158,8 +158,11 @@ export function sortRows(
     .map((k) => k.trim())
     .filter(Boolean)
     .map((k) => {
-      const m = k.match(/^(.*?)(?:\s+(asc|desc))?$/i);
-      return { field: (m?.[1] ?? k).trim(), desc: m?.[2]?.toLowerCase() === "desc" };
+      // A trailing word "asc" or "desc" sets the direction (split on spaces, no backtracking).
+      const words = k.slice(0, 200).split(/\s+/);
+      const last = words[words.length - 1]?.toLowerCase();
+      const dir = words.length > 1 && (last === "asc" || last === "desc") ? last : null;
+      return { field: (dir ? words.slice(0, -1) : words).join(" "), desc: dir === "desc" };
     });
   if (keys.length === 0) return [...rows];
   const num = (v: unknown) =>
