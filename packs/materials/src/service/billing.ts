@@ -62,6 +62,7 @@ export interface BillingSettings {
   statusColumn: string;
   removedWords: string[];
   removedDateColumn: string;
+  leaseEndColumn: string;
 }
 
 /** What a plan covers: everything but damage, preventive maintenance only, or nothing. */
@@ -111,10 +112,14 @@ export function billingSettings(p: Readonly<Record<string, unknown>>): BillingSe
       .map((w) => w.trim().toLowerCase())
       .filter(Boolean),
     removedDateColumn: s(p.removed_date_column, "removed_date"),
+    leaseEndColumn: s(p.lease_end_column, "lease_end"),
   };
 }
 
-/** Why an asset's work isn't billed by rules: removed before the work, or a plan not listed. */
+/**
+ * Why an asset's work isn't billed by rules: removed before the work, its lease ended before the
+ * work, or a plan not listed.
+ */
 export function notBillable(
   item: Record<string, unknown>,
   row: Record<string, unknown>,
@@ -125,6 +130,12 @@ export function notBillable(
   const date = typeof item.serviceDate === "string" ? item.serviceDate : null;
   if (st.removedWords.some((w) => status.includes(w)) || (removed && date && removed <= date)) {
     return `the asset list has ${col(row, st.assetIdColumn) ?? "this ATM"} as removed${removed ? ` on ${removed}` : ""}`;
+  }
+  // DECISION (owner's answer key, 2026-12-02): work after a lease's end goes to a person, whatever
+  // the plan says: whether the lease, a renewal or the customer covers it isn't in the list.
+  const leaseEnd = col(row, st.leaseEndColumn);
+  if (leaseEnd && date && leaseEnd < date) {
+    return `the lease on ${col(row, st.assetIdColumn) ?? "this ATM"} ended on ${leaseEnd}, before the work on ${date}: who covers it is for a person`;
   }
   const plan = col(row, st.planColumn);
   if (plan && !st.plans.has(compact(plan))) {
@@ -372,7 +383,7 @@ export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
   description:
-    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a plan not listed, twins that bill differently). Writes nothing.",
+    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, twins that bill differently). Writes nothing.",
   sideEffect: "none",
   summary: "{{lines.length}} lines for {{clients.length}} clients",
   input: z.object({
