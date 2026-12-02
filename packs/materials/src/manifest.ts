@@ -15,6 +15,8 @@ import { PURCHASING_INTAKE_SECTION } from "./intake";
 import { PURCHASING_SKILLS } from "./purchasing/skills";
 import { PURCHASING_TOOLS } from "./purchasing/tools";
 import { MATERIALS_RECORD_TYPES } from "./records";
+import { SERVICE_SKILLS } from "./service/skills";
+import { SERVICE_TOOLS } from "./service/tools";
 import { REPLACEMENT_SKILLS, SPLIT_SKILLS, SPLIT_TOOLS } from "./split";
 import { MATERIALS_TOOLS, type PackTool } from "./tools";
 import { MATERIALS_MATCHERS } from "./vendor/matchers";
@@ -32,6 +34,8 @@ const ALL_TOOLS: readonly PackTool[] = [
   ...VENDOR_TOOLS,
   // §1.104: vendor contracts and the review notes for AP.
   ...CONTRACT_TOOLS,
+  // §1.255: the work-order check.
+  ...SERVICE_TOOLS,
 ];
 
 export const MATERIALS_SKILLS: readonly SkillDefinition[] = lazyObjects([
@@ -43,6 +47,7 @@ export const MATERIALS_SKILLS: readonly SkillDefinition[] = lazyObjects([
   ...REPLACEMENT_SKILLS,
   // §1.104: Read a vendor contract (AI) and Review notes for AP.
   ...CONTRACT_SKILLS,
+  ...SERVICE_SKILLS,
 ]);
 
 // Worker startup (2026-11-11): parsed on first read (core `lazyParse`); apps/api's

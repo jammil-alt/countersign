@@ -1,0 +1,239 @@
+{
+  "vendorName": "Redline Terminal Services LLC",
+  "contract": {
+    "name": "Field Service Subcontract Agreement RTS-KAS-0425",
+    "effectiveFrom": "2025-04-01",
+    "effectiveTo": "2028-03-31",
+    "paymentTerms": "Net 45",
+    "netDays": 45,
+    "freight": "unknown",
+    "currency": "USD",
+    "priceHoldUntil": "2027-03-31",
+    "maxIncreasePct": "3",
+    "minBillableHours": "1",
+    "expenses": "unknown",
+    "coversAllItems": false,
+    "multiplierCap": "2",
+    "rateRules": [
+      {
+        "kind": "multiplier",
+        "name": "After-hours",
+        "value": "1.35",
+        "when": "after_hours",
+        "words": ["after hours", "after-hours"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "multiplier",
+        "name": "Weekend",
+        "value": "1.5",
+        "when": "weekend",
+        "words": ["weekend"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "multiplier",
+        "name": "Holiday",
+        "value": "2",
+        "when": "holiday",
+        "words": ["holiday"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "uplift",
+        "name": "Prevailing wage",
+        "value": "20",
+        "states": ["CA"],
+        "appliesTo": [
+          "Standard labor",
+          "PM flat - Financial class",
+          "PM flat - Retail class",
+          "Trip charge - Zone 1",
+          "Trip charge - Zone 2"
+        ]
+      },
+      {
+        "kind": "uplift",
+        "name": "Prevailing wage",
+        "value": "15",
+        "states": ["IL"],
+        "appliesTo": [
+          "Standard labor",
+          "PM flat - Financial class",
+          "PM flat - Retail class",
+          "Trip charge - Zone 1",
+          "Trip charge - Zone 2"
+        ]
+      },
+      {
+        "kind": "uplift",
+        "name": "Prevailing wage",
+        "value": "10",
+        "states": ["WA"],
+        "appliesTo": [
+          "Standard labor",
+          "PM flat - Financial class",
+          "PM flat - Retail class",
+          "Trip charge - Zone 1",
+          "Trip charge - Zone 2"
+        ]
+      }
+    ],
+    "serviceTerms": {
+      "standardHours": { "days": [1, 2, 3, 4, 5], "from": "08:00", "to": "17:00" },
+      "holidays": [
+        "New Year's Day",
+        "Memorial Day",
+        "Independence Day",
+        "Labor Day",
+        "Veterans Day",
+        "Thanksgiving Day",
+        "Christmas Day"
+      ],
+      "laborItem": "Standard labor",
+      "laborMinimumHours": "1",
+      "laborIncrementMinutes": 30,
+      "flatIncludedHours": "2",
+      "responseLevels": [
+        {
+          "name": "Standard",
+          "words": [],
+          "windowHours": null,
+          "premiumPct": null,
+          "tripFactor": null
+        },
+        {
+          "name": "Same-Day",
+          "words": ["same day"],
+          "windowHours": "4",
+          "premiumPct": "25",
+          "tripFactor": null
+        },
+        {
+          "name": "Emergency",
+          "words": [],
+          "windowHours": "2",
+          "premiumPct": "50",
+          "tripFactor": "1.5"
+        }
+      ],
+      "zones": [
+        {
+          "name": "Zone 1",
+          "item": "Trip charge - Zone 1",
+          "places": [
+            {
+              "state": "CA",
+              "cities": ["Los Angeles", "San Diego", "San Francisco", "Oakland", "Sacramento"]
+            },
+            { "state": "IL", "cities": ["Chicago", "Aurora"] },
+            { "state": "WA", "cities": ["Seattle", "Tacoma"] },
+            { "state": "TX", "cities": ["Dallas", "Houston", "Austin", "San Antonio"] },
+            { "state": "AZ", "cities": ["Phoenix"] },
+            { "state": "CO", "cities": ["Denver"] },
+            { "state": "NV", "cities": ["Las Vegas"] }
+          ]
+        },
+        {
+          "name": "Zone 2",
+          "item": "Trip charge - Zone 2",
+          "places": [
+            { "state": "CA", "cities": ["Fresno", "Bakersfield"] },
+            { "state": "IL", "cities": ["Peoria", "Rockford"] },
+            { "state": "WA", "cities": ["Spokane"] },
+            { "state": "TX", "cities": ["El Paso", "Lubbock"] },
+            { "state": "AZ", "cities": ["Tucson"] },
+            { "state": "CO", "cities": ["Colorado Springs"] },
+            { "state": "NV", "cities": ["Reno"] }
+          ]
+        }
+      ],
+      "defaultZone": "Zone 2",
+      "classes": [
+        {
+          "name": "Financial",
+          "item": "PM flat - Financial class",
+          "models": [
+            "SelfServ 84",
+            "SelfServ 87",
+            "SelfServ 22e",
+            "SS84",
+            "SS87",
+            "SS22e",
+            "DN Series 200",
+            "DN Series 250V",
+            "Opteva 522",
+            "DN200",
+            "DN250V",
+            "Opteva522",
+            "MX8800",
+            "MoniMax 7600",
+            "MX-8800",
+            "MX7600",
+            "H22N",
+            "H-22N"
+          ]
+        },
+        {
+          "name": "Retail",
+          "item": "PM flat - Retail class",
+          "models": [
+            "G2500",
+            "Onyx",
+            "G-2500",
+            "Onyx-W",
+            "Halo II",
+            "Force",
+            "2700CE",
+            "Halo 2",
+            "Force-1",
+            "NH2700CE",
+            "1700W",
+            "C4000",
+            "1700-W",
+            "C-4000"
+          ]
+        }
+      ],
+      "perOrderItems": ["Fuel surcharge"],
+      "partsHandlingPct": "18",
+      "perOrderLimit": "1500",
+      "warrantyDays": 60
+    },
+    "otherTerms": [
+      {
+        "topic": "Response commitments",
+        "text": "Standard: next business day. Same-Day: on site within four (4) hours of call receipt. Emergency: on site within two (2) hours of call receipt, 24 x 7.",
+        "page": 1
+      },
+      {
+        "topic": "Parts warranty",
+        "text": "Parts warranty is ninety (90) days from installation.",
+        "page": 1
+      },
+      {
+        "topic": "Workmanship warranty",
+        "text": "A repeat failure of the same module on the same ATM within sixty (60) days of a Redline repair shall be corrected at no charge.",
+        "page": 1
+      },
+      {
+        "topic": "Disputes",
+        "text": "Keystone must dispute charges in writing within thirty (30) days of invoice date.",
+        "page": 2
+      },
+      {
+        "topic": "Insurance",
+        "text": "CGL $2,000,000 per occurrence; Auto $1,000,000; Workers' Compensation statutory; Crime/Fidelity $500,000.",
+        "page": 2
+      }
+    ]
+  },
+  "items": [
+    { "name": "Standard labor", "vendorUom": "hour", "listPrice": "105.00" },
+    { "name": "PM flat - Financial class", "vendorUom": "each", "listPrice": "165.00" },
+    { "name": "PM flat - Retail class", "vendorUom": "each", "listPrice": "110.00" },
+    { "name": "Trip charge - Zone 1", "vendorUom": "each", "listPrice": "95.00" },
+    { "name": "Trip charge - Zone 2", "vendorUom": "each", "listPrice": "140.00" },
+    { "name": "Fuel surcharge", "vendorUom": "each", "listPrice": "8.50" }
+  ]
+}

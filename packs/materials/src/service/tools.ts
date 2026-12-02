@@ -1,0 +1,124 @@
+// The work-order check as a tool (docs/plan.md §1.255): a field-service invoice, read as its work
+// orders ("Read a service invoice"), checked against its vendor's contract in effect on the
+// invoice's date. Answers the whole invoice with each work order's facts, lines, findings and
+// corrected amount: the JSON a later step hands to billing, and notes for accounts payable.
+// Reads only; writes nothing.
+
+import { findVendor } from "@countersign/connectors";
+import { withTenant } from "@countersign/db";
+import { z } from "zod";
+import { agreedPrices, vendorContracts } from "../contracts/store";
+import { contractOn } from "../pricing/contract";
+import { defineTool, type PackTool } from "../tools";
+import { checkServiceInvoice, type ServiceCheck } from "./audit";
+import { ServiceCheckOut, ServiceInvoiceReading } from "./reading";
+
+const usd = (v: string, cur: string) =>
+  `${cur === "USD" ? "$" : `${cur} `}${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Notes for accounts payable: what was checked, the corrected total, each finding. */
+export function serviceNotes(r: ServiceCheck): { subject: string; body: string } {
+  const cur = r.invoice.currency;
+  const issues = r.tickets.flatMap((k) => k.findings.filter((f) => f.severity === "warning"));
+  const notes = [...r.findings, ...r.tickets.flatMap((k) => k.findings)].filter(
+    (f) => f.severity === "info",
+  );
+  const subject = `Invoice ${r.invoice.invoiceNumber} from ${r.invoice.vendorName}: ${
+    issues.length === 0
+      ? "no findings"
+      : `${issues.length} finding${issues.length === 1 ? "" : "s"}, ${usd(r.invoice.overbilled, cur)} over the contract`
+  }`;
+  const body = [
+    `Invoice ${r.invoice.invoiceNumber}, ${r.invoice.invoiceDate}, ${r.counts.tickets} work orders, billed ${usd(r.invoice.billed, cur)}.`,
+    `Checked against "${r.contract.name}": the contract allows ${usd(r.invoice.allowed, cur)}${
+      Number(r.invoice.held) > 0
+        ? `, of which ${usd(r.invoice.held, cur)} waits for PO numbers`
+        : ""
+    }.`,
+    "",
+    issues.length === 0
+      ? "Findings: none."
+      : [
+          `Findings (${issues.length}):`,
+          ...issues.map((f) => `- ${f.title} (${usd(f.dollars, cur)}). ${f.detail}`),
+        ].join("\n"),
+    ...r.findings.filter((f) => f.severity === "warning").map((f) => `- ${f.title}. ${f.detail}`),
+    ...(notes.length > 0
+      ? [
+          "",
+          `For a person to look at (${notes.length}):`,
+          ...notes.map((f) => `- ${f.title}. ${f.detail}`),
+        ]
+      : []),
+    "",
+    "Nothing has been paid or entered in your books.",
+  ].join("\n");
+  return { subject: subject.slice(0, 200), body: body.slice(0, 20_000) };
+}
+
+/** Checks a service invoice's work orders against the vendor's contract. */
+export const serviceInvoiceCheck = defineTool({
+  id: "materials.service-invoice.check",
+  entity: "contract",
+  description:
+    "Checks a field-service invoice, read as its work orders, against the vendor's contract in effect on the invoice's date: labor at the agreed rate with the time multipliers each arrival earns (capped) for the hours its times allow, flat rates by equipment class, trips by zone and response, per-order fees, response premiums only when the window was met, prevailing wage only in its states, parts handling, and the per-order limit without a PO. Answers the whole invoice: each work order's facts, lines with what the contract allows, findings and corrected amount, with notes for accounts payable. Writes nothing.",
+  sideEffect: "none",
+  summary: "{{counts.findings}} findings on {{counts.tickets}} work orders",
+  input: z.object({
+    reading: ServiceInvoiceReading,
+    /** The vendor by id; else the reading's vendor name. */
+    vendorId: z.uuid().optional(),
+  }),
+  output: z.object({
+    vendorId: z.string(),
+    check: ServiceCheckOut,
+    subject: z.string(),
+    body: z.string(),
+    sources: z.array(z.string()),
+  }),
+  run: (input, ctx) =>
+    withTenant(ctx.db, ctx.tenantId, async (tx) => {
+      const vendorId =
+        input.vendorId ?? (await findVendor(tx, ctx.tenantId, input.reading.vendorName))?.id;
+      if (!vendorId) throw new Error(`no vendor named "${input.reading.vendorName}"`);
+      const contract = contractOn(
+        await vendorContracts(tx, ctx.tenantId, vendorId),
+        input.reading.invoiceDate,
+      );
+      if (!contract)
+        throw new Error(`no contract with this vendor holds on ${input.reading.invoiceDate}`);
+      if (!contract.serviceTerms) {
+        throw new Error(`"${contract.name}" has no service schedule to check work orders against`);
+      }
+      const prices = await agreedPrices(tx, ctx.tenantId, [contract.id]);
+      const check = checkServiceInvoice(input.reading, {
+        id: contract.id,
+        name: contract.name,
+        currency: contract.currency,
+        netDays: contract.netDays,
+        terms: contract.serviceTerms,
+        rateRules: contract.rateRules,
+        multiplierCap: contract.multiplierCap,
+        prices: prices.map((p) => ({
+          vendorItemId: p.vendorItemId,
+          name: p.name,
+          sku: p.sku,
+          price: p.price,
+        })),
+      });
+      return {
+        vendorId,
+        check,
+        ...serviceNotes(check),
+        sources: [
+          ...new Set([
+            ...input.reading.sources,
+            contract.id,
+            ...(contract.documentId ? [contract.documentId] : []),
+          ]),
+        ],
+      };
+    }),
+});
+
+export const SERVICE_TOOLS: readonly PackTool[] = [serviceInvoiceCheck];

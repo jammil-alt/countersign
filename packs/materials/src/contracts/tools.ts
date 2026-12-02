@@ -11,7 +11,7 @@ import { CONTRACT_ALERT_KINDS, contractOn } from "../pricing/contract";
 import { STATE_CODES } from "../pricing/rates";
 import { loadPricedDocument, priceLines } from "../pricing/record";
 import { moneyIn } from "../pricing/rules";
-import { EXPENSE_TERMS, FREIGHT_TERMS, RATE_RULE_KINDS } from "../schema";
+import { EXPENSE_TERMS, FREIGHT_TERMS, RATE_RULE_KINDS, RATE_RULE_WHEN } from "../schema";
 import { defineTool, type PackTool } from "../tools";
 import {
   readTolerance,
@@ -35,10 +35,83 @@ const Multiplier = z
  * (`value` a percent, "25"); `words` an invoice line uses for it; an uplift's `states`; the
  * contract's items it applies to by name or SKU (`appliesTo`; none: rates per hour or day).
  */
+const Hours = z.string().regex(/^\d{1,3}(\.\d{1,2})?$/, 'hours, e.g. "2" or "1.5"');
+const Clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a time, "08:00"');
+const Name = z.string().trim().min(1).max(200);
+
+/** §1.255: a field-service contract's schedule as read (the items it names are the contract's). */
+const ServiceTermsIn = z.object({
+  standardHours: z
+    .object({ days: z.array(z.number().int().min(1).max(7)).max(7), from: Clock, to: Clock })
+    .nullable(),
+  holidays: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
+  laborItem: Name.nullable().default(null),
+  laborMinimumHours: Hours.nullable().default(null),
+  laborIncrementMinutes: z.number().int().min(1).max(240).nullable().default(null),
+  flatIncludedHours: Hours.nullable().default(null),
+  responseLevels: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        words: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+        windowHours: Hours.nullable().default(null),
+        premiumPct: z
+          .string()
+          .regex(/^\d{1,2}(\.\d{1,2})?$/)
+          .nullable()
+          .default(null),
+        tripFactor: Multiplier.nullable().default(null),
+      }),
+    )
+    .max(10)
+    .default([]),
+  zones: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        item: Name,
+        places: z
+          .array(
+            z.object({
+              state: z
+                .string()
+                .trim()
+                .toUpperCase()
+                .pipe(z.enum(STATE_CODES as [string, ...string[]])),
+              cities: z.array(z.string().trim().min(1).max(100)).max(200),
+            }),
+          )
+          .max(60),
+      }),
+    )
+    .max(20)
+    .default([]),
+  defaultZone: z.string().trim().max(60).nullable().default(null),
+  classes: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(60),
+        item: Name,
+        models: z.array(z.string().trim().min(1).max(100)).max(200),
+      }),
+    )
+    .max(20)
+    .default([]),
+  perOrderItems: z.array(Name).max(10).default([]),
+  partsHandlingPct: z
+    .string()
+    .regex(/^\d{1,2}(\.\d{1,2})?$/)
+    .nullable()
+    .default(null),
+  perOrderLimit: Money.nullable().default(null),
+  warrantyDays: z.number().int().min(1).max(3650).nullable().default(null),
+});
+
 const RateRuleIn = z
   .object({
     kind: z.enum(RATE_RULE_KINDS),
     name: z.string().trim().min(1).max(100),
+    when: z.enum(RATE_RULE_WHEN).nullable().optional(),
     value: z.string().regex(/^\d{1,3}(\.\d{1,3})?$/, 'a number, e.g. "1.5" or "20"'),
     words: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
     states: z
@@ -100,6 +173,8 @@ export const ContractIn = z.object({
   // §1.254: how agreed rates change, and the most a line's multipliers come to together.
   rateRules: z.array(RateRuleIn).max(12).optional(),
   multiplierCap: Multiplier.nullable().optional(),
+  // §1.255: a field-service contract's schedule, for checking an invoice's work orders.
+  serviceTerms: ServiceTermsIn.nullable().optional(),
   minBillableHours: z
     .string()
     .regex(/^\d{1,4}(\.\d{1,2})?$/, 'hours, e.g. "2" or "0.5"')
@@ -173,6 +248,7 @@ const ContractOut = z.object({
     }),
   ),
   multiplierCap: z.string().nullable(),
+  serviceTerms: ServiceTermsIn.nullable(),
   minBillableHours: z.string().nullable(),
   notToExceedAmount: z.string().nullable(),
   expenses: z.string(),

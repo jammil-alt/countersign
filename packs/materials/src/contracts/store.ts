@@ -15,6 +15,8 @@ import {
   type OtherTerm,
   type RateRule,
   type RateRuleKind,
+  type RateRuleWhen,
+  type ServiceTerms,
   vendorContract,
   vendorItem,
 } from "../schema";
@@ -49,6 +51,7 @@ export function contractTerms(r: ContractRow) {
     maxIncreasePct: r.maxIncreasePct,
     rateRules: r.rateRules,
     multiplierCap: r.multiplierCap,
+    serviceTerms: r.serviceTerms,
     minBillableHours: r.minBillableHours,
     notToExceedAmount: r.notToExceedAmount,
     expenses: r.expenses,
@@ -147,6 +150,7 @@ export interface ContractInput {
   /** Rate rules as read: the items each applies to by their names or SKUs on the contract. */
   rateRules?: readonly RateRuleInput[] | undefined;
   multiplierCap?: string | null | undefined;
+  serviceTerms?: ServiceTerms | null | undefined;
   minBillableHours?: string | null | undefined;
   notToExceedAmount?: string | null | undefined;
   expenses?: ExpenseTerm | undefined;
@@ -160,6 +164,7 @@ export interface RateRuleInput {
   kind: RateRuleKind;
   name: string;
   value: string;
+  when?: RateRuleWhen | null | undefined;
   words?: readonly string[] | undefined;
   states?: readonly string[] | undefined;
   appliesTo?: readonly string[] | undefined;
@@ -197,6 +202,7 @@ export function resolveRateRules(
       kind: r.kind,
       name: r.name.trim().slice(0, 100),
       value: dec(r.value).toString(),
+      ...(r.kind === "multiplier" && r.when ? { when: r.when } : {}),
       words: [...new Set((r.words ?? []).map((w) => w.trim().slice(0, 40)).filter(Boolean))],
       states: [...new Set((r.states ?? []).map((st) => st.trim().toUpperCase()))],
       vendorItemIds: [...ids],
@@ -290,6 +296,7 @@ export async function saveContract(tx: Tx, input: SaveContractInput): Promise<Sa
     priceHoldUntil: c.priceHoldUntil ?? null,
     maxIncreasePct: c.maxIncreasePct ? dec(c.maxIncreasePct).toFixed(2) : null,
     multiplierCap: c.multiplierCap ? dec(c.multiplierCap).toFixed(2) : null,
+    serviceTerms: c.serviceTerms ?? null,
     minBillableHours: c.minBillableHours ? dec(c.minBillableHours).toFixed(2) : null,
     notToExceedAmount: c.notToExceedAmount ? toNumeric(c.notToExceedAmount) : null,
     // DECISION: a markup with no percent reads as the contract not saying (the check would refuse

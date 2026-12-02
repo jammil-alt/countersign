@@ -114,10 +114,13 @@ Next:
 - [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
   (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
   waits on #890 (migration 0110) and #891 reaching staging (`docs/plan.md` §1.253).
-- [ ] **Rate rules, the rest** [code]: a response premium billed as its own line (a percent of the
-  work order's labor) isn't checked, nor a labor minimum and its increments; both need an invoice's
-  lines grouped by work order, which the reading doesn't keep, nor arrival times or site address
-  (conditions come from each line's wording only) (`docs/plan.md` §1.254).
+- [ ] **Rate rules on flat invoices** [code]: an invoice not read by work order still takes its
+  conditions from each line's wording; a premium billed as its own line is checked only on work-order
+  invoices (`docs/plan.md` §1.254, §1.255).
+- [ ] **A service contract's items need master items** [code]: its prices save only onto master items,
+  so the agent hands the unplaced rows to the Master item manager, then saves again (§1.255).
+- [ ] **Read a service invoice on the live model** [check]: the 20-page test invoice is about 30,000
+  output tokens in one call; try it on staging and split by pages if it runs long (§1.255).
 - [ ] **Service lines reach the master list** [check]: the catalog's own rules are for millwork, so a
   service line ("Labor weekend") is placed by a person or the Master item manager the first time; try
   it with the owner's field-service contract on staging (§1.254).
