@@ -574,3 +574,93 @@ describe("converseTurn", () => {
     expect(!r.ok && r.error).toMatch(/^turn 1: the answer was cut off at max_tokens/);
   });
 });
+
+// Staging, 2026-12-02: a vendor replied with only a PDF that said "call for price", and the
+// conversation ended without asking. The files of their latest reply reach the model, as data.
+describe("a reply's attachments", () => {
+  const turnOn = (id: string) => ({
+    tenantId: "t1",
+    runId: RUN,
+    stepRunId: "0195f1a2-0000-7000-8000-0000000000b2",
+    agentVersionId: "v1",
+    key: "talk",
+    turn: 1,
+    language: "en" as const,
+    goal: "Get a quote with a price for each item.",
+    opening: "Ask for a quote.",
+    result: { type: "object", properties: { ok: { type: "boolean" } } },
+    confirm: true,
+    data: null,
+    about: [],
+    who: { name: "Pat Lee" },
+    channel: "sms" as const,
+    clientName: "Acme",
+    transcript: [],
+    lastAsked: null,
+    messagesLeft: 3,
+    maxChars: 480,
+    model: { id, maxTokens: 4096 },
+  });
+  const pdf = { mimeType: "application/pdf", bytes: new Uint8Array([37, 80, 68, 70]) };
+  const withFiles = (files: Record<string, typeof pdf>) => {
+    const model = new FakeModel([
+      { toolUse: { name: "turn", input: { action: "ask", message: "What is the price?" } } },
+    ]);
+    const { d } = runtime(model);
+    const asked: string[] = [];
+    (d.ports as { documents?: unknown }).documents = {
+      file: async (tenantId: string, id: string) => {
+        asked.push(`${tenantId}/${id}`);
+        const f = files[id];
+        if (!f) throw new Error("not found");
+        return { documentId: id, filename: "quote.pdf", ...f };
+      },
+    };
+    return { d, model, asked };
+  };
+  const reply = (documents?: string[]) => ({
+    direction: "in" as const,
+    text: "Sent from my iPhone",
+    at: "2026-12-02T15:00:00Z",
+    sourceId: "raw-1",
+    ...(documents ? { documents } : {}),
+  });
+  const ask = {
+    direction: "out" as const,
+    text: "Can you quote 40 ft of edgebanding?",
+    at: "2026-12-02T14:00:00Z",
+    sourceId: "ro-1",
+  };
+
+  it("attaches the latest reply's files before the read, and marks its line", async () => {
+    const { d, model, asked } = withFiles({ d1: pdf });
+    const r = await converseTurn(d, {
+      ...turnOn("claude-sonnet-5-5"),
+      channel: "email",
+      turn: 2,
+      transcript: [ask, reply(["d1", "gone"])],
+    });
+    expect(r.ok).toBe(true);
+    expect(asked).toEqual(["t1/d1", "t1/gone"]);
+    const first = model.requests[0]?.messages[0]?.content as { type: string }[];
+    expect(first.map((b) => b.type)).toEqual(["document", "text"]);
+    const read = JSON.stringify(model.requests[0]?.messages[2]);
+    expect(read).toContain('\\"attachments\\": 2');
+    expect(read).toContain('\\"attached\\": true');
+    expect(String(model.requests[0]?.system)).toContain("'call for price'");
+  });
+
+  it("attaches nothing when the last line is ours, or the reply has no files", async () => {
+    for (const transcript of [
+      [reply(["d1"]), ask],
+      [ask, reply()],
+    ]) {
+      const { d, model, asked } = withFiles({ d1: pdf });
+      await converseTurn(d, { ...turnOn("claude-sonnet-5-5"), turn: 2, transcript });
+      expect(asked).toEqual([]);
+      expect(model.requests[0]?.messages[0]?.content).toBe(
+        "Read the conversation, then answer with `turn`.",
+      );
+    }
+  });
+});

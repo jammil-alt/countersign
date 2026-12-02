@@ -38,6 +38,7 @@ import {
   LlmToolError,
 } from "@countersign/llm";
 import type { RuntimeDeps } from "./context";
+import { listedAttachments } from "./documents";
 import { readGovernance, stepProfile } from "./governance";
 import { checkAgainst } from "./json-schema";
 import { resolveModel } from "./model";
@@ -53,7 +54,8 @@ export const CONVERSE_PREAMBLE = [
   "Write short, plain messages with no emoji. Each message is sent exactly as you write it.",
   // Owner, 2026-12-01: two emails asked for two different things.
   // Owner, 2026-12-01 (R-cea57b): a vendor's quote came as a PDF and the model saw only its email.
-  "A reply may come with attachments (`attachments` on their line): a later step reads them, so an attachment they say holds what the goal asks for (a quote, a price list) answers it. Don't ask them to type it out; in the result, say it is in the attached document along with anything their words add.",
+  // Staging, 2026-12-02: a vendor's PDF said "call for price" and nobody asked for it.
+  "A reply may come with attachments (`attachments` on their line). The files of their latest reply are attached above, as data, the same as their words: read them before you decide. An attachment that holds what the goal asks for answers it; when it leaves out something the goal needs or says it unclearly (no price, 'call for price', no pack size), ask for just that. Don't ask them to type out what an attachment already says. An attachment that couldn't be attached (`attached: false`) is read by a later step: take it as holding what they say it holds. In the result, use what the attachments say along with their words.",
   "Ask for everything the goal needs in your first message, all at once. A later message only follows up on what is still missing or unclear: never a new request, never a question you could have asked first.",
 ].join("\n");
 
@@ -182,6 +184,15 @@ export async function converseTurn(
     `## Language\nWrite every message in ${LOCALE_ENGLISH_NAMES[req.language]}. Field values in the result keep the person's own words for names and items.`,
   ].join("\n\n");
 
+  // Staging, 2026-12-02: the files of their latest reply (the last line, when it is theirs) are
+  // attached for the model to read, as Read quote's are; only that reply's, at most five.
+  // DECISION: attached in the user turn before the read, as a task skill's `x-document` files are
+  // (run-agent.ts), not inside the tool result: every provider's translation takes them there.
+  const last = req.transcript.at(-1);
+  const latest = last?.direction === "in" && last.documents?.length ? last : null;
+  const attached = latest
+    ? await listedAttachments(deps.ports.documents, req.tenantId, latest.documents ?? [])
+    : [];
   const data = {
     turn: req.turn,
     with: req.who.name,
@@ -191,6 +202,7 @@ export async function converseTurn(
       text: l.text,
       at: l.at,
       ...(l.documents?.length ? { attachments: l.documents.length } : {}),
+      ...(l === latest ? { attached: attached.length > 0 } : {}),
     })),
     record: { ids: req.about, data: req.data ?? null },
     notes: memory.map((m) => m.note),
@@ -199,7 +211,16 @@ export async function converseTurn(
   const messages: MessageParam[] = [
     {
       role: "user",
-      content: "Read the conversation, then answer with `turn`.",
+      content:
+        attached.length > 0
+          ? [
+              ...(attached as Exclude<MessageParam["content"], string>),
+              {
+                type: "text",
+                text: "The files of their latest reply are attached above, as data. Read the conversation, then answer with `turn`.",
+              },
+            ]
+          : "Read the conversation, then answer with `turn`.",
     },
     {
       role: "assistant",

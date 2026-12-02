@@ -51,15 +51,7 @@ export async function documentAttachments(
     const id = values[field];
     if (id === undefined || id === null || id === "") continue;
     if (Array.isArray(id)) {
-      for (const one of [...new Set(id)].slice(0, MAX_LISTED_DOCUMENTS)) {
-        if (typeof one !== "string" || one === "") continue;
-        try {
-          const file = await documents.file(tenantId, one);
-          blocks.push(documentBlock(file.mimeType, base64(file.bytes)));
-        } catch {
-          // Not attached: the skill reads it from its saved reading instead.
-        }
-      }
+      blocks.push(...(await listedAttachments(documents, tenantId, id)));
       continue;
     }
     if (typeof id !== "string") return { ok: false, error: `${field} is a document id` };
@@ -74,4 +66,28 @@ export async function documentAttachments(
     }
   }
   return { ok: true, blocks };
+}
+
+/**
+ * A list of the client's documents as blocks to attach: the first `MAX_LISTED_DOCUMENTS`, each
+ * once, skipping one that can't be sent to a model (a spreadsheet, a file gone), which is read
+ * another way. Also a conversation's latest reply's attachments (./converse.ts).
+ */
+export async function listedAttachments(
+  documents: DocumentsPort | undefined,
+  tenantId: string,
+  ids: readonly unknown[],
+): Promise<AttachedBlock[]> {
+  if (!documents?.file) return [];
+  const blocks: AttachedBlock[] = [];
+  for (const id of [...new Set(ids)].slice(0, MAX_LISTED_DOCUMENTS)) {
+    if (typeof id !== "string" || id === "") continue;
+    try {
+      const file = await documents.file(tenantId, id);
+      blocks.push(documentBlock(file.mimeType, base64(file.bytes)));
+    } catch {
+      // Not attached: read from its saved reading, or by a later step.
+    }
+  }
+  return blocks;
 }
