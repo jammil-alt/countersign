@@ -59,6 +59,9 @@ export type ValidationCode =
   | "loop_not_a_loop"
   // Step model §10f: a grant on a record type nobody declares, or a write it doesn't allow.
   | "record_grant_invalid"
+  // Report templates (docs/report-templates-plan.md RT1): a template agent's report file that is
+  // a client's own, which no client forked from it could read.
+  | "report_template_scope"
   | "loop_untested"
   | "skill_not_allowed"
   | "agent_not_commandable"

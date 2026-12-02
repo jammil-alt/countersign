@@ -42,6 +42,7 @@ line.
 | `docs/sop-plan.md` | The agent's SOP; §7 and S3 open (§11). |
 | `docs/agent-assurance-plan.md` | Agent assurance; A3 open (§11). |
 | `docs/marketing-plan.md` | The Marketing area; built, the owner's steps and the v5 agent set open (§8). |
+| `docs/report-templates-plan.md` | Report templates (agreed 2026-12-01); RT1 built, RT2–RT8 open (To do). |
 
 ## Done: kept as the record (code cites them)
 

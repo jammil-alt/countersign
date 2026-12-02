@@ -485,6 +485,19 @@ export async function validateForPublish(
       });
     }
   }
+  // Report templates (RT1): a template's files are the platform's, so every client forked from it
+  // reads the same file; a client's own file on a template would reach no one.
+  if (row.kind !== "client") {
+    for (const t of bundle.definition.reportTemplates ?? []) {
+      if (t.asset.scope !== "client") continue;
+      errors.push({
+        stepId: null,
+        field: `definition.reportTemplates.${t.id}`,
+        code: "report_template_scope",
+        message: `the report template ${t.name} is a client's file: upload it again on this template`,
+      });
+    }
+  }
   for (const ref of missing) {
     // Workflow steps are reported by validateBundle; the agent's own skill list is checked here.
     if (!errors.some((e) => e.code === "unknown_skill" && e.message.includes(ref))) {

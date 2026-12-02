@@ -18,6 +18,7 @@ import { Workflow } from "../steps/schema";
 import { EmailIntake } from "../triggers/intake";
 import { SkillRef, Slug, ToolId } from "./common";
 import { AgentMode } from "./permissions";
+import { ReportTemplates } from "./report-template";
 import { ModelChoice } from "./skill";
 
 /** ARCHITECTURE §9.1. */
@@ -108,6 +109,10 @@ export const AgentDefinition = z
     // Email intake (owner, 2026-11-28): who may start the agent by emailing its own address. Optional
     // with no default, so bundles without it parse and hash as they were; absent is `people`.
     emailIntake: EmailIntake.optional(),
+    // Report templates (docs/report-templates-plan.md RT1): the reports this agent fills, each a
+    // file the operator designed and the places in it. Optional with no default, so bundles
+    // without it parse and hash as they were.
+    reportTemplates: ReportTemplates.optional(),
   })
   .meta({ id: "AgentDefinition" });
 export type AgentDefinition = z.infer<typeof AgentDefinition>;

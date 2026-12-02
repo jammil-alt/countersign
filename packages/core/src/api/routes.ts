@@ -15,9 +15,10 @@ import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
 import { ROLES, Role } from "../roles";
-import { JsonSchema } from "../schemas/common";
+import { JsonSchema, Slug } from "../schemas/common";
 import { ConnectorAuth } from "../schemas/connector";
 import { EntityPermissions, PermissionEntity, PermissionLevel } from "../schemas/permissions";
+import { REPORT_TEMPLATE_MAX_BYTES, ReportTemplate } from "../schemas/report-template";
 import { SkillBrowse, SkillDefinition, SkillMethod } from "../schemas/skill";
 import { ToolInputVariants, ToolSpec } from "../schemas/tool";
 import { ToolDisplay } from "../schemas/tool-display";
@@ -1845,6 +1846,33 @@ export const opsRoutes = {
       releaseNote: Note.optional(),
     }),
     response: z.object({ version: VersionSummary, errors: z.array(ValidationErrorSchema) }),
+  }),
+  // Report templates (docs/report-templates-plan.md RT1).
+  opsUploadReportTemplate: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/report-templates",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Add or replace a report template (an .xlsx or .html file, base64) on the agent's draft: the places it fills are read from it, and a new draft version is saved",
+    params: IdParams,
+    body: z.strictObject({
+      /** The template replaced; left out, a new one (its id made from the name). */
+      id: Slug.max(60).optional(),
+      name: z.string().trim().min(1).max(120),
+      file: z.strictObject({
+        filename: z.string().min(1).max(255),
+        base64: z
+          .string()
+          .min(1)
+          .max(Math.ceil(REPORT_TEMPLATE_MAX_BYTES / 3) * 4),
+      }),
+    }),
+    response: z.object({
+      version: VersionSummary,
+      template: ReportTemplate,
+      errors: z.array(ValidationErrorSchema),
+    }),
   }),
   opsPublish: defineRoute({
     method: "POST",

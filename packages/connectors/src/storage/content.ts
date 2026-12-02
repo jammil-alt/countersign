@@ -15,6 +15,15 @@ export function contentKey(tenantId: string, sha256: string): string {
   return `tenants/${tenantId.toLowerCase()}/content/${sha256.slice(0, 2)}/${sha256}`;
 }
 
+/**
+ * Where a platform file lives: a template agent's report template (docs/report-templates-plan.md
+ * RT1), which every client agent forked from the template reads. Never a client's bytes.
+ */
+export function platformContentKey(sha256: string): string {
+  if (!SHA256_RE.test(sha256)) throw new Error(`not a sha256: ${sha256}`);
+  return `platform/content/${sha256.slice(0, 2)}/${sha256}`;
+}
+
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return toHex(await sha256Bytes(bytes));
 }
@@ -27,6 +36,9 @@ export interface StoredContent {
   /** False when the same bytes were already stored for this client. */
   created: boolean;
 }
+
+const keyOf = (tenantId: string | null, sha256: string) =>
+  tenantId === null ? platformContentKey(sha256) : contentKey(tenantId, sha256);
 
 export class ContentIntegrityError extends Error {
   constructor(readonly key: string) {
@@ -43,14 +55,15 @@ export class ContentStore {
   constructor(private readonly store: ObjectStore) {}
 
   async put(input: {
-    tenantId: string;
+    /** The client whose content it is; null for a platform file (`platformContentKey`). */
+    tenantId: string | null;
     bytes: Uint8Array;
     contentType?: string;
     /** E.g. the original filename; kept only on the first write. */
     metadata?: Record<string, string>;
   }): Promise<StoredContent> {
     const sha256 = await sha256Hex(input.bytes);
-    const key = contentKey(input.tenantId, sha256);
+    const key = keyOf(input.tenantId, sha256);
     const written = await this.store.put(key, input.bytes, {
       sha256,
       onlyIfAbsent: true,
@@ -76,12 +89,15 @@ export class ContentStore {
     return this.store.head(contentKey(tenantId, sha256));
   }
 
-  /** The bytes, verified against their address; null when this client has no such content. */
+  /**
+   * The bytes, verified against their address; null when this client (or, for null, the
+   * platform) has no such content.
+   */
   async get(
-    tenantId: string,
+    tenantId: string | null,
     sha256: string,
   ): Promise<{ bytes: Uint8Array; info: ObjectInfo } | null> {
-    const key = contentKey(tenantId, sha256);
+    const key = keyOf(tenantId, sha256);
     const o = await this.store.get(key);
     if (!o) return null;
     if ((await sha256Hex(o.bytes)) !== sha256) throw new ContentIntegrityError(key);

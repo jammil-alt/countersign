@@ -703,6 +703,7 @@ export function stripForPromotion<B extends AgentBundle>(
   // the base's, or suggests only.
   out.definition.permissions.mode = base?.definition.permissions.mode ?? "suggest_only";
   scrubManual(out.definition, base?.definition);
+  scrubReportTemplates(out.definition, base?.definition);
   for (const w of out.workflows) {
     const bw = base?.workflows.find((x) => x.slug === w.slug);
     const baseTriggers = bw ? triggersOf(bw.workflow) : [];
@@ -760,6 +761,26 @@ function scrubManual(def: { manual?: unknown }, base: { manual?: unknown } | und
       return b ? [cloneJson(b)] : [];
     }),
   };
+}
+
+/**
+ * Report templates (docs/report-templates-plan.md RT1): a file the client's agent uploaded is the
+ * client's own (it may carry its name, logo or figures) and never travels (invariant 11). Each
+ * such template is put back to the base template's of the same id, or left out; a template's own
+ * file (`platform`) is kept.
+ */
+function scrubReportTemplates(
+  def: Pick<AgentBundle["definition"], "reportTemplates">,
+  base: Pick<AgentBundle["definition"], "reportTemplates"> | undefined,
+): void {
+  if (!def.reportTemplates) return;
+  const kept = def.reportTemplates.flatMap((t) => {
+    if (t.asset.scope === "platform") return [t];
+    const b = base?.reportTemplates?.find((x) => x.id === t.id);
+    return b ? [cloneJson(b)] : [];
+  });
+  if (kept.length) def.reportTemplates = kept;
+  else delete def.reportTemplates;
 }
 
 /** The `when` of a path of a step, or undefined when the bundle has no such path. */

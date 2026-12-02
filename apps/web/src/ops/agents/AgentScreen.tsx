@@ -63,6 +63,7 @@ import { OperationPanel, ServicePanel } from "./OperationPanel";
 import { OverviewTab } from "./OverviewTab";
 import { PricePanel } from "./PricePanel";
 import { type Prefetch, prefetchWorkflowTab, useIntent } from "./prefetch";
+import { ReportTemplatesPart } from "./ReportTemplatesPart";
 import { RunsTab } from "./RunsTab";
 import { TestsTab } from "./TestsTab";
 import { detailMessages, errorText, Notice, notifyAgentsChanged, plural, useAction } from "./ui";
@@ -1116,7 +1117,8 @@ type SettingsPart =
   | "people"
   | "area"
   | "price"
-  | "definition";
+  | "definition"
+  | "reports";
 
 /**
  * Settings in three groups, picked from a menu at its side (owner, 2026-11-29): to read (About, the
@@ -1192,6 +1194,7 @@ function SettingsTab({
             label: "Definition",
             hint: "Identity, instructions, skills, budgets",
           },
+          { id: "reports", label: "Report templates", hint: "Excel and HTML reports it fills" },
         ],
       },
     ] as { label: string; parts: Part[] }[]
@@ -1271,6 +1274,16 @@ function SettingsTab({
             </PartHeader>
             <PricePanel agent={agent} />
           </div>
+        ) : part === "reports" ? (
+          <ReportTemplatesPart
+            agent={agent}
+            latest={detail.latest !== null}
+            bundle={(() => {
+              const parsed = detail.latest ? parseBundle(detail.latest) : null;
+              return parsed?.ok ? parsed.bundle : null;
+            })()}
+            onChanged={onChanged}
+          />
         ) : (
           <DefinitionPart agent={agent} detail={detail} skills={skills} onChanged={onChanged} />
         )}
