@@ -97,6 +97,26 @@ describe("conferAi", () => {
     expect(String(model.requests[0]?.system)).toContain("calling the `finish` tool exactly once");
   });
 
+  it("records its model call even when the step's usage write fails: it was billed", async () => {
+    const d = deps(new FakeModel([finish({ verdict: "agree", note: "They add up." })]));
+    (d.ports as { log: unknown }).log = {
+      addUsage: async () => {
+        throw new Error("the step's row is locked");
+      },
+    };
+    const calls = capture(d);
+    // The failed write still ends the check (as unsure), but the call's own row is written.
+    const out = await conferAi(
+      d,
+      request({
+        run: { id: "0195f1a2-0000-7000-8000-0000000000b1", tenantId: "t1", agentVersionId: "v1" },
+        stepRunId: "0195f1a2-0000-7000-8000-0000000000b2",
+      }),
+    );
+    expect(out.verdict).toBe("unsure");
+    expect(calls).toEqual([expect.objectContaining({ action: "check", agentVersionId: "v1" })]);
+  });
+
   it("records its model call on the step as a check (§1.115)", async () => {
     const d = deps(new FakeModel([finish({ verdict: "agree", note: "They add up." })]));
     const calls = capture(d);

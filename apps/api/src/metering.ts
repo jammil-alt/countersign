@@ -7,6 +7,7 @@
 // texts and calls; rows marked `ours` are the back office's and the platform's, shown on Usage as
 // their own lines and never in a client's usage or bill.
 
+import type { ModelCallPort } from "@countersign/agents";
 import { BANKFEED_CONNECTOR_ID } from "@countersign/connectors";
 import { Decimal, type MeteredMeasure, type MeterSource } from "@countersign/core";
 import { connection, type Db, meteredUsage, type Tx, withOperator } from "@countersign/db";
@@ -58,6 +59,7 @@ export async function meter(tx: Tx, input: MeterInput): Promise<void> {
 /** Where the back office's own model calls are recorded (`metered_usage.source`, always ours). */
 export type BackOfficeModelSource = Extract<
   MeterSource,
+  | "reggie"
   | "reggie_read"
   | "reshape"
   | "dev_queue"
@@ -69,6 +71,8 @@ export type BackOfficeModelSource = Extract<
   | "item_summaries"
   | "dictation"
   | "background_read"
+  | "testbench"
+  | "interviews"
 >;
 
 /** One model call's cost as the ledger keeps it: fresh input, output and the cache apart. */
@@ -166,13 +170,32 @@ export function meteredLlm(
   input: { transport: LlmTransport; tenantId: string | null; source: BackOfficeModelSource },
 ): { llm: LlmClient; settled(): void; calls: readonly LlmCallRecord[] } {
   const calls: LlmCallRecord[] = [];
-  let from = 0;
-  let deferred = false;
-  const key = `${input.source}:${crypto.randomUUID()}`;
+  const meter = deferredMeter(deps, input);
   const llm = createLlmClient({
     transport: input.transport,
     onCall: (record) => {
       calls.push(record);
+      meter.add(record);
+    },
+  });
+  return { llm, calls, settled: meter.settled };
+}
+
+/**
+ * Calls handed in as they are made, recorded as ours once the request ends in a transaction of
+ * its own (as `meteredLlm`'s are); `settled()` says the calls so far are recorded elsewhere.
+ */
+export function deferredMeter(
+  deps: MeterDeps,
+  input: { tenantId: string | null; source: BackOfficeModelSource },
+): { add(call: LlmCallRecord | ModelCost): void; settled(): void } {
+  const calls: (LlmCallRecord | ModelCost)[] = [];
+  let from = 0;
+  let deferred = false;
+  const key = `${input.source}:${crypto.randomUUID()}`;
+  return {
+    add(call) {
+      calls.push(call);
       if (deferred) return;
       deferred = true;
       deps.defer(async () => {
@@ -184,12 +207,26 @@ export function meteredLlm(
         );
       });
     },
-  });
-  return {
-    llm,
-    calls,
     settled: () => {
       from = calls.length;
+    },
+  };
+}
+
+/**
+ * The test bench's model calls (skill test cases, a Loop's try, the Builder's skill try), handed
+ * to `add` as each returns: the bench writes nothing of its own, and its calls are ours. The cache
+ * is counted in `tokensIn`, as a run's call row keeps it.
+ */
+export function benchModelCalls(add: (call: ModelCost) => void): ModelCallPort {
+  return {
+    async record(_tenantId, call) {
+      add({
+        model: call.model,
+        tokensIn: call.tokensIn,
+        tokensOut: call.tokensOut,
+        costUsd: call.costUsd,
+      });
     },
   };
 }

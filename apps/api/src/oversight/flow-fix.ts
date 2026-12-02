@@ -393,27 +393,31 @@ async function draftFix(
   const onCall = async (call: LlmCallRecord, exchange: LlmExchange) => {
     // The Builder's calls are the owner's: the run's cost, on the draft's own row.
     const usage = call.usage;
-    await runtime.ports.log.addUsage(
-      tenantId,
-      { runId: info.id, stepRunId: req.stepRunId },
-      {
-        costUsd: new Decimal(call.costUsd ?? "0").toFixed(6),
-        tokensIn: usage.inputTokens + usage.cacheWriteTokens + usage.cacheReadTokens,
-        tokensOut: usage.outputTokens,
-      },
-    );
-    await recordModelCall(
-      runtime.ports.modelCalls,
-      tenantId,
-      {
-        runId: info.id,
-        stepRunId: req.stepRunId,
-        agentVersionId: fixed.agentVersionId,
-        action: "oversight",
-      },
-      call,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await runtime.ports.log.addUsage(
+        tenantId,
+        { runId: info.id, stepRunId: req.stepRunId },
+        {
+          costUsd: new Decimal(call.costUsd ?? "0").toFixed(6),
+          tokensIn: usage.inputTokens + usage.cacheWriteTokens + usage.cacheReadTokens,
+          tokensOut: usage.outputTokens,
+        },
+      );
+    } finally {
+      await recordModelCall(
+        runtime.ports.modelCalls,
+        tenantId,
+        {
+          runId: info.id,
+          stepRunId: req.stepRunId,
+          agentVersionId: fixed.agentVersionId,
+          action: "oversight",
+        },
+        call,
+        exchange,
+      );
+    }
   };
   // DECISION: one round, no shortlist: a fix is a small change to the bundle the Builder is shown
   // whole, and a run's owner keeps its model calls few.

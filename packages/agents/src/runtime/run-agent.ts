@@ -1029,25 +1029,29 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     tokensIn += inTokens;
     tokensOut += record.usage.outputTokens;
     // Written as each call returns, failures included (ARCHITECTURE §13).
-    await log.addUsage(
-      input.tenantId,
-      { runId: input.runId, stepRunId },
-      { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
-    );
-    // v0.12 W1-E: the call itself, with its request and answer (ARCHITECTURE §10.10).
-    await recordModelCall(
-      deps.ports.modelCalls,
-      input.tenantId,
-      {
-        runId: input.runId,
-        stepRunId,
-        agentVersionId: input.agentVersionId,
-        action: "agent_turn",
-        governance: governance.read,
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await log.addUsage(
+        input.tenantId,
+        { runId: input.runId, stepRunId },
+        { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      // v0.12 W1-E: the call itself, with its request and answer (ARCHITECTURE §10.10).
+      await recordModelCall(
+        deps.ports.modelCalls,
+        input.tenantId,
+        {
+          runId: input.runId,
+          stepRunId,
+          agentVersionId: input.agentVersionId,
+          action: "agent_turn",
+          governance: governance.read,
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
 
