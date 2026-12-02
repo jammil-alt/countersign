@@ -750,6 +750,8 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Single-use Sandbox upload links** (2026-12-02, #946): the MCP server's upload link works for 15
+  minutes, more than once; one use each would narrow it, though it only writes quiet test files.
 - **Read a very long service invoice in parts** (2026-12-02, #945): Read a service invoice answers in
   up to 64,000 tokens, about 150 work orders; a longer invoice would need reading by page range and
   joining the readings.

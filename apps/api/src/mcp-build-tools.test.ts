@@ -322,6 +322,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "build_tests",
       "build_try",
       "sandbox_upload",
+      "sandbox_upload_link",
       "build_stop",
       "agents_list",
       "agent_steps",
@@ -385,6 +386,35 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       files: [{ filename: "x.pdf", contentBase64: "not base64!" }],
     });
     expect(bad.isError).toBe(true);
+
+    // Owner, 2026-12-02: a file too large for base64 in a call goes to a link, as it is.
+    const link = (await ok("sandbox_upload_link", { client: H.B.tenantId })).data() as {
+      url: string;
+    };
+    const path = new URL(link.url).pathname;
+    const post = (to: string) => {
+      const form = new FormData();
+      form.append(
+        "files",
+        new File(["%PDF-1.4\n2 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"], "rts-240871.pdf", {
+          type: "application/pdf",
+        }),
+      );
+      return H.app.request(to, { method: "POST", body: form }, H.env);
+    };
+    const res = await post(path);
+    expect(res.status).toBe(200);
+    const posted = ((await res.json()) as { results: { document: { id: string } | null }[] })
+      .results;
+    const linked = posted[0]?.document?.id as string;
+    const [stored] = await H.t.db.select().from(document).where(eq(document.id, linked));
+    expect(stored).toMatchObject({ tenantId: H.B.tenantId, mimeType: "application/pdf" });
+    expect(stored?.meta).toMatchObject({ via: "try" });
+    // A changed link opens nothing, and a real client gets no link.
+    expect((await post(`${path.slice(0, -2)}xx`)).status).toBe(404);
+    const realLink = await tool("sandbox_upload_link", { client: H.A.tenantId });
+    expect(realLink.isError).toBe(true);
+    expect(realLink.text).toContain("not_sandbox");
   });
 
   it("builds an agent with the Builder: start, draft, a proposal agreed, its steps read", async () => {
