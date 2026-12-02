@@ -48,13 +48,16 @@ export async function homeOwners(
 
   const owners: HomeOwner[] = [];
   for (const o of rows.sort((a, b) => order(a.area) - order(b.area))) {
-    const ids = processes.filter((p) => p.area === o.area).map((p) => p.agentId);
+    const mine = processes.filter((p) => p.area === o.area);
+    const ids = mine.map((p) => p.agentId);
+    const agents = mine.map((p) => ({ id: p.agentId, name: p.name }));
     if (ids.length === 0) {
       owners.push({
         id: o.id,
         name: o.name,
         area: o.area,
         processes: 0,
+        agents,
         health: "working",
         runs: 0,
         corrected: 0,
@@ -113,6 +116,7 @@ export async function homeOwners(
       name: o.name,
       area: o.area,
       processes: ids.length,
+      agents,
       health: waiting ? "needs_you" : paused ? "paused" : "working",
       runs: runIds.length,
       corrected: decisions.filter((d) => d.action === "retry_with" || d.action === "retry").length,

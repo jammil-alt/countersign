@@ -24,13 +24,15 @@ import { useApi, useApiClient, useApiStore } from "../../api/useApi";
 import type { PlainKey } from "../../i18n/catalog";
 import { type I18n, useI18n } from "../../i18n/i18n";
 import { itemTitle } from "../../inbox/titles";
-import { shortTime } from "../../runs/format";
+import { fullTime, lastRunWords, shortTime } from "../../runs/format";
 import { usePoll } from "../../runs/usePoll";
 import { useAssignedAgents, useSession } from "../../session/session";
 import { ActivityRow } from "../../ui/activity";
 import { AgentBadge, PersonBadge } from "../../ui/badges";
+import { Clamp } from "../../ui/Clamp";
 import { Delta, hasRuns, KpiStrip, Sparkline, StatTile } from "../../ui/figures";
 import { Field, TextArea, TextInput } from "../../ui/forms";
+import { Icon } from "../../ui/icons";
 import { Columns, Loaded, Page, PageGrid, Section } from "../../ui/page";
 import {
   Badge,
@@ -44,8 +46,9 @@ import {
   PageHeader,
   Tag,
 } from "../../ui/primitives";
+import { SideSheet } from "../../ui/sheet";
 import { Skeleton, SkeletonCard, SkeletonStats } from "../../ui/skeleton";
-import { type ChipState, StatusChip } from "../../ui/status";
+import { type ChipState, RunningCue, StatusChip } from "../../ui/status";
 import { longDay, partOfDay, sameDay, stageWord } from "../agentState";
 import { INBOX_COUNT_POLL_MS, useRefreshInboxCount } from "../inboxCount";
 import { PORTAL_PATHS } from "../paths";
@@ -192,7 +195,9 @@ export function HomeScreen() {
           )
         }
       >
-        {data && data.owners.length > 0 ? <Owners owners={data.owners} /> : null}
+        {data && data.owners.length > 0 ? (
+          <Owners owners={data.owners} services={data.services} />
+        ) : null}
         <Section title={t("home.agents")} testId="home-agents">
           <Loaded state={table} skeleton={<AgentsSkeleton />}>
             {(d) => <Agents services={d.services} access={access.data} />}
@@ -887,9 +892,14 @@ function FindingRow({ finding: f }: { finding: PortalFinding }) {
 const HEALTH_TONE = { working: "positive", needs_you: "warning", paused: "neutral" } as const;
 
 /** The client's area owners: who looks after what, how its week went, and Ask. */
-function Owners({ owners }: { owners: TableView["owners"] }) {
+function Owners({
+  owners,
+  services,
+}: {
+  owners: TableView["owners"];
+  services: readonly Service[];
+}) {
   const { t } = useI18n();
-  const panel = useSloanPanel();
   const session = useSession();
   // v0.19: the client admin may rename an owner (the one change a client makes to an agent).
   const isAdmin =
@@ -899,37 +909,151 @@ function Owners({ owners }: { owners: TableView["owners"] }) {
     <Section title={t("home.owners")} testId="home-owners">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {owners.map((o) => (
-          <Card key={o.id} testId={`home-owner-${o.area}`}>
-            <div className="flex items-center gap-3">
-              <AgentBadge name={o.name} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-ink">{o.name}</p>
-                {/* Owner feedback (2026-11-30): a name alone says nothing; say which area it
-                    looks after and what that covers, under the client's chosen name. */}
-                <p className="text-sm text-ink-muted" data-testid={`home-owner-covers-${o.area}`}>
-                  {t(`home.owner.covers.${o.area}`)}
-                </p>
-              </div>
-              <Badge tone={HEALTH_TONE[o.health]}>{t(`home.owner.health.${o.health}`)}</Badge>
-            </div>
-            <p className="mt-3 text-sm text-ink-muted">
-              {t("home.owner.week", { runs: o.runs, corrected: o.corrected })}
-            </p>
-            {o.last ? <p className="mt-1 text-sm text-ink">{o.last}</p> : null}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                data-testid={`home-owner-ask-${o.area}`}
-                onClick={() => panel.open({ ownerId: o.id })}
-              >
-                {t("home.owner.ask", { name: o.name })}
-              </Button>
-              {isAdmin ? <RenameOwner id={o.id} name={o.name} area={o.area} /> : null}
-            </div>
-          </Card>
+          <OwnerCard key={o.id} owner={o} services={services} isAdmin={isAdmin} />
         ))}
       </div>
     </Section>
+  );
+}
+
+/**
+ * An area owner as the back office's card shows it (owner, 2026-12-02): who it is and what it
+ * covers, each agent it watches with its last run and state in columns that line up, "Ask" with a
+ * chat icon, and, for the client admin, a gear opening its settings (its name) in a side sheet.
+ */
+function OwnerCard({
+  owner: o,
+  services,
+  isAdmin,
+}: {
+  owner: TableView["owners"][number];
+  services: readonly Service[];
+  isAdmin: boolean;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const panel = useSloanPanel();
+  const [settings, setSettings] = useState(false);
+  const when = {
+    time: (iso: string) => shortTime(iso, undefined, i18n),
+    days: (n: number) => t("home.owner.daysAgo", { count: n }),
+    weeks: (n: number) => t("home.owner.weeksAgo", { count: n }),
+  };
+  return (
+    <Card testId={`home-owner-${o.area}`}>
+      <div className="flex flex-col gap-3">
+        <div className="flex items-start gap-3">
+          <AgentBadge name={o.name} />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-ink">{o.name}</p>
+            {/* Owner feedback (2026-11-30): a name alone says nothing; say which area it
+                looks after and what that covers, under the client's chosen name. */}
+            <p className="text-sm text-ink-muted" data-testid={`home-owner-covers-${o.area}`}>
+              {t(`home.owner.covers.${o.area}`)}
+            </p>
+          </div>
+          <Badge tone={HEALTH_TONE[o.health]}>{t(`home.owner.health.${o.health}`)}</Badge>
+          {isAdmin ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="ds-btn--icon shrink-0"
+              aria-label={t("home.owner.settings", { name: o.name })}
+              aria-haspopup="dialog"
+              data-testid={`home-owner-settings-${o.area}`}
+              onClick={() => setSettings(true)}
+            >
+              <Icon name="settings" size={16} />
+            </Button>
+          ) : null}
+        </div>
+        {o.agents.length > 0 ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="eyebrow text-ink-muted">
+              {t("home.owner.supervises", { count: o.agents.length })}
+            </span>
+            <ul className="ui-runlist" data-testid={`home-owner-agents-${o.area}`}>
+              <li className="ui-runlist__head" aria-hidden="true">
+                <span />
+                <span />
+                <span>{t("home.owner.lastRun")}</span>
+                <span />
+                <span>{t("home.owner.status")}</span>
+              </li>
+              {o.agents.map((a) => {
+                const now = services.find((s) => s.id === a.id)?.now ?? null;
+                const chip = now ? runChip(now, t) : null;
+                return (
+                  <li key={a.id} data-testid={`home-owner-agent-${a.id}`}>
+                    <AgentBadge name={a.name} seed={a.id} size="sm" />
+                    <Link to={PORTAL_PATHS.agent(a.id)} className="ui-link truncate text-link">
+                      {a.name}
+                    </Link>
+                    <span className="ui-runlist__when">
+                      {now?.since ? (
+                        <Clamp lines={1} tip={fullTime(now.since)}>
+                          {lastRunWords(now.since, new Date(), when)}
+                        </Clamp>
+                      ) : (
+                        t("home.owner.noRuns")
+                      )}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {now?.status === "running" && chip ? <RunningCue label={chip.label} /> : null}
+                    </span>
+                    <span className="ui-runlist__state">
+                      {chip ? (
+                        <Link
+                          to={`${PORTAL_PATHS.runs}/${now?.runId ?? ""}`}
+                          className="no-underline"
+                        >
+                          <StatusChip state={chip.state} testId={`home-owner-agent-${a.id}-status`}>
+                            {chip.label}
+                          </StatusChip>
+                        </Link>
+                      ) : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+        <p className="text-sm text-ink-muted">
+          {t("home.owner.week", { runs: o.runs, corrected: o.corrected })}
+        </p>
+        {o.last ? <p className="text-sm text-ink">{o.last}</p> : null}
+        <div>
+          <Button
+            size="sm"
+            className="gap-1.5"
+            data-testid={`home-owner-ask-${o.area}`}
+            onClick={() => panel.open({ ownerId: o.id })}
+          >
+            <Icon name="message" size={16} />
+            {t("home.owner.ask", { name: o.name })}
+          </Button>
+        </div>
+      </div>
+      {settings ? (
+        <SideSheet
+          title={t("home.owner.settings", { name: o.name })}
+          onClose={() => setSettings(false)}
+          testId={`home-owner-sheet-${o.area}`}
+        >
+          <p className="text-sm text-ink-muted">{t(`home.owner.covers.${o.area}`)}</p>
+          <Field label={t("home.owner.name")}>
+            <RenameOwner
+              id={o.id}
+              name={o.name}
+              area={o.area}
+              open
+              onSaved={() => setSettings(false)}
+            />
+          </Field>
+        </SideSheet>
+      ) : null}
+    </Card>
   );
 }
 
@@ -985,11 +1109,24 @@ function QuickActions() {
 }
 
 /** The client admin's rename of an owner: 2 to 12 letters, not Sloan; the API says why not. */
-function RenameOwner({ id, name, area }: { id: string; name: string; area: string }) {
+function RenameOwner({
+  id,
+  name,
+  area,
+  open = false,
+  onSaved,
+}: {
+  id: string;
+  name: string;
+  area: string;
+  /** In the owner's settings sheet: the form at once, Cancel closing the sheet. */
+  open?: boolean;
+  onSaved?: () => void;
+}) {
   const { t } = useI18n();
   const api = useApiClient();
   const refresh = useApiStore();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(open);
   const [value, setValue] = useState(name);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
@@ -1011,8 +1148,9 @@ function RenameOwner({ id, name, area }: { id: string; name: string; area: strin
     setError(null);
     try {
       await api.call(apiRoutes.ownerRename, { params: { id }, body: { name: value.trim() } });
-      setEditing(false);
+      setEditing(open);
       refresh.clear();
+      onSaved?.();
     } catch (err) {
       setError(err);
     } finally {
@@ -1042,9 +1180,10 @@ function RenameOwner({ id, name, area }: { id: string; name: string; area: strin
         disabled={busy}
         data-testid={`home-owner-rename-cancel-${area}`}
         onClick={() => {
-          setEditing(false);
+          setEditing(open);
           setValue(name);
           setError(null);
+          if (open) onSaved?.();
         }}
       >
         {t("common.cancel")}

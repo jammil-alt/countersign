@@ -82,6 +82,7 @@ describe("FLOW: the portal", () => {
               name: "Pia",
               area: "purchasing",
               processes: 1,
+              agents: [],
               health: "working",
               runs: 0,
               corrected: 0,
@@ -98,15 +99,16 @@ describe("FLOW: the portal", () => {
       }),
       "GET /api/weekly": () => ({ table: null, weeks: [] }),
     });
-    await userEvent.click(await screen.findByTestId("home-owner-rename-purchasing"));
-    const card = screen.getByTestId("home-owner-purchasing");
-    expect(within(card).getByTestId("home-owner-rename-input-purchasing")).toBeInTheDocument();
-    // A Cancel closes the form and keeps "Pia".
-    await userEvent.type(within(card).getByTestId("home-owner-rename-input-purchasing"), "x");
-    await userEvent.click(within(card).getByRole("button", { name: /cancel/i }));
-    expect(within(card).queryByTestId("home-owner-rename-input-purchasing")).toBeNull();
-    await userEvent.click(within(card).getByTestId("home-owner-rename-purchasing"));
-    expect(within(card).getByTestId("home-owner-rename-input-purchasing")).toHaveValue("Pia");
+    // Owner, 2026-12-02: the rename is in the owner's settings, behind its gear.
+    await userEvent.click(await screen.findByTestId("home-owner-settings-purchasing"));
+    const sheet = await screen.findByTestId("home-owner-sheet-purchasing");
+    expect(within(sheet).getByTestId("home-owner-rename-input-purchasing")).toBeInTheDocument();
+    // A Cancel closes the settings and keeps "Pia".
+    await userEvent.type(within(sheet).getByTestId("home-owner-rename-input-purchasing"), "x");
+    await userEvent.click(within(sheet).getByRole("button", { name: /cancel/i }));
+    expect(screen.queryByTestId("home-owner-sheet-purchasing")).toBeNull();
+    await userEvent.click(screen.getByTestId("home-owner-settings-purchasing"));
+    expect(screen.getByTestId("home-owner-rename-input-purchasing")).toHaveValue("Pia");
   });
 
   it("(PLATFORM_QA FLOW-8) notification settings that fail to load say so, instead of vanishing", async () => {
