@@ -68,6 +68,7 @@ import {
   type RunContext,
   renderSummary,
   renderTemplate,
+  renderText,
   resolvePath,
   resolveTemplate,
   runErrorKey,
@@ -2957,7 +2958,7 @@ class Executor {
         if (n.when && !evaluateRules(n.when, scope)) {
           return { sent: false, ack: null, urgent: null, skipped: true };
         }
-        const text = renderTemplate(n.message, scope);
+        const text = renderText(n.message, scope);
         const sources = noticeSources(n.sources, scope);
         const channel = n.channel ?? "inbox";
         const id = await log.start({
@@ -3381,7 +3382,7 @@ class Executor {
     const view = personView(step);
     const deadline = step.deadline;
     const created = await this.runner.do(name, async () => {
-      const title = renderTemplate(step.title, frame.scope);
+      const title = renderText(step.title, frame.scope);
       const payload = resolveTemplate(step.payload, frame.scope);
       const stepRunId = await log.start({
         runId: run.id,
@@ -3431,7 +3432,7 @@ class Executor {
       const ask = this.personAsker(created.stepRunId, {
         stepId: step.id,
         name: step.name,
-        title: renderTemplate(step.title, frame.scope),
+        title: renderText(step.title, frame.scope),
         payload: resolveTemplate(step.payload, frame.scope),
         mode: step.mode,
         ...(step.choices ? { choices: step.choices } : {}),

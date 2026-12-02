@@ -141,6 +141,53 @@ export function renderTemplate(template: string, context: unknown): string {
 }
 
 /**
+ * A value as a person reads it: a record by its name, a list joined, other objects as "Label:
+ * value" pairs, never JSON. AP tests, 2026-12-02: the "lines left open" notice and a question
+ * shown to the client carried raw JSON.
+ */
+function readable(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) {
+    const parts = v.map(readable).filter((x) => x !== "");
+    return parts.join(v.some((x) => isPlainObject(x)) ? "; " : ", ");
+  }
+  if (isPlainObject(v)) {
+    for (const k of ["name", "label", "title", "description", "displayName"]) {
+      if (typeof v[k] === "string" && (v[k] as string).trim() !== "") return v[k] as string;
+    }
+    return Object.entries(v)
+      .filter(([k, x]) => x !== undefined && x !== null && x !== "" && !/(?:^id$|Id$|_id$)/.test(k))
+      .map(([k, x]) => `${labelOf(k)}: ${readable(x)}`)
+      .join(", ");
+  }
+  return String(v);
+}
+
+/** `unitPrice` → "Unit price". */
+function labelOf(key: string): string {
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
+ * Renders a template string as text a person reads (a notice, a question): as `renderTemplate`,
+ * but a list or a record reads by its names (`readable`), never as JSON.
+ */
+// DECISION: only text people read is rendered this way; a template that feeds a tool or a model
+// still gets JSON (`renderTemplate`), which they parse.
+export function renderText(template: string, context: unknown): string {
+  return parseTemplate(template)
+    .map((p) => (p.type === "text" ? p.text : readable(resolvePath(context, p.path))))
+    .join("");
+}
+
+/**
  * Resolves a templated value against a context. A string that is exactly one reference keeps the
  * referenced value's type (`"{{steps.a.output.lines}}"` gives the array); other strings render as
  * text; objects and arrays resolve recursively.
