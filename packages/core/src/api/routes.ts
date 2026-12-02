@@ -1605,6 +1605,30 @@ export const opsRoutes = {
     body: SandboxUploadJsonBody,
     response: z.object({ results: z.array(UploadResult) }),
   }),
+  // Owner, 2026-12-02: a test file reaches the Sandbox from the MCP server without its bytes in
+  // the model's call: sandbox_upload_link gives a link, and the file is posted to it as it is.
+  opsSandboxUploadLink: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/uploads/link",
+    auth: "session",
+    roles: OPS,
+    // Making a link changes nothing (posting to it does, audited there), so ops_call reaches it.
+    readOnly: true,
+    summary:
+      "A link to upload files to the Sandbox client for 15 minutes (multipart, field `files`), stored quietly as `for=try` does, as you (403 not_sandbox in any other client)",
+    params: IdParams,
+    response: z.object({ url: z.string(), expiresAt: z.string() }),
+  }),
+  sandboxLinkUpload: defineRoute({
+    method: "POST",
+    path: "/api/sandbox-uploads/:token",
+    auth: "public",
+    roles: [],
+    summary:
+      "Upload files through a Sandbox upload link (multipart, field `files`): stored quietly in the Sandbox, as `for=try` does; 404 for a link expired or forged",
+    params: z.object({ token: z.string().min(1).max(2000) }),
+    response: z.object({ results: z.array(UploadResult) }),
+  }),
   opsSandboxAuthorizeCallback: defineRoute({
     method: "POST",
     path: "/api/ops/connections/:connector/callback",

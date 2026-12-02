@@ -11,6 +11,7 @@ import { agreedPrices, vendorContracts } from "../contracts/store";
 import { contractOn } from "../pricing/contract";
 import { defineTool, type PackTool } from "../tools";
 import { checkServiceInvoice, type ServiceCheck } from "./audit";
+import { earlierWorkOrders, reviewedBefore } from "./history";
 import { ServiceCheckOut, ServiceInvoiceReading } from "./reading";
 
 const usd = (v: string, cur: string) =>
@@ -93,7 +94,7 @@ export const serviceInvoiceCheck = defineTool({
   id: "materials.service-invoice.check",
   entity: "contract",
   description:
-    "Checks a field-service invoice, read as its work orders, against the vendor's contract in effect on the invoice's date: labor at the agreed rate with the time multipliers each arrival earns (capped) for the hours its times allow, flat rates by equipment class, trips by zone and response, per-order fees, response premiums only when the window was met, prevailing wage only in its states, parts handling, and the per-order limit without a PO. Answers the whole invoice: each work order's facts, lines with what the contract allows, findings and corrected amount, with notes for accounts payable. Writes nothing.",
+    "Checks a field-service invoice, read as its work orders, against the vendor's contract in effect on the invoice's date: labor at the agreed rate with the time multipliers each arrival earns (capped) for the hours its times allow, flat rates by equipment class, trips by zone and response, per-order fees, response premiums only when the window was met, prevailing wage only in its states, parts handling, and the per-order limit without a PO; against the vendor's earlier invoices, a work order billed before and a repair replacing the same part on the same ATM inside the warranty are disputed at $0, and an invoice checked before is named (reviewedBefore). Answers the whole invoice: each work order's facts, lines with what the contract allows, findings and corrected amount, with notes for accounts payable. Writes nothing.",
   sideEffect: "none",
   summary: "{{counts.findings}} findings on {{counts.tickets}} work orders",
   input: z.object({
@@ -113,6 +114,8 @@ export const serviceInvoiceCheck = defineTool({
     /** What to send back to the vendor: the portions and each issue to correct. */
     vendorSubject: z.string(),
     vendorBody: z.string(),
+    /** When this vendor's invoice of the same number was checked before (sent again); else null. */
+    reviewedBefore: z.object({ at: z.string(), runId: z.string().nullable() }).nullable(),
     sources: z.array(z.string()),
   }),
   run: (input, ctx) =>
@@ -130,24 +133,32 @@ export const serviceInvoiceCheck = defineTool({
         throw new Error(`"${contract.name}" has no service schedule to check work orders against`);
       }
       const prices = await agreedPrices(tx, ctx.tenantId, [contract.id]);
-      const check = checkServiceInvoice(input.reading, {
-        id: contract.id,
-        name: contract.name,
-        currency: contract.currency,
-        netDays: contract.netDays,
-        terms: contract.serviceTerms,
-        rateRules: contract.rateRules,
-        multiplierCap: contract.multiplierCap,
-        prices: prices.map((p) => ({
-          vendorItemId: p.vendorItemId,
-          name: p.name,
-          sku: p.sku,
-          price: p.price,
-        })),
-      });
+      const number = input.reading.invoiceNumber;
+      const earlier = await earlierWorkOrders(tx, ctx.tenantId, vendorId, number);
+      const before = await reviewedBefore(tx, ctx.tenantId, vendorId, number, ctx.runId ?? null);
+      const check = checkServiceInvoice(
+        input.reading,
+        {
+          id: contract.id,
+          name: contract.name,
+          currency: contract.currency,
+          netDays: contract.netDays,
+          terms: contract.serviceTerms,
+          rateRules: contract.rateRules,
+          multiplierCap: contract.multiplierCap,
+          prices: prices.map((p) => ({
+            vendorItemId: p.vendorItemId,
+            name: p.name,
+            sku: p.sku,
+            price: p.price,
+          })),
+        },
+        earlier,
+      );
       return {
         vendorId,
         check,
+        reviewedBefore: before,
         ...serviceNotes(check),
         accepted: check.invoice.allowed,
         rejected: check.invoice.overbilled,

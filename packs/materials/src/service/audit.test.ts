@@ -82,11 +82,9 @@ describe("the work-order check", () => {
       allowed: "103.50",
       findings: [],
     });
-    // A second repair at the same Reno ATM within 60 days is noted for a person.
-    expect(at("RTS-WO-771160")?.findings.map((f) => f.code)).toEqual([
-      "ticket_total",
-      "possible_repeat",
-    ]);
+    // A second repair at the same Reno ATM within 60 days that replaces another part (paper after a
+    // printer head) isn't a warranty repeat (owner's answer key).
+    expect(at("RTS-WO-771160")?.findings.map((f) => f.code)).toEqual(["ticket_total"]);
   });
 
   it("holds a holiday and the cap, and says when times are missing", () => {
@@ -146,7 +144,7 @@ describe("the work-order check on a contract that works differently", () => {
       zip: "12207",
     },
     model: "SS84",
-    serial: "SN-1",
+    serial: `SN-${t.number}`,
     callReceived: "2026-06-03T08:00",
     arrived: "2026-06-03T09:00",
     departed: "2026-06-03T10:00",
@@ -302,6 +300,143 @@ describe("the work-order check on a contract that works differently", () => {
     ]);
   });
 
+  // Owner's test invoices (2026-12-02): Cobalt prints a work order's serial and city only, no
+  // street or model; the flat-rate line names the class, and the area fee was read as a trip.
+  it("checks a work order printed with its serial and city only", () => {
+    const bare = (t: Partial<ServiceTicket> & Pick<ServiceTicket, "number" | "lines">) =>
+      ticket({ model: "", site: { street: "", city: "Albany", state: "NY", zip: null }, ...t });
+    const r = check([
+      // PM in Albany: the class comes from its line, and the union surcharge is 18% of $185.
+      bare({
+        number: "PM2",
+        kind: "pm",
+        serial: "SN-PM",
+        lines: [
+          line(
+            "flat",
+            "Preventive maintenance flat rate - Financial class (incl. trip + 1.5 hr)",
+            "1",
+            "185.00",
+          ),
+          line("uplift", "Union labor surcharge 18% (NY)", "1", "33.30"),
+        ],
+      }),
+      // Savannah's area fee, read as a trip: a fee in its area, not a second trip.
+      bare({
+        number: "R1",
+        serial: "SN-A",
+        site: { street: "", city: "Savannah", state: "GA", zip: null },
+        lines: [
+          line("labor", "Labor - Standard hours", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("trip", "Extended service area fee", "1", "65.00"),
+        ],
+      }),
+      // Two repairs on other ATMs the same week: not repeats of each other.
+      bare({
+        number: "R2",
+        serial: "SN-B",
+        site: { street: "", city: "Savannah", state: "GA", zip: null },
+        lines: [
+          line("labor", "Labor - Standard hours", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+        ],
+      }),
+      // The same serial again within the warranty's days, with no part replaced: not a repeat.
+      bare({
+        number: "R3",
+        serial: "SN-B",
+        site: { street: "", city: "Savannah", state: "GA", zip: null },
+        callReceived: "2026-06-05T08:00",
+        arrived: "2026-06-05T09:00",
+        departed: "2026-06-05T10:00",
+        lines: [
+          line("labor", "Labor - Standard hours", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+        ],
+      }),
+    ]);
+    expect(codes(r)).toEqual([
+      ["PM2", []],
+      ["R1", []],
+      ["R2", []],
+      ["R3", []],
+    ]);
+    expect(r.tickets[0]?.facts.equipmentClass).toBe("Financial");
+    expect(r.tickets[1]?.lines[2]).toMatchObject({ charge: "fee", allowed: "65.00" });
+  });
+
+  // Owner, 2026-12-02 (answer key): against the vendor's earlier invoices, a work order billed
+  // again and a repair replacing the same part on the same ATM inside the warranty are $0.
+  it("disputes a work order billed before, and the same part replaced again in the warranty", () => {
+    const pad = (n: string, serial: string, day: string) =>
+      ticket({
+        number: n,
+        serial,
+        callReceived: `${day}T08:00`,
+        arrived: `${day}T09:00`,
+        departed: `${day}T10:00`,
+        lines: [
+          line("labor", "Labor", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
+          { ...line("part", "Encrypting PIN pad", "1", "400.00"), partNumber: "EPP-V6" },
+          line("handling", "Parts handling 12%", "1", "48.00"),
+        ],
+      });
+    const earlier = [
+      // Billed on CFT-0: the same work order again on this invoice is billed before.
+      {
+        workOrder: "W-1",
+        invoiceNumber: "CFT-0",
+        serviceDate: "2026-06-01",
+        kind: "repair",
+        serial: "SN-X",
+        site: {},
+        model: null,
+        parts: [],
+      },
+      // The PIN pad on SN-P 20 days before: replaced again is a warranty repeat.
+      {
+        workOrder: "W-0",
+        invoiceNumber: "CFT-0",
+        serviceDate: "2026-05-14",
+        kind: "repair",
+        serial: "SNP",
+        site: {},
+        model: null,
+        parts: ["eppv6"],
+      },
+    ];
+    const r = checkServiceInvoice(
+      {
+        vendorName: "Cobalt Field Technologies, Inc.",
+        invoiceNumber: "CFT-1",
+        invoiceDate: "2026-06-16",
+        paymentTerms: "Net 30",
+        currency: "USD",
+        total: "2006.10",
+        tickets: [
+          pad("W-1", "SN-X", "2026-06-03"),
+          pad("W-2", "SN-P", "2026-06-03"),
+          pad("W-3", "SN-Q", "2026-06-03"),
+        ],
+        sources: [],
+      } as ServiceInvoiceReading,
+      cobaltContract(),
+      earlier,
+    );
+    expect(codes(r)).toEqual([
+      ["W-1", [["billed_before", "668.70"]]],
+      ["W-2", [["warranty_repeat", "668.70"]]],
+      ["W-3", []],
+    ]);
+    expect(r.tickets[1]?.findings[0]?.title).toBe(
+      "W-2 replaces EPP-V6 on the same ATM as W-0 (invoice CFT-0), 20 days earlier",
+    );
+    expect(r.invoice).toMatchObject({ billed: "2006.10", allowed: "668.70" });
+  });
+
   it("asks for the serial, and refuses a work order billed twice", () => {
     const one = ticket({
       number: "D1",
@@ -312,7 +447,7 @@ describe("the work-order check on a contract that works differently", () => {
         line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
       ],
     });
-    const r = check([one, { ...one, serial: "SN-1" }]);
+    const r = check([one, { ...one, serial: "SN-D1" }]);
     expect(codes(r)).toEqual([
       ["D1", [["serial_missing", "0.00"]]],
       ["D1", [["duplicate_ticket", "220.70"]]],

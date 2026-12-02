@@ -25,6 +25,7 @@ import {
   purchaseRequestLine,
   quoteLine,
   quoteRequest,
+  serviceWorkOrder,
   vendorContract,
   vendorItem,
 } from "./schema";
@@ -108,6 +109,21 @@ describe.skipIf(!online)("materials tables (migration 0032)", () => {
       })
       .returning();
     if (!contract) throw new Error("no contract");
+    // §1.257 (0112): a work order the vendor billed, checked.
+    await t.db.insert(serviceWorkOrder).values({
+      tenantId: shop.tenantId,
+      vendorId,
+      invoiceNumber: "RTS-240871",
+      invoiceKey: "RTS240871",
+      workOrder: "RTS-WO-771610",
+      workOrderKey: "RTSWO771610",
+      kind: "repair",
+      serviceDate: "2026-10-10",
+      billed: "520.25",
+      allowed: "516.30",
+      payable: "516.30",
+      agentVersionId: shop.agentVersionId,
+    });
     await t.db
       .update(vendorItem)
       .set({

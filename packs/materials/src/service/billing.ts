@@ -13,6 +13,7 @@
 import { type Decimal, dec, jsonText } from "@countersign/core";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../tools";
+import { billedBeforeIn } from "./history";
 
 const Row = z.record(z.string(), z.unknown());
 
@@ -62,6 +63,7 @@ export interface BillingSettings {
   statusColumn: string;
   removedWords: string[];
   removedDateColumn: string;
+  leaseEndColumn: string;
 }
 
 /** What a plan covers: everything but damage, preventive maintenance only, or nothing. */
@@ -111,10 +113,14 @@ export function billingSettings(p: Readonly<Record<string, unknown>>): BillingSe
       .map((w) => w.trim().toLowerCase())
       .filter(Boolean),
     removedDateColumn: s(p.removed_date_column, "removed_date"),
+    leaseEndColumn: s(p.lease_end_column, "lease_end"),
   };
 }
 
-/** Why an asset's work isn't billed by rules: removed before the work, or a plan not listed. */
+/**
+ * Why an asset's work isn't billed by rules: removed before the work, its lease ended before the
+ * work, or a plan not listed.
+ */
 export function notBillable(
   item: Record<string, unknown>,
   row: Record<string, unknown>,
@@ -125,6 +131,12 @@ export function notBillable(
   const date = typeof item.serviceDate === "string" ? item.serviceDate : null;
   if (st.removedWords.some((w) => status.includes(w)) || (removed && date && removed <= date)) {
     return `the asset list has ${col(row, st.assetIdColumn) ?? "this ATM"} as removed${removed ? ` on ${removed}` : ""}`;
+  }
+  // DECISION (owner's answer key, 2026-12-02): work after a lease's end goes to a person, whatever
+  // the plan says: whether the lease, a renewal or the customer covers it isn't in the list.
+  const leaseEnd = col(row, st.leaseEndColumn);
+  if (leaseEnd && date && leaseEnd < date) {
+    return `the lease on ${col(row, st.assetIdColumn) ?? "this ATM"} ended on ${leaseEnd}, before the work on ${date}: who covers it is for a person`;
   }
   const plan = col(row, st.planColumn);
   if (plan && !st.plans.has(compact(plan))) {
@@ -320,6 +332,11 @@ export function billWorkOrders(
         a.workOrder.localeCompare(b.workOrder) ||
         a.category.localeCompare(b.category),
     );
+  return { lines, clients: clientsOf(lines), exceptions };
+}
+
+/** Each client's work orders and total, in the lines' order. */
+function clientsOf(lines: readonly BillingLine[]) {
   const byClient = new Map<
     string,
     { clientName: string | null; orders: Set<string>; total: Decimal }
@@ -334,16 +351,12 @@ export function billWorkOrders(
     c.total = c.total.plus(l.amount);
     byClient.set(l.clientId, c);
   }
-  return {
-    lines,
-    clients: [...byClient].map(([clientId, c]) => ({
-      clientId,
-      clientName: c.clientName,
-      workOrders: c.orders.size,
-      total: money(c.total),
-    })),
-    exceptions,
-  };
+  return [...byClient].map(([clientId, c]) => ({
+    clientId,
+    clientName: c.clientName,
+    workOrders: c.orders.size,
+    total: money(c.total),
+  }));
 }
 
 const BillingLineOut = z.object({
@@ -368,11 +381,34 @@ const BillingLineOut = z.object({
   amount: z.string(),
 });
 
+/** Takes out the work orders already billed: each goes to a person, with when and where. */
+export function alreadyBilled(
+  r: ReturnType<typeof billWorkOrders>,
+  done: ReadonlyMap<string, { invoiceNumber: string; at: string }>,
+): ReturnType<typeof billWorkOrders> {
+  const key = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const lines = r.lines.filter((l) => !done.has(key(l.workOrder)));
+  const exceptions = [...r.exceptions];
+  const seen = new Set<string>();
+  for (const l of r.lines) {
+    const d = done.get(key(l.workOrder));
+    if (!d || seen.has(l.workOrder)) continue;
+    seen.add(l.workOrder);
+    exceptions.push({
+      workOrder: l.workOrder,
+      reason: `already billed to ${l.clientId} on ${d.at.slice(0, 10)}, from invoice ${d.invoiceNumber}`,
+      item: { number: l.workOrder },
+      candidates: [],
+    });
+  }
+  return { lines, clients: clientsOf(lines), exceptions };
+}
+
 export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
   description:
-    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a plan not listed, twins that bill differently). Writes nothing.",
+    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, twins that bill differently). Writes nothing.",
   sideEffect: "none",
   summary: "{{lines.length}} lines for {{clients.length}} clients",
   input: z.object({
@@ -391,6 +427,8 @@ export const billWorkOrdersTool = defineTool({
       .max(10_000)
       .default([])
       .describe("Match to a table's unmatched: billed when every candidate row bills the same"),
+    /** The vendor: its work orders already billed to a customer are left to a person. */
+    vendorId: z.uuid().nullable().optional(),
   }),
   output: z.object({
     lines: z.array(BillingLineOut),
@@ -411,8 +449,18 @@ export const billWorkOrdersTool = defineTool({
       }),
     ),
   }),
-  run: async (input, ctx) =>
-    billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched),
+  run: async (input, ctx) => {
+    const r = billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched);
+    if (!input.vendorId) return r;
+    // Owner, 2026-12-02: a work order is billed to a customer once.
+    const done = await billedBeforeIn(
+      ctx,
+      input.vendorId,
+      r.lines.map((l) => l.workOrder),
+    );
+    if (done.size === 0) return r;
+    return alreadyBilled(r, done);
+  },
 });
 
 export const BILLING_TOOLS: readonly PackTool[] = [billWorkOrdersTool];

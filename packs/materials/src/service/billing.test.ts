@@ -93,6 +93,30 @@ describe("billing by maintenance plan", () => {
     ]);
   });
 
+  // Owner's answer key (2026-12-02): work after a lease's end is a person's call.
+  it("leaves work after a lease ended to a person", () => {
+    const r = billWorkOrders(
+      [
+        {
+          item: wo("ENDED", "repair"),
+          row: asset("A9", "Full-Service Lease", { lease_end: "2026-09-09" }),
+        },
+        {
+          item: wo("RUNNING", "repair"),
+          row: asset("A10", "Full-Service Lease", { lease_end: "2028-09-09" }),
+        },
+      ],
+      st,
+    );
+    expect(r.exceptions.map((e) => [e.workOrder, e.reason])).toEqual([
+      [
+        "ENDED",
+        "the lease on A9 ended on 2026-09-09, before the work on 2026-10-05: who covers it is for a person",
+      ],
+    ]);
+    expect(r.lines.map((l) => l.workOrder)).toEqual(["RUNNING", "RUNNING"]);
+  });
+
   it("bills twins that bill alike, naming both, and asks about twins that don't", () => {
     const twins = (rows: Record<string, string>[]) => ({
       item: wo("TWIN", "repair"),
