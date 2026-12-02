@@ -4,7 +4,7 @@
 
 import type { Category, StandardUom } from "../schema";
 import { type NormalizeOptions, normalize } from "./normalize";
-import { type Attributes, CATEGORY_SPECS, detectCategory } from "./parsers";
+import { type Attributes, CATEGORY_SPECS, detectCategory, keysOf } from "./parsers";
 
 export interface ParsedLine {
   normalized: string;
@@ -39,6 +39,7 @@ export function withCompleteness(
   parsedBy: ParsedLine["parsedBy"],
 ): ParsedLine {
   const spec = CATEGORY_SPECS[category];
+  spec.derive?.(attributes);
   const missing = spec.required(attributes).filter((k) => !attributes[k]);
   return {
     normalized,
@@ -54,7 +55,7 @@ export function withCompleteness(
 /** The key attributes a line states: what a candidate must contain (jsonb `@>`). */
 export function statedKeys(category: Category, attributes: Attributes): Attributes {
   const out: Attributes = {};
-  for (const k of CATEGORY_SPECS[category].keys) {
+  for (const k of keysOf(category, attributes)) {
     const v = attributes[k];
     if (v) out[k] = v;
   }
@@ -68,7 +69,10 @@ export function statedKeys(category: Category, attributes: Attributes): Attribut
 export function keySignature(category: Category, attributes: Attributes): string | null {
   const spec = CATEGORY_SPECS[category];
   if (spec.required(attributes).some((k) => !attributes[k])) return null;
-  return [category, ...spec.keys.map((k) => `${k}=${attributes[k] ?? "?"}`)].join("|");
+  return [
+    category,
+    ...keysOf(category, attributes).map((k) => `${k}=${attributes[k] ?? "?"}`),
+  ].join("|");
 }
 
 export interface KeyComparison {
@@ -124,13 +128,17 @@ export function compareKeys(
     oneSided: [],
     missingRequired: [],
   };
+  // Both sides' keys: a commodity and an exact item differ on `class` (a veto); an item keyed
+  // before classes existed states none, so it compares on its own keys as it always did.
+  const keys = new Set([...keysOf(a.category, a.attributes), ...keysOf(b.category, b.attributes)]);
   for (const k of spec.keys) {
+    if (!keys.has(k)) continue;
     const x = a.attributes[k];
     const y = b.attributes[k];
     const same =
       x && y && k === "model"
         ? modelKey(x) === modelKey(y)
-        : x && y && k === "size"
+        : x && y && (k === "size" || k === "length" || k === "diameter")
           ? sizeKey(x) === sizeKey(y)
           : x === y;
     if (x && y) (same ? out.equal : out.differ).push(k);
@@ -196,3 +204,23 @@ export function canonicalName(
   }
   return name;
 }
+
+/**
+ * Words that make a line a charge, not goods we compare (owner, 2026-12-02): freight, delivery,
+ * shipping, fuel and other surcharges, fees, handling, discounts, rebates, credits, returns,
+ * refunds, tax and restocking. Such a line is never a master item, a vendor item or a price.
+ */
+// DECISION: read from the line's words (and, for a bill, its QuickBooks item and account names);
+// this replaces the 2026-12-01 rule that freight and fees go to the master data.
+const NOT_COMPARABLE =
+  /\b(freight|deliver(?:y|ies)|shipping|fuel|surcharges?|fees?|handling|discounts?|rebates?|credits?|returns?|refunds?|(?:sales\s+)?tax(?:es)?|gst|hst|vat|restocking)\b/i;
+
+/** The word that makes this text a charge rather than goods, or null. */
+export function notComparable(...texts: readonly (string | null | undefined)[]): string | null {
+  const m = NOT_COMPARABLE.exec(texts.filter(Boolean).join(" "));
+  return m?.[1] ? m[1].toLowerCase() : null;
+}
+
+/** Why such a line is left out, for an answer or an error. */
+export const notComparableReason = (word: string) =>
+  `"${word}" is a charge, not goods we compare: it is left out of the master items, vendor items and prices`;

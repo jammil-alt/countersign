@@ -29,7 +29,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
   let northline: string;
   let bb: string;
   let oak: string;
-  let freight: string;
+  let rental: string;
   let bill145: string;
 
   const run = async (input: unknown, shop: ShopFixture = A, mode: "live" | "test" = "live") =>
@@ -82,7 +82,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     // neither matches a bill line (DQ-003).
     bb = await masterItem(A, "3/4 BB/BB BALTIC BIRCH 5X5");
     oak = await masterItem(A, "4/4 RED OAK FAS");
-    freight = await masterItem(A, "FREIGHT DELIVERY");
+    rental = await masterItem(A, "FORKLIFT RENTAL");
     await t.db.insert(vendorItem).values({
       tenantId: A.tenantId,
       vendorId: northline,
@@ -105,7 +105,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         },
         // No description: the item's name is read instead.
         { id: "2", item: "4/4 RED OAK FAS", qty: 250, unitPrice: 4.85 },
-        { id: "3", account: "Freight", description: "Delivery", amount: 85 },
+        { id: "3", account: "Equipment rental", description: "Forklift rental", amount: 85 },
         { id: "4", item: "Misc", description: "SHOP SUPPLIES", qty: 1, unitPrice: 14.99 },
         // No QuickBooks item at all.
         { id: "5", item: "", itemId: null, description: "EDGE BANDING", qty: 2, unitPrice: 5 },
@@ -202,10 +202,10 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     // The account line: its amount and its account, no quantity or unit price.
     expect(r.newItemLines[2]).toMatchObject({
       lineRef: `${bill145}:3`,
-      description: "Delivery",
+      description: "Forklift rental",
       qboItemId: null,
       qboAccountId: "7",
-      qboAccountName: "Freight",
+      qboAccountName: "Equipment rental",
       qty: null,
       unitPrice: null,
       amount: "85.0000",
@@ -213,7 +213,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     expect(r.newItemLines.map((l: J) => [l.description, l.qboItemId])).toEqual([
       ["3/4 BB/BB BALTIC BIRCH 5X5", "10"],
       ["4/4 RED OAK FAS", "11"],
-      ["Delivery", null],
+      ["Forklift rental", null],
       ["SHOP SUPPLIES", "13"],
       ["EDGE BANDING", null],
       ["3/4 BB/BB BALTIC BIRCH 5X5", "10"],
@@ -234,7 +234,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         { lineRef: `${bill145}:1`, catalogItemId: bb },
         { lineRef: `${bill145}:2`, catalogItemId: oak },
         { lineRef: `${bill145}:5`, catalogItemId: oak },
-        { lineRef: `${bill145}:3`, catalogItemId: freight },
+        { lineRef: `${bill145}:3`, catalogItemId: rental },
         // Not answered (the Master item manager keeps every entry): skipped, extra fields too.
         { lineRef: `${bill145}:4`, catalogItemId: "", description: "SHOP SUPPLIES" },
         { lineRef: `${bill145}:4`, catalogItemId: null },
@@ -270,14 +270,14 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         // No QuickBooks item: recorded with no vendor item.
         ["5", oak, "5.0000", null],
         // The account line: its amount, as one standard unit, with no vendor item.
-        ["3", freight, "85.0000", null],
+        ["3", rental, "85.0000", null],
       ].sort(),
     );
     expect(rows.find((p) => p.rawLineId === "3")).toMatchObject({
       qtyStd: "1.0000",
       ext: expect.objectContaining({
         amountOnly: true,
-        account: { id: "7", name: "Freight" },
+        account: { id: "7", name: "Equipment rental" },
       }),
     });
     for (const p of rows) {
@@ -416,8 +416,9 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
   });
 
   // AP tests, 2026-12-02: a bill's discount and tax went to the Master item manager and became
-  // master items ("Promotional discount").
-  it("leaves a bill's returns, discounts and tax out of what it lists, and keeps freight", async () => {
+  // master items ("Promotional discount"). Owner, 2026-12-02: freight, delivery, surcharges and
+  // fees are charges too, on an item line as on an account line.
+  it("leaves a bill's charges out of what it lists: returns, discounts, tax, freight and fees", async () => {
     const G = await insertShop(t.db, "Millwork G");
     const vendorId = await G.vendor("Pecan Grove Fasteners");
     await G.qboBill({
@@ -437,16 +438,15 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
         { id: "3", account: "Sales tax payable", description: "Sales tax", amount: 0.99 },
         { id: "4", account: "Supplies", description: "Return RMA 2207", amount: -15 },
         { id: "5", account: "Freight", description: "Delivery", amount: 25 },
+        { id: "6", item: "Freight", description: "Fuel surcharge", qty: 1, unitPrice: 9 },
+        { id: "7", account: "Supplies", description: "Small order fee", amount: 10 },
       ],
     });
     const listed = await run({ from: "2026-08-01", to: "2026-08-31", listOnly: true }, G);
-    expect(listed.unrecordedBills).toMatchObject([{ qboId: "5521", lineCount: 2 }]);
+    expect(listed.unrecordedBills).toMatchObject([{ qboId: "5521", lineCount: 1 }]);
     const r = await run({ from: "2026-08-01", to: "2026-08-31" }, G);
-    expect(r).toMatchObject({ lines: 5, skipped: 3, newItemLineCount: 2 });
-    expect(r.newItemLines.map((l: J) => l.description)).toEqual([
-      "#8 X 1-1/4 WOOD SCREW",
-      "Delivery",
-    ]);
+    expect(r).toMatchObject({ lines: 7, skipped: 6, newItemLineCount: 1 });
+    expect(r.newItemLines.map((l: J) => l.description)).toEqual(["#8 X 1-1/4 WOOD SCREW"]);
   });
 
   // AP tests, 2026-12-02 (nightly run 01a23521): Northline's bill 20577 carries its invoice 20601
@@ -540,7 +540,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
       date: "2026-08-05",
       lines: [
         { ...line, qty: 4, unitPrice: 63 },
-        { id: "2", account: "Freight", description: "Delivery", amount: 40 },
+        { id: "2", account: "Shop supplies", description: "Sanding discs", amount: 40 },
       ],
     });
     const attached = await D.invoiceDoc(vendorId, [], { unlinked: true });

@@ -297,6 +297,7 @@ describe("hardware", () => {
       kind: "screw",
       model: "sds25600",
       size: "1/4x6",
+      class: "exact",
     });
     expect(
       parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
@@ -305,7 +306,11 @@ describe("hardware", () => {
     expect(bolt.category).toBe("hardware");
     expect(bolt.attributes).toMatchObject({ kind: "anchor", model: "stb23850", size: "3/8x5" });
     // With no other model, the size stays the model, as items already keyed on it read.
-    expect(parseLine("1/4 X 6 SDS SCREW").attributes).toEqual({ kind: "screw", model: "14x6" });
+    expect(parseLine("1/4 X 6 SDS SCREW").attributes).toEqual({
+      kind: "screw",
+      model: "14x6",
+      class: "exact",
+    });
   });
 
   it.each([
@@ -361,16 +366,16 @@ describe("finishes and adhesives (basic)", () => {
   it.each([
     [
       "TITEBOND II PREMIUM WOOD GLUE 1 GAL",
-      { kind: "adhesive", brand: "titebond", product: "2 premium", container: "1 gallon" },
+      { kind: "glue", type: "type_2", brand: "titebond", container: "1 gallon" },
     ],
-    ["Titebond 2 Premium Wood Glue - Gallon", { brand: "titebond", product: "2 premium" }],
+    ["Titebond 2 Premium Wood Glue - Gallon", { kind: "glue", type: "type_2", brand: "titebond" }],
     [
       "ML CAMPBELL MAGNAMAX 35 SHEEN 5 GAL",
       { brand: "ml_campbell", product: "magnamax", sheen: "35_sheen", container: "5 gallon" },
     ],
     [
       "SHERWIN WILLIAMS KEM AQUA SATIN LACQUER QT",
-      { brand: "sherwin_williams", sheen: "satin", kind: "finish" },
+      { brand: "sherwin_williams", sheen: "satin", kind: "lacquer" },
     ],
   ])("%s", (raw, expected) => {
     const parsed = parseLine(raw);
@@ -418,5 +423,90 @@ describe("key attributes", () => {
     expect(p.category).toBe("other");
     expect(p.complete).toBe(false);
     expect(scorePair(p, p).confidence).toBeLessThan(0.9);
+  });
+});
+
+// Owner, 2026-12-02: kinds that can be swapped between makers are keyed by what makes two the
+// same; kinds where one maker's product differs from another's stay keyed by maker and model.
+describe("commodity and brand-matters kinds", () => {
+  const sig = (raw: string) => {
+    const p = parseLine(raw);
+    return keySignature(p.category, p.attributes);
+  };
+
+  it.each([
+    [
+      "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC BX/100",
+      { class: "commodity", kind: "screw", gauge: "8", length: "1-1/4in", head: "pan" },
+    ],
+    ["#10 FLAT HEAD PHILLIPS SCREW 2IN", { gauge: "10", length: "2in", drive: "phillips" }],
+    ["5MM SHELF PIN NICKEL", { class: "commodity", kind: "shelf_pin", diameter: "5mm" }],
+    ["SPOON SHELF SUPPORT 1/4 BRASS", { kind: "shelf_pin", diameter: "1/4in", style: "spoon" }],
+    ["3/8 X 2 FLUTED DOWEL PINS", { kind: "dowel", diameter: "3/8in", length: "2in" }],
+    ["15MM CAM LOCK ZINC", { kind: "cam_lock", diameter: "15mm", finish: "zinc" }],
+    ["BAR PULL 128MM MATTE BLACK", { class: "commodity", kind: "pull", size: "128mm" }],
+  ])("%s is a commodity", (raw, expected) => {
+    const p = parseLine(raw);
+    expect(p.category).toBe("hardware");
+    expect(p.attributes).toMatchObject(expected);
+    expect(p.complete).toBe(true);
+  });
+
+  it.each([
+    ["BLUM 71B3550 CLIP TOP HINGE", "hinge"],
+    ["SIMPSON SDS25600 STRUCTURAL SCREW 1/4 X 6", "screw"],
+    ["GRK RSS 5/16 X 4 STRUCTURAL SCREW", "screw"],
+    ["REV-A-SHELF 4WCTM-18DM2 WASTE CONTAINER", "waste_container"],
+    ["AMEROCK BP53010SN PULL 3IN SATIN NICKEL", "pull"],
+  ])("%s keeps its maker's model as its key", (raw, kind) => {
+    const p = parseLine(raw);
+    expect(p.attributes).toMatchObject({ class: "exact", kind });
+    expect(keySignature(p.category, p.attributes)).toContain("model=");
+  });
+
+  it("keys a commodity without its brand, which it keeps", () => {
+    const kreg = parseLine("KREG #8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC");
+    expect(kreg.attributes.brand).toBe("kreg");
+    expect(sig("KREG #8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC")).toBe(
+      sig('Screw, pan head, sq drive, #8 x 1-1/4", zinc, 100/box'),
+    );
+    expect(sig("#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC")).not.toContain("brand");
+  });
+
+  it("never matches a commodity with a brand-matters item", () => {
+    const score = scorePair(
+      parseLine("#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC"),
+      parseLine("SIMPSON SDS25600 STRUCTURAL SCREW 1/4 X 6"),
+    );
+    expect(score.confidence).toBe(0);
+  });
+
+  it.each([
+    ["LACQUER PRE-CATALYZED 35 SHEEN 5 GALLON", { kind: "lacquer", type: "pre_catalyzed" }],
+    ["CONVERSION VARNISH 20 SHEEN", { kind: "varnish", type: "conversion" }],
+    ["VINYL SANDING SEALER 5 GAL", { kind: "sealer", type: "vinyl" }],
+    ["LACQUER THINNER 5 GAL", { kind: "thinner", type: "lacquer" }],
+    ["MINWAX WIPING STAIN EARLY AMERICAN 1 QUART", { kind: "stain", colour: "early_american" }],
+    ["TITEBOND III ULTIMATE WOOD GLUE GALLON", { kind: "glue", type: "type_1" }],
+  ])("%s is keyed as a commodity finish", (raw, expected) => {
+    const p = parseLine(raw);
+    expect(p.category).toBe("finishes");
+    expect(p.attributes).toMatchObject(expected);
+    expect(p.complete).toBe(true);
+    expect(keySignature(p.category, p.attributes)).not.toContain("brand");
+  });
+
+  it("a stain's colour is key; its container is a pack", () => {
+    expect(sig("MINWAX WIPING STAIN ESPRESSO 1 QUART")).toBe(sig("WIPING STAIN ESPRESSO 1 GALLON"));
+    expect(sig("WIPING STAIN ESPRESSO 1 GALLON")).not.toBe(
+      sig("WIPING STAIN EARLY AMERICAN 1 GALLON"),
+    );
+    expect(parseLine("WIPING STAIN 1 GALLON").missing).toContain("colour");
+  });
+
+  it("a finish with no type compares by its maker and product until one is stated", () => {
+    expect(
+      scorePair(parseLine("3M 90 SPRAY ADHESIVE"), parseLine("3M 77 SPRAY ADHESIVE")).confidence,
+    ).toBe(0);
   });
 });

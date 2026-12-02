@@ -11,7 +11,7 @@
 // from the name and the description; the whole is capped at EMBEDDING_TEXT_MAX_WORDS words. Pure:
 // no I/O. What changes this text changes the embedding (`embeddingStale`, ./tools.ts).
 
-import { CATEGORY_SPECS } from "../catalog/parsers";
+import { CATEGORY_SPECS, keysOf } from "../catalog/parsers";
 import type { Category } from "../schema";
 
 /**
@@ -119,7 +119,8 @@ export function specsText(
     else if (typeof v === "number" && Number.isFinite(v)) a[k] = String(v);
   }
   // The category's key attributes in its own order, then the rest by name.
-  const keys = (category && CATEGORY_SPECS[category as Category]?.keys) || [];
+  const keys =
+    category && CATEGORY_SPECS[category as Category] ? keysOf(category as Category, a) : [];
   const order = [
     ...keys.filter((k) => k in a),
     ...Object.keys(a)

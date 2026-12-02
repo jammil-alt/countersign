@@ -7,7 +7,7 @@ import { dec, toNumeric } from "@countersign/core";
 import { type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
 import { parseLine } from "../catalog/keys";
-import { identifyingSku, liveItem } from "../catalog/store";
+import { identifyingSku, liveItem, notRetired } from "../catalog/store";
 import { PACKAGING_UOMS, readUom, type StatedPack, statedPack, unitWord } from "../pricing/uom";
 import {
   type Category,
@@ -1143,6 +1143,7 @@ export async function similarMasterItems(
       and(
         eq(catalogItem.tenantId, tenantId),
         isNull(catalogItem.mergedIntoId),
+        notRetired(),
         isNotNull(catalogItem.embedding),
         options.category ? eq(catalogItem.category, options.category) : undefined,
       ),

@@ -844,9 +844,10 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     };
   };
 
-  it("registers a credit line without a price, leaving the last price as it was", async () => {
+  it("leaves a credit line out, with no vendor item or price, the last price as it was", async () => {
     // Staging, 2026-12-02: "Adjustment per RMA 2207" at -15.00 set last_price to -15 and the
-    // whole call failed (vendor_item_last_price_check).
+    // whole call failed (vendor_item_last_price_check). Owner, 2026-12-02: a credit is no goods
+    // we compare, so it is left out altogether.
     const shop = await insertShop(t.db, "Millwork Q");
     const cedarQ = await shop.vendor("Cedar Ridge Supply");
     const text = "3/4 BB/BB BALTIC BIRCH 5X5";
@@ -878,13 +879,51 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       lines: [decided(1, text, { decision: "matched", catalogItemId: plywood })],
       testRun: false,
     });
-    expect(r.lines[0]).toMatchObject({ vendorItemId: sheet?.id, observationId: null });
-    expect(r.lines[0]?.priceSkipped).toMatch(/^credit line/);
+    expect(r.lines[0]).toMatchObject({
+      catalogItemId: null,
+      vendorItemId: null,
+      observationId: null,
+    });
+    expect(r.lines[0]?.note).toMatch(/not goods we compare/);
     const [after] = await t.db
       .select()
       .from(vendorItem)
       .where(eq(vendorItem.id, sheet?.id ?? ""));
     expect(after).toMatchObject({ lastPrice: "62.5000", lastPriceOn: "2026-10-01" });
+    const prices = await t.db
+      .select()
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, shop.tenantId));
+    expect(prices).toEqual([]);
+  });
+
+  it("leaves freight, surcharges and fees out of Register item: no master item, vendor item or price", async () => {
+    const shop = await insertShop(t.db, "Millwork R");
+    const vendorR = await shop.vendor("Cedar Ridge Supply");
+    const lines = ["FREIGHT CHARGE", "FUEL SURCHARGE", "SMALL ORDER FEE"];
+    const doc = await shop.invoiceDoc(
+      vendorR,
+      lines.map((description) => ({ description, qty: "1", uom: "EA", unitPrice: "25.00" })),
+      { date: "2026-11-03" },
+    );
+    const r = await registerLines(t.db, {
+      tenantId: shop.tenantId,
+      agentVersionId: shop.agentVersionId,
+      documentId: doc.documentId,
+      vendorId: vendorR,
+      lines: lines.map((text, i) => decided(i + 1, text, { decision: "new_item" })),
+      testRun: false,
+    });
+    expect(r.lines.map((l) => [l.catalogItemId, l.vendorItemId, l.createdItem])).toEqual(
+      lines.map(() => [null, null, false]),
+    );
+    expect(r.lines.every((l) => /not goods we compare/.test(l.note ?? ""))).toBe(true);
+    expect(r.catalogItemIds).toEqual([]);
+    const items = await t.db
+      .select()
+      .from(catalogItem)
+      .where(eq(catalogItem.tenantId, shop.tenantId));
+    expect(items).toEqual([]);
     const prices = await t.db
       .select()
       .from(priceObservation)

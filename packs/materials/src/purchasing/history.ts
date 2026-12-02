@@ -8,7 +8,7 @@
 import { dec, toNumeric } from "@countersign/core";
 import { type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
-import { liveItem } from "../catalog/store";
+import { liveItem, notRetired } from "../catalog/store";
 import { fromLatestReading } from "../pricing/record";
 import { daysBefore } from "../pricing/rules";
 import { type Category, catalogItem, itemAlias, priceObservation, vendorItem } from "../schema";
@@ -262,6 +262,7 @@ export async function frequentItems(
     lte(priceObservation.observedOn, input.to),
     eq(priceObservation.standardUom, catalogItem.standardUom),
     isNull(catalogItem.mergedIntoId),
+    notRetired(),
     fromLatestReading(),
   ];
   if (input.category) filters.push(eq(catalogItem.category, input.category));

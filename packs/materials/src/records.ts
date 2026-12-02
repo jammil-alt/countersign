@@ -66,7 +66,7 @@ export const MATERIALS_RECORD_STORES: readonly RecordStore<Tx>[] = [
     ext: catalogItem.ext,
     order: catalogItem.createdAt,
     // A merged item lives on as the item it was merged into.
-    where: sql`${catalogItem.mergedIntoId} is null`,
+    where: sql`${catalogItem.mergedIntoId} is null and not (coalesce(${catalogItem.ext}, '{}'::jsonb) ? 'retired')`,
     columns: {
       name: catalogItem.canonicalName,
       category: catalogItem.category,
