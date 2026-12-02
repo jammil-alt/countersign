@@ -63,12 +63,25 @@ export function tableRows(table: readonly unknown[]): TableRow[] {
 
 /** A value at a dotted path ("site.street"). */
 export function itemValue(item: unknown, path: string): unknown {
-  return path
-    .split(".")
-    .reduce<unknown>(
-      (v, k) => (v && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined),
-      item,
-    );
+  return path.split(".").reduce<unknown>((v, k) => {
+    const o = jsonText(v);
+    return o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined;
+  }, item);
+}
+
+/**
+ * A field Read table gave as JSON text (a .json file's nested object or list) as its value;
+ * anything else as it is.
+ */
+export function jsonText(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (!(t.startsWith("{") || t.startsWith("["))) return v;
+  try {
+    return JSON.parse(t);
+  } catch {
+    return v;
+  }
 }
 
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
@@ -91,7 +104,8 @@ function modelKey(v: unknown, aliases: readonly (readonly string[])[]): string {
   return group ? compact(group[0]) : m;
 }
 
-function itemAddress(v: unknown): string | AddressParts | null {
+function itemAddress(raw: unknown): string | AddressParts | null {
+  const v = jsonText(raw);
   if (typeof v === "string") return v.trim() ? v : null;
   if (v && typeof v === "object" && typeof (v as AddressParts).street === "string") {
     return v as AddressParts;

@@ -214,7 +214,7 @@ describe("Write table", () => {
 
   it("refuses a file type it doesn't write", () => {
     expect(() => writeTable(ROWS, { format: "pdf" }, { today: "2026-11-20" })).toThrow(
-      "Write table's file type is csv or xlsx, not pdf",
+      "Write table's file type is csv, xlsx or json, not pdf",
     );
   });
 });
@@ -266,5 +266,27 @@ describe("Match to a table", () => {
     )) as { counts: unknown; matched: { row: Record<string, unknown> }[] };
     expect(out.counts).toEqual({ items: 2, matched: 1, unmatched: 1 });
     expect(out.matched[0]?.row).toMatchObject({ "Client ID": "C-200", Ownership: "Owned" });
+  });
+});
+
+describe("Write table as JSON", () => {
+  it("keeps the rows as they are, nested fields and all, in the sort asked", () => {
+    const made = writeTable(
+      [
+        { n: "WO-2", site: { city: "Reno" }, lines: [{ amount: "1.00" }] },
+        { n: "WO-1", site: { city: "Peoria" }, lines: [] },
+      ],
+      { format: "json", sort: "n", filename: "Invoice RTS-1 checked" },
+      { today: "2026-12-02" },
+    );
+    expect(made).toMatchObject({
+      mimeType: "application/json",
+      filename: "Invoice RTS-1 checked.json",
+      rowCount: 2,
+    });
+    expect(JSON.parse(new TextDecoder().decode(made.bytes))).toEqual([
+      { n: "WO-1", site: { city: "Peoria" }, lines: [] },
+      { n: "WO-2", site: { city: "Reno" }, lines: [{ amount: "1.00" }] },
+    ]);
   });
 });

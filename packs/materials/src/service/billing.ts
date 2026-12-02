@@ -9,7 +9,7 @@
 // DECISION (owner, 2026-12-02): it lives beside the work-order check until a billing area exists;
 // it reads only what the check and the match hand it.
 
-import { type Decimal, dec } from "@countersign/core";
+import { type Decimal, dec, jsonText } from "@countersign/core";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../tools";
 
@@ -101,7 +101,9 @@ export function billWorkOrder(
   if (!clientId) throw new Error(`the asset row has no ${st.clientColumn}`);
   const ownership = (col(row, st.ownershipColumn) ?? "").toLowerCase();
   const leased = st.leasedWords.some((w) => ownership.includes(w));
-  const lines = (Array.isArray(item.lines) ? item.lines : []) as CheckedLineIn[];
+  // A .json file read by Read table gives nested fields as JSON text.
+  const listed = jsonText(item.lines);
+  const lines = (Array.isArray(listed) ? listed : []) as CheckedLineIn[];
   // Cost: what the contract allows for each line (the corrected amount), else what was billed.
   const costOf = (l: CheckedLineIn) => dec(String(l.allowed ?? l.amount ?? "0"));
   const parts = lines.filter((l) => PARTS.has(String(l.charge)));
@@ -112,7 +114,7 @@ export function billWorkOrder(
   const covered = leased && kind === "pm" && st.leasedPmCovered;
   const rate = dec(st.markupPct).dividedBy(100);
   const fee = dec(st.serviceFee);
-  const site = (item.site ?? {}) as Record<string, unknown>;
+  const site = (jsonText(item.site) ?? {}) as Record<string, unknown>;
   const address = [site.street, site.city, [site.state, site.zip].filter(Boolean).join(" ")]
     .filter((x) => typeof x === "string" && x.trim())
     .join(", ");

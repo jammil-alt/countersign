@@ -118,7 +118,7 @@ export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
     name: "format",
     label: "File type",
     type: "text",
-    description: "csv or xlsx.",
+    description: "csv, xlsx, or json (the rows as they are, nested fields and all).",
     default: "csv",
   },
   {

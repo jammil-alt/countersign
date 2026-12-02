@@ -127,4 +127,27 @@ describe("the review and billing pieces together", () => {
     expect(ids).toEqual([...ids].sort());
     expect(rows).toHaveLength(bill.lines.length + 1);
   });
+
+  it("bills work orders read back from a .json file, their nested fields as JSON text", () => {
+    // Read table gives a .json file's nested fields (site, lines) as JSON text.
+    const asRead = check.tickets.map((t) =>
+      Object.fromEntries(
+        Object.entries(t).map(([k, v]) => [
+          k,
+          v !== null && typeof v === "object" ? JSON.stringify(v) : v,
+        ]),
+      ),
+    );
+    const keys = {
+      address: { item: "site", table: ["Address"] },
+      model: { item: "model", table: "Model" },
+      aliases,
+    };
+    const fromFile = matchTable(asRead, sheet, keys);
+    const direct = matchTable(check.tickets, sheet, keys);
+    expect(fromFile.matched).toHaveLength(direct.matched.length);
+    const a = billWorkOrders(fromFile.matched, billingSettings({}));
+    const b = billWorkOrders(direct.matched, billingSettings({}));
+    expect(a.clients).toEqual(b.clients);
+  });
 });

@@ -201,8 +201,24 @@ export function writeTable(
   if (!columns.success) throw new Error("Write table's columns aren't a list of columns");
   const format =
     typeof parameters.format === "string" ? parameters.format.trim().toLowerCase() : "csv";
-  if (format !== "csv" && format !== "xlsx") {
-    throw new Error(`Write table's file type is csv or xlsx, not ${format}`);
+  if (format !== "csv" && format !== "xlsx" && format !== "json") {
+    throw new Error(`Write table's file type is csv, xlsx or json, not ${format}`);
+  }
+  // §1.256: a .json file keeps the rows as they are, nested fields and all (a checked invoice's
+  // work orders, handed to another agent); columns don't apply.
+  if (format === "json") {
+    const named =
+      options.filename?.trim() ||
+      (typeof parameters.filename === "string" ? parameters.filename.trim() : "") ||
+      `table-${options.today}`;
+    const sorted = sortRows(rows, typeof parameters.sort === "string" ? parameters.sort : "");
+    return {
+      bytes: new TextEncoder().encode(JSON.stringify(sorted, null, 1)),
+      mimeType: "application/json",
+      extension: "json" as const,
+      rowCount: sorted.length,
+      filename: fileName(named, "json"),
+    };
   }
   const sheet = typeof parameters.sheet === "string" ? parameters.sheet : null;
   const sorted = sortRows(rows, typeof parameters.sort === "string" ? parameters.sort : "");
