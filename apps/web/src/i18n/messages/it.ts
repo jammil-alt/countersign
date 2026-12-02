@@ -707,6 +707,13 @@ export const it: Messages = {
   "vault.own.address": "Il suo indirizzo",
   "vault.own.addressHint": "Una pagina qualsiasi del sito, come aa.com.",
   "vault.own.phone": "Il tuo cellulare, se il sito ti invia un codice di accesso",
+  "vault.own.username": "Nome utente o numero di conto",
+  "vault.own.password": "Password",
+  "vault.own.saving": "Salviamo l'accesso…",
+  "vault.own.checking":
+    "Accediamo per verificarlo… (se il sito ti invia un codice, rispondi al nostro messaggio)",
+  "vault.own.checked":
+    "Aggiunto e verificato: abbiamo fatto accesso e uscita. I tuoi agenti possono usarlo.",
   "vault.own.add": "Aggiungi sito",
   "vault.own.finding": "Cerchiamo la pagina di accesso…",
   "vault.own.failed": "Non siamo riusciti a configurarlo: {reason}.",

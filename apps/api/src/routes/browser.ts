@@ -271,7 +271,7 @@ async function addOwnSite(
   if (!tab) throw new HttpError(503, "not_configured", "website logins aren't available here yet");
   let found: FoundLogin;
   try {
-    found = await findLoginForm(tab, address);
+    found = await findLoginForm(tab, address, (ms) => new Promise((r) => setTimeout(r, ms)));
   } finally {
     await tab.close();
   }

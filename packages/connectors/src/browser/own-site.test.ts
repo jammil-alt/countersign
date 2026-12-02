@@ -47,6 +47,29 @@ describe("finding a site's sign-in form", () => {
     });
   });
 
+  it("waits for a form that opens in a panel a moment after its Log in button", async () => {
+    let looks = 0;
+    const { tab } = siteTab({
+      "https://www.airline.test/": {
+        has: [],
+        controls: [{ selector: "button#login", kind: "button", label: "Log in" }],
+      },
+    });
+    const panel = Object.assign(tab, {
+      click: async () => {},
+      has: async (s: string) => {
+        if (s === PW) looks += 1;
+        return looks >= 3 && [PW, EMAIL, FORM_SUBMIT].includes(s);
+      },
+    });
+    const slept: number[] = [];
+    const found = await findLoginForm(panel, "https://www.airline.test/", async (ms) => {
+      slept.push(ms);
+    });
+    expect(found).toMatchObject({ ok: true, loginUrl: "https://www.airline.test/" });
+    expect(slept).toEqual([1000]);
+  });
+
   it("follows the site's own Sign in link from its home page, keeping no query", async () => {
     const { tab, visited } = siteTab({
       "https://www.airline.test/": {
@@ -67,7 +90,17 @@ describe("finding a site's sign-in form", () => {
     const none = siteTab({ "https://www.airline.test/": { has: [] } });
     expect(await findLoginForm(none.tab, "https://www.airline.test/")).toEqual({
       ok: false,
-      reason: "we couldn't find a sign-in form on this site",
+      reason:
+        "https://www.airline.test/ showed us nothing to click; the site may not let automated browsers in",
+    });
+    const noLink = siteTab({
+      "https://www.airline.test/": {
+        has: [],
+        controls: [{ selector: "a#deals", kind: "link", label: "Deals" }],
+      },
+    });
+    expect(await findLoginForm(noLink.tab, "https://www.airline.test/")).toMatchObject({
+      reason: 'we found no sign-in form or "Log in" link on https://www.airline.test/',
     });
     const twoStep = siteTab({ "https://www.airline.test/": { has: [EMAIL] } });
     expect(await findLoginForm(twoStep.tab, "https://www.airline.test/")).toMatchObject({
