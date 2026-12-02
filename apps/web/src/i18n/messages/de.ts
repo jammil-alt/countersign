@@ -720,7 +720,7 @@ export const de: Messages = {
     "Dieses Konto gehört uns, und wir erlauben Mezonas, sich für uns daran anzumelden. Ob die Nutzungsbedingungen der Website das erlauben, prüfen wir selbst: Mezonas prüft es nicht.",
   "vault.browser.personPhone": "Ihre Mobilnummer",
   "vault.browser.personPhoneHint":
-    "Die Nummer, an die die Website ihren Anmeldecode schickt, mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
+    "Die Nummer, an die die Website ihren Anmeldecode schickt, zehn Ziffern für eine Nummer aus den USA oder Kanada, sonst mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
   "vault.own.title": "Website hinzufügen",
   "vault.own.hint":
     "Jede Website, an der sich Ihre Agenten mit Ihrer eigenen Anmeldung anmelden sollen. Geben Sie eine beliebige Seite an, etwa die Startseite: Wir finden die Anmeldeseite.",

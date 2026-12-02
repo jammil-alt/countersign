@@ -199,6 +199,11 @@ describe("portal access page", () => {
     const sheet = await screen.findByTestId("vault-sheet");
     expect(within(sheet).getByTestId("vault-own-site")).toBeInTheDocument();
     expect(within(sheet).getByRole("heading", { name: "Add a website" })).toBeInTheDocument();
+    // Staging, 2026-12-02: ten digits read as a US number and show formatted once left.
+    const phone = within(sheet).getByTestId("vault-own-phone");
+    await userEvent.type(phone, "5125550111");
+    await userEvent.tab();
+    expect(phone).toHaveValue("(512) 555-0111");
   });
 
   it("a client user reads it all and changes nothing", async () => {

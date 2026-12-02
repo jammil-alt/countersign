@@ -712,7 +712,7 @@ export const fr: Messages = {
     "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
   "vault.browser.personPhone": "Votre numéro de mobile",
   "vault.browser.personPhoneHint":
-    "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
+    "Le numéro auquel le site envoie son code de connexion, dix chiffres pour un numéro des États-Unis ou du Canada, sinon avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
   "vault.own.title": "Ajouter un site web",
   "vault.own.hint":
     "Tout site web où vos agents doivent se connecter avec votre propre identifiant. Indiquez n'importe quelle page, comme l'accueil : nous trouvons la page de connexion.",

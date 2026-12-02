@@ -330,7 +330,7 @@ describe.skipIf(!h)("a run's conversation with its area owner", () => {
     });
     const email = out.find((c) => c.channel === "email");
     // The open items: the follow-up, the person step and the other run's first question.
-    expect(email?.counts).toEqual({ items: 3, followUps: 1 });
+    expect(email?.counts).toMatchObject({ items: 3, followUps: 1 });
   });
 
   // Build stage 4 (§10.26): a process the owner called is a line of the conversation, from the

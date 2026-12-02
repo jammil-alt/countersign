@@ -250,3 +250,42 @@ describe("rendering", () => {
     expect(r.html).toContain("&quot;b&quot;&amp;c=&lt;d&gt;");
   });
 });
+
+// Owner, 2026-12-02: the items-waiting email says what waits, by kind and by agent, in counts.
+describe("the items-waiting email's body", () => {
+  it("lists what each kind and each agent asks, and nothing else", () => {
+    const out = renderNotification({
+      kind: "items_waiting",
+      channel: "email",
+      counts: {
+        items: 38,
+        approve: 3,
+        answer: 2,
+        check: 33,
+        agents: [
+          { name: "Material quotes from vendors", items: 20 },
+          { name: "AP intake", items: 18 },
+        ],
+      },
+      link: "https://app.mezonas.com/inbox",
+      locale: "en",
+    });
+    expect(out.subject).toBe("38 items wait for you in Mezonas");
+    expect(out.text).toContain("3 to approve · 2 questions · 33 to check");
+    expect(out.text).toContain(
+      "From your agents:\n- Material quotes from vendors: 20\n- AP intake: 18",
+    );
+    expect(out.html).toContain("<li>AP intake: 18</li>");
+    // A text stays one line.
+    const sms = renderNotification({
+      kind: "items_waiting",
+      channel: "sms",
+      counts: { items: 38, approve: 3, agents: [{ name: "AP intake", items: 18 }] },
+      link: "https://app.mezonas.com/inbox",
+      locale: "en",
+    });
+    expect(sms.text).toBe(
+      "Mezonas: 38 items wait for you in Mezonas. https://app.mezonas.com/inbox",
+    );
+  });
+});

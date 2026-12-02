@@ -699,7 +699,7 @@ export const it: Messages = {
     "Questo account è nostro e autorizziamo Mezonas ad accedervi per noi. Spetta a noi verificare che i termini del sito lo consentano: Mezonas non lo verifica.",
   "vault.browser.personPhone": "Il tuo numero di cellulare",
   "vault.browser.personPhoneHint":
-    "Il numero a cui il sito invia il codice di accesso, con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
+    "Il numero a cui il sito invia il codice di accesso, dieci cifre per un numero di Stati Uniti o Canada, altrimenti con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
   "vault.own.title": "Aggiungi un sito web",
   "vault.own.hint":
     "Qualsiasi sito in cui i tuoi agenti devono accedere con le tue credenziali. Indica una pagina qualsiasi, come la home: troviamo noi la pagina di accesso.",
