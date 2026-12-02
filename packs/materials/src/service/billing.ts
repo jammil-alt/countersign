@@ -13,7 +13,7 @@
 import { type Decimal, dec, jsonText } from "@countersign/core";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../tools";
-import { billedBeforeIn, vendorOfIn } from "./history";
+import { billedBeforeIn } from "./history";
 
 const Row = z.record(z.string(), z.unknown());
 
@@ -480,7 +480,7 @@ export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
   description:
-    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. A work order two ATMs of a model at one site could be (twins) is never billed on a guess: without answers it is held back in twins, each with a question naming the ATMs it could be; given answers (the vendor's or a person's words naming an asset ID or serial per work order), it is billed on the ATM named. Answers one Parts and one Service line per work order, sorted by client, each client's total, the twins, the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, a twin the answer didn't settle), and the vendor (given, else found from the work orders' record). Writes nothing.",
+    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. A work order two ATMs of a model at one site could be (twins) is never billed on a guess: without answers it is held back in twins, each with a question naming the ATMs it could be; given answers (the vendor's or a person's words naming an asset ID or serial per work order), it is billed on the ATM named. Answers one Parts and one Service line per work order, sorted by client, each client's total, the twins, the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, a twin the answer didn't settle). Writes nothing.",
   sideEffect: "none",
   summary: "{{lines.length}} lines for {{clients.length}} clients",
   input: z.object({
@@ -539,8 +539,6 @@ export const billWorkOrdersTool = defineTool({
     ),
     /** The twins' questions, one per line: what the vendor is asked. */
     twinQuestions: z.string(),
-    /** The vendor: as given, else the one the work orders' record names; null if none. */
-    vendorId: z.string().nullable(),
   }),
   run: async (input, ctx) => {
     const r = billWorkOrders(
@@ -549,24 +547,16 @@ export const billWorkOrdersTool = defineTool({
       input.unmatched,
       input.answers,
     );
-    const items = [...input.matched, ...input.unmatched].map((m) => String(m.item.number ?? ""));
-    // Owner, 2026-12-02: work orders sent by email come without their vendor; the record of the
-    // checked work orders knows it.
-    const vendorId = input.vendorId ?? (await vendorOfIn(ctx, items));
-    const done = vendorId
+    // Owner, 2026-12-02: a work order is billed to a customer once.
+    const done = input.vendorId
       ? await billedBeforeIn(
           ctx,
-          vendorId,
+          input.vendorId,
           r.lines.map((l) => l.workOrder),
         )
       : new Map();
-    // Owner, 2026-12-02: a work order is billed to a customer once.
     const out = done.size === 0 ? r : alreadyBilled(r, done);
-    return {
-      ...out,
-      twinQuestions: out.twins.map((t) => t.question).join("\n"),
-      vendorId: vendorId ?? null,
-    };
+    return { ...out, twinQuestions: out.twins.map((t) => t.question).join("\n") };
   },
 });
 
