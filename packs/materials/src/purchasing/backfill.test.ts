@@ -415,6 +415,40 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     expect(await prices(C.tenantId)).toHaveLength(1);
   });
 
+  // AP tests, 2026-12-02: a bill's discount and tax went to the Master item manager and became
+  // master items ("Promotional discount").
+  it("leaves a bill's returns, discounts and tax out of what it lists, and keeps freight", async () => {
+    const G = await insertShop(t.db, "Millwork G");
+    const vendorId = await G.vendor("Pecan Grove Fasteners");
+    await G.qboBill({
+      id: "5521",
+      docNumber: "PGF-5521",
+      vendorId,
+      date: "2026-08-07",
+      lines: [
+        {
+          id: "1",
+          item: "Screws",
+          description: "#8 X 1-1/4 WOOD SCREW",
+          qty: 100,
+          unitPrice: 0.12,
+        },
+        { id: "2", account: "Discounts taken", description: "Promotional discount", amount: 5 },
+        { id: "3", account: "Sales tax payable", description: "Sales tax", amount: 0.99 },
+        { id: "4", account: "Supplies", description: "Return RMA 2207", amount: -15 },
+        { id: "5", account: "Freight", description: "Delivery", amount: 25 },
+      ],
+    });
+    const listed = await run({ from: "2026-08-01", to: "2026-08-31", listOnly: true }, G);
+    expect(listed.unrecordedBills).toMatchObject([{ qboId: "5521", lineCount: 2 }]);
+    const r = await run({ from: "2026-08-01", to: "2026-08-31" }, G);
+    expect(r).toMatchObject({ lines: 5, skipped: 3, newItemLineCount: 2 });
+    expect(r.newItemLines.map((l: J) => l.description)).toEqual([
+      "#8 X 1-1/4 WOOD SCREW",
+      "Delivery",
+    ]);
+  });
+
   // AP tests, 2026-12-02 (nightly run 01a23521): Northline's bill 20577 carries its invoice 20601
   // as an attachment, and was priced again: the numbers differ, the attachment links them.
   it("leaves a bill whose attached invoice was registered, whatever its number", async () => {
