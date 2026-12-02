@@ -32,7 +32,7 @@ import {
 } from "@countersign/core";
 import { contact, processInterview, type Tx, tenant, withTenant } from "@countersign/db";
 import { DocumentError, MAX_DOCUMENT_BYTES, storeDocument } from "@countersign/documents";
-import { createLlmClient, DEFAULT_MODELS, type LlmCallRecord } from "@countersign/llm";
+import { DEFAULT_MODELS, type LlmCallRecord } from "@countersign/llm";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { requestOrigin } from "../audit";
@@ -62,6 +62,7 @@ import {
   turnsOf,
   verifyInterviewLink,
 } from "../interview/service";
+import { meteredLlm } from "../metering";
 import { originOf } from "../notify/outbox";
 import { packAreaSections } from "../onboarding/guide-sources";
 import { draftNow, type LongCtx } from "./ops-builds";
@@ -84,10 +85,17 @@ async function linked(services: Services, token: string) {
   return ref;
 }
 
-function modelsFor(services: Services, tenantId: string) {
-  return createLlmClient({
-    transport: clientModels(services, { clients: [tenantId], read: services.db }),
-  });
+// Every call (answered or failed) is recorded as ours once the request ends, in a transaction of
+// its own: the interview's own `cost_usd` is kept as before, but the usage report reads the ledger.
+function modelsFor(c: Context<AppEnv>, services: Services, tenantId: string) {
+  return meteredLlm(
+    { db: services.db, defer: (task) => c.get("req").deferred.push(task) },
+    {
+      transport: clientModels(services, { clients: [tenantId], read: services.db }),
+      tenantId,
+      source: "interviews",
+    },
+  ).llm;
 }
 
 /** The interview as the interviewer reads it: the client's name, the topics, the file names. */
@@ -117,7 +125,11 @@ export const firstQuestion = (process: string) => `What starts ${lowerFirst(proc
  * Finishes an interview: the map from what was said, held to the answers (core `groundOutputs`).
  * Claimed by its status in a short transaction, so a second Finish answers the first's result.
  */
-async function finish(c: Context, services: Services, ref: { tenantId: string; id: string }) {
+async function finish(
+  c: Context<AppEnv>,
+  services: Services,
+  ref: { tenantId: string; id: string },
+) {
   const at = new Date();
   const claimed = await withTenantTx(services, ref.tenantId, async (tx) => {
     const row = await readInterview(tx, ref.tenantId, ref.id, true);
@@ -138,7 +150,7 @@ async function finish(c: Context, services: Services, ref: { tenantId: string; i
   let calls: LlmCallRecord[];
   try {
     ({ outputs, calls } = await summarizeInterview(claimed.input, {
-      llm: modelsFor(services, ref.tenantId),
+      llm: modelsFor(c, services, ref.tenantId),
       model: INTERVIEW_MODEL,
     }));
   } catch (error) {
@@ -272,7 +284,7 @@ export function interviewRoutesFor(app: Hono<AppEnv>): void {
     let calls: readonly LlmCallRecord[] = [];
     try {
       ({ question, calls } = await nextQuestion(claimed.input, {
-        llm: modelsFor(services, ref.tenantId),
+        llm: modelsFor(c, services, ref.tenantId),
         model: INTERVIEW_MODEL,
       }));
     } catch (error) {

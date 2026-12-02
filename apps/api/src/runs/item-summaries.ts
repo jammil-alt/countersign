@@ -317,18 +317,19 @@ export async function summarizeItems(
       }
     }
     const spent = calls.slice(from);
-    await withTenant(deps.db, tenantId, async (tx) => {
-      // §1.210: the summary's model calls are ours, recorded on the client (failed or not).
-      if (spent.length > 0) {
-        await meterModelCalls(tx, {
+    // §1.210: the summary's model calls are ours, recorded on the client (failed or not), in a
+    // transaction of their own so a summary that fails to save can't roll them back.
+    if (spent.length > 0) {
+      await withTenant(deps.db, tenantId, (tx) =>
+        meterModelCalls(tx, {
           tenantId,
           source: "item_summaries",
           key: `item_summaries:${p.subjectType}:${p.subjectId}:${at.toISOString()}`,
           calls: spent,
-        });
-      }
-      await store(tx, tenantId, p, result, at);
-    });
+        }),
+      );
+    }
+    await withTenant(deps.db, tenantId, (tx) => store(tx, tenantId, p, result, at));
     if (result.status === "done") made += 1;
   }
   return made;

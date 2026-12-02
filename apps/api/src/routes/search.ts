@@ -19,21 +19,21 @@ import {
   shortRunId,
 } from "@countersign/core";
 import { agent, deal, run, type Tx, tenant } from "@countersign/db";
-import { createLlmClient } from "@countersign/llm";
+import { createLlmClient, type LlmCallRecord, type LlmTransport } from "@countersign/llm";
 import { and, desc, eq, inArray, type SQL } from "drizzle-orm";
 import type { Hono } from "hono";
 import { agentWhere } from "../assigned";
 import { clientModels } from "../compliance/models";
-import { type AppEnv, ensureClient, mount, mountLong } from "../http";
+import { type AppEnv, ensureClient, mount, mountLong, type Scoped } from "../http";
 import { claimMetered } from "../metered";
 import { aboutRefs, runsAboutCounts } from "../runs/about";
 import { clientStatusWhere, clientWaits, OPEN_RUN } from "../runs/client-status";
 import { reachContext, runWaits } from "../runs/run-wait";
 import { runSubjects } from "../runs/subject";
 import { type ResolvedAbout, resolveAboutText } from "../runs-ask/about";
-import { compileQuestion } from "../runs-ask/ask";
+import { type AskOutcome, compileQuestion } from "../runs-ask/ask";
 import { askContext } from "../runs-ask/context";
-import { recordAskUsage } from "../runs-ask/usage";
+import { type AskUsage, recordAskUsage } from "../runs-ask/usage";
 import {
   type SearchScope,
   searchAgents,
@@ -254,22 +254,12 @@ export function searchRoutes(app: Hono<AppEnv>): void {
       });
     });
     // HIPAA mode (§1.35): the question and the client's names go to the model only if allowed.
-    const llm = createLlmClient({
+    const outcome = await askRecorded(ctx.inTx, {
       transport: clientModels(services, { clients: [tenantId], read: services.db }),
+      context,
+      usage: { surface: "portal", tenantId, userId: session.user.id, question: body.text },
     });
-    const outcome = await compileQuestion({ llm, question: body.text, context });
     return ctx.inTx(async ({ tx }) => {
-      if (outcome.record) {
-        await recordAskUsage(tx, {
-          surface: "portal",
-          tenantId,
-          userId: session.user.id,
-          question: body.text,
-          record: outcome.record,
-          filter: outcome.ok ? outcome.filter : null,
-          refused: outcome.ok ? null : outcome.reason,
-        });
-      }
       if (!outcome.ok) {
         console.info(JSON.stringify({ event: "runs.ask.refused", reason: outcome.reason }));
         return { understood: false as const, message: ASK_NOT_UNDERSTOOD };
@@ -328,25 +318,12 @@ export function searchRoutes(app: Hono<AppEnv>): void {
     // DECISION: a question across clients carries every one's names, so each client it covers
     // must allow the model (HIPAA mode, §1.35); asking about one client names only that one.
     // Read outside any transaction: the model call runs between the route's two (mountLong).
-    const llm = createLlmClient({
+    // The operator's own cost (./runs-ask/usage.ts).
+    const outcome = await askRecorded(ctx.inTx, {
       transport: clientModels(services, { clients: ids, read: services.db }),
+      context,
+      usage: { surface: "ops", tenantId: null, userId: session.user.id, question: body.text },
     });
-    const outcome = await compileQuestion({ llm, question: body.text, context });
-    const record = outcome.record;
-    if (record) {
-      // The operator's own cost: logged, never written (./runs-ask/usage.ts).
-      await ctx.inTx(({ tx }) =>
-        recordAskUsage(tx, {
-          surface: "ops",
-          tenantId: null,
-          userId: session.user.id,
-          question: body.text,
-          record,
-          filter: outcome.ok ? outcome.filter : null,
-          refused: outcome.ok ? null : outcome.reason,
-        }),
-      );
-    }
     if (!outcome.ok) {
       console.info(JSON.stringify({ event: "runs.ask.refused", reason: outcome.reason }));
       return { understood: false as const, message: ASK_NOT_UNDERSTOOD };
@@ -401,4 +378,54 @@ export function searchRoutes(app: Hono<AppEnv>): void {
       };
     });
   });
+}
+
+/**
+ * A question turned into a run filter, its model call recorded in a transaction of its own: the
+ * work after it can't roll the cost back, and a call that fails is recorded at what it used (it
+ * was billed) before the error goes on.
+ */
+async function askRecorded(
+  inTx: <T>(work: (scoped: Scoped) => Promise<T>) => Promise<T>,
+  input: {
+    transport: LlmTransport;
+    context: AskContext;
+    usage: Omit<AskUsage, "record" | "filter" | "refused">;
+  },
+): Promise<AskOutcome> {
+  let last = null as LlmCallRecord | null;
+  const llm = createLlmClient({
+    transport: input.transport,
+    onCall: (record) => {
+      last = record;
+    },
+  });
+  let outcome: AskOutcome;
+  try {
+    outcome = await compileQuestion({
+      llm,
+      question: input.usage.question,
+      context: input.context,
+    });
+  } catch (error) {
+    const record = last;
+    if (record) {
+      await inTx(({ tx }) =>
+        recordAskUsage(tx, { ...input.usage, record, filter: null, refused: "failed" }),
+      );
+    }
+    throw error;
+  }
+  const record = outcome.record;
+  if (record) {
+    await inTx(({ tx }) =>
+      recordAskUsage(tx, {
+        ...input.usage,
+        record,
+        filter: outcome.ok ? outcome.filter : null,
+        refused: outcome.ok ? null : outcome.reason,
+      }),
+    );
+  }
+  return outcome;
 }

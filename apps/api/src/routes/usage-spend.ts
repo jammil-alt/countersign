@@ -16,7 +16,9 @@
 // - `background_read` and `background_translation`: the clients' own reading and translation no
 //   agent asked for (`doc_extraction`, `message_translation` with no agent version);
 // - `reggie`, `builder` and `build`: the back office's calls outside any run (Reggie's answers,
-//   the Builder's turns, the build flow's answers), which record a cost but no tokens.
+//   the Builder's turns, the build flow's answers), their cost and tokens in each row's `meta`;
+// - the back office's calls kept in `metered_usage` (`METERED_MODEL_SOURCES`): Reggie's turns
+//   whose answer wasn't saved, his reads, the test bench, interviews, summaries and the rest.
 // Providers' fees passed on to a client (A2P registration) are money, not model spend: they are
 // read on their own (`providerFees`) for the vendor split.
 
@@ -75,10 +77,13 @@ export const BACK_OFFICE_SOURCES: readonly SpendSource[] = [
   "summaries",
   "item_summaries",
   "dictation",
+  "testbench",
+  "interviews",
 ];
 
 /** §1.210: the back office's model calls kept in `metered_usage`, by source. */
 const METERED_MODEL_SOURCES = [
+  "reggie",
   "reggie_read",
   "reshape",
   "dev_queue",
@@ -89,6 +94,8 @@ const METERED_MODEL_SOURCES = [
   "summaries",
   "item_summaries",
   "dictation",
+  "testbench",
+  "interviews",
 ] as const;
 
 /** One grouped line of model spend. */

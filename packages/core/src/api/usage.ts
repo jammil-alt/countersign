@@ -98,6 +98,8 @@ export const BACK_OFFICE_SPEND = [
   "summaries",
   "item_summaries",
   "dictation",
+  "testbench",
+  "interviews",
   "services",
 ] as const;
 export type BackOfficeSpend = (typeof BACK_OFFICE_SPEND)[number];
@@ -114,6 +116,8 @@ export const BACK_OFFICE_SPEND_LABELS: Record<BackOfficeSpend, string> = {
   summaries: "Sloan's summaries",
   item_summaries: "Run item summaries",
   dictation: "Dictation",
+  testbench: "Skill tests and tries",
+  interviews: "Process interviews",
   services: "Texts, emails and sign-in codes",
 };
 

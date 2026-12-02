@@ -871,23 +871,27 @@ export async function overseeStep(
     tokensIn += inTokens;
     tokensOut += record.usage.outputTokens;
     // The review's cost is the step's (and the run's), as each call returns.
-    await deps.ports.log.addUsage(
-      tenantId,
-      { runId: req.runId, stepRunId: req.stepRunId },
-      { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
-    );
-    await recordModelCall(
-      deps.ports.modelCalls,
-      tenantId,
-      {
-        runId: req.runId,
-        stepRunId: req.stepRunId,
-        agentVersionId: req.agentVersionId,
-        action: "oversight",
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await deps.ports.log.addUsage(
+        tenantId,
+        { runId: req.runId, stepRunId: req.stepRunId },
+        { costUsd: callCost.toFixed(6), tokensIn: inTokens, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      await recordModelCall(
+        deps.ports.modelCalls,
+        tenantId,
+        {
+          runId: req.runId,
+          stepRunId: req.stepRunId,
+          agentVersionId: req.agentVersionId,
+          action: "oversight",
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
   // v0.25 (§10.26): the agent's own read tools, run read-only through the gate (invariant 13);

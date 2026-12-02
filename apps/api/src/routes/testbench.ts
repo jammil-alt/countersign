@@ -42,6 +42,7 @@ import {
   mount,
   notFound,
 } from "../http";
+import { benchModelCalls, deferredMeter } from "../metering";
 import { runDepsFromEnv } from "../runs/execute";
 import { hasLoopVersion } from "../testbench/gate";
 import { type TestSuiteJobs, testSuiteJobs } from "../testbench/instances";
@@ -464,10 +465,15 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
     if (!v.definition.loop) {
       throw new HttpError(422, "not_a_loop", "only a Loop skill is tried here");
     }
+    const meter = deferredMeter(
+      { db: services.db, defer: ctx.defer },
+      { tenantId: target.tenantId, source: "testbench" },
+    );
     const result = await runSkillCase(
       {
         tools: services.platform.tools,
         transport: clientModels(services, { clients: [target.tenantId], read: tx }),
+        modelCalls: benchModelCalls(meter.add),
       },
       {
         definition: v.definition,
