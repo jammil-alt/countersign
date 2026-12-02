@@ -90,7 +90,8 @@ export const ReportTemplates = z
 
 /** A place's name: a letter or `_`, then letters, digits and `_`. */
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
-const TAG = /\{\{\s*([#/]?)\s*([^{}]*?)\s*\}\}/g;
+// One plain match, trimmed in code: spaces in the pattern itself backtrack badly (CodeQL).
+const TAG = /\{\{([^{}]*)\}\}/g;
 
 export interface HtmlSlotsRead {
   slots: ReportSlot[];
@@ -111,7 +112,10 @@ export function readHtmlSlots(html: string): HtmlSlotsRead {
   const problems: string[] = [];
   let open: (ReportSlot & { columns: string[] }) | null = null;
   for (const m of html.matchAll(TAG)) {
-    const [whole, sign, name = ""] = m;
+    const whole = m[0];
+    const inner = (m[1] ?? "").trim();
+    const sign = inner.startsWith("#") || inner.startsWith("/") ? inner[0] : "";
+    const name = (sign ? inner.slice(1) : inner).trim();
     if (!NAME.test(name)) {
       problems.push(`${whole} isn't a place we can fill: use a name like {{total}}`);
       continue;
