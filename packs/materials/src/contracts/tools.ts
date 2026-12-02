@@ -60,11 +60,40 @@ const ServiceTermsIn = z.object({
           .regex(/^\d{1,2}(\.\d{1,2})?$/)
           .nullable()
           .default(null),
+        premiumAmount: Money.nullable().optional(),
         tripFactor: Multiplier.nullable().default(null),
       }),
     )
     .max(10)
     .default([]),
+  multipliers: z.enum(["multiply", "highest"]).optional(),
+  tripInFlat: z.boolean().optional(),
+  areaFees: z
+    .array(
+      z.object({
+        item: Name,
+        places: z
+          .array(
+            z.object({
+              state: z
+                .string()
+                .trim()
+                .toUpperCase()
+                .pipe(z.enum(STATE_CODES as [string, ...string[]])),
+              cities: z.array(z.string().trim().min(1).max(100)).max(200),
+            }),
+          )
+          .max(60),
+      }),
+    )
+    .max(10)
+    .optional(),
+  upliftOnPremiums: z.boolean().optional(),
+  cancelledCharges: z
+    .array(z.enum(["trip", "fee"]))
+    .max(2)
+    .optional(),
+  serialRequired: z.boolean().optional(),
   zones: z
     .array(
       z.object({

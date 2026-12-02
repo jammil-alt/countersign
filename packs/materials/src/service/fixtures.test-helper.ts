@@ -13,7 +13,15 @@ const fixture = (name: string) =>
   );
 
 export function redlineContract(): ServiceContract {
-  const c = fixture("RTS-KAS-0425.contract.json");
+  return contractFrom("RTS-KAS-0425.contract.json", "c-redline");
+}
+
+export function cobaltContract(): ServiceContract {
+  return contractFrom("CFT-KAS-2026-01.contract.json", "c-cobalt");
+}
+
+function contractFrom(file: string, id: string): ServiceContract {
+  const c = fixture(file);
   const rows = (c.items as { name: string; listPrice: string }[]).map((it, i) => ({
     sku: null,
     name: it.name,
@@ -26,10 +34,10 @@ export function redlineContract(): ServiceContract {
     price: it.listPrice,
   }));
   return {
-    id: "c-redline",
+    id,
     name: c.contract.name,
     currency: "USD",
-    netDays: 45,
+    netDays: c.contract.netDays,
     terms: c.contract.serviceTerms as ServiceTerms,
     rateRules: resolveRateRules(c.contract.rateRules, rows).rules,
     multiplierCap: c.contract.multiplierCap,

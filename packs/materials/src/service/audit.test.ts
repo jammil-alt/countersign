@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import { checkServiceInvoice } from "./audit";
-import { RTS_240871, redlineContract } from "./fixtures.test-helper";
+import { cobaltContract, RTS_240871, redlineContract } from "./fixtures.test-helper";
+import type { ServiceInvoiceReading, ServiceTicket } from "./reading";
 
 describe("the work-order check", () => {
   const r = checkServiceInvoice(RTS_240871(), redlineContract());
@@ -125,5 +126,197 @@ describe("the work-order check", () => {
       findings: [],
     });
     expect(r2.tickets[1]?.findings.map((f) => f.code)).toEqual(["times_missing"]);
+  });
+});
+
+// The owner's second contract (Cobalt Field Technologies): premiums that don't stack, flat
+// response fees, the trip inside the PM rate, an extended-area fee by city, a union surcharge
+// that leaves response fees out, cancellations billed their trip only, serials required.
+describe("the work-order check on a contract that works differently", () => {
+  const ticket = (
+    t: Partial<ServiceTicket> & Pick<ServiceTicket, "number" | "lines">,
+  ): ServiceTicket => ({
+    kind: "repair",
+    responseLevel: "Standard",
+    poNumber: null,
+    site: {
+      street: `100 ${t.number} St`,
+      city: "Albany",
+      state: "NY",
+      zip: "12207",
+    },
+    model: "SS84",
+    serial: "SN-1",
+    callReceived: "2026-06-03T08:00",
+    arrived: "2026-06-03T09:00",
+    departed: "2026-06-03T10:00",
+    technician: "T",
+    description: "Repair",
+    damage: null,
+    total: t.lines.reduce((s, l) => s + Number(l.amount), 0).toFixed(2),
+    ...t,
+  });
+  const line = (
+    charge: ServiceTicket["lines"][number]["charge"],
+    description: string,
+    qty: string,
+    rate: string,
+  ) => ({
+    description,
+    charge,
+    qty,
+    rate,
+    amount: (Number(qty) * Number(rate)).toFixed(2),
+  });
+  const check = (tickets: ServiceTicket[]) =>
+    checkServiceInvoice(
+      {
+        vendorName: "Cobalt Field Technologies, Inc.",
+        invoiceNumber: "CFT-1",
+        invoiceDate: "2026-06-16",
+        paymentTerms: "Net 30",
+        currency: "USD",
+        total: tickets.reduce((s, k) => s + Number(k.total), 0).toFixed(2),
+        tickets,
+        sources: [],
+      } as ServiceInvoiceReading,
+      cobaltContract(),
+    );
+  const codes = (r: ReturnType<typeof check>) =>
+    r.tickets.map((k) => [k.number, k.findings.map((f) => [f.code, f.dollars])]);
+
+  it("takes the single highest multiplier, never the product", () => {
+    // Saturday 2026-06-06 at 20:00, Albany NY: weekend and after hours are both 1.5, so 1.5,
+    // $172.50 an hour; then the union surcharge's 18% on it.
+    const r = check([
+      ticket({
+        number: "W1",
+        callReceived: "2026-06-06T19:00",
+        arrived: "2026-06-06T20:00",
+        departed: "2026-06-06T21:00",
+        lines: [
+          line("labor", "Labor - weekend after-hours", "1", "172.50"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "31.05"),
+        ],
+      }),
+      ticket({
+        number: "W2",
+        callReceived: "2026-06-06T19:00",
+        arrived: "2026-06-06T20:00",
+        departed: "2026-06-06T21:00",
+        lines: [
+          line("labor", "Labor - weekend after-hours (2.25x)", "1", "258.75"),
+          line("trip", "Trip charge", "1", "85.00"),
+        ],
+      }),
+    ]);
+    expect(codes(r)).toEqual([
+      ["W1", []],
+      ["W2", [["labor_rate", "86.25"]]],
+    ]);
+  });
+
+  it("holds flat response fees to their window, outside the union surcharge", () => {
+    const r = check([
+      // Emergency in its 2 hours: $175; the 18% covers the labor only ($20.70).
+      ticket({
+        number: "E1",
+        responseLevel: "Emergency (2-hr)",
+        callReceived: "2026-06-03T08:00",
+        arrived: "2026-06-03T09:30",
+        departed: "2026-06-03T10:30",
+        lines: [
+          line("labor", "Labor", "1", "115.00"),
+          line("premium", "Emergency response fee", "1", "175.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
+        ],
+      }),
+      // Priority, arriving 5 hours after the call: no fee; a surcharge on the fee is over too.
+      ticket({
+        number: "P1",
+        responseLevel: "Priority (4-hr)",
+        callReceived: "2026-06-03T08:00",
+        arrived: "2026-06-03T13:00",
+        departed: "2026-06-03T14:00",
+        lines: [
+          line("labor", "Labor", "1", "115.00"),
+          line("premium", "Priority response fee", "1", "95.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "37.80"),
+        ],
+      }),
+    ]);
+    expect(codes(r)).toEqual([
+      ["E1", []],
+      [
+        "P1",
+        [
+          ["premium_not_earned", "95.00"],
+          ["uplift_rate", "17.10"],
+        ],
+      ],
+    ]);
+  });
+
+  it("keeps the trip inside the PM rate, the area fee to its cities, a cancellation to its trip", () => {
+    const r = check([
+      // PM in Buffalo: $185 includes the trip; the area fee applies (Buffalo is listed).
+      ticket({
+        number: "PM1",
+        kind: "pm",
+        site: { street: "1 Elm St", city: "Buffalo", state: "NY", zip: "14201" },
+        lines: [
+          line("flat", "PM flat rate - Financial class", "1", "185.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("fee", "Extended Service Area fee", "1", "65.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "33.30"),
+        ],
+      }),
+      // An area fee in Albany, which isn't listed.
+      ticket({
+        number: "A1",
+        lines: [
+          line("labor", "Labor", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("fee", "Extended Service Area fee", "1", "65.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
+        ],
+      }),
+      // Cancelled en route: its trip only, no area fee.
+      ticket({
+        number: "C1",
+        kind: "cancelled",
+        site: { street: "2 Oak St", city: "Savannah", state: "GA", zip: "31401" },
+        lines: [
+          line("trip", "Trip charge (cancelled en route)", "1", "85.00"),
+          line("fee", "Extended Service Area fee", "1", "65.00"),
+        ],
+      }),
+    ]);
+    expect(codes(r)).toEqual([
+      ["PM1", [["trip_in_flat", "85.00"]]],
+      ["A1", [["area_fee", "65.00"]]],
+      ["C1", [["cancelled_charge", "65.00"]]],
+    ]);
+  });
+
+  it("asks for the serial, and refuses a work order billed twice", () => {
+    const one = ticket({
+      number: "D1",
+      serial: null,
+      lines: [
+        line("labor", "Labor", "1", "115.00"),
+        line("trip", "Trip charge", "1", "85.00"),
+        line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
+      ],
+    });
+    const r = check([one, { ...one, serial: "SN-1" }]);
+    expect(codes(r)).toEqual([
+      ["D1", [["serial_missing", "0.00"]]],
+      ["D1", [["duplicate_ticket", "220.70"]]],
+    ]);
+    expect(r.invoice).toMatchObject({ billed: "441.40", allowed: "220.70" });
   });
 });

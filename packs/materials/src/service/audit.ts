@@ -60,6 +60,10 @@ export const SERVICE_FINDINGS = [
   "times_missing",
   "pm_outside_hours",
   "terms",
+  "trip_in_flat",
+  "area_fee",
+  "serial_missing",
+  "duplicate_ticket",
 ] as const;
 export type ServiceFindingCode = (typeof SERVICE_FINDINGS)[number];
 
@@ -222,7 +226,12 @@ function laborFactor(c: ServiceContract, laborId: string | null, facts: Facts, w
     const s = ` ${norm(wording)} `;
     return r.words.some((w) => norm(w) !== "" && s.includes(` ${norm(w)} `));
   };
-  const applied = c.rateRules.filter(holds);
+  let applied = c.rateRules.filter(holds);
+  // DECISION: a contract whose premiums "do not stack" applies the single highest one.
+  if (c.terms.multipliers === "highest" && applied.length > 1) {
+    const top = applied.reduce((a, b) => (dec(b.value).greaterThan(a.value) ? b : a));
+    applied = [top];
+  }
   const product = applied.reduce((f, r) => f.times(r.value), dec("1"));
   const cap = c.multiplierCap ? dec(c.multiplierCap) : null;
   const capped = cap !== null && product.greaterThan(cap);
@@ -243,6 +252,27 @@ export function checkServiceInvoice(
   const tickets: CheckedTicket[] = [];
   for (const w of reading.tickets) tickets.push(checkTicket(w, c, labor, cur));
   repeats(tickets, t);
+  // A work order billed twice: the second time isn't payable.
+  const seen = new Set<string>();
+  for (const k of tickets) {
+    const key = norm(k.number);
+    if (!seen.has(key)) {
+      seen.add(key);
+      continue;
+    }
+    k.findings.push({
+      code: "duplicate_ticket",
+      severity: "warning",
+      ticket: k.number,
+      line: null,
+      title: `${k.number} is billed twice on this invoice`,
+      detail: "A work order may be billed only once.",
+      dollars: k.billed,
+    });
+    k.allowed = "0.00";
+    k.payable = "0.00";
+    k.lines = k.lines.map((l) => ({ ...l, allowed: "0.00" }));
+  }
   const invoiceFindings: ServiceFinding[] = [];
   const billedLines = tickets.reduce((s, k) => s.plus(k.billed), ZERO);
   if (!billedLines.equals(dec(reading.total))) {
@@ -333,6 +363,15 @@ function checkTicket(
           };
         })()
       : { afterHours: null, weekend: null, holiday: null };
+  if (t.serialRequired && !w.serial?.trim()) {
+    add(
+      "serial_missing",
+      null,
+      `${w.number} gives no ATM serial number`,
+      "The contract lets a work order without the equipment's serial be rejected.",
+      ZERO,
+    );
+  }
   if (arrived === null || departed === null) {
     add(
       "times_missing",
@@ -395,13 +434,22 @@ function checkTicket(
       return Decimal_min(billed, allowed);
     };
     let allowed = billed;
-    if (cancelled && l.charge !== "trip" && l.charge !== "fee") {
+    const cancelledBills: string[] = t.cancelledCharges ?? ["trip", "fee"];
+    if (cancelled && !cancelledBills.includes(l.charge)) {
       allowed = over(
         "cancelled_charge",
         `${w.number} was cancelled: "${l.description}" isn't billable`,
-        "A dispatch cancelled after the technician set out is billed its trip and fees only.",
+        `A dispatch cancelled after the technician set out is billed its ${cancelledBills.join(" and ")} only.`,
         ZERO,
       );
+    } else if (l.charge === "trip" && t.tripInFlat && flatTicket) {
+      allowed = over(
+        "trip_in_flat",
+        `${w.number} bills a ${usd(billed, cur)} trip on a flat-rate visit`,
+        "The flat rate includes the trip.",
+        ZERO,
+      );
+      tripSeen = true;
     } else if (l.charge === "labor") {
       if (!labor) {
         allowed = over(
@@ -517,9 +565,25 @@ function checkTicket(
       }
       tripSeen = true;
     } else if (l.charge === "fee") {
-      const item = t.perOrderItems.find((x) => ` ${norm(l.description)} `.includes(` ${norm(x)} `));
+      const says = (x: string) => ` ${norm(l.description)} `.includes(` ${norm(x)} `);
+      const area = (t.areaFees ?? []).find((a) => says(a.item));
+      const item = t.perOrderItems.find(says) ?? area?.item;
       const p = priceOf(c, item);
-      if (!item || !p) {
+      const inArea =
+        !area ||
+        area.places.some(
+          (pl) =>
+            pl.state.toUpperCase() === w.site.state &&
+            pl.cities.some((x) => norm(x) === norm(w.site.city)),
+        );
+      if (area && !inArea) {
+        allowed = over(
+          "area_fee",
+          `${w.number} bills ${usd(billed, cur)} ${area.item} in ${w.site.city}, ${w.site.state}, which isn't in its area`,
+          `The fee is for sites in ${area.places.map((pl) => `${pl.cities.join(", ")} (${pl.state})`).join("; ")} only.`,
+          ZERO,
+        );
+      } else if (!item || !p) {
         allowed = over(
           "not_on_contract",
           `${w.number}: "${l.description}" isn't on the contract`,
@@ -548,7 +612,7 @@ function checkTicket(
         (s, x, j) => (x.charge === "labor" ? s.plus(allowedAt.get(j) ?? ZERO) : s),
         ZERO,
       );
-      if (!level?.premiumPct) {
+      if (!level?.premiumPct && !level?.premiumAmount) {
         allowed = over(
           "not_on_contract",
           `${w.number}: a premium the contract doesn't give for "${w.responseLevel ?? "this level"}"`,
@@ -563,8 +627,16 @@ function checkTicket(
           `The ${level.name} window is ${level.windowHours} hours; a premium is earned only when it is met, else the work order is Standard.`,
           ZERO,
         );
+      } else if (level.premiumAmount) {
+        expected = dec(level.premiumAmount);
+        allowed = over(
+          "premium_rate",
+          `${w.number} bills a ${usd(billed, cur)} ${level.name} fee; the contract gives ${usd(expected, cur)}`,
+          `A flat ${level.name} response fee, earned when the window is met.`,
+          expected,
+        );
       } else {
-        expected = cents(laborAllowed.times(level.premiumPct).dividedBy(100));
+        expected = cents(laborAllowed.times(level.premiumPct as string).dividedBy(100));
         allowed = over(
           "premium_rate",
           `${w.number} bills a ${usd(billed, cur)} ${level.name} premium; ${level.premiumPct}% of its labor is ${usd(expected, cur)}`,
@@ -583,6 +655,7 @@ function checkTicket(
         );
       } else {
         const inScope = (x: ServiceLine) => {
+          if (x.charge === "premium" && t.upliftOnPremiums === false) return false;
           const id =
             x.charge === "labor" || x.charge === "premium"
               ? labor?.vendorItemId
@@ -603,7 +676,7 @@ function checkTicket(
         allowed = over(
           "uplift_rate",
           `${w.number} bills ${usd(billed, cur)} ${rule.name} (${w.site.state}); ${rule.value}% is ${usd(expected, cur)}`,
-          `${rule.value}% of ${usd(base, cur)}: the labor, flat rate, premium and trip it covers, as the contract allows them.`,
+          `${rule.value}% of ${usd(base, cur)}: what it covers, as the contract allows it.`,
           expected,
         );
       }
@@ -740,6 +813,7 @@ function repeats(tickets: CheckedTicket[], t: ServiceTerms) {
       .reverse()
       .find(
         (p) =>
+          p.number !== k.number &&
           `${norm(p.site.street)}|${p.site.zip ?? ""}|${compact(p.model)}` === key &&
           daysBetween(p.serviceDate as string, k.serviceDate as string) <=
             (t.warrantyDays as number),

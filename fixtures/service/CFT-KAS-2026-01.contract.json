@@ -1,0 +1,211 @@
+{
+  "vendorName": "Cobalt Field Technologies, Inc.",
+  "contract": {
+    "name": "Master Subcontract Services Agreement CFT-KAS-2026-01",
+    "effectiveFrom": "2026-01-01",
+    "effectiveTo": "2027-12-31",
+    "paymentTerms": "Net 30",
+    "netDays": 30,
+    "freight": "unknown",
+    "currency": "USD",
+    "autoRenew": true,
+    "renewalNoticeDays": 60,
+    "priceHoldUntil": "2027-12-31",
+    "minBillableHours": "1",
+    "expenses": "unknown",
+    "coversAllItems": false,
+    "rateRules": [
+      {
+        "kind": "multiplier",
+        "name": "After-hours",
+        "value": "1.5",
+        "when": "after_hours",
+        "words": ["after hours", "after-hours"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "multiplier",
+        "name": "Weekend",
+        "value": "1.5",
+        "when": "weekend",
+        "words": ["weekend"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "multiplier",
+        "name": "Holiday",
+        "value": "2",
+        "when": "holiday",
+        "words": ["holiday"],
+        "appliesTo": ["Standard labor"]
+      },
+      {
+        "kind": "uplift",
+        "name": "Union/labor-market surcharge",
+        "value": "18",
+        "states": ["NY", "NJ", "MA"],
+        "appliesTo": [
+          "Standard labor",
+          "PM flat rate - Financial class",
+          "PM flat rate - Retail class"
+        ]
+      }
+    ],
+    "serviceTerms": {
+      "standardHours": { "days": [1, 2, 3, 4, 5], "from": "07:00", "to": "18:00" },
+      "holidays": [
+        "2026-01-01",
+        "2026-01-19",
+        "2026-05-25",
+        "2026-07-03",
+        "2026-09-07",
+        "2026-11-26",
+        "2026-11-27",
+        "2026-12-24",
+        "2026-12-25"
+      ],
+      "laborItem": "Standard labor",
+      "laborMinimumHours": "1",
+      "laborIncrementMinutes": 15,
+      "flatIncludedHours": "1.5",
+      "multipliers": "highest",
+      "responseLevels": [
+        {
+          "name": "Standard",
+          "words": [],
+          "windowHours": null,
+          "premiumPct": null,
+          "tripFactor": null
+        },
+        {
+          "name": "Priority",
+          "words": [],
+          "windowHours": "4",
+          "premiumPct": null,
+          "premiumAmount": "95.00",
+          "tripFactor": null
+        },
+        {
+          "name": "Emergency",
+          "words": [],
+          "windowHours": "2",
+          "premiumPct": null,
+          "premiumAmount": "175.00",
+          "tripFactor": null
+        }
+      ],
+      "zones": [{ "name": "Territory", "item": "Trip charge", "places": [] }],
+      "defaultZone": "Territory",
+      "classes": [
+        {
+          "name": "Financial",
+          "item": "PM flat rate - Financial class",
+          "models": [
+            "SelfServ 84",
+            "SelfServ 87",
+            "SelfServ 22e",
+            "SS84",
+            "SS87",
+            "SS22e",
+            "DN Series 200",
+            "DN Series 250V",
+            "Opteva 522",
+            "DN200",
+            "DN250V",
+            "Opteva522",
+            "MX8800",
+            "MoniMax 7600",
+            "MX-8800",
+            "MX7600",
+            "H22N",
+            "H-22N"
+          ]
+        },
+        {
+          "name": "Retail",
+          "item": "PM flat rate - Retail class",
+          "models": [
+            "G2500",
+            "Onyx",
+            "G-2500",
+            "Onyx-W",
+            "Halo II",
+            "Force",
+            "2700CE",
+            "Halo 2",
+            "Force-1",
+            "NH2700CE",
+            "1700W",
+            "C4000",
+            "1700-W",
+            "C-4000"
+          ]
+        }
+      ],
+      "perOrderItems": [],
+      "areaFees": [
+        {
+          "item": "Extended Service Area fee",
+          "places": [
+            { "state": "NY", "cities": ["Buffalo", "Rochester"] },
+            { "state": "MA", "cities": ["Springfield"] },
+            { "state": "PA", "cities": ["Scranton"] },
+            { "state": "GA", "cities": ["Savannah", "Macon"] },
+            { "state": "NC", "cities": ["Asheville"] }
+          ]
+        }
+      ],
+      "tripInFlat": true,
+      "upliftOnPremiums": false,
+      "cancelledCharges": ["trip"],
+      "serialRequired": true,
+      "partsHandlingPct": "12",
+      "perOrderLimit": "1200",
+      "warrantyDays": 90
+    },
+    "otherTerms": [
+      {
+        "topic": "Territory",
+        "text": "New York, New Jersey, Massachusetts, Pennsylvania, Florida, Georgia and North Carolina.",
+        "page": 3
+      },
+      {
+        "topic": "Response levels",
+        "text": "Standard: on site by end of the next business day. Priority: on site within four (4) hours. Emergency: on site within two (2) hours, 24 x 7 x 365.",
+        "page": 1
+      },
+      {
+        "topic": "Travel",
+        "text": "Travel time is not billable and is compensated solely by the trip charge.",
+        "page": 1
+      },
+      {
+        "topic": "Workmanship warranty",
+        "text": "If the same module fails on the same ATM within ninety (90) days of a Contractor repair, Contractor shall perform the return visit at no charge for labor, trip or parts.",
+        "page": 2
+      },
+      {
+        "topic": "Disputes",
+        "text": "Keystone shall notify Contractor in writing of disputed charges within forty-five (45) days of the invoice date.",
+        "page": 2
+      },
+      {
+        "topic": "Late payment",
+        "text": "Late payments of undisputed amounts accrue interest at 1.5% per month.",
+        "page": 2
+      },
+      {
+        "topic": "Insurance",
+        "text": "Commercial General Liability $2,000,000 per occurrence; Automobile Liability $1,000,000; Workers' Compensation at statutory limits; Crime/Fidelity $500,000.",
+        "page": 2
+      }
+    ]
+  },
+  "items": [
+    { "name": "Standard labor", "vendorUom": "hour", "listPrice": "115.00" },
+    { "name": "Trip charge", "vendorUom": "each", "listPrice": "85.00" },
+    { "name": "Extended Service Area fee", "vendorUom": "each", "listPrice": "65.00" },
+    { "name": "PM flat rate - Financial class", "vendorUom": "each", "listPrice": "185.00" },
+    { "name": "PM flat rate - Retail class", "vendorUom": "each", "listPrice": "125.00" }
+  ]
+}
