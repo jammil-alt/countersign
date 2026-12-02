@@ -573,9 +573,24 @@ export interface PinnedBrowserSite {
  * no other client sees it, and no operator wrote its profile. Our code found its sign-in form
  * (connectors' `findLoginForm`); the platform's blocked list still makes it the blocked tier.
  */
+/** The most a site's logo may weigh as a data URL (about 48 KB of image). */
+export const SITE_LOGO_MAX = 65_536;
+
+/**
+ * A site's logo as our code fetched it from the site (owner, 2026-12-02: "pulls the logo from the
+ * site and brands the card"): a raster image as a `data:` URL, never an address to load from.
+ */
+// DECISION: raster only (png, jpeg, gif, webp, ico); an SVG is left out, as it can carry script.
+export const SiteLogo = z
+  .string()
+  .max(SITE_LOGO_MAX)
+  .regex(/^data:image\/(png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/);
+
 export const BrowserOwnSite = z.strictObject({
   name: z.string().trim().min(1).max(120),
   profile: BrowserSiteProfile,
+  /** Its logo, when our code found one on the site; the card shows initials without. */
+  logo: SiteLogo.nullable().default(null),
 });
 export type BrowserOwnSite = z.infer<typeof BrowserOwnSite>;
 
