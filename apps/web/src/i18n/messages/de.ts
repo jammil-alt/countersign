@@ -720,7 +720,7 @@ export const de: Messages = {
     "Dieses Konto gehört uns, und wir erlauben Mezonas, sich für uns daran anzumelden. Ob die Nutzungsbedingungen der Website das erlauben, prüfen wir selbst: Mezonas prüft es nicht.",
   "vault.browser.personPhone": "Ihre Mobilnummer",
   "vault.browser.personPhoneHint":
-    "Die Nummer, an die die Website ihren Anmeldecode schickt, mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
+    "Die Nummer, an die die Website ihren Anmeldecode schickt, zehn Ziffern für eine Nummer aus den USA oder Kanada, sonst mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
   "vault.own.title": "Website hinzufügen",
   "vault.own.hint":
     "Jede Website, an der sich Ihre Agenten mit Ihrer eigenen Anmeldung anmelden sollen. Geben Sie eine beliebige Seite an, etwa die Startseite: Wir finden die Anmeldeseite.",
@@ -735,6 +735,8 @@ export const de: Messages = {
     "Wir melden uns zur Prüfung an… (schickt die Website Ihnen einen Code, antworten Sie auf unsere Nachricht)",
   "vault.own.checked":
     "Hinzugefügt und geprüft: Wir haben uns an- und abgemeldet. Ihre Agenten können sie nutzen.",
+  "vault.own.refused":
+    "{site} erlaubt keine Agenten-Anmeldungen, daher können sich unsere Agenten dort nicht anmelden. Viele Websites schicken per E-Mail, was Sie nachsehen würden, etwa Buchungen, Kontoauszüge und Rechnungen: Ein Agent kann oft damit arbeiten.",
   "vault.own.add": "Website hinzufügen",
   "vault.own.finding": "Anmeldeseite wird gesucht…",
   "vault.own.failed": "Das konnten wir nicht einrichten: {reason}.",
@@ -2226,6 +2228,14 @@ export const de: Messages = {
   "home.owner.health.paused": "Pausiert",
   "home.owner.week": "Läufe diese Woche: {runs}. Korrigiert und wiederholt: {corrected}.",
   "home.owner.ask": "{name} fragen",
+  "home.owner.supervises": { one: "Betreut {count} Agenten", other: "Betreut {count} Agenten" },
+  "home.owner.lastRun": "Letzter Lauf",
+  "home.owner.status": "Status",
+  "home.owner.daysAgo": "vor {count} T.",
+  "home.owner.weeksAgo": "vor {count} Wo.",
+  "home.owner.settings": "Einstellungen für {name}",
+  "home.owner.name": "Name",
+  "home.owner.noRuns": "Noch keine Läufe",
   "home.owner.covers.purchasing": "Einkauf · Lieferanten, Angebote, Preise und Rechnungen",
   "home.owner.covers.sales": "Vertrieb · Angebote, Nachfassen und Ihr CRM",
   "home.owner.covers.receivables": "Zahlungseingang · überfällige Rechnungen und zugesagte Termine",

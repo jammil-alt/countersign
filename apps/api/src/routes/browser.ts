@@ -277,7 +277,13 @@ async function addOwnSite(
   } finally {
     await tab.close();
   }
-  if (!found.ok) throw new HttpError(422, "no_login_form", found.reason);
+  if (!found.ok) {
+    // DECISION (owner, 2026-12-02): a site that turns our browser away is an answer, not a fault.
+    if (found.turnedAway) {
+      throw new HttpError(422, "site_refuses_agents", `${body.name} doesn't allow agent logins`);
+    }
+    throw new HttpError(422, "no_login_form", found.reason);
+  }
   const profile = ownSiteProfile({ ...found, person: body.personPhone !== undefined });
   if (profileBlockedHost(profile)) {
     throw new HttpError(409, "not_allowed", "agents never sign in to this site");

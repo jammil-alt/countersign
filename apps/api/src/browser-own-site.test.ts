@@ -25,13 +25,17 @@ const EMAIL = 'input[type="email"]:visible';
 const SUBMIT = 'form:has(input[type="password"]) button[type="submit"]:visible';
 
 /** A few pages of made-up sites: what each address has, and its links. */
-const PAGES: Record<string, { has: string[]; controls?: BrowserControl[] }> = {
+const PAGES: Record<string, { has: string[]; controls?: BrowserControl[]; text?: string }> = {
   "https://www.airline.test/": {
     has: [],
     controls: [{ selector: "a#signin", kind: "link", label: "Log in" }],
   },
   "https://www.airline.test/login": { has: [PW, EMAIL, SUBMIT] },
-  "https://www.nologin.test/": { has: [] },
+  "https://www.nologin.test/": {
+    has: [],
+    controls: [{ selector: "a#about", kind: "link", label: "About us" }],
+  },
+  "https://www.denied.test/": { has: [], text: "Access Denied" },
 };
 const opened: { hosts: string[] }[] = [];
 let closed = 0;
@@ -46,6 +50,7 @@ function fakeTab(): BrowserTab {
     },
     has: async (s: string) => PAGES[at]?.has.includes(s) ?? false,
     controls: async () => PAGES[at]?.controls ?? [],
+    readText: async () => PAGES[at]?.text ?? "",
     click: async () => {
       at = "https://www.airline.test/login";
     },
@@ -155,7 +160,14 @@ describe.skipIf(!h)("a website the client adds itself", () => {
     expect(none.status).toBe(422);
     expect(j(none.json).error).toMatchObject({
       code: "no_login_form",
-      message: expect.stringMatching(/showed us nothing to click/),
+      message: expect.stringMatching(/no sign-in form or "Log in" link/),
+    });
+    // A site that turns our browser away is an answer in the client's own words for it.
+    const denied = await add({ name: "Denied Air", address: "https://www.denied.test/" });
+    expect(denied.status).toBe(422);
+    expect(j(denied.json).error).toEqual({
+      code: "site_refuses_agents",
+      message: "Denied Air doesn't allow agent logins",
     });
     const before = opened.length;
     const bank = await add({ name: "Bank", address: "https://www.chase.com/" });

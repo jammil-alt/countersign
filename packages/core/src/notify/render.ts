@@ -1,7 +1,8 @@
 // A notification as sent (ARCHITECTURE §11.3): the kind's fixed sentence in the person's language,
 // its counts and one link. Email gets plain text and a small HTML part in the design system's
 // colours (no images, no tracking); a text is one line and the link. Nothing else goes in: the
-// inputs are the kind, whole numbers, a week's date and the link.
+// inputs are the kind, whole numbers, a week's date and the link, and for items waiting the
+// client's own names for the agents that ask (owner, 2026-12-02).
 
 import type { Locale } from "../i18n/locale";
 import { NOTIFY_WORDS, type NotifyNumbers } from "../i18n/notify";
@@ -126,6 +127,29 @@ const escapeHtml = (s: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+/**
+ * Items waiting, in the email's body (owner, 2026-12-02): what they ask of the person, by kind,
+ * and how many each agent asks. Counts and the client's own agent names only.
+ */
+function waitingDetail(
+  input: RenderInput,
+): { kinds: string | null; agents: string[]; heading: string } | null {
+  if (input.kind !== "items_waiting") return null;
+  const c = input.counts;
+  const w = NOTIFY_WORDS[input.locale].itemsWaiting;
+  const fmt = new Intl.NumberFormat(input.locale);
+  const any = (c.approve ?? 0) + (c.answer ?? 0) + (c.check ?? 0) > 0;
+  const kinds = any
+    ? w.kinds({
+        approve: fmt.format(c.approve ?? 0),
+        answer: fmt.format(c.answer ?? 0),
+        check: fmt.format(c.check ?? 0),
+      })
+    : null;
+  const agents = (c.agents ?? []).map((a) => `${a.name}: ${fmt.format(a.items)}`);
+  return kinds || agents.length > 0 ? { kinds, agents, heading: w.byAgent } : null;
+}
+
 export function renderNotification(input: RenderInput): RenderedNotification {
   const { headline, line, action } = sentences(input);
   // A phone notification's lock-screen words are `renderPush`'s; this one line is its record.
@@ -133,9 +157,14 @@ export function renderNotification(input: RenderInput): RenderedNotification {
     return { subject: headline, text: `Mezonas: ${headline}. ${input.link}` };
   }
   const footer = NOTIFY_WORDS[input.locale].footer;
+  const detail = waitingDetail(input);
   const text = [
     `${headline}.`,
     ...(line ? [line] : []),
+    ...(detail?.kinds ? ["", detail.kinds] : []),
+    ...(detail && detail.agents.length > 0
+      ? ["", `${detail.heading}:`, ...detail.agents.map((a) => `- ${a}`)]
+      : []),
     "",
     `${action}: ${input.link}`,
     "",
@@ -148,6 +177,13 @@ export function renderNotification(input: RenderInput): RenderedNotification {
     `<div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid ${LINE};border-radius:8px;padding:24px">`,
     p(`${headline}.`),
     ...(line ? [p(line)] : []),
+    ...(detail?.kinds ? [p(detail.kinds, MUTED)] : []),
+    ...(detail && detail.agents.length > 0
+      ? [
+          `<p style="margin:16px 0 4px;color:${MUTED};font:600 12px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase">${escapeHtml(detail.heading)}</p>`,
+          `<ul style="margin:0 0 12px;padding:0 0 0 18px;color:${INK};font:15px/1.6 Helvetica,Arial,sans-serif">${detail.agents.map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul>`,
+        ]
+      : []),
     `<p style="margin:16px 0"><a href="${escapeHtml(input.link)}" style="display:inline-block;background:${SLATE};color:${PAPER};text-decoration:none;padding:10px 16px;border-radius:6px;font:600 14px Helvetica,Arial,sans-serif">${escapeHtml(action)}</a></p>`,
     p(footer, MUTED),
     "</div></div>",

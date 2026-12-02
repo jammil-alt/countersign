@@ -698,7 +698,7 @@ export const ptBR: Messages = {
     "Esta conta é nossa e damos permissão à Mezonas para entrar nela por nós. Cabe a nós verificar se os termos do site permitem isso: a Mezonas não verifica.",
   "vault.browser.personPhone": "Seu número de celular",
   "vault.browser.personPhoneHint":
-    "O número para o qual o site envia o código de acesso, com o código do país (+55 …). Quando ele enviar, mandaremos uma mensagem do número do nosso agente pedindo o código: responda com ele.",
+    "O número para o qual o site envia o código de acesso, dez dígitos para um número dos EUA ou do Canadá; senão, com o código do país (+55 …). Quando ele enviar, mandaremos uma mensagem do número do nosso agente pedindo o código: responda com ele.",
   "vault.own.title": "Adicionar um site",
   "vault.own.hint":
     "Qualquer site em que seus agentes devam entrar com o seu próprio login. Informe qualquer página, como a inicial: nós encontramos a página de login.",
@@ -712,6 +712,8 @@ export const ptBR: Messages = {
   "vault.own.checking":
     "Entrando para verificar… (se o site enviar um código, responda à nossa mensagem)",
   "vault.own.checked": "Adicionado e verificado: entramos e saímos. Seus agentes podem usá-lo.",
+  "vault.own.refused":
+    "{site} não permite logins de agentes, então nossos agentes não conseguem entrar lá. Muitos sites enviam por e-mail o que você consultaria, como reservas, extratos e faturas: um agente muitas vezes pode trabalhar a partir deles.",
   "vault.own.add": "Adicionar site",
   "vault.own.finding": "Procurando a página de login…",
   "vault.own.failed": "Não conseguimos configurar: {reason}.",
@@ -2176,6 +2178,17 @@ export const ptBR: Messages = {
   "home.owner.health.paused": "Pausado",
   "home.owner.week": "Execuções nesta semana: {runs}. Corrigidas e repetidas: {corrected}.",
   "home.owner.ask": "Perguntar a {name}",
+  "home.owner.supervises": {
+    one: "Supervisiona {count} agente",
+    other: "Supervisiona {count} agentes",
+  },
+  "home.owner.lastRun": "Última execução",
+  "home.owner.status": "Status",
+  "home.owner.daysAgo": "há {count} d",
+  "home.owner.weeksAgo": "há {count} sem",
+  "home.owner.settings": "Configurações de {name}",
+  "home.owner.name": "Nome",
+  "home.owner.noRuns": "Nenhuma execução",
   "home.owner.covers.purchasing": "Compras · fornecedores, cotações, preços e contas",
   "home.owner.covers.sales": "Vendas · cotações, acompanhamentos e seu CRM",
   "home.owner.covers.receivables": "Recebimentos · faturas vencidas e datas prometidas",

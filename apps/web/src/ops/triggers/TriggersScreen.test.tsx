@@ -61,6 +61,7 @@ function setup(
   kind: "client" | "template" = "client",
   input: AgentBundleInput = INPUT,
   errors: { stepId: string | null; message: string; workflow?: string }[] = [],
+  sandbox = false,
 ) {
   const saved: Record<string, unknown>[] = [];
   let changed = 0;
@@ -71,6 +72,7 @@ function setup(
       live: true,
       commandName: "costs",
       address: "costs@sandbox.agents.example.com",
+      ...(sandbox ? { sandbox: true, inboundName: "costs" } : {}),
       triggers: [
         {
           workflow: "new-bill",
@@ -123,6 +125,16 @@ function setup(
 
 describe("Triggers", () => {
   // S6.5: a draft's schedule of "99 99 99 99 99" in "Not/AZone" read On with no issue.
+  // Staging, 2026-12-02: the Sandbox's test message is in a side sheet, not on the page.
+  it("opens the Sandbox's test message in a side sheet", async () => {
+    const { user } = setup("client", INPUT, [], true);
+    const open = await screen.findByTestId("sandbox-inbound-open");
+    expect(screen.queryByTestId("sandbox-inbound")).toBeNull();
+    await user.click(open);
+    const sheet = await screen.findByTestId("sandbox-inbound-sheet");
+    expect(within(sheet).getByTestId("sandbox-inbound")).toBeInTheDocument();
+  });
+
   it("says a trigger the draft's check stops won't start, and why", () => {
     setup("client", INPUT, [
       {

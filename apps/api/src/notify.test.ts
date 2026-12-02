@@ -161,7 +161,7 @@ describe.skipIf(!h)("notifications, the Table and the Weekly Table", () => {
   }
 
   describe("items waiting", () => {
-    it("one email an hour per person, only for new items; a second pass sends nothing", async () => {
+    it("one email a day per person, only for new items; a second pass sends nothing", async () => {
       const B = H.B.tenantId;
       await addItem(B, { role: "client_admin", createdAt: at(0, "09:50") });
       await pass(B, at(0, "10:00"));
@@ -175,20 +175,22 @@ describe.skipIf(!h)("notifications, the Table and the Weekly Table", () => {
 
       await pass(B, at(0, "10:05"));
       expect(emailsTo(admin("b"))).toHaveLength(1);
-      // A new item inside the hour waits for the hour to pass.
+      // Owner, 2026-12-02: once a day, not hourly. A new item waits for the day to pass.
       await addItem(B, { role: "client_admin", createdAt: at(0, "10:20") });
       await pass(B, at(0, "10:30"));
       expect(emailsTo(admin("b"))).toHaveLength(1);
       await pass(B, at(0, "11:05"));
+      expect(emailsTo(admin("b"))).toHaveLength(1);
+      await pass(B, at(1, "10:05"));
       expect(emailsTo(admin("b"))).toHaveLength(2);
       expect(emailsTo(admin("b"))[1]?.subject).toBe("2 items wait for you in Mezonas");
       // Nothing new: nothing more, however long it waits.
-      await pass(B, at(0, "13:05"));
+      await pass(B, at(2, "13:05"));
       expect(emailsTo(admin("b"))).toHaveLength(2);
       const mine = (await rows(B)).filter((r) => r.kind === "items_waiting");
       expect(mine.map((r) => r.dedupeKey)).toEqual([
         `items:${H.B.admin}:${addDays(W, 0)}T10`,
-        `items:${H.B.admin}:${addDays(W, 0)}T11`,
+        `items:${H.B.admin}:${addDays(W, 1)}T10`,
       ]);
       expect(mine.every((r) => r.status === "sent" && r.providerId)).toBe(true);
     });

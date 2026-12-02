@@ -78,9 +78,9 @@ Picker and Identity Services (the portal):
   loads more (e.g. `https://www.gstatic.com`, or `https://*.googleusercontent.com` frames), add only
   what the browser's console reports, on the pick path only.
 - Identity Services' pop-up needs `Cross-Origin-Opener-Policy: same-origin-allow-popups` on the
-  opener; the rest of the portal keeps `same-origin`. `Referrer-Policy: same-origin` may stop the
-  key's referrer check: if the Picker refuses the key, set `strict-origin-when-cross-origin` on
-  the pick path only.
+  opener; the rest of the portal keeps `same-origin`. `Referrer-Policy: same-origin` stopped the
+  key's referrer check on staging ("The API developer key is invalid", 2026-12-02): the pick path
+  now sends `strict-origin-when-cross-origin`. Confirm the Picker opens with it.
 - Cloudflare's static assets apply a path rule in `_headers` (with `! Header` to detach the global
   one) to the SPA's fallback `index.html` served for `/connections/gsheets/pick`.
 - Revoking the browser's token (`google.accounts.oauth2.revoke`) would end the whole grant for the

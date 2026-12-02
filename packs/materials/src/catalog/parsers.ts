@@ -270,11 +270,30 @@ const HARDWARE_KIND: Vocabulary = [
   [w("WASTE CONTAINER|WASTE BIN|TRASH CAN|WASTEBASKET"), "waste_container"],
   [w("BRACKET"), "bracket"],
   [w("PLATE|MOUNTING-PLATE"), "plate"],
-  [w("LOCK"), "lock"],
+  [w("LOCK|LOCKING DEVICE|LOCKING"), "lock"],
   [w("CATCH"), "catch"],
   [w("LEG"), "leg"],
   [w("DAMPER|BUMPER"), "damper"],
 ];
+
+/**
+ * What a piece of hardware is: the last kind word before what it is for. AP tests, 2026-12-02: a
+ * hinge mounting plate was read as a hinge and a slide locking device as a slide, the first kind
+ * word in the list winning; the item is the head noun ("hinge mounting PLATE"), and "for slide"
+ * says what it fits.
+ */
+// DECISION: the kind is the vocabulary word ending last in the words before " FOR ".
+function hardwareKind(text: string): string | undefined {
+  const own = text.split(/\sFOR\s/)[0] ?? text;
+  let best: { value: string; end: number } | undefined;
+  for (const [pattern, value] of HARDWARE_KIND) {
+    for (const m of own.matchAll(new RegExp(pattern.source, "g"))) {
+      const end = m.index + m[0].length;
+      if (!best || end > best.end) best = { value, end };
+    }
+  }
+  return best?.value;
+}
 
 const HARDWARE_FINISH: Vocabulary = [
   [w("SATIN NICKEL"), "satin_nickel"],
@@ -343,7 +362,7 @@ export const hardware: CategorySpec = {
     const line = HARDWARE_LINES.find(([pattern]) => pattern.test(text));
     const brand = first(text, BRANDS) ?? line?.[2];
     if (brand) a.brand = brand;
-    const kind = first(text, HARDWARE_KIND);
+    const kind = hardwareKind(text);
     if (kind) a.kind = kind;
     const words = line ? text.replace(line[0], " ").split(/\s+/).filter(Boolean) : tokens;
     // DECISION: the model is the first token mixing letters and digits (`71B3550`), else the first

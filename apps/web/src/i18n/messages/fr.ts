@@ -712,7 +712,7 @@ export const fr: Messages = {
     "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
   "vault.browser.personPhone": "Votre numéro de mobile",
   "vault.browser.personPhoneHint":
-    "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
+    "Le numéro auquel le site envoie son code de connexion, dix chiffres pour un numéro des États-Unis ou du Canada, sinon avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
   "vault.own.title": "Ajouter un site web",
   "vault.own.hint":
     "Tout site web où vos agents doivent se connecter avec votre propre identifiant. Indiquez n'importe quelle page, comme l'accueil : nous trouvons la page de connexion.",
@@ -727,6 +727,8 @@ export const fr: Messages = {
     "Connexion pour vérifier… (si le site vous envoie un code, répondez à notre message)",
   "vault.own.checked":
     "Ajouté et vérifié : nous nous sommes connectés puis déconnectés. Vos agents peuvent l'utiliser.",
+  "vault.own.refused":
+    "{site} n'autorise pas les connexions d'agents : nos agents ne peuvent donc pas s'y connecter. Beaucoup de sites envoient par e-mail ce que vous iriez consulter, comme les réservations, relevés et factures : un agent peut souvent travailler à partir de ces messages.",
   "vault.own.add": "Ajouter le site",
   "vault.own.finding": "Recherche de la page de connexion…",
   "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",
@@ -2213,6 +2215,14 @@ export const fr: Messages = {
   "home.owner.health.paused": "En pause",
   "home.owner.week": "Exécutions cette semaine : {runs}. Corrigées et relancées : {corrected}.",
   "home.owner.ask": "Demander à {name}",
+  "home.owner.supervises": { one: "Supervise {count} agent", other: "Supervise {count} agents" },
+  "home.owner.lastRun": "Dernière exécution",
+  "home.owner.status": "État",
+  "home.owner.daysAgo": "il y a {count} j",
+  "home.owner.weeksAgo": "il y a {count} sem.",
+  "home.owner.settings": "Réglages de {name}",
+  "home.owner.name": "Nom",
+  "home.owner.noRuns": "Aucune exécution",
   "home.owner.covers.purchasing": "Achats · fournisseurs, devis, prix et factures",
   "home.owner.covers.sales": "Ventes · devis, relances et votre CRM",
   "home.owner.covers.receivables": "Encaissements · factures en retard et dates promises",

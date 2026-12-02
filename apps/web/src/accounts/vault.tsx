@@ -22,6 +22,7 @@ import { shortTime } from "../runs/format";
 import { AgentBadge } from "../ui/badges";
 import { Field, Select, TextInput } from "../ui/forms";
 import { Icon } from "../ui/icons";
+import { PhoneInput, phoneForApi } from "../ui/PhoneInput";
 import { Badge, Button, CardGo, ErrorNotice } from "../ui/primitives";
 import { SideSheet } from "../ui/sheet";
 import { StatusChip } from "../ui/status";
@@ -487,7 +488,8 @@ export function BrowserSetupCard({
   const [phone, setPhone] = useState("");
   const needsAuthenticator = site.secondFactor === "totp";
   const needsPhone = site.secondFactor === "person";
-  const personPhone = needsPhone ? normalizePhone(phone) : null;
+  // Staging, 2026-12-02: ten digits read as a US or Canadian number, shown as (512) 555-0177.
+  const personPhone = needsPhone ? normalizePhone(phoneForApi(phone)) : null;
   const ready =
     confirmed &&
     (!needsAuthenticator || authenticator.trim().length > 0) &&
@@ -549,13 +551,7 @@ export function BrowserSetupCard({
       ) : null}
       {needsPhone ? (
         <Field label={t("vault.browser.personPhone")} hint={t("vault.browser.personPhoneHint")}>
-          <TextInput
-            data-testid="vault-browser-person-phone"
-            type="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
+          <PhoneInput data-testid="vault-browser-person-phone" value={phone} onChange={setPhone} />
         </Field>
       ) : null}
       <label className="mt-2 flex items-start gap-2 text-sm text-ink">
@@ -617,8 +613,10 @@ export function AddOwnSiteCard({
   const [busy, setBusy] = useState<null | "finding" | "saving" | "checking">(null);
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** The site turned our browser away: an answer, shown calmly, with nothing for us to fix. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const personPhone = phone.trim() ? normalizePhone(phone) : null;
+  const personPhone = phone.trim() ? normalizePhone(phoneForApi(phone)) : null;
   const ready =
     confirmed &&
     name.trim().length > 0 &&
@@ -631,6 +629,7 @@ export function AddOwnSiteCard({
 
   async function add() {
     setFailed(null);
+    setRefused(null);
     setSent(false);
     setChecked(false);
     let connectionId: string;
@@ -651,7 +650,8 @@ export function AddOwnSiteCard({
         body: { values: { username: username.trim(), password }, connectionId },
       });
     } catch (e) {
-      setFailed(reason(e));
+      if (isApiError(e) && e.code === "site_refuses_agents") setRefused(name.trim());
+      else setFailed(reason(e));
       setBusy(null);
       return;
     }
@@ -736,13 +736,7 @@ export function AddOwnSiteCard({
         </Field>
       </div>
       <Field label={t("vault.own.phone")} hint={t("vault.browser.personPhoneHint")}>
-        <TextInput
-          data-testid="vault-own-phone"
-          type="tel"
-          autoComplete="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-        />
+        <PhoneInput data-testid="vault-own-phone" value={phone} onChange={setPhone} />
       </Field>
       <label className="flex items-start gap-2 text-sm text-ink">
         <input
@@ -757,6 +751,11 @@ export function AddOwnSiteCard({
       {checked ? (
         <p className="text-sm text-positive" data-testid="vault-own-checked" role="status">
           {t("vault.own.checked")}
+        </p>
+      ) : null}
+      {refused ? (
+        <p className="text-sm text-ink-muted" data-testid="vault-own-refused" role="status">
+          {t("vault.own.refused", { site: refused })}
         </p>
       ) : null}
       {failed ? (

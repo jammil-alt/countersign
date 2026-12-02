@@ -25,6 +25,10 @@ export interface NotifyWords {
      * or some of several are (`line`, by how many).
      */
     followUp: { only: string; line(count: number, x: NotifyNumbers): string };
+    /** What they are, by what each asks of you: "3 to approve · 2 questions · 30 to check". */
+    kinds(c: { approve: string; answer: string; check: string }): string;
+    /** The heading over the list of agents and how many each asks. */
+    byAgent: string;
   };
   weeklyTable: {
     subject(x: NotifyNumbers): string;
@@ -59,6 +63,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 of them follows up on a conversation you are already in."
             : `${x.followUps} of them follow up on conversations you are already in.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} to approve` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "question" : "questions"}` : null,
+          c.check !== "0" ? `${c.check} to check` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "From your agents",
     },
     weeklyTable: {
       subject: (x) => `Your weekly summary for the week of ${x.week}`,
@@ -110,6 +123,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 de ellos sigue una conversación en la que ya participa."
             : `${x.followUps} de ellos siguen conversaciones en las que ya participa.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} por aprobar` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "pregunta" : "preguntas"}` : null,
+          c.check !== "0" ? `${c.check} por revisar` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "De sus agentes",
     },
     weeklyTable: {
       subject: (x) => `Su resumen de la semana del ${x.week}`,
@@ -166,6 +188,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 d'entre eux fait suite à une conversation à laquelle vous participez déjà."
             : `${x.followUps} d'entre eux font suite à des conversations auxquelles vous participez déjà.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} à approuver` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "question" : "questions"}` : null,
+          c.check !== "0" ? `${c.check} à vérifier` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "De vos agents",
     },
     weeklyTable: {
       subject: (x) => `Votre bilan de la semaine du ${x.week}`,
@@ -221,6 +252,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 deles continua uma conversa da qual você já participa."
             : `${x.followUps} deles continuam conversas das quais você já participa.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} para aprovar` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "pergunta" : "perguntas"}` : null,
+          c.check !== "0" ? `${c.check} para verificar` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "Dos seus agentes",
     },
     weeklyTable: {
       subject: (x) => `Seu resumo da semana de ${x.week}`,
@@ -275,6 +315,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 di questi continua una conversazione a cui partecipi già."
             : `${x.followUps} di questi continuano conversazioni a cui partecipi già.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} da approvare` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "domanda" : "domande"}` : null,
+          c.check !== "0" ? `${c.check} da controllare` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "Dai suoi agenti",
     },
     weeklyTable: {
       subject: (x) => `Il tuo riepilogo della settimana del ${x.week}`,
@@ -331,6 +380,15 @@ export const NOTIFY_WORDS: Record<Locale, NotifyWords> = {
             ? "1 davon setzt ein Gespräch fort, an dem Sie schon beteiligt sind."
             : `${x.followUps} davon setzen Gespräche fort, an denen Sie schon beteiligt sind.`,
       },
+      kinds: (c) =>
+        [
+          c.approve !== "0" ? `${c.approve} zu genehmigen` : null,
+          c.answer !== "0" ? `${c.answer} ${c.answer === "1" ? "Frage" : "Fragen"}` : null,
+          c.check !== "0" ? `${c.check} zu prüfen` : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      byAgent: "Von Ihren Agenten",
     },
     weeklyTable: {
       subject: (x) => `Ihre Wochenübersicht für die Woche vom ${x.week}`,

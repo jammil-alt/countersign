@@ -699,7 +699,7 @@ export const it: Messages = {
     "Questo account è nostro e autorizziamo Mezonas ad accedervi per noi. Spetta a noi verificare che i termini del sito lo consentano: Mezonas non lo verifica.",
   "vault.browser.personPhone": "Il tuo numero di cellulare",
   "vault.browser.personPhoneHint":
-    "Il numero a cui il sito invia il codice di accesso, con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
+    "Il numero a cui il sito invia il codice di accesso, dieci cifre per un numero di Stati Uniti o Canada, altrimenti con il prefisso internazionale (+39 …). Quando lo invia, ti scriviamo dal numero del nostro agente per chiederti il codice: rispondi con il codice.",
   "vault.own.title": "Aggiungi un sito web",
   "vault.own.hint":
     "Qualsiasi sito in cui i tuoi agenti devono accedere con le tue credenziali. Indica una pagina qualsiasi, come la home: troviamo noi la pagina di accesso.",
@@ -714,6 +714,8 @@ export const it: Messages = {
     "Accediamo per verificarlo… (se il sito ti invia un codice, rispondi al nostro messaggio)",
   "vault.own.checked":
     "Aggiunto e verificato: abbiamo fatto accesso e uscita. I tuoi agenti possono usarlo.",
+  "vault.own.refused":
+    "{site} non consente gli accessi degli agenti, quindi i nostri agenti non possono accedervi. Molti siti inviano per email ciò che cercheresti, come prenotazioni, estratti conto e fatture: spesso un agente può lavorare da quelle.",
   "vault.own.add": "Aggiungi sito",
   "vault.own.finding": "Cerchiamo la pagina di accesso…",
   "vault.own.failed": "Non siamo riusciti a configurarlo: {reason}.",
@@ -2187,6 +2189,17 @@ export const it: Messages = {
   "home.owner.health.paused": "In pausa",
   "home.owner.week": "Esecuzioni questa settimana: {runs}. Corrette e riprovate: {corrected}.",
   "home.owner.ask": "Chiedi a {name}",
+  "home.owner.supervises": {
+    one: "Supervisiona {count} agente",
+    other: "Supervisiona {count} agenti",
+  },
+  "home.owner.lastRun": "Ultima esecuzione",
+  "home.owner.status": "Stato",
+  "home.owner.daysAgo": "{count} g fa",
+  "home.owner.weeksAgo": "{count} sett. fa",
+  "home.owner.settings": "Impostazioni di {name}",
+  "home.owner.name": "Nome",
+  "home.owner.noRuns": "Nessuna esecuzione",
   "home.owner.covers.purchasing": "Acquisti · fornitori, preventivi, prezzi e fatture",
   "home.owner.covers.sales": "Vendite · preventivi, solleciti e il suo CRM",
   "home.owner.covers.receivables": "Incassi · fatture scadute e date promesse",

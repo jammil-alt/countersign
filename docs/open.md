@@ -76,8 +76,8 @@ Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
-  item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
+- [ ] **AP agents** [code]: five Purchasing templates (AP intake, Nightly catch-up, Item pricing
+  analyst, Master item manager, Vendor manager), Hand off and wait, and the master-list guard
   (`docs/ap-agents-plan.md`). Built and on staging; what's left:
   - Day, hour, month and load units: a fluent review of their words (#855).
   - Five-agent rebuild on staging (2026-12-01 evening, `docs/ap-agents-plan.md` §0): 4 of 5 scenarios
@@ -91,8 +91,6 @@ Next:
     the Master item manager; a pack unit (BX) on an item stocked in "each" has no conversion rule.
   - Nightly catch-up: paused in the Sandbox with a 19-bill backlog until the owner sets how far back
     it reads [decision].
-  - Agents' record names don't follow `identity.name` ("AP invoice booking" shows "AP intake");
-    `opsTestRun` hides validation errors.
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
@@ -115,6 +113,23 @@ Next:
   - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
   - Vendor manager: the person-decision title lists every possible reason, not the actual one.
   - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
+  - Staging test round 3, 2026-12-02 (fixes #932–#938, #940). Left:
+    - House-brand hardware with no model number (Keystone bar pulls, cam locks) is refused by
+      create_item: let the vendor and its SKU stand in for brand and model [decision].
+    - AP intake's fixes (net credits, the "Already booked" check, a cleaner summary) are on the
+      Sandbox copy only (v18–v20): publish them to the template [decision].
+    - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
+      v29, Sandbox v16), not published.
+    - Sandbox master list from before the fixes: a "Promotional discount" item, the Blum mounting
+      plate filed as a hinge, the two Tandem locking devices as slides, one stain item for two colours
+      and a "Base" item; merge or rename them (the Materials pack actions `merge-items`, `rename-item`).
+    - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
+      real run.
+    - Contact steps (#923): one that waits its turn behind another conversation should count its
+      deadline from when it first waits.
+    - An area owner's ask should go to a person, not back to whoever sent the file (#927).
+    - The Item pricing analyst ends "succeeded" with lines still waiting on a person (`needsPerson`).
+    - `sandbox_upload` once answered "internal: something went wrong" for a 25 KB JPEG; not reproduced.
 - [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
   (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
   waits on #890 (migration 0110) and #891 reaching staging (`docs/plan.md` §1.253).
@@ -747,7 +762,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   to a minute per signed write.
 - **Lazy route contracts in `apps/api`** (2026-12-02, #910): would cut startup work, which is close
   to Cloudflare's limit.
-
+- **Read a very long service invoice in parts** (2026-12-02, #945): Read a service invoice answers in
+  up to 64,000 tokens, about 150 work orders; a longer invoice would need reading by page range and
+  joining the readings.
 - **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
   semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
 - **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
@@ -773,8 +790,14 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **A client's own website with more than a username and password**: sign-ins that ask for the
   username on a page of its own, or an extra field (a last name), are sent to us today; finding
   those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **Website logins on the client's own computer**: sites that don't allow agent logins from our
+  browser (airlines, big retailers) often let a normal browser on the client's computer in; the
+  desktop app could drive one there, from the client's own connection (2026-12-02, agent logins PR).
 - **One agent number per client for codes**: each own website with a mobile buys its own codes
   number; one per client would cost less (2026-12-01, own websites PR).
+- **The Inbox closes more on its own**: a directory suggestion once that person or company is in
+  the directory, an invoice totals check once the invoice is booked; today they stay until someone
+  answers (2026-12-02, Inbox tidy PR).
 - **A logo for websites added before 2 Dec**: their cards show initials; fetching it on "Check the
   login" would brand them too (2026-12-02, website login cards PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
@@ -796,6 +819,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
   month or year can break them again; a clock passed in would make them steady (2026-12-01,
   jammil-alt/countersign#827).
+- **Neon scales to zero**: would save most of the remaining compute cost (about $37 a month at
+  0.25 CU); needs Hyperdrive to stop holding idle connections and the every-minute cron to touch
+  the database only when work is due (2026-12-02, jammil-alt/countersign#873).
 
 ## 18. Docs housekeeping
 

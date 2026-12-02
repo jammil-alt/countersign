@@ -75,8 +75,13 @@ export const NOTIFY_MAX_TRIES = 3;
 /** The cron's notification pass runs on minutes divisible by this. */
 export const NOTIFY_PASS_MINUTES = 5;
 
-/** At most one items-waiting notification an hour per person. */
+/** At most one items-waiting phone notification an hour per person (on its hourly pace). */
 export const ITEMS_WAITING_EVERY_MS = 60 * 60 * 1000;
+/**
+ * At most one items-waiting email or text a day per person (owner, 2026-12-02: "make it once a
+ * day, not hourly"), and only when something is new since the last one.
+ */
+export const ITEMS_WAITING_EMAIL_EVERY_MS = 24 * 60 * 60 * 1000;
 /** A connection in error asks again only after this long. */
 export const RECONNECT_EVERY_MS = 24 * 60 * 60 * 1000;
 /** A lead-thread message notifies once it has been unread this long. */
@@ -147,6 +152,18 @@ export const NotificationCounts = z.strictObject({
    * (a question after one the person already had a part in).
    */
   followUps: z.number().int().min(0).optional(),
+  /**
+   * Items waiting (owner, 2026-12-02: "add what is waiting in the body"): how many to approve, to
+   * answer and to check, and how many each agent asks. An agent's name is the client's own name
+   * for it, never a record's field; no item's title goes in an email.
+   */
+  approve: z.number().int().min(0).optional(),
+  answer: z.number().int().min(0).optional(),
+  check: z.number().int().min(0).optional(),
+  agents: z
+    .array(z.strictObject({ name: z.string().min(1).max(120), items: z.number().int().min(1) }))
+    .max(10)
+    .optional(),
 });
 export type NotificationCounts = z.infer<typeof NotificationCounts>;
 

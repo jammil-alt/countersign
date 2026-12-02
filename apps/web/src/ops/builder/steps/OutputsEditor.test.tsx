@@ -73,11 +73,14 @@ describe("the workflow's outputs", () => {
     const { rerender } = render(
       <OutputsEditor workflow={w} env={env(w)} issues={[]} onChange={onChange} />,
     );
+    // Staging, 2026-12-02: an output is a summary; its form opens in a side sheet.
+    expect(screen.queryByLabelText("Kind of Bill")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Edit Bill" }));
     await user.selectOptions(screen.getByLabelText("Kind of Bill"), "write");
     const next = onChange.mock.calls.at(-1)?.[0] as Workflow;
     expect(next.outputs[0]?.kind).toBe("write");
     rerender(<OutputsEditor workflow={next} env={env(next)} issues={[]} onChange={onChange} />);
-    expect(screen.getByText("Needs approval")).toBeTruthy();
+    expect(screen.getAllByText("Needs approval").length).toBeGreaterThan(0);
     const pick = screen.getByLabelText("Action of Bill");
     expect(within(pick).getByText("QuickBooks › Create bill")).toBeTruthy();
     expect(within(pick).queryByText("QuickBooks › Find vendors")).toBeNull();
@@ -87,12 +90,18 @@ describe("the workflow's outputs", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const w = setEndOutputs(base(), "e1", { outputs: ["o1"] });
-    render(<OutputsEditor workflow={w} env={env(w)} issues={[]} onChange={onChange} />);
+    const { rerender } = render(
+      <OutputsEditor workflow={w} env={env(w)} issues={[]} onChange={onChange} />,
+    );
     await user.click(screen.getByRole("button", { name: "Add an output" }));
     const added = onChange.mock.calls.at(-1)?.[0] as Workflow;
     expect(added.outputs).toHaveLength(2);
-    render(<OutputsEditor workflow={added} env={env(added)} issues={[]} onChange={onChange} />);
-    await user.click(screen.getAllByRole("button", { name: "Remove Bill" })[1] as HTMLElement);
+    // A new output opens in its sheet at once.
+    rerender(<OutputsEditor workflow={added} env={env(added)} issues={[]} onChange={onChange} />);
+    expect(screen.getByTestId(`output-${added.outputs[1]?.id}-sheet`)).toBeTruthy();
+    await user.click(screen.getByTestId(`output-${added.outputs[1]?.id}-sheet-close`));
+    await user.click(screen.getByRole("button", { name: "Edit Bill" }));
+    await user.click(screen.getByRole("button", { name: "Remove Bill" }));
     const out = onChange.mock.calls.at(-1)?.[0] as Workflow;
     expect(out.outputs).toHaveLength(1);
     expect((out.steps.at(-1) as unknown as { outputs: string[] }).outputs).toEqual([]);
