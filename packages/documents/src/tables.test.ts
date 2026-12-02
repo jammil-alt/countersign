@@ -9,7 +9,7 @@ import { document, event } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import { readingFile } from "./extract";
-import { type Client, createHarness, type Harness } from "./harness.test-helper";
+import { type Client, createHarness, grayPng, type Harness } from "./harness.test-helper";
 import { DocumentError, storeDocument } from "./store";
 import { storeTableFile, tableFile } from "./tables";
 
@@ -54,6 +54,26 @@ describe.skipIf(!h)("table documents", () => {
     await expect(tableFile(harness, harness.B.tenantId, doc.id)).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+
+  // Staging, 2026-12-02 (run 3ce57983): a 1-bit PNG was refused by the model.
+  it("gives a model a 1-bit PNG as a one-page PDF, and an 8-bit one as it is", async () => {
+    const { document: scan } = await upload(
+      harness.A,
+      grayPng(562, 408, 1),
+      "scan.png",
+      "image/png",
+    );
+    expect(await readingFile(harness, harness.A.tenantId, scan.id)).toMatchObject({
+      filename: "scan.png",
+      mimeType: "application/pdf",
+      pageCount: 1,
+    });
+    const photo = grayPng(4, 4, 8);
+    const { document: plain } = await upload(harness.A, photo, "photo.png", "image/png");
+    const file = await readingFile(harness, harness.A.tenantId, plain.id);
+    expect(file).toMatchObject({ mimeType: "image/png" });
+    expect(file.bytes).toEqual(photo);
   });
 
   it("refuses a document that isn't a table", async () => {
