@@ -699,6 +699,23 @@ export const ptBR: Messages = {
   "vault.browser.personPhone": "Seu número de celular",
   "vault.browser.personPhoneHint":
     "O número para o qual o site envia o código de acesso, com o código do país (+55 …). Quando ele enviar, mandaremos uma mensagem do número do nosso agente pedindo o código: responda com ele.",
+  "vault.own.title": "Adicionar um site",
+  "vault.own.hint":
+    "Qualquer site em que seus agentes devam entrar com o seu próprio login. Informe qualquer página, como a inicial: nós encontramos a página de login.",
+  "vault.own.name": "Nome do site",
+  "vault.own.address": "Endereço",
+  "vault.own.addressHint": "Qualquer página do site, como aa.com.",
+  "vault.own.phone": "Seu celular, se o site enviar um código de acesso",
+  "vault.own.add": "Adicionar site",
+  "vault.own.finding": "Procurando a página de login…",
+  "vault.own.failed": "Não conseguimos configurar: {reason}.",
+  "vault.own.unavailable": "algo deu errado do nosso lado; tente de novo em alguns minutos",
+  "vault.own.sendToUs": "Enviar para nós",
+  "vault.own.sent": "Enviado ao seu responsável na Mezonas. Vamos configurar para você.",
+  "vault.own.subject": "Um login de site para {site}",
+  "vault.browser.check": "Verificar o login",
+  "vault.browser.checking": "Entrando…",
+  "vault.browser.checked": "Entrou e saiu. O login funciona.",
   "vault.browser.authenticator": "Link de configuração do autenticador",
   "vault.browser.authenticatorHint":
     "O link otpauth:// que o site mostra quando você ativa um app autenticador para a conta do agente.",
@@ -1820,8 +1837,6 @@ export const ptBR: Messages = {
     "Protegido com a chave própria da sua empresa. Os agentes usam um acesso para uma etapa de cada vez. Ninguém na Mezonas consegue lê-lo.",
   "accounts.vault.add": "Adicionar um acesso",
   "accounts.vault.closeAdd": "Concluir",
-  "accounts.vault.noOffers":
-    "Ainda não há acessos a sites oferecidos a você. Pergunte ao seu responsável na Mezonas.",
   "accounts.vault.empty": "Ainda não há acessos no seu cofre.",
   "accounts.vault.needsYou": "Precisa de você",
   "accounts.vault.needsLogin": "Precisa de um acesso",

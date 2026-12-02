@@ -41,8 +41,12 @@ Now:
   (Authentication → Social login) with Mezonas' own OAuth clients, not WorkOS's test ones;
   enterprise SSO (SAML or OIDC) set up per client organization when a client asks, in that
   organization's settings. SSO sign-ins skip our second step (`SECOND_FACTOR_EXEMPT_METHODS`);
-  Google and Microsoft sign-ins don't. Same pass: sessions 12 hours and 30 minutes idle,
+  Google and Microsoft sign-ins don't. Same pass: session length and idle timeout (the item below),
   branding, and A3 (§1.2).
+- [ ] **WorkOS session length for the Claude connector** [owner]: in WorkOS, staging and
+  production, a session length long enough for unattended tests (it is the Claude connection's
+  outer limit; ours ends it after 2 hours without a call) and an idle timeout of at least 2 hours
+  (`docs/plan.md` §1.120, 2026-12-01). Browsers stay at 12 hours and 30 minutes by our own cookie.
 - [ ] **Finish production after today's deploy** [owner]: approve the Claude connection to
   production, install the platform templates, each client's Sloan, the Mezonas client, Email
   Routing for `in.mezonas.com`, then the sign-in checks and WorkOS multi-factor off (§1.1).
@@ -740,6 +744,11 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
   changes recorded Builder fixtures (2026-12-01).
+- **A client's own website with more than a username and password**: sign-ins that ask for the
+  username on a page of its own, or an extra field (a last name), are sent to us today; finding
+  those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **One agent number per client for codes**: each own website with a mobile buys its own codes
+  number; one per client would cost less (2026-12-01, own websites PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
   client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
   high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).

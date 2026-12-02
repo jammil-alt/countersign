@@ -157,8 +157,8 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
    set a write between Off and Ask me first; only we propose On its own; we never loosen a client's
    connection by ourselves except under their authorization (Connectors C4). Clients can tighten their
    matrix, which overrides steps at once. Delete is off. Clients sign in
-   to their own tools, or, for a browser connection on a site the operator allows, the client admin
-   enters the login of a dedicated agent account into the vault; the operator never sees a client's
+   to their own tools, or, for a browser connection on a site the operator allows or one the client
+   adds itself (owner, 2026-12-01), the client admin enters the login into the vault; the operator never sees a client's
    credentials. Test runs never write, with one exception (AS8, owner 2026-11-30): a Sandbox test
    run's email or text goes out, with nobody's click, only when code finds as it is sent that every
    recipient is one of the run's test people; any other recipient is held as before. An agent in

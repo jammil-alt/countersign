@@ -102,6 +102,18 @@ export type SetUpBrowserConnection = z.infer<typeof SetUpBrowserConnection>;
 
 export const SetBrowserStricter = BrowserStricter;
 
+/**
+ * A website the client adds itself (owner, 2026-12-01): any address on the site will do (its home
+ * page or its sign-in page); our code finds the sign-in form.
+ */
+export const AddOwnBrowserSite = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  address: z.string().trim().min(3).max(2000),
+  /** The mobile the site texts its sign-in code to, when it sends one; we text it to ask. */
+  personPhone: E164.optional(),
+});
+export type AddOwnBrowserSite = z.infer<typeof AddOwnBrowserSite>;
+
 const SlugParam = z.object({ slug: BrowserSiteSlug });
 
 export const browserRoutes = {
@@ -163,5 +175,25 @@ export const browserRoutes = {
     params: z.object({ connectionId: Id }),
     body: SetBrowserStricter,
     response: z.object({ connectionId: z.string() }),
+  }),
+  portalAddBrowserSite: defineRoute({
+    method: "POST",
+    path: "/api/access/browser/own",
+    auth: "session",
+    roles: ["client_admin"],
+    summary:
+      "Add a website of the client's own: our code finds its sign-in form from any address on it, and makes the login",
+    body: AddOwnBrowserSite,
+    response: z.object({ connectionId: z.string() }),
+  }),
+  portalCheckBrowserLogin: defineRoute({
+    method: "POST",
+    path: "/api/access/browser/:connectionId/check",
+    auth: "session",
+    roles: ["client_admin"],
+    summary:
+      "Check a website login: sign in once and out again (a code the site sends is asked for)",
+    params: z.object({ connectionId: Id }),
+    response: z.object({ ok: z.literal(true) }),
   }),
 } as const;

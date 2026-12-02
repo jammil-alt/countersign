@@ -721,6 +721,24 @@ export const de: Messages = {
   "vault.browser.personPhone": "Ihre Mobilnummer",
   "vault.browser.personPhoneHint":
     "Die Nummer, an die die Website ihren Anmeldecode schickt, mit Ländervorwahl (+49 …). Dann schreiben wir Ihnen von der Nummer unseres Agenten und bitten um den Code: Antworten Sie damit.",
+  "vault.own.title": "Website hinzufügen",
+  "vault.own.hint":
+    "Jede Website, an der sich Ihre Agenten mit Ihrer eigenen Anmeldung anmelden sollen. Geben Sie eine beliebige Seite an, etwa die Startseite: Wir finden die Anmeldeseite.",
+  "vault.own.name": "Name der Website",
+  "vault.own.address": "Adresse",
+  "vault.own.addressHint": "Eine beliebige Seite der Website, etwa aa.com.",
+  "vault.own.phone": "Ihre Mobilnummer, falls die Website Ihnen einen Anmeldecode schickt",
+  "vault.own.add": "Website hinzufügen",
+  "vault.own.finding": "Anmeldeseite wird gesucht…",
+  "vault.own.failed": "Das konnten wir nicht einrichten: {reason}.",
+  "vault.own.unavailable":
+    "bei uns ist etwas schiefgegangen; versuchen Sie es in ein paar Minuten noch einmal",
+  "vault.own.sendToUs": "An uns senden",
+  "vault.own.sent": "An Ihren Mezonas-Ansprechpartner gesendet. Wir richten es für Sie ein.",
+  "vault.own.subject": "Eine Website-Anmeldung für {site}",
+  "vault.browser.check": "Anmeldung prüfen",
+  "vault.browser.checking": "Anmeldung läuft…",
+  "vault.browser.checked": "An- und abgemeldet. Die Anmeldung funktioniert.",
   "vault.browser.authenticator": "Einrichtungslink des Authenticators",
   "vault.browser.authenticatorHint":
     "Der otpauth://-Link, den die Website zeigt, wenn Sie für das Konto des Agenten eine Authenticator-App einschalten.",
@@ -1866,8 +1884,6 @@ export const de: Messages = {
     "Mit dem eigenen Schlüssel Ihres Unternehmens geschützt. Agenten nutzen einen Zugang jeweils für einen Schritt. Niemand bei Mezonas kann ihn lesen.",
   "accounts.vault.add": "Zugang hinzufügen",
   "accounts.vault.closeAdd": "Fertig",
-  "accounts.vault.noOffers":
-    "Ihnen werden noch keine Website-Zugänge angeboten. Fragen Sie Ihren Ansprechpartner bei Mezonas.",
   "accounts.vault.empty": "Noch keine Zugänge in Ihrem Tresor.",
   "accounts.vault.needsYou": "Braucht Sie",
   "accounts.vault.needsLogin": "Braucht einen Zugang",

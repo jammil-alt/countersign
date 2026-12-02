@@ -693,6 +693,23 @@ export const es: Messages = {
   "vault.browser.personPhone": "Su número de móvil",
   "vault.browser.personPhoneHint":
     "El número al que el sitio envía su código de acceso, con el prefijo del país (+34 …). Cuando lo envíe, le escribiremos desde el número de nuestro agente para pedirle el código: responda con él.",
+  "vault.own.title": "Añadir un sitio web",
+  "vault.own.hint":
+    "Cualquier sitio web en el que sus agentes deban iniciar sesión con su propio acceso. Indique cualquier página, como la de inicio: encontramos la página de acceso.",
+  "vault.own.name": "Nombre del sitio",
+  "vault.own.address": "Su dirección",
+  "vault.own.addressHint": "Cualquier página del sitio, como aa.com.",
+  "vault.own.phone": "Su móvil, si el sitio le envía un código de acceso",
+  "vault.own.add": "Añadir sitio",
+  "vault.own.finding": "Buscando la página de acceso…",
+  "vault.own.failed": "No pudimos configurarlo: {reason}.",
+  "vault.own.unavailable": "algo falló por nuestra parte; inténtelo de nuevo en unos minutos",
+  "vault.own.sendToUs": "Enviárnoslo",
+  "vault.own.sent": "Enviado a su responsable en Mezonas. Lo configuraremos por usted.",
+  "vault.own.subject": "Un acceso web para {site}",
+  "vault.browser.check": "Comprobar el acceso",
+  "vault.browser.checking": "Iniciando sesión…",
+  "vault.browser.checked": "Sesión iniciada y cerrada. El acceso funciona.",
   "vault.browser.authenticator": "Enlace de configuración del autenticador",
   "vault.browser.authenticatorHint":
     "El enlace otpauth:// que muestra el sitio al activar una app de autenticación para la cuenta del agente.",
@@ -1819,8 +1836,6 @@ export const es: Messages = {
     "Protegida con la clave propia de su empresa. Los agentes usan un acceso para un paso a la vez. Nadie en Mezonas puede leerlo.",
   "accounts.vault.add": "Añadir un acceso",
   "accounts.vault.closeAdd": "Listo",
-  "accounts.vault.noOffers":
-    "Aún no se le ofrecen accesos a sitios web. Pregunte a su responsable en Mezonas.",
   "accounts.vault.empty": "Aún no hay accesos en su bóveda.",
   "accounts.vault.needsYou": "Le necesita",
   "accounts.vault.needsLogin": "Necesita un acceso",
