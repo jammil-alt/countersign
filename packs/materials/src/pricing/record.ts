@@ -54,6 +54,36 @@ export function unitPriced(): SQL {
   return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb)`;
 }
 
+/**
+ * Whether an earlier reading of this line's document already priced the same line (its number)
+ * the same: the same master item at the same price. Staging, 2026-12-02: document 01a2301d was
+ * priced three times, once a reading; a reading that only repeats the price records nothing.
+ */
+// DECISION: a reading that corrects a misread price is still recorded (readers take the latest
+// reading, `fromLatestReading`); only a repeat of the same price is skipped.
+export async function pricedInEarlierReading(
+  tx: Tx,
+  tenantId: string,
+  docLineId: string,
+  price: { catalogItemId: string; unitPriceStd: string },
+): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select 1
+    from ${docLine} as cur
+    join ${docExtraction} as cur_read on cur_read.id = cur.extraction_id
+    join ${docExtraction} as prev_read
+      on prev_read.tenant_id = cur_read.tenant_id
+     and prev_read.document_id = cur_read.document_id
+     and prev_read.id <> cur_read.id
+    join ${docLine} as prev on prev.extraction_id = prev_read.id and prev.line_no = cur.line_no
+    join ${priceObservation} as po on po.doc_line_id = prev.id and po.tenant_id = prev.tenant_id
+    where cur.id = ${docLineId} and cur.tenant_id = ${tenantId}
+      and po.catalog_item_id = ${price.catalogItemId}
+      and po.unit_price_std = ${price.unitPriceStd}::numeric
+    limit 1`);
+  return [...rows].length > 0;
+}
+
 export function fromLatestReading(): SQL {
   return sql`(${priceObservation.docLineId} is null or not exists (
     select 1
@@ -405,6 +435,9 @@ export async function recordPrices(
     const { drafts, lines } = await priceLines(tx, ctx.tenantId, doc);
     if (!ctx.testRun && drafts.length > 0) {
       for (const d of drafts) {
+        if (d.docLineId && (await pricedInEarlierReading(tx, ctx.tenantId, d.docLineId, d))) {
+          continue;
+        }
         const [prev] = await tx
           .select()
           .from(priceObservation)
