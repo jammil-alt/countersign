@@ -32,8 +32,8 @@ import {
   narrowToTenant,
   run,
   stepRun,
-  tenant,
   type Tx,
+  tenant,
   toolCall,
   transaction,
   withTenant,
@@ -56,8 +56,8 @@ import { z } from "zod";
 import { ensureSeesDocument } from "../assigned";
 import { auditAlone } from "../audit";
 import { readableLimited } from "../body";
-import { signLink, verifyLink } from "../forms/link";
 import { clientExtractionModels } from "../compliance/models";
+import { signLink, verifyLink } from "../forms/link";
 import {
   type AppContext,
   type AppEnv,
