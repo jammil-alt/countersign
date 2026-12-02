@@ -86,7 +86,10 @@ export interface BackfillResult {
   newVendorItems: number;
   /** C2.4: catalog items this call tied to the QuickBooks item their bill line named. */
   qboItemsTied: number;
-  /** Lines without a quantity or unit price (an account line without an amount), or with no conversion rule. */
+  /**
+   * Lines without a quantity or unit price (an account line without an amount), with no
+   * conversion rule, or that aren't an item bought (a return, discount, tax or freight: `notAnItem`).
+   */
   skipped: number;
   /**
    * Lines no vendor item has by their unique id (account lines included), at most 50, for the Master item manager;
@@ -147,6 +150,26 @@ function billLine(l: QboLine): BillLine | null {
   if (!dec(qty).greaterThan(0) || dec(unitPrice).lessThan(0)) return null;
   const amount = l.Amount === undefined ? null : qboAmount(l.Amount);
   return { description, qty, unitPrice, amount, itemName, account: null };
+}
+
+/**
+ * AP tests, 2026-12-02: a bill's returns, discounts and tax went to the Master item manager and
+ * became master items ("Promotional discount"). A line that isn't spend on something bought: its
+ * amount is negative, or its account (or an account line's wording) is tax, a discount, rebate,
+ * return, credit or refund, or a restocking fee.
+ */
+// DECISION: read from the account's name and an account line's wording (QuickBooks has no kind
+// for them). An item line is the client's item: its wording alone never makes it one of these.
+// Freight, delivery and surcharges stay listed: the owner's decision (2026-12-01) is that an
+// account line is spend, recorded against a master item such as freight.
+const NOT_AN_ITEM =
+  /\b(?:(?:sales\s+)?tax(?:es)?|gst|hst|vat|discounts?|rebates?|returns?|credits?|refunds?|restocking)\b/i;
+
+export function notAnItem(l: QboLine): boolean {
+  if (l.Amount !== undefined && dec(qboAmount(l.Amount)).lessThan(0)) return true;
+  if (l.DetailType !== "AccountBasedExpenseLineDetail") return false;
+  const account = l.AccountBasedExpenseLineDetail?.AccountRef?.name ?? "";
+  return NOT_AN_ITEM.test(`${account} ${l.Description ?? ""}`);
 }
 
 /** The line's QuickBooks item id, when it names one QuickBooks can (digits only). */
@@ -558,6 +581,7 @@ export async function backfillFromBills(
           (l, i) =>
             (l.DetailType === "ItemBasedExpenseLineDetail" ||
               l.DetailType === "AccountBasedExpenseLineDetail") &&
+            !notAnItem(l) &&
             !registered.has(b.t.id) &&
             !recorded.has(`${b.t.id}:${lineIdOf(l, i)}`),
         ).length;
@@ -599,7 +623,7 @@ export async function backfillFromBills(
           continue;
         }
         const line = billLine(l);
-        if (!line) {
+        if (!line || notAnItem(l)) {
           out.skipped++;
           continue;
         }
