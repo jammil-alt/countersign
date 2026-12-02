@@ -167,6 +167,26 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // AP tests, 2026-12-02 (Master item manager run 3db2e93d): "for 18in base cabinet" made a
+  // waste container the master item "Base" (a moulding, by the linear foot).
+  it.each([
+    "Pull-out waste container, double 35 qt, bottom mount, for 18in base cabinet, white (Rev-A-Shelf 4WCTM-18DM2)",
+    "Rev-A-Shelf 4WCTM-18DM2 double 35 qt pull-out waste container, white, bottom mount, for 18in base cabinet",
+  ])("reads a base cabinet as what it fits: %s", (raw) => {
+    const parsed = parseLine(raw);
+    expect(parsed.category).toBe("hardware");
+    expect(parsed.attributes).toMatchObject({
+      brand: "rev_a_shelf",
+      kind: "waste_container",
+      model: "4wctm18dm2",
+    });
+    expect(parsed.standardUom).toBe("each");
+  });
+
+  it("still reads base moulding as a moulding", () => {
+    expect(parseLine("3-1/4 PRIMED MDF BASE 16FT").category).toBe("mouldings");
+  });
+
   // Staging, 2026-12-02 (Master item manager run f6831524): the invoice line and the manager's
   // "Kind, size (Brand Model)" form of it must parse to the same keys, or Register vetoes the match.
   it.each([
