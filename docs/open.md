@@ -120,9 +120,10 @@ Next:
       Sandbox copy only (v18–v20): publish them to the template [decision].
     - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
       v29, Sandbox v16), not published.
-    - Sandbox master list from before the fixes: a "Promotional discount" item, the Blum mounting
-      plate filed as a hinge, the two Tandem locking devices as slides, one stain item for two colours
-      and a "Base" item; merge or rename them (the Materials pack actions `merge-items`, `rename-item`).
+    - Sandbox master list from before the fixes (the plate, the two locks and "Base" were renamed
+      2026-12-02): the "Promotional discount" and "Sales tax" items can't be taken out (no pack
+      action retires an item), and the one Keystone stain item for two colours can be neither split
+      nor renamed (`rename-item` reads only the finish brands it lists, not a house brand).
     - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
       real run.
     - Contact steps (#923): one that waits its turn behind another conversation should count its
