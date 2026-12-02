@@ -83,7 +83,7 @@ export const BILL_WORK_ORDERS_SKILL: SkillDefinition = lazyObject({
   id: "materials.bill-work-orders",
   name: "Bill work orders by asset class",
   description:
-    "Prices each matched work order for the customer who owns or leases the asset: a leased asset's preventive maintenance is covered, everything else is its cost (what the vendor's contract allows) plus the markup, and every work order carries the service fee. One Parts and one Service line per work order, sorted by customer, with each customer's total. The same every time; no model.",
+    "Prices each matched work order for the customer who owns or leases the asset, by the asset's maintenance plan: covered work is $0 (damage never is), everything else is its cost (what the vendor's contract allows) plus the markup and the service fee. One Parts and one Service line per work order, sorted by customer, with each customer's total, and the work orders a person must look at. The same every time; no model.",
   category: "Materials",
   mode: "tool",
   handler: billWorkOrdersTool.spec.id,
@@ -145,6 +145,39 @@ export const BILL_WORK_ORDERS_SKILL: SkillDefinition = lazyObject({
       "Manufacturer",
     ),
     text("model_column", "Model column", "The asset list's model column.", "Model"),
+    // The asset register's maintenance plans (owner, 2026-12-02).
+    text(
+      "plan_column",
+      "Maintenance plan column",
+      "The asset list's maintenance plan column; empty or missing: owned or leased decides.",
+      "maintenance_plan",
+    ),
+    text(
+      "plans",
+      "What each plan covers",
+      "Each plan = all (everything but damage), pm (preventive maintenance) or none, ; between.",
+      "Full-Service Lease = all; Plus = pm; Essential = pm; None = none",
+    ),
+    {
+      name: "fee_on_covered",
+      label: "Service fee on covered work",
+      type: "boolean",
+      description: "Charge the service fee on work the plan covers too.",
+      default: false,
+    },
+    text("status_column", "Status column", "The asset list's status column.", "status"),
+    text(
+      "removed_words",
+      "Words for removed",
+      "What the status says for an ATM no longer in service, comma between.",
+      "removed, inactive, retired",
+    ),
+    text(
+      "removed_date_column",
+      "Removed date column",
+      "The asset list's removal date column.",
+      "removed_date",
+    ),
   ],
   summary: "{{lines.length}} lines for {{clients.length}} customers",
   requiresConnectors: [],

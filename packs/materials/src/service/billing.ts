@@ -1,8 +1,9 @@
 // Billing work orders to the client's own customers (docs/plan.md §1.256): each work order, its
-// asset found in the client's asset list (Match to a table), priced by the asset's class and the
-// work's: a leased asset's preventive maintenance is covered, everything else is its cost (what
-// the vendor's contract allows, the corrected amount) plus a markup, and every work order carries
-// the service fee. Each work order bills as a Parts line (parts and their handling) and a Service
+// asset found in the client's asset list (Match to a table), priced by the asset's maintenance plan
+// (owner, 2026-12-02: the asset register's terms): what the plan covers is $0, damage beyond normal
+// wear is never covered, and everything else is its cost (what the vendor's contract allows, the
+// corrected amount) plus a markup and the service fee. An asset list with no plans falls back to
+// leased or owned: a leased asset's preventive maintenance covered. Each work order bills as a Parts line (parts and their handling) and a Service
 // line (labor, flat rates, trips, fees, premiums, uplifts), ready for Write table, sorted by client.
 // Pure; no model; the amounts are the step's settings.
 //
@@ -25,6 +26,10 @@ export interface BillingLine {
   manufacturer: string | null;
   model: string;
   ownership: "leased" | "owned";
+  /** The asset's maintenance plan, as the list names it; null with none. */
+  plan: string | null;
+  /** The plan (or the lease) covers this work: billed $0. */
+  covered: boolean;
   workOrder: string;
   serviceDate: string | null;
   workKind: string;
@@ -48,6 +53,32 @@ export interface BillingSettings {
   serialColumn: string;
   manufacturerColumn: string;
   modelColumn: string;
+  // The asset register's plans (owner, 2026-12-02).
+  planColumn: string;
+  /** Plan name (compared spacing and case aside) → what it covers. */
+  plans: Map<string, PlanCover>;
+  /** Whether covered work still carries the service fee (the register's terms: it doesn't). */
+  feeOnCovered: boolean;
+  statusColumn: string;
+  removedWords: string[];
+  removedDateColumn: string;
+}
+
+/** What a plan covers: everything but damage, preventive maintenance only, or nothing. */
+export type PlanCover = "all" | "pm" | "none";
+
+/**
+ * "Full-Service Lease = all; Plus = pm; Essential = pm; None = none" as plan → cover. A part
+ * that isn't `name = all|pm|none` is skipped.
+ */
+export function readPlans(text: string): Map<string, PlanCover> {
+  const out = new Map<string, PlanCover>();
+  for (const part of text.split(/[;\n]/)) {
+    const [name, cover] = part.split("=").map((x) => x?.trim() ?? "");
+    const c = cover?.toLowerCase();
+    if (name && (c === "all" || c === "pm" || c === "none")) out.set(compact(name), c);
+  }
+  return out;
 }
 
 const s = (v: unknown, d: string) => (typeof v === "string" && v.trim() ? v.trim() : d);
@@ -69,7 +100,37 @@ export function billingSettings(p: Readonly<Record<string, unknown>>): BillingSe
     serialColumn: s(p.serial_column, "Serial"),
     manufacturerColumn: s(p.manufacturer_column, "Manufacturer"),
     modelColumn: s(p.model_column, "Model"),
+    planColumn: s(p.plan_column, "maintenance_plan"),
+    plans: readPlans(
+      s(p.plans, "Full-Service Lease = all; Plus = pm; Essential = pm; None = none"),
+    ),
+    feeOnCovered: p.fee_on_covered === true,
+    statusColumn: s(p.status_column, "status"),
+    removedWords: s(p.removed_words, "removed, inactive, retired")
+      .split(",")
+      .map((w) => w.trim().toLowerCase())
+      .filter(Boolean),
+    removedDateColumn: s(p.removed_date_column, "removed_date"),
   };
+}
+
+/** Why an asset's work isn't billed by rules: removed before the work, or a plan not listed. */
+export function notBillable(
+  item: Record<string, unknown>,
+  row: Record<string, unknown>,
+  st: BillingSettings,
+): string | null {
+  const status = (col(row, st.statusColumn) ?? "").toLowerCase();
+  const removed = col(row, st.removedDateColumn);
+  const date = typeof item.serviceDate === "string" ? item.serviceDate : null;
+  if (st.removedWords.some((w) => status.includes(w)) || (removed && date && removed <= date)) {
+    return `the asset list has ${col(row, st.assetIdColumn) ?? "this ATM"} as removed${removed ? ` on ${removed}` : ""}`;
+  }
+  const plan = col(row, st.planColumn);
+  if (plan && !st.plans.has(compact(plan))) {
+    return `its maintenance plan "${plan}" isn't one the step knows how to bill`;
+  }
+  return null;
 }
 
 const compact = (v: string) => v.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -111,7 +172,17 @@ export function billWorkOrder(
   const partsCost = parts.reduce((t, l) => t.plus(costOf(l)), dec("0"));
   const serviceCost = service.reduce((t, l) => t.plus(costOf(l)), dec("0"));
   const kind = String(item.kind ?? "repair");
-  const covered = leased && kind === "pm" && st.leasedPmCovered;
+  // Damage beyond normal wear (named at the start of the work description) is never covered.
+  const damaged = typeof item.damage === "string" && item.damage.trim() !== "";
+  const plan = col(row, st.planColumn);
+  const cover = plan ? st.plans.get(compact(plan)) : undefined;
+  // DECISION (owner, 2026-12-02): with a plan, the plan decides; with none in the list, leased or
+  // owned does (a leased asset's PM covered).
+  const covered =
+    !damaged &&
+    (cover !== undefined
+      ? cover === "all" || (cover === "pm" && kind === "pm")
+      : leased && kind === "pm" && st.leasedPmCovered);
   const rate = dec(st.markupPct).dividedBy(100);
   const fee = dec(st.serviceFee);
   const site = (jsonText(item.site) ?? {}) as Record<string, unknown>;
@@ -129,6 +200,8 @@ export function billWorkOrder(
       (typeof item.manufacturer === "string" ? item.manufacturer : null),
     model: col(row, st.modelColumn) ?? String(item.model ?? ""),
     ownership: (leased ? "leased" : "owned") as "leased" | "owned",
+    plan,
+    covered,
     workOrder: String(item.number ?? ""),
     serviceDate: typeof item.serviceDate === "string" ? item.serviceDate : null,
     workKind: kind,
@@ -149,31 +222,97 @@ export function billWorkOrder(
       amount: money(covered ? dec("0") : partsCost.plus(markup)),
     });
   }
-  // DECISION (owner, 2026-12-02): the service fee is charged on every work order, whatever the
-  // asset or the work; a leased asset's PM is otherwise covered ($0).
+  // DECISION (owner, 2026-12-02): billed work carries the service fee once, on its Service line.
   const markup = covered ? dec("0") : serviceCost.times(rate);
+  // With a plan, the register's terms: covered work is $0, fee and all (unless the step says to
+  // charge it). With none, the owner's first rule: every work order carries the fee.
+  const charged = covered && cover !== undefined && !st.feeOnCovered ? dec("0") : fee;
   out.push({
     ...base,
     category: "Service",
     description: String(item.description ?? item.kindText ?? ""),
     cost: money(serviceCost),
     markup: money(markup),
-    serviceFee: money(fee),
-    amount: money((covered ? dec("0") : serviceCost.plus(markup)).plus(fee)),
+    serviceFee: money(charged),
+    amount: money((covered ? dec("0") : serviceCost.plus(markup)).plus(charged)),
   });
   return out;
 }
 
-/** Bills the matched work orders: their lines, sorted by client, date and work order. */
+/** A work order not billed by rules, and why: for a person. */
+export interface BillingException {
+  workOrder: string;
+  reason: string;
+  item: Record<string, unknown>;
+  candidates: { rowNo: number; row: Record<string, unknown> }[];
+}
+
+/**
+ * Bills the matched work orders: their lines, sorted by client, date and work order. A work order
+ * Match to a table found two or more rows for (two of a model at one site) is billed when every
+ * row bills the same (the same customer, plan or ownership, and status), naming them all; any
+ * other unmatched one, and a removed asset's work, is an exception for a person.
+ */
+// DECISION (owner, 2026-12-02): twins that bill alike are billed: the customer and the amount are
+// the same whichever ATM it was; the line says which ATMs it may be.
 export function billWorkOrders(
   matched: readonly { item: Record<string, unknown>; row: Record<string, unknown> }[],
   st: BillingSettings,
+  unmatched: readonly {
+    item: Record<string, unknown>;
+    reason: string;
+    candidates: { rowNo: number; row: Record<string, unknown> }[];
+  }[] = [],
 ): {
   lines: BillingLine[];
   clients: { clientId: string; clientName: string | null; workOrders: number; total: string }[];
+  exceptions: BillingException[];
 } {
-  const lines = matched
-    .flatMap((m) => billWorkOrder(m.item, m.row, st))
+  const exceptions: BillingException[] = [];
+  const billable: {
+    item: Record<string, unknown>;
+    row: Record<string, unknown>;
+    assets?: string;
+  }[] = [];
+  const take = (item: Record<string, unknown>, row: Record<string, unknown>, assets?: string) => {
+    const why = notBillable(item, row, st);
+    if (why) {
+      exceptions.push({ workOrder: String(item.number ?? ""), reason: why, item, candidates: [] });
+    } else billable.push({ item, row, ...(assets ? { assets } : {}) });
+  };
+  for (const m of matched) take(m.item, m.row);
+  for (const u of unmatched) {
+    const key = (r: Record<string, unknown>) =>
+      [
+        col(r, st.clientColumn),
+        col(r, st.planColumn) ?? col(r, st.ownershipColumn),
+        col(r, st.statusColumn),
+      ]
+        .map((v) => compact(v ?? ""))
+        .join("|");
+    const keys = new Set(u.candidates.map((c) => key(c.row)));
+    const first = u.candidates[0];
+    if (u.candidates.length > 1 && keys.size === 1 && first) {
+      const ids = u.candidates.map((c) => col(c.row, st.assetIdColumn) ?? `row ${c.rowNo}`);
+      take(u.item, first.row, ids.join(" or "));
+    } else {
+      exceptions.push({
+        workOrder: String(u.item.number ?? ""),
+        reason:
+          u.candidates.length > 1
+            ? `${u.reason}; they bill differently, so a person picks the ATM`
+            : u.reason,
+        item: u.item,
+        candidates: u.candidates,
+      });
+    }
+  }
+  const lines = billable
+    .flatMap((m) =>
+      billWorkOrder(m.item, m.row, st).map((l) =>
+        m.assets ? { ...l, assetId: m.assets, serial: null } : l,
+      ),
+    )
     .sort(
       (a, b) =>
         a.clientId.localeCompare(b.clientId, "en", { numeric: true }) ||
@@ -203,6 +342,7 @@ export function billWorkOrders(
       workOrders: c.orders.size,
       total: money(c.total),
     })),
+    exceptions,
   };
 }
 
@@ -215,6 +355,8 @@ const BillingLineOut = z.object({
   manufacturer: z.string().nullable(),
   model: z.string(),
   ownership: z.enum(["leased", "owned"]),
+  plan: z.string().nullable(),
+  covered: z.boolean(),
   workOrder: z.string(),
   serviceDate: z.string().nullable(),
   workKind: z.string(),
@@ -230,7 +372,7 @@ export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
   description:
-    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). A leased asset's preventive maintenance is covered; everything else is its cost (the amount the vendor's contract allows) plus the markup; every work order carries the service fee. Answers one Parts and one Service line per work order with the customer, asset, address, manufacturer, model, date, description, cost, markup, fee and amount, sorted by client, and each client's total. Writes nothing.",
+    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a plan not listed, twins that bill differently). Writes nothing.",
   sideEffect: "none",
   summary: "{{lines.length}} lines for {{clients.length}} clients",
   input: z.object({
@@ -238,6 +380,17 @@ export const billWorkOrdersTool = defineTool({
       .array(z.object({ item: Row, row: Row }))
       .max(10_000)
       .describe("Match to a table's matched: each work order and its asset row"),
+    unmatched: z
+      .array(
+        z.object({
+          item: Row,
+          reason: z.string(),
+          candidates: z.array(z.object({ rowNo: z.number().int(), row: Row })),
+        }),
+      )
+      .max(10_000)
+      .default([])
+      .describe("Match to a table's unmatched: billed when every candidate row bills the same"),
   }),
   output: z.object({
     lines: z.array(BillingLineOut),
@@ -249,8 +402,17 @@ export const billWorkOrdersTool = defineTool({
         total: z.string(),
       }),
     ),
+    exceptions: z.array(
+      z.object({
+        workOrder: z.string(),
+        reason: z.string(),
+        item: Row,
+        candidates: z.array(z.object({ rowNo: z.number().int(), row: Row })),
+      }),
+    ),
   }),
-  run: async (input, ctx) => billWorkOrders(input.matched, billingSettings(ctx.settings ?? {})),
+  run: async (input, ctx) =>
+    billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched),
 });
 
 export const BILLING_TOOLS: readonly PackTool[] = [billWorkOrdersTool];

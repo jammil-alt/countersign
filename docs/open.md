@@ -126,6 +126,9 @@ Next:
   Google Sheets in the Sandbox and set the asset sheet's id on Billing's "Read the asset list" [owner];
   tag the vendor contacts who email invoices `ap-invoices` and the staff who email work orders
   `billing`; try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
+- [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
+  invoice, a site's same-model ATMs that bill differently go to a person (11 of 76 on the Redline
+  test invoice); ask the vendor for the tag or serial, or decide a default (§1.256).
 - [ ] **Asset lists over 1,000 rows** [code]: Google Sheets reads 1,000 rows a call; a longer list
   needs reading in ranges before Match to a table (§1.256).
 - [ ] **A service contract's items need master items** [code]: its prices save only onto master items,
@@ -727,6 +730,8 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
+  semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
 - **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
   delivery later than the contract's lead time is a claim, but needs the order and receipt dates.
 - **Remind before a contract renews or its notice period starts** (2026-12-01, contract analysis):
