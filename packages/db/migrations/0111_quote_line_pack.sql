@@ -1,0 +1,3 @@
+ALTER TABLE "quote_line" ADD COLUMN "pack_qty" numeric(14, 4);--> statement-breakpoint
+ALTER TABLE "quote_line" ADD COLUMN "pack_unit" text;--> statement-breakpoint
+ALTER TABLE "quote_line" ADD CONSTRAINT "quote_line_pack_check" CHECK (("quote_line"."pack_qty" is null) = ("quote_line"."pack_unit" is null) and ("quote_line"."pack_qty" is null or "quote_line"."pack_qty" > 0) and ("quote_line"."pack_unit" is null or "quote_line"."pack_unit" in ('sheet', 'board_foot', 'linear_foot', 'each', 'gallon', 'quart', 'day', 'hour', 'month', 'load')));
