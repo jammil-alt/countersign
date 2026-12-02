@@ -707,6 +707,8 @@ export const es: Messages = {
     "Iniciando sesión para comprobarlo… (si el sitio le envía un código, responda a nuestro mensaje)",
   "vault.own.checked":
     "Añadido y comprobado: iniciamos y cerramos sesión. Sus agentes pueden usarlo.",
+  "vault.own.refused":
+    "{site} no permite accesos de agentes, así que nuestros agentes no pueden iniciar sesión allí. Muchos sitios envían por correo lo que usted consultaría, como reservas, extractos y facturas: un agente a menudo puede trabajar con eso.",
   "vault.own.add": "Añadir sitio",
   "vault.own.finding": "Buscando la página de acceso…",
   "vault.own.failed": "No pudimos configurarlo: {reason}.",

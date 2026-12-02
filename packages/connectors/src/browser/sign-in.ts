@@ -411,6 +411,10 @@ const SIGN_IN_BUTTONS = [
 ];
 /** The words of a site's own link or button to its sign-in page. */
 const SIGN_IN_WORDS = /\b(log ?in|sign ?in|my account)\b/i;
+/** The words of a page a site shows a browser it turns away. */
+const TURNED_AWAY_WORDS =
+  /\b(access denied|forbidden|not authori[sz]ed to access|request (was )?blocked|unusual (traffic|activity)|pardon our interruption|verify you are (a )?human)\b/i;
+
 /** How many of the site's own sign-in links are followed from the address given. */
 const LOGIN_HOPS = 2;
 /**
@@ -429,7 +433,12 @@ export type FoundLogin =
       passwordField: string;
       submitButton: string;
     }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** The site turned our browser away (an access-denied page): it doesn't allow agent logins. */
+      turnedAway?: true;
+    };
 
 async function firstPresent(tab: BrowserTab, selectors: readonly string[]) {
   for (const s of selectors) if (await tab.has(s)) return s;
@@ -496,11 +505,19 @@ export async function findLoginForm(
     if (clicked !== null && hop >= LOGIN_HOPS) {
       return { ok: false, reason: `after "${clicked}" we found no password box on ${here}` };
     }
-    const controls = tab.controls ? await tab.controls() : [];
-    if (controls.length === 0) {
+    // A page that says access is denied, or still has nothing on it a few seconds later: the
+    // site turned our browser away.
+    let controls = tab.controls ? await tab.controls() : [];
+    for (let look = 1; controls.length === 0 && tab.controls && look < 3; look++) {
+      await sleep(FORM_LOOK_MS);
+      controls = await tab.controls();
+    }
+    const text = controls.length < 5 ? await tab.readText().catch(() => "") : "";
+    if (controls.length === 0 || TURNED_AWAY_WORDS.test(text.slice(0, 2000))) {
       return {
         ok: false,
-        reason: `${here} showed us nothing to click; the site may not let automated browsers in`,
+        turnedAway: true,
+        reason: `${urlHost(here) ?? here} turned our browser away`,
       };
     }
     const next = controls.find(

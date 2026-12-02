@@ -712,6 +712,8 @@ export const ptBR: Messages = {
   "vault.own.checking":
     "Entrando para verificar… (se o site enviar um código, responda à nossa mensagem)",
   "vault.own.checked": "Adicionado e verificado: entramos e saímos. Seus agentes podem usá-lo.",
+  "vault.own.refused":
+    "{site} não permite logins de agentes, então nossos agentes não conseguem entrar lá. Muitos sites enviam por e-mail o que você consultaria, como reservas, extratos e faturas: um agente muitas vezes pode trabalhar a partir deles.",
   "vault.own.add": "Adicionar site",
   "vault.own.finding": "Procurando a página de login…",
   "vault.own.failed": "Não conseguimos configurar: {reason}.",

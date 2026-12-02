@@ -617,6 +617,8 @@ export function AddOwnSiteCard({
   const [busy, setBusy] = useState<null | "finding" | "saving" | "checking">(null);
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** The site turned our browser away: an answer, shown calmly, with nothing for us to fix. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const personPhone = phone.trim() ? normalizePhone(phone) : null;
   const ready =
@@ -631,6 +633,7 @@ export function AddOwnSiteCard({
 
   async function add() {
     setFailed(null);
+    setRefused(null);
     setSent(false);
     setChecked(false);
     let connectionId: string;
@@ -651,7 +654,8 @@ export function AddOwnSiteCard({
         body: { values: { username: username.trim(), password }, connectionId },
       });
     } catch (e) {
-      setFailed(reason(e));
+      if (isApiError(e) && e.code === "site_refuses_agents") setRefused(name.trim());
+      else setFailed(reason(e));
       setBusy(null);
       return;
     }
@@ -757,6 +761,11 @@ export function AddOwnSiteCard({
       {checked ? (
         <p className="text-sm text-positive" data-testid="vault-own-checked" role="status">
           {t("vault.own.checked")}
+        </p>
+      ) : null}
+      {refused ? (
+        <p className="text-sm text-ink-muted" data-testid="vault-own-refused" role="status">
+          {t("vault.own.refused", { site: refused })}
         </p>
       ) : null}
       {failed ? (

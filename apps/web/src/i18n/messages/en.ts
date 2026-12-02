@@ -691,6 +691,8 @@ export const en = {
   "vault.own.saving": "Saving the login…",
   "vault.own.checking": "Signing in to check it… (if the site texts you a code, reply to our text)",
   "vault.own.checked": "Added and checked: we signed in and out. Your agents can use it.",
+  "vault.own.refused":
+    "{site} doesn't allow agent logins, so our agents can't sign in there. Many sites email what you'd look up, such as bookings, statements and invoices: an agent can often work from those instead.",
   "vault.own.add": "Add website",
   "vault.own.finding": "Finding its sign-in page…",
   "vault.own.failed": "We couldn't set this up: {reason}.",
