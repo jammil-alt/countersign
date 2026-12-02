@@ -154,6 +154,7 @@ export const serviceInvoiceCheck = defineTool({
           })),
         },
         earlier,
+        typeof ctx.settings?.model_aliases === "string" ? ctx.settings.model_aliases : "",
       );
       return {
         vendorId,

@@ -12,7 +12,7 @@
 // Pure: no database, no model. Deterministic first: nothing is guessed. A fact the work order
 // doesn't state (no times, a model in no class) is said, never assumed.
 
-import { type Decimal, dec, usFederalHolidays } from "@countersign/core";
+import { addressKey, aliasGroups, type Decimal, dec, usFederalHolidays } from "@countersign/core";
 import { readTerms } from "../pricing/contract";
 import type { RateRule, ServiceTerms } from "../schema";
 import type { ServiceInvoiceReading, ServiceLine, ServiceTicket } from "./reading";
@@ -274,6 +274,8 @@ export function checkServiceInvoice(
   reading: ServiceInvoiceReading,
   c: ServiceContract,
   earlier: readonly EarlierWorkOrder[] = [],
+  /** Model names that are the same model ("DN200 = DN Series 200; SS84 = SelfServ 84"). */
+  modelAliases = "",
 ): ServiceCheck {
   const t = c.terms;
   const cur = c.currency;
@@ -301,7 +303,7 @@ export function checkServiceInvoice(
     k.payable = "0.00";
     k.lines = k.lines.map((l) => ({ ...l, allowed: "0.00" }));
   }
-  againstEarlier(tickets, earlier, t, cur);
+  againstEarlier(tickets, earlier, t, cur, aliasGroups(modelAliases));
   const invoiceFindings: ServiceFinding[] = [];
   const billedLines = tickets.reduce((s, k) => s.plus(k.billed), ZERO);
   if (!billedLines.equals(dec(reading.total))) {
@@ -833,7 +835,12 @@ export interface EarlierWorkOrder {
   serviceDate: string | null;
   kind: string;
   serial: string | null;
-  site: { street?: string | null; zip?: string | null };
+  site: {
+    street?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zip?: string | null;
+  };
   model: string | null;
   /** The part numbers it replaced, as keys (`partKeys`). */
   parts: string[];
@@ -842,16 +849,36 @@ export interface EarlierWorkOrder {
 // DECISION (owner's test invoices, 2026-12-02): the same ATM is the same serial when the work
 // orders print serials, else the same street, ZIP and model; a work order with neither is never
 // compared (Cobalt's print no street or model: every one looked like the same ATM).
-export function atmKeyOf(k: {
-  serial?: string | null | undefined;
-  site: { street?: string | null | undefined; zip?: string | null | undefined };
-  model?: string | null | undefined;
-}): string | null {
+export function atmKeyOf(
+  k: {
+    serial?: string | null | undefined;
+    site: {
+      street?: string | null | undefined;
+      city?: string | null | undefined;
+      state?: string | null | undefined;
+      zip?: string | null | undefined;
+    };
+    model?: string | null | undefined;
+  },
+  aliases: readonly (readonly string[])[] = [],
+): string | null {
   const serial = compact(k.serial);
   if (serial) return `serial|${serial}`;
+  // DECISION (owner's answer key, 2026-12-02): the site as Billing's matching keys it (USPS
+  // abbreviations: "S Mill Rd" is "South Mill Road"), and the model by the agent's alias groups
+  // ("DN200" is "DN Series 200").
   const street = norm(k.site.street);
-  const model = compact(k.model);
-  return street && model ? `site|${street}|${k.site.zip ?? ""}|${model}` : null;
+  const m = compact(k.model);
+  if (!street || !m) return null;
+  const a = addressKey({
+    street: k.site.street ?? "",
+    city: k.site.city ?? null,
+    state: k.site.state ?? null,
+    zip: k.site.zip ?? null,
+  });
+  const group = aliases.find((g) => g.some((x) => compact(x) === m));
+  const model = group ? compact(group[0]) : m;
+  return `site|${a.number ?? ""}|${a.street}|${a.zip ?? norm(k.site.city)}|${model}`;
 }
 
 /** The part numbers a work order replaced, as keys. */
@@ -878,6 +905,7 @@ function againstEarlier(
   earlier: readonly EarlierWorkOrder[],
   t: ServiceTerms,
   cur: string,
+  aliases: readonly (readonly string[])[],
 ) {
   const zero = (k: CheckedTicket, code: ServiceFindingCode, title: string, detail: string) => {
     if (dec(k.allowed).isZero()) return;
@@ -916,7 +944,7 @@ function againstEarlier(
         number: e.workOrder,
         invoice: e.invoiceNumber,
         date: e.serviceDate as string,
-        atm: atmKeyOf(e),
+        atm: atmKeyOf(e, aliases),
         parts: e.parts,
       })),
     ...tickets
@@ -925,13 +953,13 @@ function againstEarlier(
         number: k.number,
         invoice: null,
         date: k.serviceDate as string,
-        atm: atmKeyOf(k),
+        atm: atmKeyOf(k, aliases),
         parts: partKeys(k),
       })),
   ];
   for (const k of tickets) {
     if (k.kind !== "repair" || !k.serviceDate) continue;
-    const atm = atmKeyOf(k);
+    const atm = atmKeyOf(k, aliases);
     const parts = partKeys(k);
     if (atm === null || parts.length === 0) continue;
     const before = repairs
