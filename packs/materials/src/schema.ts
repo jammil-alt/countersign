@@ -145,6 +145,77 @@ export const catalogItem = pgTable(
 // (`included`), billed on top (`charged`), or the contract doesn't say (`unknown`).
 export const FREIGHT_TERMS = ["included", "charged", "unknown"] as const;
 export type FreightTerm = (typeof FREIGHT_TERMS)[number];
+// Migration 0110: how a contract bills a job's expenses (travel, materials on a labor job): at
+// cost, with a markup (`expenses_markup_pct`), not billable, or the contract doesn't say.
+export const EXPENSE_TERMS = ["at_cost", "markup", "not_billable", "unknown"] as const;
+export type ExpenseTerm = (typeof EXPENSE_TERMS)[number];
+
+/**
+ * A contract's rate rule (0110): how an agreed rate changes for a line. A `multiplier` multiplies it
+ * (weekend 1.5), the line's multipliers multiplied together up to the contract's `multiplier_cap`;
+ * a `premium` adds a percent after them (emergency response +50%); an `uplift` adds a percent for
+ * sites in some states (prevailing wage), last. A multiplier or premium holds on a line whose
+ * wording has one of its `words`; an uplift on a line naming one of its `states`. Each applies to
+ * the contract's agreed items in `vendorItemIds`; none named: its rates per hour or day.
+ */
+export const RATE_RULE_KINDS = ["multiplier", "premium", "uplift"] as const;
+export type RateRuleKind = (typeof RATE_RULE_KINDS)[number];
+/** §1.255: when a multiplier holds on a work order, from its arrival time. */
+export const RATE_RULE_WHEN = ["after_hours", "weekend", "holiday"] as const;
+export type RateRuleWhen = (typeof RATE_RULE_WHEN)[number];
+export interface RateRule {
+  kind: RateRuleKind;
+  name: string;
+  /** A multiplier's factor ("1.35"); a premium's or uplift's percent ("25"). */
+  value: string;
+  /** A multiplier's time condition on a work order (§1.255); a line's wording names it otherwise. */
+  when?: RateRuleWhen | null;
+  words: string[];
+  /** An uplift's states, two-letter codes. */
+  states: string[];
+  vendorItemIds: string[];
+}
+
+/**
+ * A field-service contract's schedule (§1.255), for checking an invoice's work orders: the
+ * standard hours and holidays the time multipliers turn on, the labor minimum and increment, the
+ * hours a flat rate includes, the response levels (window, premium, trip factor), trip zones by
+ * state and city, equipment classes by model, parts handling, the per-order limit that needs a PO,
+ * and the workmanship warranty. Items are named as the contract's items are.
+ */
+export interface ServiceTerms {
+  /** Days 1 (Monday) to 7 (Sunday), and the hours, local to the site. */
+  standardHours: { days: number[]; from: string; to: string } | null;
+  /** US holidays by name ("Thanksgiving Day"), or dates (yyyy-mm-dd). */
+  holidays: string[];
+  laborItem: string | null;
+  laborMinimumHours: string | null;
+  laborIncrementMinutes: number | null;
+  flatIncludedHours: string | null;
+  responseLevels: {
+    name: string;
+    words: string[];
+    windowHours: string | null;
+    premiumPct: string | null;
+    tripFactor: string | null;
+  }[];
+  zones: { name: string; item: string; places: { state: string; cities: string[] }[] }[];
+  defaultZone: string | null;
+  classes: { name: string; item: string; models: string[] }[];
+  /** Fees billed once per work order ("Fuel surcharge"). */
+  perOrderItems: string[];
+  partsHandlingPct: string | null;
+  /** A work order above this needs the client's PO number before it is payable. */
+  perOrderLimit: string | null;
+  warrantyDays: number | null;
+}
+
+/** A contract term we show but don't check (warranty, insurance, liability), quoted as written. */
+export interface OtherTerm {
+  topic: string;
+  text: string;
+  page?: number | null | undefined;
+}
 
 /**
  * A vendor's contract or agreed price sheet with this client (docs/plan.md §1.104): the dates it
@@ -175,6 +246,38 @@ export const vendorContract = pgTable(
     /** The smallest order the vendor takes, in `currency`. */
     minOrderAmount: decimal("min_order_amount"),
     currency: text("currency").notNull().default("USD"),
+    // Migration 0110: the rest of the terms. Null: the contract doesn't say.
+    /** Days from order to delivery. */
+    leadTimeDays: integer("lead_time_days"),
+    /** Delivery terms as written ("FOB destination, Tuesday and Thursday drops"). */
+    deliveryTerms: text("delivery_terms"),
+    autoRenew: boolean("auto_renew"),
+    renewalNoticeDays: integer("renewal_notice_days"),
+    terminationNoticeDays: integer("termination_notice_days"),
+    /** Agreed prices hold until this day. */
+    priceHoldUntil: date("price_hold_until"),
+    /** The largest price increase allowed a year, in percent. */
+    maxIncreasePct: numeric("max_increase_pct", { precision: 5, scale: 2 }),
+    /** How agreed rates change for overtime, weekends, emergencies or a site's state. */
+    rateRules: jsonb("rate_rules").$type<RateRule[]>().notNull().default([]),
+    /** The most a line's multipliers come to together (2.00); null: no cap. */
+    multiplierCap: numeric("multiplier_cap", { precision: 4, scale: 2 }),
+    /** §1.255: a field-service contract's schedule; null for a contract that isn't one. */
+    serviceTerms: jsonb("service_terms").$type<ServiceTerms>(),
+    /** The fewest hours billed for a visit (a call-out minimum). */
+    minBillableHours: numeric("min_billable_hours", { precision: 6, scale: 2 }),
+    /** The most the client pays under the contract over its whole term, in `currency`. */
+    notToExceedAmount: decimal("not_to_exceed_amount"),
+    expenses: text("expenses").$type<ExpenseTerm>().notNull().default("unknown"),
+    expensesMarkupPct: numeric("expenses_markup_pct", { precision: 5, scale: 2 }),
+    /**
+     * True: every item bought from this vendor should have an agreed price (a labor contract's
+     * roles), so a line off the contract is flagged. False: the contract prices some items and the
+     * rest are checked against their price history.
+     */
+    coversAllItems: boolean("covers_all_items").notNull().default(false),
+    /** Terms shown but not checked, quoted as written. */
+    otherTerms: jsonb("other_terms").$type<OtherTerm[]>().notNull().default([]),
     /** The signed contract or price sheet it was read from. */
     documentId: uuid("document_id"),
     /** The records it was read or set from (the document, its reading), invariant 10. */
@@ -209,6 +312,11 @@ export const vendorContract = pgTable(
     check(
       "vendor_contract_terms_check",
       sql`(${t.netDays} is null or ${t.netDays} between 0 and 365) and (${t.earlyPayDiscountPct} is null) = (${t.earlyPayDays} is null) and (${t.earlyPayDiscountPct} is null or (${t.earlyPayDiscountPct} > 0 and ${t.earlyPayDiscountPct} < 100)) and (${t.earlyPayDays} is null or ${t.earlyPayDays} between 0 and 365) and (${t.minOrderAmount} is null or ${t.minOrderAmount} >= 0)`,
+    ),
+    check("vendor_contract_expenses_check", oneOf(t.expenses, EXPENSE_TERMS)),
+    check(
+      "vendor_contract_more_terms_check",
+      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.multiplierCap} is null or ${t.multiplierCap} >= 1) and jsonb_typeof(${t.rateRules}) = 'array' and (${t.serviceTerms} is null or jsonb_typeof(${t.serviceTerms}) = 'object') and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
     ),
     check(
       "vendor_contract_created_by_check",
