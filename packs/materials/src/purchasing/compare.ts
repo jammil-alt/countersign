@@ -9,8 +9,12 @@
 // vendor, the lines each vendor left out or can't supply, lead times against the needed-by date,
 // and a suggestion (one vendor, or a split) with its reasons and the records behind it
 // (invariant 10).
+// Owner, 2026-12-02: a vendor that sells in another unit than the one asked is compared by the
+// pack it stated on its quote ("250 ft roll"): whole packs to cover the need, what that buys, and
+// the waste; more waste than `maxWastePct` (default 10%) is flagged for the requester to confirm.
+// A vendor that sells in another unit with no pack and no rule is asked how much one holds.
 
-import { type Decimal, dec, formatAmount, toNumeric } from "@countersign/core";
+import { Decimal, dec, formatAmount, toNumeric } from "@countersign/core";
 import { type Db, type Tx, vendor, withTenant } from "@countersign/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { parseLine } from "../catalog/keys";
@@ -24,6 +28,8 @@ import { type PurchasingContext, PurchasingError, requestLines, requestRow } fro
 
 /** A split is suggested only when it saves at least this much on the best single vendor. */
 export const SPLIT_MIN_SAVING_PCT = 5;
+/** Owner, 2026-12-02: more waste than this, buying whole packs, is confirmed with the requester. */
+export const MAX_WASTE_PCT = 10;
 
 export interface CompareLine {
   id: string;
@@ -60,6 +66,9 @@ export interface CompareOfferInput {
   qtyStd?: string | null | undefined;
   leadTimeDays: number | null;
   available: boolean;
+  /** How much one of the vendor's units holds, as the vendor stated it on this quote (0111). */
+  packQty?: string | null | undefined;
+  packUnit?: string | null | undefined;
 }
 
 export interface Offer {
@@ -79,6 +88,14 @@ export interface Offer {
   /** Compared with the line's other offers. */
   comparable: boolean;
   note: string | null;
+  /** By the vendor's stated pack: whole packs to cover the need, what they hold, the waste (%). */
+  packsNeeded: string | null;
+  qtyBought: string | null;
+  wastePct: string | null;
+  /** More waste than `maxWastePct`: the requester confirms before ordering. */
+  overWaste: boolean;
+  /** Sold in another unit with no pack size and no rule: ask the vendor; not compared. */
+  needsPackSize: boolean;
 }
 
 export interface LineComparison {
@@ -185,6 +202,79 @@ function basisOf(o: CompareOfferInput, line: CompareLine): Basis | null {
 
 type Coverage = "covered" | "short" | "over" | "unknown";
 
+interface PackFit {
+  basis: Basis;
+  /** What the purchase order would charge: the quoted packs, else the packs needed. */
+  cost: string;
+  packsNeeded: string;
+  qtyBought: string;
+  wastePct: string;
+  overWaste: boolean;
+  coverage: { is: Coverage; note: string | null };
+}
+
+/** The request line's unit in one spelling: its item's standard unit, else the unit asked. */
+const askedStdOf = (line: CompareLine) => line.standardUom ?? readUom(line.unit);
+
+/**
+ * A vendor selling in another unit than the line's standard one, with a pack it stated in that
+ * standard unit: priced per standard unit by its own pack, whole packs to cover the need, and the
+ * waste. Null when that doesn't apply (no pack, a pack in another unit, no need in that unit).
+ */
+// DECISION (owner, 2026-12-02): the vendor's own pack for this quote is the conversion (invariant
+// 7 holds: it is the vendor's rule, never the master item's or another vendor's). Packs are bought
+// whole; waste is (bought − needed) / needed. An offer over the limit is still compared: the
+// suggestion's reasons flag it for the requester, and nothing is held.
+function packFit(o: CompareOfferInput, line: CompareLine, maxWastePct: Decimal): PackFit | null {
+  if (!o.available || o.unitPrice === null || !o.packQty || !o.packUnit) return null;
+  const std = askedStdOf(line);
+  if (std === null || o.packUnit !== std || readUom(o.unit) === std) return null;
+  const needed =
+    line.qtyStd ?? (line.standardUom === null && readUom(line.unit) === std ? line.qty : null);
+  const pack = dec(o.packQty);
+  if (needed === null || !pack.greaterThan(0) || !dec(needed).greaterThan(0)) return null;
+  const packs = dec(needed).dividedBy(pack).toDecimalPlaces(0, Decimal.ROUND_UP);
+  const bought = packs.times(pack);
+  const waste = bought.minus(needed).dividedBy(needed).times(100).toDecimalPlaces(2);
+  const overWaste = waste.greaterThan(maxWastePct);
+  const unit = o.unit?.trim() || "unit";
+  const quotedPacks = o.qty !== null ? dec(o.qty) : packs;
+  const words = (d: Decimal) => `${d.toString()} ${unitWords(std)}`;
+  let coverage: PackFit["coverage"];
+  if (quotedPacks.times(pack).lessThan(needed)) {
+    coverage = {
+      is: "short",
+      note: `quoted ${words(quotedPacks.times(pack))} of the ${words(dec(needed))} asked`,
+    };
+  } else if (quotedPacks.greaterThan(packs)) {
+    coverage = {
+      is: "over",
+      note: `quoted ${quotedPacks.toString()} ${unit} of ${words(pack)} where ${packs.toString()} cover the ${words(dec(needed))} asked (a minimum order?): priced as quoted`,
+    };
+  } else {
+    coverage = {
+      is: "covered",
+      note: waste.isZero()
+        ? null
+        : `${packs.toString()} ${unit} of ${words(pack)} buy ${words(bought)} for the ${words(dec(needed))} needed: ${waste.toString()}% waste${overWaste ? `, more than ${maxWastePct.toString()}%: confirm with the requester before ordering` : ""}`,
+    };
+  }
+  return {
+    basis: {
+      key: `${o.currency}|${std}`,
+      std: line.standardUom !== null,
+      price: toNumeric(dec(o.unitPrice).dividedBy(pack)),
+      per: std,
+    },
+    cost: toNumeric(cents(dec(o.unitPrice).times(quotedPacks))),
+    packsNeeded: packs.toString(),
+    qtyBought: bought.toString(),
+    wastePct: waste.toString(),
+    overWaste,
+    coverage,
+  };
+}
+
 /**
  * Whether what the vendor quoted covers what was asked: in standard units when both convert,
  * else in the unit asked when the vendor quoted in it (a line with no unit and no catalog item is
@@ -245,8 +335,11 @@ export function compareOffers(input: {
   splitMinSavingPct?: number | undefined;
   /** A line with fewer quotes than this comes back in `thinLines` (default 2). */
   minQuotesPerLine?: number | undefined;
+  /** Buying whole packs with more waste than this (%) is flagged (default 10). */
+  maxWastePct?: number | undefined;
 }): Comparison {
   const minPct = dec(String(input.splitMinSavingPct ?? SPLIT_MIN_SAVING_PCT));
+  const maxWaste = dec(String(input.maxWastePct ?? MAX_WASTE_PCT));
   const quotes = [...input.quotes].sort(
     (a, b) => a.vendorName.localeCompare(b.vendorName) || a.id.localeCompare(b.id),
   );
@@ -270,7 +363,17 @@ export function compareOffers(input: {
       }
       sources.add(o.id);
       if (!o.available) unavailable.push(q.vendorId);
-      const basis = basisOf(o, line);
+      const fit = packFit(o, line, maxWaste);
+      const basis = fit?.basis ?? basisOf(o, line);
+      // Owner, 2026-12-02: another unit than the one asked, with no pack and no rule: ask the
+      // vendor how much one holds; never compared until it says.
+      const askedKey = unitKey(line.unit) ?? unitKey(line.standardUom);
+      const needsPackSize =
+        basis !== null &&
+        !basis.std &&
+        askedKey !== null &&
+        unitKey(o.unit) !== null &&
+        unitKey(o.unit) !== askedKey;
       // DECISION (audit 7.8): a price per box, case or pail that doesn't convert to the standard
       // unit is never compared, not even with another vendor's in the same word: a box of 50 is
       // not a box of 100. It is set aside, and the others compare among themselves.
@@ -290,16 +393,18 @@ export function compareOffers(input: {
       const cost =
         !o.available || o.unitPrice === null
           ? null
-          : o.qty !== null
-            ? toNumeric(cents(dec(o.unitPrice).times(o.qty)))
-            : sameUnitAsked
-              ? toNumeric(cents(dec(o.unitPrice).times(line.qty)))
-              : basis?.std && line.qtyStd !== null
-                ? toNumeric(cents(dec(basis.price).times(line.qtyStd)))
-                : null;
+          : fit
+            ? fit.cost
+            : o.qty !== null
+              ? toNumeric(cents(dec(o.unitPrice).times(o.qty)))
+              : sameUnitAsked
+                ? toNumeric(cents(dec(o.unitPrice).times(line.qty)))
+                : basis?.std && line.qtyStd !== null
+                  ? toNumeric(cents(dec(basis.price).times(line.qtyStd)))
+                  : null;
       if (basis && !packaged) {
         bases.set(o.id, basis);
-        coverages.set(o.id, coverageOf(o, line));
+        coverages.set(o.id, fit?.coverage ?? coverageOf(o, line));
       }
       if (packaged) packagedCount++;
       offers.push({
@@ -323,6 +428,11 @@ export function compareOffers(input: {
             : packaged
               ? `quoted per ${o.unit?.trim() || "pack"} with no known pack size, so it can't be compared`
               : null,
+        packsNeeded: fit?.packsNeeded ?? null,
+        qtyBought: fit?.qtyBought ?? null,
+        wastePct: fit?.wastePct ?? null,
+        overWaste: fit?.overWaste ?? false,
+        needsPackSize,
       });
     }
     // The basis the line compares in: its standard unit when any offer converts to it, else the
@@ -348,7 +458,10 @@ export function compareOffers(input: {
     for (const offer of offers) {
       const b = bases.get(offer.quoteLineId);
       if (!b) continue;
-      if (b.key === primary) {
+      if (offer.needsPackSize) {
+        offer.note = `quoted per ${offer.unit?.trim()} without saying how much one holds: ask the vendor`;
+        if (b.key === primary) unknownCount++;
+      } else if (b.key === primary) {
         // In the line's basis: compared when what was quoted covers what was asked.
         const cov = coverages.get(offer.quoteLineId);
         offer.comparable = cov?.is === "covered" || cov?.is === "over";
@@ -469,7 +582,7 @@ export function compareOffers(input: {
     };
   });
 
-  const suggestion = suggest(input, lines, vendors, minPct);
+  const suggestion = withPackReasons(suggest(input, lines, vendors, minPct), lines);
   // A quote counts for a line when it priced it and has it; a decline, no answer, an unavailable
   // line or a line the vendor wasn't asked about doesn't.
   const minQuotes = input.minQuotesPerLine ?? 2;
@@ -492,6 +605,29 @@ export function compareOffers(input: {
     thinLines,
     sources: [...sources, ...quotes.map((q) => q.id)],
   };
+}
+
+/**
+ * Owner, 2026-12-02: the suggestion says which of its lines leave more waste than the limit (for
+ * the requester to confirm before ordering) and which vendors to ask for a pack size.
+ */
+function withPackReasons(s: Suggestion, lines: readonly LineComparison[]): Suggestion {
+  const chosen = (l: LineComparison) =>
+    s.kind === "single"
+      ? s.quoteRequestId
+      : (s.split.find((p) => p.requestLineIds.includes(l.requestLineId))?.quoteRequestId ?? null);
+  const more: string[] = [];
+  for (const l of lines) {
+    const o = l.offers.find((x) => x.quoteRequestId === chosen(l));
+    if (o?.overWaste && o.note)
+      more.push(`Line ${l.lineNo} (${l.description}), ${o.vendorName}: ${o.note}.`);
+    for (const x of l.offers.filter((x) => x.needsPackSize)) {
+      more.push(
+        `Line ${l.lineNo} (${l.description}): ${x.vendorName} quoted per ${x.unit?.trim()} without saying how much one holds; ask them.`,
+      );
+    }
+  }
+  return more.length === 0 ? s : { ...s, reasons: [...s.reasons, ...more] };
 }
 
 const preferredWords = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
@@ -688,6 +824,7 @@ export async function compareQuotes(
     asOf: string;
     splitMinSavingPct?: number | undefined;
     minQuotesPerLine?: number | undefined;
+    maxWastePct?: number | undefined;
   },
 ): Promise<Comparison> {
   return withTenant(db, ctx.tenantId, (tx: Tx) => compareQuotesTx(tx, ctx, input));
@@ -702,6 +839,7 @@ export async function compareQuotesTx(
     asOf: string;
     splitMinSavingPct?: number | undefined;
     minQuotesPerLine?: number | undefined;
+    maxWastePct?: number | undefined;
   },
 ): Promise<Comparison> {
   {
@@ -773,6 +911,7 @@ export async function compareQuotesTx(
       asOf: input.asOf,
       splitMinSavingPct: input.splitMinSavingPct,
       minQuotesPerLine: input.minQuotesPerLine,
+      maxWastePct: input.maxWastePct,
       lines: lines.map(({ row, item }) => {
         // DECISION (review of fix/materials, finding 2): the request converts by the same rule as
         // quotes and invoices (`convertLine`): its own words, never the master item's pack size.
@@ -817,6 +956,8 @@ export async function compareQuotesTx(
         qtyStd: offerQtyStd.get(o.id) ?? null,
         leadTimeDays: o.leadTimeDays,
         available: o.available,
+        packQty: o.packQty,
+        packUnit: o.packUnit,
       })),
     });
   }

@@ -519,6 +519,8 @@ const QuoteLineOut = z.object({
   leadTimeDays: z.number().nullable(),
   available: z.boolean(),
   notes: z.string().nullable(),
+  packQty: z.string().nullable(),
+  packUnit: z.string().nullable(),
 });
 
 /** A request line with fewer RFQs or quotes than the minimum asked (a step's fork tests it). */
@@ -740,6 +742,9 @@ export const QuotedLineIn = z
     deliveryDate: Day.nullish(),
     available: z.boolean().nullish(),
     notes: OptText(1000),
+    /** How much one of the vendor's units holds, as it stated it ("250 ft roll": 250, ft). */
+    packQty: Positive.nullish(),
+    packUnit: OptText(40),
   })
   // null is "not stated", the same as leaving the field out.
   .transform((l) => ({
@@ -752,6 +757,8 @@ export const QuotedLineIn = z
     deliveryDate: l.deliveryDate ?? undefined,
     available: l.available ?? undefined,
     notes: l.notes ?? undefined,
+    packQty: l.packQty ?? undefined,
+    packUnit: l.packUnit ?? undefined,
   }));
 
 export const quoteRecord = defineTool({
@@ -825,12 +832,17 @@ const OfferOut = z.object({
   available: z.boolean(),
   comparable: z.boolean(),
   note: z.string().nullable(),
+  packsNeeded: z.string().nullable(),
+  qtyBought: z.string().nullable(),
+  wastePct: z.string().nullable(),
+  overWaste: z.boolean(),
+  needsPackSize: z.boolean(),
 });
 
 export const quoteCompare = defineTool({
   id: "materials.quote.compare",
   description:
-    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked, lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`.",
+    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked, lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`. A vendor selling in another unit is compared by the pack it stated (packsNeeded, qtyBought, wastePct; overWaste above `maxWastePct`, default 10, for the requester to confirm); one that stated no pack has needsPackSize, to ask it.",
   sideEffect: "none",
   entity: "quote",
   summary: "Compared {{vendors.length}} quotes: {{suggestion.kind}}",
@@ -839,6 +851,8 @@ export const quoteCompare = defineTool({
     asOf: Day.optional(),
     /** A line with fewer quotes than this comes back in `thinLines` (default 2). */
     minQuotesPerLine: z.number().int().min(0).max(10).optional(),
+    /** Buying whole packs with more waste than this (%) sets overWaste (default 10). */
+    maxWastePct: z.number().min(0).max(100).optional(),
   }),
   output: z.object({
     requestId: z.string(),
@@ -912,6 +926,7 @@ export const quoteCompare = defineTool({
       asOf: input.asOf ?? (await today(ctx)),
       splitMinSavingPct: splitSavingFrom(ctx.settings),
       minQuotesPerLine: input.minQuotesPerLine,
+      maxWastePct: input.maxWastePct,
     }),
 });
 
@@ -1431,6 +1446,9 @@ export const ReadQuoteOut = z.object({
       deliveryDate: z.string().nullish(),
       available: z.boolean(),
       notes: z.string().nullable(),
+      /** How much one selling unit holds, when the vendor says ("250 ft roll": "250", "ft"). */
+      packQty: z.string().nullish(),
+      packUnit: z.string().nullish(),
     }),
   ),
   /** Lines the vendor quoted that match no line asked, as the vendor wrote them. */

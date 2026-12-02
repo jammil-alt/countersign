@@ -36,6 +36,8 @@ import {
   quoteLine,
   quoteRequest,
   type RequestStatus,
+  STANDARD_UOMS,
+  type StandardUom,
   vendorItem,
 } from "../schema";
 import {
@@ -131,6 +133,8 @@ export interface QuoteLineView {
   leadTimeDays: number | null;
   available: boolean;
   notes: string | null;
+  packQty: string | null;
+  packUnit: string | null;
 }
 
 export function quoteLineView(l: QuoteLineRow): QuoteLineView {
@@ -148,6 +152,8 @@ export function quoteLineView(l: QuoteLineRow): QuoteLineView {
     leadTimeDays: l.leadTimeDays,
     available: l.available,
     notes: l.notes,
+    packQty: l.packQty,
+    packUnit: l.packUnit,
   };
 }
 
@@ -843,6 +849,26 @@ export interface QuotedLineInput {
   deliveryDate?: string | undefined;
   available?: boolean | undefined;
   notes?: string | undefined;
+  /** How much one of the vendor's units holds, as it stated it ("250 ft roll": 250, ft). */
+  packQty?: string | undefined;
+  packUnit?: string | undefined;
+}
+
+/**
+ * The pack a vendor stated for a quoted line, its unit in one spelling: kept only when both are
+ * given and the unit is a standard unit; else none (never guessed, owner 2026-12-02).
+ */
+export function statedPackOf(line: Pick<QuotedLineInput, "packQty" | "packUnit">): {
+  packQty: string | null;
+  packUnit: StandardUom | null;
+} {
+  const unit = readUom(line.packUnit);
+  if (!line.packQty || !dec(line.packQty).greaterThan(0) || !unit) {
+    return { packQty: null, packUnit: null };
+  }
+  if (!(STANDARD_UOMS as readonly string[]).includes(unit))
+    return { packQty: null, packUnit: null };
+  return { packQty: line.packQty, packUnit: unit as StandardUom };
 }
 
 /**
@@ -1196,6 +1222,7 @@ export async function recordQuote(
         leadTimeDays,
         available: l.available ?? true,
         notes: l.notes ?? null,
+        ...statedPackOf(l),
       };
       const [row] = await tx
         .insert(quoteLine)

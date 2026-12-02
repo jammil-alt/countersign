@@ -157,8 +157,11 @@ describe("compareOffers", () => {
     const line = c.lines[0];
     expect(line?.best).toMatchObject({ vendorId: "v-a", per: "sheet" });
     const bundle = line?.offers.find((o) => o.vendorId === "v-b");
-    expect(bundle).toMatchObject({ comparable: false });
-    expect(bundle?.note).toBe("quoted per bundle, and no conversion rule turns that into sheet");
+    expect(bundle).toMatchObject({ comparable: false, needsPackSize: true });
+    // Owner, 2026-12-02: another unit with no pack size: ask the vendor how much one holds.
+    expect(bundle?.note).toBe(
+      "quoted per BUNDLE without saying how much one holds: ask the vendor",
+    );
     expect(c.vendors.find((v) => v.vendorId === "v-b")).toMatchObject({
       complete: false,
       linesPriced: 0,
@@ -382,9 +385,11 @@ describe("compareOffers", () => {
       ["Cedar Ridge", false],
     ]);
     expect(c.suggestion).toMatchObject({ kind: "single", vendorId: "v-b", total: "19.0000" });
-    expect(c.suggestion.reasons.at(-1)).toBe(
+    expect(c.suggestion.reasons.slice(-2)).toEqual([
       "Line 2 (line 2) is left out of the totals: no vendor's box, case or container converts to sheet with a known pack size.",
-    );
+      // Owner, 2026-12-02: C's box on a line asked per each needs its size from C.
+      "Line 1 (line 1): Cedar Ridge quoted per BX without saying how much one holds; ask them.",
+    ]);
   });
 
   it("never counts a vendor that didn't price a line left out of the totals as complete", () => {
@@ -672,5 +677,97 @@ describe("standardPrice", () => {
       { vendorUom: "pack", stdPerVendorUom: "50" },
     );
     expect(viaItem).toMatchObject({ unitPriceStd: "0.1800", standardUom: "each" });
+  });
+});
+
+// Owner, 2026-12-02: a vendor selling in another unit is compared by the pack it stated; more
+// than 10% waste is flagged for the requester; no pack is a question for the vendor.
+describe("pack sizes and waste", () => {
+  const cable = (qty: string): CompareLine => ({
+    id: "l1",
+    lineNo: 1,
+    description: "12/2 cable",
+    qty,
+    unit: "ft",
+    catalogItemId: "item-cable",
+    standardUom: "linear_foot",
+    qtyStd: qty,
+  });
+  const roll = (price: string, pack: string | null) =>
+    offer("q-a", "l1", {
+      unit: "roll",
+      unitPrice: price,
+      packQty: pack,
+      packUnit: pack === null ? null : "linear_foot",
+    });
+  const fit = (qty: string, price: string, pack: string | null) =>
+    compareOffers({
+      ...base,
+      quotes: quotes.slice(0, 1),
+      lines: [cable(qty)],
+      offers: [roll(price, pack)],
+    });
+
+  it("500 ft from 250 ft rolls: 2 rolls, no waste, priced per foot", () => {
+    const c = fit("500.0000", "80.0000", "250.0000");
+    expect(c.lines[0]?.offers[0]).toMatchObject({
+      comparable: true,
+      packsNeeded: "2",
+      qtyBought: "500",
+      wastePct: "0",
+      overWaste: false,
+      needsPackSize: false,
+      cost: "160.0000",
+    });
+    expect(c.lines[0]?.best).toMatchObject({ price: "0.3200", per: "linear_foot" });
+    expect(c.suggestion.kind).toBe("single");
+  });
+
+  it("30 ft from 25 ft rolls: 2 rolls, 66.67% waste, flagged for the requester", () => {
+    const c = fit("30.0000", "40.0000", "25.0000");
+    const o = c.lines[0]?.offers[0];
+    expect(o).toMatchObject({
+      comparable: true,
+      packsNeeded: "2",
+      qtyBought: "50",
+      wastePct: "66.67",
+      overWaste: true,
+      cost: "80.0000",
+    });
+    expect(o?.note).toMatch(/66\.67% waste, more than 10%: confirm with the requester/);
+    expect(c.suggestion.kind).toBe("single");
+    expect(c.suggestion.reasons.some((r) => r.includes("confirm with the requester"))).toBe(true);
+  });
+
+  it("500 ft from a 600 ft roll: 1 roll, 20% waste, over the limit unless it is raised", () => {
+    expect(fit("500.0000", "200.0000", "600.0000").lines[0]?.offers[0]).toMatchObject({
+      packsNeeded: "1",
+      qtyBought: "600",
+      wastePct: "20",
+      overWaste: true,
+    });
+    const raised = compareOffers({
+      ...base,
+      quotes: quotes.slice(0, 1),
+      lines: [cable("500.0000")],
+      offers: [roll("200.0000", "600.0000")],
+      maxWastePct: 25,
+    });
+    expect(raised.lines[0]?.offers[0]?.overWaste).toBe(false);
+  });
+
+  it("another unit with no pack size is not compared, and the vendor is asked", () => {
+    const c = fit("500.0000", "80.0000", null);
+    expect(c.lines[0]?.offers[0]).toMatchObject({
+      comparable: false,
+      needsPackSize: true,
+      packsNeeded: null,
+      wastePct: null,
+      overWaste: false,
+    });
+    expect(c.lines[0]?.best).toBeNull();
+    expect(c.suggestion.reasons.some((r) => r.includes("without saying how much one holds"))).toBe(
+      true,
+    );
   });
 });
