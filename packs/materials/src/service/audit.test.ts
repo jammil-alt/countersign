@@ -437,6 +437,76 @@ describe("the work-order check on a contract that works differently", () => {
     expect(r.invoice).toMatchObject({ billed: "2006.10", allowed: "668.70" });
   });
 
+  // Owner's answer key (2026-12-02): the same ATM written two ways on two invoices ("6077 S Mill Rd"
+  // and "6077 South Mill Road"; "DN200" and "DN Series 200") is still the same ATM.
+  it("finds a repeat on an ATM the invoices write two ways", () => {
+    const at = (street: string, model: string) =>
+      ticket({
+        number: "R-9",
+        serial: null,
+        model,
+        site: { street, city: "Albany", state: "NY", zip: "12207" },
+        lines: [
+          line("labor", "Labor", "1", "115.00"),
+          line("trip", "Trip charge", "1", "85.00"),
+          line("uplift", "Union surcharge 18% (NY)", "1", "20.70"),
+          { ...line("part", "Pick module assembly", "1", "300.00"), partNumber: "PM-PICK-01" },
+          line("handling", "Parts handling 12%", "1", "36.00"),
+        ],
+      });
+    const earlier = [
+      {
+        workOrder: "R-1",
+        invoiceNumber: "CFT-0",
+        serviceDate: "2026-05-20",
+        kind: "repair",
+        serial: null,
+        site: { street: "6077 South Mill Road", city: "Albany", state: "NY", zip: "12207" },
+        model: "DN Series 200",
+        parts: ["pmpick01"],
+      },
+    ];
+    const reading = (t: ServiceTicket) =>
+      ({
+        vendorName: "Cobalt Field Technologies, Inc.",
+        invoiceNumber: "CFT-1",
+        invoiceDate: "2026-06-16",
+        paymentTerms: "Net 30",
+        currency: "USD",
+        total: t.total,
+        tickets: [t],
+        sources: [],
+      }) as ServiceInvoiceReading;
+    const same = checkServiceInvoice(
+      reading(at("6077 S Mill Rd", "DN200")),
+      cobaltContract(),
+      earlier,
+      "DN200 = DN Series 200",
+    );
+    // (Cobalt's contract asks for serials: these have none.)
+    const repeat = (r: ReturnType<typeof check>) =>
+      r.tickets.flatMap((k) =>
+        k.findings.filter((f) => f.code === "warranty_repeat").map((f) => f.dollars),
+      );
+    expect(repeat(same)).toEqual(["556.70"]);
+    // Without the alias, or at another number on the street, it isn't the same ATM.
+    expect(
+      repeat(
+        checkServiceInvoice(reading(at("6077 S Mill Rd", "DN200")), cobaltContract(), earlier),
+      ),
+    ).toEqual([]);
+    expect(
+      repeat(
+        checkServiceInvoice(
+          reading(at("6079 S Mill Rd", "DN200")),
+          cobaltContract(),
+          earlier,
+          "DN200 = DN Series 200",
+        ),
+      ),
+    ).toEqual([]);
+  });
+
   it("asks for the serial, and refuses a work order billed twice", () => {
     const one = ticket({
       number: "D1",

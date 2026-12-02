@@ -65,6 +65,16 @@ export const CHECK_SERVICE_INVOICE_SKILL: SkillDefinition = lazyObject({
   input: lazy(() => serviceInvoiceCheck.spec.input as Record<string, unknown>),
   output: lazy(() => serviceInvoiceCheck.spec.output as Record<string, unknown>),
   settings: [],
+  parameters: [
+    {
+      name: "model_aliases",
+      label: "Model aliases",
+      type: "text",
+      description:
+        "Model names that are the same model, = between and ; between groups (DN200 = DN Series 200): a repeat repair on the same ATM is found however the invoice writes its model.",
+      default: "",
+    },
+  ],
   summary: "{{check.counts.findings}} findings on {{check.counts.tickets}} work orders",
   requiresConnectors: [],
   requiresPacks: [PACK_ID],
