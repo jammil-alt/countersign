@@ -13,6 +13,18 @@ describe("units", () => {
     expect(readUom("FURLONG")).toBeNull();
   });
 
+  it("reads common spellings of one unit as that unit, not a conversion", () => {
+    const same = (unit: string, spellings: string[]) =>
+      expect(spellings.map(readUom)).toEqual(spellings.map(() => unit));
+    same("board_foot", ["BF", "bd ft", "board feet", "Board Foot", "board_foot", "bd-ft"]);
+    same("sheet", ["sheet", "sheets", "sh", "SHT", "panels"]);
+    same("each", ["each", "ea", "pcs", "pieces", "units"]);
+    same("linear_foot", ["linear foot", "lf", "linear feet", "ft", "lin ft", "linear_foot"]);
+    // "150 board feet" asked is 150 in the item's board feet, as "$5.80/BF" quoted is.
+    const asked = convertLine("board feet", "board_foot", { text: "red oak", attributes: {} }, {});
+    expect(asked.ok && asked.factor.toString()).toBe("1");
+  });
+
   const cases: [string | null, string, Record<string, string>, string | null][] = [
     ["SHT", "sheet", {}, "1"],
     ["EA", "sheet", {}, "1"],

@@ -210,6 +210,29 @@ describe("compareOffers", () => {
     expect(c.lines[0]?.best).toMatchObject({ vendorId: "v-b", per: "bundle", cost: "77.0000" });
   });
 
+  it("reads board feet asked and BF quoted as one unit (staging, 2026-12-02)", () => {
+    const oak: CompareLine = {
+      ...sheet("l1", 1, "150.0000"),
+      unit: "board feet",
+      standardUom: "board_foot",
+      qtyStd: null,
+    };
+    const bf = (price: string) => ({
+      unit: "BF",
+      qty: "150.0000",
+      unitPrice: price,
+      unitPriceStd: price,
+      standardUom: "board_foot",
+    });
+    const c = compareOffers({
+      ...base,
+      lines: [oak],
+      offers: [offer("q-a", "l1", bf("5.8000")), offer("q-b", "l1", bf("6.1000"))],
+    });
+    expect(c.lines[0]?.best).toMatchObject({ vendorId: "v-a", cost: "870.0000" });
+    expect(c.lines[0]?.offers.map((o) => o.note)).toEqual([null, null]);
+  });
+
   it("never ranks boxes, cases or pails with no known pack size, even in the same word", () => {
     // Screws in each; A sells a case of 12 boxes at 240.00 (20.00 a box), B a box at 22.00.
     // Neither converts to each, and "a pack" isn't one size: nothing is compared.

@@ -19,33 +19,48 @@ const SPELLINGS: Record<string, string> = {
   SHEETS: "sheet",
   PNL: "sheet",
   PANEL: "sheet",
+  PANELS: "sheet",
   EA: "each",
   EACH: "each",
   PC: "each",
   PCS: "each",
   PIECE: "each",
+  PIECES: "each",
   UNIT: "each",
+  UNITS: "each",
   BF: "board_foot",
   BDFT: "board_foot",
   FBM: "board_foot",
   BOARDFOOT: "board_foot",
+  BOARDFEET: "board_foot",
+  BDFEET: "board_foot",
   MBF: "thousand_board_feet",
+  THOUSANDBOARDFEET: "thousand_board_feet",
   LF: "linear_foot",
   LFT: "linear_foot",
   LINFT: "linear_foot",
+  LINFEET: "linear_foot",
+  LINEARFOOT: "linear_foot",
+  LINEARFEET: "linear_foot",
+  LINEALFOOT: "linear_foot",
+  LINEALFEET: "linear_foot",
   FT: "linear_foot",
   FOOT: "linear_foot",
   FEET: "linear_foot",
   ROLL: "roll",
   RL: "roll",
   RLL: "roll",
+  ROLLS: "roll",
   GAL: "gallon",
   GALLON: "gallon",
+  GALLONS: "gallon",
   GL: "gallon",
   QT: "quart",
   QUART: "quart",
+  QUARTS: "quart",
   PR: "pair",
   PAIR: "pair",
+  PAIRS: "pair",
   BX: "pack",
   BOX: "pack",
   PK: "pack",
@@ -287,9 +302,12 @@ export function unitKey(raw: string | null | undefined): string | null {
 }
 
 /** An invoice unit in one spelling (`sheet`, `board_foot`, `pack`, …), or null if unknown. */
+// Staging, 2026-12-02: "150 board feet" asked and "$5.80/BF" quoted were two units, so the quote
+// couldn't be compared. Spellings of one unit (`board feet`, `bd ft`, `BF`, `board_foot`) read as
+// that unit; that is the same unit, not a conversion (invariant 7).
 export function readUom(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const key = raw.toUpperCase().replace(/[.\s]/g, "");
+  const key = raw.toUpperCase().replace(/[.\s_-]/g, "");
   return SPELLINGS[key] ?? null;
 }
 
