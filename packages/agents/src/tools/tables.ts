@@ -266,6 +266,9 @@ export const writeTableTool: InternalTool = defineInternalTool({
       .max(500)
       .optional()
       .describe('Fields to sort by, comma between, each "desc" for largest first'),
+    columns: TableColumns.optional().describe(
+      "The file's columns in order (field, headers, type); else the agent's setting, else every field",
+    ),
   }),
   output: WriteTableOutput,
   async run(input, ctx) {
@@ -275,6 +278,7 @@ export const writeTableTool: InternalTool = defineInternalTool({
       ...(ctx.settings ?? {}),
       ...(input.format ? { format: input.format } : {}),
       ...(input.sort !== undefined ? { sort: input.sort } : {}),
+      ...(input.columns ? { columns: input.columns } : {}),
     };
     const file = writeTable(input.rows, parameters, {
       filename: input.filename,
