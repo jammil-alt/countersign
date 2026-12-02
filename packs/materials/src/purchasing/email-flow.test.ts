@@ -36,6 +36,7 @@ import {
   requestCreate,
   requestUpdateLines,
   vendorContactsTool,
+  vendorsForItemsTool,
 } from "./tools";
 
 const online = await databaseAvailable();
@@ -281,6 +282,21 @@ describe.skipIf(!online)("the Purchasing area by email (database)", () => {
     expect(r.sources).toEqual(expect.arrayContaining([vendors.keystone, people.dana]));
     // Client B's vendor and people are not A's to read.
     expect((await call(vendorContactsTool, { vendorIds: [vendors.b] })).vendors).toEqual([]);
+  });
+
+  it("marks the vendors found for an item by whether we can email them, by the same check", async () => {
+    const r = await call(vendorsForItemsTool, {
+      catalogItemIds: [lines[0].catalogItemId],
+      days: 1825,
+    });
+    expect(r.items[0].vendors).toEqual([
+      expect.objectContaining({
+        vendorName: "Keystone Lumber",
+        canEmail: true,
+        cannotEmailReason: null,
+      }),
+    ]);
+    expect(r.cannotEmail).toEqual([]);
   });
 
   let quoteId: string;

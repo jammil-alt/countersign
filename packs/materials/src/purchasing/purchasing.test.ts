@@ -364,6 +364,15 @@ describe.skipIf(!online)("the Purchasing area (database)", () => {
       }),
     ]);
     expect(r.vendorIds).toEqual([vendors.northline, vendors.keystone]);
+    // Neither vendor is linked to an organization in the directory: marked, and listed.
+    expect(bb.vendors.map((v: J) => [v.canEmail, v.cannotEmailReason])).toEqual([
+      [false, "not linked to an organization in the directory"],
+      [false, "not linked to an organization in the directory"],
+    ]);
+    expect(r.cannotEmail.map((c: J) => c.vendorName)).toEqual([
+      "Northline Plywood",
+      "Keystone Lumber",
+    ]);
     for (const v of bb.vendors) expect(v.sources.length).toBeGreaterThanOrEqual(2);
     expect(r.sources).toEqual(expect.arrayContaining(bb.vendors.flatMap((v: J) => v.sources)));
     // Client B asking for A's items finds nothing.

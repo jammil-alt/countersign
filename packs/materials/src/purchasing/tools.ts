@@ -383,7 +383,7 @@ export const catalogMatchText = defineTool({
 export const vendorsForItemsTool = defineTool({
   id: "materials.vendors-for-items",
   description:
-    "For catalog items, the vendors that sold each to the client (from what it paid, the vendors' names for the item and the vendor catalog): the last price per standard unit, when, how many times, whether it is the client's preferred vendor, and the records behind each. The preferred vendor first, then cheapest last price first.",
+    "For catalog items, the vendors that sold each to the client (from what it paid, the vendors' names for the item and the vendor catalog): the last price per standard unit, when, how many times, whether it is the client's preferred vendor, and the records behind each. The preferred vendor first, then cheapest last price first. Each vendor says whether we can email it a request for a quote (canEmail, the same check as materials.vendor-contacts) and why not (cannotEmailReason); `cannotEmail` lists those vendors, to leave out and name to the requester.",
   sideEffect: "none",
   entity: "vendor_item",
   summary: "Found {{vendorIds.length}} vendors for {{items.length}} items",
@@ -409,31 +409,60 @@ export const vendorsForItemsTool = defineTool({
             currency: z.string().nullable(),
             preferred: z.boolean(),
             sources: z.array(z.string()),
+            /** Someone at the vendor may be emailed a request for a quote (vendor-contacts). */
+            canEmail: z.boolean(),
+            /** Why nobody can be emailed; null when someone can. */
+            cannotEmailReason: z.string().nullable(),
           }),
         ),
       }),
     ),
     /** Every vendor found, those that sold the most items first. */
     vendorIds: z.array(z.string()),
+    /** The vendors found that nobody can be emailed at, with why: name them to the requester. */
+    cannotEmail: z.array(
+      z.object({ vendorId: z.string(), vendorName: z.string(), reason: z.string() }),
+    ),
     missing: z.array(z.string()),
     sources: z.array(z.string()),
   }),
   async run(input, ctx) {
-    const r = await withTenant(ctx.db, ctx.tenantId, async (tx) =>
-      vendorsForItems(tx, ctx.tenantId, {
+    // DECISION (2026-12-02): whether a vendor can be emailed is vendor-contacts' own check, read in
+    // the same transaction, so a short list never names a vendor no request can reach unmarked.
+    const { r, contacts } = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
+      const r = await vendorsForItems(tx, ctx.tenantId, {
         ...input,
         today: await clientDay(tx, ctx.tenantId, new Date()),
-      }),
-    );
+      });
+      const ids = r.items.flatMap((i) => i.vendors.map((v) => v.vendorId));
+      return { r, contacts: await vendorContacts(tx, ctx.tenantId, ids) };
+    });
+    const reach = new Map(contacts.map((c) => [c.vendorId, c]));
+    const reasonOf = (vendorId: string) =>
+      reach.get(vendorId)?.contactId ? null : (reach.get(vendorId)?.reason ?? "not found");
     const counts = new Map<string, number>();
     for (const item of r.items) {
       for (const v of item.vendors) counts.set(v.vendorId, (counts.get(v.vendorId) ?? 0) + 1);
     }
+    const vendorIds = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id]) => id);
     return {
       ...r,
-      vendorIds: [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([id]) => id),
+      items: r.items.map((i) => ({
+        ...i,
+        vendors: i.vendors.map((v) => ({
+          ...v,
+          canEmail: reasonOf(v.vendorId) === null,
+          cannotEmailReason: reasonOf(v.vendorId),
+        })),
+      })),
+      vendorIds,
+      cannotEmail: vendorIds.flatMap((id) => {
+        const reason = reasonOf(id);
+        const name = reach.get(id)?.vendorName ?? "A vendor";
+        return reason === null ? [] : [{ vendorId: id, vendorName: name, reason }];
+      }),
       sources: [
         ...new Set(
           r.items.flatMap((i) => [i.catalogItemId, ...i.vendors.flatMap((v) => v.sources)]),
