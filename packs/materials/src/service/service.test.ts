@@ -192,6 +192,13 @@ describe.skipIf(!online)("the work-order check (database)", () => {
     expect(bill.exceptions[0]?.reason).toMatch(
       /^already billed to C-100 on \d{4}-\d{2}-\d{2}, from invoice RTS-240871$/,
     );
+    // Sent by email, without the vendor: the record of checked work orders names it.
+    const byEmail = (await billWorkOrdersTool.run(
+      { matched: [{ item: { ...item, serviceDate: "2026-10-10" }, row }] },
+      tools(),
+    )) as { vendorId: string | null; lines: unknown[] };
+    expect(byEmail.vendorId).toBe(first.vendorId);
+    expect(byEmail.lines).toEqual([]);
   });
 
   it("loads a contract in the back office, adding its service items to the master list", async () => {

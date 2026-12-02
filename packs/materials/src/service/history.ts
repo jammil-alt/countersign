@@ -299,3 +299,29 @@ export const billedBeforeIn = (
   vendorId: string,
   workOrders: readonly string[],
 ) => withTenant(ctx.db, ctx.tenantId, (tx) => billedBefore(tx, ctx.tenantId, vendorId, workOrders));
+
+/** The vendor whose checked invoice holds most of these work orders; null when none is known. */
+export async function vendorOf(
+  tx: Tx,
+  tenantId: string,
+  workOrders: readonly string[],
+): Promise<string | null> {
+  const keys = [...new Set(workOrders.map(numberKey).filter(Boolean))];
+  if (keys.length === 0) return null;
+  const rows = await tx
+    .select({ vendorId: serviceWorkOrder.vendorId, n: sql<number>`count(*)::int` })
+    .from(serviceWorkOrder)
+    .where(
+      and(eq(serviceWorkOrder.tenantId, tenantId), inArray(serviceWorkOrder.workOrderKey, keys)),
+    )
+    .groupBy(serviceWorkOrder.vendorId)
+    .orderBy(sql`count(*) desc`)
+    .limit(1);
+  return rows[0]?.vendorId ?? null;
+}
+
+/** For Billing: the work orders' vendor, read in the client's scope. */
+export const vendorOfIn = (
+  ctx: { db: Parameters<typeof withTenant>[0]; tenantId: string },
+  workOrders: readonly string[],
+) => withTenant(ctx.db, ctx.tenantId, (tx) => vendorOf(tx, ctx.tenantId, workOrders));

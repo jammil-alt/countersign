@@ -13,7 +13,7 @@
 import { type Decimal, dec, jsonText } from "@countersign/core";
 import { z } from "zod";
 import { defineTool, type PackTool } from "../tools";
-import { billedBeforeIn } from "./history";
+import { billedBeforeIn, vendorOfIn } from "./history";
 
 const Row = z.record(z.string(), z.unknown());
 
@@ -259,14 +259,62 @@ export interface BillingException {
   candidates: { rowNo: number; row: Record<string, unknown> }[];
 }
 
+/** A work order two or more ATMs could be (two of a model at one site): which one is asked. */
+export interface BillingTwin {
+  workOrder: string;
+  reason: string;
+  item: Record<string, unknown>;
+  candidates: { rowNo: number; row: Record<string, unknown> }[];
+  /** One line to ask about it: the work order, its date, site and model, and each ATM it could be. */
+  question: string;
+}
+
+const keyOf = (v: string | null | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** Every string in an answer: a field's text, a list's items, nested lists. */
+function answerLines(v: unknown): string[] {
+  if (typeof v === "string")
+    return v
+      .split(/\n|;/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  if (Array.isArray(v)) return v.flatMap(answerLines);
+  return [];
+}
+
+/**
+ * The ATM an answer names for a twin: the line naming its work order (or the only line, for the
+ * only twin), and in it exactly one of its ATMs' asset IDs or serials. Null when none or both.
+ */
+export function pickTwin(
+  t: { workOrder: string; candidates: { rowNo: number; row: Record<string, unknown> }[] },
+  lines: readonly string[],
+  st: BillingSettings,
+  onlyOne: boolean,
+): { rowNo: number; row: Record<string, unknown> } | null {
+  const wo = keyOf(t.workOrder);
+  const said = lines.filter((l) => wo && keyOf(l).includes(wo));
+  const text = keyOf((said.length > 0 ? said : onlyOne ? lines : []).join(" "));
+  if (!text) return null;
+  const named = t.candidates.filter((c) =>
+    [col(c.row, st.assetIdColumn), col(c.row, st.serialColumn)].some((id) => {
+      const k = keyOf(id);
+      return k.length >= 4 && text.includes(k);
+    }),
+  );
+  return named.length === 1 ? (named[0] ?? null) : null;
+}
+
 /**
  * Bills the matched work orders: their lines, sorted by client, date and work order. A work order
- * Match to a table found two or more rows for (two of a model at one site) is billed when every
- * row bills the same (the same customer, plan or ownership, and status), naming them all; any
- * other unmatched one, and a removed asset's work, is an exception for a person.
+ * Match to a table found two or more rows for (two of a model at one site) is a twin: without
+ * answers it is held back and asked about; with answers (the vendor's, else a person's) it is
+ * billed on the ATM the answer names, or left to a person when it names none. Any other unmatched
+ * one, and a removed asset's work, is an exception for a person.
  */
-// DECISION (owner, 2026-12-02): twins that bill alike are billed: the customer and the amount are
-// the same whichever ATM it was; the line says which ATMs it may be.
+// DECISION (owner, 2026-12-02): twins are never billed on a guess, even when both ATMs would bill
+// alike: the vendor is asked which ATM it serviced (its owner if the vendor doesn't answer), and
+// they are billed in a second file once answered; the rest is billed at once.
 export function billWorkOrders(
   matched: readonly { item: Record<string, unknown>; row: Record<string, unknown> }[],
   st: BillingSettings,
@@ -275,56 +323,54 @@ export function billWorkOrders(
     reason: string;
     candidates: { rowNo: number; row: Record<string, unknown> }[];
   }[] = [],
+  answers?: unknown,
 ): {
   lines: BillingLine[];
   clients: { clientId: string; clientName: string | null; workOrders: number; total: string }[];
   exceptions: BillingException[];
+  twins: BillingTwin[];
 } {
   const exceptions: BillingException[] = [];
-  const billable: {
-    item: Record<string, unknown>;
-    row: Record<string, unknown>;
-    assets?: string;
-  }[] = [];
-  const take = (item: Record<string, unknown>, row: Record<string, unknown>, assets?: string) => {
+  const twins: BillingTwin[] = [];
+  const billable: { item: Record<string, unknown>; row: Record<string, unknown> }[] = [];
+  const take = (item: Record<string, unknown>, row: Record<string, unknown>) => {
     const why = notBillable(item, row, st);
     if (why) {
       exceptions.push({ workOrder: String(item.number ?? ""), reason: why, item, candidates: [] });
-    } else billable.push({ item, row, ...(assets ? { assets } : {}) });
+    } else billable.push({ item, row });
   };
   for (const m of matched) take(m.item, m.row);
+  const lines = answers === undefined ? null : answerLines(answers);
+  const many = unmatched.filter((u) => u.candidates.length > 1);
   for (const u of unmatched) {
-    const key = (r: Record<string, unknown>) =>
-      [
-        col(r, st.clientColumn),
-        col(r, st.planColumn) ?? col(r, st.ownershipColumn),
-        col(r, st.statusColumn),
-      ]
-        .map((v) => compact(v ?? ""))
-        .join("|");
-    const keys = new Set(u.candidates.map((c) => key(c.row)));
-    const first = u.candidates[0];
-    if (u.candidates.length > 1 && keys.size === 1 && first) {
-      const ids = u.candidates.map((c) => col(c.row, st.assetIdColumn) ?? `row ${c.rowNo}`);
-      take(u.item, first.row, ids.join(" or "));
-    } else {
+    const workOrder = String(u.item.number ?? "");
+    if (u.candidates.length < 2) {
+      exceptions.push({ workOrder, reason: u.reason, item: u.item, candidates: u.candidates });
+      continue;
+    }
+    if (lines === null) {
+      twins.push({
+        workOrder,
+        reason: u.reason,
+        item: u.item,
+        candidates: u.candidates,
+        question: twinQuestion(u.item, u.candidates, st),
+      });
+      continue;
+    }
+    const picked = pickTwin({ workOrder, candidates: u.candidates }, lines, st, many.length === 1);
+    if (picked) take(u.item, picked.row);
+    else {
       exceptions.push({
-        workOrder: String(u.item.number ?? ""),
-        reason:
-          u.candidates.length > 1
-            ? `${u.reason}; they bill differently, so a person picks the ATM`
-            : u.reason,
+        workOrder,
+        reason: `${u.reason}; the answer didn't name one of its ATMs, so a person picks it`,
         item: u.item,
         candidates: u.candidates,
       });
     }
   }
-  const lines = billable
-    .flatMap((m) =>
-      billWorkOrder(m.item, m.row, st).map((l) =>
-        m.assets ? { ...l, assetId: m.assets, serial: null } : l,
-      ),
-    )
+  const billed = billable
+    .flatMap((m) => billWorkOrder(m.item, m.row, st))
     .sort(
       (a, b) =>
         a.clientId.localeCompare(b.clientId, "en", { numeric: true }) ||
@@ -332,7 +378,33 @@ export function billWorkOrders(
         a.workOrder.localeCompare(b.workOrder) ||
         a.category.localeCompare(b.category),
     );
-  return { lines, clients: clientsOf(lines), exceptions };
+  return { lines: billed, clients: clientsOf(billed), exceptions, twins };
+}
+
+/** "RTS-WO-772100, 2026-11-03, 775 Maple Pkwy, Colorado Springs CO 80984, 2700CE: KAS-100123 (serial HC1), or KAS-100124 (serial HC2)" */
+function twinQuestion(
+  item: Record<string, unknown>,
+  candidates: readonly { rowNo: number; row: Record<string, unknown> }[],
+  st: BillingSettings,
+): string {
+  const site = (jsonText(item.site) ?? {}) as Record<string, unknown>;
+  const where = [site.street, site.city, [site.state, site.zip].filter(Boolean).join(" ")]
+    .filter((x) => typeof x === "string" && x.trim())
+    .join(", ");
+  const atms = candidates.map((c) => {
+    const id = col(c.row, st.assetIdColumn) ?? `row ${c.rowNo}`;
+    const serial = col(c.row, st.serialColumn);
+    return serial ? `${id} (serial ${serial})` : id;
+  });
+  return [
+    String(item.number ?? ""),
+    typeof item.serviceDate === "string" ? item.serviceDate : null,
+    where || null,
+    typeof item.model === "string" && item.model ? item.model : null,
+  ]
+    .filter(Boolean)
+    .join(", ")
+    .concat(`: ${atms.join(", or ")}`);
 }
 
 /** Each client's work orders and total, in the lines' order. */
@@ -401,14 +473,14 @@ export function alreadyBilled(
       candidates: [],
     });
   }
-  return { lines, clients: clientsOf(lines), exceptions };
+  return { lines, clients: clientsOf(lines), exceptions, twins: r.twins };
 }
 
 export const billWorkOrdersTool = defineTool({
   id: "materials.work-orders.bill",
   entity: "contract",
   description:
-    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. Two ATMs of a model at one site that bill alike are billed naming both. Answers one Parts and one Service line per work order, sorted by client, each client's total, and the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, twins that bill differently). Writes nothing.",
+    "Prices matched work orders for billing the client's customers: each work order (from Check a service invoice) with its asset's row (from Match to a table). The asset's maintenance plan decides what is covered ($0): all work but damage, preventive maintenance only, or nothing; damage beyond normal wear is never covered; with no plan, a leased asset's PM is covered. Everything else is its cost (the amount the vendor's contract allows) plus the markup and the service fee. A work order two ATMs of a model at one site could be (twins) is never billed on a guess: without answers it is held back in twins, each with a question naming the ATMs it could be; given answers (the vendor's or a person's words naming an asset ID or serial per work order), it is billed on the ATM named. Answers one Parts and one Service line per work order, sorted by client, each client's total, the twins, the work orders a person must look at (an ATM removed, a lease ended before the work, a plan not listed, a twin the answer didn't settle), and the vendor (given, else found from the work orders' record). Writes nothing.",
   sideEffect: "none",
   summary: "{{lines.length}} lines for {{clients.length}} clients",
   input: z.object({
@@ -426,7 +498,15 @@ export const billWorkOrdersTool = defineTool({
       )
       .max(10_000)
       .default([])
-      .describe("Match to a table's unmatched: billed when every candidate row bills the same"),
+      .describe(
+        "Match to a table's unmatched, or an earlier run's twins: those with two or more rows are twins",
+      ),
+    /** Who said which ATM each twin was (text naming the work order and an asset ID or serial). */
+    answers: z
+      .array(z.unknown())
+      .max(100)
+      .optional()
+      .describe("The answers about the twins: given, the twins are billed on the ATMs they name"),
     /** The vendor: its work orders already billed to a customer are left to a person. */
     vendorId: z.uuid().nullable().optional(),
   }),
@@ -448,18 +528,45 @@ export const billWorkOrdersTool = defineTool({
         candidates: z.array(z.object({ rowNo: z.number().int(), row: Row })),
       }),
     ),
+    twins: z.array(
+      z.object({
+        workOrder: z.string(),
+        reason: z.string(),
+        item: Row,
+        candidates: z.array(z.object({ rowNo: z.number().int(), row: Row })),
+        question: z.string(),
+      }),
+    ),
+    /** The twins' questions, one per line: what the vendor is asked. */
+    twinQuestions: z.string(),
+    /** The vendor: as given, else the one the work orders' record names; null if none. */
+    vendorId: z.string().nullable(),
   }),
   run: async (input, ctx) => {
-    const r = billWorkOrders(input.matched, billingSettings(ctx.settings ?? {}), input.unmatched);
-    if (!input.vendorId) return r;
-    // Owner, 2026-12-02: a work order is billed to a customer once.
-    const done = await billedBeforeIn(
-      ctx,
-      input.vendorId,
-      r.lines.map((l) => l.workOrder),
+    const r = billWorkOrders(
+      input.matched,
+      billingSettings(ctx.settings ?? {}),
+      input.unmatched,
+      input.answers,
     );
-    if (done.size === 0) return r;
-    return alreadyBilled(r, done);
+    const items = [...input.matched, ...input.unmatched].map((m) => String(m.item.number ?? ""));
+    // Owner, 2026-12-02: work orders sent by email come without their vendor; the record of the
+    // checked work orders knows it.
+    const vendorId = input.vendorId ?? (await vendorOfIn(ctx, items));
+    const done = vendorId
+      ? await billedBeforeIn(
+          ctx,
+          vendorId,
+          r.lines.map((l) => l.workOrder),
+        )
+      : new Map();
+    // Owner, 2026-12-02: a work order is billed to a customer once.
+    const out = done.size === 0 ? r : alreadyBilled(r, done);
+    return {
+      ...out,
+      twinQuestions: out.twins.map((t) => t.question).join("\n"),
+      vendorId: vendorId ?? null,
+    };
   },
 });
 
