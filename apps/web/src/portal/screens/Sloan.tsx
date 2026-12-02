@@ -365,10 +365,12 @@ export function Conversation({
           "ui-composer",
           // Staging, 2026-12-01: the panel's padding under the box let the chat show through as
           // it scrolled; the box's ground now reaches the panel's foot.
-          bare ? "sticky -bottom-5 flex flex-col gap-2 bg-surface pt-3 pb-5" : "ui-card__foot",
+          bare ? "sticky -bottom-4 flex flex-col gap-2 bg-surface pt-2 pb-4" : "ui-card__foot",
         )}
       >
         <Composer
+          // In the side panel, a one-line box like What if's (owner, 2026-12-02).
+          compact={bare}
           label={t("sloan.compose")}
           placeholder={t("sloan.compose")}
           busy={busy}
@@ -376,7 +378,10 @@ export function Conversation({
           onValueChange={setText}
           onSend={send}
           words={{
-            hint: t("common.enterToSend"),
+            // In the side panel the /agent hint rides on the send button's tooltip.
+            hint: bare
+              ? `${t("common.enterToSend")} ${t("sloan.commandHint")}`
+              : t("common.enterToSend"),
             send: t("common.send"),
             sending: t("common.sending"),
           }}
@@ -407,21 +412,25 @@ export function Conversation({
             failed: t("voice.failed"),
           })}
           above={
-            <div className="flex flex-wrap gap-1.5">
-              {STARTERS.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  className="ds-tag hover:border-line-strong"
-                  onClick={() => setText(t(k))}
-                >
-                  {t(k)}
-                </button>
-              ))}
-            </div>
+            // In the side panel the starters show only before the first message (owner,
+            // 2026-12-02: the footer was too big).
+            bare && list.length > 0 ? undefined : (
+              <div className="flex flex-wrap gap-1.5">
+                {STARTERS.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    className="ds-tag hover:border-line-strong"
+                    onClick={() => setText(t(k))}
+                  >
+                    {t(k)}
+                  </button>
+                ))}
+              </div>
+            )
           }
         />
-        <p className="text-sm text-ink-muted">{t("sloan.commandHint")}</p>
+        {bare ? null : <p className="text-sm text-ink-muted">{t("sloan.commandHint")}</p>}
         {error ? <ErrorNotice error={error} /> : null}
       </div>
     </Frame>

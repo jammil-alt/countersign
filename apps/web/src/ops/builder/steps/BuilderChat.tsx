@@ -280,13 +280,14 @@ export function BuilderChat({
   }, [focusId]);
   return (
     <aside aria-label="Builder" className="flex h-full min-h-0 flex-col" data-testid="builder-chat">
-      <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-2.5 type-subheading text-ink">
+      {/* Owner, 2026-12-02: chat windows' heads and feet smaller, as What if's: one row here,
+          what it changes said in the empty conversation instead. */}
+      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex items-center gap-2 text-base font-medium text-ink" title={intro}>
             <BuilderMark />
             Builder
           </span>
-          <span className="text-sm text-ink-muted">{intro}</span>
           <span className="flex flex-wrap gap-3 text-xs">
             {session.hasPast ? (
               <button
@@ -397,8 +398,8 @@ export function BuilderChat({
             undoOff={undoOff}
             empty={
               <p className="text-sm text-ink-muted" data-testid="builder-chat-empty">
-                Ask for a step, a fork or a rule, or ask why something is there. Approval stays on
-                for every step that changes a tool; only you can switch it off.
+                {intro} Ask for a step, a fork or a rule, or ask why something is there. Approval
+                stays on for every step that changes a tool; only you can switch it off.
               </p>
             }
           />
@@ -411,7 +412,7 @@ export function BuilderChat({
           ) : null}
         </div>
       )}
-      <div className="flex flex-col gap-2 border-t border-line px-5 py-3">
+      <div className="flex flex-col gap-2 border-t border-line px-4 py-2.5">
         {about ? (
           <div className="flex items-center gap-2 text-xs text-ink-muted">
             <span data-testid="builder-chat-focus">On “{about.name || "this step"}”</span>
@@ -425,6 +426,7 @@ export function BuilderChat({
           initialText={prefill?.text ?? ""}
           testId="builder-chat-composer"
           placeholder="Add a step, change a rule, or ask why"
+          compact
           busy={session.busy}
           onSend={(text) => session.send(text, about ? { focusStepId: about.id } : undefined)}
           clientId={session.detail?.session.clientId}
