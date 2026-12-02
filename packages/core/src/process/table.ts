@@ -135,6 +135,15 @@ export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
     description: "For an .xlsx file. Empty: Sheet1.",
     default: "",
   },
+  // §1.256 (owner, 2026-12-02): a billing CSV sorted by client.
+  {
+    name: "sort",
+    label: "Sort by",
+    type: "text",
+    description:
+      'Fields to sort the rows by, comma between, each "desc" for largest first: clientId, serviceDate. Empty: the order the rows come in.',
+    default: "",
+  },
 ];
 
 /** Whether a step is a Read table step. */

@@ -117,6 +117,10 @@ Next:
 - [ ] **Rate rules on flat invoices** [code]: an invoice not read by work order still takes its
   conditions from each line's wording; a premium billed as its own line is checked only on work-order
   invoices (`docs/plan.md` §1.254, §1.255).
+- [ ] **The Invoice review and Billing agents** [code]: built on staging from the §1.255 and §1.256
+  pieces once #890 and #891 are deployed; then tested with the owner (`docs/plan.md` §1.256).
+- [ ] **Asset lists over 1,000 rows** [code]: Google Sheets reads 1,000 rows a call; a longer list
+  needs reading in ranges before Match to a table (§1.256).
 - [ ] **A service contract's items need master items** [code]: its prices save only onto master items,
   so the agent hands the unplaced rows to the Master item manager, then saves again (§1.255).
 - [ ] **Read a service invoice on the live model** [check]: the 20-page test invoice is about 30,000

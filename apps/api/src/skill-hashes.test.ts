@@ -19,7 +19,8 @@ const builtins = platform.catalog.list();
 // built in).
 // Reconcile (2026-11-28): docs.read-statement, an AI task skill, adds one.
 // Service invoices (2026-12-01): materials.read-service-invoice and materials.check-service-invoice add two.
-const BUILTINS = 34;
+// Billing work orders (2026-12-02): data.match-table and materials.bill-work-orders add two.
+const BUILTINS = 36;
 
 describe("built-in skills under the R2 skill schema", () => {
   it("registers the platform's and the packs' skills, once each", () => {

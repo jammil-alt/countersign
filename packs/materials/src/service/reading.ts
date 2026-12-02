@@ -54,6 +54,8 @@ export const ServiceTicket = z.object({
     zip: z.string().max(20).nullable().optional(),
   }),
   model: z.string().max(100),
+  manufacturer: z.string().max(100).nullable().optional(),
+  serial: z.string().max(100).nullable().optional(),
   assetTag: z.string().max(100).nullable().optional(),
   callReceived: LocalTime.nullable().optional(),
   arrived: LocalTime.nullable().optional(),

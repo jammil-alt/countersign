@@ -8,6 +8,7 @@ import { lazy, lazyObject, type SkillDefinition } from "@countersign/core";
 import { DEFAULT_MODELS } from "@countersign/llm";
 import { PACK_ID } from "../ids";
 import { jsonSchemaOf } from "../tools";
+import { billWorkOrdersTool } from "./billing";
 import { ServiceInvoiceReading } from "./reading";
 import { serviceInvoiceCheck } from "./tools";
 
@@ -27,7 +28,7 @@ export const READ_SERVICE_INVOICE_SKILL: SkillDefinition = lazyObject({
     "1. The header: vendorName (the seller), invoiceNumber, invoiceDate, dueDate (yyyy-mm-dd), paymentTerms as printed, contractRef (the agreement it names), periodFrom and periodTo (the service period), currency, and total (the amount due).",
     "2. tickets: every work order (ticket, dispatch, job) in the detail, in order, none left out and none twice. A summary table that repeats them is not more work orders: read the detail.",
     '3. For each: number as printed; kind ("pm" for preventive maintenance, "repair" for corrective work, "cancelled" for a cancelled dispatch, else "other") with kindText as printed; responseLevel as printed ("Standard", "Same-Day (4-hr)", "Emergency (2-hr)"); poNumber when printed, else null.',
-    "4. site: street, city, state (two-letter code) and zip as printed; model as printed (without the word Model); assetTag when printed, else null.",
+    "4. site: street, city, state (two-letter code) and zip as printed; model as printed (without the word Model); manufacturer, serial and assetTag when printed, else null.",
     '5. callReceived, arrived and departed as local yyyy-mm-ddThh:mm (a two-digit year "26" is 2026), as printed; null when not printed. technician as printed.',
     "6. description as printed; damage: the words in capitals at its start naming damage (VANDALISM, ATTEMPTED BURGLARY, VEHICLE IMPACT, LIQUID INTRUSION, SKIMMER), else null.",
     '7. lines: every line of the work order, in order, with description as printed, qty, rate and amount as decimal strings copied as printed, partNumber for a part (its code), and charge: "labor" (hourly labor, any multiplier), "flat" (a flat rate such as preventive maintenance), "trip" (a trip or zone charge), "fee" (a fixed fee such as a fuel surcharge), "premium" (a response premium), "uplift" (a prevailing wage or other percent adjustment), "part" (a part or material), "handling" (parts handling), else "other". total: the work order\'s total as printed.',
@@ -68,7 +69,91 @@ export const CHECK_SERVICE_INVOICE_SKILL: SkillDefinition = lazyObject({
   producesAlerts: false,
 });
 
+const text = (name: string, label: string, description: string, def: string) => ({
+  name,
+  label,
+  type: "text" as const,
+  description,
+  default: def,
+});
+
+/** §1.256: work orders priced for the client's customers, by the asset's class and the work's. */
+export const BILL_WORK_ORDERS_SKILL: SkillDefinition = lazyObject({
+  schemaVersion: 1,
+  id: "materials.bill-work-orders",
+  name: "Bill work orders by asset class",
+  description:
+    "Prices each matched work order for the customer who owns or leases the asset: a leased asset's preventive maintenance is covered, everything else is its cost (what the vendor's contract allows) plus the markup, and every work order carries the service fee. One Parts and one Service line per work order, sorted by customer, with each customer's total. The same every time; no model.",
+  category: "Materials",
+  mode: "tool",
+  handler: billWorkOrdersTool.spec.id,
+  tools: [billWorkOrdersTool.spec.id],
+  input: lazy(() => billWorkOrdersTool.spec.input as Record<string, unknown>),
+  output: lazy(() => billWorkOrdersTool.spec.output as Record<string, unknown>),
+  settings: [],
+  parameters: [
+    text(
+      "markup_pct",
+      "Markup %",
+      "Added to the cost of parts and service: 35 for cost + 35%.",
+      "35",
+    ),
+    text(
+      "service_fee",
+      "Service fee",
+      "Charged on every work order, whatever the asset or work.",
+      "100",
+    ),
+    {
+      name: "leased_pm_covered",
+      label: "Leased PM is covered",
+      type: "boolean",
+      description:
+        "A leased asset's preventive maintenance is billed at $0 (its service fee still applies).",
+      default: true,
+    },
+    text(
+      "client_column",
+      "Customer ID column",
+      "The asset list's customer ID column.",
+      "Client ID",
+    ),
+    text(
+      "client_name_column",
+      "Customer name column",
+      "The asset list's customer name column.",
+      "Client",
+    ),
+    text(
+      "ownership_column",
+      "Owned or leased column",
+      "The asset list's column saying whether the asset is owned or leased.",
+      "Ownership",
+    ),
+    text(
+      "leased_words",
+      "Words for leased",
+      "What that column says for a leased asset, comma between.",
+      "leased, lease",
+    ),
+    text("asset_id_column", "Asset ID column", "The asset list's asset ID column.", "Asset ID"),
+    text("serial_column", "Serial column", "The asset list's serial number column.", "Serial"),
+    text(
+      "manufacturer_column",
+      "Manufacturer column",
+      "The asset list's manufacturer column.",
+      "Manufacturer",
+    ),
+    text("model_column", "Model column", "The asset list's model column.", "Model"),
+  ],
+  summary: "{{lines.length}} lines for {{clients.length}} customers",
+  requiresConnectors: [],
+  requiresPacks: [PACK_ID],
+  producesAlerts: false,
+});
+
 export const SERVICE_SKILLS: readonly SkillDefinition[] = [
   READ_SERVICE_INVOICE_SKILL,
   CHECK_SERVICE_INVOICE_SKILL,
+  BILL_WORK_ORDERS_SKILL,
 ];

@@ -12,9 +12,11 @@ import { fileURLToPath } from "node:url";
 import { XLSX_MIME_TYPE } from "@countersign/core";
 import { describe, expect, it } from "vitest";
 import {
+  matchTableTool,
   READ_TABLE_SKILL_DEF,
   readTable,
   readTableTool,
+  sortRows,
   WRITE_TABLE_SKILL_DEF,
   writeTable,
   writeTableTool,
@@ -214,5 +216,55 @@ describe("Write table", () => {
     expect(() => writeTable(ROWS, { format: "pdf" }, { today: "2026-11-20" })).toThrow(
       "Write table's file type is csv or xlsx, not pdf",
     );
+  });
+});
+
+// §1.256: Write table's sort, and Match to a table through its tool.
+describe("Write table's sort", () => {
+  it("sorts by the fields named, numbers as numbers, missing values last, stable", () => {
+    const rows = [
+      { client: "C-20", date: "2026-10-05", n: 3 },
+      { client: "C-3", date: "2026-10-09", n: 1 },
+      { client: "C-20", date: "2026-10-01", n: 2 },
+      { client: null, date: "2026-10-01", n: 4 },
+    ];
+    expect(sortRows(rows, "client, date").map((r) => r.n)).toEqual([1, 2, 3, 4]);
+    expect(sortRows(rows, "client, date desc").map((r) => r.n)).toEqual([1, 3, 2, 4]);
+    expect(sortRows(rows, "").map((r) => r.n)).toEqual([3, 1, 2, 4]);
+  });
+});
+
+describe("Match to a table", () => {
+  it("matches items to a sheet's rows by the step's fields", async () => {
+    const out = (await matchTableTool.run(
+      {
+        items: [
+          {
+            number: "WO-1",
+            site: { street: "7264 Cypress Parkway", city: "Houston", state: "TX", zip: "77073" },
+            model: "MX-8800",
+          },
+          {
+            number: "WO-2",
+            site: { street: "1 Nowhere St", city: "Houston", state: "TX", zip: "77073" },
+            model: "MX-8800",
+          },
+        ],
+        table: [
+          ["Client ID", "Street", "City", "State", "ZIP", "Model", "Ownership"],
+          ["C-200", "7264 Cypress Pkwy", "Houston", "TX", "77073", "MX8800", "Owned"],
+        ],
+      },
+      {
+        settings: {
+          address_field: "site",
+          table_address: "Street, City, State, ZIP",
+          model_field: "model",
+          table_model: "Model",
+        },
+      } as unknown as ToolInvocation,
+    )) as { counts: unknown; matched: { row: Record<string, unknown> }[] };
+    expect(out.counts).toEqual({ items: 2, matched: 1, unmatched: 1 });
+    expect(out.matched[0]?.row).toMatchObject({ "Client ID": "C-200", Ownership: "Owned" });
   });
 });

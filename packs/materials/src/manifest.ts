@@ -15,6 +15,7 @@ import { PURCHASING_INTAKE_SECTION } from "./intake";
 import { PURCHASING_SKILLS } from "./purchasing/skills";
 import { PURCHASING_TOOLS } from "./purchasing/tools";
 import { MATERIALS_RECORD_TYPES } from "./records";
+import { BILLING_TOOLS } from "./service/billing";
 import { SERVICE_SKILLS } from "./service/skills";
 import { SERVICE_TOOLS } from "./service/tools";
 import { REPLACEMENT_SKILLS, SPLIT_SKILLS, SPLIT_TOOLS } from "./split";
@@ -36,6 +37,7 @@ const ALL_TOOLS: readonly PackTool[] = [
   ...CONTRACT_TOOLS,
   // §1.255: the work-order check.
   ...SERVICE_TOOLS,
+  ...BILLING_TOOLS,
 ];
 
 export const MATERIALS_SKILLS: readonly SkillDefinition[] = lazyObjects([

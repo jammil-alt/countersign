@@ -56,6 +56,38 @@ export function serviceNotes(r: ServiceCheck): { subject: string; body: string }
   return { subject: subject.slice(0, 200), body: body.slice(0, 20_000) };
 }
 
+/**
+ * Notes for the vendor: the accepted and rejected portions and each issue to correct, by work
+ * order, with the contract's reason. Only what is disputed or held; notes for a person stay ours.
+ */
+export function vendorNotes(r: ServiceCheck): { subject: string; body: string } {
+  const cur = r.invoice.currency;
+  const issues = r.tickets.flatMap((k) =>
+    k.findings.filter((f) => f.severity === "warning" && Number(f.dollars) > 0),
+  );
+  const subject = `Invoice ${r.invoice.invoiceNumber}: ${
+    issues.length === 0 ? "accepted in full" : `${usd(r.invoice.overbilled, cur)} to correct`
+  }`;
+  const body = [
+    `Invoice ${r.invoice.invoiceNumber} of ${r.invoice.invoiceDate}, ${usd(r.invoice.billed, cur)}, checked against ${r.contract.name}.`,
+    `Accepted: ${usd(r.invoice.allowed, cur)}. Not accepted: ${usd(r.invoice.overbilled, cur)}.${
+      Number(r.invoice.held) > 0
+        ? ` ${usd(r.invoice.held, cur)} of the accepted amount is held until a PO number is given.`
+        : ""
+    }`,
+    "",
+    ...(issues.length === 0
+      ? ["Nothing to correct."]
+      : [
+          `To correct (${issues.length}):`,
+          ...issues.map((f) => `- ${f.title}: ${usd(f.dollars, cur)}. ${f.detail}`),
+          "",
+          "Please send a corrected invoice or a credit for the amounts not accepted.",
+        ]),
+  ].join("\n");
+  return { subject: subject.slice(0, 200), body: body.slice(0, 20_000) };
+}
+
 /** Checks a service invoice's work orders against the vendor's contract. */
 export const serviceInvoiceCheck = defineTool({
   id: "materials.service-invoice.check",
@@ -74,6 +106,13 @@ export const serviceInvoiceCheck = defineTool({
     check: ServiceCheckOut,
     subject: z.string(),
     body: z.string(),
+    /** The invoice's accepted portion (what the contract allows), rejected portion and hold. */
+    accepted: z.string(),
+    rejected: z.string(),
+    held: z.string(),
+    /** What to send back to the vendor: the portions and each issue to correct. */
+    vendorSubject: z.string(),
+    vendorBody: z.string(),
     sources: z.array(z.string()),
   }),
   run: (input, ctx) =>
@@ -110,6 +149,12 @@ export const serviceInvoiceCheck = defineTool({
         vendorId,
         check,
         ...serviceNotes(check),
+        accepted: check.invoice.allowed,
+        rejected: check.invoice.overbilled,
+        held: check.invoice.held,
+        ...(({ subject, body }) => ({ vendorSubject: subject, vendorBody: body }))(
+          vendorNotes(check),
+        ),
         sources: [
           ...new Set([
             ...input.reading.sources,
