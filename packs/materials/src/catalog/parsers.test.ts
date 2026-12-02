@@ -167,6 +167,19 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // AP tests, 2026-12-02: a hinge mounting plate became a hinge and a locking device a slide.
+  it.each([
+    ["Hinge mounting plate, 0mm (Blum 173H7100)", "plate"],
+    ["Blum Clip Top hinge mounting plate 0mm (Blum 173H7100)", "plate"],
+    ["Slide locking device (Hettich 9079000)", "lock"],
+    ["Accuride locking device for slide (Accuride 3832LD)", "lock"],
+    ["Screw anchor, 3/8 x 4 (Simpson Titen HD)", "anchor"],
+    ["BLUM 71B3550 CLIP TOP HINGE 110 DEG", "hinge"],
+    ["BLUM TANDEM 563H5330B 21IN SLIDE", "slide"],
+  ])("reads %s as a %s", (raw, kind) => {
+    expect(parseLine(raw).attributes.kind).toBe(kind);
+  });
+
   // AP tests, 2026-12-02 (Master item manager run 3db2e93d): "for 18in base cabinet" made a
   // waste container the master item "Base" (a moulding, by the linear foot).
   it.each([
