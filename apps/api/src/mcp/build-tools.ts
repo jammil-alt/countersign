@@ -572,6 +572,27 @@ const sandboxUpload: Tool<OpsToolCtx> = {
   },
 };
 
+// Owner, 2026-12-02: a test file too large to send as base64 in a call (a 20-page invoice) goes
+// to a link instead, as it is: from a terminal, `curl -F files=@invoice.pdf <url>`.
+const sandboxUploadLink: Tool<OpsToolCtx> = {
+  name: "sandbox_upload_link",
+  title: "Get a link to upload test files to the Sandbox",
+  description:
+    "A link, good for 15 minutes, that stores files posted to it in the Sandbox client as sandbox_upload does (quietly, as you), with their bytes as they are rather than base64 in a call: post them as multipart/form-data, field `files` (curl -F files=@invoice.pdf <url>). The answer to the post gives each file's document id. client is the Sandbox's id (clients_list). Any other client is refused.",
+  input: z.strictObject({ client: Id }),
+  annotations: WRITE,
+  async run(ctx, args) {
+    const a = args as { client: string };
+    ctx.audit.target = { client: a.client };
+    const d = await route(ctx, routes.opsSandboxUploadLink, { params: { id: a.client } });
+    return dataResult(
+      "sandbox_upload_link",
+      `Post files to the link until ${d.expiresAt}: curl -F files=@<file> '${d.url}'`,
+      d,
+    );
+  },
+};
+
 const buildTryDecide: Tool<OpsToolCtx> = {
   name: "build_try_decide",
   title: "Keep or discard a try",
@@ -727,6 +748,7 @@ export const BUILD_TOOLS: readonly Tool<OpsToolCtx>[] = [
   buildTests,
   buildTry,
   sandboxUpload,
+  sandboxUploadLink,
   buildTryDecide,
   buildItem,
   buildDecision,
