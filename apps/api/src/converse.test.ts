@@ -1290,6 +1290,125 @@ describe.skipIf(!h)("conversations through the API", () => {
     expect(rows.every((r) => r.status !== "ended" || r.runReceivedAt !== null)).toBe(true);
   });
 
+  // AP tests, 2026-12-02: a second run's Contact step with someone already in a conversation was
+  // refused ("already waiting on them"), and a step going on after an error dropped its question.
+  it("a v5 Contact step waits its turn behind another conversation, then starts", async () => {
+    const { agentId } = await makeAgent("purchasing-v5-queue");
+    const TESS = "+15555550146";
+    const consent = { channels: ["whatsapp", "sms"], source: "signed the service agreement" };
+    const tess = await newContact({ name: "Tess Wren", phone: TESS, whatsapp: TESS, consent });
+    await textIn(TESS, "Need edge banding");
+    // Another run's message to Tess, still open.
+    const other = await startRun(agentId, tess, "REQ-OTHER");
+    const [blocker] = await H.t.db
+      .insert(reachOut)
+      .values({
+        tenantId: A(),
+        agentId,
+        agentVersionId: other.agentVersionId,
+        runId: other.runId,
+        nodeId: "ask",
+        contactId: tess,
+        subject: `other:${other.runId}`,
+        purpose: "Another question",
+        urgency: "normal",
+        plan: {},
+        status: "open",
+      })
+      .returning();
+    if (!blocker) throw new Error("no blocker");
+    const v1 = (
+      await H.t.db.select().from(agentVersion).where(eq(agentVersion.agentId, agentId))
+    )[0];
+    if (!v1) throw new Error("no version");
+    const [v5] = await H.t.db
+      .insert(agentVersion)
+      .values({
+        tenantId: A(),
+        agentId,
+        version: v1.version + 1,
+        bundle: {
+          ...v1.bundle,
+          workflows: [
+            {
+              slug: "main",
+              name: "Main",
+              workflow: {
+                schemaVersion: 5,
+                triggers: [{ id: "trg", on: { type: "manual", input: {} } }],
+                outputs: [{ id: "out-done", name: "Done", kind: "nothing" }],
+                steps: [
+                  {
+                    id: "talk",
+                    name: "Ask Tess",
+                    kind: "do",
+                    doneBy: "contact",
+                    contact: {
+                      with: "{{trigger.contactId}}",
+                      channel: "whatsapp",
+                      goal: "Find out how much edge banding they need.",
+                      mayShare: [],
+                      maxTurns: 4,
+                      messages: { first: "required", later: "within_goal" },
+                      deadline: { after: "3 days", hours: "clock", ifNoAnswer: "stop" },
+                    },
+                    output: [
+                      { name: "feet", type: "number", required: true, about: "How many feet" },
+                    ],
+                  },
+                  { id: "end", kind: "end", name: "Done", outputs: ["out-done"] },
+                ],
+              },
+            },
+          ],
+          // biome-ignore lint/suspicious/noExplicitAny: a v5 process is stored as written.
+        } as any,
+        bundleHash: "v5-queue",
+        authorType: "operator",
+      })
+      .returning({ id: agentVersion.id });
+    const params = {
+      runId: crypto.randomUUID(),
+      tenantId: A(),
+      agentId,
+      agentVersionId: v5?.id as string,
+      workflowSlug: "main",
+      mode: "live" as const,
+      trigger: { type: "manual" as const },
+      payload: { contactId: tess },
+    } as Parameters<typeof executeRun>[1];
+    model = new FakeModel([turn({ action: "ask", message: "How many feet of banding?" })]);
+    let waits = 0;
+    const step = new FakeWorkflowStep(async () => {
+      waits++;
+      if (waits === 1) {
+        // Waiting its turn: nothing written or asked yet, and the step isn't refused.
+        expect(await rowsOf(params.runId)).toEqual([]);
+        expect(model.requests).toHaveLength(0);
+        await H.t.db
+          .update(reachOut)
+          .set({ status: "ended", outcome: "no_reply", endedAt: new Date() })
+          .where(eq(reachOut.id, blocker.id));
+        throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+      }
+      // The other one ended: it started, and its first message waits for a signature.
+      const [item] = await H.t.db
+        .select()
+        .from(inboxItem)
+        .where(and(eq(inboxItem.runId, params.runId), eq(inboxItem.status, "open")));
+      if (!item) throw new Error("no signature asked");
+      const res = await H.call(admin("a"), "POST", `/api/inbox/${item.id}/resolve`, {
+        decision: "reject",
+      });
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      throw Object.assign(new Error("Execution timed out"), { name: "WorkflowTimeoutError" });
+    });
+    await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(waits).toBeGreaterThanOrEqual(2);
+    expect(await rowsOf(params.runId)).toHaveLength(1);
+    expect(model.requests).toHaveLength(1);
+  });
+
   // Owner, 2026-12-01: the owner is the first pass on a failure. A v5 Contact step whose turn
   // fails goes to the owner before the run fails; a retry goes on in the same conversation.
   it("a v5 Contact step whose turn fails goes to the owner, and its retry goes on where it stopped", async () => {
