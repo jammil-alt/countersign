@@ -1,7 +1,8 @@
 // §1.256: billing by the asset register's maintenance plans (owner, 2026-12-02), on rows shaped
 // like the owner's register: Full-Service Lease covers everything but damage, Plus and Essential
 // cover preventive maintenance, None covers nothing; covered work is $0; removed ATMs and plans
-// the step doesn't know go to a person; two ATMs of a model at a site that bill alike are billed.
+// the step doesn't know go to a person; two ATMs of a model at a site are asked about, then billed
+// on the ATM the answer names.
 
 import { describe, expect, it } from "vitest";
 import { billingSettings, billWorkOrders } from "./billing";
@@ -117,21 +118,41 @@ describe("billing by maintenance plan", () => {
     expect(r.lines.map((l) => l.workOrder)).toEqual(["RUNNING", "RUNNING"]);
   });
 
-  it("bills twins that bill alike, naming both, and asks about twins that don't", () => {
-    const twins = (rows: Record<string, string>[]) => ({
-      item: wo("TWIN", "repair"),
+  // Owner, 2026-12-02: same store, same model: the vendor (or the owner) says which ATM.
+  it("holds twins back with a question, then bills each on the ATM the answer names", () => {
+    const twins = (n: string, rows: Record<string, string>[]) => ({
+      item: wo(n, "repair"),
       reason: "2 rows at the site are model MX8800, and the item names no asset tag",
       candidates: rows.map((row, i) => ({ rowNo: i + 1, row })),
     });
-    const alike = billWorkOrders([], st, [twins([asset("B1", "Plus"), asset("B2", "Plus")])]);
-    expect(alike.exceptions).toEqual([]);
-    expect(alike.lines[0]).toMatchObject({ assetId: "B1 or B2", serial: null, amount: "135.00" });
-    const differ = billWorkOrders([], st, [
-      twins([asset("B3", "Plus"), asset("B4", "Full-Service Lease")]),
+    const both = [
+      twins("TWIN-1", [asset("B1", "Plus"), asset("B2", "Plus")]),
+      twins("TWIN-2", [asset("B3", "Plus"), asset("B4", "Full-Service Lease")]),
+    ];
+    const first = billWorkOrders([], st, both);
+    expect(first.lines).toEqual([]);
+    expect(first.exceptions).toEqual([]);
+    expect(first.twins.map((t) => t.question)).toEqual([
+      "TWIN-1, 2026-10-05, 6106 Cypress Boulevard, Savannah, GA 31415, MX8800: B1 (serial SN-B1), or B2 (serial SN-B2)",
+      "TWIN-2, 2026-10-05, 6106 Cypress Boulevard, Savannah, GA 31415, MX8800: B3 (serial SN-B3), or B4 (serial SN-B4)",
     ]);
-    expect(differ.lines).toEqual([]);
-    expect(differ.exceptions[0]?.reason).toBe(
-      "2 rows at the site are model MX8800, and the item names no asset tag; they bill differently, so a person picks the ATM",
-    );
+    // The vendor named TWIN-2's ATM by serial; TWIN-1's answer names neither.
+    const answered = billWorkOrders([], st, first.twins, [
+      ["TWIN-2 was serial sn b4", "TWIN-1: the one by the door"],
+      undefined,
+    ]);
+    expect(answered.lines.map((l) => [l.workOrder, l.assetId, l.amount])).toEqual([
+      ["TWIN-2", "B4", "0.00"],
+      ["TWIN-2", "B4", "0.00"],
+    ]);
+    expect(answered.exceptions.map((e) => [e.workOrder, e.reason])).toEqual([
+      [
+        "TWIN-1",
+        "2 rows at the site are model MX8800, and the item names no asset tag; the answer didn't name one of its ATMs, so a person picks it",
+      ],
+    ]);
+    // One twin: an answer that names only its ATM is enough.
+    const one = billWorkOrders([], st, [both[0] as (typeof both)[0]], ["It was serial SN-B2"]);
+    expect(one.lines[0]?.assetId).toBe("B2");
   });
 });
