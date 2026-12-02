@@ -26,11 +26,14 @@ import {
   appUser,
   connection,
   contact,
+  document,
   membership,
+  message,
   reachOut,
   run,
   stepRun,
   tenant,
+  thread,
 } from "@countersign/db";
 import { FakeModel } from "@countersign/llm";
 import { and, eq } from "drizzle-orm";
@@ -340,6 +343,61 @@ describe.skipIf(!h)("the Sandbox's personas", () => {
     const answered = await rowOf(id);
     expect(answered).toMatchObject({ status: "ended", outcome: "replied" });
     expect(j(answered?.reply).text).toContain("Friday works.");
+    // Owner, 2026-12-02: her answer shows in her inbox after the message, its file a document.
+    const [mine, theirs] = await inbox(`?contact=${dana}`);
+    expect(theirs.id).toBe(msg.id);
+    expect(mine).toMatchObject({
+      via: "reply",
+      channel: "email",
+      from: DANA,
+      contact: { id: dana, name: "Dana Whitfield" },
+      runId: msg.runId,
+      attachments: [
+        {
+          documentId: j(answered?.reply).documents[0],
+          filename: "note.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: PDF.byteLength,
+        },
+      ],
+    });
+    expect(mine.text).toContain("Friday works.");
+    // A person's own answer is not one they answer.
+    const again = await reply({ contact: dana, channel: "email", answers: mine.id, text: "Hi" });
+    expect(again.status).toBe(404);
+  });
+
+  it("never shows another client's document on a persona's reply", async () => {
+    const [doc] = await H.t.db
+      .insert(document)
+      .values({
+        tenantId: H.A.tenantId,
+        source: "upload",
+        storageKey: `other/${uuidv7()}.pdf`,
+        mimeType: "application/pdf",
+        filename: "theirs.pdf",
+        sizeBytes: 9,
+        sha256: "f".repeat(64),
+      })
+      .returning();
+    // Dana's thread, made by her answer above.
+    const [t] = await H.t.db
+      .select({ id: thread.id })
+      .from(thread)
+      .where(and(eq(thread.tenantId, sandbox), eq(thread.subjectId, dana)));
+    const [line] = await H.t.db
+      .insert(message)
+      .values({
+        tenantId: sandbox,
+        threadId: t?.id as string,
+        senderType: "contact",
+        senderId: dana,
+        body: { direction: "in", channel: "email", text: "See attached", sid: "", rawRecordId: "" },
+        sources: [doc?.id as string],
+      })
+      .returning();
+    const shown = (await inbox(`?contact=${dana}`)).find((m) => m.id === line?.id);
+    expect(shown).toMatchObject({ via: "reply", text: "See attached", attachments: [] });
   });
 
   it("takes Dana's text answer in through Twilio's signed webhook, as her reply", async () => {

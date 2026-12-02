@@ -1,6 +1,7 @@
 // A Sandbox persona's inbox (owner, 2026-11-30), on their card in the back office's directory:
 // what the Sandbox's agents sent them, kept (never sent) or sent to the real persona, and what
-// reached the real persona, newest first, each with its files and its run. Back office only, so in
+// reached the real persona, and their own replies (owner, 2026-12-02), newest first, each with its
+// files (a kept document opens on its page) and its run. Back office only, so in
 // plain English as the other operator screens are; answering is Claude's (`opsPersonaReply`).
 
 import { isMadeUpEmail, isMadeUpPhone } from "@countersign/core";
@@ -9,11 +10,18 @@ import { Link } from "react-router-dom";
 import { isApiError } from "../api/client";
 import { apiRoutes } from "../api/routes";
 import { useApi } from "../api/useApi";
+import { FileChip } from "../ui/attach";
+import { cx } from "../ui/cx";
 import { Loaded } from "../ui/page";
 import { Badge, Button } from "../ui/primitives";
 import { SkeletonRows } from "../ui/skeleton";
 
-const VIA_WORDS = { kept: "Kept, not sent", sent: "Sent", real: "Received" } as const;
+const VIA_WORDS = {
+  kept: "Kept, not sent",
+  sent: "Sent",
+  real: "Received",
+  reply: "Their reply",
+} as const;
 const CHANNEL_WORDS = { email: "Email", sms: "Text", whatsapp: "WhatsApp" } as const;
 
 /** Whether a person is one of the Sandbox's made-up people. */
@@ -84,7 +92,11 @@ function Messages({
             {messages.map((m) => (
               <li
                 key={m.id}
-                className="rounded border border-line p-3"
+                // A person's own words carry the copper of people (brand book).
+                className={cx(
+                  "rounded border p-3",
+                  m.via === "reply" ? "border-copper bg-copper-tint" : "border-line",
+                )}
                 data-testid={`${testId}-${m.id}`}
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
@@ -101,9 +113,21 @@ function Messages({
                 {m.subject ? <p className="mt-1 font-medium text-ink">{m.subject}</p> : null}
                 <p className="mt-1 whitespace-pre-line text-sm text-ink">{m.text}</p>
                 {m.attachments.length > 0 ? (
-                  <p className="mt-1 text-xs text-ink-muted">
-                    Attached: {m.attachments.map((a) => a.filename).join(", ")}
-                  </p>
+                  // Owner, 2026-12-02: a file kept as a document opens on its page, as elsewhere.
+                  <div className="ui-chat-files mt-1" data-testid={`${testId}-${m.id}-files`}>
+                    {m.attachments.map((a, i) => (
+                      <FileChip
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a message's files can share a name
+                        key={`${a.filename}-${i}`}
+                        file={{ name: a.filename }}
+                        href={
+                          a.documentId
+                            ? `/ops/clients/${clientId}/documents/${a.documentId}`
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </div>
                 ) : null}
               </li>
             ))}

@@ -407,6 +407,8 @@ export const ConverseViewMessage = z.object({
     .optional(),
   // P-7: a reply's translation into the working language (docs/plan.md §1.69).
   translation: OpsTranslationView.optional(),
+  /** Theirs: the documents their reply came with (a quote's PDF), ids (owner, 2026-12-02). */
+  documents: z.array(z.string()).optional(),
 });
 
 /** The back office's view of a conversation step (`GET /api/ops/runs/:id`). */
