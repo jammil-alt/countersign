@@ -700,12 +700,23 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       agent: clientAgent,
       ops: [{ op: "set", step: "update", set: { "checks.approval.required": "not_required" } }],
     });
+    const draft = r.data().version;
     expect(r.data().errors.map((e: { code: string }) => e.code)).toEqual([
       "approval_required_by_connection",
       "approval_needs_act",
     ]);
     r = await tool("agent_publish", { agent: clientAgent });
     expect(r.text).toContain("invalid_bundle");
+    // AP tests, 2026-12-02: the problems come with it, each with where it is.
+    expect(r.text).toMatch(/\n- [^\n]*update › checks\.approval\.required: /);
+    // And a test run of the draft says the same, not only that it doesn't validate.
+    const run = await tool("ops_call", {
+      route: "opsTestRun",
+      params: { id: clientAgent, vid: draft.id },
+      body: { workflow: "main" },
+    });
+    expect(run.text).toContain("invalid_bundle");
+    expect(run.text).toMatch(/\n- [^\n]*checks\.approval\.required: /);
   });
 
   it("restructures an agent with agent_edit: adds, moves and removes steps, and lets it act", async () => {

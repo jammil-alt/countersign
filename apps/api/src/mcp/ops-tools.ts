@@ -952,5 +952,36 @@ export function toolError(error: unknown): ToolResult & { code: string; status: 
     console.error(error);
     captureException(error, { tags: { route: "/mcp" } });
   }
-  return { ...errorResult(`${e.code}: ${e.message}`), code: e.code, status: e.status };
+  const problems = problemLines(e.details);
+  const text = [`${e.code}: ${e.message}`, ...problems].join("\n");
+  return { ...errorResult(text), code: e.code, status: e.status };
+}
+
+/** At most this many of an error's problems are listed. */
+const PROBLEMS_SHOWN = 20;
+
+/**
+ * AP tests, 2026-12-02: a test run of a draft that doesn't validate answered only "v3 does not
+ * validate". An error's problems (a bundle's validation errors: workflow, step and field; or a
+ * list of reasons) are listed under its message, one a line, as /api answers them in `details`.
+ */
+function problemLines(details: unknown): string[] {
+  const list = Array.isArray(details)
+    ? details
+    : Array.isArray((details as { problems?: unknown } | null)?.problems)
+      ? (details as { problems: unknown[] }).problems
+      : [];
+  const lines = list.flatMap((d): string[] => {
+    if (typeof d === "string") return [`- ${d}`];
+    if (typeof d !== "object" || d === null) return [];
+    const p = d as { workflow?: unknown; stepId?: unknown; field?: unknown; message?: unknown };
+    // A validation error says where; anything else (a request's own issues) is in the message.
+    if (typeof p.message !== "string" || !("stepId" in p || "field" in p)) return [];
+    const where = [p.workflow, p.stepId, p.field]
+      .filter((x): x is string => typeof x === "string" && x !== "")
+      .join(" › ");
+    return [`- ${where ? `${where}: ` : ""}${p.message}`];
+  });
+  if (lines.length <= PROBLEMS_SHOWN) return lines;
+  return [...lines.slice(0, PROBLEMS_SHOWN), `- and ${lines.length - PROBLEMS_SHOWN} more`];
 }
