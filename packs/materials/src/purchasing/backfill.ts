@@ -17,6 +17,7 @@ import {
   docExtraction,
   docLine,
   document,
+  externalAction,
   rawRecord,
   type Tx,
   transaction,
@@ -28,6 +29,10 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or, type SQL, sql } fro
 import { type CatalogItemRow, liveItem } from "../catalog/store";
 import { convert, PACKAGING_UOMS } from "../pricing/uom";
 import { priceObservation } from "../schema";
+
+/** The QuickBooks connector's attach tool (its `qbo.attachable.upload`). */
+const ATTACH_TOOL = "qbo.attachable.upload";
+
 import type { NewItemLine } from "../vendor/pipeline";
 import {
   createVendorItem,
@@ -346,6 +351,39 @@ export async function backfillFromBills(
       const seen = new Set(found.map((f) => `${f.vendorId}|${invoiceKey(f.number)}`));
       for (const k of keyed) if (seen.has(`${k.vendorId}|${k.key}`)) registered.add(k.id);
     };
+    // AP tests, 2026-12-02 (nightly run 01a23521): Northline's bill 20577 carries invoice 20601,
+    // and was priced again. A bill is its invoice when the invoice was attached to it in
+    // QuickBooks (`qbo.attachable.upload`, done) and the invoice's lines were priced: the link
+    // comes from the attachment, whatever the numbers say.
+    // DECISION: the number match above stays for bills booked before attachments were made.
+    const loadAttached = async (rows: BillRow[]) => {
+      // The bill's QuickBooks id, as the attach tool names it (the raw record's; the
+      // transaction's is `Bill:<id>`).
+      const ids = new Map(rows.map((b) => [b.raw.externalId, b.t.id]));
+      if (ids.size === 0) return;
+      const attached = await tx.execute<{ entity_id: string }>(sql`
+        select distinct ea.input ->> 'entityId' as entity_id
+        from ${externalAction} as ea
+        where ea.tenant_id = ${ctx.tenantId}
+          and ea.tool = ${ATTACH_TOOL}
+          and ea.status = 'done'
+          and ea.input ->> 'entity' = 'Bill'
+          and ea.input ->> 'entityId' in (${sql.join(
+            [...ids.keys()].map((id) => sql`${id}`),
+            sql`, `,
+          )})
+          and exists (
+            select 1
+            from ${docExtraction} as de
+            join ${docLine} as dl on dl.extraction_id = de.id and dl.tenant_id = de.tenant_id
+            join ${priceObservation} as po on po.doc_line_id = dl.id and po.tenant_id = dl.tenant_id
+            where de.tenant_id = ea.tenant_id
+              and de.document_id::text = ea.input ->> 'documentId')`);
+      for (const r of attached) {
+        const id = ids.get(r.entity_id);
+        if (id) registered.add(id);
+      }
+    };
 
     /** Records one line's price against `item`, filed under `vi` when it has one. */
     const record = async (
@@ -452,6 +490,7 @@ export async function backfillFromBills(
       );
       await loadRecorded([...answered.keys()]);
       await loadRegistered([...answered.values()]);
+      await loadAttached([...answered.values()]);
       for (const a of refs) {
         const b = answered.get(a.transactionId);
         const bill = b ? readBill(b.raw) : null;
@@ -547,6 +586,7 @@ export async function backfillFromBills(
     if (found.length > limit && last) out.next = `${last.t.txnDate}:${last.t.id}`;
     await loadRecorded(page.map((b) => b.t.id));
     await loadRegistered(page);
+    await loadAttached(page);
     for (const b of page) {
       const bill = readBill(b.raw);
       if (!bill) continue;
