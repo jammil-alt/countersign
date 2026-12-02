@@ -293,8 +293,23 @@ const HARDWARE_FINISH: Vocabulary = [
   [w("GOLD"), "gold"],
 ];
 
-/** A size written width by length (`1/4X6`, `#8X1-1/4`, `3/8X5IN`). */
-const DIMENSION = /^#?\d+(?:-\d+)?(?:\/\d+)?X\d+(?:-\d+)?(?:\/\d+)?(?:"|IN)?$/;
+/** A size written width by length (`1/4X6`, `#8X1-1/4`, `3/8X5IN`, `1/4"X6"`). */
+const DIMENSION = /^#?\d+(?:-\d+)?(?:\/\d+)?(?:"|IN)?X\d+(?:-\d+)?(?:\/\d+)?(?:"|IN)?$/;
+
+/** A width-by-length size without its inch marks: `1/4X6IN` and `1/4X6` are the same size. */
+const bareDimension = (token: string) => token.replace(/"|IN/g, "");
+
+// DECISION (staging, 2026-12-02): a product line named in words (`TITEN HD`, `STRONG-BOLT 2`) is
+// the model when the line has no part number, and names its brand; its words are never read as
+// a model or a size, so "W x L" next to it stays the size.
+const HARDWARE_LINES: readonly (readonly [RegExp, string, string])[] = [
+  [w("TITEN HD|TITEN-HD|TITENHD"), "titen_hd", "simpson"],
+  [
+    w("STRONG-BOLT 2|STRONG-BOLT2|STRONG BOLT 2|STRONGBOLT 2|STRONGBOLT2"),
+    "strong_bolt_2",
+    "simpson",
+  ],
+];
 
 /** Tokens that are quantities or units, never a model number. */
 const NOT_A_MODEL = [
@@ -322,19 +337,21 @@ export const hardware: CategorySpec = {
   },
   parse(text, tokens) {
     const a: Attributes = {};
-    const brand = first(text, BRANDS);
+    const line = HARDWARE_LINES.find(([pattern]) => pattern.test(text));
+    const brand = first(text, BRANDS) ?? line?.[2];
     if (brand) a.brand = brand;
     const kind = first(text, HARDWARE_KIND);
     if (kind) a.kind = kind;
+    const words = line ? text.replace(line[0], " ").split(/\s+/).filter(Boolean) : tokens;
     // DECISION: the model is the first token mixing letters and digits (`71B3550`), else the first
     // run of four or more digits (`3832`), else the first other numeric token; an angle
     // (`110 DEG`) or a quantity never is.
-    const candidates = tokens.filter(
+    const candidates = words.filter(
       (token, i) =>
         /\d/.test(token) &&
         token.length >= 3 &&
         !NOT_A_MODEL.some((p) => p.test(token)) &&
-        !/^(?:DEG|DEGREE|DEGREES|°)$/.test(tokens[i + 1] ?? "") &&
+        !/^(?:DEG|DEGREE|DEGREES|°)$/.test(words[i + 1] ?? "") &&
         !/DEG$|°$/.test(token),
     );
     // DECISION (staging, 2026-12-02): a size written width by length (`1/4X6`) is the model only
@@ -345,10 +362,13 @@ export const hardware: CategorySpec = {
         (t) => /[A-Z]/.test(t) && /^[A-Z0-9][A-Z0-9.\-/]*$/.test(t) && !DIMENSION.test(t),
       ) ??
       candidates.find((t) => /^\d{4,}(?:-\d+)?$/.test(t)) ??
-      candidates[0];
-    if (model) a.model = model.replace(/[^A-Z0-9]/g, "").toLowerCase();
-    const dimension = tokens.find((t) => DIMENSION.test(t));
-    if (dimension && dimension !== model) a.size = dimension.toLowerCase();
+      (line ? undefined : candidates[0]);
+    if (model) {
+      const bare = DIMENSION.test(model) ? bareDimension(model) : model;
+      a.model = bare.replace(/[^A-Z0-9]/g, "").toLowerCase();
+    } else if (line) a.model = line[1];
+    const dimension = words.find((t) => DIMENSION.test(t));
+    if (dimension && dimension !== model) a.size = bareDimension(dimension).toLowerCase();
     const finish = first(text, HARDWARE_FINISH);
     if (finish) a.finish = finish;
     const size = /(?:^|\s)(\d+(?:\.\d+)?)(?:"|IN)(?=\s|$)/.exec(text);
