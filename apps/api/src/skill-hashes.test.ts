@@ -18,7 +18,8 @@ const builtins = platform.catalog.list();
 // 165 before, less R1's 114 and R6's 20 built-ins (its two `custom:` Library skills were never
 // built in).
 // Reconcile (2026-11-28): docs.read-statement, an AI task skill, adds one.
-const BUILTINS = 32;
+// Service invoices (2026-12-01): materials.read-service-invoice and materials.check-service-invoice add two.
+const BUILTINS = 34;
 
 describe("built-in skills under the R2 skill schema", () => {
   it("registers the platform's and the packs' skills, once each", () => {
