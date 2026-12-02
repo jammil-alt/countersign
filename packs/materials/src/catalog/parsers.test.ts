@@ -209,6 +209,26 @@ describe("hardware", () => {
     expect(keySignature(b.category, b.attributes)).toBe(keySignature(a.category, a.attributes));
   });
 
+  // AP tests, 2026-12-02 (Bastrop BBS-7702 line 4): item bcc9, keyed before #914 as model
+  // `strongbolt2`, was vetoed against the same product read now as `strong_bolt_2`.
+  it("compares a model the same across parser versions", () => {
+    const keyed = {
+      category: "hardware" as const,
+      attributes: { brand: "simpson", model: "strongbolt2", size: "3/8x5" },
+    };
+    const read = parseLine("Simpson Strong-Bolt 2 wedge anchor 3/8 x 5");
+    expect(read.attributes.model).toBe("strong_bolt_2");
+    expect(compareKeys(read, keyed).differ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "Strong-Bolt 2" } })
+        .differ,
+    ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "stb23850" } })
+        .differ,
+    ).toEqual(["model"]);
+  });
+
   it("keeps a part number over the product line's name", () => {
     expect(
       parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
