@@ -23,9 +23,15 @@ export function documentInputFields(def: Pick<SkillDefinition, "input">): string
     .map(([k]) => k);
 }
 
+/** At most this many documents of one list field are attached (a model call's size and cost). */
+export const MAX_LISTED_DOCUMENTS = 5;
+
 /**
  * The blocks to attach for a task skill's input, in field order; none when the skill marks no
  * document field. A field left empty attaches nothing; a document that can't be read fails.
+ * A field that is a list of ids (staging, 2026-12-02: a request's attachments) attaches its first
+ * `MAX_LISTED_DOCUMENTS`, skipping one that can't be sent to a model (a spreadsheet, a file gone):
+ * the skill reads those another way.
  */
 export async function documentAttachments(
   documents: DocumentsPort | undefined,
@@ -44,6 +50,18 @@ export async function documentAttachments(
   for (const field of fields) {
     const id = values[field];
     if (id === undefined || id === null || id === "") continue;
+    if (Array.isArray(id)) {
+      for (const one of [...new Set(id)].slice(0, MAX_LISTED_DOCUMENTS)) {
+        if (typeof one !== "string" || one === "") continue;
+        try {
+          const file = await documents.file(tenantId, one);
+          blocks.push(documentBlock(file.mimeType, base64(file.bytes)));
+        } catch {
+          // Not attached: the skill reads it from its saved reading instead.
+        }
+      }
+      continue;
+    }
     if (typeof id !== "string") return { ok: false, error: `${field} is a document id` };
     try {
       const file = await documents.file(tenantId, id);
