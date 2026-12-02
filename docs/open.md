@@ -136,12 +136,15 @@ Next:
 - [ ] **Rate rules on flat invoices** [code]: an invoice not read by work order still takes its
   conditions from each line's wording; a premium billed as its own line is checked only on work-order
   invoices (`docs/plan.md` §1.254, §1.255).
-- [ ] **The Invoice review and Billing agents** [check]: built in the Sandbox on staging (2026-12-02;
-  Billing live v4 on the owner's asset register, priced by its maintenance plans; Invoice review
-  draft v2), Redline's and Cobalt's contracts loaded. Left: connect Google Sheets in the Sandbox,
-  pick the "Mock Asset Registrar" sheet and bind the connection to Billing [owner, then us]; tag the
-  vendor contacts who email invoices `ap-invoices` and the staff who email work orders `billing`;
-  try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
+- [ ] **The Invoice review and Billing agents** [check]: live in the Sandbox on staging (2026-12-02;
+  Invoice review v4 in its trial, Billing v9), run end to end on the owner's six test invoices and
+  compared with the answer key. Left: rerun the six after the Cobalt and billing fixes and compare
+  again; link Redline's and Cobalt's vendors to an organization with an email contact in the
+  Sandbox's directory, so the issues reach the vendor [owner]; Billing's notice names no invoice
+  number (`{{trigger.invoiceNumber}}` in its end) (`docs/plan.md` §1.256).
+- [ ] **A work order billed again on a later invoice** [code]: the check looks within one invoice;
+  the answer key's duplicate tickets and warranty repeats across invoices need the vendor's earlier
+  checked invoices (§1.256).
 - [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
   invoice, a site's same-model ATMs that bill differently go to a person; ask the vendor for the tag
   or serial, or decide a default (§1.256).
