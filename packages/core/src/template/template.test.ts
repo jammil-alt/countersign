@@ -210,9 +210,9 @@ describe("renderText", () => {
   });
 
   it("labels a record with no name by its fields and leaves its ids out", () => {
-    expect(renderText("{{x}}", { x: { catalogItemId: "0193abc", unitPrice: "4.10", uom: "EA" } })).toBe(
-      "Unit price: 4.10, Uom: EA",
-    );
+    expect(
+      renderText("{{x}}", { x: { catalogItemId: "0193abc", unitPrice: "4.10", uom: "EA" } }),
+    ).toBe("Unit price: 4.10, Uom: EA");
     expect(renderText("{{x}}", { x: ["a", "b"] })).toBe("a, b");
     expect(renderText("[{{missing}}]", {})).toBe("[]");
   });
