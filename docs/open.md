@@ -142,9 +142,6 @@ Next:
   again; link Redline's and Cobalt's vendors to an organization with an email contact in the
   Sandbox's directory, so the issues reach the vendor [owner]; Billing's notice names no invoice
   number (`{{trigger.invoiceNumber}}` in its end) (`docs/plan.md` §1.256).
-- [ ] **A work order billed again on a later invoice** [code]: the check looks within one invoice;
-  the answer key's duplicate tickets and warranty repeats across invoices need the vendor's earlier
-  checked invoices (§1.256).
 - [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
   invoice, a site's same-model ATMs that bill differently go to a person; ask the vendor for the tag
   or serial, or decide a default (§1.256).

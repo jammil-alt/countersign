@@ -6421,6 +6421,20 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
 
+### 1.257 Work orders kept: double billing caught (owner, 2026-12-02; migration 0112)
+
+The owner's six test invoices against their answer key (Redline ×3, Cobalt ×3; "are we keeping record of what has already been processed?"). Owner's calls: a repeat across invoices is disputed at $0, an invoice sent again stops, the six are rerun oldest first.
+
+| Topic | Decision |
+|---|---|
+| The record | `service_work_order` (Materials pack, Purchasing area; 0112): one row per vendor, invoice and work order (keys: letters and digits, upper case), with its ATM (serial key, else site and model), service date, kind, the part numbers it replaced, billed / allowed / payable, the run and agent version that checked it; once billed to a customer, the customer, asset, amount, CSV document, run and time. Saving an invoice again updates its rows. Forced RLS; no DELETE. // DECISION |
+| Saving | `materials.service-work-orders.record` (Save to records, after Check a service invoice) and `materials.service-work-orders.mark-billed` (after Billing writes its CSV). A test run rolls both back. // DECISION |
+| Billed before | The check reads the vendor's other invoices' work orders: the same work order number again is `billed_before`, disputed at $0 naming the invoice. // DECISION |
+| Warranty repeat | A repair replacing the same part number on the same ATM (same serial, else street, ZIP and model) within the contract's warranty days of an earlier one, on this invoice or an earlier one, is `warranty_repeat`, disputed at $0 (the key: RP-THM-80, EPP-V6, PM-PICK-01 replaced again). A repair replacing other parts isn't one; the note for a person (`possible_repeat`) is gone. // DECISION |
+| Sent again | The check answers `reviewedBefore` when the vendor's invoice of that number was checked before by another run; Invoice review stops there. // DECISION |
+| Billed once | Bill work orders, given the vendor, leaves a work order already billed to a customer to a person: "already billed to C-100 on <date>, from invoice <n>". // DECISION |
+| Cobalt's layout (#951) | Its invoices print the serial and city only. The class comes from the flat-rate line when no model names one; an area fee read as a trip is checked as the fee; a serial with two neighbouring characters swapped matches when one row fits; a city-only site is no address; work after an asset's lease end goes to a person. // DECISION |
+
 ### 1.256 Billing work orders: assets matched from a sheet, priced by class (owner, 2026-12-02; no migration)
 
 The pieces for the owner's two agents (Invoice review, Billing), built before the agents: "make sure the pieces exist and work together." The Billing agent matches each work order's asset to the client's asset list in a Google Sheet, prices it by whether the asset is leased or owned, and writes a CSV by customer.
