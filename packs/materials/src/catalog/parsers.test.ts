@@ -249,6 +249,23 @@ describe("hardware", () => {
     ).toEqual(["model"]);
   });
 
+  // AP tests, 2026-12-02 (run 84da942e): the very items these lines were, keyed as `3/8_x_5` and
+  // `1/4x6in`, were ruled out by size and the lines went in as new.
+  it("compares a size the same however it was written", () => {
+    const item = (size: string, model: string) => ({
+      category: "hardware" as const,
+      attributes: { brand: "simpson", model, size },
+    });
+    const anchor = parseLine("Simpson Strong-Bolt 2 wedge anchor 3/8 x 5");
+    const screw = parseLine("Simpson SDS25600 structural screw 1/4 x 6");
+    expect(compareKeys(anchor, item("3/8_x_5", "strongbolt2")).differ).toEqual([]);
+    expect(compareKeys(screw, item("1/4x6in", "sds25600")).differ).toEqual([]);
+    expect(compareKeys(screw, item('1/4" x 6"', "sds25600")).differ).toEqual([]);
+    // A different size is still a different item, and 5-1/2 is not 51/2.
+    expect(compareKeys(screw, item("1/4x8in", "sds25600")).differ).toEqual(["size"]);
+    expect(compareKeys(item("1/4x5-1/2", "x"), item("1/4x51/2", "x")).differ).toEqual(["size"]);
+  });
+
   it("keeps a part number over the product line's name", () => {
     expect(
       parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,

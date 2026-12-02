@@ -91,6 +91,18 @@ export interface KeyComparison {
 // parser already writes one way (a species, a finish), where `_` can matter.
 const modelKey = (v: string) => v.toLowerCase().replace(/[\s_-]/g, "");
 
+/**
+ * A size as it compares: spaces, underscores and an inch mark aside, so `1/4x6`, `1/4x6in` and
+ * `1/4_x_6` are one size. A hyphen stays (`5-1/2` is five and a half).
+ */
+// DECISION (AP tests, 2026-12-02, run 84da942e): items keyed by an earlier parser or by the model
+// wrote sizes so; the never-the-same rule ruled out the very item the line was.
+const sizeKey = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[\s_]/g, "")
+    .replace(/(\d)(?:in|inch|inches|")(?=x|$)/g, "$1");
+
 export function compareKeys(
   a: { category: Category; attributes: Attributes },
   b: { category: Category; attributes: Attributes },
@@ -115,7 +127,12 @@ export function compareKeys(
   for (const k of spec.keys) {
     const x = a.attributes[k];
     const y = b.attributes[k];
-    const same = k === "model" && x && y ? modelKey(x) === modelKey(y) : x === y;
+    const same =
+      x && y && k === "model"
+        ? modelKey(x) === modelKey(y)
+        : x && y && k === "size"
+          ? sizeKey(x) === sizeKey(y)
+          : x === y;
     if (x && y) (same ? out.equal : out.differ).push(k);
     else if (x || y) out.oneSided.push(k);
   }
