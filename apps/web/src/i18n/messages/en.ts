@@ -678,7 +678,7 @@ export const en = {
     "This account is ours and we give Mezonas permission to sign in to it for us. Whether the site's terms allow that is ours to check: Mezonas doesn't verify it.",
   "vault.browser.personPhone": "Your mobile number",
   "vault.browser.personPhoneHint":
-    "The number the site texts its sign-in code to, with its country code (+1 …). When it does, we text you from our agent's number to ask for the code: reply with it.",
+    "The number the site texts its sign-in code to, ten digits for a US or Canadian number, else with its country code (+44 …). When it does, we text you from our agent's number to ask for the code: reply with it.",
   "vault.own.title": "Add a website",
   "vault.own.hint":
     "Any website your agents should sign in to with your own login. Give any page of it, such as its home page: we find its sign-in page.",
@@ -2120,6 +2120,14 @@ export const en = {
   "home.owner.health.paused": "Paused",
   "home.owner.week": "Runs this week: {runs}. Corrected and tried again: {corrected}.",
   "home.owner.ask": "Ask {name}",
+  "home.owner.supervises": { one: "Supervises {count} agent", other: "Supervises {count} agents" },
+  "home.owner.lastRun": "Last run",
+  "home.owner.status": "Status",
+  "home.owner.daysAgo": "{count}d ago",
+  "home.owner.weeksAgo": "{count}w ago",
+  "home.owner.settings": "Settings for {name}",
+  "home.owner.name": "Name",
+  "home.owner.noRuns": "No runs yet",
   "home.owner.covers.purchasing": "Purchasing · vendors, quotes, prices and bills",
   "home.owner.covers.sales": "Sales · quotes, follow-ups and your CRM",
   "home.owner.covers.receivables": "Getting paid · overdue invoices and promised dates",

@@ -22,6 +22,7 @@ import { shortTime } from "../runs/format";
 import { AgentBadge } from "../ui/badges";
 import { Field, Select, TextInput } from "../ui/forms";
 import { Icon } from "../ui/icons";
+import { PhoneInput, phoneForApi } from "../ui/PhoneInput";
 import { Badge, Button, CardGo, ErrorNotice } from "../ui/primitives";
 import { SideSheet } from "../ui/sheet";
 import { StatusChip } from "../ui/status";
@@ -487,7 +488,8 @@ export function BrowserSetupCard({
   const [phone, setPhone] = useState("");
   const needsAuthenticator = site.secondFactor === "totp";
   const needsPhone = site.secondFactor === "person";
-  const personPhone = needsPhone ? normalizePhone(phone) : null;
+  // Staging, 2026-12-02: ten digits read as a US or Canadian number, shown as (512) 555-0177.
+  const personPhone = needsPhone ? normalizePhone(phoneForApi(phone)) : null;
   const ready =
     confirmed &&
     (!needsAuthenticator || authenticator.trim().length > 0) &&
@@ -549,13 +551,7 @@ export function BrowserSetupCard({
       ) : null}
       {needsPhone ? (
         <Field label={t("vault.browser.personPhone")} hint={t("vault.browser.personPhoneHint")}>
-          <TextInput
-            data-testid="vault-browser-person-phone"
-            type="tel"
-            autoComplete="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-          />
+          <PhoneInput data-testid="vault-browser-person-phone" value={phone} onChange={setPhone} />
         </Field>
       ) : null}
       <label className="mt-2 flex items-start gap-2 text-sm text-ink">
@@ -620,7 +616,7 @@ export function AddOwnSiteCard({
   /** The site turned our browser away: an answer, shown calmly, with nothing for us to fix. */
   const [refused, setRefused] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const personPhone = phone.trim() ? normalizePhone(phone) : null;
+  const personPhone = phone.trim() ? normalizePhone(phoneForApi(phone)) : null;
   const ready =
     confirmed &&
     name.trim().length > 0 &&
@@ -740,13 +736,7 @@ export function AddOwnSiteCard({
         </Field>
       </div>
       <Field label={t("vault.own.phone")} hint={t("vault.browser.personPhoneHint")}>
-        <TextInput
-          data-testid="vault-own-phone"
-          type="tel"
-          autoComplete="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-        />
+        <PhoneInput data-testid="vault-own-phone" value={phone} onChange={setPhone} />
       </Field>
       <label className="flex items-start gap-2 text-sm text-ink">
         <input

@@ -692,7 +692,7 @@ export const es: Messages = {
     "Esta cuenta es nuestra y damos permiso a Mezonas para iniciar sesión en ella por nosotros. Si las condiciones del sitio lo permiten nos toca comprobarlo a nosotros: Mezonas no lo verifica.",
   "vault.browser.personPhone": "Su número de móvil",
   "vault.browser.personPhoneHint":
-    "El número al que el sitio envía su código de acceso, con el prefijo del país (+34 …). Cuando lo envíe, le escribiremos desde el número de nuestro agente para pedirle el código: responda con él.",
+    "El número al que el sitio envía su código de acceso, diez dígitos si es de EE. UU. o Canadá; si no, con el prefijo del país (+34 …). Cuando lo envíe, le escribiremos desde el número de nuestro agente para pedirle el código: responda con él.",
   "vault.own.title": "Añadir un sitio web",
   "vault.own.hint":
     "Cualquier sitio web en el que sus agentes deban iniciar sesión con su propio acceso. Indique cualquier página, como la de inicio: encontramos la página de acceso.",
@@ -2178,6 +2178,14 @@ export const es: Messages = {
   "home.owner.health.paused": "En pausa",
   "home.owner.week": "Ejecuciones esta semana: {runs}. Corregidas y reintentadas: {corrected}.",
   "home.owner.ask": "Preguntar a {name}",
+  "home.owner.supervises": { one: "Supervisa {count} agente", other: "Supervisa {count} agentes" },
+  "home.owner.lastRun": "Última ejecución",
+  "home.owner.status": "Estado",
+  "home.owner.daysAgo": "hace {count} d",
+  "home.owner.weeksAgo": "hace {count} sem",
+  "home.owner.settings": "Ajustes de {name}",
+  "home.owner.name": "Nombre",
+  "home.owner.noRuns": "Sin ejecuciones",
   "home.owner.covers.purchasing": "Compras · proveedores, cotizaciones, precios y facturas",
   "home.owner.covers.sales": "Ventas · cotizaciones, seguimientos y su CRM",
   "home.owner.covers.receivables": "Cobros · facturas vencidas y fechas prometidas",

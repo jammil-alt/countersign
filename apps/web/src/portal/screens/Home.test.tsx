@@ -727,6 +727,11 @@ describe("Home's account check", () => {
               name: "Pia",
               area: "purchasing",
               processes: 3,
+              agents: [
+                { id: PIA, name: "Pia" },
+                { id: COLE, name: "Cole" },
+                { id: "00000000-0000-4000-8000-00000000b0ff", name: "Not started" },
+              ],
               health: "needs_you",
               runs: 21,
               corrected: 3,
@@ -762,8 +767,21 @@ describe("Home's account check", () => {
     expect(card).toHaveTextContent("Needs you");
     expect(card).toHaveTextContent("Runs this week: 21. Corrected and tried again: 3.");
     expect(card).toHaveTextContent("Pia corrected the vendor name and tried again");
+    // Owner, 2026-12-02: as the back office's card, each agent it watches with its last run and
+    // state; one not started yet says so.
+    expect(card).toHaveTextContent("Supervises 3 agents");
+    expect(within(card).getByTestId(`home-owner-agent-${PIA}-status`)).toHaveTextContent("Running");
+    expect(within(card).getByTestId(`home-owner-agent-${COLE}-status`)).toHaveTextContent(
+      "Waiting on you",
+    );
+    expect(
+      within(card).getByTestId("home-owner-agent-00000000-0000-4000-8000-00000000b0ff"),
+    ).toHaveTextContent("No runs yet");
     expect(screen.getByTestId("home-ideas")).toHaveTextContent("Follow up quotes that went quiet.");
-    await userEvent.click(within(card).getByRole("button", { name: "Ask Pia" }));
+    // Ask, with a chat icon.
+    const ask = within(card).getByRole("button", { name: "Ask Pia" });
+    expect(ask.querySelector('use[href="#mz-message"]')).not.toBeNull();
+    await userEvent.click(ask);
     // The chat opens on Pia, and says plainly who she is.
     const panel = await screen.findByTestId("portal-sloan-panel");
     await waitFor(() =>
@@ -775,7 +793,7 @@ describe("Home's account check", () => {
     expect(threads.length).toBeGreaterThan(0);
   });
 
-  it("lets the client admin rename an owner", async () => {
+  it("lets the client admin rename an owner from its settings gear", async () => {
     const renamed: unknown[] = [];
     const OWNER = "00000000-0000-4000-8000-0000000a0a01";
     const api = fakeApi({
@@ -790,6 +808,7 @@ describe("Home's account check", () => {
               name: "Pia",
               area: "purchasing",
               processes: 1,
+              agents: [],
               health: "working",
               runs: 0,
               corrected: 0,
@@ -805,11 +824,16 @@ describe("Home's account check", () => {
       },
     });
     renderAt("/", api);
-    await userEvent.click(await screen.findByTestId("home-owner-rename-purchasing"));
-    const input = screen.getByTestId("home-owner-rename-input-purchasing");
+    // Owner, 2026-12-02: a gear at the card's top right opens its settings in a side sheet.
+    await userEvent.click(await screen.findByTestId("home-owner-settings-purchasing"));
+    const sheet = await screen.findByTestId("home-owner-sheet-purchasing");
+    expect(within(sheet).getByRole("heading", { name: "Settings for Pia" })).toBeInTheDocument();
+    const input = within(sheet).getByTestId("home-owner-rename-input-purchasing");
     await userEvent.clear(input);
     await userEvent.type(input, "Wren");
-    await userEvent.click(screen.getByTestId("home-owner-rename-save-purchasing"));
+    await userEvent.click(within(sheet).getByTestId("home-owner-rename-save-purchasing"));
     await waitFor(() => expect(renamed).toEqual([{ name: "Wren" }]));
+    // Saved: the sheet closes.
+    await waitFor(() => expect(screen.queryByTestId("home-owner-sheet-purchasing")).toBeNull());
   });
 });

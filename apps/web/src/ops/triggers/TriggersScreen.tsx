@@ -14,6 +14,7 @@ import { useApi } from "../../api/useApi";
 import { shortTime } from "../../runs/format";
 import { Icon } from "../../ui/icons";
 import { Button, Card, cx, Tag } from "../../ui/primitives";
+import { SideSheet } from "../../ui/sheet";
 import { StatusChip } from "../../ui/status";
 import { detailMessages, errorText, Notice, plural, useAction } from "../agents/ui";
 import { rulesText, TRIGGER_KIND_LABEL } from "../workflow/describe";
@@ -80,7 +81,13 @@ export function TriggersPanel({
   bundle,
   errors = [],
   onChanged,
+  folded: startFolded = false,
 }: {
+  /**
+   * Starts as one line, its list a click away (staging, 2026-12-02: above the chart, the list
+   * didn't zoom out with the chart and took the canvas's room).
+   */
+  folded?: boolean;
   agent: AgentSummary;
   /** The agent's latest version, which the list reads and new triggers are added to. */
   latest: VersionDetail | null;
@@ -94,6 +101,8 @@ export function TriggersPanel({
   const fired = useApi(apiRoutes.opsAgentTriggers, isClient ? { params: { id: agent.id } } : null);
   const events = useApi(apiRoutes.opsEventCatalog, { life: "catalog" });
   const [adding, setAdding] = useState(false);
+  const [trying, setTrying] = useState(false);
+  const [folded, setFolded] = useState(startFolded);
   const [saved, setSaved] = useState<{ version: number; errors: string[]; what: string } | null>(
     null,
   );
@@ -146,14 +155,39 @@ export function TriggersPanel({
         title={`Starts when · ${plural(rows.length, "trigger")}`}
         testId="triggers-table"
         meta={
-          <Button
-            size="sm"
-            data-testid="triggers-add"
-            aria-haspopup="dialog"
-            onClick={() => setAdding(true)}
-          >
-            Add a trigger
-          </Button>
+          <span className="flex flex-wrap items-center gap-2">
+            {rows.length > 0 ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                data-testid="triggers-fold"
+                aria-expanded={!folded}
+                onClick={() => setFolded((f) => !f)}
+              >
+                {folded ? "Show" : "Hide"}
+              </Button>
+            ) : null}
+            {/* Staging, 2026-12-02: the Sandbox's test message opens in a side sheet, not on the
+                page under the triggers, where it took the chart's room. */}
+            {sandbox && agent.tenantId ? (
+              <Button
+                size="sm"
+                data-testid="sandbox-inbound-open"
+                aria-haspopup="dialog"
+                onClick={() => setTrying(true)}
+              >
+                Try it with a message
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              data-testid="triggers-add"
+              aria-haspopup="dialog"
+              onClick={() => setAdding(true)}
+            >
+              Add a trigger
+            </Button>
+          </span>
         }
       >
         {saved || action.error ? (
@@ -187,6 +221,10 @@ export function TriggersPanel({
         {rows.length === 0 ? (
           <p className="px-6 pb-5 text-sm text-ink-muted">
             No workflows yet, so nothing starts it. Add a step below to make one.
+          </p>
+        ) : folded ? (
+          <p className="px-6 pb-4 text-sm text-ink-muted" data-testid="triggers-folded">
+            {[...new Set(rows.map((r) => TRIGGER_KIND_LABEL[r.trigger.on.type]))].join(", ")}
           </p>
         ) : (
           <ul className="flex flex-col divide-y divide-line border-t border-line">
@@ -236,14 +274,22 @@ export function TriggersPanel({
           />
         ) : null}
       </Card>
-      {sandbox && agent.tenantId ? (
-        <SandboxInbound
-          agentId={agent.id}
-          clientId={agent.tenantId}
-          name={agent.name}
-          fired={sandbox}
-          onChanged={() => fired.reload()}
-        />
+      {trying && sandbox && agent.tenantId ? (
+        <SideSheet
+          wide
+          title="Try it with a message"
+          onClose={() => setTrying(false)}
+          testId="sandbox-inbound-sheet"
+        >
+          <SandboxInbound
+            bare
+            agentId={agent.id}
+            clientId={agent.tenantId}
+            name={agent.name}
+            fired={sandbox}
+            onChanged={() => fired.reload()}
+          />
+        </SideSheet>
       ) : null}
     </>
   );

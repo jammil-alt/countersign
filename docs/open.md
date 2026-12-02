@@ -783,6 +783,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   desktop app could drive one there, from the client's own connection (2026-12-02, agent logins PR).
 - **One agent number per client for codes**: each own website with a mobile buys its own codes
   number; one per client would cost less (2026-12-01, own websites PR).
+- **The Inbox closes more on its own**: a directory suggestion once that person or company is in
+  the directory, an invoice totals check once the invoice is booked; today they stay until someone
+  answers (2026-12-02, Inbox tidy PR).
 - **A logo for websites added before 2 Dec**: their cards show initials; fetching it on "Check the
   login" would brand them too (2026-12-02, website login cards PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
