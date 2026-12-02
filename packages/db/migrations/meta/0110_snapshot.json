@@ -1,5 +1,5 @@
 {
-  "id": "6a555a3f-0866-4cca-8bee-e04350a54702",
+  "id": "3e5a8117-0e37-4773-a022-5a7fc0c4e330",
   "prevId": "cb42d119-943c-481f-a25b-7ff058422500",
   "version": "7",
   "dialect": "postgresql",
@@ -27441,6 +27441,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "service_terms": {
+          "name": "service_terms",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "min_billable_hours": {
           "name": "min_billable_hours",
           "type": "numeric(6, 2)",
@@ -27673,7 +27679,7 @@
         },
         "vendor_contract_more_terms_check": {
           "name": "vendor_contract_more_terms_check",
-          "value": "(\"vendor_contract\".\"lead_time_days\" is null or \"vendor_contract\".\"lead_time_days\" between 0 and 365) and (\"vendor_contract\".\"renewal_notice_days\" is null or \"vendor_contract\".\"renewal_notice_days\" between 0 and 730) and (\"vendor_contract\".\"termination_notice_days\" is null or \"vendor_contract\".\"termination_notice_days\" between 0 and 730) and (\"vendor_contract\".\"max_increase_pct\" is null or (\"vendor_contract\".\"max_increase_pct\" >= 0 and \"vendor_contract\".\"max_increase_pct\" < 100)) and (\"vendor_contract\".\"multiplier_cap\" is null or \"vendor_contract\".\"multiplier_cap\" >= 1) and jsonb_typeof(\"vendor_contract\".\"rate_rules\") = 'array' and (\"vendor_contract\".\"min_billable_hours\" is null or \"vendor_contract\".\"min_billable_hours\" > 0) and (\"vendor_contract\".\"not_to_exceed_amount\" is null or \"vendor_contract\".\"not_to_exceed_amount\" > 0) and ((\"vendor_contract\".\"expenses\" = 'markup') = (\"vendor_contract\".\"expenses_markup_pct\" is not null)) and (\"vendor_contract\".\"expenses_markup_pct\" is null or (\"vendor_contract\".\"expenses_markup_pct\" >= 0 and \"vendor_contract\".\"expenses_markup_pct\" < 100)) and jsonb_typeof(\"vendor_contract\".\"other_terms\") = 'array'"
+          "value": "(\"vendor_contract\".\"lead_time_days\" is null or \"vendor_contract\".\"lead_time_days\" between 0 and 365) and (\"vendor_contract\".\"renewal_notice_days\" is null or \"vendor_contract\".\"renewal_notice_days\" between 0 and 730) and (\"vendor_contract\".\"termination_notice_days\" is null or \"vendor_contract\".\"termination_notice_days\" between 0 and 730) and (\"vendor_contract\".\"max_increase_pct\" is null or (\"vendor_contract\".\"max_increase_pct\" >= 0 and \"vendor_contract\".\"max_increase_pct\" < 100)) and (\"vendor_contract\".\"multiplier_cap\" is null or \"vendor_contract\".\"multiplier_cap\" >= 1) and jsonb_typeof(\"vendor_contract\".\"rate_rules\") = 'array' and (\"vendor_contract\".\"service_terms\" is null or jsonb_typeof(\"vendor_contract\".\"service_terms\") = 'object') and (\"vendor_contract\".\"min_billable_hours\" is null or \"vendor_contract\".\"min_billable_hours\" > 0) and (\"vendor_contract\".\"not_to_exceed_amount\" is null or \"vendor_contract\".\"not_to_exceed_amount\" > 0) and ((\"vendor_contract\".\"expenses\" = 'markup') = (\"vendor_contract\".\"expenses_markup_pct\" is not null)) and (\"vendor_contract\".\"expenses_markup_pct\" is null or (\"vendor_contract\".\"expenses_markup_pct\" >= 0 and \"vendor_contract\".\"expenses_markup_pct\" < 100)) and jsonb_typeof(\"vendor_contract\".\"other_terms\") = 'array'"
         },
         "vendor_contract_created_by_check": {
           "name": "vendor_contract_created_by_check",

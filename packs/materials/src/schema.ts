@@ -160,15 +160,54 @@ export type ExpenseTerm = (typeof EXPENSE_TERMS)[number];
  */
 export const RATE_RULE_KINDS = ["multiplier", "premium", "uplift"] as const;
 export type RateRuleKind = (typeof RATE_RULE_KINDS)[number];
+/** §1.255: when a multiplier holds on a work order, from its arrival time. */
+export const RATE_RULE_WHEN = ["after_hours", "weekend", "holiday"] as const;
+export type RateRuleWhen = (typeof RATE_RULE_WHEN)[number];
 export interface RateRule {
   kind: RateRuleKind;
   name: string;
   /** A multiplier's factor ("1.35"); a premium's or uplift's percent ("25"). */
   value: string;
+  /** A multiplier's time condition on a work order (§1.255); a line's wording names it otherwise. */
+  when?: RateRuleWhen | null;
   words: string[];
   /** An uplift's states, two-letter codes. */
   states: string[];
   vendorItemIds: string[];
+}
+
+/**
+ * A field-service contract's schedule (§1.255), for checking an invoice's work orders: the
+ * standard hours and holidays the time multipliers turn on, the labor minimum and increment, the
+ * hours a flat rate includes, the response levels (window, premium, trip factor), trip zones by
+ * state and city, equipment classes by model, parts handling, the per-order limit that needs a PO,
+ * and the workmanship warranty. Items are named as the contract's items are.
+ */
+export interface ServiceTerms {
+  /** Days 1 (Monday) to 7 (Sunday), and the hours, local to the site. */
+  standardHours: { days: number[]; from: string; to: string } | null;
+  /** US holidays by name ("Thanksgiving Day"), or dates (yyyy-mm-dd). */
+  holidays: string[];
+  laborItem: string | null;
+  laborMinimumHours: string | null;
+  laborIncrementMinutes: number | null;
+  flatIncludedHours: string | null;
+  responseLevels: {
+    name: string;
+    words: string[];
+    windowHours: string | null;
+    premiumPct: string | null;
+    tripFactor: string | null;
+  }[];
+  zones: { name: string; item: string; places: { state: string; cities: string[] }[] }[];
+  defaultZone: string | null;
+  classes: { name: string; item: string; models: string[] }[];
+  /** Fees billed once per work order ("Fuel surcharge"). */
+  perOrderItems: string[];
+  partsHandlingPct: string | null;
+  /** A work order above this needs the client's PO number before it is payable. */
+  perOrderLimit: string | null;
+  warrantyDays: number | null;
 }
 
 /** A contract term we show but don't check (warranty, insurance, liability), quoted as written. */
@@ -223,6 +262,8 @@ export const vendorContract = pgTable(
     rateRules: jsonb("rate_rules").$type<RateRule[]>().notNull().default([]),
     /** The most a line's multipliers come to together (2.00); null: no cap. */
     multiplierCap: numeric("multiplier_cap", { precision: 4, scale: 2 }),
+    /** §1.255: a field-service contract's schedule; null for a contract that isn't one. */
+    serviceTerms: jsonb("service_terms").$type<ServiceTerms>(),
     /** The fewest hours billed for a visit (a call-out minimum). */
     minBillableHours: numeric("min_billable_hours", { precision: 6, scale: 2 }),
     /** The most the client pays under the contract over its whole term, in `currency`. */
@@ -275,7 +316,7 @@ export const vendorContract = pgTable(
     check("vendor_contract_expenses_check", oneOf(t.expenses, EXPENSE_TERMS)),
     check(
       "vendor_contract_more_terms_check",
-      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.multiplierCap} is null or ${t.multiplierCap} >= 1) and jsonb_typeof(${t.rateRules}) = 'array' and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
+      sql`(${t.leadTimeDays} is null or ${t.leadTimeDays} between 0 and 365) and (${t.renewalNoticeDays} is null or ${t.renewalNoticeDays} between 0 and 730) and (${t.terminationNoticeDays} is null or ${t.terminationNoticeDays} between 0 and 730) and (${t.maxIncreasePct} is null or (${t.maxIncreasePct} >= 0 and ${t.maxIncreasePct} < 100)) and (${t.multiplierCap} is null or ${t.multiplierCap} >= 1) and jsonb_typeof(${t.rateRules}) = 'array' and (${t.serviceTerms} is null or jsonb_typeof(${t.serviceTerms}) = 'object') and (${t.minBillableHours} is null or ${t.minBillableHours} > 0) and (${t.notToExceedAmount} is null or ${t.notToExceedAmount} > 0) and ((${t.expenses} = 'markup') = (${t.expensesMarkupPct} is not null)) and (${t.expensesMarkupPct} is null or (${t.expensesMarkupPct} >= 0 and ${t.expensesMarkupPct} < 100)) and jsonb_typeof(${t.otherTerms}) = 'array'`,
     ),
     check(
       "vendor_contract_created_by_check",

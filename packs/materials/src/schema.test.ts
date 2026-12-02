@@ -398,6 +398,7 @@ describe.skipIf(!online)("materials tables (migration 0032)", () => {
     expect(await contract({ expensesMarkupPct: "10.00" })).toBe("23514");
     expect(await contract({ multiplierCap: "0.50" })).toBe("23514");
     expect(await contract({ rateRules: {} as never })).toBe("23514");
+    expect(await contract({ serviceTerms: [] as never })).toBe("23514");
     expect(await contract({ notToExceedAmount: "0" })).toBe("23514");
     expect(await contract({ minBillableHours: "0" })).toBe("23514");
     expect(await contract({ leadTimeDays: -1 })).toBe("23514");
