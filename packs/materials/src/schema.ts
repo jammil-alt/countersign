@@ -197,8 +197,22 @@ export interface ServiceTerms {
     words: string[];
     windowHours: string | null;
     premiumPct: string | null;
+    /** A flat response fee instead of a percent of labor (Cobalt's $175). */
+    premiumAmount?: string | null | undefined;
     tripFactor: string | null;
   }[];
+  /** How a work order's time multipliers combine: multiplied up to the cap, or the highest only. */
+  multipliers?: "multiply" | "highest" | undefined;
+  /** The trip is included in a flat rate: a trip on a flat-rate work order isn't billable. */
+  tripInFlat?: boolean | undefined;
+  /** Fees only for sites in some places (an extended service area), by item. */
+  areaFees?: { item: string; places: { state: string; cities: string[] }[] }[] | undefined;
+  /** Whether an uplift covers the response premium too (default yes). */
+  upliftOnPremiums?: boolean | undefined;
+  /** What a dispatch cancelled en route bills (default its trip and fees). */
+  cancelledCharges?: ("trip" | "fee")[] | undefined;
+  /** Each work order must give the equipment's serial. */
+  serialRequired?: boolean | undefined;
   zones: { name: string; item: string; places: { state: string; cities: string[] }[] }[];
   defaultZone: string | null;
   classes: { name: string; item: string; models: string[] }[];

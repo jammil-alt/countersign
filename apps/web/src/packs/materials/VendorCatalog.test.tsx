@@ -352,6 +352,98 @@ describe("the vendor catalog in the back office", () => {
     await waitFor(() => expect(bodies).toEqual([{ vendorItemId: BB34, amount: "2.5", pct: "3" }]));
   });
 
+  // 0110 (owner, 2026-12-01): the contract in effect with its terms; items off it show their
+  // price history is what they're checked against.
+  it("shows the contract in effect with its terms, and marks items off it as checked by history", async () => {
+    const withContract = {
+      report: {
+        ...NORTHLINE_ITEMS.report,
+        contract: {
+          id: "00000000-0000-4000-8000-0000000f0001",
+          name: "2027 installation services",
+          effectiveFrom: "2027-01-01",
+          effectiveTo: null,
+          paymentTerms: "Net 30",
+          netDays: 30,
+          freight: "unknown",
+          currency: "USD",
+          leadTimeDays: 10,
+          deliveryTerms: null,
+          autoRenew: true,
+          renewalNoticeDays: 60,
+          terminationNoticeDays: null,
+          priceHoldUntil: null,
+          maxIncreasePct: "3.00",
+          rateRules: [
+            {
+              kind: "multiplier",
+              name: "Weekend",
+              value: "1.5",
+              words: ["weekend"],
+              states: [],
+              vendorItemIds: [],
+            },
+            {
+              kind: "premium",
+              name: "Emergency response",
+              value: "50",
+              words: ["emergency"],
+              states: [],
+              vendorItemIds: [],
+            },
+            {
+              kind: "uplift",
+              name: "Prevailing wage",
+              value: "20",
+              words: [],
+              states: ["CA"],
+              vendorItemIds: [],
+            },
+          ],
+          multiplierCap: "2.00",
+          minBillableHours: "2.00",
+          notToExceedAmount: "25000.0000",
+          expenses: "markup",
+          expensesMarkupPct: "10.00",
+          coversAllItems: false,
+          otherTerms: [{ topic: "Warranty", text: "One year on workmanship.", page: 4 }],
+        },
+        items: [
+          {
+            ...NORTHLINE_ITEMS.report.items[0],
+            contractId: "00000000-0000-4000-8000-0000000f0001",
+          },
+          { ...NORTHLINE_ITEMS.report.items[1], lastPrice: "9.4000", lastPriceOn: "2027-02-01" },
+        ],
+      },
+    };
+    renderOps({
+      [`GET ${OPS}/vendor-catalog`]: () => VENDORS,
+      [`GET ${OPS}/vendor-catalog/items/${NORTHLINE}`]: () => withContract,
+    });
+    const terms = await screen.findByTestId("vendor-contract-terms");
+    expect([...terms.querySelectorAll("li")].map((li) => li.textContent)).toEqual([
+      "Net 30",
+      "Delivery in 10 days",
+      "Renews automatically; 60 days' notice",
+      "Increases up to 3% a year",
+      "Weekend: 1.5 times the rate",
+      "Emergency response: +50%",
+      "Prevailing wage: +20% in CA",
+      "Multipliers together at most 2 times",
+      "At least 2 hours a visit",
+      "Not to exceed $25,000.00",
+      "Expenses at cost plus 10%",
+      "Covers the agreed items; the rest are checked against past prices",
+    ]);
+    expect(screen.getByTestId("vendor-contract-other").textContent).toBe(
+      "Warranty: One year on workmanship.",
+    );
+    const [bb, oak] = screen.getAllByTestId("vendor-catalog-row") as [HTMLElement, HTMLElement];
+    expect(within(bb).queryByTestId("vendor-item-history")).toBeNull();
+    expect(within(oak).getByTestId("vendor-item-history").textContent).toBe("History");
+  });
+
   it("says how items arrive when there are none", async () => {
     renderOps({ [`GET ${OPS}/vendor-catalog`]: () => ({ report: { vendors: [] } }) });
     expect(await screen.findByText(/No vendor items yet/)).toBeInTheDocument();

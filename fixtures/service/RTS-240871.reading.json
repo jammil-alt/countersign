@@ -1,0 +1,4903 @@
+{
+  "vendorName": "Redline Terminal Services LLC",
+  "invoiceNumber": "RTS-240871",
+  "invoiceDate": "2026-11-04",
+  "dueDate": "2026-12-19",
+  "paymentTerms": "Net 45",
+  "contractRef": "Agreement No. RTS-KAS-0425",
+  "periodFrom": "2026-10-01",
+  "periodTo": "2026-10-31",
+  "currency": "USD",
+  "total": "52060.78",
+  "tickets": [
+    {
+      "number": "RTS-WO-771529",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "1222 Elm Ave",
+        "city": "El Paso",
+        "state": "TX",
+        "zip": "79909"
+      },
+      "model": "1700-W",
+      "assetTag": null,
+      "callReceived": "2026-09-30T08:44",
+      "arrived": "2026-10-01T09:20",
+      "departed": "2026-10-01T10:43",
+      "technician": "F. Adeyemi #2288",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "258.50"
+    },
+    {
+      "number": "RTS-WO-771397",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7264 Cypress Pkwy",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77073"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-09-30T12:55",
+      "arrived": "2026-10-01T13:00",
+      "departed": "2026-10-01T14:41",
+      "technician": "B. Haddad #2240",
+      "description": "Offline / host comms failure; replaced 4G LTE modem and reprovisioned",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "MDM-LTE4 4G LTE wireless modem",
+          "charge": "part",
+          "partNumber": "MDM-LTE4",
+          "qty": "1",
+          "rate": "258.00",
+          "amount": "258.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.44",
+          "amount": "46.44"
+        }
+      ],
+      "total": "617.94"
+    },
+    {
+      "number": "RTS-WO-770698",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "7705 Cedar Boulevard",
+        "city": "Aurora",
+        "state": "IL",
+        "zip": "60580"
+      },
+      "model": "SS84",
+      "assetTag": null,
+      "callReceived": "2026-10-01T12:14",
+      "arrived": "2026-10-01T14:10",
+      "departed": "2026-10-01T15:16",
+      "technician": "F. Adeyemi #2288",
+      "description": "Card reader shutter stuck; cleaned and realigned, no parts",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.38",
+          "amount": "39.38"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "43.78",
+          "amount": "43.78"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "344.16"
+    },
+    {
+      "number": "RTS-WO-770410",
+      "kind": "cancelled",
+      "kindText": "Cancelled Dispatch",
+      "responseLevel": "Emergency (2-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "1733 Walnut Parkway",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98181"
+      },
+      "model": "C-4000",
+      "assetTag": null,
+      "callReceived": "2026-10-01T13:34",
+      "arrived": "2026-10-01T15:10",
+      "departed": "2026-10-01T15:10",
+      "technician": "T. Lindqvist #2214",
+      "description": "Dispatch cancelled by caller after technician en route",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Trip charge Zone 1 (dispatch cancelled en route)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "103.50"
+    },
+    {
+      "number": "RTS-WO-770891",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7464 Maple Hwy",
+        "city": "Bakersfield",
+        "state": "CA",
+        "zip": "93356"
+      },
+      "model": "SS84",
+      "assetTag": null,
+      "callReceived": "2026-10-01T02:23",
+      "arrived": "2026-10-01T20:15",
+      "departed": "2026-10-01T21:29",
+      "technician": "B. Haddad #2240",
+      "description": "Display blank / flicker; replaced 15in LCD panel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - After-hours (1.35x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "141.75",
+          "amount": "212.63"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "70.53",
+          "amount": "70.53"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCD-15-HB 15in high-bright LCD",
+          "charge": "part",
+          "partNumber": "LCD-15-HB",
+          "qty": "1",
+          "rate": "688.00",
+          "amount": "688.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "123.84",
+          "amount": "123.84"
+        }
+      ],
+      "total": "1243.50"
+    },
+    {
+      "number": "RTS-WO-770728",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8627 Washington Blvd",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90045"
+      },
+      "model": "C-4000",
+      "assetTag": null,
+      "callReceived": "2026-10-01T18:40",
+      "arrived": "2026-10-02T11:30",
+      "departed": "2026-10-02T12:46",
+      "technician": "T. Lindqvist #2214",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "41.00",
+          "amount": "41.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "254.50"
+    },
+    {
+      "number": "RTS-WO-770534",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "5980 Washington Drive",
+        "city": "Sacramento",
+        "state": "CA",
+        "zip": "95871"
+      },
+      "model": "Force-1",
+      "assetTag": null,
+      "callReceived": "2026-10-01T14:10",
+      "arrived": "2026-10-02T12:20",
+      "departed": "2026-10-02T13:39",
+      "technician": "G. Sullivan #2270",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "41.00",
+          "amount": "41.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "254.50"
+    },
+    {
+      "number": "RTS-WO-771719",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2927 Elm Way",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98199"
+      },
+      "model": "SelfServ 84",
+      "assetTag": null,
+      "callReceived": "2026-10-01T13:41",
+      "arrived": "2026-10-02T15:20",
+      "departed": "2026-10-02T18:33",
+      "technician": "B. Haddad #2240",
+      "description": "ATTEMPTED BURGLARY: pry damage to safe door; replaced combination lock and handle",
+      "damage": "ATTEMPTED BURGLARY",
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "3.50",
+          "rate": "105.00",
+          "amount": "367.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 10% (WA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.25",
+          "amount": "46.25"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCK-CMB-E Electronic combination lock",
+          "charge": "part",
+          "partNumber": "LCK-CMB-E",
+          "qty": "1",
+          "rate": "726.00",
+          "amount": "726.00"
+        },
+        {
+          "description": "SAF-HDL Safe door handle",
+          "charge": "part",
+          "partNumber": "SAF-HDL",
+          "qty": "1",
+          "rate": "88.00",
+          "amount": "88.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "146.52",
+          "amount": "146.52"
+        }
+      ],
+      "total": "1477.77"
+    },
+    {
+      "number": "RTS-WO-770561",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "5977 Fairview Way",
+        "city": "Reno",
+        "state": "NV",
+        "zip": "89519"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-01T15:43",
+      "arrived": "2026-10-02T20:25",
+      "departed": "2026-10-02T21:07",
+      "technician": "F. Adeyemi #2288",
+      "description": "Receipt printer fault; replaced thermal printer head assembly",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - After-hours (1.35x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "141.75",
+          "amount": "141.75"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "RP-THM-80 Thermal receipt printer",
+          "charge": "part",
+          "partNumber": "RP-THM-80",
+          "qty": "1",
+          "rate": "392.00",
+          "amount": "392.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "70.56",
+          "amount": "70.56"
+        }
+      ],
+      "total": "752.81"
+    },
+    {
+      "number": "RTS-WO-770662",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "4129 Orchard Rd",
+        "city": "San Francisco",
+        "state": "CA",
+        "zip": "94126"
+      },
+      "model": "SS84",
+      "assetTag": null,
+      "callReceived": "2026-10-02T04:38",
+      "arrived": "2026-10-03T09:10",
+      "departed": "2026-10-03T11:42",
+      "technician": "C. Moreno #2231",
+      "description": "Cash dispenser pick failure; replaced pick module, tested 50-note dispense",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "3.00",
+          "rate": "157.50",
+          "amount": "472.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "113.50",
+          "amount": "113.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "PM-PICK-01 Pick module assembly",
+          "charge": "part",
+          "partNumber": "PM-PICK-01",
+          "qty": "1",
+          "rate": "618.00",
+          "amount": "618.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "111.24",
+          "amount": "111.24"
+        }
+      ],
+      "total": "1418.74"
+    },
+    {
+      "number": "RTS-WO-771610",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8555 Church Way",
+        "city": "Colorado Springs",
+        "state": "CO",
+        "zip": "80962"
+      },
+      "model": "Onyx-W",
+      "assetTag": null,
+      "callReceived": "2026-10-03T01:40",
+      "arrived": "2026-10-03T21:40",
+      "departed": "2026-10-03T22:47",
+      "technician": "E. Ramirez #2207",
+      "description": "Receipt printer fault; replaced thermal printer head assembly",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend / after-hours (1.5 x 1.35) (2.02x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "212.63",
+          "amount": "318.95"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "RP-THM-80 Thermal receipt printer",
+          "charge": "part",
+          "partNumber": "RP-THM-80",
+          "qty": "1",
+          "rate": "392.00",
+          "amount": "392.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "70.56",
+          "amount": "70.56"
+        }
+      ],
+      "total": "930.01"
+    },
+    {
+      "number": "RTS-WO-770736",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "9129 W Willow Dr",
+        "city": "Tacoma",
+        "state": "WA",
+        "zip": "98418"
+      },
+      "model": "Force-1",
+      "assetTag": null,
+      "callReceived": "2026-10-03T17:28",
+      "arrived": "2026-10-04T13:50",
+      "departed": "2026-10-04T15:07",
+      "technician": "F. Adeyemi #2288",
+      "description": "Offline; reset network config, coordinated with host processor",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "157.50",
+          "amount": "236.25"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 10% (WA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "33.13",
+          "amount": "33.13"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "372.88"
+    },
+    {
+      "number": "RTS-WO-771256",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "4553 South Spring Parkway",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60660"
+      },
+      "model": "G2500",
+      "assetTag": null,
+      "callReceived": "2026-10-04T09:44",
+      "arrived": "2026-10-05T15:20",
+      "departed": "2026-10-05T16:21",
+      "technician": "G. Sullivan #2270",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "30.75",
+          "amount": "30.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "244.25"
+    },
+    {
+      "number": "RTS-WO-770712",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8586 Jefferson Blvd",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90083"
+      },
+      "model": "2700CE",
+      "assetTag": null,
+      "callReceived": "2026-10-05T02:30",
+      "arrived": "2026-10-06T08:40",
+      "departed": "2026-10-06T09:34",
+      "technician": "E. Ramirez #2207",
+      "description": "Offline / host comms failure; replaced 4G LTE modem and reprovisioned",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "40.00",
+          "amount": "40.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "MDM-LTE4 4G LTE wireless modem",
+          "charge": "part",
+          "partNumber": "MDM-LTE4",
+          "qty": "1",
+          "rate": "258.00",
+          "amount": "258.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.44",
+          "amount": "46.44"
+        }
+      ],
+      "total": "552.94"
+    },
+    {
+      "number": "RTS-WO-771457",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6502 East Walnut Road",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90098"
+      },
+      "model": "1700W",
+      "assetTag": null,
+      "callReceived": "2026-10-05T16:13",
+      "arrived": "2026-10-06T09:00",
+      "departed": "2026-10-06T09:47",
+      "technician": "G. Sullivan #2270",
+      "description": "Offline; reset network config, coordinated with host processor",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "115.00",
+          "amount": "115.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "42.00",
+          "amount": "42.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "260.50"
+    },
+    {
+      "number": "RTS-WO-771494",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "4431 Main Way",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60689"
+      },
+      "model": "1700-W",
+      "assetTag": null,
+      "callReceived": "2026-10-05T18:52",
+      "arrived": "2026-10-06T11:00",
+      "departed": "2026-10-06T12:15",
+      "technician": "B. Haddad #2240",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "30.75",
+          "amount": "30.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "244.25"
+    },
+    {
+      "number": "RTS-WO-771206",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "4300 Lake Blvd",
+        "city": "San Antonio",
+        "state": "TX",
+        "zip": "78273"
+      },
+      "model": "H22N",
+      "assetTag": null,
+      "callReceived": "2026-10-06T12:49",
+      "arrived": "2026-10-06T14:10",
+      "departed": "2026-10-06T14:48",
+      "technician": "E. Ramirez #2207",
+      "description": "Card reader shutter stuck; cleaned and realigned, no parts",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "26.25",
+          "amount": "26.25"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "234.75"
+    },
+    {
+      "number": "RTS-WO-770715",
+      "kind": "cancelled",
+      "kindText": "Cancelled Dispatch",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "273 Market Boulevard",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98166"
+      },
+      "model": "H-22N",
+      "assetTag": null,
+      "callReceived": "2026-10-06T19:25",
+      "arrived": "2026-10-06T21:55",
+      "departed": "2026-10-06T21:55",
+      "technician": "G. Sullivan #2270",
+      "description": "Dispatch cancelled by caller after technician en route",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Trip charge Zone 1 (dispatch cancelled en route)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "103.50"
+    },
+    {
+      "number": "RTS-WO-771416",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7549 Harbor Way",
+        "city": "Peoria",
+        "state": "IL",
+        "zip": "61661"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-06T06:48",
+      "arrived": "2026-10-07T09:00",
+      "departed": "2026-10-07T09:49",
+      "technician": "F. Adeyemi #2288",
+      "description": "Card reader read errors (EMV); replaced motorized card reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "36.75",
+          "amount": "36.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "863.73"
+    },
+    {
+      "number": "RTS-WO-771689",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": "KAS-PO-49028",
+      "site": {
+        "street": "3468 Ridge Hwy",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89160"
+      },
+      "model": "DN250V",
+      "assetTag": null,
+      "callReceived": "2026-10-06T16:23",
+      "arrived": "2026-10-07T09:20",
+      "departed": "2026-10-07T12:08",
+      "technician": "C. Moreno #2231",
+      "description": "VANDALISM: fascia panel smashed; replaced fascia and topper",
+      "damage": "VANDALISM",
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "3.00",
+          "rate": "105.00",
+          "amount": "315.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "FAS-PNL-F Fascia panel assembly",
+          "charge": "part",
+          "partNumber": "FAS-PNL-F",
+          "qty": "1",
+          "rate": "1148.00",
+          "amount": "1148.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "206.64",
+          "amount": "206.64"
+        }
+      ],
+      "total": "1773.14"
+    },
+    {
+      "number": "RTS-WO-770961",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "7669 Park Blvd",
+        "city": "Spokane",
+        "state": "WA",
+        "zip": "99229"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-07T06:35",
+      "arrived": "2026-10-07T09:30",
+      "departed": "2026-10-07T10:30",
+      "technician": "P. Yamamoto #2263",
+      "description": "Cash dispenser pick failure; replaced pick module, tested 50-note dispense",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "26.25",
+          "amount": "26.25"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 10% (WA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "27.13",
+          "amount": "27.13"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "PM-PICK-01 Pick module assembly",
+          "charge": "part",
+          "partNumber": "PM-PICK-01",
+          "qty": "1",
+          "rate": "618.00",
+          "amount": "618.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "111.24",
+          "amount": "111.24"
+        }
+      ],
+      "total": "1036.12"
+    },
+    {
+      "number": "RTS-WO-771394",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2091 East Willow Boulevard",
+        "city": "Phoenix",
+        "state": "AZ",
+        "zip": "85032"
+      },
+      "model": "Opteva522",
+      "assetTag": null,
+      "callReceived": "2026-10-06T13:35",
+      "arrived": "2026-10-07T13:30",
+      "departed": "2026-10-07T14:46",
+      "technician": "N. Castillo #2256",
+      "description": "Note jam in presenter; cleared, replaced worn transport belts",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "BLT-KIT-07 Transport belt kit",
+          "charge": "part",
+          "partNumber": "BLT-KIT-07",
+          "qty": "1",
+          "rate": "64.50",
+          "amount": "64.50"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "11.61",
+          "amount": "11.61"
+        }
+      ],
+      "total": "337.11"
+    },
+    {
+      "number": "RTS-WO-771088",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "9392 West Liberty Parkway",
+        "city": "Oakland",
+        "state": "CA",
+        "zip": "94644"
+      },
+      "model": "DN250V",
+      "assetTag": null,
+      "callReceived": "2026-10-06T18:00",
+      "arrived": "2026-10-07T15:20",
+      "departed": "2026-10-07T16:50",
+      "technician": "T. Lindqvist #2214",
+      "description": "Offline / host comms failure; replaced 4G LTE modem and reprovisioned",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "50.50",
+          "amount": "50.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "MDM-LTE4 4G LTE wireless modem",
+          "charge": "part",
+          "partNumber": "MDM-LTE4",
+          "qty": "1",
+          "rate": "258.00",
+          "amount": "258.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.44",
+          "amount": "46.44"
+        }
+      ],
+      "total": "615.94"
+    },
+    {
+      "number": "RTS-WO-771656",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": "KAS-PO-49257",
+      "site": {
+        "street": "6928 Willow Road",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77049"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-10-07T07:50",
+      "arrived": "2026-10-08T12:10",
+      "departed": "2026-10-08T16:30",
+      "technician": "P. Yamamoto #2263",
+      "description": "VEHICLE IMPACT to drive-up island; reset unit, replaced bollard cover and side panel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "4.50",
+          "rate": "105.00",
+          "amount": "472.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "SID-PNL-DU Side panel, drive-up",
+          "charge": "part",
+          "partNumber": "SID-PNL-DU",
+          "qty": "1",
+          "rate": "934.00",
+          "amount": "934.00"
+        },
+        {
+          "description": "BOL-CVR Bollard cover",
+          "charge": "part",
+          "partNumber": "BOL-CVR",
+          "qty": "1",
+          "rate": "145.00",
+          "amount": "145.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "194.22",
+          "amount": "194.22"
+        }
+      ],
+      "total": "1849.22"
+    },
+    {
+      "number": "RTS-WO-770642",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "2165 Ridge Pkwy",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98132"
+      },
+      "model": "SS87",
+      "assetTag": null,
+      "callReceived": "2026-10-08T12:09",
+      "arrived": "2026-10-08T14:10",
+      "departed": "2026-10-08T15:09",
+      "technician": "T. Lindqvist #2214",
+      "description": "Card reader read errors (EMV); replaced motorized card reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "26.25",
+          "amount": "26.25"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 10% (WA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "22.63",
+          "amount": "22.63"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "830.86"
+    },
+    {
+      "number": "RTS-WO-771553",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Emergency (2-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "8368 Center St",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60613"
+      },
+      "model": "SS87",
+      "assetTag": null,
+      "callReceived": "2026-10-09T09:50",
+      "arrived": "2026-10-09T11:20",
+      "departed": "2026-10-09T13:27",
+      "technician": "B. Haddad #2240",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.50",
+          "rate": "105.00",
+          "amount": "262.50"
+        },
+        {
+          "description": "Emergency (2-hr) premium 50% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "131.25",
+          "amount": "131.25"
+        },
+        {
+          "description": "Trip charge Zone 1 (emergency 1.5x)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "142.50",
+          "amount": "142.50"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "80.44",
+          "amount": "80.44"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "1263.57"
+    },
+    {
+      "number": "RTS-WO-771801",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "2861 Washington Dr",
+        "city": "Aurora",
+        "state": "IL",
+        "zip": "60502"
+      },
+      "model": "H22N",
+      "assetTag": null,
+      "callReceived": "2026-10-09T10:40",
+      "arrived": "2026-10-09T15:40",
+      "departed": "2026-10-09T17:45",
+      "technician": "T. Lindqvist #2214",
+      "description": "Application/firmware update and XFS reload after OS fault",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.50",
+          "rate": "105.00",
+          "amount": "262.50"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "65.63",
+          "amount": "65.63"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "63.47",
+          "amount": "63.47"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "495.10"
+    },
+    {
+      "number": "RTS-WO-771335",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Emergency (2-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "4479 Lamar Dr",
+        "city": "Oakland",
+        "state": "CA",
+        "zip": "94699"
+      },
+      "model": "Force-1",
+      "assetTag": null,
+      "callReceived": "2026-10-10T13:28",
+      "arrived": "2026-10-10T14:30",
+      "departed": "2026-10-10T15:41",
+      "technician": "B. Haddad #2240",
+      "description": "Card reader shutter stuck; cleaned and realigned, no parts",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "157.50",
+          "amount": "236.25"
+        },
+        {
+          "description": "Emergency (2-hr) premium 50% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "118.13",
+          "amount": "118.13"
+        },
+        {
+          "description": "Trip charge Zone 1 (emergency 1.5x)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "142.50",
+          "amount": "142.50"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "99.38",
+          "amount": "99.38"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "604.76"
+    },
+    {
+      "number": "RTS-WO-770916",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "3986 Lincoln Pkwy",
+        "city": "Bakersfield",
+        "state": "CA",
+        "zip": "93347"
+      },
+      "model": "MoniMax 7600",
+      "assetTag": null,
+      "callReceived": "2026-10-11T07:55",
+      "arrived": "2026-10-11T09:50",
+      "departed": "2026-10-11T11:22",
+      "technician": "B. Haddad #2240",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "157.50",
+          "amount": "315.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "78.75",
+          "amount": "78.75"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "106.75",
+          "amount": "106.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "1287.38"
+    },
+    {
+      "number": "RTS-WO-770582",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Emergency (2-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "3053 Franklin Lane",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89151"
+      },
+      "model": "DN200",
+      "assetTag": null,
+      "callReceived": "2026-10-11T14:14",
+      "arrived": "2026-10-11T15:30",
+      "departed": "2026-10-11T17:13",
+      "technician": "F. Adeyemi #2288",
+      "description": "SKIMMER removed from card slot; reported to client, replaced card reader and bezel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "157.50",
+          "amount": "315.00"
+        },
+        {
+          "description": "Emergency (2-hr) premium 50% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "157.50",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1 (emergency 1.5x)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "142.50",
+          "amount": "142.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "BZL-CR Card reader bezel",
+          "charge": "part",
+          "partNumber": "BZL-CR",
+          "qty": "1",
+          "rate": "74.00",
+          "amount": "74.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "100.80",
+          "amount": "100.80"
+        }
+      ],
+      "total": "1284.30"
+    },
+    {
+      "number": "RTS-WO-771675",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "9392 West Liberty Parkway",
+        "city": "Oakland",
+        "state": "CA",
+        "zip": "94644"
+      },
+      "model": "DN Series 250V",
+      "assetTag": null,
+      "callReceived": "2026-10-11T09:54",
+      "arrived": "2026-10-12T08:40",
+      "departed": "2026-10-12T13:00",
+      "technician": "N. Castillo #2256",
+      "description": "VEHICLE IMPACT to drive-up island; reset unit, replaced bollard cover and side panel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "4.50",
+          "rate": "105.00",
+          "amount": "472.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "113.50",
+          "amount": "113.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "SID-PNL-DU Side panel, drive-up",
+          "charge": "part",
+          "partNumber": "SID-PNL-DU",
+          "qty": "1",
+          "rate": "934.00",
+          "amount": "934.00"
+        },
+        {
+          "description": "BOL-CVR Bollard cover",
+          "charge": "part",
+          "partNumber": "BOL-CVR",
+          "qty": "1",
+          "rate": "145.00",
+          "amount": "145.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "194.22",
+          "amount": "194.22"
+        }
+      ],
+      "total": "1962.72"
+    },
+    {
+      "number": "RTS-WO-770489",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6077 South Mill Road",
+        "city": "Peoria",
+        "state": "IL",
+        "zip": "61630"
+      },
+      "model": "SelfServ 84",
+      "assetTag": null,
+      "callReceived": "2026-10-11T05:22",
+      "arrived": "2026-10-12T09:40",
+      "departed": "2026-10-12T11:24",
+      "technician": "E. Ramirez #2207",
+      "description": "Cash dispenser pick failure; replaced pick module, tested 50-note dispense",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "52.50",
+          "amount": "52.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "PM-PICK-01 Pick module assembly",
+          "charge": "part",
+          "partNumber": "PM-PICK-01",
+          "qty": "1",
+          "rate": "618.00",
+          "amount": "618.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "111.24",
+          "amount": "111.24"
+        }
+      ],
+      "total": "1140.24"
+    },
+    {
+      "number": "RTS-WO-771143",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "3861 Chestnut Hwy",
+        "city": "Rockford",
+        "state": "IL",
+        "zip": "61149"
+      },
+      "model": "G2500",
+      "assetTag": null,
+      "callReceived": "2026-10-11T07:56",
+      "arrived": "2026-10-12T11:20",
+      "departed": "2026-10-12T12:31",
+      "technician": "E. Ramirez #2207",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "37.50",
+          "amount": "37.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "296.00"
+    },
+    {
+      "number": "RTS-WO-771211",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "5680 Lamar Road",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89138"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-10-11T08:08",
+      "arrived": "2026-10-12T11:40",
+      "departed": "2026-10-12T13:04",
+      "technician": "N. Castillo #2256",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "899.38"
+    },
+    {
+      "number": "RTS-WO-770352",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7972 Lincoln St",
+        "city": "Reno",
+        "state": "NV",
+        "zip": "89566"
+      },
+      "model": "DN200",
+      "assetTag": null,
+      "callReceived": "2026-10-11T15:05",
+      "arrived": "2026-10-12T13:30",
+      "departed": "2026-10-12T14:43",
+      "technician": "E. Ramirez #2207",
+      "description": "Card reader read errors (EMV); replaced motorized card reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "879.48"
+    },
+    {
+      "number": "RTS-WO-771575",
+      "kind": "cancelled",
+      "kindText": "Cancelled Dispatch",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8697 S Commerce Pkwy",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60670"
+      },
+      "model": "DN250V",
+      "assetTag": null,
+      "callReceived": "2026-10-11T18:15",
+      "arrived": "2026-10-12T13:50",
+      "departed": "2026-10-12T13:50",
+      "technician": "G. Sullivan #2270",
+      "description": "Dispatch cancelled by caller after technician en route",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Trip charge Zone 1 (dispatch cancelled en route)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "103.50"
+    },
+    {
+      "number": "RTS-WO-771220",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "3660 Liberty Blvd",
+        "city": "Lubbock",
+        "state": "TX",
+        "zip": "79432"
+      },
+      "model": "1700-W",
+      "assetTag": null,
+      "callReceived": "2026-10-12T08:34",
+      "arrived": "2026-10-13T08:20",
+      "departed": "2026-10-13T09:45",
+      "technician": "P. Yamamoto #2263",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "258.50"
+    },
+    {
+      "number": "RTS-WO-770980",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8610 Prospect Way",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60626"
+      },
+      "model": "SelfServ 87",
+      "assetTag": null,
+      "callReceived": "2026-10-12T10:09",
+      "arrived": "2026-10-13T13:30",
+      "departed": "2026-10-13T14:41",
+      "technician": "F. Adeyemi #2288",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.00",
+          "amount": "39.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "307.50"
+    },
+    {
+      "number": "RTS-WO-771631",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "1057 Summit Street",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90090"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-13T13:01",
+      "arrived": "2026-10-13T15:40",
+      "departed": "2026-10-13T16:33",
+      "technician": "G. Sullivan #2270",
+      "description": "Offline / host comms failure; replaced 4G LTE modem and reprovisioned",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "26.25",
+          "amount": "26.25"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "45.25",
+          "amount": "45.25"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "MDM-LTE4 4G LTE wireless modem",
+          "charge": "part",
+          "partNumber": "MDM-LTE4",
+          "qty": "1",
+          "rate": "258.00",
+          "amount": "258.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.44",
+          "amount": "46.44"
+        }
+      ],
+      "total": "584.44"
+    },
+    {
+      "number": "RTS-WO-771289",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2183 Ridge Boulevard",
+        "city": "Phoenix",
+        "state": "AZ",
+        "zip": "85012"
+      },
+      "model": "H-22N",
+      "assetTag": null,
+      "callReceived": "2026-10-13T13:57",
+      "arrived": "2026-10-14T12:50",
+      "departed": "2026-10-14T13:38",
+      "technician": "P. Yamamoto #2263",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "268.50"
+    },
+    {
+      "number": "RTS-WO-770720",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2139 Willow St",
+        "city": "Reno",
+        "state": "NV",
+        "zip": "89578"
+      },
+      "model": "Opteva522",
+      "assetTag": null,
+      "callReceived": "2026-10-14T10:33",
+      "arrived": "2026-10-15T08:40",
+      "departed": "2026-10-15T10:00",
+      "technician": "G. Sullivan #2270",
+      "description": "Offline; reset network config, coordinated with host processor",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "306.00"
+    },
+    {
+      "number": "RTS-WO-771744",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "3257 Lincoln Pkwy",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77060"
+      },
+      "model": "SS87",
+      "assetTag": null,
+      "callReceived": "2026-10-14T08:02",
+      "arrived": "2026-10-15T08:40",
+      "departed": "2026-10-15T09:48",
+      "technician": "C. Moreno #2231",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "268.50"
+    },
+    {
+      "number": "RTS-WO-771041",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "3342 W Liberty Way",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77005"
+      },
+      "model": "MX8800",
+      "assetTag": null,
+      "callReceived": "2026-10-14T17:40",
+      "arrived": "2026-10-15T11:00",
+      "departed": "2026-10-15T12:04",
+      "technician": "E. Ramirez #2207",
+      "description": "Offline / host comms failure; replaced 4G LTE modem and reprovisioned",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "MDM-LTE4 4G LTE wireless modem",
+          "charge": "part",
+          "partNumber": "MDM-LTE4",
+          "qty": "1",
+          "rate": "258.00",
+          "amount": "258.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "46.44",
+          "amount": "46.44"
+        }
+      ],
+      "total": "565.44"
+    },
+    {
+      "number": "RTS-WO-771767",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "1159 Liberty Road",
+        "city": "Aurora",
+        "state": "IL",
+        "zip": "60525"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-14T04:56",
+      "arrived": "2026-10-15T11:00",
+      "departed": "2026-10-15T12:00",
+      "technician": "G. Sullivan #2270",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.00",
+          "amount": "39.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "307.50"
+    },
+    {
+      "number": "RTS-WO-770400",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7662 Maple Boulevard",
+        "city": "Phoenix",
+        "state": "AZ",
+        "zip": "85087"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-14T14:28",
+      "arrived": "2026-10-15T14:30",
+      "departed": "2026-10-15T16:52",
+      "technician": "P. Yamamoto #2263",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.50",
+          "rate": "105.00",
+          "amount": "262.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "1004.38"
+    },
+    {
+      "number": "RTS-WO-770857",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "1681 Willow St",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89199"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-10-14T22:35",
+      "arrived": "2026-10-15T15:20",
+      "departed": "2026-10-15T16:27",
+      "technician": "E. Ramirez #2207",
+      "description": "Envelope/cheque depository jam; cleared and replaced feed rollers",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "DEP-RLR-3 Depository roller set",
+          "charge": "part",
+          "partNumber": "DEP-RLR-3",
+          "qty": "1",
+          "rate": "132.00",
+          "amount": "132.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "23.76",
+          "amount": "23.76"
+        }
+      ],
+      "total": "416.76"
+    },
+    {
+      "number": "RTS-WO-770512",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8901 Center Street",
+        "city": "El Paso",
+        "state": "TX",
+        "zip": "79978"
+      },
+      "model": "Force-1",
+      "assetTag": null,
+      "callReceived": "2026-10-14T17:45",
+      "arrived": "2026-10-15T20:15",
+      "departed": "2026-10-15T20:59",
+      "technician": "G. Sullivan #2270",
+      "description": "Offline; reset network config, coordinated with host processor",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - After-hours (1.35x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "141.75",
+          "amount": "141.75"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "290.25"
+    },
+    {
+      "number": "RTS-WO-770958",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6633 Spring Ave",
+        "city": "Reno",
+        "state": "NV",
+        "zip": "89512"
+      },
+      "model": "SS87",
+      "assetTag": null,
+      "callReceived": "2026-10-15T16:03",
+      "arrived": "2026-10-16T13:40",
+      "departed": "2026-10-16T14:15",
+      "technician": "G. Sullivan #2270",
+      "description": "Receipt paper out / printer reset; replenished paper",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "PPR-CS-12 Thermal paper, case of 12",
+          "charge": "part",
+          "partNumber": "PPR-CS-12",
+          "qty": "1",
+          "rate": "48.00",
+          "amount": "48.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.64",
+          "amount": "8.64"
+        }
+      ],
+      "total": "310.14"
+    },
+    {
+      "number": "RTS-WO-771120",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "329 Elm Avenue",
+        "city": "Dallas",
+        "state": "TX",
+        "zip": "75201"
+      },
+      "model": "DN250V",
+      "assetTag": null,
+      "callReceived": "2026-10-15T17:49",
+      "arrived": "2026-10-16T15:20",
+      "departed": "2026-10-16T16:27",
+      "technician": "G. Sullivan #2270",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "268.50"
+    },
+    {
+      "number": "RTS-WO-770976",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "9244 Kingston Lane",
+        "city": "El Paso",
+        "state": "TX",
+        "zip": "79901"
+      },
+      "model": "MX8800",
+      "assetTag": null,
+      "callReceived": "2026-10-18T08:31",
+      "arrived": "2026-10-18T12:10",
+      "departed": "2026-10-18T13:56",
+      "technician": "E. Ramirez #2207",
+      "description": "Envelope/cheque depository jam; cleared and replaced feed rollers",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "157.50",
+          "amount": "315.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "78.75",
+          "amount": "78.75"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "DEP-RLR-3 Depository roller set",
+          "charge": "part",
+          "partNumber": "DEP-RLR-3",
+          "qty": "1",
+          "rate": "132.00",
+          "amount": "132.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "23.76",
+          "amount": "23.76"
+        }
+      ],
+      "total": "698.01"
+    },
+    {
+      "number": "RTS-WO-770521",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "8743 South Meadow Parkway",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90013"
+      },
+      "model": "NH2700CE",
+      "assetTag": null,
+      "callReceived": "2026-10-19T08:44",
+      "arrived": "2026-10-19T10:30",
+      "departed": "2026-10-19T11:56",
+      "technician": "T. Lindqvist #2214",
+      "description": "Card reader read errors (EMV); replaced motorized card reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.38",
+          "amount": "39.38"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "58.38",
+          "amount": "58.38"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "932.24"
+    },
+    {
+      "number": "RTS-WO-771304",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2450 N Maple Hwy",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89103"
+      },
+      "model": "NH2700CE",
+      "assetTag": null,
+      "callReceived": "2026-10-18T14:44",
+      "arrived": "2026-10-19T10:50",
+      "departed": "2026-10-19T11:44",
+      "technician": "C. Moreno #2231",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "213.50"
+    },
+    {
+      "number": "RTS-WO-771068",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "4903 Elm Avenue",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60617"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-19T09:09",
+      "arrived": "2026-10-19T12:00",
+      "departed": "2026-10-19T13:57",
+      "technician": "F. Adeyemi #2288",
+      "description": "VANDALISM: screen cracked by impact; replaced LCD and privacy filter",
+      "damage": "VANDALISM",
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "52.50",
+          "amount": "52.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "53.63",
+          "amount": "53.63"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCD-15-HB 15in high-bright LCD",
+          "charge": "part",
+          "partNumber": "LCD-15-HB",
+          "qty": "1",
+          "rate": "688.00",
+          "amount": "688.00"
+        },
+        {
+          "description": "PRV-FLT-15 Privacy filter 15in",
+          "charge": "part",
+          "partNumber": "PRV-FLT-15",
+          "qty": "1",
+          "rate": "62.00",
+          "amount": "62.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "135.00",
+          "amount": "135.00"
+        }
+      ],
+      "total": "1304.63"
+    },
+    {
+      "number": "RTS-WO-771380",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "7180 Jefferson Dr",
+        "city": "Seattle",
+        "state": "WA",
+        "zip": "98194"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-19T14:37",
+      "arrived": "2026-10-20T09:50",
+      "departed": "2026-10-20T11:52",
+      "technician": "G. Sullivan #2270",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.50",
+          "rate": "105.00",
+          "amount": "262.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 10% (WA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "35.75",
+          "amount": "35.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "1040.13"
+    },
+    {
+      "number": "RTS-WO-771188",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6502 E Walnut Rd",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90098"
+      },
+      "model": "1700W",
+      "assetTag": null,
+      "callReceived": "2026-10-19T13:15",
+      "arrived": "2026-10-20T11:50",
+      "departed": "2026-10-20T13:34",
+      "technician": "C. Moreno #2231",
+      "description": "PIN pad unresponsive; replaced encrypting PIN pad and loaded keys",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "61.00",
+          "amount": "61.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "EPP-V6 Encrypting PIN pad",
+          "charge": "part",
+          "partNumber": "EPP-V6",
+          "qty": "1",
+          "rate": "541.00",
+          "amount": "541.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "97.38",
+          "amount": "97.38"
+        }
+      ],
+      "total": "1012.88"
+    },
+    {
+      "number": "RTS-WO-770762",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2196 Liberty Rd",
+        "city": "Rockford",
+        "state": "IL",
+        "zip": "61132"
+      },
+      "model": "G-2500",
+      "assetTag": null,
+      "callReceived": "2026-10-19T14:48",
+      "arrived": "2026-10-20T14:00",
+      "departed": "2026-10-20T14:49",
+      "technician": "N. Castillo #2256",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "37.50",
+          "amount": "37.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "296.00"
+    },
+    {
+      "number": "RTS-WO-770998",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Emergency (2-hr)",
+      "poNumber": "KAS-PO-48758",
+      "site": {
+        "street": "2448 S Cedar Ln",
+        "city": "Peoria",
+        "state": "IL",
+        "zip": "61602"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-21T08:31",
+      "arrived": "2026-10-21T09:10",
+      "departed": "2026-10-21T12:41",
+      "technician": "C. Moreno #2231",
+      "description": "ATTEMPTED BURGLARY: pry damage to safe door; replaced combination lock and handle",
+      "damage": "ATTEMPTED BURGLARY",
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "4.00",
+          "rate": "105.00",
+          "amount": "420.00"
+        },
+        {
+          "description": "Emergency (2-hr) premium 50% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "210.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 2 (emergency 1.5x)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "210.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "126.00",
+          "amount": "126.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCK-CMB-E Electronic combination lock",
+          "charge": "part",
+          "partNumber": "LCK-CMB-E",
+          "qty": "1",
+          "rate": "726.00",
+          "amount": "726.00"
+        },
+        {
+          "description": "SAF-HDL Safe door handle",
+          "charge": "part",
+          "partNumber": "SAF-HDL",
+          "qty": "1",
+          "rate": "88.00",
+          "amount": "88.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "146.52",
+          "amount": "146.52"
+        }
+      ],
+      "total": "1935.02"
+    },
+    {
+      "number": "RTS-WO-770614",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "4686 Lamar Road",
+        "city": "Oakland",
+        "state": "CA",
+        "zip": "94640"
+      },
+      "model": "G2500",
+      "assetTag": null,
+      "callReceived": "2026-10-21T09:54",
+      "arrived": "2026-10-21T12:00",
+      "departed": "2026-10-21T13:32",
+      "technician": "P. Yamamoto #2263",
+      "description": "SKIMMER removed from card slot; reported to client, replaced card reader and bezel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "52.50",
+          "amount": "52.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "71.50",
+          "amount": "71.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "BZL-CR Card reader bezel",
+          "charge": "part",
+          "partNumber": "BZL-CR",
+          "qty": "1",
+          "rate": "74.00",
+          "amount": "74.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "100.80",
+          "amount": "100.80"
+        }
+      ],
+      "total": "1098.30"
+    },
+    {
+      "number": "RTS-WO-771014",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "9717 East Market Parkway",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90058"
+      },
+      "model": "MoniMax 7600",
+      "assetTag": null,
+      "callReceived": "2026-10-20T19:36",
+      "arrived": "2026-10-21T13:10",
+      "departed": "2026-10-21T14:27",
+      "technician": "B. Haddad #2240",
+      "description": "Receipt printer fault; replaced thermal printer head assembly",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "50.50",
+          "amount": "50.50"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "RP-THM-80 Thermal receipt printer",
+          "charge": "part",
+          "partNumber": "RP-THM-80",
+          "qty": "1",
+          "rate": "392.00",
+          "amount": "392.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "70.56",
+          "amount": "70.56"
+        }
+      ],
+      "total": "774.06"
+    },
+    {
+      "number": "RTS-WO-770673",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "7815 Park Hwy",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77089"
+      },
+      "model": "Halo II",
+      "assetTag": null,
+      "callReceived": "2026-10-21T11:31",
+      "arrived": "2026-10-21T14:20",
+      "departed": "2026-10-21T14:51",
+      "technician": "F. Adeyemi #2288",
+      "description": "UPS battery failed self-test; replaced battery",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "26.25",
+          "amount": "26.25"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "UPS-BAT-12 UPS replacement battery",
+          "charge": "part",
+          "partNumber": "UPS-BAT-12",
+          "qty": "1",
+          "rate": "96.00",
+          "amount": "96.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "17.28",
+          "amount": "17.28"
+        }
+      ],
+      "total": "393.03"
+    },
+    {
+      "number": "RTS-WO-770386",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "4313 Madison Street",
+        "city": "Colorado Springs",
+        "state": "CO",
+        "zip": "80949"
+      },
+      "model": "2700CE",
+      "assetTag": null,
+      "callReceived": "2026-10-20T10:43",
+      "arrived": "2026-10-21T15:40",
+      "departed": "2026-10-21T17:31",
+      "technician": "B. Haddad #2240",
+      "description": "Display blank / flicker; replaced 15in LCD panel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCD-15-HB 15in high-bright LCD",
+          "charge": "part",
+          "partNumber": "LCD-15-HB",
+          "qty": "1",
+          "rate": "688.00",
+          "amount": "688.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "123.84",
+          "amount": "123.84"
+        }
+      ],
+      "total": "1170.34"
+    },
+    {
+      "number": "RTS-WO-771425",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "4686 Lamar Road",
+        "city": "Oakland",
+        "state": "CA",
+        "zip": "94640"
+      },
+      "model": "G-2500",
+      "assetTag": null,
+      "callReceived": "2026-10-22T08:06",
+      "arrived": "2026-10-23T10:40",
+      "departed": "2026-10-23T11:59",
+      "technician": "E. Ramirez #2207",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "41.00",
+          "amount": "41.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "254.50"
+    },
+    {
+      "number": "RTS-WO-771482",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6689 Jefferson Blvd",
+        "city": "Tucson",
+        "state": "AZ",
+        "zip": "85736"
+      },
+      "model": "SS22e",
+      "assetTag": null,
+      "callReceived": "2026-10-22T16:15",
+      "arrived": "2026-10-23T15:10",
+      "departed": "2026-10-23T16:26",
+      "technician": "C. Moreno #2231",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Financial class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "165.00",
+          "amount": "165.00"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "313.50"
+    },
+    {
+      "number": "RTS-WO-771160",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "5977 Fairview Way",
+        "city": "Reno",
+        "state": "NV",
+        "zip": "89519"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-22T23:05",
+      "arrived": "2026-10-23T23:25",
+      "departed": "2026-10-23T23:43",
+      "technician": "B. Haddad #2240",
+      "description": "Receipt paper out / printer reset; replenished paper",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - After-hours (1.35x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "141.75",
+          "amount": "141.75"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "PPR-CS-12 Thermal paper, case of 12",
+          "charge": "part",
+          "partNumber": "PPR-CS-12",
+          "qty": "1",
+          "rate": "48.00",
+          "amount": "48.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.64",
+          "amount": "8.64"
+        }
+      ],
+      "total": "356.89"
+    },
+    {
+      "number": "RTS-WO-771081",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8101 East Washington Drive",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89177"
+      },
+      "model": "2700CE",
+      "assetTag": null,
+      "callReceived": "2026-10-23T12:56",
+      "arrived": "2026-10-24T08:50",
+      "departed": "2026-10-24T09:24",
+      "technician": "C. Moreno #2231",
+      "description": "UPS battery failed self-test; replaced battery",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "157.50",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "UPS-BAT-12 UPS replacement battery",
+          "charge": "part",
+          "partNumber": "UPS-BAT-12",
+          "qty": "1",
+          "rate": "96.00",
+          "amount": "96.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "17.28",
+          "amount": "17.28"
+        }
+      ],
+      "total": "374.28"
+    },
+    {
+      "number": "RTS-WO-770474",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "3660 Liberty Boulevard",
+        "city": "Lubbock",
+        "state": "TX",
+        "zip": "79432"
+      },
+      "model": "1700-W",
+      "assetTag": null,
+      "callReceived": "2026-10-24T13:48",
+      "arrived": "2026-10-24T15:10",
+      "departed": "2026-10-24T16:09",
+      "technician": "E. Ramirez #2207",
+      "description": "Receipt printer fault; replaced thermal printer head assembly",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "157.50",
+          "amount": "157.50"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.38",
+          "amount": "39.38"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "RP-THM-80 Thermal receipt printer",
+          "charge": "part",
+          "partNumber": "RP-THM-80",
+          "qty": "1",
+          "rate": "392.00",
+          "amount": "392.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "70.56",
+          "amount": "70.56"
+        }
+      ],
+      "total": "807.94"
+    },
+    {
+      "number": "RTS-WO-771807",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "6007 Mill Parkway",
+        "city": "San Antonio",
+        "state": "TX",
+        "zip": "78224"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-10-25T15:43",
+      "arrived": "2026-10-26T12:20",
+      "departed": "2026-10-26T13:21",
+      "technician": "E. Ramirez #2207",
+      "description": "Application/firmware update and XFS reload after OS fault",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "261.00"
+    },
+    {
+      "number": "RTS-WO-770843",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "1856 Sunset Ln",
+        "city": "San Diego",
+        "state": "CA",
+        "zip": "92103"
+      },
+      "model": "Force",
+      "assetTag": null,
+      "callReceived": "2026-10-25T11:16",
+      "arrived": "2026-10-26T15:40",
+      "departed": "2026-10-26T17:21",
+      "technician": "E. Ramirez #2207",
+      "description": "SKIMMER removed from card slot; reported to client, replaced card reader and bezel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "61.00",
+          "amount": "61.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "BZL-CR Card reader bezel",
+          "charge": "part",
+          "partNumber": "BZL-CR",
+          "qty": "1",
+          "rate": "74.00",
+          "amount": "74.00"
+        },
+        {
+          "description": "Parts handling 20%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "112.00",
+          "amount": "112.00"
+        }
+      ],
+      "total": "1046.50"
+    },
+    {
+      "number": "RTS-WO-770793",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "7264 Cypress Pkwy",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77073"
+      },
+      "model": "MoniMax 7600",
+      "assetTag": null,
+      "callReceived": "2026-10-27T06:53",
+      "arrived": "2026-10-27T09:00",
+      "departed": "2026-10-27T10:11",
+      "technician": "P. Yamamoto #2263",
+      "description": "Card reader read errors (EMV); replaced motorized card reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "105.00",
+          "amount": "157.50"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "39.38",
+          "amount": "39.38"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "873.86"
+    },
+    {
+      "number": "RTS-WO-770823",
+      "kind": "cancelled",
+      "kindText": "Cancelled Dispatch",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "3501 Lamar St",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77078"
+      },
+      "model": "MX7600",
+      "assetTag": null,
+      "callReceived": "2026-10-26T12:57",
+      "arrived": "2026-10-27T13:30",
+      "departed": "2026-10-27T13:30",
+      "technician": "P. Yamamoto #2263",
+      "description": "Dispatch cancelled by caller after technician en route",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Trip charge Zone 1 (dispatch cancelled en route)",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "103.50"
+    },
+    {
+      "number": "RTS-WO-770945",
+      "kind": "pm",
+      "kindText": "Preventive Maint.",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "9310 Union Street",
+        "city": "Los Angeles",
+        "state": "CA",
+        "zip": "90065"
+      },
+      "model": "G-2500",
+      "assetTag": null,
+      "callReceived": "2026-10-29T08:18",
+      "arrived": "2026-10-30T13:30",
+      "departed": "2026-10-30T14:49",
+      "technician": "G. Sullivan #2270",
+      "description": "Scheduled preventive maintenance: clean/inspect dispenser, card reader, printer, sensors; test transactions",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Preventive maintenance - Retail class (incl. 2.0 hr)",
+          "charge": "flat",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "110.00",
+          "amount": "110.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 20% (CA)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "41.00",
+          "amount": "41.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        }
+      ],
+      "total": "254.50"
+    },
+    {
+      "number": "RTS-WO-771123",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "2644 W Church Hwy",
+        "city": "Las Vegas",
+        "state": "NV",
+        "zip": "89114"
+      },
+      "model": "MX-8800",
+      "assetTag": null,
+      "callReceived": "2026-10-29T08:25",
+      "arrived": "2026-10-30T13:30",
+      "departed": "2026-10-30T14:26",
+      "technician": "B. Haddad #2240",
+      "description": "Envelope/cheque depository jam; cleared and replaced feed rollers",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.00",
+          "rate": "105.00",
+          "amount": "105.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "DEP-RLR-3 Depository roller set",
+          "charge": "part",
+          "partNumber": "DEP-RLR-3",
+          "qty": "1",
+          "rate": "132.00",
+          "amount": "132.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "23.76",
+          "amount": "23.76"
+        }
+      ],
+      "total": "364.26"
+    },
+    {
+      "number": "RTS-WO-770784",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "855 Spring Way",
+        "city": "Chicago",
+        "state": "IL",
+        "zip": "60648"
+      },
+      "model": "DN Series 200",
+      "assetTag": null,
+      "callReceived": "2026-10-29T14:39",
+      "arrived": "2026-10-30T14:30",
+      "departed": "2026-10-30T16:09",
+      "technician": "B. Haddad #2240",
+      "description": "LIQUID INTRUSION in card reader (beverage); replaced reader",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Standard hours",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "2.00",
+          "rate": "105.00",
+          "amount": "210.00"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (IL)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "45.75",
+          "amount": "45.75"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "87.48",
+          "amount": "87.48"
+        }
+      ],
+      "total": "932.73"
+    },
+    {
+      "number": "RTS-WO-771343",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Same-Day (4-hr)",
+      "poNumber": null,
+      "site": {
+        "street": "8647 North Spring Street",
+        "city": "Lubbock",
+        "state": "TX",
+        "zip": "79483"
+      },
+      "model": "SS87",
+      "assetTag": null,
+      "callReceived": "2026-10-30T16:42",
+      "arrived": "2026-10-30T20:15",
+      "departed": "2026-10-30T21:22",
+      "technician": "B. Haddad #2240",
+      "description": "Envelope/cheque depository jam; cleared and replaced feed rollers",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - After-hours (1.35x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "141.75",
+          "amount": "212.63"
+        },
+        {
+          "description": "Same-Day (4-hr) premium 25% of labor",
+          "charge": "premium",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "53.16",
+          "amount": "53.16"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "DEP-RLR-3 Depository roller set",
+          "charge": "part",
+          "partNumber": "DEP-RLR-3",
+          "qty": "1",
+          "rate": "132.00",
+          "amount": "132.00"
+        },
+        {
+          "description": "Prevailing wage adj. 15% (TX)",
+          "charge": "uplift",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "60.87",
+          "amount": "60.87"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "23.76",
+          "amount": "23.76"
+        }
+      ],
+      "total": "630.92"
+    },
+    {
+      "number": "RTS-WO-771537",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8682 Washington Rd",
+        "city": "Houston",
+        "state": "TX",
+        "zip": "77029"
+      },
+      "model": "DN250V",
+      "assetTag": null,
+      "callReceived": "2026-10-30T03:32",
+      "arrived": "2026-10-31T08:10",
+      "departed": "2026-10-31T09:37",
+      "technician": "F. Adeyemi #2288",
+      "description": "VANDALISM: screen cracked by impact; replaced LCD and privacy filter",
+      "damage": "VANDALISM",
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "157.50",
+          "amount": "236.25"
+        },
+        {
+          "description": "Trip charge Zone 1",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "95.00",
+          "amount": "95.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "LCD-15-HB 15in high-bright LCD",
+          "charge": "part",
+          "partNumber": "LCD-15-HB",
+          "qty": "1",
+          "rate": "688.00",
+          "amount": "688.00"
+        },
+        {
+          "description": "PRV-FLT-15 Privacy filter 15in",
+          "charge": "part",
+          "partNumber": "PRV-FLT-15",
+          "qty": "1",
+          "rate": "62.00",
+          "amount": "62.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "135.00",
+          "amount": "135.00"
+        }
+      ],
+      "total": "1224.75"
+    },
+    {
+      "number": "RTS-WO-770447",
+      "kind": "repair",
+      "kindText": "Corrective Repair",
+      "responseLevel": "Standard",
+      "poNumber": null,
+      "site": {
+        "street": "8846 North Harbor Avenue",
+        "city": "Colorado Springs",
+        "state": "CO",
+        "zip": "80920"
+      },
+      "model": "C-4000",
+      "assetTag": null,
+      "callReceived": "2026-10-30T11:09",
+      "arrived": "2026-10-31T10:40",
+      "departed": "2026-10-31T12:08",
+      "technician": "F. Adeyemi #2288",
+      "description": "SKIMMER removed from card slot; reported to client, replaced card reader and bezel",
+      "damage": null,
+      "lines": [
+        {
+          "description": "Labor - Weekend (1.5x)",
+          "charge": "labor",
+          "partNumber": null,
+          "qty": "1.50",
+          "rate": "157.50",
+          "amount": "236.25"
+        },
+        {
+          "description": "Trip charge Zone 2",
+          "charge": "trip",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "140.00",
+          "amount": "140.00"
+        },
+        {
+          "description": "Fuel surcharge",
+          "charge": "fee",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "8.50",
+          "amount": "8.50"
+        },
+        {
+          "description": "CR-EMV-MTR Motorized EMV card reader",
+          "charge": "part",
+          "partNumber": "CR-EMV-MTR",
+          "qty": "1",
+          "rate": "486.00",
+          "amount": "486.00"
+        },
+        {
+          "description": "BZL-CR Card reader bezel",
+          "charge": "part",
+          "partNumber": "BZL-CR",
+          "qty": "1",
+          "rate": "74.00",
+          "amount": "74.00"
+        },
+        {
+          "description": "Parts handling 18%",
+          "charge": "handling",
+          "partNumber": null,
+          "qty": "1",
+          "rate": "100.80",
+          "amount": "100.80"
+        }
+      ],
+      "total": "1045.55"
+    }
+  ],
+  "sources": []
+}

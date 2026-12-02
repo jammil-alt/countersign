@@ -8,6 +8,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decideLine } from "./catalog/match";
 import { mergeItems } from "./catalog/merge";
+import { contractTerms, saveContractAddingItems, vendorContracts } from "./contracts/store";
+import { ContractSaveInput } from "./contracts/tools";
+import { contractOn } from "./pricing/contract";
 import { backfillFromBills } from "./purchasing/backfill";
 import { requestsCsv, requestsReport } from "./purchasing/report";
 // P-9
@@ -70,8 +73,11 @@ export const MATERIALS_REPORTS: Readonly<Record<string, PackReportHandler>> = {
         .where(and(eq(vendor.id, vendorId), eq(vendor.tenantId, tenantId)))
         .limit(1);
       if (!v) return null;
+      // 0110: the contract in effect today, with its terms, beside the vendor's items.
+      const contracts = await vendorContracts(tx, tenantId, vendorId);
       return {
         vendor: v,
+        contract: contractOn(contracts, new Date().toISOString().slice(0, 10)),
         items: await vendorCatalog(tx, tenantId, vendorId, { includeDiscontinued: true }),
       };
     },
@@ -231,6 +237,31 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
             { userId: ctx.userId },
           );
           return { item: vendorItemView(item) };
+        }),
+      ),
+  },
+  // §1.256: a person saves a vendor's contract (the reading's or typed JSON) in the back office,
+  // its service items added to the master list where none is known. Loads a contract into a client
+  // (the Sandbox's test contracts too).
+  "contract-save": {
+    input: ContractSaveInput,
+    run: (db, ctx) =>
+      vendorRefusal(() =>
+        withTenant(db, ctx.tenantId, async (tx) => {
+          const saved = await saveContractAddingItems(tx, {
+            ...(ctx.input as z.infer<typeof ContractSaveInput>),
+            tenantId: ctx.tenantId,
+            by: { userId: ctx.userId },
+          });
+          return {
+            contract: contractTerms(saved.contract),
+            vendorId: saved.vendorId,
+            vendorName: saved.vendorName,
+            vendorCreated: saved.vendorCreated,
+            itemsAdded: saved.itemsAdded,
+            unmatchedRateItems: saved.unmatchedRateItems,
+            prices: saved.prices,
+          };
         }),
       ),
   },

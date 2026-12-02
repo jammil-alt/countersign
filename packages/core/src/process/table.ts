@@ -118,7 +118,7 @@ export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
     name: "format",
     label: "File type",
     type: "text",
-    description: "csv or xlsx.",
+    description: "csv, xlsx, or json (the rows as they are, nested fields and all).",
     default: "csv",
   },
   {
@@ -133,6 +133,15 @@ export const WRITE_TABLE_PARAMETERS: readonly SkillParameter[] = [
     label: "Sheet name",
     type: "text",
     description: "For an .xlsx file. Empty: Sheet1.",
+    default: "",
+  },
+  // §1.256 (owner, 2026-12-02): a billing CSV sorted by client.
+  {
+    name: "sort",
+    label: "Sort by",
+    type: "text",
+    description:
+      'Fields to sort the rows by, comma between, each "desc" for largest first: clientId, serviceDate. Empty: the order the rows come in.',
     default: "",
   },
 ];

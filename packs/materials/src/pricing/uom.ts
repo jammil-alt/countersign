@@ -76,7 +76,7 @@ const SPELLINGS: Record<string, string> = {
 };
 
 /** The units a rate is billed in, kept as an `other` item's standard unit when its line states one. */
-const RATE_UOMS: ReadonlySet<StandardUom> = new Set(["day", "hour", "month", "load"]);
+export const RATE_UOMS: ReadonlySet<StandardUom> = new Set(["day", "hour", "month", "load"]);
 
 // DECISION: an `other` item (freight, fees, rentals, services) has no unit in its description to
 // read, so the unit its first line was billed in decides: a day, an hour, a month or a load is kept

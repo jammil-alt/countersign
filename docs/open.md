@@ -115,6 +115,30 @@ Next:
   - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
   - Vendor manager: the person-decision title lists every possible reason, not the actual one.
   - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
+- [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
+  (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
+  waits on #890 (migration 0110) and #891 reaching staging (`docs/plan.md` §1.253).
+- [ ] **Rate rules on flat invoices** [code]: an invoice not read by work order still takes its
+  conditions from each line's wording; a premium billed as its own line is checked only on work-order
+  invoices (`docs/plan.md` §1.254, §1.255).
+- [ ] **The Invoice review and Billing agents** [check]: built in the Sandbox on staging (2026-12-02;
+  Billing live v4 on the owner's asset register, priced by its maintenance plans; Invoice review
+  draft v2), Redline's and Cobalt's contracts loaded. Left: connect Google Sheets in the Sandbox,
+  pick the "Mock Asset Registrar" sheet and bind the connection to Billing [owner, then us]; tag the
+  vendor contacts who email invoices `ap-invoices` and the staff who email work orders `billing`;
+  try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
+- [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
+  invoice, a site's same-model ATMs that bill differently go to a person; ask the vendor for the tag
+  or serial, or decide a default (§1.256).
+- [ ] **Asset lists over 1,000 rows** [code]: Google Sheets reads 1,000 rows a call; a longer list
+  needs reading in ranges before Match to a table (§1.256).
+- [ ] **A service contract's items need master items** [code]: its prices save only onto master items,
+  so the agent hands the unplaced rows to the Master item manager, then saves again (§1.255).
+- [ ] **Read a service invoice on the live model** [check]: the 20-page test invoice is about 30,000
+  output tokens in one call; try it on staging and split by pages if it runs long (§1.255).
+- [ ] **Service lines reach the master list** [check]: the catalog's own rules are for millwork, so a
+  service line ("Labor weekend") is placed by a person or the Master item manager the first time; try
+  it with the owner's field-service contract on staging (§1.254).
 - [ ] **Clickable things look clickable in the phone and desktop apps** [code]: the web app's
   pass is `docs/plan.md` §1.251; `apps/mobile` and `apps/desktop` were not scrubbed, and their
   Desk shows no item summaries yet.
@@ -711,6 +735,16 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
+  semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
+- **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
+  delivery later than the contract's lead time is a claim, but needs the order and receipt dates.
+- **Remind before a contract renews or its notice period starts** (2026-12-01, contract analysis):
+  auto-renewing contracts are easy to miss.
+- **Hold a price list import to the contract's price hold and yearly increase cap** (2026-12-01,
+  contract analysis): an increase past the cap would be caught before it is paid.
+- **Check expenses and call-out minimums on labor invoices** (2026-12-01, contract analysis):
+  needs invoice lines read as expenses or visits first.
 - **Store each RFQ's lines and delivery date as columns** (2026-12-01, #862): today the lines are
   worked out again from vendor history, and a lead time taken from a date drifts if compare runs
   days after the quote.
