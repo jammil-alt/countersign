@@ -209,7 +209,9 @@ export function conversationEngine(deps: ConverseDeps): ConversationEngine {
       if (!there) {
         const started = await port.start(
           { ...base, input: req.talk.input, approval },
-          { perMessage: req.messages.later === "required" },
+          // A person already in another conversation: it waits its turn, as a v4 step (the
+          // executor calls again after the wait, and it starts once they are free).
+          { perMessage: req.messages.later === "required", queueWhenBusy: true },
         );
         return told(progressOf(started, now()));
       }

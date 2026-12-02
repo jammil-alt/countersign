@@ -338,8 +338,13 @@ export interface ConversePort {
   /**
    * R7: `perMessage` makes every message after the first wait for its own signature (a v4 step's
    * `messages.later: required`), on top of the person's autonomy and the agent's stage.
+   * `queueWhenBusy`: a person already in another reach-out or conversation makes it wait and try
+   * again (`QUEUE_RETRY`) rather than refuse; the caller calls `start` again after the wait.
    */
-  start(req: SkillStepRequest, options?: { perMessage?: boolean }): Promise<StepOutcome>;
+  start(
+    req: SkillStepRequest,
+    options?: { perMessage?: boolean; queueWhenBusy?: boolean },
+  ): Promise<StepOutcome>;
   resume(req: ResumeRequest): Promise<StepOutcome>;
   waitDone(req: WaitRequest): Promise<boolean>;
   afterWait(req: WaitRequest & { timedOut: boolean }): Promise<StepOutcome>;
@@ -1130,11 +1135,7 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         for (const c of candidates) {
           // One at a time per person (§1.66): no other open reach-out or conversation to them.
           if (await busyWith(tx, info.tenantId, c.id)) {
-            refusal ??= {
-              who: c,
-              reason: "already waiting on them: another reach-out or conversation is open",
-              outcome: "not_allowed",
-            };
+            refusal ??= { who: c, reason: BUSY, outcome: "not_allowed" };
             continue;
           }
           const plan = planReachOut({
@@ -1251,6 +1252,9 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         };
       });
 
+      if (started.kind === "refused" && started.reason === BUSY && options.queueWhenBusy) {
+        return queued(key);
+      }
       if (started.kind === "refused") {
         return {
           kind: "done",
@@ -1466,15 +1470,12 @@ export function conversePort(deps: ConverseDeps): ConversePort {
           .returning();
         return withItem ?? row;
       });
+      if (made === "busy" && options.queueWhenBusy) return queued(key);
       if (made === "busy") {
         return {
           kind: "done",
           output: {
-            ...refusedOutput(
-              input,
-              { id: setup.contactId, name: setup.contactName },
-              "already waiting on them: another reach-out or conversation is open",
-            ),
+            ...refusedOutput(input, { id: setup.contactId, name: setup.contactName }, BUSY),
             costUsd: r.costUsd,
           },
         };
@@ -1721,6 +1722,28 @@ export const CONVERSE_HANDOVER_SUBJECT = "conversation_handover";
  * (held to the end of `tx`): one at a time per person (§1.66). `except` is a conversation's own
  * subject.
  */
+const BUSY = "already waiting on them: another reach-out or conversation is open";
+
+/**
+ * AP tests, 2026-12-02: a second run's conversation with someone already in one waited on nobody:
+ * it was refused, and a step that goes on after an error dropped its question. It waits instead,
+ * and tries again after `QUEUE_RETRY`, until the other one ends (or the step's deadline passes).
+ */
+// DECISION: it checks again every 15 minutes rather than being woken when the other ends: the
+// other conversation's run is the only one its end wakes, and a check is one query.
+export const QUEUE_RETRY = "15 minutes";
+
+function queued(key: string): StepOutcome {
+  return {
+    kind: "waiting",
+    wait: {
+      eventType: `converse-queued-${key}`,
+      timeout: QUEUE_RETRY,
+      state: { converse: { key, queued: true } },
+    },
+  };
+}
+
 async function busyWith(
   tx: Tx,
   tenantId: string,
