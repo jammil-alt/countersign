@@ -1490,7 +1490,11 @@ be disabled, as in `db:purge-client`.
   protection, CodeQL Default setup off (we run `codeql.yml`), and the ruleset "Protect main": a pull
   request, the checks `checks / check`, `checks / static` and `analyze`, no force pushes or
   deletion, admin bypass.
-- Neon, project `mezonas` (Launch): History window 7 days (Settings → Postgres).
+- Neon, project `mezonas` (Launch): History window 7 days (Settings → Postgres). Both computes
+  (`main` and `staging`, Computes → Edit) autoscale from 0.25 to 1 CU, scale to zero after 5
+  minutes (2026-12-02). They were fixed at 1 CU, which billed about $150 a month while using about
+  0.02 vCPU. Scale to zero never happens in practice: Hyperdrive keeps idle connections open, so
+  the floor is what each compute costs. Raise the maximum, not the minimum, if one needs more.
 
 ## 1.3 People: joining and leaving (access control)
 
