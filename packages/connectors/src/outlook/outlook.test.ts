@@ -62,6 +62,10 @@ function services(opts: { agreed?: boolean; forwarding?: string | null } = {}) {
     async deliverTo() {
       return null;
     },
+    // Owner, 2026-12-02: no reply tag of its own here (apps/api's reply tests cover it).
+    async plainReplyTag() {
+      return null;
+    },
     async checkSend({ to }) {
       if (to !== "maria@proveedor.example") return { ok: false, message: "not a contact" };
       return opts.agreed === false

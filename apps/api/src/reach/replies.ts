@@ -401,8 +401,9 @@ export async function receiveReachOutReply(
       : [await reachOutByReference(tx, target.tenantId, mail.from, parsed)];
     if (!tagged && byReference) return target.form === "untagged" ? null : [];
     if (!tagged) {
-      // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; its reply
-      // from where it went is the contact's (./sandbox-replies.ts). Answers no reach-out.
+      // Owner, 2026-11-29: in the Sandbox, the tag may be a redirected plain send's; owner,
+      // 2026-12-02: anywhere, a plain send's as addressed. Its reply from where it went is the
+      // contact's (./sandbox-replies.ts). Answers no reach-out.
       if (target.form === "reply" && target.tag) {
         const plain = await receiveRedirectedPlainReply(tx, {
           tenantId: target.tenantId,
