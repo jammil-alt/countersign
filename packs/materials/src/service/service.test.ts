@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { closeDb, createDb, type Db } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { contractGet, contractSave } from "../contracts/tools";
+import { MATERIALS_ACTIONS } from "../api";
+import { ContractSaveInput, contractGet, contractSave } from "../contracts/tools";
 import { catalogItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { packToolContext } from "../tools";
@@ -115,5 +116,30 @@ describe.skipIf(!online)("the work-order check (database)", () => {
     expect(out.body).toContain(
       "- RTS-WO-771343 bills $60.87 prevailing wage in TX, which has none ($60.87).",
     );
+  });
+
+  it("loads a contract in the back office, adding its service items to the master list", async () => {
+    const B = await insertShop(t.db, "Keystone (second)");
+    const out = (await MATERIALS_ACTIONS["contract-save"]?.run(db, {
+      tenantId: B.tenantId,
+      userId: B.userId,
+      input: ContractSaveInput.parse(fixture("RTS-KAS-0425.contract.json")),
+    } as never)) as {
+      itemsAdded: number;
+      prices: { created: number; unplaced: number };
+      unmatchedRateItems: string[];
+    };
+    expect(out).toMatchObject({
+      itemsAdded: 6,
+      prices: { created: 6, unplaced: 0 },
+      unmatchedRateItems: [],
+    });
+    // Saved again: the same master items, nothing added.
+    const again = (await MATERIALS_ACTIONS["contract-save"]?.run(db, {
+      tenantId: B.tenantId,
+      userId: B.userId,
+      input: ContractSaveInput.parse(fixture("RTS-KAS-0425.contract.json")),
+    } as never)) as { itemsAdded: number; prices: { updated: number } };
+    expect(again).toMatchObject({ itemsAdded: 0, prices: { updated: 6 } });
   });
 });

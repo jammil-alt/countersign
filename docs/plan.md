@@ -6415,6 +6415,7 @@ The pieces for the owner's two agents (Invoice review, Billing), built before th
 | Write table sorts | A `sort` parameter (fields, comma between, `desc` for largest first; numbers as numbers, missing last, stable). Reshape still doesn't sort (owner, 2026-11-11). // DECISION |
 | For the vendor | Check a service invoice also answers `accepted`, `rejected` and `held` and `vendorSubject`/`vendorBody`: each disputed amount by work order with the contract's reason. |
 | The reading | Work orders gain `manufacturer` and `serial` when printed. |
+| Loading a contract | The back office's `contract-save` pack action (operator, audited): a contract as Read a vendor contract gives it (or typed), saved; an item no master item is known for is added as an `other` item by its name and unit, then saved again. Only a person's save adds master items; an agent's still lists unplaced rows for the Master item manager. Loads the owner's test contracts into the Sandbox. // DECISION |
 | Together | `packs/materials/src/service/chain.test.ts`: the test invoice checked, its answer through JSON, matched to an asset list written another way (Parkway for Pkwy, MX8800 for MX-8800), 75 of 76 matched and the one off the list named, priced, and written as a CSV sorted by customer. |
 
 ### 1.255 Service invoices by work order: the work-order check (owner, 2026-12-01; in migration 0110)

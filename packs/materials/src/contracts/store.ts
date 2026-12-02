@@ -8,7 +8,10 @@ import { findOrCreateVendor, findVendor } from "@countersign/connectors";
 import { dec, toNumeric } from "@countersign/core";
 import { type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { createItem } from "../catalog/store";
 import type { ContractPrice } from "../pricing/contract";
+import { RATE_UOMS, readUom } from "../pricing/uom";
+import type { StandardUom } from "../schema";
 import {
   type ExpenseTerm,
   type FreightTerm,
@@ -365,4 +368,49 @@ export async function saveContract(tx: Tx, input: SaveContractInput): Promise<Sa
     vendorCreated,
     prices,
   };
+}
+
+/**
+ * §1.256: a person's save of a contract in the back office (the "contract-save" action): as
+ * `saveContract`, and an item no master item is known for is added to the master list first, as
+ * an `other` item by its name, in its unit when it is per hour, day, month or load (a service
+ * contract's labor, trips and fees), then the contract saved again with it. A master item with the
+ * same name is the one used (`createItem` keeps one per key).
+ */
+// DECISION: only a person's save adds master items (the audit row names them); an agent's save
+// lists unplaced rows for the Master item manager, as before.
+export async function saveContractAddingItems(
+  tx: Tx,
+  input: SaveContractInput & { by: { userId: string } },
+): Promise<SavedContract & { itemsAdded: number }> {
+  const first = await saveContract(tx, input);
+  const unplaced = first.prices.rows.filter((r) => r.outcome === "unplaced");
+  if (unplaced.length === 0) return { ...first, itemsAdded: 0 };
+  const items = [...input.items];
+  let added = 0;
+  for (const r of unplaced) {
+    const row = items[r.rowNo - 1];
+    const name = (row?.name ?? row?.description ?? "").trim();
+    if (!row || !name) continue;
+    const unit = readUom(row.vendorUom) as StandardUom | null;
+    const made = await createItem(
+      tx,
+      input.tenantId,
+      {
+        normalized: name.toUpperCase(),
+        category: "other",
+        attributes: { description: name.toLowerCase() },
+        standardUom: unit && RATE_UOMS.has(unit) ? unit : "each",
+        complete: true,
+        missing: [],
+        parsedBy: "rules",
+      },
+      input.by,
+      { vendorNeutral: true },
+    );
+    if (made.created) added++;
+    items[r.rowNo - 1] = { ...row, catalogItemId: made.item.id };
+  }
+  const second = await saveContract(tx, { ...input, items });
+  return { ...second, itemsAdded: added };
 }

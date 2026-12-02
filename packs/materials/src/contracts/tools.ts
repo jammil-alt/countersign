@@ -316,6 +316,20 @@ class RollBack extends Error {
   }
 }
 
+/** What saving a contract takes: the vendor, the signed document, the terms and the items. */
+export const ContractSaveInput = z
+  .object({
+    vendorId: Uuid.optional(),
+    vendorName: z.string().trim().min(1).max(500).optional(),
+    documentId: Uuid.nullable().optional(),
+    contract: ContractIn,
+    items: z.array(ContractItemIn).max(5000).default([]),
+    sources: z.array(z.string().max(100)).max(50).optional(),
+  })
+  .refine((v) => v.vendorId !== undefined || v.vendorName !== undefined, {
+    message: "name the vendor: vendorId or vendorName",
+  });
+
 /** Save to records: a vendor's contract and its agreed prices. */
 export const contractSave = defineTool({
   id: "materials.contract.save",
@@ -329,18 +343,7 @@ export const contractSave = defineTool({
     { kind: "vendor", id: "vendorId", label: "vendorName" },
   ],
   summary: "Saved {{contract.name}}: {{prices.updated}} prices updated, {{prices.created}} added",
-  input: z
-    .object({
-      vendorId: Uuid.optional(),
-      vendorName: z.string().trim().min(1).max(500).optional(),
-      documentId: Uuid.nullable().optional(),
-      contract: ContractIn,
-      items: z.array(ContractItemIn).max(5000).default([]),
-      sources: z.array(z.string().max(100)).max(50).optional(),
-    })
-    .refine((v) => v.vendorId !== undefined || v.vendorName !== undefined, {
-      message: "name the vendor: vendorId or vendorName",
-    }),
+  input: ContractSaveInput,
   output: z.object({
     contract: ContractOut,
     created: z.boolean(),
