@@ -36,7 +36,13 @@ import {
 import { lineArithmetic } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { parseLine, parseNormalized, scorePair } from "../catalog/keys";
+import {
+  notComparable,
+  notComparableReason,
+  parseLine,
+  parseNormalized,
+  scorePair,
+} from "../catalog/keys";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import type { Attributes } from "../catalog/parsers";
 import {
@@ -885,6 +891,15 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
         })),
       });
     };
+    // Owner, 2026-12-02: a charge (freight, a fee, a discount, tax) or a negative line is no goods
+    // we compare: never a master item, a vendor item or a price, whatever was decided for it.
+    const charge =
+      notComparable(line.rawDescription) ??
+      (line.unitPrice && dec(line.unitPrice).lessThan(0) ? "credit" : null);
+    if (charge) {
+      result.lines.push({ ...base, note: notComparableReason(charge) });
+      continue;
+    }
     // A line decided before (a retried step, a re-run) is left as it is; a person's answer is
     // registered over an agent's unsure one.
     const priorItem =

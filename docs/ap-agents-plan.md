@@ -59,9 +59,17 @@ Itemizing a bill into vendor items, master items and prices, account lines inclu
 - **A vendor item matches on its unique id or not at all**: the vendor's SKU, or the QuickBooks
   item when a bill line has one. No near match, no matching on wording. A line with neither goes to
   C and is recorded against its master item with no vendor item.
-- **Every line goes to the master data**, account lines included (freight, fees, services, rent),
-  not only materials, so spend can be analyzed overall (owner, 2026-12-01). Non-material lines
-  fall in the catalog's `other` category, which the model or a person decides.
+- **Goods go to the master data; charges never do** (owner, 2026-12-02, replacing 2026-12-01's
+  "every line"). Freight, delivery, shipping, fuel and other surcharges, fees, discounts, rebates,
+  credits, returns, tax and restocking are never a master item, a vendor item or a price, on an
+  item line or an account line (`notComparable` in `packs/materials/src/catalog/keys.ts`; the bill
+  in QuickBooks still holds them). Other account lines (services, rent, rentals) fall in the
+  catalog's `other` category, which the model or a person decides.
+- **A master item is exact or a commodity** (owner, 2026-12-02). Kinds where one maker's product
+  differs from another's (hinges, slides, plates, Rev-A-Shelf, engineered fasteners, pulls and
+  knobs with a model) are keyed by maker and model; interchangeable kinds (screws, shelf pins,
+  dowels, cam locks, pulls and knobs with no model, finishes and glues) by the attributes that
+  make two the same, the brand kept but not keyed (`packs/materials/src/catalog/parsers.ts`).
 - **The master list is guarded.** Only C creates master items. C matches wherever it can, checks
   for duplicates before it creates, and has every decision confirmed by a second model, with a
   person deciding when the two disagree. Register lines and Backfill from bills are told to list
