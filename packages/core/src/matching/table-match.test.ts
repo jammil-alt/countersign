@@ -105,4 +105,26 @@ describe("matching to a table", () => {
     ]);
     expect(r.unmatched[0]?.candidates).toHaveLength(2);
   });
+
+  // Owner's answer key (2026-12-02): a serial typed with two neighbouring characters swapped is
+  // the same ATM; a site printed with its city only is no address to match by.
+  it("matches a serial with two neighbouring characters swapped, and no further", () => {
+    const city = { street: "", city: "Oakland", state: "CA", zip: "" };
+    const r = matchTable(
+      [
+        wo("WO-9", city, "", { serial: "SN-9918" }),
+        wo("WO-10", city, "", { serial: "SN-9918X" }),
+        wo("WO-11", city, "", { serial: "SN-8991" }),
+      ],
+      SHEET,
+      KEYS,
+    );
+    expect(r.matched.map((m) => [m.item.number, m.row["Asset ID"], m.by])).toEqual([
+      ["WO-9", "A-3", "serial_transposed"],
+    ]);
+    expect(r.unmatched.map((u) => [u.item.number, u.reason])).toEqual([
+      ["WO-10", "no row has serial sn9918x, and the item has no address"],
+      ["WO-11", "no row has serial sn8991, and the item has no address"],
+    ]);
+  });
 });

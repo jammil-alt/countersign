@@ -186,6 +186,32 @@ function classOf(t: ServiceTerms, model: string) {
   return t.classes.find((c) => c.models.some((x) => compact(x) === m)) ?? null;
 }
 
+// DECISION (owner's test invoices, 2026-12-02): an invoice that prints no model (Cobalt's prints
+// the serial and city only) still names the class on its flat-rate line ("Preventive maintenance
+// flat rate - Retail class"): that class, when the model names none.
+function classNamedIn(t: ServiceTerms, lines: readonly ServiceLine[]) {
+  const said = lines
+    .filter((l) => l.charge === "flat")
+    .map((l) => ` ${norm(l.description)} `)
+    .join(" ");
+  if (!said.trim()) return null;
+  const named = t.classes.filter((c) => said.includes(` ${norm(c.name)} class `));
+  return named.length === 1 ? (named[0] ?? null) : null;
+}
+
+// DECISION (same): an area fee ("Extended service area fee") is a fee, whatever the reading called
+// it; read as a trip, it was a "second trip charge".
+function areaFeesAsFees(t: ServiceTerms, w: ServiceTicket): ServiceTicket {
+  const areas = t.areaFees ?? [];
+  if (areas.length === 0) return w;
+  const names = (l: ServiceLine) =>
+    areas.some((a) => ` ${norm(l.description)} `.includes(` ${norm(a.item)} `));
+  return {
+    ...w,
+    lines: w.lines.map((l) => (l.charge === "trip" && names(l) ? { ...l, charge: "fee" } : l)),
+  };
+}
+
 // DECISION: a site's zone is the zone listing its state and city; a city no zone lists is in the
 // contract's default zone ("Sites in cities not listed are Zone 2").
 function zoneOf(t: ServiceTerms, state: string, city: string) {
@@ -324,12 +350,13 @@ export function checkServiceInvoice(
 }
 
 function checkTicket(
-  w: ServiceTicket,
+  read: ServiceTicket,
   c: ServiceContract,
   labor: ServicePrice | null,
   cur: string,
 ): CheckedTicket {
   const t = c.terms;
+  const w = areaFeesAsFees(t, read);
   const findings: ServiceFinding[] = [];
   const add = (
     code: ServiceFindingCode,
@@ -383,7 +410,7 @@ function checkTicket(
     );
   }
   const zone = zoneOf(t, w.site.state, w.site.city);
-  const cls = classOf(t, w.model);
+  const cls = classOf(t, w.model) ?? classNamedIn(t, w.lines);
   const factor = laborFactor(c, labor?.vendorItemId ?? null, facts, "");
   const cancelled = w.kind === "cancelled";
 
@@ -801,20 +828,32 @@ function describeTime(f: Facts): string {
  * invoice: noted for a person, who knows whether it is the same module (§9: no charge if so).
  */
 // DECISION: a note, not a deduction: whether the same module failed is a person's judgement.
+// DECISION (owner's test invoices, 2026-12-02): the same ATM is the same serial when the work
+// orders print serials, else the same street, ZIP and model; a work order with neither is never
+// called a repeat (Cobalt's print no street or model: every one looked like the same ATM).
+function atmKey(k: CheckedTicket): string | null {
+  const serial = compact(k.serial);
+  if (serial) return `serial|${serial}`;
+  const street = norm(k.site.street);
+  const model = compact(k.model);
+  return street && model ? `site|${street}|${k.site.zip ?? ""}|${model}` : null;
+}
+
 function repeats(tickets: CheckedTicket[], t: ServiceTerms) {
   if (!t.warrantyDays) return;
   const repairs = tickets
     .filter((k) => k.kind === "repair" && k.serviceDate)
     .sort((a, b) => (a.serviceDate ?? "").localeCompare(b.serviceDate ?? ""));
   for (const [i, k] of repairs.entries()) {
-    const key = `${norm(k.site.street)}|${k.site.zip ?? ""}|${compact(k.model)}`;
+    const key = atmKey(k);
+    if (key === null) continue;
     const before = repairs
       .slice(0, i)
       .reverse()
       .find(
         (p) =>
           p.number !== k.number &&
-          `${norm(p.site.street)}|${p.site.zip ?? ""}|${compact(p.model)}` === key &&
+          atmKey(p) === key &&
           daysBetween(p.serviceDate as string, k.serviceDate as string) <=
             (t.warrantyDays as number),
       );
