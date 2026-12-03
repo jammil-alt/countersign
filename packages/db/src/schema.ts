@@ -4841,7 +4841,7 @@ export const automationVersion = pgTable(
 // Shared cases and their runs have tenant_id null (operator only); a case built from a client's
 // records carries that client's id and never runs or shows outside it (CLAUDE.md invariant 1).
 
-export const TEST_TARGET_KINDS = ["skill", "template"] as const;
+export const TEST_TARGET_KINDS = ["skill", "template", "agent"] as const;
 export type TestTargetKind = (typeof TEST_TARGET_KINDS)[number];
 export const TEST_CASE_SOURCES = ["manual", "builder", "run"] as const;
 export const TEST_SUITE_RUN_STATUSES = ["running", "done", "failed"] as const;

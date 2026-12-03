@@ -23,7 +23,7 @@ const OPS = ["operator"] as const;
 /** `skill:<id>` or `template:<id>`: what a list of cases is for. */
 export const TestTargetRef = z
   .string()
-  .regex(/^(skill|template):[0-9a-fA-F-]{36}$/, "skill:<id> or template:<id>")
+  .regex(/^(skill|template|agent):[0-9a-fA-F-]{36}$/, "skill:<id>, template:<id> or agent:<id>")
   .transform((v) => {
     const at = v.indexOf(":");
     return { kind: v.slice(0, at) as TestTargetKind, id: v.slice(at + 1).toLowerCase() };

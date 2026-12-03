@@ -54,15 +54,26 @@ export const LOOKALIKE_SYSTEM = [
 
 export const LOOKALIKE_READ_TOOL = "read_run";
 
-/** The shape of a value: its keys, list lengths and types, with every leaf's value dropped. */
+/**
+ * A key that is a field name (`lineCount`, `unit_price`, `sku-list`), not data. Any other key
+ * (a vendor's name, an email, a SKU, a date) is data used as a key: it is a value of the run.
+ */
+const isFieldKey = (k: string) => /^[a-z][a-zA-Z0-9_-]*$/.test(k);
+
+/**
+ * The shape of a value: its field keys, list lengths and types, with every leaf's value dropped.
+ * Data keys are not compared by name (the lookalike must change them) but by position.
+ */
 function shapeOf(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(shapeOf);
   if (v !== null && typeof v === "object") {
-    return Object.fromEntries(
-      Object.keys(v)
-        .sort()
-        .map((k) => [k, shapeOf((v as Record<string, unknown>)[k])]),
-    );
+    const o = v as Record<string, unknown>;
+    const fields = Object.keys(o).filter(isFieldKey).sort();
+    const data = Object.keys(o).filter((k) => !isFieldKey(k));
+    return [
+      Object.fromEntries(fields.map((k) => [k, shapeOf(o[k])])),
+      data.map((k) => shapeOf(o[k])),
+    ];
   }
   return v === null ? "null" : typeof v;
 }
@@ -73,7 +84,14 @@ export function shapeProblems(source: LookalikeSource, answer: LookalikeAnswer):
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(shapeOf(a)) === JSON.stringify(shapeOf(b));
   if (!same(source.payload, answer.payload)) out.push("the trigger data's structure changed");
-  if (!same(source.steps, answer.steps)) out.push("the steps' outputs' structure changed");
+  // Step ids are the workflow's own: they stay as they are.
+  const ids = (o: Record<string, unknown>) => Object.keys(o).sort().join("\n");
+  if (
+    ids(source.steps) !== ids(answer.steps) ||
+    Object.keys(source.steps).some((k) => !same(source.steps[k], answer.steps[k]))
+  ) {
+    out.push("the steps' outputs' structure changed");
+  }
   if (answer.reads.length !== source.reads.length) out.push("the read answers' count changed");
   else {
     source.reads.forEach((r, i) => {
@@ -107,74 +125,112 @@ export function lookalikeFields(
 /** Keys whose values name a person, a company or a place: each word of them counts as a name. */
 const NAMEY_KEY =
   /name|vendor|supplier|customer|client|company|contact|address|street|city|sender|recipient|payee|issuer|merchant|^(from|to)$|^(bill|ship)/i;
-/** Keys whose values only describe the kind of thing; they may repeat. */
-const KIND_KEY =
-  /(status|kind|type|currency|uom|unit|verdict|decision|outcome|result|state|mode|channel|direction|label|reason)$/i;
 
-const ISO_DATE = /\d{4}-\d{2}-\d{2}/g;
-const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+const DATE = /\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/g;
+const EMAIL = /[^\s@<>"'(),;]+@[^\s@<>"'(),;]+\.[a-z]{2,}/giu;
+/** Lower case, accents folded, one form for what looks the same. */
+const fold = (s: string) =>
+  s.normalize("NFKC").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const norm = (s: string) => fold(s).replace(/\s+/g, " ").trim();
+const wordsOf = (s: string) =>
+  fold(s)
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
 
 interface Leaf {
   key: string;
   value: string | number;
 }
 
+/** Every string and number of a value; an object's data keys (not field names) count as texts too. */
 function leaves(v: unknown, key = "", out: Leaf[] = []): Leaf[] {
   if (Array.isArray(v)) for (const x of v) leaves(x, key, out);
   else if (v !== null && typeof v === "object") {
-    for (const [k, x] of Object.entries(v)) leaves(x, k, out);
+    for (const [k, x] of Object.entries(v)) {
+      if (!isFieldKey(k)) out.push({ key: "key", value: k });
+      leaves(x, k, out);
+    }
   } else if (typeof v === "string" || typeof v === "number") out.push({ key, value: v });
   return out;
 }
 
-/** The digit runs of a text (dates aside) that are long enough to be an amount or a number. */
-function digitTokens(s: string): string[] {
-  return (s.replace(ISO_DATE, " ").match(/\d[\d,.]*\d|\d/g) ?? [])
-    .map((t) => t.replace(/[,.]/g, ""))
-    .filter((t) => t.replace(/^0+/, "").length >= 3);
+/** One number written one way: no separators, no leading zeros, no trailing decimal zeros. */
+function canon(t: string): string {
+  const n = t.replace(/,/g, "").replace(/^0+(?=\d)/, "");
+  return n.includes(".") ? n.replace(/0+$/, "").replace(/\.$/, "") : n;
+}
+
+/**
+ * The numbers of a text (dates aside) long enough to be an amount or a number, each written one
+ * way; and the text's digits joined, where there are seven or more (a phone number however spaced).
+ */
+function digitTokens(s: string): { tokens: string[]; joined: string | null } {
+  const text = s.replace(DATE, " ");
+  const tokens = (text.match(/\d[\d,.]*\d|\d/g) ?? [])
+    .map(canon)
+    .filter((t) => t.replace(/\D/g, "").length >= 3);
+  const joined = text.replace(/\D/g, "");
+  return { tokens, joined: joined.length >= 7 ? joined : null };
 }
 
 export interface Secrets {
-  /** Whole texts (lower case): any longer value of the source. */
+  /** Whole texts (folded): any longer value of the source, a data key included. */
   texts: Set<string>;
-  /** Words of names and addresses (lower case). */
+  /** Words of names and addresses, and of any text of two or more words (folded). */
   words: Set<string>;
-  /** Email addresses and phone numbers' digits are among these: digit runs of three or more. */
+  /** Numbers, each written one way. */
   digits: Set<string>;
+  /** The digits of a text joined, where there are seven or more. */
+  joined: Set<string>;
   /** The domain of every email address. */
   domains: Set<string>;
 }
 
-/** The values of a source, a lookalike or a case: its data, leaving out the ids of tools and workflows. */
+/** The values of a source, a lookalike or a case, leaving out the ids of tools, workflows and steps. */
 function dataOf(v: {
   payload: unknown;
-  steps: unknown;
+  steps: Record<string, unknown>;
   reads: { input?: unknown; output: unknown }[];
 }) {
   return {
     payload: v.payload,
-    steps: v.steps,
+    steps: Object.values(v.steps),
     reads: v.reads.map((r) => ({ input: r.input ?? {}, output: r.output })),
   };
 }
 
+/** A single short plain word that only describes the kind of thing ("matched", "each"). */
+const isKindWord = (key: string, value: string) =>
+  !NAMEY_KEY.test(key) && /^\p{L}{1,10}$/u.test(value.trim());
+
 /** What the source holds that must not appear in the case. */
 export function sourceSecrets(source: LookalikeSource): Secrets {
-  const data = dataOf(source);
-  const s: Secrets = { texts: new Set(), words: new Set(), digits: new Set(), domains: new Set() };
-  for (const { key, value } of leaves(data)) {
-    if (typeof value === "number") {
-      for (const t of digitTokens(String(value))) s.digits.add(t);
-      continue;
+  const s: Secrets = {
+    texts: new Set(),
+    words: new Set(),
+    digits: new Set(),
+    joined: new Set(),
+    domains: new Set(),
+  };
+  for (const { key, value } of leaves(dataOf(source))) {
+    const str = String(value);
+    const d = digitTokens(str);
+    for (const t of d.tokens) s.digits.add(t);
+    if (d.joined) s.joined.add(d.joined);
+    if (typeof value === "number") continue;
+    const emails = str.match(EMAIL) ?? [];
+    for (const e of emails) {
+      const at = e.lastIndexOf("@");
+      s.domains.add(fold(e.slice(at + 1)));
+      for (const w of wordsOf(e.slice(0, at))) if (w.length >= 3) s.words.add(w);
     }
-    for (const t of digitTokens(value)) s.digits.add(t);
-    for (const m of value.matchAll(/[^\s@<>"']+@([^\s@<>"']+\.[a-z]{2,})/gi)) {
-      s.domains.add((m[1] as string).toLowerCase());
-    }
-    const text = norm(value);
-    if (text.length >= 4 && !KIND_KEY.test(key)) s.texts.add(text);
-    if (NAMEY_KEY.test(key) && !value.includes("@")) {
-      for (const w of text.split(/[^a-z0-9]+/)) if (w.length >= 4) s.words.add(w);
+    const bare = str.replace(EMAIL, " ");
+    const text = norm(bare);
+    if (text.length >= 4 && !isKindWord(key, bare)) s.texts.add(text);
+    const words = wordsOf(bare);
+    const namey = NAMEY_KEY.test(key);
+    if (namey || words.length >= 2) {
+      for (const w of words) if (w.length >= (namey ? 3 : 4) && !/^\d+$/.test(w)) s.words.add(w);
     }
   }
   return s;
@@ -189,14 +245,21 @@ export function caseLeaks(source: LookalikeSource, fields: ReturnType<typeof loo
   );
 }
 
-export function leaksIn(secrets: Secrets, fields: unknown): string[] {
+export function leaksIn(secrets: Secrets, data: unknown): string[] {
   const found = { text: 0, word: 0, number: 0, domain: 0 };
-  for (const { value } of leaves(fields)) {
-    const text = norm(String(value));
+  for (const { value } of leaves(data)) {
+    const str = String(value);
+    const text = norm(str);
     for (const t of secrets.texts) if (text.includes(t)) found.text++;
-    for (const w of secrets.words) if (text.split(/[^a-z0-9]+/).includes(w)) found.word++;
-    for (const d of digitTokens(String(value))) if (secrets.digits.has(d)) found.number++;
-    for (const d of secrets.domains) if (text.includes(d)) found.domain++;
+    const words = new Set(wordsOf(str));
+    for (const w of secrets.words) if (words.has(w)) found.word++;
+    const d = digitTokens(str);
+    for (const t of d.tokens) if (secrets.digits.has(t)) found.number++;
+    if (d.joined) {
+      const j = d.joined;
+      for (const sj of secrets.joined) if (j.includes(sj) || sj.includes(j)) found.number++;
+    }
+    for (const dom of secrets.domains) if (text.includes(dom)) found.domain++;
   }
   const out: string[] = [];
   if (found.text) out.push(`${found.text} text(s) of the run`);

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { DecimalString } from "../money";
 import { Slug, ToolId } from "../schemas/common";
 
-export const TEST_TARGET_KINDS = ["skill", "template"] as const;
+export const TEST_TARGET_KINDS = ["skill", "template", "agent"] as const;
 export const TestTargetKind = z.enum(TEST_TARGET_KINDS);
 export type TestTargetKind = z.infer<typeof TestTargetKind>;
 
@@ -154,7 +154,8 @@ export function testCaseProblems(
   fields: Pick<TestCaseFields, "input" | "expected" | "matcher">,
 ): string[] {
   const problems: string[] = [];
-  if (kind === "template") {
+  // An agent case is a template case on the client agent: the same input and expected.
+  if (kind === "template" || kind === "agent") {
     const input = TemplateCaseInput.safeParse(fields.input);
     if (!input.success) problems.push("a template case's input is {workflow, payload}");
     const expected = TemplateCaseExpected.safeParse(fields.expected);

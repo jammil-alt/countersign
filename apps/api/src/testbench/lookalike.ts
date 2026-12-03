@@ -15,17 +15,18 @@ import {
   lookalikeFields,
   shapeProblems,
 } from "@countersign/core";
-import { agent, run, stepRun, type Tx, toolCall } from "@countersign/db";
+import { agentVersion, run, stepRun, type Tx, toolCall } from "@countersign/db";
 import { DEFAULT_MODELS, type LlmClient } from "@countersign/llm";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { HttpError, notFound } from "../http";
+import { stepFinder } from "../routes/run-checks";
 
-/** The run as the model sees it, and the template its case belongs to. */
+/** The run as the model sees it, and the client agent its case belongs to. */
 export async function readLookalikeSource(
   tx: Tx,
   tenantIds: readonly string[],
   runId: string,
-): Promise<{ tenantId: string; templateId: string; source: LookalikeSource }> {
+): Promise<{ tenantId: string; agentId: string; source: LookalikeSource }> {
   const [r] = await tx
     .select()
     .from(run)
@@ -34,23 +35,23 @@ export async function readLookalikeSource(
   if (r.status !== "succeeded" && r.status !== "failed") {
     throw new HttpError(409, "run_not_finished", "make a test case from a run that has finished");
   }
-  const [a] = await tx
-    .select({ templateId: agent.templateId })
-    .from(agent)
-    .where(and(eq(agent.id, r.agentId), eq(agent.tenantId, r.tenantId)));
-  // DECISION: a case belongs to the template the agent was forked from (that is what the test
-  // bench runs cases on, and what a group export finds); an agent made from no template has none.
-  if (!a?.templateId) {
-    throw new HttpError(409, "no_template", "this agent was made from no template to hold a case");
-  }
+  // DECISION (review): a case belongs to the client agent the run was of, in its client; a group
+  // export finds it by the agent's id. The version the run ran gives the workflow's step ids.
+  const [version] = await tx
+    .select({ bundle: agentVersion.bundle })
+    .from(agentVersion)
+    .where(and(eq(agentVersion.id, r.agentVersionId), eq(agentVersion.tenantId, r.tenantId)));
+  const find = stepFinder(
+    version?.bundle.workflows.find((w) => w.slug === r.workflowSlug)?.workflow,
+  );
   const steps = await tx
     .select()
     .from(stepRun)
     .where(and(eq(stepRun.runId, r.id), eq(stepRun.tenantId, r.tenantId)))
     .orderBy(asc(stepRun.startedAt), asc(stepRun.id));
-  // The steps the run reached: the workflow's own top-level ones (not the trigger, not a loop's
-  // inner copies), the last row of each.
-  const top = steps.filter((s) => s.nodeType !== "trigger" && !s.nodeId.includes(":"));
+  // The steps the run reached: the workflow's own steps (not the trigger, not a loop's or an
+  // automation's inner copies), the last row of each.
+  const top = steps.filter((s) => s.nodeType !== "trigger" && find(s.nodeId) !== undefined);
   const outputs: Record<string, unknown> = {};
   for (const s of top) outputs[s.nodeId] = s.output ?? null;
   const reads = top.length
@@ -84,7 +85,7 @@ export async function readLookalikeSource(
   if (JSON.stringify(source).length > LOOKALIKE_SOURCE_MAX_CHARS) {
     throw new HttpError(422, "run_too_large", "this run's data is too large to make a case from");
   }
-  return { tenantId: r.tenantId, templateId: a.templateId, source };
+  return { tenantId: r.tenantId, agentId: r.agentId, source };
 }
 
 /** Asks for the lookalike; checks its shape and that nothing of the run came through. */

@@ -14,6 +14,70 @@ const source = sourceJson as LookalikeSource;
 const answer = LookalikeAnswer.parse(answerJson);
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
+// A run with one trigger payload, against a case with another: what is caught.
+const probe = (real: unknown, made: unknown) => {
+  const src: LookalikeSource = { workflow: "w", payload: real, steps: {}, reads: [] };
+  return caseLeaks(src, lookalikeFields(src, { payload: made, steps: {}, reads: [] }));
+};
+
+describe("what a lookalike must not keep (E6 review)", () => {
+  it.each([
+    ["a phone, spaces dropped", { p: "+1 415 555 0142" }, { p: "+14155550142" }],
+    ["a phone, dashes added", { p: "4155550142" }, { p: "415-555-0142" }],
+    ["an amount's decimals", { t: "1234.50" }, { t: "1,234.5" }],
+    ["a number's leading zeros", { po: "PO-00481" }, { po: "PO-481" }],
+    [
+      "a name keyed by it",
+      { "Northwind Steel": { total: "a" } },
+      { "Northwind Steel": { total: "b" } },
+    ],
+    ["an email as a key", { "jd@acme.example": 1 }, { "jd@acme.example": 1 }],
+    [
+      "a name with its email",
+      { from: "Jane Doakes <jd@acme.example>" },
+      { from: "jane.doakes@other.example" },
+    ],
+    [
+      "a name in a description",
+      { description: "Call Priya Raghavan about it" },
+      { description: "raghavan wants it" },
+    ],
+    ["a short surname", { contactName: "Ann Wu Lee" }, { contactName: "Mr Lee" }],
+    ["an accented name", { vendorName: "José Müller" }, { vendorName: "Jose Muller" }],
+    ["a decomposed name", { vendorName: "José Müller" }, { vendorName: "Jose\u0301 Mu\u0308ller" }],
+    ["a non-Latin name", { vendorName: "Иван Петров" }, { vendorName: "г-н Петров" }],
+    [
+      "a name under reason",
+      { reason: "Waiting for Priya Raghavan to reply" },
+      { reason: "Raghavan replied" },
+    ],
+  ])("catches %s", (_w, real, made) => {
+    expect(probe(real, made).length).toBeGreaterThan(0);
+  });
+
+  it("lets years, short kind words and different data through", () => {
+    expect(
+      probe(
+        { date: "2026-11-03", status: "Booked", total: "55" },
+        { date: "2026-12-09", status: "Booked", total: "61" },
+      ),
+    ).toEqual([]);
+    expect(probe({ result: "matched" }, { result: "matched" })).toEqual([]);
+  });
+
+  it("compares data keys by position, field names by name", () => {
+    const src: LookalikeSource = {
+      workflow: "w",
+      payload: { "Acme Co": { total: "1" } },
+      steps: {},
+      reads: [],
+    };
+    const ok = { payload: { "Zed Ltd": { total: "2" } }, steps: {}, reads: [] };
+    expect(shapeProblems(src, ok)).toEqual([]);
+    expect(shapeProblems(src, { ...ok, payload: { "Zed Ltd": { sum: "2" } } })).not.toEqual([]);
+  });
+});
+
 describe("a lookalike of a run (E6)", () => {
   it("keeps the structure: lines, steps and reads", () => {
     expect(shapeProblems(source, answer)).toEqual([]);
@@ -26,7 +90,7 @@ describe("a lookalike of a run (E6)", () => {
     expect(testCaseProblems("template", { ...fields, matcher: {} as never })).toEqual([]);
   });
 
-  it("leaks nothing from the recorded answer", () => {
+  it("leaks nothing from the hand-written answer", () => {
     expect(caseLeaks(source, lookalikeFields(source, answer))).toEqual([]);
   });
 

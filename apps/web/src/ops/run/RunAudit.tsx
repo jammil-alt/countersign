@@ -337,7 +337,7 @@ export function RunTestCaseCard({ runId }: { runId: string }) {
         </Button>
         {made ? (
           <p className="text-sm text-ink" data-testid="ops-run-test-case-made">
-            Saved: {made}. It is in the agent's tests.
+            Saved: {made}. It is in this agent's tests.
           </p>
         ) : null}
         {error ? <ErrorNotice error={error} /> : null}

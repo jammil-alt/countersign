@@ -1,5 +1,5 @@
-// E6: "Make a test case from this run" against a real database, with the FakeModel answering as
-// recorded (fixtures/lookalike). The run's values go to the model as a tool result only; the case
+// E6: "Make a test case from this run" against a real database, with the FakeModel answering from
+// a hand-written (fixtures/lookalike). The run's values go to the model as a tool result only; the case
 // has the run's structure and none of its values; a lookalike that keeps a real value is refused
 // and nothing is saved; operators only; a client in HIPAA mode is refused before the model is
 // called; the audit row is written.
@@ -10,6 +10,7 @@ import {
   agent,
   agentVersion,
   auditEvent,
+  externalAction,
   run,
   stepRun,
   tenant,
@@ -19,7 +20,15 @@ import {
 import { DEFAULT_MODELS, FakeModel } from "@countersign/llm";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { admin, createApiHarness, OPERATOR, OTHER_OPERATOR, testBundle } from "./api.test-helper";
+import {
+  admin,
+  createApiHarness,
+  doTell,
+  OPERATOR,
+  OTHER_OPERATOR,
+  testBundle,
+  v5Workflow,
+} from "./api.test-helper";
 
 for (const level of process.env.SHOW_LOGS ? [] : (["info", "warn", "error"] as const)) {
   vi.spyOn(console, level).mockImplementation(() => {});
@@ -74,7 +83,37 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
         .returning();
       ids[nodeId] = (s as { id: string }).id;
     }
-    // A write the run made (an external action) is not a read: it isn't in the case.
+    // A step the workflow doesn't have (an automation's inner one) is left out.
+    await db.insert(stepRun).values({
+      tenantId: H.A.tenantId,
+      runId: r.id,
+      nodeId: "ghost/inner",
+      nodeType: "tool",
+      status: "succeeded",
+      output: { secret: "Ghost Industries" },
+    });
+    // A tool call that is an external action (a write) is not a read: it isn't in the case.
+    const [ea] = await db
+      .insert(externalAction)
+      .values({
+        tenantId: H.A.tenantId,
+        connectionId: H.A.connectionId,
+        tool: "testkit.record.update",
+        runId: r.id,
+        idempotencyKey: `${r.id}:w`,
+        input: { vendor: "Written Co" },
+        status: "done",
+      })
+      .returning();
+    await db.insert(toolCall).values({
+      tenantId: H.A.tenantId,
+      stepRunId: ids.match as string,
+      tool: "testkit.record.update",
+      input: { vendor: "Written Co" },
+      output: { ok: true },
+      status: "succeeded",
+      externalActionId: (ea as { id: string }).id,
+    });
     for (const read of source.reads) {
       await db.insert(toolCall).values({
         tenantId: H.A.tenantId,
@@ -96,7 +135,14 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
     expect(LOOKALIKE_CASE_FEATURE.processors).toContain(processorForModel(DEFAULT_MODELS.assist));
   });
 
-  it("saves a lookalike as a case of the agent's template, in the run's client", async () => {
+  it("saves a lookalike as a case of the client agent, in the run's client", async () => {
+    // E1's migration allows target_kind 'agent'; until it is merged here, allow it for this test.
+    await db.execute(
+      sql`alter table test_case drop constraint if exists test_case_target_kind_check`,
+    );
+    await db.execute(
+      sql`alter table test_case add constraint test_case_target_kind_check check (target_kind in ('skill','template','agent'))`,
+    );
     const [t] = await db
       .insert(agent)
       .values({ tenantId: null, kind: "template", slug: "book-invoice", name: "Book invoice" })
@@ -121,7 +167,19 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
         tenantId: H.A.tenantId,
         agentId: clientAgent.id,
         version: 1,
-        bundle: testBundle("Book invoice"),
+        bundle: {
+          ...testBundle("Book invoice"),
+          workflows: [
+            {
+              slug: source.workflow,
+              name: "Book invoice",
+              workflow: v5Workflow([
+                doTell("read", "Read", "read", { client: { visible: false } }),
+                doTell("match", "Match", "match", { client: { visible: false } }),
+              ]),
+            },
+          ],
+        },
         bundleHash: "hash-e6",
         status: "live",
         authorType: "operator",
@@ -137,17 +195,18 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
     const c = j(res.json).case;
     expect(c).toMatchObject({
       clientId: H.A.tenantId,
-      targetKind: "template",
-      targetId: templateId,
+      targetKind: "agent",
+      targetId: clientAgent.id,
       source: "run",
       sourceRef: `run:${runId}`,
-      required: true,
+      required: false,
     });
     // The same structure: two lines, both steps, both reads.
     expect(c.input.workflow).toBe("book-invoice");
     expect(c.input.payload.lines).toHaveLength(2);
     expect(Object.keys(c.expected).sort()).toEqual(["match", "read"]);
     expect(c.fixtures).toHaveLength(2);
+    expect(JSON.stringify(c)).not.toMatch(/Written Co|Ghost/);
     // The lookalike's own values match each other: the made-up SKU is the fixture's input.
     expect(c.fixtures[0].input.sku).toBe(c.input.payload.lines[0].sku);
     // None of the run's values are in it.
@@ -162,13 +221,13 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
     const list = await H.call(
       OPERATOR,
       "GET",
-      `/api/ops/tests?target=template:${templateId}&client=${H.A.tenantId}`,
+      `/api/ops/tests?target=agent:${clientAgent.id}&client=${H.A.tenantId}`,
     );
     expect(j(list.json).cases.map((x: { id: string }) => x.id)).toContain(c.id);
   });
 
   it("refuses a lookalike that kept a value of the run, and saves nothing", async () => {
-    const before = await db.select().from(testCase).where(eq(testCase.targetId, templateId));
+    const before = await db.select().from(testCase).where(eq(testCase.targetId, clientAgent.id));
     for (const edit of [
       (a: any) => (a.payload.vendor = "Northwind Steel Supply"),
       (a: any) => (a.payload.documentNumber = "INV-48213"),
@@ -182,7 +241,7 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
       expect([res.status, j(res.json).error.code]).toEqual([422, "lookalike_leak"]);
       expect(JSON.stringify(res.json)).not.toMatch(/northwind|48213|1843/i);
     }
-    const after = await db.select().from(testCase).where(eq(testCase.targetId, templateId));
+    const after = await db.select().from(testCase).where(eq(testCase.targetId, clientAgent.id));
     expect(after.length).toBe(before.length);
   });
 
@@ -220,11 +279,14 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
 
   it("leaves an audit row for each call, the refusals included", async () => {
     const rows = await db
-      .select({ outcome: auditEvent.outcome })
+      .select({ outcome: auditEvent.outcome, target: auditEvent.target })
       .from(auditEvent)
       .where(eq(auditEvent.action, "POST /api/ops/runs/:id/test-case"));
-    expect(rows.map((r) => r.outcome)).toContain("ok");
-    expect(rows.length).toBeGreaterThan(1);
+    const outcomes = rows.map((r) => r.outcome);
+    expect(outcomes).toContain("ok");
+    // The refused ones too: the 422 leaks and the 409 for HIPAA.
+    expect(outcomes.filter((o) => o !== "ok").length).toBeGreaterThanOrEqual(5);
+    expect(JSON.stringify(rows)).toContain(runId);
     // Never the run's values.
     expect(JSON.stringify(rows)).not.toMatch(/northwind/i);
   });

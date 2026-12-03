@@ -93,6 +93,13 @@ async function targetInScope(ctx: Scope, kind: TestTargetKind, id: string): Prom
     .select({ id: agent.id, kind: agent.kind, tenantId: agent.tenantId })
     .from(agent)
     .where(eq(agent.id, id));
+  // A client agent, in a client this operator serves (a case made from one of its runs).
+  if (kind === "agent") {
+    if (row?.kind !== "client" || !row.tenantId || !ctx.tenantIds.includes(row.tenantId)) {
+      throw notFound("agent");
+    }
+    return { kind, id, tenantId: row.tenantId, requireTests: null };
+  }
   if (row?.kind !== "template" || row.tenantId !== null) throw notFound("template");
   return { kind, id, tenantId: null, requireTests: null };
 }
@@ -314,23 +321,25 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
     });
     const { llm } = meteredLlm(meterDepsOf(ctx), {
       transport: clientModels(services, { clients: [got.tenantId], read: services.db }),
-      tenantId: null,
+      tenantId: got.tenantId,
       source: "assist",
     });
     const fields = await makeLookalike(llm, got.source);
+    // Invariant 5: the same check as any case's.
+    refuseProblems("agent", { ...fields, matcher: { kind: "subset", tolerances: {} } });
     return ctx.inTx(async (scoped) => {
       const [row] = await scoped.tx
         .insert(testCase)
         .values({
           tenantId: got.tenantId,
-          targetKind: "template",
-          targetId: got.templateId,
+          targetKind: "agent",
+          targetId: got.agentId,
           name: body.name ?? `Lookalike of run ${shortRunId(ctx.params.id)}`,
           input: fields.input,
           fixtures: fields.fixtures,
           expected: fields.expected,
           matcher: { kind: "subset", tolerances: {} },
-          required: true,
+          required: false,
           source: "run",
           sourceRef: `run:${ctx.params.id}`,
           createdBy: session.user.id,
