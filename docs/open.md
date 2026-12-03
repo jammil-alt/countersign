@@ -756,6 +756,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Copy every production agent to staging before each release** (2026-12-03, #973): run their
+  scenarios there to catch a code change that breaks a live agent; worth it once many are live.
+- **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
+  could take one half of a changed handoff pair.
+- **Clear stale stand-in clients on staging** (2026-12-03, #973): pulled copies are scratch.
 - **Act on a requester's reply to a quote recommendation** (2026-12-02, #910): today it goes to
   the client's team; the agent could ask the vendors they name or record the choice.
 - **Send the requester's attachments with the RFQ** (2026-12-02, #910): vendors get the lines
