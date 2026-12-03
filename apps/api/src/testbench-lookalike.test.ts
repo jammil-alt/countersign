@@ -136,13 +136,6 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
   });
 
   it("saves a lookalike as a case of the client agent, in the run's client", async () => {
-    // E1's migration allows target_kind 'agent'; until it is merged here, allow it for this test.
-    await db.execute(
-      sql`alter table test_case drop constraint if exists test_case_target_kind_check`,
-    );
-    await db.execute(
-      sql`alter table test_case add constraint test_case_target_kind_check check (target_kind in ('skill','template','agent'))`,
-    );
     const [t] = await db
       .insert(agent)
       .values({ tenantId: null, kind: "template", slug: "book-invoice", name: "Book invoice" })
