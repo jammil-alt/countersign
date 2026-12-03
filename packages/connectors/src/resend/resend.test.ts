@@ -20,6 +20,7 @@ import {
   fromAddress,
   ResendConfig,
   redirectedReply,
+  senderName,
   sendReplyTag,
   taggedReplyTo,
 } from "./index";
@@ -284,5 +285,19 @@ describe("the sender's name (owner, 2026-12-03)", () => {
     );
     expect(fromAddress(config).header).toBe("Sandbox <assistant@mail.mezonas.com>");
     expect(fromAddress(config, ' "Mae" <x>\r\n').header).toBe("Mae x <assistant@mail.mezonas.com>");
+  });
+});
+
+describe("the sender's name by recipient (owner, 2026-12-03)", () => {
+  it("is the owner at Mezonas to the client's own people, at the client to anyone outside", () => {
+    expect(senderName({ person: "Mae", client: "Acme Bank", internal: true })).toBe(
+      "Mae at Mezonas",
+    );
+    expect(senderName({ person: "Mae", client: "Acme Bank", internal: false })).toBe(
+      "Mae at Acme Bank",
+    );
+    expect(senderName({ person: "Mae", client: "", internal: false })).toBe("Mae at Mezonas");
+    expect(senderName({ person: null, client: "Acme Bank", internal: false })).toBeNull();
+    expect(senderName(null)).toBeNull();
   });
 });

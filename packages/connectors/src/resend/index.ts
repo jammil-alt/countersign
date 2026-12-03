@@ -294,6 +294,16 @@ export interface EmailServices {
   /** The contact with this address, with email consent, not opted out. */
   checkSend(input: { to: string; now: Date }): Promise<EmailSendCheck>;
   /**
+   * Owner, 2026-12-03: who sends, for the sender's name: the area owner of the run this send's
+   * key names (by its name now, so a client's rename shows), the client's name, and whether `to`
+   * is one of the client's own people (an employee or a user). Absent or null: the connection's.
+   */
+  senderOf?(input: { idempotencyKey: string; to: string }): Promise<{
+    person: string | null;
+    client: string;
+    internal: boolean;
+  } | null>;
+  /**
    * Owner, 2026-11-29: where this send goes instead (the Sandbox); absent or null: as addressed.
    * With the action's key, a redirect carries the reply tag kept for it.
    */
@@ -390,6 +400,20 @@ function configOf(ctx: ToolContext): ResendConfig {
   const r = ResendConfig.safeParse(ctx.connection.config);
   if (!r.success) throw new ResendError(null, "the email connection isn't set up");
   return r.data;
+}
+
+/**
+ * Owner, 2026-12-03: every email goes out as "<who sends> at <company>": to the client's own
+ * people it is Mezonas ("Mae at Mezonas"), to anyone outside it, vendors and customers, it is the
+ * client ("Mae at Acme"). Null without a person: the connection's name stands.
+ */
+export function senderName(
+  who: { person: string | null; client: string; internal: boolean } | null | undefined,
+): string | null {
+  const person = who?.person?.trim();
+  if (!person) return null;
+  const client = who?.client.trim();
+  return `${person} at ${who?.internal || !client ? "Mezonas" : client}`;
 }
 
 /** `assistant@shop.com`, with the display name when there is one. */
@@ -503,7 +527,14 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
-          const from = fromAddress(config, input.fromName);
+          const from = fromAddress(
+            config,
+            input.fromName?.trim() ||
+              senderName(
+                await services.senderOf?.({ idempotencyKey: ctx.idempotencyKey, to: input.to }),
+              ) ||
+              undefined,
+          );
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
