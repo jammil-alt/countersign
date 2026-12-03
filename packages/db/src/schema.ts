@@ -9,6 +9,7 @@
 
 import type {
   AgentBundle,
+  AgentOrigin,
   AutomationDefinition,
   ConnectionSettings,
   MezonasMay,
@@ -87,7 +88,7 @@ export const AGENT_RUN_STATUSES = ["draft", "testing", "active", "paused", "reti
 /** A client agent's go-live stage (ARCHITECTURE §10.9, migration 0019); null for templates. */
 export const AGENT_STAGES = ["bench", "trial", "signoff", "live"] as const;
 export type AgentStage = (typeof AGENT_STAGES)[number];
-export const AUTHOR_TYPES = ["operator", "builder", "pack", "merge", "promote"] as const;
+export const AUTHOR_TYPES = ["operator", "builder", "pack", "merge", "promote", "import"] as const;
 export const RUN_MODES = ["live", "test"] as const;
 export const RUN_STATUSES = [
   "queued",
@@ -1188,6 +1189,11 @@ export const agent = pgTable(
      * code). Null when not held.
      */
     hold: json<AgentHold>("hold"),
+    /**
+     * Where an agent copied from another environment came from (environments plan): that
+     * environment, agent and version. Null for an agent built here. Core's `AgentOrigin` validates it.
+     */
+    origin: json<AgentOrigin>("origin"),
   },
   (t) => [
     unique("agent_tenant_slug_key").on(t.tenantId, t.slug).nullsNotDistinct(),
@@ -4841,7 +4847,7 @@ export const automationVersion = pgTable(
 // Shared cases and their runs have tenant_id null (operator only); a case built from a client's
 // records carries that client's id and never runs or shows outside it (CLAUDE.md invariant 1).
 
-export const TEST_TARGET_KINDS = ["skill", "template"] as const;
+export const TEST_TARGET_KINDS = ["skill", "template", "agent"] as const;
 export type TestTargetKind = (typeof TEST_TARGET_KINDS)[number];
 export const TEST_CASE_SOURCES = ["manual", "builder", "run"] as const;
 export const TEST_SUITE_RUN_STATUSES = ["running", "done", "failed"] as const;
@@ -4861,7 +4867,7 @@ export const testCase = pgTable(
     id: id(),
     tenantId: optionalTenantId(),
     targetKind: text("target_kind").$type<TestTargetKind>().notNull(),
-    /** `skill.id` or the template's `agent.id`. */
+    /** `skill.id`, the template's `agent.id`, or a client agent's `agent.id` (kind `agent`). */
     targetId: uuid("target_id").notNull(),
     name: text("name").notNull(),
     input: json<unknown>("input").notNull(),
