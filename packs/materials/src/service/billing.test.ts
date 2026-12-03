@@ -4,8 +4,9 @@
 // the step doesn't know go to a person; two ATMs of a model at a site are asked about, then billed
 // on the ATM the answer names.
 
+import { dec } from "@countersign/core";
 import { describe, expect, it } from "vitest";
-import { billingSettings, billWorkOrders } from "./billing";
+import { billingSettings, billingSummary, billWorkOrders, dollars } from "./billing";
 
 const st = billingSettings({
   client_column: "client_id",
@@ -175,5 +176,37 @@ describe("billing by maintenance plan", () => {
     // One twin: an answer that names only its ATM is enough.
     const one = billWorkOrders([], st, [both[0] as (typeof both)[0]], ["It was serial SN-B2"]);
     expect(one.lines[0]?.assetId).toBe("B2");
+  });
+});
+
+describe("the billing summary for whoever sent the invoice", () => {
+  it("lists the bills by customer, the total, and the cost of the work a plan covers", () => {
+    const r = billWorkOrders(
+      [
+        { item: wo("FSL-repair", "repair"), row: asset("A1", "Full-Service Lease") },
+        { item: wo("PLUS-pm", "pm"), row: asset("A3", "Plus") },
+        { item: wo("PLUS-repair", "repair"), row: asset("A4", "Plus") },
+        {
+          item: wo("NONE-pm", "pm"),
+          row: asset("A6", "None", { client_id: "C2002", client_name: "Peak Fresh Grocers" }),
+        },
+      ],
+      st,
+    );
+    const s = billingSummary(r);
+    expect(s.billed).toBe("1010.00");
+    expect(s.notBillableCost).toBe("600.00");
+    expect(s.notBillableWorkOrders).toBe(2);
+    expect(s.text).toContain("Bills to create: 2 customers, $1,010.00 in all");
+    expect(s.text).toContain("- Old Harbor Federal Credit Union (C1001): $505.00, 1 work order");
+    expect(s.text).toContain("- Peak Fresh Grocers (C2002): $505.00, 1 work order");
+    expect(s.text).toContain(
+      "Not billable: 2 work orders covered by the customer's plan, costing $600.00.",
+    );
+  });
+
+  it("formats dollars with separators, without floats", () => {
+    expect(dollars(dec("1234567.005"))).toBe("$1,234,567.01");
+    expect(dollars(dec("-12.5"))).toBe("-$12.50");
   });
 });

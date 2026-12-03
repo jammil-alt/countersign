@@ -438,6 +438,75 @@ function clientsOf(lines: readonly BillingLine[]) {
   }));
 }
 
+/** $1,234.56 from a decimal, without floats. */
+export function dollars(v: Decimal): string {
+  const [whole = "0", cents = "00"] = v.toDecimalPlaces(2, 4).abs().toFixed(2).split(".");
+  return `${v.isNegative() ? "-" : ""}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
+}
+
+/**
+ * Owner, 2026-12-03: the email to whoever sent the invoice: the bills to create by customer and
+ * amount, the total, the work not billable (covered by a plan, at its cost), and what is held.
+ * Plain text (agents never send HTML), laid out to read in any mail app.
+ */
+export function billingSummary(r: {
+  lines: readonly BillingLine[];
+  clients: readonly {
+    clientId: string;
+    clientName: string | null;
+    workOrders: number;
+    total: string;
+  }[];
+  exceptions: readonly { workOrder: string; reason: string }[];
+  twins: readonly unknown[];
+}): { text: string; billed: string; notBillableCost: string; notBillableWorkOrders: number } {
+  const billed = r.clients.reduce((s, c) => s.plus(c.total), dec("0"));
+  const covered = r.lines.filter((l) => l.covered);
+  const coveredCost = covered.reduce((s, l) => s.plus(l.cost), dec("0"));
+  const coveredOrders = new Set(covered.map((l) => l.workOrder)).size;
+  // Each customer with something to bill, counting only the work orders it pays for.
+  const paid = new Map<string, Set<string>>();
+  for (const l of r.lines) {
+    if (!dec(l.amount).greaterThan(0)) continue;
+    paid.set(l.clientId, (paid.get(l.clientId) ?? new Set()).add(l.workOrder));
+  }
+  const charged = r.clients
+    .filter((c) => dec(c.total).greaterThan(0))
+    .map((c) => ({ ...c, workOrders: paid.get(c.clientId)?.size ?? c.workOrders }));
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const text = [
+    `Bills to create: ${plural(charged.length, "customer")}, ${dollars(billed)} in all`,
+    "",
+    ...(charged.length === 0
+      ? ["None."]
+      : charged.map(
+          (c) =>
+            `- ${c.clientName ?? c.clientId} (${c.clientId}): ${dollars(dec(c.total))}, ${plural(c.workOrders, "work order")}`,
+        )),
+    "",
+    `Not billable: ${plural(coveredOrders, "work order")} covered by the customer's plan, costing ${dollars(coveredCost)}.`,
+    ...(r.exceptions.length > 0
+      ? [
+          "",
+          `Held for a person, not billed yet (${r.exceptions.length}):`,
+          ...r.exceptions.map((e) => `- ${e.workOrder}: ${e.reason}`),
+        ]
+      : []),
+    ...(r.twins.length > 0
+      ? [
+          "",
+          `${plural(r.twins.length, "work order")} could be either of two ATMs at one site. We're asking which, and will bill them in a second file.`,
+        ]
+      : []),
+  ].join("\n");
+  return {
+    text: text.slice(0, 9_000),
+    billed: money(billed),
+    notBillableCost: money(coveredCost),
+    notBillableWorkOrders: coveredOrders,
+  };
+}
+
 const BillingLineOut = z.object({
   clientId: z.string(),
   clientName: z.string().nullable(),
@@ -546,6 +615,13 @@ export const billWorkOrdersTool = defineTool({
     ),
     /** The twins' questions, one per line: what the vendor is asked. */
     twinQuestions: z.string(),
+    /** The bills by customer, the total, the work not billable and what is held, as email text. */
+    summary: z.string(),
+    /** What the bills come to. */
+    billed: z.string(),
+    /** The cost of the work a plan covers (not billable), and how many work orders. */
+    notBillableCost: z.string(),
+    notBillableWorkOrders: z.number().int(),
   }),
   run: async (input, ctx) => {
     const r = billWorkOrders(
@@ -563,7 +639,13 @@ export const billWorkOrdersTool = defineTool({
         )
       : new Map();
     const out = done.size === 0 ? r : alreadyBilled(r, done);
-    return { ...out, twinQuestions: out.twins.map((t) => t.question).join("\n") };
+    const { text, ...totals } = billingSummary(out);
+    return {
+      ...out,
+      twinQuestions: out.twins.map((t) => t.question).join("\n"),
+      summary: text,
+      ...totals,
+    };
   },
 });
 
