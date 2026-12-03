@@ -9,6 +9,7 @@
 
 import type {
   AgentBundle,
+  AgentOrigin,
   AutomationDefinition,
   ConnectionSettings,
   MezonasMay,
@@ -1310,12 +1311,6 @@ export interface AgentHold {
   userId: string | null;
   at: string;
   reason: string;
-}
-
-export interface AgentOrigin {
-  environment: string;
-  agentId: string;
-  versionId: string;
 }
 
 export interface AgentPause {
