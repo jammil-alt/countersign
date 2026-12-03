@@ -11,8 +11,8 @@ export * from "./account/guard";
 export * from "./account/reach";
 export * from "./account/views";
 export * from "./account/words";
-// Environments (docs/environments-plan.md): copying agents between staging and production, what
-// may change in production, and where a copied agent came from.
+// Environments (docs/environments-plan.md): copying agents between staging and production,
+// what may change in production, and where a copied agent came from.
 export * from "./agent-copy/checks";
 export * from "./agent-copy/file";
 export * from "./agent-copy/flow";
