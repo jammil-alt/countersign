@@ -8,10 +8,15 @@
 import { runSkillCase, SHARED_COPY_PREFIX } from "@countersign/agents";
 import {
   type CaseResultView,
+  complianceOf,
+  LOOKALIKE_CASE_FEATURE,
   type LoopTryView,
   type MatcherInput,
+  parseCoveredProcessors,
+  processingRefusal,
   routes,
   type SuiteRunView,
+  shortRunId,
   type TestCaseView,
   type TestTargetKind,
   testCaseProblems,
@@ -40,11 +45,14 @@ import {
   HttpError,
   iso,
   mount,
+  mountLong,
   notFound,
 } from "../http";
+import { meterDepsOf, meteredLlm } from "../metering";
 import { runDepsFromEnv } from "../runs/execute";
 import { hasLoopVersion } from "../testbench/gate";
 import { type TestSuiteJobs, testSuiteJobs } from "../testbench/instances";
+import { makeLookalike, readLookalikeSource } from "../testbench/lookalike";
 import { notPendingTry, partialMarks } from "../testbench/partial";
 import { executeSuite, finishSuite, type SuiteParams } from "../testbench/suite";
 
@@ -283,6 +291,54 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
       .returning();
     if (!row) throw new Error("test case insert returned nothing");
     return { case: caseView(row, await clientNames(tx, [row.tenantId])) };
+  });
+
+  // E6: a lookalike of a finished run, saved as a case of the agent's template, in the run's client.
+  mountLong(app, routes.opsTestFromRun, async (ctx) => {
+    const { services, body, session } = ctx;
+    const got = await ctx.inTx(async (scoped) => {
+      const read = await readLookalikeSource(scoped.tx, scoped.tenantIds, ctx.params.id);
+      const [client] = await scoped.tx
+        .select({ settings: tenant.settings })
+        .from(tenant)
+        .where(eq(tenant.id, read.tenantId));
+      // HIPAA mode (§1.35): the run's data goes to the model's vendor; refused before anything is sent.
+      const refusal = processingRefusal(
+        complianceOf((client?.settings ?? {}) as Record<string, unknown>),
+        parseCoveredProcessors(services.env.BAA_PROCESSORS),
+        LOOKALIKE_CASE_FEATURE.processors,
+        LOOKALIKE_CASE_FEATURE.what,
+      );
+      if (refusal) throw new HttpError(409, "hipaa", refusal);
+      return read;
+    });
+    const { llm } = meteredLlm(meterDepsOf(ctx), {
+      transport: clientModels(services, { clients: [got.tenantId], read: services.db }),
+      tenantId: null,
+      source: "assist",
+    });
+    const fields = await makeLookalike(llm, got.source);
+    return ctx.inTx(async (scoped) => {
+      const [row] = await scoped.tx
+        .insert(testCase)
+        .values({
+          tenantId: got.tenantId,
+          targetKind: "template",
+          targetId: got.templateId,
+          name: body.name ?? `Lookalike of run ${shortRunId(ctx.params.id)}`,
+          input: fields.input,
+          fixtures: fields.fixtures,
+          expected: fields.expected,
+          matcher: { kind: "subset", tolerances: {} },
+          required: true,
+          source: "run",
+          sourceRef: `run:${ctx.params.id}`,
+          createdBy: session.user.id,
+        })
+        .returning();
+      if (!row) throw new Error("test case insert returned nothing");
+      return { case: caseView(row, await clientNames(scoped.tx, [row.tenantId])) };
+    });
   });
 
   mount(app, routes.opsUpdateTest, async (ctx) => {

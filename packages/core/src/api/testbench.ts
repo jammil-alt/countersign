@@ -264,6 +264,18 @@ export const testbenchRoutes = {
     body: CreateTestCaseBody,
     response: z.object({ case: TestCaseView }),
   }),
+  // E6: a lookalike of a finished run, saved as that agent's template's test case.
+  opsTestFromRun: defineRoute({
+    method: "POST",
+    path: "/api/ops/runs/:id/test-case",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Make a test case from a finished run: its structure and steps with made-up values, never a real name or number",
+    params: IdParams,
+    body: z.strictObject({ name: TestCaseFields.shape.name.optional() }),
+    response: z.object({ case: TestCaseView }),
+  }),
   opsUpdateTest: defineRoute({
     method: "PUT",
     path: "/api/ops/tests/:id",
