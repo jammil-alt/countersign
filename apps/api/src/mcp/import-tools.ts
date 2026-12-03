@@ -111,4 +111,60 @@ const agentImport: Tool<OpsToolCtx> = {
   },
 };
 
-export const IMPORT_TOOLS: readonly Tool<OpsToolCtx>[] = [agentImport];
+const agentPull: Tool<OpsToolCtx> = {
+  name: "agent_pull",
+  title: "Pull production agents down into their stand-in client",
+  description:
+    "On staging: take a production export (agent_export on production, its downloadUrl) into the stand-in client \"<client>, from production\" (a Sandbox client, made on the first pull and reused), published there so runs can start by hand. Writes only into the stand-in, never another client. Connectors bind to the stand-in's own connections (kinds it lacks are named in missingConnections; an agent needing one stays a draft), each people role gets a made-up persona, scheduled triggers are off, intake senders and approver ids are made up or cleared, browser script text becomes placeholders; mode, stage and approvals stay as production had them. Cases made from production runs come too. If the stand-in's copies have changes since the last pull the answer is a 409 listing them; call again with force true to replace them. Refused, changing nothing, for a HIPAA client, anything needed that isn't here, or a template.",
+  input: z.strictObject({
+    url: z.url().max(4000).describe("The export's download link (agent_export's downloadUrl)"),
+    force: z.boolean().optional().describe("Replace copies that have changes since the last pull"),
+  }),
+  annotations: {
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: false,
+  },
+  async run(ctx, args) {
+    const a = args as { url: string; force?: boolean };
+    let out: z.output<typeof routes.opsAgentPull.response>;
+    try {
+      out = await invokeRoute(
+        ctx.app,
+        ctx.c,
+        ctx.session,
+        routes.opsAgentPull,
+        { body: { url: a.url, ...(a.force ? { force: true } : {}) } },
+        ctx.via ?? "mcp",
+      );
+    } catch (error) {
+      if (error instanceof HttpError && error.code === "unsent_changes") {
+        return dataResult("agent_pull", error.message, { changes: clip(error.details, 12_000) });
+      }
+      throw error;
+    }
+    ctx.audit.target = { client: out.client.id };
+    ctx.audit.outcome = "done";
+    const lines = out.agents.map(
+      (x) =>
+        `${x.name} (${x.slug}): ${x.landed}${x.published ? ", published" : `, draft${x.notPublished ? ` (${x.notPublished})` : ""}`}`,
+    );
+    return dataResult(
+      "agent_pull",
+      [
+        `${out.client.created ? "Made" : "Used"} the stand-in ${out.client.name}; ${out.agents.length} agents pulled, ${out.testCases} test cases.`,
+        ...lines,
+        out.missingConnections.length
+          ? `Add a connection of each kind to the stand-in: ${out.missingConnections.join(", ")}.`
+          : "",
+        ...out.notes,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      out,
+    );
+  },
+};
+
+export const IMPORT_TOOLS: readonly Tool<OpsToolCtx>[] = [agentImport, agentPull];

@@ -200,6 +200,8 @@ function* triggersOf<T extends TriggerOn["type"]>(
     if (!wf.enabled) continue;
     // v0.12 W2-E: every trigger of the workflow, `moreTriggers` too.
     for (const trigger of triggersOfWorkflow(wf.workflow)) {
+      // DECISION: a schedule switched off (`off`, a pulled agent on staging) starts nothing.
+      if (trigger.on.type === "schedule" && trigger.on.off === true) continue;
       if (trigger.on.type === type) {
         yield {
           slug: wf.slug,
