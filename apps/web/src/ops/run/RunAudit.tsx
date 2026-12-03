@@ -299,3 +299,49 @@ export function RunExportCard({ runId }: { runId: string }) {
     </Card>
   );
 }
+
+/** E6: "Make a test case from this run": a lookalike with made-up values, saved to the client agent's tests. */
+export function RunTestCaseCard({ runId }: { runId: string }) {
+  const api = useApiClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [made, setMade] = useState<string | null>(null);
+  async function make() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.call(apiRoutes.opsTestFromRun, { params: { id: runId }, body: {} });
+      setMade(res.case.name);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="Test case" testId="ops-run-test-case">
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-ink-muted">
+          Make a test case from this run: the same document structure, line count and steps, with
+          made-up names and numbers. Nothing real is saved in it.
+        </p>
+        <Button
+          variant="secondary"
+          size="sm"
+          className="self-start"
+          data-testid="ops-run-test-case-make"
+          disabled={busy}
+          onClick={() => void make()}
+        >
+          {busy ? "Making…" : "Make a test case"}
+        </Button>
+        {made ? (
+          <p className="text-sm text-ink" data-testid="ops-run-test-case-made">
+            Saved: {made}. It is in this agent's tests.
+          </p>
+        ) : null}
+        {error ? <ErrorNotice error={error} /> : null}
+      </div>
+    </Card>
+  );
+}

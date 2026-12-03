@@ -154,7 +154,8 @@ export function testCaseProblems(
   fields: Pick<TestCaseFields, "input" | "expected" | "matcher">,
 ): string[] {
   const problems: string[] = [];
-  if (kind === "template") {
+  // An agent case is a template case on the client agent: the same input and expected.
+  if (kind === "template" || kind === "agent") {
     const input = TemplateCaseInput.safeParse(fields.input);
     if (!input.success) problems.push("a template case's input is {workflow, payload}");
     const expected = TemplateCaseExpected.safeParse(fields.expected);

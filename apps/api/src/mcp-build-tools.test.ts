@@ -1133,4 +1133,38 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(read.refusals).toEqual([]);
     expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
   });
+
+  // docs/environments-plan.md §2: with the flow lock on, the MCP's calls reach the same refusals.
+  it("refuses agent_edit's flow changes under the flow lock and lets step settings through", async () => {
+    const bundle = testBundle("MCP locked");
+    const made = await asDev(OPERATOR, "POST", "/api/ops/templates", {
+      slug: "mcp-locked",
+      bundle,
+    });
+    const id = j(made.json).agent.id as string;
+    const first = bundle.workflows[0]?.workflow.steps[0]?.id as string;
+    const env = (h as NonNullable<typeof h>).env;
+    env.AGENT_FLOW_LOCK = "on";
+    try {
+      const added = await tool("agent_edit", {
+        agent: id,
+        ops: [{ op: "add", step: { id: "s_x", kind: "wait", name: "Wait", for: "1 hour" } }],
+      });
+      expect(added.isError).toBe(true);
+      expect(added.text).toContain("flow_locked");
+      const settings = await ok("agent_step_update", {
+        agent: id,
+        step: first,
+        set: { name: "Renamed" },
+      });
+      expect(settings.text).toContain("Saved v");
+      const mode = await ok("agent_edit", {
+        agent: id,
+        ops: [{ op: "set_agent", set: { "definition.permissions.mode": "act" } }],
+      });
+      expect(mode.text).toContain("Saved v");
+    } finally {
+      delete env.AGENT_FLOW_LOCK;
+    }
+  });
 });

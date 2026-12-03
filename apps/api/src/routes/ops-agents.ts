@@ -16,6 +16,7 @@ import {
   getAgent,
   getVersion,
   handoffAgents,
+  latestVersion,
   listClientAgents,
   listTemplates,
   listVersionHeads,
@@ -60,6 +61,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { liveOnPublish } from "../build/live";
+import { assertSameFlow, flowLockedAway, flowLockOn } from "../flow-lock";
 import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
 import { markOperatorPause } from "../lifecycle/pause";
 import { afterActivate } from "../lifecycle/stages";
@@ -503,6 +505,8 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsCreateClientAgent, async (ctx) => {
     const { tx, params, body, session, services } = ctx;
     ensureClient(ctx, params.id);
+    // A copy of an agent has its flow; an agent from a bundle of our own is new flow (staging's).
+    if (!body.copyFrom && flowLockOn(services.env)) throw flowLockedAway();
     const fields = {
       tenantId: params.id,
       slug: body.slug,
@@ -614,6 +618,14 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsSaveVersion, async (ctx) => {
     const { tx, body, session, services } = ctx;
     const row = await agentInScope(ctx, ctx.params.id);
+    // docs/environments-plan.md §2: in production a save changes settings only. Compared with the
+    // version it was edited from (else the latest); the throw rolls the save back.
+    const lockOn = flowLockOn(services.env);
+    const before = !lockOn
+      ? null
+      : body.parentVersionId
+        ? await getVersion(tx, body.parentVersionId)
+        : await latestVersion(tx, row.id);
     const v = await createVersion(tx, {
       agentId: row.id,
       bundle: body.bundle,
@@ -625,6 +637,7 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
         releaseNote: body.releaseNote,
       }),
     });
+    if (before) assertSameFlow(services.env, before.bundle, v.bundle);
     // Drafts may be saved with errors (§10.2); the editor shows what would stop a publish.
     // Skill model (2026-11-10): what publish will say about new steps, said now.
     const errors = await validateForPublish(tx, row, v.bundle, services.platform.ctx, {
@@ -676,6 +689,16 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
 
   mount(app, routes.opsRollback, async (ctx) => {
     const row = await agentInScope(ctx, ctx.params.id);
+    // DECISION: a rollback to a version that was published (live or retired) is allowed in
+    // production, the way back from a bad send-up; a draft target is held to the line, checked
+    // before rollback() publishes it.
+    if (flowLockOn(ctx.services.env) && row.liveVersionId) {
+      const target = await getVersion(ctx.tx, ctx.body.versionId);
+      if (target.status !== "live" && target.status !== "retired") {
+        const live = await getVersion(ctx.tx, row.liveVersionId);
+        assertSameFlow(ctx.services.env, live.bundle, target.bundle);
+      }
+    }
     const v = await rollback(ctx.tx, {
       agentId: row.id,
       toVersionId: ctx.body.versionId,

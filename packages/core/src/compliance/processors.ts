@@ -233,6 +233,18 @@ export const DRAFT_ASSIST_FEATURE = {
 } as const;
 
 /**
+ * E6 (docs/environments-plan.md §5): "Make a test case from this run" sends one finished run's
+ * data (the trigger's data, each step's output, what each read tool answered) to the model's
+ * vendor, Anthropic on Mezonas' key, as a tool result, to be rewritten with made-up values. A
+ * client in HIPAA mode is refused it until `anthropic` is covered.
+ */
+export const LOOKALIKE_CASE_FEATURE = {
+  id: "backoffice.lookalike_case",
+  what: "Make a test case from a run",
+  processors: ["anthropic"] as readonly Processor[],
+} as const;
+
+/**
  * Item summaries (owner, 2026-11-30; apps/api runs/item-summaries.ts): each change and question a
  * run makes goes to the model (Anthropic, Mezonas' key) for a sentence or two at the top of its
  * card. A client in HIPAA mode without a BAA for Anthropic gets none: its transport refuses the
@@ -356,6 +368,7 @@ const PROCESSOR_FEATURES: readonly { what: string; processors: readonly Processo
   WORK_STATEMENT_EMAIL_FEATURE,
   VOICE_FEATURE,
   DRAFT_ASSIST_FEATURE,
+  LOOKALIKE_CASE_FEATURE,
   ITEM_SUMMARY_FEATURE,
   MCP_CONNECTOR_FEATURE,
 ];

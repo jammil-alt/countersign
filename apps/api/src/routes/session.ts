@@ -9,6 +9,7 @@ import type { Hono } from "hono";
 import { assignedAgents } from "../assigned";
 import { auditAlone } from "../audit";
 import { authDirectory } from "../auth";
+import { flowLockOn } from "../flow-lock";
 import {
   type AppContext,
   type AppEnv,
@@ -77,6 +78,7 @@ export function sessionRoutes(app: Hono<AppEnv>): void {
           lead,
           assignedAgents: assigned ? [...assigned] : null,
           timezone,
+          ...(flowLockOn(services.env) ? { flowLock: true } : {}),
         }),
       );
     } catch (error) {
