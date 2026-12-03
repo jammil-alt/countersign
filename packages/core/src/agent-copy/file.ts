@@ -8,8 +8,9 @@ import { bundleHash, hashJson } from "../canonical";
 import { AgentBundle } from "../schemas/agent";
 import { parseSkillRef, Slug } from "../schemas/common";
 import { SkillDefinition } from "../schemas/skill";
+import { eachStep } from "../steps/walk";
 import type { CopyRefusal } from "./checks";
-import { customSkillRefs } from "./needs";
+import { bundleNeeds, type CopyNeedsContext, combineNeeds, customSkillRefs } from "./needs";
 import { AgentOrigin } from "./origin";
 
 /** The file format this code reads and writes. A file of any other format is refused. */
@@ -37,6 +38,11 @@ export type CopyNeeds = z.infer<typeof CopyNeeds>;
 export const CopyAgentEntry = z.strictObject({
   /** The agent's id where it was exported. */
   agentId: z.string().min(1).max(100),
+  /**
+   * The template it was forked from, where it was exported (null: none). Its steps' own skills may
+   * still be named for that template (`custom:step-<template id>-<step>`).
+   */
+  templateId: z.string().min(1).max(100).nullable(),
   slug: Slug,
   name: z.string().min(1).max(200),
   kind: z.enum(["template", "client"]),
@@ -97,7 +103,14 @@ const refusal = (r: CopyRefusal) => r;
 /**
  * Reads a file an operator brought (§6, "The import refuses"): an unknown format, a file or a
  * definition that fails core's schemas, a hash that doesn't match its bundle or definition, an
- * agent named twice, or a `custom:` skill version a bundle names that the file doesn't carry.
+ * agent, skill version or browser script version named twice, a skill or script entry whose
+ * definition is another's, an agent that uses an automation (they don't travel yet), or a
+ * `custom:` skill version a bundle names that the file doesn't carry.
+ *
+ * Hashes cover the bundles and the definitions only, and catch a file edited by accident or
+ * damaged on the way: anyone can recompute them, so they are no signature (the import is
+ * operator-only and audited instead, §6). `needs` isn't hashed: an importer checks
+ * `importNeeds(file)`, which recomputes it from the bundles, never `file.needs` alone.
  * The shared validator (`validateBundle`, with this environment's registries) is the importer's
  * to run after; this checks what needs nothing but the file.
  */
@@ -150,31 +163,80 @@ export async function readCopyFile(
       refusals.push({
         code: "hash_mismatch",
         agent: a.slug,
-        message: `${a.name}'s bundle doesn't match its hash: the file was changed after export.`,
+        message: `${a.name}'s bundle doesn't match its hash: the file was edited or damaged after export.`,
       });
     }
   }
+  const skillKeys = new Set<string>();
   for (const [i, s] of file.skills.entries()) {
+    const key = `${s.id}@${s.version}`;
+    if (skillKeys.has(key)) {
+      refusals.push({
+        code: "duplicate_skill",
+        subject: key,
+        message: `The skill ${key} is in the file twice.`,
+      });
+    }
+    skillKeys.add(key);
+    if (s.definition.id !== s.id) {
+      refusals.push({
+        code: "skill_id_mismatch",
+        subject: key,
+        message: `The skill ${key} carries the definition of ${s.definition.id}.`,
+      });
+    }
     if ((await hashJson(raw.skills[i]?.definition)) !== s.hash) {
       refusals.push({
         code: "hash_mismatch",
-        subject: `${s.id}@${s.version}`,
-        message: `The skill ${s.id}@${s.version} doesn't match its hash.`,
+        subject: key,
+        message: `The skill ${key} doesn't match its hash: the file was edited or damaged after export.`,
       });
     }
   }
+  const scriptKeys = new Set<string>();
   for (const [i, s] of file.browserScripts.entries()) {
+    const key = `${s.site}/${s.slug}@${s.version}`;
+    if (scriptKeys.has(key)) {
+      refusals.push({
+        code: "duplicate_browser_script",
+        subject: key,
+        message: `The browser script ${key} is in the file twice.`,
+      });
+    }
+    scriptKeys.add(key);
+    if (s.definition.site !== s.site) {
+      refusals.push({
+        code: "browser_script_site_mismatch",
+        subject: key,
+        message: `The browser script ${key} carries a script for the site ${s.definition.site}.`,
+      });
+    }
     if ((await hashJson(rawScripts.browserScripts[i]?.definition)) !== s.hash) {
       refusals.push({
         code: "hash_mismatch",
-        subject: `${s.site}/${s.slug}@${s.version}`,
-        message: `The browser script ${s.site}/${s.slug}@${s.version} doesn't match its hash.`,
+        subject: key,
+        message: `The browser script ${key} doesn't match its hash: the file was edited or damaged after export.`,
       });
     }
   }
   const carried = new Set(file.skills.map((s) => `${s.id}@${s.version}`));
   const carriedIds = new Set(file.skills.map((s) => s.id));
   for (const a of file.agents) {
+    // DECISION: automations don't travel yet (their versions aren't in the file), so an agent
+    // that uses one is refused rather than landing with a pin nothing here may hold.
+    for (const w of a.bundle.workflows) {
+      eachStep(w.workflow.steps, ({ step }) => {
+        if (step.kind !== "do" || step.uses?.type !== "automation") return;
+        refusals.push({
+          code: "automation_not_supported",
+          agent: a.slug,
+          workflow: w.slug,
+          at: step.id,
+          subject: step.uses.automation,
+          message: `${a.name} uses the automation ${step.uses.automation}; automations can't be copied yet.`,
+        });
+      });
+    }
     for (const ref of customSkillRefs(a.bundle)) {
       const { id, version } = parseSkillRef(ref);
       const has = version === null ? carriedIds.has(id) : carried.has(`${id}@${version}`);
@@ -189,4 +251,31 @@ export async function readCopyFile(
     }
   }
   return refusals.length > 0 ? { file: null, refusals } : { file, refusals: [] };
+}
+
+/**
+ * What a file's agents need, for the import to check (`checkNeeds`): what the file says
+ * (`file.needs`, not hashed) together with what its bundles and skill versions say, recomputed
+ * here. `ctx.tools` and `ctx.connectors` are this environment's, so a tool known here adds its
+ * connector or pack; one unknown here is a need `checkNeeds` names anyway.
+ */
+export function importNeeds(
+  file: AgentCopyFile,
+  ctx: Pick<CopyNeedsContext, "tools" | "connectors"> = {},
+): CopyNeeds {
+  const skills = Object.fromEntries(file.skills.map((s) => [`${s.id}@${s.version}`, s.definition]));
+  const recomputed = combineNeeds(
+    file.agents.map((a) => bundleNeeds(a.bundle, { ...ctx, skills })),
+  );
+  const union = (k: keyof typeof recomputed) =>
+    [...new Set([...file.needs[k], ...recomputed[k]])].sort();
+  return {
+    tools: union("tools"),
+    skills: union("skills"),
+    connectors: union("connectors"),
+    packs: union("packs"),
+    models: union("models"),
+    stepKinds: union("stepKinds"),
+    release: file.needs.release,
+  };
 }

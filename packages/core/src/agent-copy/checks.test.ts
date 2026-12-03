@@ -11,7 +11,7 @@
 //   it never sent (as before) is not refused
 // - reply_field_missing: a waiting hand-off reads a reply field the target doesn't pass back
 // - pickup_agent_missing, pickup_workflow_missing, pickup_field_missing (a field newly read)
-// - delegate_agent_missing
+// - delegate_agent_missing; command_agent_missing (canCommand)
 // Upstream (an agent here, not coming in, that depends on one that is), each naming that agent
 // - handoff_step_missing: the incoming agent took away the step it hands off to
 // - handoff_field_missing: the incoming step now takes a field it isn't sent
@@ -22,12 +22,17 @@
 // Approvals never loosen
 // - required → not_required, conditions added, `proceed` when nobody answers, an approver dropped,
 //   in turn → any: each set back to live's
-// - tighter than live: kept; live's own `not_required` (a production setting) kept
+// - no looser than live: kept; live's own `not_required` (a production setting) kept
+// - who approves: an approver added, or approvers named over the default, is looser
+// - steps line up within their workflow: a new workflow's step with a live id is new
+// - a step whose work changed (action, done by, agent, contact or channel) is new
+// - record grants, agents it may ask, email intake, default approver and kind held to live
 // - a new step: `not_required` dropped (the default applies), conditions and `proceed` taken out
 // - an outside contact's first and later messages; an output's approval; the agent's mode
 
 import { describe, expect, it } from "vitest";
 import { cloneJson } from "../json";
+import { ApprovalCheck } from "../process/schema";
 import type { AgentBundle } from "../schemas/agent";
 import type { Step, WorkflowOutput } from "../steps/schema";
 import { findStep } from "../steps/walk";
@@ -233,6 +238,17 @@ describe("checkDownstream", () => {
     ).toEqual(["pickup_field_missing:c:tax"]);
   });
 
+  it("refuses an agent it may ask that isn't here", () => {
+    const asks = agent();
+    asks.definition.canCommand = ["helper"];
+    expect(brief(checkDownstream({ incoming: [inc("a", asks)], here: [] }))).toEqual([
+      "command_agent_missing:a:helper",
+    ]);
+    expect(checkDownstream({ incoming: [inc("a", asks)], here: [ag("helper", agent())] })).toEqual(
+      [],
+    );
+  });
+
   it("refuses a step done by an agent that isn't here", () => {
     const d = agent({ steps: [take("work", [], { agent: "helper" }), end("end")] });
     expect(brief(checkDownstream({ incoming: [inc("a", d)], here: [] }))).toEqual([
@@ -403,19 +419,145 @@ describe("clampApprovals", () => {
     expect(clampApprovals(any, live).resets.map((x) => x.at)).toEqual(["pay"]);
   });
 
-  it("keeps what is tighter than live, and live's own switch-off", () => {
-    const tighter = withSteps([
-      write("book", { required: "required", approvers: [{ who: "lead" }] }),
+  it("keeps what is no looser than live, and live's own switch-off", () => {
+    const same = withSteps([
+      write("book", { required: "required" }),
       write("pay", {
         required: "required",
-        approvers: [{ who: "client_admin" }, { who: "lead" }, { who: "operator" }],
-        mode: "all",
+        approvers: [{ who: "client_admin" }, { who: "lead" }],
+        mode: "in_turn",
       }),
     ]);
-    expect(clampApprovals(tighter, live).resets).toEqual([]);
+    expect(clampApprovals(same, live).resets).toEqual([]);
     const offHere = withSteps([write("book", { required: "not_required" })]);
     expect(clampApprovals(offHere, offHere).resets).toEqual([]);
     expect(approvalLooser({ required: "not_required" } as never, undefined)).toBe(true);
+  });
+
+  it("counts a change to who approves as looser: someone added, approvers named over the default", () => {
+    const L = ApprovalCheck.parse({ approvers: [{ who: "owner" }] });
+    expect(
+      approvalLooser(
+        ApprovalCheck.parse({ approvers: [{ who: "owner" }, { who: "intern" }], mode: "any" }),
+        L,
+      ),
+    ).toBe(true);
+    expect(
+      approvalLooser(ApprovalCheck.parse({ approvers: [{ who: "owner" }, { who: "intern" }] }), L),
+    ).toBe(true);
+    expect(
+      approvalLooser(
+        ApprovalCheck.parse({ approvers: [{ who: "anyone" }] }),
+        ApprovalCheck.parse({}),
+      ),
+    ).toBe(true);
+    const both = ApprovalCheck.parse({ approvers: [{ who: "a" }, { who: "b" }], mode: "all" });
+    expect(
+      approvalLooser(
+        ApprovalCheck.parse({ approvers: [{ who: "a" }, { who: "b" }], mode: "in_turn" }),
+        both,
+      ),
+    ).toBe(false);
+    const named = withSteps([
+      write("book", { required: "required", approvers: [{ who: "lead" }] }),
+      write("pay"),
+    ]);
+    expect(clampApprovals(named, live).resets.map((x) => x.at)).toEqual(["book", "pay"]);
+  });
+
+  it("matches steps within their own workflow: a new workflow's step of the same id is new", () => {
+    const off = { checks: { approval: { required: "not_required" } } };
+    const liveA = agent({ workflows: [{ slug: "a", steps: [take("send", [], off), end("end")] }] });
+    const draft = agent({
+      workflows: [
+        { slug: "a", steps: [take("send", [], off), end("end")] },
+        {
+          slug: "b",
+          steps: [
+            take("send", [], { ...off, uses: { type: "action", action: "gmail.send" } }),
+            end("end"),
+          ],
+        },
+      ],
+    });
+    const r = clampApprovals(draft, liveA);
+    const b = r.bundle.workflows.find((w) => w.slug === "b")?.workflow.steps[0] as Step;
+    expect(b.checks?.approval).toBeUndefined();
+    expect(r.resets).toMatchObject([{ workflow: "b", at: "send", reason: "new_step" }]);
+    const a = r.bundle.workflows.find((w) => w.slug === "a")?.workflow.steps[0] as Step;
+    expect(a.checks?.approval?.required).toBe("not_required");
+  });
+
+  it("treats a step whose work changed as new: another action, done by, agent, or contact", () => {
+    const off = { checks: { approval: { required: "not_required" } } };
+    const liveS = agent({
+      steps: [
+        take("s", [], { ...off, uses: { type: "action", action: "qbo.bill.update" } }),
+        end("end"),
+      ],
+    });
+    for (const changed of [
+      { uses: { type: "action", action: "gmail.send" } },
+      { uses: { type: "action", action: "qbo.bill.update" }, agent: "helper" },
+      { uses: { type: "action", action: "qbo.bill.update" }, doneBy: "ai" },
+    ]) {
+      const r = clampApprovals(
+        agent({ steps: [take("s", [], { ...off, ...changed }), end("end")] }),
+        liveS,
+      );
+      expect(r.resets).toMatchObject([{ at: "s", reason: "new_step" }]);
+    }
+    const contact = (to: string) =>
+      take("c", [], {
+        doneBy: "contact",
+        contact: {
+          with: to,
+          channel: "email",
+          goal: "W-9",
+          messages: { first: "not_required", later: "within_goal" },
+          deadline: { after: "2 days" },
+        },
+      });
+    const liveC = agent({ steps: [contact("{{trigger.vendor}}"), end("end")] });
+    const r = clampApprovals(agent({ steps: [contact("{{trigger.anyone}}"), end("end")] }), liveC);
+    expect(r.resets.map((x) => `${x.what}:${x.reason}`)).toEqual([
+      "contact_first_message:new_step",
+      "contact_later_messages:new_step",
+    ]);
+    expect(clampApprovals(liveC, liveC).resets).toEqual([]);
+  });
+
+  it("holds record grants, agents it may ask, email intake, approver and kind to live", () => {
+    const liveD = agent();
+    liveD.definition.data = {
+      grants: [{ recordType: "vendor", read: true, create: false, update: false }],
+      sets: [],
+    };
+    liveD.definition.canCommand = ["vendor-manager"];
+    liveD.definition.permissions.approver = "client_admin";
+    const draft = cloneJson(liveD);
+    draft.definition.data = {
+      grants: [{ recordType: "vendor", read: true, create: true, update: false }],
+      sets: [],
+    };
+    draft.definition.canCommand = ["vendor-manager", "bookkeeper"];
+    draft.definition.emailIntake = { mode: "open" };
+    draft.definition.permissions.approver = "lead";
+    draft.definition.kind = "platform";
+    const r = clampApprovals(draft, liveD);
+    expect(r.resets.map((x) => x.what)).toEqual([
+      "record_grants",
+      "can_command",
+      "email_intake",
+      "approver",
+      "kind",
+    ]);
+    expect(r.bundle.definition).toEqual(liveD.definition);
+    // Narrower is kept.
+    const narrower = cloneJson(liveD);
+    narrower.definition.data = { grants: [], sets: [] };
+    narrower.definition.canCommand = [];
+    expect(clampApprovals(narrower, liveD).resets).toEqual([]);
   });
 
   it("starts a new step with approval on: no switch-off, no conditions, never proceed", () => {

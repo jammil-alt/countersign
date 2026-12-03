@@ -3,9 +3,9 @@
 
 import { z } from "zod";
 
-export const AgentOrigin = z.object({
-  environment: z.string().min(1),
-  agentId: z.string().min(1),
-  versionId: z.string().min(1),
+export const AgentOrigin = z.strictObject({
+  environment: z.enum(["staging", "production"]),
+  agentId: z.uuid(),
+  versionId: z.uuid(),
 });
 export type AgentOrigin = z.infer<typeof AgentOrigin>;

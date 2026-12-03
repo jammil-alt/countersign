@@ -20,9 +20,10 @@ export interface CopyAgent {
  * - `handoff_step`: a Hand off step starts a run of it at `step` (`waits` when it waits for the reply);
  * - `handoff_output`: a workflow output of kind `handoff` does the same when an End delivers it;
  * - `pickup`: a hand-off trigger starts this workflow when that agent's run passes something on;
- * - `delegate`: a Do step is run by that agent (`agent` on the step).
+ * - `delegate`: a Do step is run by that agent (`agent` on the step);
+ * - `command`: it may ask that agent (`definition.canCommand`).
  */
-export type AgentLinkKind = "handoff_step" | "handoff_output" | "pickup" | "delegate";
+export type AgentLinkKind = "handoff_step" | "handoff_output" | "pickup" | "delegate" | "command";
 
 export interface AgentLink {
   kind: AgentLinkKind;
@@ -58,6 +59,9 @@ function hasInput(step: Step): step is Step & { input: unknown } {
 /** Every link from this bundle to another agent of the client, in workflow and run order. */
 export function agentLinks(bundle: AgentBundle): AgentLink[] {
   const out: AgentLink[] = [];
+  for (const agent of bundle.definition.canCommand) {
+    out.push({ kind: "command", workflow: "", at: "canCommand", agent });
+  }
   for (const w of bundle.workflows) {
     const wf = w.workflow;
     for (const t of wf.triggers) {
@@ -111,8 +115,9 @@ export function agentLinks(bundle: AgentBundle): AgentLink[] {
  * join B. Links to a slug no agent has are ignored here (the import's checks name them). Empty
  * when `agentId` isn't among `agents` or is a platform agent.
  */
-// DECISION: a Do step run by another agent (`delegate`) joins the group too: it names that agent
-// by slug just as a hand-off does, and fails the same way if the agent isn't there.
+// DECISION: a Do step run by another agent (`delegate`) and an agent it may ask (`canCommand`)
+// join the group too: each names that agent by slug just as a hand-off does, and fails the same
+// way if the agent isn't there.
 export function handoffGroup(agentId: string, agents: readonly CopyAgent[]): CopyAgent[] {
   const start = agents.find((a) => a.id === agentId);
   if (!start || isPlatformAgent(start.bundle)) return [];
