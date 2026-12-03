@@ -216,7 +216,9 @@ describe("the billing summary for whoever sent the invoice", () => {
     expect(s.text).toContain("- Old Harbor Federal Credit Union (C1001): $505.00, 1 work order");
     expect(s.text).toContain("- Peak Fresh Grocers (C2002): $505.00, 1 work order");
     // How the invoice adds up: every work order's cost, billed, covered, or not billed yet.
-    expect(s.text).toContain("Our cost from the vendor: $1,750.00 for 6 work orders");
+    expect(s.text).toContain(
+      "Our cost from the vendor: $1,750.00 for 6 work orders in this email.",
+    );
     expect(s.text).toContain(
       "- Billed now: 2 work orders. Cost $600.00 + markup $210.00 + service fees $200.00 = $1,010.00",
     );

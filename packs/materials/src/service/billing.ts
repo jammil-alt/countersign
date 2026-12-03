@@ -501,7 +501,7 @@ export function billingSummary(r: {
         )),
     "",
     "How the invoice adds up",
-    `Our cost from the vendor: ${dollars(totalCost)} for ${plural(totalOrders, "work order")} (what the review approved).`,
+    `Our cost from the vendor: ${dollars(totalCost)} for ${plural(totalOrders, "work order")} in this email.`,
     `- Billed now: ${plural(chargedOrders, "work order")}. Cost ${dollars(sum(charging, (l) => l.cost))} + markup ${dollars(sum(charging, (l) => l.markup))} + service fees ${dollars(sum(charging, (l) => l.serviceFee))} = ${dollars(billed)} to your customers.`,
     `- Covered by the customer's plan: ${plural(coveredOrders, "work order")}, costing ${dollars(coveredCost)}. Not billable: we absorb this cost.`,
     ...(r.twins.length > 0
