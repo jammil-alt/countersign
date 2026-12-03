@@ -8,10 +8,15 @@
 import { runSkillCase, SHARED_COPY_PREFIX } from "@countersign/agents";
 import {
   type CaseResultView,
+  complianceOf,
+  LOOKALIKE_CASE_FEATURE,
   type LoopTryView,
   type MatcherInput,
+  parseCoveredProcessors,
+  processingRefusal,
   routes,
   type SuiteRunView,
+  shortRunId,
   type TestCaseView,
   type TestTargetKind,
   testCaseProblems,
@@ -40,11 +45,14 @@ import {
   HttpError,
   iso,
   mount,
+  mountLong,
   notFound,
 } from "../http";
+import { meterDepsOf, meteredLlm } from "../metering";
 import { runDepsFromEnv } from "../runs/execute";
 import { hasLoopVersion } from "../testbench/gate";
 import { type TestSuiteJobs, testSuiteJobs } from "../testbench/instances";
+import { makeLookalike, readLookalikeSource } from "../testbench/lookalike";
 import { notPendingTry, partialMarks } from "../testbench/partial";
 import { executeSuite, finishSuite, type SuiteParams } from "../testbench/suite";
 
@@ -85,6 +93,13 @@ async function targetInScope(ctx: Scope, kind: TestTargetKind, id: string): Prom
     .select({ id: agent.id, kind: agent.kind, tenantId: agent.tenantId })
     .from(agent)
     .where(eq(agent.id, id));
+  // A client agent, in a client this operator serves (a case made from one of its runs).
+  if (kind === "agent") {
+    if (row?.kind !== "client" || !row.tenantId || !ctx.tenantIds.includes(row.tenantId)) {
+      throw notFound("agent");
+    }
+    return { kind, id, tenantId: row.tenantId, requireTests: null };
+  }
   if (row?.kind !== "template" || row.tenantId !== null) throw notFound("template");
   return { kind, id, tenantId: null, requireTests: null };
 }
@@ -97,7 +112,11 @@ function caseScope(ctx: Scope, target: Target, clientId: string | undefined): st
   if (clientId) ensureClient(ctx, clientId);
   if (target.tenantId !== null) {
     if (clientId !== undefined && clientId !== target.tenantId) {
-      throw new HttpError(422, "invalid_request", "a client's own skill has that client's cases");
+      throw new HttpError(
+        422,
+        "invalid_request",
+        "a client's own skill or agent has that client's cases",
+      );
     }
     return target.tenantId;
   }
@@ -285,6 +304,56 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
     return { case: caseView(row, await clientNames(tx, [row.tenantId])) };
   });
 
+  // E6: a lookalike of a finished run, saved as a case of the client agent, in the run's client.
+  mountLong(app, routes.opsTestFromRun, async (ctx) => {
+    const { services, body, session } = ctx;
+    const got = await ctx.inTx(async (scoped) => {
+      const read = await readLookalikeSource(scoped.tx, scoped.tenantIds, ctx.params.id);
+      const [client] = await scoped.tx
+        .select({ settings: tenant.settings })
+        .from(tenant)
+        .where(eq(tenant.id, read.tenantId));
+      // HIPAA mode (§1.35): the run's data goes to the model's vendor; refused before anything is sent.
+      const refusal = processingRefusal(
+        complianceOf((client?.settings ?? {}) as Record<string, unknown>),
+        parseCoveredProcessors(services.env.BAA_PROCESSORS),
+        LOOKALIKE_CASE_FEATURE.processors,
+        LOOKALIKE_CASE_FEATURE.what,
+      );
+      if (refusal) throw new HttpError(409, "hipaa", refusal);
+      return read;
+    });
+    const { llm } = meteredLlm(meterDepsOf(ctx), {
+      transport: clientModels(services, { clients: [got.tenantId], read: services.db }),
+      tenantId: got.tenantId,
+      source: "assist",
+    });
+    const fields = await makeLookalike(llm, got.source);
+    // Invariant 5: the same check as any case's.
+    refuseProblems("agent", { ...fields, matcher: { kind: "subset", tolerances: {} } });
+    return ctx.inTx(async (scoped) => {
+      const [row] = await scoped.tx
+        .insert(testCase)
+        .values({
+          tenantId: got.tenantId,
+          targetKind: "agent",
+          targetId: got.agentId,
+          name: body.name ?? `Lookalike of run ${shortRunId(ctx.params.id)}`,
+          input: fields.input,
+          fixtures: fields.fixtures,
+          expected: fields.expected,
+          matcher: { kind: "subset", tolerances: {} },
+          required: false,
+          source: "run",
+          sourceRef: `run:${ctx.params.id}`,
+          createdBy: session.user.id,
+        })
+        .returning();
+      if (!row) throw new Error("test case insert returned nothing");
+      return { case: caseView(row, await clientNames(scoped.tx, [row.tenantId])) };
+    });
+  });
+
   mount(app, routes.opsUpdateTest, async (ctx) => {
     const { tx, body } = ctx;
     const row = await caseInScope(ctx, ctx.params.id);
@@ -324,6 +393,11 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsRunTests, async (ctx) => {
     const { tx, body, session, services } = ctx;
     const target = await targetInScope(ctx, body.targetKind, body.targetId);
+    // DECISION: no runner for an agent's cases here (the template test copy needs a template);
+    // they run on staging after a pull.
+    if (target.kind === "agent") {
+      throw new HttpError(422, "invalid_request", "an agent's cases run on staging after a pull");
+    }
     const scope = caseScope(ctx, target, body.clientId);
     let skillDefinition: SuiteParams["skill"];
     let runTenantId: string | undefined;

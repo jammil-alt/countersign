@@ -91,7 +91,7 @@ import {
   ranWorkflow,
 } from "../run/checklist";
 // Wave 6 (docs/plan.md §1.86 "Run audit (wave 6)"): the owner's checks, the audit, the export.
-import { OwnerCheckLines, RunAuditCard, RunExportCard } from "../run/RunAudit";
+import { OwnerCheckLines, RunAuditCard, RunExportCard, RunTestCaseCard } from "../run/RunAudit";
 import { ModelCalls, RunControls } from "../run/RunControls";
 import { OpsStepPanel } from "../run/StepPanel";
 import { SupervisionLines, stepSupervision } from "../run/Supervision";
@@ -456,6 +456,9 @@ export function OpsRunScreen() {
             {/* Wave 6 review: only live runs are audited (the API refuses a test run's mark). */}
             {run.mode === "live" ? (
               <RunAuditCard runId={run.id} audit={data.audit} finished={!going} onMarked={reload} />
+            ) : null}
+            {run.status === "succeeded" || run.status === "failed" ? (
+              <RunTestCaseCard runId={run.id} />
             ) : null}
             <RunExportCard runId={run.id} />
           </>

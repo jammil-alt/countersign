@@ -214,6 +214,11 @@ export const SessionResponse = SessionBase.extend({
    * client's day from its first draw; null or absent with no active client.
    */
   timezone: z.string().nullable().optional(),
+  /**
+   * docs/environments-plan.md §2: true where AGENT_FLOW_LOCK is on (production): the workflow chart
+   * is read-only and the Builder, builds, Loops and shared skills are off. Absent: off.
+   */
+  flowLock: z.boolean().optional(),
 });
 export type SessionResponse = z.infer<typeof SessionResponse>;
 

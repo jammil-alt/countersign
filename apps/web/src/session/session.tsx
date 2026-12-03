@@ -276,6 +276,15 @@ export function useSession(): SessionResponse {
   return state.session;
 }
 
+/**
+ * docs/environments-plan.md §2: true where the API holds the line (AGENT_FLOW_LOCK=on, production):
+ * the workflow chart is read-only, with each step's settings still editable, and the Builder,
+ * builds, Loop designer and shared skill editor are off. False outside a session (a part on its own).
+ */
+export function useFlowLock(): boolean {
+  return useOptionalSession()?.flowLock === true;
+}
+
 /** Where a user lands after sign-in (plan §1.2): operators in /ops, clients in /. */
 export function homeFor(session: SessionResponse): string {
   return session.operator ? "/ops" : "/";
