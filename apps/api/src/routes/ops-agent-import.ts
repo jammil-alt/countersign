@@ -64,6 +64,7 @@ import {
   skillIdHere,
   steps,
   uuidv7,
+  withBaseSwaps,
 } from "@countersign/core";
 import { agent, agentVersion, skill, skillVersion, type Tx, tenant } from "@countersign/db";
 import { knownModelIds, PREVIOUS_PRICES } from "@countersign/llm";
@@ -84,6 +85,7 @@ import {
 } from "../http";
 import { assertLoopTestsPass, isLoopSkill } from "../testbench/gate";
 import { versionSummary } from "./mappers";
+import { labels } from "./ops-lineage";
 
 /** This environment's name, as an exported file's `source.environment` and `origin` hold it. */
 // DECISION: for the import only, a local environment (development) plays production, the side a
@@ -95,21 +97,51 @@ const thisEnvironment = (env: { ENVIRONMENT?: string | undefined }): AgentOrigin
 };
 
 /** A refusal of the import: core's, or one of the import's own (codes are strings on the wire). */
-type ImportRefusal = Omit<CopyRefusal, "code"> & { code: string };
+export type ImportRefusal = Omit<CopyRefusal, "code"> & {
+  code: string;
+  /** The names for the screen, so it needn't show slugs and step ids (set by `refuse`). */
+  agentName?: string;
+  workflowName?: string;
+  stepName?: string;
+};
 
-const refuse = (refusals: readonly ImportRefusal[]): HttpError =>
-  new HttpError(
+/** The agents a refusal can point at, as the file or the drafts have them. */
+interface Named {
+  slug: string;
+  name: string;
+  bundle: AgentBundle;
+}
+
+export const refuse = (
+  refusals: readonly ImportRefusal[],
+  agents: readonly Named[] = [],
+): HttpError => {
+  const named = refusals.map((r): ImportRefusal => {
+    const a = agents.find((x) => x.slug === r.agent);
+    if (!a) return r;
+    const names = labels(a.bundle);
+    const workflowName = r.workflow ? names[`workflow:${r.workflow}`] : undefined;
+    const stepName = r.at ? names[`step:${r.at}`] : undefined;
+    return {
+      ...r,
+      agentName: a.name,
+      ...(workflowName ? { workflowName } : {}),
+      ...(stepName && stepName !== `step:${r.at}` ? { stepName } : {}),
+    };
+  });
+  return new HttpError(
     422,
     "import_refused",
     `The import was refused, and nothing changed: ${refusals.length} ${refusals.length === 1 ? "problem" : "problems"}. ${refusals[0]?.message ?? ""}`,
-    { refusals },
+    { refusals: named },
   );
+};
 
 /** The import's handler context, inside the one transaction its writes happen in. */
 type Ctx = LongHandlerCtx<typeof routes.opsAgentImport> & { tx: Tx };
 
 /** How this agent's step skills are renamed: the exported agent's and its template's, for here. */
-const renameFor = (p: Pick<Plan, "agentId" | "entry">) => ({
+export const renameFor = (p: Pick<Plan, "agentId" | "entry">) => ({
   prefix: agentStepSkillPrefix(p.agentId),
   from: [p.entry.agentId, ...(p.entry.templateId ? [p.entry.templateId] : [])],
 });
@@ -161,9 +193,18 @@ interface SkillPlace {
  * The rows a pinned `custom:slug@N` reaches for an agent of `tenantId`, in run order: the
  * registry's own lookup (candidatesFor), so a number given here is the version a run finds.
  */
-async function skillPlace(tx: Tx, tenantId: string | null, slug: string): Promise<SkillPlace> {
+async function skillPlace(
+  tx: Tx,
+  tenantId: string | null,
+  slug: string,
+  ownScopeOnly = false,
+): Promise<SkillPlace> {
   const place: SkillPlace = { home: null, versions: new Map() };
-  for (const [t, s] of candidatesFor(tenantId, slug)) {
+  // A pull looks only at the stand-in's own skill of the slug, never a shared one.
+  const candidates: readonly (readonly [string | null, string, ...unknown[]])[] = ownScopeOnly
+    ? [[tenantId, slug]]
+    : candidatesFor(tenantId, slug);
+  for (const [t, s] of candidates) {
     const row = await skillRowsBySlug(tx, t, s);
     if (!row) continue;
     place.home ??= row;
@@ -191,20 +232,24 @@ const slugOf = (id: string) => id.slice("custom:".length);
 // DECISION (coordinator, review of S5): this is stricter than environments plan §6, which lets an
 // agent's skills travel with it: a client agent whose shared skill was edited on staging is
 // refused (shared_skill_differs) and the skill goes up through its template first.
-async function landSkills(
-  ctx: Ctx,
+export async function landSkills(
+  ctx: Pick<Ctx, "tx" | "session" | "services">,
   file: AgentCopyFile,
-  plan: Plan,
+  plan: Pick<Plan, "agentId" | "entry" | "kind" | "tenantId">,
   refusals: ImportRefusal[],
+  // DECISION (hard rule on staging data): a pull never reads or writes a shared (tenant-null)
+  // skill: a version staging lacks lands as the stand-in's own skill of that slug.
+  options: { ownScopeOnly?: boolean } = {},
 ): Promise<Map<string, number>> {
   const { tx } = ctx;
+  const own = options.ownScopeOnly === true;
   const rename = renameFor(plan);
   const named = new Set(customSkillRefs(plan.entry.bundle).map((r) => parseSkillRef(r).id));
   const places = new Map<string, SkillPlace>();
   const placeOf = async (idHere: string) => {
     let place = places.get(idHere);
     if (!place) {
-      place = await skillPlace(tx, plan.tenantId, slugOf(idHere));
+      place = await skillPlace(tx, plan.tenantId, slugOf(idHere), own);
       places.set(idHere, place);
     }
     return place;
@@ -576,8 +621,13 @@ async function fileFrom(ctx: LongHandlerCtx<typeof routes.opsAgentImport>): Prom
     );
   }
   if (url === undefined) return file;
+  return fetchFile(ctx.services, url);
+}
+
+/** The file at a Mezonas link (see `fileFrom`); the pull fetches the same way. */
+export async function fetchFile(services: Ctx["services"], url: string): Promise<unknown> {
   const fail = (code: string, message: string) => refuse([{ code, subject: url, message }]);
-  const env = ctx.services.env;
+  const env = services.env;
   const allowed = new Set([
     ...FILE_ORIGINS,
     ...(env.APP_ORIGIN ? [new URL(env.APP_ORIGIN).origin] : []),
@@ -588,7 +638,7 @@ async function fileFrom(ctx: LongHandlerCtx<typeof routes.opsAgentImport>): Prom
   }
   if (!allowed.has(parsed.origin))
     throw fail("url_not_allowed", "The file's link isn't a Mezonas link.");
-  const fetch = ctx.services.deps.fetch?.(env) ?? globalFetch();
+  const fetch = services.deps.fetch?.(env) ?? globalFetch();
   let res: Awaited<ReturnType<typeof fetch>>;
   try {
     res = await fetch(url, { redirect: "manual", signal: timeoutSignal(FETCH_TIMEOUT_MS) });
@@ -635,7 +685,7 @@ async function liveAgentsOf(tx: Tx, clientId: string) {
 }
 
 /** The pinned `custom:` references of `bundle` that are Loop versions still drafts here. */
-async function draftLoopRefs(tx: Tx, p: Plan, bundle: AgentBundle): Promise<string[]> {
+export async function draftLoopRefs(tx: Tx, p: Plan, bundle: AgentBundle): Promise<string[]> {
   const out: string[] = [];
   for (const ref of customSkillRefs(bundle)) {
     const found = await pinnedSkill(tx, p.tenantId, ref);
@@ -645,7 +695,7 @@ async function draftLoopRefs(tx: Tx, p: Plan, bundle: AgentBundle): Promise<stri
 }
 
 /** What this environment has, for `checkNeeds`. */
-function environmentHas(ctx: Ctx) {
+export function environmentHas(ctx: Pick<Ctx, "services">) {
   const { platform } = ctx.services;
   return {
     tools: new Set(platform.tools.list().map((t) => t.spec.id)),
@@ -661,7 +711,7 @@ function environmentHas(ctx: Ctx) {
 }
 
 /** The file's needs, recomputed from its bundles and skills here (no hash covers `needs`). */
-function needsOf(ctx: Ctx, file: AgentCopyFile): CopyNeeds {
+export function needsOf(ctx: Pick<Ctx, "services">, file: AgentCopyFile): CopyNeeds {
   const { platform } = ctx.services;
   const tools = Object.fromEntries(platform.tools.list().map((t) => [t.spec.id, t.spec]));
   const connectors = new Set(platform.connectors.list().map((c) => c.manifest.id));
@@ -701,7 +751,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
       bundle: ownStepSkillsFirst(p.entry.bundle, p.entry.agentId, p.entry.templateId),
     };
   refusals.push(...checkNeeds(needsOf(ctx, file), environmentHas(ctx)));
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Skills first: the bundles are renumbered with this environment's versions.
   const conflicted: Plan[] = [];
@@ -711,7 +761,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
     if (p.counterpart && p.base && p.ours) {
       const merged = mergeForImport({
         base: p.base.bundle,
-        draft: withBaseSchedules(p.entry.bundle, p.base.bundle),
+        draft: withBaseSwaps(p.entry.bundle, p.base.bundle),
         live: p.ours.bundle,
         skillNumbers: numbers,
         stepSkills: rename,
@@ -730,7 +780,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
       if (fresh.unmappedSkills.length > 0) unmapped(p, fresh.unmappedSkills, refusals);
     }
   }
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
   if (conflicted.length > 0) {
     throw new HttpError(
       409,
@@ -785,7 +835,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
     refusals.push(...checkDownstream({ incoming, here: hereAgents }));
     refusals.push(...checkUpstream({ incoming, here: hereAgents }));
   }
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Land each agent: a draft on its counterpart, or a new agent whose first version is the draft.
   const out = [];
@@ -866,7 +916,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
 // DECISION: the template's step skill is dropped where the agent has its own for that step, as a
 // run here would never reach it; one for a step the agent never rewrote is kept, renamed for the
 // agent here (core's skillIdHere), as the agent here has no template of that id to find it under.
-function ownStepSkillsFirst(
+export function ownStepSkillsFirst(
   bundle: AgentBundle,
   agentId: string,
   templateId: string | null,
@@ -892,7 +942,7 @@ function ownStepSkillsFirst(
  * Publish checks that depend on how the agent is set up here (its connections, grants and
  * channels), not on its definition: the import leaves them to the publish.
  */
-const OPERATIONAL = new Set<string>([
+export const OPERATIONAL = new Set<string>([
   "connection_missing",
   "action_no_connection",
   "verb_off",
@@ -910,28 +960,8 @@ const OPERATIONAL = new Set<string>([
   "handoff_unknown_step",
 ]);
 
-/**
- * The draft with each scheduled trigger as the base has it (same workflow and trigger id). A
- * trigger's timing is production's setting (§2), and a pull switches scheduled triggers off on
- * staging (§5); neither may travel back up as a change.
- */
-// DECISION: the base's value wins for a scheduled trigger the draft still has, by id, so whatever
-// the pull swapped in it never reaches the merge as theirs. A trigger the draft removed or added
-// is flow, and goes up as such (the pull must switch a trigger off in place, not remove it).
-function withBaseSchedules(draft: AgentBundle, base: AgentBundle): AgentBundle {
-  const out = structuredClone(draft);
-  for (const w of out.workflows) {
-    const was = base.workflows.find((b) => b.slug === w.slug)?.workflow.triggers ?? [];
-    w.workflow.triggers = w.workflow.triggers.map((t) => {
-      const b = was.find((x) => x.id === t.id);
-      return b && b.on.type === "schedule" && t.on.type === "schedule" ? structuredClone(b) : t;
-    }) as typeof w.workflow.triggers;
-  }
-  return out;
-}
-
 /** Where an agent here came from: the file's agent at the version exported. */
-const originOf = (file: AgentCopyFile, e: CopyAgentEntry): AgentOrigin => ({
+export const originOf = (file: AgentCopyFile, e: CopyAgentEntry): AgentOrigin => ({
   environment: file.source.environment as AgentOrigin["environment"],
   agentId: e.agentId,
   versionId: e.versionId,
@@ -960,12 +990,16 @@ function landing(p: Plan, landed: "merged" | "new" | "unchanged", v: AgentVersio
     conflicts: p.conflicts,
     approvals: p.approvals,
     widenings: p.widenings,
+    // Names for the steps and workflows its conflicts and approvals point at (the merge view's).
+    labels: labels(...(p.ours ? [p.ours.bundle] : []), p.entry.bundle),
   } as const;
 }
 
 // ── Publishing a group together ─────────────────────────────────────────────────────────────────
 
 type PublishCtx = HandlerCtx<typeof routes.opsAgentImportPublish>;
+/** What one agent's publish needs of the request. */
+export type PublishOneCtx = Pick<PublishCtx, "tx" | "session" | "services">;
 
 /**
  * Step model §8, invariant 9: a Loop the drafts pin that is still a draft here (it came with the
@@ -975,7 +1009,7 @@ type PublishCtx = HandlerCtx<typeof routes.opsAgentImportPublish>;
 // DECISION: the test set isn't run inside the publish (a suite run is model calls, started in the
 // background). The publish refuses until the latest full run of the Loop's set on that version
 // here passed, as the Loop designer's own publish does, and names the Loop to test.
-async function publishLoops(tx: Tx, row: AgentRow, bundle: AgentBundle): Promise<void> {
+export async function publishLoops(tx: Tx, row: AgentRow, bundle: AgentBundle): Promise<void> {
   for (const w of bundle.workflows) {
     const refs: string[] = [];
     steps.eachStep(w.workflow.steps, ({ step }) => {
@@ -1061,7 +1095,12 @@ async function publishGroup(ctx: PublishCtx) {
     pending.push({ row, v });
   }
   const refusals = await handoffRefusals(tx, pending);
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) {
+    throw refuse(
+      refusals,
+      pending.map((p) => ({ slug: p.row.slug, name: p.row.name, bundle: p.v.bundle })),
+    );
+  }
   for (const { row, v } of pending) await publishLoops(tx, row, v.bundle);
   // Agents sent together are published together (§4): one transaction, each its own new version.
   // A draft that hands off to a step only its partner's draft has validates once that partner is
@@ -1104,7 +1143,7 @@ async function publishGroup(ctx: PublishCtx) {
 }
 
 /** The back office's publish (`opsPublish`) for one agent: its step skills, the version, its build. */
-async function publishOne(ctx: PublishCtx, row: AgentRow, v: AgentVersionRow) {
+export async function publishOne(ctx: PublishOneCtx, row: AgentRow, v: AgentVersionRow) {
   const { tx } = ctx;
   await publishStepSkills(tx, {
     agentId: row.id,

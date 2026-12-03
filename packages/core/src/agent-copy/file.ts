@@ -5,10 +5,12 @@
 import { z } from "zod";
 import { BrowserScriptDefinition } from "../browser/script";
 import { bundleHash, hashJson } from "../canonical";
+import { AgentStage } from "../lifecycle/stage";
 import { AgentBundle } from "../schemas/agent";
 import { parseSkillRef, Slug } from "../schemas/common";
 import { SkillDefinition } from "../schemas/skill";
 import { eachStep } from "../steps/walk";
+import { TestCaseFields } from "../testbench/case";
 import type { CopyRefusal } from "./checks";
 import { bundleNeeds, type CopyNeedsContext, combineNeeds, customSkillRefs } from "./needs";
 import { AgentOrigin } from "./origin";
@@ -34,6 +36,57 @@ export const CopyNeeds = z.strictObject({
 });
 export type CopyNeeds = z.infer<typeof CopyNeeds>;
 
+const Level = z.enum(["auto", "approval", "off"]);
+
+/** What the agent has outside its versions, that a pull gives its stand-in (§5). */
+export const CopyAgentSetup = z.strictObject({
+  /** The go-live stage (D4: a pull keeps it). */
+  stage: AgentStage.nullable(),
+  area: z.string().max(40).nullable().optional(),
+  /** The shape of its grants: connector id to the ceiling it narrows to, never a connection. */
+  grants: z
+    .record(
+      z.string().min(1).max(100),
+      z.strictObject({
+        verbs: z
+          .strictObject({
+            read: Level.optional(),
+            create: Level.optional(),
+            update: Level.optional(),
+            delete: Level.optional(),
+          })
+          .optional(),
+        tools: z.array(z.string().max(200)).max(500).optional(),
+      }),
+    )
+    .optional(),
+});
+export type CopyAgentSetup = z.infer<typeof CopyAgentSetup>;
+
+/** The client the agents came from, as far as a pull needs it (§5). */
+export const CopyClient = z.strictObject({
+  id: z.string().min(1).max(100),
+  name: z.string().min(1).max(200),
+  /** A client in HIPAA mode is never pulled. */
+  hipaa: z.boolean().optional(),
+  /** The approval matrix of its connections, by connector id: the verb's ceiling. */
+  matrix: z
+    .record(
+      z.string(),
+      z.strictObject({ read: Level, create: Level, update: Level, delete: Level }),
+    )
+    .optional(),
+});
+export type CopyClient = z.infer<typeof CopyClient>;
+
+/** A test case a run made (E6) for one of the file's agents: input, fixtures, expected, matcher. */
+export const CopyTestCase = TestCaseFields.extend({
+  /** The agent's id where it was exported (`CopyAgentEntry.agentId`). */
+  agentId: z.string().min(1).max(100),
+  sourceRef: z.string().max(200).nullable().optional(),
+});
+export type CopyTestCase = z.infer<typeof CopyTestCase>;
+
 /** One agent in the file: its bundle exactly as its version stores it. */
 export const CopyAgentEntry = z.strictObject({
   /** The agent's id where it was exported. */
@@ -57,6 +110,8 @@ export const CopyAgentEntry = z.strictObject({
   // DECISION: the base version is `origin.versionId`, not a field of its own, so the two can't
   // disagree.
   origin: AgentOrigin.nullable(),
+  /** Stage, area and grants (client agents; optional so older files still read). */
+  setup: CopyAgentSetup.optional(),
 });
 export type CopyAgentEntry = z.infer<typeof CopyAgentEntry>;
 
@@ -95,6 +150,10 @@ export const AgentCopyFile = z.strictObject({
   skills: z.array(CopySkillVersion).max(200),
   browserScripts: z.array(CopyBrowserScriptVersion).max(200),
   needs: CopyNeeds,
+  /** The client the agents belong to (a client agent's group; optional so older files read). */
+  client: CopyClient.optional(),
+  /** Cases run-made on the agents (E6); optional so older files read. */
+  testCases: z.array(CopyTestCase).max(500).optional(),
 });
 export type AgentCopyFile = z.infer<typeof AgentCopyFile>;
 

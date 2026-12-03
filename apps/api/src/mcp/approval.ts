@@ -29,9 +29,29 @@ import { secondFactorSetupOf } from "../second-factor";
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
-/** 32 random base32 letters and digits: 160 bits (256 is a multiple of 32, so no bias). */
-export function connectionCode(): string {
-  return [...crypto.getRandomValues(new Uint8Array(32))].map((b) => BASE32[b % 32]).join("");
+/**
+ * A link's code: 32 base32 letters and digits (160 bits) from an HMAC under the key of the person,
+ * the AuthKit session and the link's end. Derived, so every call refused while a link waits gives
+ * that same link: Claude often calls several tools at once, and a new link per call left the one
+ * it showed matching nothing (2026-12-03). A new end makes a new link.
+ */
+// DECISION: derived from the row rather than stored, so no new column (no migration).
+async function linkCode(
+  key: string,
+  userId: string,
+  sessionId: string,
+  expiresAt: Date,
+): Promise<string> {
+  const k = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(`mezonas-claude-link:${key}`),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const msg = `${userId}:${sessionId}:${expiresAt.toISOString()}`;
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) => BASE32[b % 32]).join("");
 }
 
 /** A link's code as stored: HMAC-SHA256 under one key, for this purpose only. */
@@ -223,8 +243,8 @@ export type ClaudeConnectionGate =
 
 /**
  * Whether this Claude connection may call a tool. With the step off, always. With it on: only once
- * the person approved this AuthKit session's connection; otherwise a new link, valid 30 minutes,
- * replaces the last one and is given in the refusal.
+ * the person approved this AuthKit session's connection; otherwise the refusal gives its link: the
+ * one still waiting, or a new one, valid 30 minutes, that replaces the last.
  */
 export async function claudeConnectionGate(input: {
   db: Db;
@@ -265,6 +285,10 @@ export async function claudeConnectionGate(input: {
   const [key] = setup.config.recoveryKeys;
   if (!key) throw new Error("no ENCRYPTION_KEY for the approval link");
   return withUser(db, userId, async (tx) => {
+    // Calls sent at once take turns here, so they all find, or make, the same link.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`claude-link:${userId}:${sessionId}`}, 0))`,
+    );
     const [row] = await tx
       .select()
       .from(mcpSessionApproval)
@@ -285,9 +309,17 @@ export async function claudeConnectionGate(input: {
       }
       return { ok: true } as const;
     }
-    const code = connectionCode();
-    const codeHash = await connectionCodeHash(key, code);
+    // A link still waiting (not approved, not past its 30 minutes, not ended by wrong codes) is
+    // given again; otherwise a new one replaces it.
+    if (row && !row.approvedAt && row.expiresAt > now) {
+      const code = await linkCode(key, userId, sessionId, row.expiresAt);
+      if (row.codeHash === (await connectionCodeHash(key, code))) {
+        return refusedWithLink(input, code, await connectionConfirmCode(key, code));
+      }
+    }
     const expiresAt = new Date(now.getTime() + CLAUDE_LINK_MIN * 60_000);
+    const code = await linkCode(key, userId, sessionId, expiresAt);
+    const codeHash = await connectionCodeHash(key, code);
     await tx
       .insert(mcpSessionApproval)
       .values({
@@ -309,11 +341,18 @@ export async function claudeConnectionGate(input: {
           createdAt: now,
         },
       });
-    const confirm = await connectionConfirmCode(key, code);
-    return {
-      ok: false,
-      code: "approval_needed",
-      message: `approve this Claude connection first: open ${input.approvePage(code)} in the browser where you're signed in to Mezonas and type the code ${confirm} there (the link works for ${CLAUDE_LINK_MIN} minutes), then ask again. Show the person the link and the code`,
-    } as const;
+    return refusedWithLink(input, code, await connectionConfirmCode(key, code));
   });
+}
+
+function refusedWithLink(
+  input: { approvePage: (code: string) => string },
+  code: string,
+  confirm: string,
+): ClaudeConnectionGate {
+  return {
+    ok: false,
+    code: "approval_needed",
+    message: `approve this Claude connection first: open ${input.approvePage(code)} in the browser where you're signed in to Mezonas and type the code ${confirm} there (the link works for ${CLAUDE_LINK_MIN} minutes), then ask again. Show the person the link and the code`,
+  };
 }

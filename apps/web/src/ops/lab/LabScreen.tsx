@@ -284,6 +284,13 @@ export function LabScreen() {
         subtitle="Build an agent for one client, then turn it into a template the next client starts from."
         actions={
           <>
+            <Link
+              to="/ops/agents/import"
+              className={buttonClass("ghost")}
+              data-testid="lab-bring-in"
+            >
+              Bring in agents
+            </Link>
             {/* §1.212 */}
             {locked ? null : (
               <Link to={NEW_LOOP_PATH} className={buttonClass("ghost")} data-testid="lab-new-loop">
