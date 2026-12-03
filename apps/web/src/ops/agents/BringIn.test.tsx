@@ -191,11 +191,30 @@ describe("SendUp", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByTestId("agent-send-up"));
+    await user.click(screen.getByTestId("send-up-drafts"));
+    expect(queries).toEqual([]);
+    await user.click(screen.getByTestId("send-up-make"));
     await screen.findByTestId("send-up-agents");
     expect(screen.getByTestId("send-up-group").textContent).toContain("2 agents");
     expect(screen.getByText("Payment run")).toBeTruthy();
     expect(screen.getByTestId("send-up-copy")).toBeTruthy();
-    await user.click(screen.getByTestId("send-up-drafts"));
-    await waitFor(() => expect(queries.some((q) => q.includes("drafts=1"))).toBe(true));
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("drafts=1");
+  });
+});
+
+describe("BringInScreen publish", () => {
+  it("says in words when production changed since the import", async () => {
+    const { user } = bringIn({
+      "POST /api/ops/agents/import": () => ({ clientId: CLIENT, agents: [landing()] }),
+      "POST /api/ops/agents/import/publish": () =>
+        new Reply(409, { error: { code: "reimport", message: "stale" } }),
+    });
+    await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.click(screen.getByTestId("bring-in-submit"));
+    await user.click(await screen.findByTestId("bring-in-publish"));
+    await user.click(screen.getByTestId("bring-in-publish-confirm"));
+    const e = await screen.findByTestId("bring-in-publish-error");
+    expect(e.textContent).toContain("Production changed since this was brought in");
   });
 });

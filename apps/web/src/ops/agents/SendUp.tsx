@@ -1,7 +1,7 @@
 // Environments, sending up (docs/environments-plan.md §6): the agent page's "Send up". It shows the
 // group the export takes (the agent and the agents it hands off to), live or newest drafts, the link
 // to give the other environment (valid for 15 minutes), and the file to download.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { Button, CopyButton } from "../../ui/primitives";
 import { errorText, Notice, plural, useAction } from "./ui";
@@ -22,20 +22,20 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
   const download = useAction();
   const { call } = action;
 
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
+  // Each export stores a file and writes an audit row, so it is made only on the button.
+  async function make() {
     setSent(null);
-    void call(apiRoutes.opsAgentExport, {
+    const res = await call(apiRoutes.opsAgentExport, {
       params: { id: agent.id },
       query: drafts ? { drafts: "1" } : {},
-    }).then((res) => {
-      if (live && res.ok) setSent(res.data as unknown as Sent);
     });
-    return () => {
-      live = false;
-    };
-  }, [open, drafts, agent.id, call]);
+    if (res.ok) setSent(res.data as unknown as Sent);
+  }
+
+  function choose(next: boolean) {
+    setDrafts(next);
+    setSent(null);
+  }
 
   async function downloadFile() {
     const res = await download.call(apiRoutes.opsAgentExport, {
@@ -71,7 +71,7 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
           size="sm"
           variant={drafts ? "secondary" : "primary"}
           data-testid="send-up-live"
-          onClick={() => setDrafts(false)}
+          onClick={() => choose(false)}
         >
           Live versions
         </Button>
@@ -79,17 +79,27 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
           size="sm"
           variant={drafts ? "primary" : "secondary"}
           data-testid="send-up-drafts"
-          onClick={() => setDrafts(true)}
+          onClick={() => choose(true)}
         >
           Newest drafts
         </Button>
       </div>
+      {!sent ? (
+        <Button
+          variant="primary"
+          size="sm"
+          data-testid="send-up-make"
+          disabled={action.busy}
+          onClick={make}
+        >
+          {action.busy ? "Making the file…" : "Make the send-up file"}
+        </Button>
+      ) : null}
       {action.error ? (
         <Notice tone="warning" testId="send-up-error">
           {errorText(action.error)}
         </Notice>
       ) : null}
-      {action.busy && !sent ? <p className="text-sm text-ink-muted">Getting the file…</p> : null}
       {sent ? (
         <>
           <p className="text-sm font-medium" data-testid="send-up-group">

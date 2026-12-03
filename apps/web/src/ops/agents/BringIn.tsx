@@ -241,7 +241,9 @@ export function BringInScreen() {
           <div className="flex flex-col gap-2">
             {publish.error ? (
               <Notice tone="warning" testId="bring-in-publish-error">
-                {errorText(publish.error)}
+                {isApiError(publish.error) && publish.error.code === "reimport"
+                  ? "Production changed since this was brought in: bring it in again."
+                  : errorText(publish.error)}
               </Notice>
             ) : null}
             <div className="flex items-center gap-3">
