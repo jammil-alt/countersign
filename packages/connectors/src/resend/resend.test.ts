@@ -17,6 +17,8 @@ import {
   EMAIL_SEND_TOOL,
   EmailBlockedError,
   type EmailServices,
+  fromAddress,
+  ResendConfig,
   redirectedReply,
   sendReplyTag,
   taggedReplyTo,
@@ -271,5 +273,16 @@ describe("a plain send's own reply tag", () => {
       record: { deliveredTo: "me@realmail.co", replyTag: "redir" },
     });
     expect(await tagOf({ keep: true }, "ownTag1")).toEqual({ replyTag: "ownTag1", record: {} });
+  });
+});
+
+describe("the sender's name (owner, 2026-12-03)", () => {
+  const config = ResendConfig.parse({ sendingDomain: "mail.mezonas.com", fromName: "Sandbox" });
+  it("is the step's name for this email when given, else the connection's; the address stays", () => {
+    expect(fromAddress(config, "Mae at Mezonas").header).toBe(
+      "Mae at Mezonas <assistant@mail.mezonas.com>",
+    );
+    expect(fromAddress(config).header).toBe("Sandbox <assistant@mail.mezonas.com>");
+    expect(fromAddress(config, ' "Mae" <x>\r\n').header).toBe("Mae x <assistant@mail.mezonas.com>");
   });
 });

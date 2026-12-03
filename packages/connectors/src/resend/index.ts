@@ -53,6 +53,11 @@ export const EmailSendInput = z.object({
   text: z.string().trim().min(1).max(EMAIL_TEXT_MAX),
   /** Tags the reply-to address so a reply finds what it answers. */
   replyTag: ReplyTag.optional(),
+  /**
+   * Owner, 2026-12-03: the sender's name for this email ("Mae at Mezonas"), in place of the
+   * connection's; the address stays the connection's.
+   */
+  fromName: z.string().trim().max(80).optional(),
   // P-3: attachments both ways (docs/plan.md §1.65)
   /** Stored documents of this client (PDFs, images, .csv and .xlsx), at most five; names from the records. */
   attachments: OutboundAttachments.optional(),
@@ -388,9 +393,12 @@ function configOf(ctx: ToolContext): ResendConfig {
 }
 
 /** `assistant@shop.com`, with the display name when there is one. */
-export function fromAddress(config: ResendConfig): { address: string; header: string } {
+export function fromAddress(
+  config: ResendConfig,
+  fromName?: string,
+): { address: string; header: string } {
   const address = `${config.localPart}@${config.sendingDomain}`;
-  const name = config.fromName?.replace(/["<>]/g, "").trim();
+  const name = (fromName?.trim() || config.fromName)?.replace(/["<>\r\n]/g, "").trim();
   return { address, header: name ? `${name} <${address}>` : address };
 }
 
@@ -495,7 +503,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
-          const from = fromAddress(config);
+          const from = fromAddress(config, input.fromName);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
