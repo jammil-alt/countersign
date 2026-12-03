@@ -29,6 +29,7 @@
 // - record grants, agents it may ask, email intake, default approver and kind held to live
 // - a new step: `not_required` dropped (the default applies), conditions and `proceed` taken out
 // - an outside contact's first and later messages; an output's approval; the agent's mode
+// - a person's approve step: onReject and the deadline's ifNoAnswer never looser than live's
 
 import { describe, expect, it } from "vitest";
 import { cloneJson } from "../json";
@@ -525,6 +526,41 @@ describe("clampApprovals", () => {
       "contact_later_messages:new_step",
     ]);
     expect(clampApprovals(liveC, liveC).resets).toEqual([]);
+  });
+
+  it("holds a person's approve step: carrying on after a turn-down, proceeding with no answer", () => {
+    const approve = (onReject: string, ifNoAnswer: string): StepInput =>
+      take("ok", [], {
+        doneBy: "person",
+        person: {
+          mode: "approve",
+          who: "owner",
+          question: "Book it?",
+          deadline: { after: "1 day", ifNoAnswer },
+          onReject,
+        },
+      });
+    const person = (b: AgentBundle) =>
+      (
+        findStep(b.workflows[0]?.workflow.steps ?? [], "ok") as Step & {
+          person: { onReject: string; deadline: { ifNoAnswer: unknown } };
+        }
+      ).person;
+    const liveP = agent({ steps: [approve("stop", "stop"), end("end")] });
+    const r = clampApprovals(agent({ steps: [approve("continue", "proceed"), end("end")] }), liveP);
+    expect(r.resets.map((x) => `${x.what}:${x.reason}`)).toEqual([
+      "person_on_reject:looser_than_live",
+      "person_if_no_answer:looser_than_live",
+    ]);
+    expect(person(r.bundle).onReject).toBe("stop");
+    expect(person(r.bundle).deadline.ifNoAnswer).toBe("stop");
+    // Live's own looser setting is kept; a new step is held to stop.
+    const looseLive = agent({ steps: [approve("continue", "proceed"), end("end")] });
+    expect(clampApprovals(looseLive, looseLive).resets).toEqual([]);
+    expect(clampApprovals(looseLive, null).resets.map((x) => x.reason)).toEqual([
+      "new_step",
+      "new_step",
+    ]);
   });
 
   it("holds record grants, agents it may ask, email intake, approver and kind to live", () => {

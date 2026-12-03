@@ -9,6 +9,7 @@
 
 import type {
   AgentBundle,
+  AgentOrigin,
   AutomationDefinition,
   ConnectionSettings,
   MezonasMay,

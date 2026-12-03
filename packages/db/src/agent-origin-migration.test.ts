@@ -2,7 +2,7 @@
 // `import` author type on agent versions.
 
 import { AgentOrigin } from "@countersign/core";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ClientFixture, insertClient } from "./fixtures.test-helper";
 import { agent, agentVersion, testCase } from "./schema";
@@ -27,7 +27,11 @@ describe.skipIf(!online)("0114: agent.origin and the import author type", () => 
   it("is null for an agent built here and holds an origin when set", async () => {
     const [before] = await t.db.select().from(agent).where(eq(agent.id, A.agentId));
     expect(before?.origin).toBeNull();
-    const origin = { environment: "staging", agentId: "a-1", versionId: "v-1" };
+    const origin = {
+      environment: "staging" as const,
+      agentId: "0192f0a0-0000-7000-8000-000000000001",
+      versionId: "0192f0a0-0000-7000-8000-000000000002",
+    };
     expect(AgentOrigin.parse(origin)).toEqual(origin);
     await t.db.update(agent).set({ origin }).where(eq(agent.id, A.agentId));
     const [after] = await t.db.select().from(agent).where(eq(agent.id, A.agentId));
@@ -67,5 +71,32 @@ describe.skipIf(!online)("0114: agent.origin and the import author type", () => 
       })
       .returning();
     expect(row?.targetKind).toBe("agent");
+  });
+
+  it("refuses a bad origin in core", () => {
+    const good = {
+      environment: "staging" as const,
+      agentId: "0192f0a0-0000-7000-8000-000000000001",
+      versionId: "0192f0a0-0000-7000-8000-000000000002",
+    };
+    expect(AgentOrigin.safeParse({ ...good, environment: "dev" }).success).toBe(false);
+    expect(AgentOrigin.safeParse({ ...good, agentId: "a-1" }).success).toBe(false);
+    expect(AgentOrigin.safeParse({ ...good, extra: 1 }).success).toBe(false);
+  });
+
+  it("refuses an unknown test case kind and takes an agent suite run", async () => {
+    const base = {
+      tenantId: A.tenantId,
+      targetId: A.agentId,
+      name: "x",
+      input: {},
+      expected: {},
+      matcher: {},
+    };
+    await expect(
+      t.db.insert(testCase).values({ ...base, targetKind: "nothing" as "agent" }),
+    ).rejects.toThrow();
+    await t.db.execute(sql`insert into test_suite_run (tenant_id, target_kind, target_id, version_id)
+      values (${A.tenantId}, 'agent', ${A.agentId}, ${A.agentVersionId})`);
   });
 });

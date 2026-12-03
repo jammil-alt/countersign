@@ -31,6 +31,8 @@ export type CopyRefusalCode =
   | "duplicate_browser_script"
   | "browser_script_site_mismatch"
   | "automation_not_supported"
+  | "foreign_step_skill"
+  | "step_skill_collision"
   // What it needs
   | "needs_tool"
   | "needs_skill"
@@ -443,7 +445,11 @@ export type ApprovalResetWhat =
   /** The agent's default approver (`definition.permissions.approver`). */
   | "approver"
   /** Functional or platform (`definition.kind`). */
-  | "kind";
+  | "kind"
+  /** A person's approve step: what a turn-down does (`person.onReject`). */
+  | "person_on_reject"
+  /** A person's approve step: what happens when nobody answers (`person.deadline.ifNoAnswer`). */
+  | "person_if_no_answer";
 
 /** What was set back, and why: shown with the merge so the operator sees it. */
 export interface ApprovalReset {
@@ -550,6 +556,8 @@ const MESSAGE_STRICT = { first: "required", later: "required" } as const;
  * by the same, using the same, run by the same agent, and for an outside contact, the same
  * contact on the same channel. One that isn't is new, so its approval starts on.
  */
+// DECISION: any change to `uses`, a skill's version bump included, makes the step new, so an
+// approval switched off here comes back on: the safe side; the operator switches it off again.
 function sameWork(n: Step, l: Step): boolean {
   if (n.kind !== l.kind) return false;
   if (n.kind !== "do" || l.kind !== "do") return true;
@@ -585,6 +593,7 @@ function grantsWithin(n: AgentData | undefined, l: AgentData | undefined): boole
  *   live doesn't have, or whose work changed (`sameWork`), starts with approval on (conditions
  *   and `proceed` taken out; `not_required` gone, so the write's default applies);
  * - an outside contact's first and later messages, likewise;
+ * - a person's approve step: carrying on after a turn-down, or `proceed` when nobody answers;
  * - the agent's mode never goes to `act` here;
  * - its record grants and the agents it may ask may only narrow; its email intake, default
  *   approver and kind stay as live has them.
@@ -627,6 +636,37 @@ export function clampApprovals(
       const live = liveSteps.get(`${w.slug}/${step.id}`);
       const was = live && sameWork(step, live) ? live : undefined;
       clamp(w.slug, step.id, step, was);
+      if (step.kind === "do" && step.person?.mode === "approve") {
+        // A person's approval: a turn-down that carries on, or `proceed` when nobody answers,
+        // lets work through without the yes; never looser than live's (or than `stop`, if new).
+        const p = step.person;
+        const lp = was?.kind === "do" && was.person?.mode === "approve" ? was.person : undefined;
+        const reason = lp ? "looser_than_live" : "new_step";
+        const floorReject = lp?.onReject ?? "stop";
+        if (p.onReject === "continue" && floorReject === "stop") {
+          resets.push({
+            workflow: w.slug,
+            at: step.id,
+            what: "person_on_reject",
+            from: p.onReject,
+            to: "stop",
+            reason,
+          });
+          p.onReject = "stop";
+        }
+        const lThen = lp?.deadline.ifNoAnswer ?? "stop";
+        if (hasProceed(p.deadline.ifNoAnswer) && !hasProceed(lThen)) {
+          resets.push({
+            workflow: w.slug,
+            at: step.id,
+            what: "person_if_no_answer",
+            from: p.deadline.ifNoAnswer,
+            to: cloneJson(lThen),
+            reason,
+          });
+          p.deadline = { ...p.deadline, ifNoAnswer: cloneJson(lThen) };
+        }
+      }
       if (step.kind !== "do" || !step.contact) return;
       const m = step.contact.messages;
       const lm = was?.kind === "do" ? was.contact?.messages : undefined;
