@@ -133,6 +133,7 @@ import { mobileRoutes, mobileSession } from "./routes/mobile";
 import { notifyRouteHandlers } from "./routes/notify";
 import { onboardingRouteHandlers } from "./routes/onboarding";
 import { operatorRouteHandlers } from "./routes/operators";
+import { opsAgentImportRoutes } from "./routes/ops-agent-import";
 import { opsAgentRoutes } from "./routes/ops-agents";
 // v0.12 W2-B: automations
 import { opsAutomationRoutes } from "./routes/ops-automations";
@@ -308,6 +309,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   signInApprovalRoutes(app);
   claudeConnectionRoutes(app);
   opsClientRoutes(app);
+  // Environments (docs/environments-plan.md §6): before the agent routes, so `import` is no `:id`.
+  opsAgentImportRoutes(app);
   opsAgentRoutes(app);
   opsLineageRoutes(app);
   opsSkillRoutes(app);

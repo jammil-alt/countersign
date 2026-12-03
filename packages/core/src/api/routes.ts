@@ -1055,6 +1055,52 @@ export const ResolutionSchema = z.union([
   z.strictObject({ path: z.string().max(2000), choice: z.literal("value"), value: z.unknown() }),
 ]);
 
+/** One refusal of an import (core's `CopyRefusal`, plus the import's own codes). */
+export const CopyRefusalSchema = z.object({
+  code: z.string(),
+  agent: z.string().optional(),
+  workflow: z.string().optional(),
+  at: z.string().optional(),
+  subject: z.string().optional(),
+  message: z.string(),
+});
+
+/** An approval the import set back (core's `ApprovalReset`). */
+export const ApprovalResetSchema = z.object({
+  workflow: z.string().optional(),
+  at: z.string().optional(),
+  what: z.string(),
+  from: z.unknown(),
+  to: z.unknown(),
+  reason: z.string(),
+});
+
+/** Where one agent of an import landed (environments plan §6). */
+export const AgentImportLanding = z.object({
+  /** The agent's slug (the file's and here). */
+  slug: z.string(),
+  name: z.string(),
+  kind: z.enum(["template", "client"]),
+  /** merged: a draft on the agent it came from here; new: a new agent; unchanged: no draft. */
+  landed: z.enum(["merged", "new", "unchanged"]),
+  /** The agent here; null for a new one while the import is refused or has conflicts. */
+  agentId: z.string().nullable(),
+  /** The draft made; null when unchanged or not saved. */
+  version: VersionSummary.nullable(),
+  /** The live version here it was merged onto (merged only). */
+  liveVersionId: z.string().nullable(),
+  conflicts: z.array(MergeConflictSchema),
+  approvals: z.array(ApprovalResetSchema),
+  /** What the draft loosens against the live version, in words, for the merge view. */
+  widenings: z.array(z.string()),
+});
+
+export const AgentImportResult = z.object({
+  clientId: z.string().nullable(),
+  agents: z.array(AgentImportLanding),
+});
+export type AgentImportResult = z.infer<typeof AgentImportResult>;
+
 /**
  * A three-way merge's inputs and its unresolved result, for the merge view (ARCHITECTURE §10.5).
  * The view re-runs core's `mergeBundles` and `validateBundle` with its resolutions as they change;
@@ -1921,6 +1967,46 @@ export const opsRoutes = {
     params: IdParams,
     body: z.strictObject({ versionId: ApiId }),
     response: z.object({ version: VersionSummary }),
+  }),
+  // Environments (docs/environments-plan.md §6): a send-up file brought from the other
+  // environment, landed as drafts. Refusals (422 `import_refused`, `details.refusals`) and merge
+  // conflicts (409 `import_conflicts`, `details.agents`) change nothing.
+  opsAgentImport: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/import",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Import a send-up file (agents with their skills) as drafts: merged into the agents they came from here, or new",
+    body: z.strictObject({
+      /** The file as the export gave it (core's `AgentCopyFile`): uploaded from the web. */
+      file: z.unknown().optional(),
+      /**
+       * Or where to fetch it: the export's signed download link on the other Mezonas environment
+       * (or this one's), so the file never passes through a model (the MCP tool).
+       */
+      url: z.url().max(4000).optional(),
+      /** The client new client agents land in; agents with a counterpart here land on it. */
+      clientId: ApiId.optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier try sent back. */
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
+  }),
+  opsAgentImportPublish: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/import/publish",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Publish the drafts one import made, together in one transaction, each agent as its own new version",
+    body: z.strictObject({
+      versions: z
+        .array(z.strictObject({ agentId: ApiId, versionId: ApiId }))
+        .min(1)
+        .max(50),
+    }),
+    response: z.object({ versions: z.array(VersionSummary) }),
   }),
   opsOperation: defineRoute({
     method: "PATCH",

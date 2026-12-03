@@ -54,6 +54,7 @@ import {
   issueConfirmToken,
 } from "./confirm";
 import { DEV_QUEUE_TOOLS } from "./dev-queue-tools";
+import { IMPORT_TOOLS } from "./import-tools";
 import { clip, dataResult, errorResult, mcpFingerprint } from "./output";
 import type { Content, Tool, ToolResult } from "./protocol";
 import { ROUTE_TOOLS } from "./route-tools";
@@ -936,6 +937,8 @@ export const OPS_TOOLS: readonly Tool<OpsToolCtx>[] = [
   // docs/plan.md §1.34: builds with the Builder, and agents' steps and their settings
   ...BUILD_TOOLS,
   ...AGENT_TOOLS,
+  // Environments (docs/environments-plan.md §6): sending up
+  ...IMPORT_TOOLS,
   // Owner, 2026-11-30: the back office's own routes, for everything else in making an agent
   ...ROUTE_TOOLS,
   // Owner, 2026-11-30: a step's address or a run's step, found
