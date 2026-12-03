@@ -4,9 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 import { checkServiceInvoice } from "./audit";
-import { submitterNotes } from "./tools";
 import { cobaltContract, RTS_240871, redlineContract } from "./fixtures.test-helper";
 import type { ServiceInvoiceReading, ServiceTicket } from "./reading";
+import { submitterNotes } from "./tools";
 
 describe("the work-order check", () => {
   const r = checkServiceInvoice(RTS_240871(), redlineContract());
