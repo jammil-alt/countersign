@@ -65,6 +65,7 @@ import { PricePanel } from "./PricePanel";
 import { type Prefetch, prefetchWorkflowTab, useIntent } from "./prefetch";
 import { ReportTemplatesPart } from "./ReportTemplatesPart";
 import { RunsTab } from "./RunsTab";
+import { SendUp } from "./SendUp";
 import { TestsTab } from "./TestsTab";
 import { detailMessages, errorText, Notice, notifyAgentsChanged, plural, useAction } from "./ui";
 import { VersionsTab } from "./VersionsTab";
@@ -936,6 +937,7 @@ function AgentActions({
         : {})}
       testId="agent-request-action"
     />,
+    !view.testCopy ? <SendUp key="send-up" agent={view} /> : null,
     canDiscard(view) ? (
       <DiscardButton key="discard" agent={view} onDiscarded={onDiscarded} />
     ) : null,

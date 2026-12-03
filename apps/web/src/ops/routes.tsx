@@ -46,6 +46,7 @@ import { ConnectClaudeScreen } from "../session/ConnectClaude";
 import { useFlowLock } from "../session/session";
 import { Redirect } from "../shell/Redirect";
 import { Loading, NotFoundPage, Placeholder } from "../ui/primitives";
+import { BringInScreen } from "./agents/BringIn";
 import { NewClientAgentScreen } from "./agents/NewClientAgentScreen";
 import { TemplatePage } from "./agents/TemplateScreens";
 import { BuildScreen } from "./builds/BuildsScreen";
@@ -205,6 +206,7 @@ export const opsRoutes = (
     <Route path="agents/:id/workflow" element={<OpsAgentRedirect tab="workflow" />} />
     {/* A new agent's first workflow as a list of steps, to edit (owner, 2026-11-26). */}
     <Route path="agents/:id/steps" element={<OpsAgentRedirect tab="steps" />} />
+    <Route path="agents/import" element={<BringInScreen />} />
     <Route path="agents/:id/merge" element={<MergeScreen />} />
     {/* O5 New agent, by conversation with the Builder (UI-2c) */}
     {/* Owner (2026-11-17): a new template starts as a build, from the Agent lab's New. */}

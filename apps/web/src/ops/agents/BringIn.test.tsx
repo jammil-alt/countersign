@@ -1,0 +1,201 @@
+// Bring in agents and Send up: the screens' main states (refused, conflicts then resolved, landed
+// and published) and the export's group, link and download.
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+import { ApiProvider } from "../../api/useApi";
+import { AGENT_SUMMARY, fakeApi, Reply, versionId } from "../../test/fixtures";
+import { BringInScreen } from "./BringIn";
+import { SendUp } from "./SendUp";
+
+const CLIENT = "00000000-0000-4000-8000-00000000a001";
+const AGENT = "00000000-0000-4000-8000-00000000b001";
+const VERSION = {
+  id: versionId(7),
+  version: 7,
+  status: "draft",
+  agentId: "00000000-0000-4000-8000-00000000b001",
+  bundleHash: "h",
+  changeNote: "",
+  releaseNote: null,
+  authorId: null,
+  basedOnTemplateVersionId: null,
+  mergedFromVersionIds: null,
+  parentVersionId: null,
+  authorType: "import",
+  createdAt: "2026-12-03T10:00:00.000Z",
+};
+const landing = (over: Record<string, unknown> = {}) => ({
+  slug: "invoice-review",
+  name: "Invoice review",
+  kind: "client",
+  landed: "merged",
+  agentId: AGENT,
+  version: VERSION,
+  liveVersionId: versionId(6),
+  conflicts: [],
+  approvals: [],
+  widenings: [],
+  ...over,
+});
+const CONFLICT = {
+  path: "bundle#/definition/instructions",
+  kind: "field",
+  entity: "bundle",
+  base: "Itemize bills.",
+  ours: "Itemize every bill.",
+  theirs: "Itemize each bill.",
+};
+const clients = {
+  clients: [
+    {
+      id: CLIENT,
+      name: "Demo client",
+      timezone: "UTC",
+      createdAt: "2026-11-01T00:00:00.000Z",
+      agents: 1,
+      openInbox: 0,
+    },
+  ],
+};
+
+function bringIn(routes: Parameters<typeof fakeApi>[0]) {
+  const api = fakeApi({ "GET /api/ops/clients": () => clients, ...routes });
+  render(
+    <MemoryRouter>
+      <ApiProvider client={api.client}>
+        <BringInScreen />
+      </ApiProvider>
+    </MemoryRouter>,
+  );
+  return { api, user: userEvent.setup() };
+}
+
+describe("BringInScreen", () => {
+  it("shows refusals in words, naming the agent and step", async () => {
+    const { user } = bringIn({
+      "POST /api/ops/agents/import": () =>
+        new Reply(422, {
+          error: {
+            code: "import_refused",
+            message: "refused",
+            details: {
+              refusals: [
+                {
+                  code: "needs",
+                  agent: "invoice-review",
+                  workflow: "main",
+                  at: "send",
+                  message: "Needs the Odoo connector: release it first.",
+                },
+              ],
+            },
+          },
+        }),
+    });
+    await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.click(screen.getByTestId("bring-in-submit"));
+    const box = await screen.findByTestId("bring-in-refused");
+    expect(box.textContent).toContain("nothing was changed");
+    expect(box.textContent).toContain("invoice-review · main · step send");
+    expect(box.textContent).toContain("Odoo connector");
+  });
+
+  it("sends choices for conflicts, then lists what landed and publishes together", async () => {
+    let bodies: Record<string, unknown>[] = [];
+    const { user } = bringIn({
+      "POST /api/ops/agents/import": ({ init }) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        return body.resolutions
+          ? {
+              clientId: CLIENT,
+              agents: [
+                landing({
+                  approvals: [
+                    {
+                      what: "Approval on send",
+                      from: "not_required",
+                      to: "required",
+                      reason: "kept as production has it",
+                    },
+                  ],
+                  widenings: ["The agent may now read Gmail."],
+                }),
+              ],
+            }
+          : new Reply(409, {
+              error: {
+                code: "import_conflicts",
+                message: "conflicts",
+                details: { agents: [landing({ conflicts: [CONFLICT], version: null })] },
+              },
+            });
+      },
+      "POST /api/ops/agents/import/publish": () => ({ versions: [VERSION] }),
+    });
+    await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await screen.findByRole("option", { name: "Demo client" });
+    await user.selectOptions(screen.getByTestId("bring-in-client"), CLIENT);
+    await user.click(screen.getByTestId("bring-in-submit"));
+    await screen.findByTestId("bring-in-conflicts");
+    expect(screen.getByText("Itemize every bill.")).toBeTruthy();
+    expect(screen.getByText("Itemize each bill.")).toBeTruthy();
+    expect((screen.getByTestId("bring-in-resolve") as HTMLButtonElement).disabled).toBe(true);
+
+    await user.click(screen.getByTestId("merge-conflict-0-theirs"));
+    await user.click(screen.getByTestId("bring-in-resolve"));
+    await screen.findByTestId("bring-in-landed");
+    expect(bodies[1]?.resolutions).toEqual({
+      "invoice-review": [{ path: CONFLICT.path, choice: "theirs" }],
+    });
+    expect(bodies[1]?.clientId).toBe(CLIENT);
+    expect(screen.getByTestId("bring-in-approvals-invoice-review").textContent).toContain(
+      "kept as production has it",
+    );
+    expect(screen.getByTestId("bring-in-widenings-invoice-review").textContent).toContain("Gmail");
+
+    await user.click(screen.getByTestId("bring-in-publish"));
+    await user.click(screen.getByTestId("bring-in-publish-confirm"));
+    await waitFor(() => expect(screen.getByTestId("bring-in-published")).toBeTruthy());
+    bodies = [];
+  });
+});
+
+describe("SendUp", () => {
+  it("shows the group and the link, and asks for the drafts when chosen", async () => {
+    const queries: string[] = [];
+    const api = fakeApi({
+      [`GET /api/ops/agents/${AGENT}/export`]: ({ url }) => {
+        queries.push(url.search);
+        return {
+          fileId: "f1",
+          hash: "h",
+          downloadUrl: "https://example.com/dl",
+          expiresAt: "2026-12-03T10:15:00.000Z",
+          agents: [
+            { agentId: AGENT, slug: "a", name: "Invoice review", versionId: versionId(1) },
+            { agentId: "x", slug: "b", name: "Payment run", versionId: versionId(2) },
+          ],
+          warnings: [],
+        };
+      },
+    });
+    render(
+      <MemoryRouter>
+        <ApiProvider client={api.client}>
+          <SendUp agent={AGENT_SUMMARY as never} />
+        </ApiProvider>
+      </MemoryRouter>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("agent-send-up"));
+    await screen.findByTestId("send-up-agents");
+    expect(screen.getByTestId("send-up-group").textContent).toContain("2 agents");
+    expect(screen.getByText("Payment run")).toBeTruthy();
+    expect(screen.getByTestId("send-up-copy")).toBeTruthy();
+    await user.click(screen.getByTestId("send-up-drafts"));
+    await waitFor(() => expect(queries.some((q) => q.includes("drafts=1"))).toBe(true));
+  });
+});
