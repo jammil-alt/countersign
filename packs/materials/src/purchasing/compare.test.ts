@@ -59,6 +59,44 @@ const std = (price: string, more: Partial<CompareOfferInput> = {}) => ({
 const base = { requestId: REQ, neededBy: null, asOf: "2026-11-08", quotes };
 
 describe("compareOffers", () => {
+  it("splits by what each set of vendors costs with its charges, not each line's cheapest price", () => {
+    // Quote agent tests, 2026-12-03: Northfork's sheets are cheaper, but its $97 of freight and
+    // fuel make Cascade (no charges) the cheaper buy; Bayline alone has the glue.
+    const c = compareOffers({
+      ...base,
+      quotes: [
+        { ...quotes[0], charges: [] } as CompareQuote,
+        {
+          ...(quotes[1] as CompareQuote),
+          charges: [
+            { amount: "85.00", description: "freight" },
+            { amount: "12.00", description: "fuel surcharge" },
+          ],
+        },
+        {
+          id: "q-c",
+          vendorId: "v-c",
+          vendorName: "Cedar Glue Co",
+          receivedAt: null,
+          charges: [{ amount: "35.00", description: "delivery" }],
+        },
+      ],
+      lines: [sheet("l1", 1, "8"), sheet("l2", 2, "2")],
+      offers: [
+        offer("q-a", "l1", std("71.00", { qty: "8" })),
+        offer("q-b", "l1", std("64.00", { qty: "8" })),
+        offer("q-c", "l2", std("38.00", { qty: "2" })),
+      ],
+    });
+    // The line's own best is still the cheapest price.
+    expect(c.lines[0]?.best?.vendorId).toBe("v-b");
+    expect(c.suggestion).toMatchObject({ kind: "split", total: "679.0000" });
+    expect(c.suggestion.split.map((p) => [p.vendorId, p.total])).toEqual([
+      ["v-a", "568.0000"],
+      ["v-c", "111.0000"],
+    ]);
+  });
+
   it("carries a vendor's substitute as its words, never priced against the line", () => {
     // Quote agent tests, 2026-12-03: Titebond III asked; one vendor offers Gorilla instead.
     const c = compareOffers({

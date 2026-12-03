@@ -662,6 +662,58 @@ function withPackReasons(s: Suggestion, lines: readonly LineComparison[]): Sugge
 
 const preferredWords = (n: number) => (n === 1 ? "1 line" : `${n} lines`);
 
+/** Past this many vendors, a split takes each line's cheapest offer without weighing charges. */
+const SPLIT_SEARCH_MAX_VENDORS = 10;
+
+/**
+ * Which vendor each line is bought from in a split: the set of vendors whose lines plus their own
+ * charges cost least, each line from the cheapest of them that priced it.
+ */
+// DECISION (quote agent tests, 2026-12-03): a line's cheapest offer isn't the cheapest buy when
+// its vendor's freight is more than the saving (Northfork's $64 sheets plus $97 of freight and
+// fuel against Cascade's $71 with none). Every set of vendors is tried, up to 10 vendors (1,023
+// sets); a tie goes to fewer vendors. Lines' `best` stays the cheapest offer for the line itself.
+function cheapestSplit(
+  lines: readonly LineComparison[],
+  chargesById: ReadonlyMap<string, string>,
+  currency: string | null,
+): [LineComparison, Offer][] {
+  const usable = (l: LineComparison) =>
+    l.offers.filter((o) => o.comparable && o.cost !== null && o.currency === currency);
+  const byLineBest = () =>
+    lines.flatMap((l): [LineComparison, Offer][] => {
+      const o = l.offers.find((x) => x.quoteLineId === l.best?.quoteLineId);
+      return o ? [[l, o]] : [];
+    });
+  const vendors = [...new Set(lines.flatMap((l) => usable(l).map((o) => o.quoteRequestId)))];
+  if (vendors.length > SPLIT_SEARCH_MAX_VENDORS) return byLineBest();
+  let found: { picks: [LineComparison, Offer][]; total: Decimal; used: number } | null = null;
+  for (let mask = 1; mask < 1 << vendors.length; mask++) {
+    const allowed = new Set(vendors.filter((_, i) => mask & (1 << i)));
+    const picks: [LineComparison, Offer][] = [];
+    for (const l of lines) {
+      const o = usable(l)
+        .filter((x) => allowed.has(x.quoteRequestId))
+        .sort((a, b) => dec(a.cost as string).comparedTo(dec(b.cost as string)))[0];
+      if (!o) break;
+      picks.push([l, o]);
+    }
+    if (picks.length < lines.length) continue;
+    const used = new Set(picks.map(([, o]) => o.quoteRequestId));
+    const total = picks
+      .reduce((sum, [, o]) => sum.plus(o.cost as string), dec("0"))
+      .plus([...used].reduce((sum, id) => sum.plus(chargesById.get(id) ?? "0"), dec("0")));
+    if (
+      !found ||
+      total.lessThan(found.total) ||
+      (total.equals(found.total) && used.size < found.used)
+    ) {
+      found = { picks, total, used: used.size };
+    }
+  }
+  return found ? found.picks : byLineBest();
+}
+
 function suggest(
   input: { neededBy: string | null; quotes: readonly CompareQuote[] },
   allLines: readonly LineComparison[],
@@ -732,18 +784,18 @@ function suggest(
   >();
   let splitTotal = dec("0");
   if (covered) {
-    for (const l of lines) {
-      const b = l.best as NonNullable<LineComparison["best"]>;
-      const part = parts.get(b.quoteRequestId) ?? {
-        quoteRequestId: b.quoteRequestId,
-        vendorId: b.vendorId,
+    const chosen = cheapestSplit(lines, chargesById, splitCurrencies[0] ?? null);
+    for (const [l, o] of chosen) {
+      const part = parts.get(o.quoteRequestId) ?? {
+        quoteRequestId: o.quoteRequestId,
+        vendorId: o.vendorId,
         ids: [],
         total: dec("0"),
       };
       part.ids.push(l.requestLineId);
-      part.total = part.total.plus(b.cost as string);
-      parts.set(b.quoteRequestId, part);
-      splitTotal = splitTotal.plus(b.cost as string);
+      part.total = part.total.plus(o.cost as string);
+      parts.set(o.quoteRequestId, part);
+      splitTotal = splitTotal.plus(o.cost as string);
     }
     // Each vendor in the split charges its own delivery.
     for (const part of parts.values()) {
@@ -804,7 +856,7 @@ function suggest(
           currency,
           split,
           reasons: [
-            `Buying each line from its cheapest vendor costs ${money(splitTotal, currency)}, ${money(saving, currency)} (${pct.toDecimalPlaces(1).toString()}%) less than ${single.vendorName} alone.`,
+            `Splitting the order costs ${money(splitTotal, currency)}, ${money(saving, currency)} (${pct.toDecimalPlaces(1).toString()}%) less than ${single.vendorName} alone.`,
             ...split.map(
               (p) =>
                 `${nameOf(p.vendorId)}: ${p.requestLineIds.length} ${p.requestLineIds.length === 1 ? "line" : "lines"}, ${money(p.total, currency)}.`,
@@ -838,7 +890,7 @@ function suggest(
       currency,
       split,
       reasons: [
-        `No vendor quoted every line at a price we can compare; buying each line from its cheapest vendor covers them all for ${money(splitTotal, currency)}.`,
+        `No vendor quoted every line at a price we can compare; split between the vendors below, with their charges, they cost ${money(splitTotal, currency)}.`,
         ...split.map(
           (p) =>
             `${nameOf(p.vendorId)}: ${p.requestLineIds.length} ${p.requestLineIds.length === 1 ? "line" : "lines"}, ${money(p.total, currency)}.`,
