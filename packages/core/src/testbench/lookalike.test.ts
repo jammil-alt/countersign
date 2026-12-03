@@ -63,6 +63,12 @@ describe("what a lookalike must not keep (E6 review)", () => {
       ),
     ).toEqual([]);
     expect(probe({ result: "matched" }, { result: "matched" })).toEqual([]);
+    expect(
+      probe(
+        { state: "needs_review", note: "hex bolt order" },
+        { state: "needs_review", note: "a hex bolt shipment" },
+      ),
+    ).toEqual([]);
   });
 
   it("compares data keys by position, field names by name", () => {

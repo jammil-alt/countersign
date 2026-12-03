@@ -112,7 +112,11 @@ function caseScope(ctx: Scope, target: Target, clientId: string | undefined): st
   if (clientId) ensureClient(ctx, clientId);
   if (target.tenantId !== null) {
     if (clientId !== undefined && clientId !== target.tenantId) {
-      throw new HttpError(422, "invalid_request", "a client's own skill has that client's cases");
+      throw new HttpError(
+        422,
+        "invalid_request",
+        "a client's own skill or agent has that client's cases",
+      );
     }
     return target.tenantId;
   }
@@ -300,7 +304,7 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
     return { case: caseView(row, await clientNames(tx, [row.tenantId])) };
   });
 
-  // E6: a lookalike of a finished run, saved as a case of the agent's template, in the run's client.
+  // E6: a lookalike of a finished run, saved as a case of the client agent, in the run's client.
   mountLong(app, routes.opsTestFromRun, async (ctx) => {
     const { services, body, session } = ctx;
     const got = await ctx.inTx(async (scoped) => {
@@ -389,6 +393,11 @@ export function testbenchRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsRunTests, async (ctx) => {
     const { tx, body, session, services } = ctx;
     const target = await targetInScope(ctx, body.targetKind, body.targetId);
+    // DECISION: no runner for an agent's cases here (the template test copy needs a template);
+    // they run on staging after a pull.
+    if (target.kind === "agent") {
+      throw new HttpError(422, "invalid_request", "an agent's cases run on staging after a pull");
+    }
     const scope = caseScope(ctx, target, body.clientId);
     let skillDefinition: SuiteParams["skill"];
     let runTenantId: string | undefined;

@@ -259,7 +259,32 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
     expect((await make(runId, OTHER_OPERATOR)).status).toBe(404);
     const live = await make(runningId);
     expect([live.status, j(live.json).error.code]).toEqual([409, "run_not_finished"]);
+    // A test run is no real run to copy.
+    const [t] = await db
+      .insert(run)
+      .values({
+        tenantId: H.A.tenantId,
+        agentId: clientAgent.id,
+        agentVersionId: clientAgent.version,
+        workflowSlug: source.workflow,
+        mode: "test",
+        status: "succeeded",
+        trigger: { type: "manual" },
+      })
+      .returning();
+    const test = await make((t as { id: string }).id);
+    expect([test.status, j(test.json).error.code]).toEqual([409, "not_a_live_run"]);
     expect(model.requests.length).toBe(calls);
+  });
+
+  it("has no runner for an agent's cases yet", async () => {
+    const res = await H.call(OPERATOR, "POST", "/api/ops/tests/run", {
+      targetKind: "agent",
+      targetId: clientAgent.id,
+      versionId: clientAgent.version,
+      clientId: H.A.tenantId,
+    });
+    expect([res.status, j(res.json).error.code]).toEqual([422, "invalid_request"]);
   });
 
   it("refuses a client in HIPAA mode before anything is sent", async () => {

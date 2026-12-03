@@ -1,6 +1,6 @@
 // E6 (docs/environments-plan.md §5): "Make a test case from this run". Reads one finished run,
 // asks the model for a lookalike (its structure with made-up values), refuses to keep it if any
-// of the run's names, numbers or addresses came through, and saves it as the agent's template's
+// of the run's names, numbers or addresses came through, and saves it as the client agent's
 // test case. The run's real values reach the model only as a tool result (invariant 9); the
 // answer is validated with Zod (invariant 5).
 
@@ -15,7 +15,7 @@ import {
   lookalikeFields,
   shapeProblems,
 } from "@countersign/core";
-import { agentVersion, run, stepRun, type Tx, toolCall } from "@countersign/db";
+import { agent, agentVersion, run, stepRun, type Tx, toolCall } from "@countersign/db";
 import { DEFAULT_MODELS, type LlmClient } from "@countersign/llm";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { HttpError, notFound } from "../http";
@@ -34,6 +34,17 @@ export async function readLookalikeSource(
   if (!r) throw notFound("run");
   if (r.status !== "succeeded" && r.status !== "failed") {
     throw new HttpError(409, "run_not_finished", "make a test case from a run that has finished");
+  }
+  const [owner] = await tx
+    .select({ kind: agent.kind, testCopy: agent.testCopy })
+    .from(agent)
+    .where(and(eq(agent.id, r.agentId), eq(agent.tenantId, r.tenantId)));
+  if (r.mode !== "live" || owner?.kind !== "client" || owner.testCopy) {
+    throw new HttpError(
+      409,
+      "not_a_live_run",
+      "make a test case from a live run of a client's agent",
+    );
   }
   // DECISION (review): a case belongs to the client agent the run was of, in its client; a group
   // export finds it by the agent's id. The version the run ran gives the workflow's step ids.

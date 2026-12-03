@@ -58,7 +58,7 @@ export const LOOKALIKE_READ_TOOL = "read_run";
  * A key that is a field name (`lineCount`, `unit_price`, `sku-list`), not data. Any other key
  * (a vendor's name, an email, a SKU, a date) is data used as a key: it is a value of the run.
  */
-const isFieldKey = (k: string) => /^[a-z][a-zA-Z0-9_-]*$/.test(k);
+const isFieldKey = (k: string) => /^[a-z][a-zA-Z0-9_-]*$/.test(k) && !/\d{3}/.test(k);
 
 /**
  * The shape of a value: its field keys, list lengths and types, with every leaf's value dropped.
@@ -140,6 +140,8 @@ const wordsOf = (s: string) =>
 interface Leaf {
   key: string;
   value: string | number;
+  /** A key that is a field name: not a value of the run, but checked in a case all the same. */
+  field?: boolean;
 }
 
 /** Every string and number of a value; an object's data keys (not field names) count as texts too. */
@@ -147,7 +149,7 @@ function leaves(v: unknown, key = "", out: Leaf[] = []): Leaf[] {
   if (Array.isArray(v)) for (const x of v) leaves(x, key, out);
   else if (v !== null && typeof v === "object") {
     for (const [k, x] of Object.entries(v)) {
-      if (!isFieldKey(k)) out.push({ key: "key", value: k });
+      out.push({ key: "key", value: k, field: isFieldKey(k) });
       leaves(x, k, out);
     }
   } else if (typeof v === "string" || typeof v === "number") out.push({ key, value: v });
@@ -199,9 +201,19 @@ function dataOf(v: {
   };
 }
 
-/** A single short plain word that only describes the kind of thing ("matched", "each"). */
+/**
+ * A short plain lower-case word that only describes the kind of thing ("matched", "each",
+ * "needs_review"); a capitalised one may be a surname, and a name-like key's never is one.
+ */
 const isKindWord = (key: string, value: string) =>
-  !NAMEY_KEY.test(key) && /^\p{L}{1,10}$/u.test(value.trim());
+  key !== "key" &&
+  !NAMEY_KEY.test(key) &&
+  (/^[\p{Ll}_-]{1,24}$/u.test(value.trim()) ||
+    (KIND_KEY.test(key) && /^\p{L}{1,10}$/u.test(value.trim())));
+
+/** Keys whose values name the kind of thing: a capitalised word there ("Booked") is no name. */
+const KIND_KEY =
+  /(status|kind|type|currency|uom|unit|verdict|decision|outcome|state|mode|channel|direction)$/i;
 
 /** What the source holds that must not appear in the case. */
 export function sourceSecrets(source: LookalikeSource): Secrets {
@@ -212,9 +224,10 @@ export function sourceSecrets(source: LookalikeSource): Secrets {
     joined: new Set(),
     domains: new Set(),
   };
-  for (const { key, value } of leaves(dataOf(source))) {
+  for (const { key, value, field } of leaves(dataOf(source))) {
+    if (field) continue;
     const str = String(value);
-    const d = digitTokens(str);
+    const d = digitTokens(fold(str));
     for (const t of d.tokens) s.digits.add(t);
     if (d.joined) s.joined.add(d.joined);
     if (typeof value === "number") continue;
@@ -227,10 +240,17 @@ export function sourceSecrets(source: LookalikeSource): Secrets {
     const bare = str.replace(EMAIL, " ");
     const text = norm(bare);
     if (text.length >= 4 && !isKindWord(key, bare)) s.texts.add(text);
-    const words = wordsOf(bare);
     const namey = NAMEY_KEY.test(key);
-    if (namey || words.length >= 2) {
-      for (const w of words) if (w.length >= (namey ? 3 : 4) && !/^\d+$/.test(w)) s.words.add(w);
+    // A name-like key's words all count; in a sentence or a one-word value, the capitalised words
+    // and those with digits (names, ids), not the plain ones ("hex bolt").
+    const raw = bare
+      .normalize("NFKC")
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean);
+    for (const r of isKindWord(key, bare) ? [] : raw) {
+      const w = fold(r);
+      if (/^\d+$/.test(w) || w.length < (namey ? 3 : 4)) continue;
+      if (namey || /\d/.test(r) || /^\p{Lu}/u.test(r) || raw.length === 1) s.words.add(w);
     }
   }
   return s;
@@ -247,19 +267,19 @@ export function caseLeaks(source: LookalikeSource, fields: ReturnType<typeof loo
 
 export function leaksIn(secrets: Secrets, data: unknown): string[] {
   const found = { text: 0, word: 0, number: 0, domain: 0 };
-  for (const { value } of leaves(data)) {
+  for (const { value, field } of leaves(data)) {
     const str = String(value);
     const text = norm(str);
-    for (const t of secrets.texts) if (text.includes(t)) found.text++;
+    if (!field) for (const t of secrets.texts) if (text.includes(t)) found.text++;
     const words = new Set(wordsOf(str));
     for (const w of secrets.words) if (words.has(w)) found.word++;
-    const d = digitTokens(str);
+    const d = digitTokens(fold(str));
     for (const t of d.tokens) if (secrets.digits.has(t)) found.number++;
     if (d.joined) {
       const j = d.joined;
       for (const sj of secrets.joined) if (j.includes(sj) || sj.includes(j)) found.number++;
     }
-    for (const dom of secrets.domains) if (text.includes(dom)) found.domain++;
+    if (!field) for (const dom of secrets.domains) if (text.includes(dom)) found.domain++;
   }
   const out: string[] = [];
   if (found.text) out.push(`${found.text} text(s) of the run`);

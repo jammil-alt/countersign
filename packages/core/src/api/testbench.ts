@@ -241,7 +241,7 @@ export const testbenchRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "A skill's or template's test cases (shared and the served clients'), its recent suite runs and whether publishing needs them",
+      "A skill's, template's or client agent's test cases (shared and the served clients'), its recent suite runs and whether publishing needs them",
     query: z.object({
       target: TestTargetRef,
       client: Id.optional(),
@@ -264,7 +264,7 @@ export const testbenchRoutes = {
     body: CreateTestCaseBody,
     response: z.object({ case: TestCaseView }),
   }),
-  // E6: a lookalike of a finished run, saved as that agent's template's test case.
+  // E6: a lookalike of a finished run, saved as a test case of that client agent.
   opsTestFromRun: defineRoute({
     method: "POST",
     path: "/api/ops/runs/:id/test-case",

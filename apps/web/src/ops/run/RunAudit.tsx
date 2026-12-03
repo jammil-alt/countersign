@@ -300,7 +300,7 @@ export function RunExportCard({ runId }: { runId: string }) {
   );
 }
 
-/** E6: "Make a test case from this run": a lookalike with made-up values, saved to the agent's template. */
+/** E6: "Make a test case from this run": a lookalike with made-up values, saved to the client agent's tests. */
 export function RunTestCaseCard({ runId }: { runId: string }) {
   const api = useApiClient();
   const [busy, setBusy] = useState(false);
