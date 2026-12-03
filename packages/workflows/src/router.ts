@@ -440,7 +440,11 @@ async function routeW2E(
       for (const { slug, triggerId, on } of triggers) {
         // Only senders the trigger's People filter takes (ARCHITECTURE §10.8), unless the agent's
         // email intake took the message in their place (it decided when the mail came in).
-        if (!message.admittedByIntake && !matchesPeople(on.from, sender)) continue;
+        // Owner, 2026-12-03: nor a proven reply to an email this agent's run sent (its reply tag
+        // names the run): the agent wrote to them, so their answer comes back to it.
+        if (!message.admittedByIntake && !message.inReplyTo && !matchesPeople(on.from, sender)) {
+          continue;
+        }
         add({
           ...base,
           runId: await eventRunId({ eventId: event.id, agentId: agent.id, workflowSlug: slug }),

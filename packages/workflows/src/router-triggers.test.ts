@@ -177,6 +177,13 @@ describe("message triggers", () => {
     );
     expect(replied.runs[0]?.payload).toMatchObject({ inReplyTo: { runId: sentBy } });
     expect((await routeEvent(inbound(remy.id), [remy], stranger)).runs).toEqual([]);
+    // Owner, 2026-12-03: a reply to the agent's own email starts it, whoever it was sent to.
+    const answered = await routeEvent(
+      { ...reply, payload: { ...reply.payload, inReplyTo: { runId: sentBy } } },
+      [remy],
+      stranger,
+    );
+    expect(answered.runs.map((r) => r.agentId)).toEqual([remy.id]);
     // Staging, 2026-12-03: mail the agent's email intake took starts it, whoever sent it.
     const taken = inbound(remy.id);
     const admitted = await routeEvent(
