@@ -7,6 +7,7 @@
 import { cloneJson, deepEqual, isPlainObject } from "../json";
 import { triggerOutputFields } from "../oversight/call";
 import { ApprovalCheck, type DeadlineThen } from "../process/schema";
+import { type AgentData, effectiveRecordGrants } from "../records/grants";
 import type { AgentBundle, BundleWorkflow } from "../schemas/agent";
 import { mergedAction } from "../steps/catalog";
 import { STEP_KINDS, type Step, type WorkflowOutput } from "../steps/schema";
@@ -25,6 +26,11 @@ export type CopyRefusalCode =
   | "hash_mismatch"
   | "duplicate_agent"
   | "skill_missing_from_file"
+  | "duplicate_skill"
+  | "skill_id_mismatch"
+  | "duplicate_browser_script"
+  | "browser_script_site_mismatch"
+  | "automation_not_supported"
   // What it needs
   | "needs_tool"
   | "needs_skill"
@@ -43,7 +49,8 @@ export type CopyRefusalCode =
   | "pickup_agent_missing"
   | "pickup_workflow_missing"
   | "pickup_field_missing"
-  | "delegate_agent_missing";
+  | "delegate_agent_missing"
+  | "command_agent_missing";
 
 export interface CopyRefusal {
   code: CopyRefusalCode;
@@ -190,13 +197,17 @@ function linkProblems(
   const otherName = other ? nameOf(other) : link.agent;
   const out: CopyRefusal[] = [];
 
-  if (link.kind === "delegate") {
+  if (link.kind === "delegate" || link.kind === "command") {
     if (!other?.bundle) {
       out.push({
         ...base,
-        code: "delegate_agent_missing",
+        ...(link.kind === "command" ? { workflow: undefined } : {}),
+        code: link.kind === "delegate" ? "delegate_agent_missing" : "command_agent_missing",
         subject: link.agent,
-        message: `${who} has a step done by ${link.agent}, which isn't here.`,
+        message:
+          link.kind === "delegate"
+            ? `${who} has a step done by ${link.agent}, which isn't here.`
+            : `${who} may ask ${link.agent}, which isn't here.`,
       });
     }
     return out;
@@ -262,6 +273,8 @@ function linkProblems(
       },
     ];
   }
+  // A hand-off to another agent starts its first workflow switched on, whatever `to.workflow`
+  // says (`handoffRunRequest`); a workflow it names must still be there, as the builder shows it.
   if (link.toWorkflow && !other.bundle.workflows.some((w) => w.slug === link.toWorkflow)) {
     return [
       {
@@ -335,6 +348,7 @@ const EXISTENCE = new Set<CopyRefusalCode>([
   "pickup_agent_missing",
   "pickup_workflow_missing",
   "delegate_agent_missing",
+  "command_agent_missing",
 ]);
 
 /**
@@ -414,13 +428,30 @@ export function checkUpstream(input: HandoffCheckInput): CopyRefusal[] {
 
 // ── Approvals never loosen (§6, invariant 8) ──────────────────────────────────────────────────
 
+/** What was set back to the live version's (or to approval on), shown with the merge. */
+export type ApprovalResetWhat =
+  | "approval"
+  | "contact_first_message"
+  | "contact_later_messages"
+  | "mode"
+  /** The record types it may read, create or update (`definition.data`). */
+  | "record_grants"
+  /** The other agents it may ask (`definition.canCommand`). */
+  | "can_command"
+  /** Who may start it by emailing its address (`definition.emailIntake`). */
+  | "email_intake"
+  /** The agent's default approver (`definition.permissions.approver`). */
+  | "approver"
+  /** Functional or platform (`definition.kind`). */
+  | "kind";
+
 /** What was set back, and why: shown with the merge so the operator sees it. */
 export interface ApprovalReset {
-  /** The workflow (slug); absent for the agent's mode. */
+  /** The workflow (slug); absent for the agent's own settings. */
   workflow?: string | undefined;
-  /** The step or output id; absent for the agent's mode. */
+  /** The step or output id; absent for the agent's own settings. */
   at?: string | undefined;
-  what: "approval" | "contact_first_message" | "contact_later_messages" | "mode";
+  what: ApprovalResetWhat;
   from: unknown;
   to: unknown;
   /** Looser than the live version here, or a step new here (which starts with approval on). */
@@ -441,7 +472,10 @@ const approverProceeds = (c: ApprovalCheck) =>
 
 /**
  * Whether approval `n` lets more through than `l`. Absent reads as the default (required, every
- * time, stop when nobody answers): what a write gets with none set (invariant 8).
+ * time, stop when nobody answers, the default approver): what a write gets with none set
+ * (invariant 8). Who approves counts: while `l` asks, a change to its approvers or its mode is
+ * looser unless the new list adds no one, drops no one and the mode isn't `any`. Naming approvers
+ * where `l` left the default approver is looser too.
  */
 // DECISION: an absent approval is read as a write's default, since core can't tell a write from a
 // read without the tool registry. For a step that doesn't write, prod's "none" may then replace
@@ -457,13 +491,27 @@ export function approvalLooser(
   if (N.when !== undefined && !deepEqual(N.when, L.when)) return true;
   if (hasProceed(N.ifNoAnswer) && !hasProceed(L.ifNoAnswer)) return true;
   if (approverProceeds(N) && !approverProceeds(L)) return true;
-  const lWho = (L.approvers ?? []).map((a) => a.who ?? "");
-  if (lWho.length > 0) {
-    const nWho = new Set((N.approvers ?? []).map((a) => a.who ?? ""));
-    if (lWho.some((w) => !nWho.has(w))) return true;
-    if (lWho.length > 1 && L.mode !== "any" && N.mode === "any") return true;
+  const who = (c: ApprovalCheck) => c.approvers?.map((a) => a.who ?? "");
+  const lWho = who(L);
+  const nWho = who(N);
+  if (!deepEqual(lWho, nWho) || N.mode !== L.mode) {
+    const lSet = new Set(lWho ?? []);
+    const nSet = new Set(nWho ?? []);
+    const adds = nWho !== undefined && (lWho === undefined || nWho.some((w) => !lSet.has(w)));
+    const drops = (lWho ?? []).some((w) => !nSet.has(w));
+    if (adds || drops || N.mode === "any") return true;
   }
   return false;
+}
+
+/** Whether a new step's approval loosens the default: switched off, with conditions, or `proceed`. */
+function newStepLoose(n: ApprovalCheck): boolean {
+  return (
+    n.required === "not_required" ||
+    n.when !== undefined ||
+    hasProceed(n.ifNoAnswer) ||
+    approverProceeds(n)
+  );
 }
 
 /** A new step's approval with what loosens it taken out: no conditions, never `proceed`. */
@@ -498,11 +546,49 @@ function setApproval(holder: Checked, value: ApprovalCheck | undefined): void {
 const MESSAGE_STRICT = { first: "required", later: "required" } as const;
 
 /**
- * Approvals never loosen on the way in (§6): each step, output or setting looser than `live`'s is
- * set back to `live`'s; a step or output `live` doesn't have starts with approval on (conditions
- * and `proceed` taken out; `not_required` gone, so the write's default applies); the agent's mode
- * never goes to `act` here. `live` null: a new agent, every step new. Loosening is a setting,
- * made here.
+ * Whether a step is still the same piece of work as live's of the same id: the same kind, done
+ * by the same, using the same, run by the same agent, and for an outside contact, the same
+ * contact on the same channel. One that isn't is new, so its approval starts on.
+ */
+function sameWork(n: Step, l: Step): boolean {
+  if (n.kind !== l.kind) return false;
+  if (n.kind !== "do" || l.kind !== "do") return true;
+  return (
+    n.doneBy === l.doneBy &&
+    n.agent === l.agent &&
+    deepEqual(n.uses, l.uses) &&
+    n.contact?.with === l.contact?.with &&
+    n.contact?.channel === l.contact?.channel
+  );
+}
+
+/** Whether an output still delivers the same way as live's of the same id. */
+const sameDelivery = (n: WorkflowOutput, l: WorkflowOutput) =>
+  n.kind === l.kind && n.action?.action === l.action?.action;
+
+/** Whether every access `n` grants, `l` grants too (own grants and data sets that are on). */
+function grantsWithin(n: AgentData | undefined, l: AgentData | undefined): boolean {
+  const lg = effectiveRecordGrants(l);
+  for (const [type, g] of effectiveRecordGrants(n)) {
+    const has = lg.get(type);
+    if ((g.read && !has?.read) || (g.create && !has?.create) || (g.update && !has?.update)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Approvals and access never loosen on the way in (§6). Against `live` (this environment's live
+ * version of the agent):
+ * - each step's or output's approval looser than live's is set back to live's; a step or output
+ *   live doesn't have, or whose work changed (`sameWork`), starts with approval on (conditions
+ *   and `proceed` taken out; `not_required` gone, so the write's default applies);
+ * - an outside contact's first and later messages, likewise;
+ * - the agent's mode never goes to `act` here;
+ * - its record grants and the agents it may ask may only narrow; its email intake, default
+ *   approver and kind stay as live has them.
+ * `live` null: a new agent, every step new, mode `suggest_only`. Loosening is a setting, made here.
  */
 export function clampApprovals(
   bundle: AgentBundle,
@@ -511,11 +597,12 @@ export function clampApprovals(
   const out = cloneJson(bundle);
   const resets: ApprovalReset[] = [];
 
+  // Step and output ids are unique within a workflow only.
   const liveSteps = new Map<string, Step>();
   const liveOutputs = new Map<string, WorkflowOutput>();
   for (const w of live?.workflows ?? []) {
     eachStep(w.workflow.steps, ({ step }) => {
-      liveSteps.set(step.id, step);
+      liveSteps.set(`${w.slug}/${step.id}`, step);
     });
     for (const o of w.workflow.outputs) liveOutputs.set(`${w.slug}/${o.id}`, o);
   }
@@ -529,7 +616,7 @@ export function clampApprovals(
       resets.push({ workflow, at, what: "approval", from: n, to: l, reason: "looser_than_live" });
       return;
     }
-    if (n === undefined || !approvalLooser(n, undefined)) return;
+    if (n === undefined || !newStepLoose(n)) return;
     const t = tightened(n);
     setApproval(holder, t);
     resets.push({ workflow, at, what: "approval", from: n, to: t, reason: "new_step" });
@@ -537,7 +624,8 @@ export function clampApprovals(
 
   for (const w of out.workflows) {
     eachStep(w.workflow.steps, ({ step }) => {
-      const was = liveSteps.get(step.id);
+      const live = liveSteps.get(`${w.slug}/${step.id}`);
+      const was = live && sameWork(step, live) ? live : undefined;
       clamp(w.slug, step.id, step, was);
       if (step.kind !== "do" || !step.contact) return;
       const m = step.contact.messages;
@@ -568,20 +656,58 @@ export function clampApprovals(
       }
     });
     for (const o of w.workflow.outputs) {
-      clamp(w.slug, o.id, o, liveOutputs.get(`${w.slug}/${o.id}`));
+      const live = liveOutputs.get(`${w.slug}/${o.id}`);
+      clamp(w.slug, o.id, o, live && sameDelivery(o, live) ? live : undefined);
     }
   }
 
-  const perms = out.definition.permissions;
+  const def = out.definition;
   const liveMode = live?.definition.permissions.mode ?? "suggest_only";
-  if (perms.mode === "act" && liveMode !== "act") {
+  if (def.permissions.mode === "act" && liveMode !== "act") {
     resets.push({
       what: "mode",
       from: "act",
       to: liveMode,
       reason: live ? "looser_than_live" : "new_step",
     });
-    perms.mode = liveMode;
+    def.permissions.mode = liveMode;
+  }
+  if (!live) return { bundle: out, resets };
+
+  const was = live.definition;
+  const hold = (what: ApprovalResetWhat, from: unknown, to: unknown, set: () => void) => {
+    resets.push({ what, from, to, reason: "looser_than_live" });
+    set();
+  };
+  if (!grantsWithin(def.data, was.data)) {
+    hold("record_grants", def.data, was.data, () => {
+      if (was.data === undefined) delete def.data;
+      else def.data = cloneJson(was.data);
+    });
+  }
+  const asks = new Set(was.canCommand);
+  if (def.canCommand.some((slug) => !asks.has(slug))) {
+    const kept = def.canCommand.filter((slug) => asks.has(slug));
+    hold("can_command", def.canCommand, kept, () => {
+      def.canCommand = kept;
+    });
+  }
+  if (!deepEqual(def.emailIntake, was.emailIntake)) {
+    hold("email_intake", def.emailIntake, was.emailIntake, () => {
+      if (was.emailIntake === undefined) delete def.emailIntake;
+      else def.emailIntake = cloneJson(was.emailIntake);
+    });
+  }
+  if (def.permissions.approver !== was.permissions.approver) {
+    hold("approver", def.permissions.approver, was.permissions.approver, () => {
+      if (was.permissions.approver === undefined) delete def.permissions.approver;
+      else def.permissions.approver = was.permissions.approver;
+    });
+  }
+  if (def.kind !== was.kind) {
+    hold("kind", def.kind, was.kind, () => {
+      def.kind = was.kind;
+    });
   }
   return { bundle: out, resets };
 }

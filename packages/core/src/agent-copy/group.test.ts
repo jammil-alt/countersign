@@ -2,7 +2,7 @@
 // - a chain A → B → C → D: from B, the group is B, A, C and D (both directions, transitively)
 // - a cycle A → B → C → A: every agent once, and the walk ends
 // - a hand-off that waits for the reply joins its target; a hand-off trigger joins its source
-// - a Do step done by another agent joins it
+// - a Do step done by another agent joins it; so does an agent it may ask (canCommand)
 // - a platform agent in the path: left out and not walked through; starting at one gives nothing
 // - a link to a slug no agent has is ignored
 // - the Sandbox's five AP agents are one group, from any of them, without Sloan
@@ -41,6 +41,12 @@ describe("handoffGroup", () => {
   it("joins an agent that does one of the steps", () => {
     const delegates = agent({ steps: [take("work", [], { agent: "b" }), end("end")] });
     expect(ids(handoffGroup("a", [a("a", delegates), a("b"), a("c")]))).toEqual(["a", "b"]);
+  });
+
+  it("joins an agent it may ask (canCommand)", () => {
+    const asks = agent();
+    asks.definition.canCommand = ["b"];
+    expect(ids(handoffGroup("a", [a("a", asks), a("b"), a("c")]))).toEqual(["a", "b"]);
   });
 
   it("leaves platform agents out and doesn't walk through them", () => {

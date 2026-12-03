@@ -4,13 +4,16 @@
 // - refused: an unknown format; a file that fails the schema (a bundle that isn't one)
 // - refused: a bundle changed after export (hash); a skill definition changed after export
 // - refused: one agent twice; a pinned custom: skill a bundle names that the file doesn't carry
+// - refused: a skill version twice or with another's definition; a browser script version twice or
+//   for another site; an agent that uses an automation
+// - the needs checked are recomputed from the bundles (the file's own `needs` isn't hashed)
 
 import { describe, expect, it } from "vitest";
 import { bundleHash, hashJson } from "../canonical";
 import { cloneJson } from "../json";
 import { AgentBundle } from "../schemas/agent";
 import { parseSkillRef } from "../schemas/common";
-import { type AgentCopyFile, readCopyFile } from "./file";
+import { type AgentCopyFile, importNeeds, readCopyFile } from "./file";
 import { customSkillRefs } from "./needs";
 import { SANDBOX } from "./test-agents";
 
@@ -52,6 +55,7 @@ async function file(): Promise<Record<string, unknown>> {
     exportedBy: "01a1a466-2cd7-7ef7-9488-b0762d65f160",
     agents: FIVE.map((s) => ({
       agentId: s.agentId,
+      templateId: null,
       slug: s.slug,
       name: s.name,
       kind: "client",
@@ -149,5 +153,74 @@ describe("readCopyFile", () => {
       hash: await hashJson(SKILL),
     });
     expect((await readCopyFile(f)).refusals).toEqual([]);
+  });
+
+  it("refuses a skill version twice, or carrying another skill's definition", async () => {
+    const f = await file();
+    const one = { id: SKILL.id, version: 1, definition: SKILL, hash: await hashJson(SKILL) };
+    (f.skills as unknown[]).push(one, one);
+    const other = { ...SKILL, id: "custom:someone-else" };
+    (f.skills as unknown[]).push({
+      id: SKILL.id,
+      version: 2,
+      definition: other,
+      hash: await hashJson(other),
+    });
+    expect(codes(await readCopyFile(f))).toEqual(["duplicate_skill", "skill_id_mismatch"]);
+  });
+
+  it("refuses a browser script version twice, or one for another site", async () => {
+    const f = await file();
+    const script = {
+      schemaVersion: 1,
+      site: "supplier",
+      name: "Stock",
+      steps: [{ id: "s1", op: "open", url: "https://supplier.example.com/stock" }],
+      sideEffect: "none",
+    };
+    const entry = {
+      site: "supplier",
+      slug: "stock",
+      version: 1,
+      definition: script,
+      hash: await hashJson(script),
+    };
+    f.browserScripts = [entry, entry, { ...entry, site: "other", version: 2 }];
+    expect(codes(await readCopyFile(f))).toEqual([
+      "duplicate_browser_script",
+      "browser_script_site_mismatch",
+    ]);
+  });
+
+  it("refuses an agent that uses an automation: they don't travel yet", async () => {
+    const f = await file();
+    const entry = nth<{
+      bundle: { workflows: { workflow: { steps: unknown[] } }[] };
+      bundleHash: string;
+    }>(f.agents, 4);
+    entry.bundle.workflows[0]?.workflow.steps.unshift({
+      id: "follow",
+      kind: "do",
+      name: "Follow up",
+      uses: { type: "automation", automation: "follow-up@2" },
+      input: {},
+    });
+    entry.bundleHash = await bundleHash(entry.bundle);
+    expect((await readCopyFile(f)).refusals).toMatchObject([
+      {
+        code: "automation_not_supported",
+        agent: "nightly-bill-catch-up-2",
+        subject: "follow-up@2",
+      },
+    ]);
+  });
+
+  it("checks needs recomputed from the bundles, not only what the file says", async () => {
+    const r = await readCopyFile(await file());
+    const n = importNeeds(r.file as AgentCopyFile);
+    // The file says nothing; the bundles need their own tools and step kinds.
+    expect(n.tools).toContain("inbound.get");
+    expect(n.stepKinds).toEqual(expect.arrayContaining(["do", "end", "handoff"]));
+    expect(n.release).toBe("d91ab43");
   });
 });

@@ -7,6 +7,7 @@
 import { type MergeResult, mergeBundles, type Resolution } from "../bundle/merge";
 import { hashJson } from "../canonical";
 import { cloneJson } from "../json";
+import { classifyChange } from "../process/change-class";
 import type { AgentBundle } from "../schemas/agent";
 import { parseSkillRef } from "../schemas/common";
 import { eachStep } from "../steps/walk";
@@ -28,15 +29,25 @@ export interface SkillVersionHere {
  * agent here.
  */
 const STEP_SKILL =
-  /^custom:step-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-(?<step>[a-z0-9-]+)$/;
+  /^custom:step-(?<owner>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-(?<step>[a-z0-9-]+)$/;
+
+/** How an agent's step skills are renamed: whose they were there, and the prefix here. */
+export interface StepSkillRename {
+  /** `agentStepSkillPrefix(<agent id here>)`, e.g. `step-01a2…-`. */
+  prefix: string;
+  /** The ids there whose step skills these are: the exported agent's and its template's. */
+  from: readonly string[];
+}
 
 /**
- * A skill id as it is named here: a step's skill renamed for the agent here (`stepSkillPrefix`,
- * `agentStepSkillPrefix(<agent id here>)`, e.g. `step-01a2…-`); any other id as it is.
+ * A skill id as it is named here: a step's skill of the exported agent (or its template) renamed
+ * for the agent here; any other id, a step skill of some other agent included, as it is.
  */
-export function skillIdHere(id: string, stepSkillPrefix: string): string {
-  const step = STEP_SKILL.exec(id)?.groups?.step;
-  return step === undefined ? id : `custom:${stepSkillPrefix}${step}`;
+export function skillIdHere(id: string, rename: StepSkillRename): string {
+  const m = STEP_SKILL.exec(id)?.groups;
+  if (!m?.owner || !m.step) return id;
+  const owners = new Set(rename.from.map((x) => x.toLowerCase()));
+  return owners.has(m.owner) ? `custom:${rename.prefix}${m.step}` : id;
 }
 
 /**
@@ -51,18 +62,25 @@ export async function matchSkillVersions(input: {
   bundle: AgentBundle;
   skills: readonly CopySkillVersion[];
   here: readonly SkillVersionHere[];
-  stepSkillPrefix: string;
+  stepSkills: StepSkillRename;
 }): Promise<{
   numbers: Map<string, number>;
   create: { from: string; skill: CopySkillVersion }[];
+  /** Skills of different ids there that would take one id here: the import must not go on. */
+  collisions: string[];
 }> {
   const named = new Set(customSkillRefs(input.bundle));
   const numbers = new Map<string, number>();
   const create: { from: string; skill: CopySkillVersion }[] = [];
+  const sourceOf = new Map<string, string>();
+  const collisions = new Set<string>();
   for (const s of input.skills) {
     const from = `${s.id}@${s.version}`;
     if (!named.has(from) && !named.has(s.id)) continue;
-    const id = skillIdHere(s.id, input.stepSkillPrefix);
+    const id = skillIdHere(s.id, input.stepSkills);
+    const was = sourceOf.get(id);
+    if (was !== undefined && was !== s.id) collisions.add(id);
+    sourceOf.set(id, s.id);
     const definition = id === s.id ? s.definition : { ...s.definition, id };
     const hash = id === s.id ? s.hash : await hashJson(definition);
     const same = input.here
@@ -71,7 +89,7 @@ export async function matchSkillVersions(input: {
     if (same) numbers.set(from, same.version);
     else create.push({ from, skill: { ...s, id, definition, hash } });
   }
-  return { numbers, create };
+  return { numbers, create, collisions: [...collisions] };
 }
 
 /**
@@ -84,7 +102,7 @@ export async function matchSkillVersions(input: {
 export function rewriteSkillRefs(
   bundle: AgentBundle,
   numbers: ReadonlyMap<string, number>,
-  stepSkillPrefix: string,
+  stepSkills: StepSkillRename,
 ): { bundle: AgentBundle; unmapped: string[] } {
   const out = cloneJson(bundle);
   const unmapped = new Set<string>();
@@ -96,7 +114,7 @@ export function rewriteSkillRefs(
       unmapped.add(ref);
       return ref;
     }
-    return `${skillIdHere(id, stepSkillPrefix)}@${n}`;
+    return `${skillIdHere(id, stepSkills)}@${n}`;
   };
   for (const s of out.definition.skills) s.skill = map(s.skill);
   for (const w of out.workflows) {
@@ -113,6 +131,12 @@ export interface ImportMerge extends MergeResult<AgentBundle> {
   approvals: ApprovalReset[];
   /** Pinned skill references with no number here (see `rewriteSkillRefs`). */
   unmappedSkills: string[];
+  /**
+   * What the merged draft still changes against the live version that may widen what the agent
+   * does (`classifyChange(live, merged).reasons`: tools, triggers, oversight, budgets…), for the
+   * merge view to list. Nothing here is set back; the operator reviews it.
+   */
+  widenings: string[];
 }
 
 /**
@@ -128,11 +152,11 @@ export function mergeForImport(input: {
   live: AgentBundle;
   /** From `matchSkillVersions`, with the versions made here added. */
   skillNumbers: ReadonlyMap<string, number>;
-  /** `agentStepSkillPrefix(<agent id here>)`. */
-  stepSkillPrefix: string;
+  /** Whose step skills these were there, and the prefix here. */
+  stepSkills: StepSkillRename;
   resolutions?: readonly Resolution[] | undefined;
 }): ImportMerge {
-  const theirs = rewriteSkillRefs(input.draft, input.skillNumbers, input.stepSkillPrefix);
+  const theirs = rewriteSkillRefs(input.draft, input.skillNumbers, input.stepSkills);
   const merged = mergeBundles(input.base, input.live, theirs.bundle, input.resolutions ?? []);
   const clamped = clampApprovals(merged.bundle, input.live);
   return {
@@ -140,6 +164,7 @@ export function mergeForImport(input: {
     bundle: clamped.bundle,
     approvals: clamped.resets,
     unmappedSkills: theirs.unmapped,
+    widenings: classifyChange(input.live, clamped.bundle).reasons,
   };
 }
 
@@ -147,9 +172,9 @@ export function mergeForImport(input: {
 export function prepareNewAgent(
   draft: AgentBundle,
   skillNumbers: ReadonlyMap<string, number>,
-  stepSkillPrefix: string,
+  stepSkills: StepSkillRename,
 ): { bundle: AgentBundle; approvals: ApprovalReset[]; unmappedSkills: string[] } {
-  const r = rewriteSkillRefs(draft, skillNumbers, stepSkillPrefix);
+  const r = rewriteSkillRefs(draft, skillNumbers, stepSkills);
   const clamped = clampApprovals(r.bundle, null);
   return { bundle: clamped.bundle, approvals: clamped.resets, unmappedSkills: r.unmapped };
 }
