@@ -133,6 +133,7 @@ import { mobileRoutes, mobileSession } from "./routes/mobile";
 import { notifyRouteHandlers } from "./routes/notify";
 import { onboardingRouteHandlers } from "./routes/onboarding";
 import { operatorRouteHandlers } from "./routes/operators";
+import { opsAgentExportRoutes } from "./routes/ops-agent-export";
 import { opsAgentRoutes } from "./routes/ops-agents";
 // v0.12 W2-B: automations
 import { opsAutomationRoutes } from "./routes/ops-automations";
@@ -312,6 +313,7 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   opsLineageRoutes(app);
   opsSkillRoutes(app);
   opsStepSkillRoutes(app);
+  opsAgentExportRoutes(app);
   opsBuilderRoutes(app);
   // Reshape data (2026-11-11): propose a Reshape step's mapping, and its sample values.
   opsReshapeRoutes(app);

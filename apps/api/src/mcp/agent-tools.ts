@@ -788,10 +788,44 @@ const agentPublish: Tool<OpsToolCtx> = {
   },
 };
 
+const agentExport: Tool<OpsToolCtx> = {
+  name: "agent_export",
+  title: "Export an agent and its group",
+  description:
+    "The send-up file (docs/environments-plan.md §6) for an agent and every agent connected to it by handoffs, each at its live version: bundles with hashes, origin, the skills and browser scripts they use, and what they need (tools, connectors, packs, models, step kinds, the release). Take it to the other environment and import it there. Platform agents are left out; a client in HIPAA mode is refused. version sends another version of the chosen agent; only (agent ids) sends just those agents of the group.",
+  input: z.strictObject({
+    agent: AgentId,
+    version: Id.optional().describe("A version id of the chosen agent, instead of its live one"),
+    only: z
+      .array(Id)
+      .max(50)
+      .optional()
+      .describe("Agent ids of the group to send; the rest stay out"),
+  }),
+  annotations: READ,
+  async run(ctx, args) {
+    const a = args as { agent: string; version?: string; only?: string[] };
+    const file = await route(ctx, routes.opsAgentExport, {
+      params: { id: a.agent },
+      query: {
+        ...(a.version ? { version: a.version } : {}),
+        ...(a.only?.length ? { only: a.only.join(",") } : {}),
+      },
+    });
+    const agents = (file.agents ?? []) as { slug: string }[];
+    return dataResult(
+      "agent_export",
+      `${agents.length} agent${agents.length === 1 ? "" : "s"} in the file: ${agents.map((x) => x.slug).join(", ")}. Give the file as it is to agent_import in the other environment.`,
+      file,
+    );
+  },
+};
+
 export const AGENT_TOOLS: readonly Tool<OpsToolCtx>[] = [
   agentsList,
   agentSteps,
   agentStepUpdate,
   agentEdit,
   agentPublish,
+  agentExport,
 ];

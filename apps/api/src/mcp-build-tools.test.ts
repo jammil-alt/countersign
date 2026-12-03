@@ -329,6 +329,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "agent_step_update",
       "agent_edit",
       "agent_publish",
+      "agent_export",
       "ops_routes",
       "ops_call",
     ]) {
