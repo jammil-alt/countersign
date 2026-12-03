@@ -235,7 +235,14 @@ export function billWorkOrder(
     });
   }
   // DECISION (owner, 2026-12-02): billed work carries the service fee once, on its Service line.
-  const markup = covered ? dec("0") : serviceCost.times(rate);
+  // The work order's total is rounded once (cost x markup + fee, as it is checked); the Service
+  // line takes what is left after the Parts line, so the two lines never drift a cent from it.
+  const partsAmount = out.length > 0 ? dec(out[0]?.amount ?? "0") : dec("0");
+  const markup = covered
+    ? dec("0")
+    : dec(money(partsCost.plus(serviceCost).times(rate.plus(1))))
+        .minus(partsAmount)
+        .minus(serviceCost);
   // With a plan, the register's terms: covered work is $0, fee and all (unless the step says to
   // charge it). With none, the owner's first rule: every work order carries the fee.
   const charged = covered && cover !== undefined && !st.feeOnCovered ? dec("0") : fee;
