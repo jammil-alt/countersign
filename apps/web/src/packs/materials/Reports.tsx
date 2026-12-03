@@ -31,6 +31,8 @@ import {
   CATEGORY_LABEL,
   type CatalogReport,
   type CatalogRow,
+  CHARGE_LABEL,
+  type ChargeKindRow,
   type PriceWatchAlert,
   type PriceWatchReport,
   type PriceWatchRow,
@@ -395,6 +397,72 @@ export function PriceWatchView({
           </div>
         </div>
       )}
+      <ChargesTable charges={data.charges ?? []} />
+    </div>
+  );
+}
+
+/** A share of the goods subtotal, already in percent ("15.0000"), in the reader's locale. */
+function Share({ pct }: { pct: string | null }) {
+  const { intl } = useI18n();
+  if (pct === null) return <span className="text-ink-muted">–</span>;
+  // A percentage, not an amount: a number is fine here (as Delta).
+  const share = new Intl.NumberFormat(intl, {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return <span>{share.format(Number(pct) / 100)}</span>;
+}
+
+/**
+ * Owner, 2026-12-02: the last 90 days' charges across vendors (freight, fees, tax, discounts,
+ * credits), each kind with its share of the bills' goods. Beside the prices, never among them.
+ */
+function ChargesTable({ charges }: { charges: ChargeKindRow[] }) {
+  const i18n = useI18n();
+  const { t, fmt } = i18n;
+  if (charges.length === 0) return null;
+  return (
+    <div className="dt dt-ana" data-testid="materials-charges">
+      <div className="dt-bar">
+        <span className="dt-title">{t("materials.charges.table")}</span>
+        <span className="dt-grow" />
+        <span className="text-sm text-ink-muted">{t("materials.charges.note")}</span>
+      </div>
+      <div className="dt-scroll">
+        <table data-testid="materials-charges-table">
+          <thead>
+            <tr className="dt-cols">
+              <th>{t("materials.charges.col.charge")}</th>
+              <th className="n">{t("materials.charges.col.count")}</th>
+              <th className="n">{t("materials.charges.col.total")}</th>
+              <th className="n">{t("materials.charges.col.average")}</th>
+              <th className="n">{t("materials.charges.col.averagePct")}</th>
+              <th className="n">{t("materials.charges.col.medianPct")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {charges.map((c) => {
+              const key = CHARGE_LABEL[c.kind];
+              return (
+                <tr key={`${c.kind}:${c.currency}`} data-testid="materials-charge-row">
+                  <td>{key ? t(key) : c.name}</td>
+                  <td className="n">{fmt.number(c.count)}</td>
+                  <td className="n">{fmt.money(c.total, c.currency)}</td>
+                  <td className="n">{fmt.money(c.averageAmount, c.currency)}</td>
+                  <td className="n">
+                    <Share pct={c.averagePct} />
+                  </td>
+                  <td className="n">
+                    <Share pct={c.medianPct} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

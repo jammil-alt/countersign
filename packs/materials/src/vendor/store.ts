@@ -1146,6 +1146,8 @@ export async function similarMasterItems(
         notRetired(),
         isNotNull(catalogItem.embedding),
         options.category ? eq(catalogItem.category, options.category) : undefined,
+        // Owner, 2026-12-02: a charge item is never a goods line's candidate.
+        ne(catalogItem.category, "charges"),
       ),
     )
     .orderBy(distance, asc(catalogItem.id))

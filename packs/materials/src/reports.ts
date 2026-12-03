@@ -7,8 +7,10 @@
 import { dec, toNumeric } from "@countersign/core";
 import { alert, docExtraction, docLine, document, type Tx, vendor } from "@countersign/db";
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { type ChargeKind, chargeSpec } from "./catalog/charges";
 import { latestMatch, notRetired } from "./catalog/store";
 import { PACK_ID } from "./ids";
+import { chargesSummary } from "./pricing/charges";
 import { alertCurrency, atStakeOf } from "./pricing/money";
 import { fromLatestReading, unitPriced } from "./pricing/record";
 import { daysBefore } from "./pricing/rules";
@@ -488,4 +490,50 @@ export async function reviewLines(
     });
   }
   return out;
+}
+
+// ── Charges (owner, 2026-12-02) ───────────────────────────────────────────────────────────────
+
+export const CHARGES_DAYS = 90;
+
+/** The last 90 days' charges by vendor and kind, and by kind across vendors, with their names. */
+export async function chargesReport(tx: Tx, tenantId: string, today: string) {
+  const r = await chargesSummary(tx, tenantId, {
+    from: daysBefore(today, CHARGES_DAYS),
+    to: today,
+  });
+  const named = <T extends { kind: ChargeKind }>(x: T) => ({ ...x, name: chargeSpec(x.kind).name });
+  return {
+    from: r.from,
+    to: r.to,
+    byVendor: r.byVendor.map(named),
+    allVendors: r.allVendors.map(named),
+  };
+}
+
+export function chargesCsv(report: Awaited<ReturnType<typeof chargesReport>>): string {
+  const row = (vendorName: string, c: (typeof report.allVendors)[number]) => [
+    vendorName,
+    c.name,
+    c.currency,
+    String(c.count),
+    c.total,
+    c.averageAmount,
+    c.averagePct,
+    c.medianPct,
+  ];
+  return toCsv([
+    [
+      "Vendor",
+      "Charge",
+      "Currency",
+      "Count",
+      "Total",
+      "Average",
+      "Average % of goods",
+      "Median % of goods",
+    ],
+    ...report.byVendor.map((c) => row(c.vendor ?? "", c)),
+    ...report.allVendors.map((c) => row("All vendors", c)),
+  ]);
 }

@@ -310,7 +310,8 @@ export async function rekeyItems(db: Db, input: RekeyInput) {
     const planned: { item: (typeof live)[number]; read: ParsedLine; signature: string }[] = [];
     const taken = new Map<string, (typeof live)[number]>();
     for (const item of live) {
-      const word = notComparable(item.canonicalName);
+      // A charge item (migration 0113) is where charges belong; a goods item named as one isn't.
+      const word = item.category === "charges" ? null : notComparable(item.canonicalName);
       if (word) out.charges.push({ id: item.id, name: item.canonicalName, word });
     }
     for (const item of live) {

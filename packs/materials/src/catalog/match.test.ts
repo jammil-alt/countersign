@@ -846,7 +846,7 @@ describe.skipIf(!online)("matching lines (database)", () => {
     expect(dry.applied).toBe(false);
     expect(dry.changed.map((c) => c.id)).toEqual([glue, screw]);
     expect(dry.mergePairs).toMatchObject([{ fromId: glue2, intoId: glue }]);
-    expect(dry.charges).toMatchObject([{ id: freight, word: "freight" }]);
+    expect(dry.charges).toMatchObject([{ id: freight, word: "carrier_shipment" }]);
     const [still] = await t.db.select().from(catalogItem).where(eq(catalogItem.id, screw));
     expect(still?.keySignature).toBe("hardware|old=Screw 8X114 zinc");
 

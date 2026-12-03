@@ -6,6 +6,7 @@
 // required attributes are missing (./model.ts).
 
 import type { Category, StandardUom } from "../schema";
+import { CHARGE_KIND_IDS, chargeSpec } from "./charges";
 import { findSheetSize, findThickness, formatMm, nominalThickness, toMm } from "./units";
 
 /** Attribute values are lowercase strings; an attribute nobody stated is absent. */
@@ -972,6 +973,27 @@ export const other: CategorySpec = {
   parse: () => ({}),
 };
 
+// ── Charges and supplies (owner, 2026-12-02; migration 0113) ───────────────────────────────────
+
+/** A charge item: one per kind on the fixed list (./charges.ts), made only by recording a charge. */
+export const charges: CategorySpec = {
+  category: "charges",
+  keys: ["kind"],
+  required: () => ["kind"],
+  standardUom: () => "each",
+  name: (a) => {
+    const kind = CHARGE_KIND_IDS.find((k) => k === a.kind);
+    return kind ? chargeSpec(kind).name : sentence([a.kind ? label(a.kind) : "charge"]);
+  },
+  // DECISION: never read from a line by the parsers: the charge rules (./charges.ts) find charges
+  // before goods matching, so no goods line is ever a charge item's candidate by its attributes.
+  parse: () => ({}),
+};
+
+// DECISION (For later): supplies (abrasives, tape, gloves) are only a category for now, read like
+// `other` (the model or a person decides them); their commodity keys come later.
+export const supplies: CategorySpec = { ...other, category: "supplies" };
+
 export const CATEGORY_SPECS: Readonly<Record<Category, CategorySpec>> = {
   sheet_goods: sheetGoods,
   hardwood,
@@ -979,6 +1001,8 @@ export const CATEGORY_SPECS: Readonly<Record<Category, CategorySpec>> = {
   hardware,
   finishes,
   other,
+  charges,
+  supplies,
 };
 
 /** The key attributes of an item in `category` with these attributes. */

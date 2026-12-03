@@ -47,7 +47,7 @@ import {
 // DECISION: five categories, one per parser (ARCHITECTURE §12.3), plus `other`. Mouldings and
 // edgebanding share a category and tell themselves apart by the key attribute `kind`, as do
 // finishes and adhesives.
-export const CATEGORIES = [
+export const GOODS_CATEGORIES = [
   "sheet_goods",
   "hardwood",
   "mouldings",
@@ -55,16 +55,17 @@ export const CATEGORIES = [
   "finishes",
   "other",
 ] as const;
-export type Category = (typeof CATEGORIES)[number];
+export type GoodsCategory = (typeof GOODS_CATEGORIES)[number];
 
 /**
- * Every category a catalog item may have: the goods categories above, plus `charges` (owner,
- * 2026-12-02: freight, surcharges, fees, tax, discounts and credits as master items of their own
- * kind, never price-compared like goods) and `supplies` (abrasives, tape, gloves). Migration 0113.
+ * Every category a catalog item may have: the goods above, plus `charges` (owner, 2026-12-02:
+ * freight, surcharges, fees, tax, discounts and credits as master items from a fixed list, never
+ * price-compared like goods) and `supplies` (abrasives, tape, gloves). Migration 0113.
  */
-// DECISION: kept apart from CATEGORIES, which the parsers and the model read: a charge item is made
-// only from the fixed charge list, never by matching or by the model reading a line.
-export const STORED_CATEGORIES = [...CATEGORIES, "charges", "supplies"] as const;
+// DECISION: the model reads a line into a goods category only (GOODS_CATEGORIES): a charge item is
+// made only from the fixed charge list (catalog/charges.ts), never by the model reading a line.
+export const CATEGORIES = [...GOODS_CATEGORIES, "charges", "supplies"] as const;
+export type Category = (typeof CATEGORIES)[number];
 
 /** The unit a category's prices are compared in (invariant 7: never across different units). */
 export const STANDARD_UOMS = [
@@ -133,7 +134,7 @@ export const catalogItem = pgTable(
       columns: [t.mergedIntoId, t.tenantId],
       foreignColumns: [t.id, t.tenantId],
     }),
-    check("catalog_item_category_check", oneOf(t.category, STORED_CATEGORIES)),
+    check("catalog_item_category_check", oneOf(t.category, CATEGORIES)),
     check("catalog_item_standard_uom_check", oneOf(t.standardUom, STANDARD_UOMS)),
     check("catalog_item_not_merged_into_self", sql`${t.mergedIntoId} is distinct from ${t.id}`),
     check(

@@ -131,6 +131,52 @@ describe("Price watch", () => {
     expect(within(table).getAllByTestId("materials-price-row")).toHaveLength(1);
   });
 
+  it("shows the last 90 days' charges across vendors with their share of the goods (owner, 2026-12-02)", async () => {
+    renderWith(<PriceWatchView />, {
+      "GET /api/reports/materials/prices": () => ({
+        report: {
+          ...PRICES,
+          charges: [
+            {
+              kind: "local_delivery",
+              name: "Local delivery",
+              currency: "USD",
+              count: 3,
+              total: "180.0000",
+              averageAmount: "60.0000",
+              averagePct: "15.0000",
+              medianPct: "12.5000",
+              withPct: 3,
+            },
+            {
+              kind: "promotional_discount",
+              name: "Promotional or volume discount",
+              currency: "USD",
+              count: 1,
+              total: "-10.0000",
+              averageAmount: "-10.0000",
+              averagePct: null,
+              medianPct: null,
+              withPct: 0,
+            },
+          ],
+        },
+      }),
+    });
+    const table = await screen.findByTestId("materials-charges-table");
+    const rows = within(table).getAllByTestId("materials-charge-row");
+    expect(rows[0]).toHaveTextContent("Local delivery");
+    expect(rows[0]).toHaveTextContent("$180.00");
+    expect(rows[0]).toHaveTextContent("15.0%");
+    expect(rows[0]).toHaveTextContent("12.5%");
+    expect(rows[1]).toHaveTextContent("Promotional or volume discount");
+    expect(rows[1]).toHaveTextContent("–");
+    // Charges are never among the prices.
+    expect(
+      within(screen.getByTestId("materials-prices-table")).getAllByTestId("materials-price-row"),
+    ).toHaveLength(2);
+  });
+
   it("shows the back office a client's, from that client's route", async () => {
     const api = renderWith(
       <PriceWatchView clientId={CLIENT} clientName="Demo client" />,

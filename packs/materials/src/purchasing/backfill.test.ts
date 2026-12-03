@@ -8,7 +8,7 @@
 
 import { closeDb, connection, createDb, type Db, document, externalAction } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseLine } from "../catalog/keys";
 import { catalogItem, priceObservation, vendorItem } from "../schema";
@@ -418,7 +418,7 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
   // AP tests, 2026-12-02: a bill's discount and tax went to the Master item manager and became
   // master items ("Promotional discount"). Owner, 2026-12-02: freight, delivery, surcharges and
   // fees are charges too, on an item line as on an account line.
-  it("leaves a bill's charges out of what it lists: returns, discounts, tax, freight and fees", async () => {
+  it("records a bill's charges against their charge items, never listing them: returns, discounts, tax, freight and fees", async () => {
     const G = await insertShop(t.db, "Millwork G");
     const vendorId = await G.vendor("Pecan Grove Fasteners");
     await G.qboBill({
@@ -445,8 +445,33 @@ describe.skipIf(!online)("prices from QuickBooks bills (database)", () => {
     const listed = await run({ from: "2026-08-01", to: "2026-08-31", listOnly: true }, G);
     expect(listed.unrecordedBills).toMatchObject([{ qboId: "5521", lineCount: 1 }]);
     const r = await run({ from: "2026-08-01", to: "2026-08-31" }, G);
-    expect(r).toMatchObject({ lines: 7, skipped: 6, newItemLineCount: 1 });
+    expect(r).toMatchObject({ lines: 7, skipped: 0, charges: 6, newItemLineCount: 1 });
     expect(r.newItemLines.map((l: J) => l.description)).toEqual(["#8 X 1-1/4 WOOD SCREW"]);
+    // Owner, 2026-12-02: each under its standard name, credits negative, with the goods subtotal
+    // (the screws, $12) and the charge's share of it.
+    const rows = await t.db
+      .select({
+        label: sql<string>`${priceObservation.ext} ->> 'label'`,
+        kind: sql<string>`${priceObservation.ext} ->> 'charge'`,
+        amount: priceObservation.unitPriceStd,
+        subtotal: priceObservation.goodsSubtotal,
+        pct: priceObservation.subtotalPct,
+      })
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, G.tenantId))
+      .orderBy(priceObservation.rawLineId);
+    expect(rows.map((x) => [x.label, x.kind, x.amount, x.subtotal, x.pct])).toEqual([
+      ["Promotional discount", "promotional_discount", "-5.0000", "12.0000", "-41.6667"],
+      ["Sales tax", "sales_tax", "0.9900", "12.0000", "8.2500"],
+      ["Return RMA 2207", "credit_return", "-15.0000", "12.0000", "-125.0000"],
+      ["Delivery", "local_delivery", "25.0000", "12.0000", "208.3333"],
+      ["Fuel surcharge", "fuel_surcharge", "9.0000", "12.0000", "75.0000"],
+      ["Small order fee", "small_order_fee", "10.0000", "12.0000", "83.3333"],
+    ]);
+    // Read again: recorded once.
+    const again = await run({ from: "2026-08-01", to: "2026-08-31" }, G);
+    expect(again).toMatchObject({ charges: 0, alreadyRecorded: 6 });
+    expect(await prices(G.tenantId)).toHaveLength(6);
   });
 
   // AP tests, 2026-12-02 (nightly run 01a23521): Northline's bill 20577 carries its invoice 20601
