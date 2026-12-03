@@ -10,7 +10,7 @@ import type { ResponseOf } from "../../api/client";
 import { apiRoutes } from "../../api/routes";
 import { type ApiState, useApi } from "../../api/useApi";
 import { EN } from "../../i18n/i18n";
-import { useSession } from "../../session/session";
+import { useFlowLock, useSession } from "../../session/session";
 import { Columns, Page } from "../../ui/page";
 import {
   Badge,
@@ -19,6 +19,7 @@ import {
   EmptyState,
   ErrorNotice,
   Loading,
+  NotFoundPage,
   PageHeader,
   SectionLabel,
   Tabs,
@@ -59,6 +60,8 @@ export function scopeLabel(s: SkillListItem): string {
 
 export function SkillPage() {
   const { id = "" } = useParams();
+  // Production: a client's own skill is edited here; a shared skill and the Builder are staging's.
+  const locked = useFlowLock();
   // A skill page is an operator skill's (its id). A made-up or built-in name in the address
   // (QA: /ops/skills/account.chat) asks nothing and says there is no such skill, rather than two
   // refused requests.
@@ -74,6 +77,9 @@ export function SkillPage() {
   if (!detail.data || !library.data) return <Loading />;
   const latest = detail.data.versions[0];
   if (!latest) return <EmptyState>This skill has no versions.</EmptyState>;
+  if (locked && detail.data.skill.source !== "client") {
+    return <NotFoundPage home={SKILLS_PATH} />;
+  }
   // Step model §8: a Loop is designed in the Agent lab, not edited as an AI skill.
   if ((latest.definition as { loop?: unknown }).loop !== undefined) {
     return <Navigate to={loopPath(detail.data.skill.id)} replace />;
@@ -108,6 +114,7 @@ function SkillPageBody({
   const { skill, versions, usedBy } = detail;
   const latest = versions[0];
   const navigate = useNavigate();
+  const locked = useFlowLock();
   const [params] = useSearchParams();
   const tab: Tab = (TABS as readonly string[]).includes(params.get("tab") ?? "")
     ? (params.get("tab") as Tab)
@@ -192,14 +199,16 @@ function SkillPageBody({
           subtitle={`${skill.name}. ${skill.description} ${scopeLabel(skill)}.`}
           actions={
             <>
-              <Button
-                variant="ghost"
-                data-testid="skill-open-builder"
-                disabled={builder.busy}
-                onClick={openBuilder}
-              >
-                Change with the Builder
-              </Button>
+              {locked ? null : (
+                <Button
+                  variant="ghost"
+                  data-testid="skill-open-builder"
+                  disabled={builder.busy}
+                  onClick={openBuilder}
+                >
+                  Change with the Builder
+                </Button>
+              )}
               <Button data-testid="skill-run-tests" disabled={runAction.busy} onClick={runTests}>
                 {runAction.busy ? "Running…" : "Run tests"}
               </Button>

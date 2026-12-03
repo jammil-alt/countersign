@@ -6,12 +6,14 @@
 import { steps } from "@countersign/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { AgentSummary, VersionDetail } from "../../../api/routes";
 import { ApiProvider } from "../../../api/useApi";
+import { SessionProvider, useSessionState } from "../../../session/session";
 import { rootOrder } from "../../../test/chart";
-import { fakeApi, Reply } from "../../../test/fixtures";
+import { fakeApi, OPERATOR_SESSION, Reply } from "../../../test/fixtures";
 import StepsBuilder from "./StepsBuilder";
 
 const AGENT_ID = "00000000-0000-4000-8000-00000000d501";
@@ -130,12 +132,24 @@ function serverCheck(body: { slug: string; workflow: unknown }) {
 
 const CHECK = `POST /api/ops/agents/${AGENT_ID}/workflow-check`;
 
-function setup(w: unknown, more: Parameters<typeof fakeApi>[0] = {}, oversight?: unknown) {
+function SignedIn({ children }: { children: ReactNode }) {
+  const { state } = useSessionState();
+  return state.status === "signed_in" ? children : null;
+}
+
+function setup(
+  w: unknown,
+  more: Parameters<typeof fakeApi>[0] = {},
+  oversight?: unknown,
+  /** Production's line: the session says `flowLock` (AGENT_FLOW_LOCK=on). */
+  flowLock = false,
+) {
   const sent: Record<string, unknown>[] = [];
   const stored: Record<string, unknown>[] = [];
   const checked: { slug: string; workflow: unknown; parentVersionId?: string }[] = [];
   const { [CHECK]: answer, ...rest } = more;
   const api = fakeApi({
+    ...(flowLock ? { "GET /api/session": () => ({ ...OPERATOR_SESSION, flowLock: true }) } : {}),
     ...rest,
     [CHECK]: (req) => {
       const body = JSON.parse(String(req.init.body));
@@ -211,13 +225,22 @@ function setup(w: unknown, more: Parameters<typeof fakeApi>[0] = {}, oversight?:
       />
     );
   }
+  const routes = (
+    <MemoryRouter initialEntries={[`${BASE}/workflows/main`]}>
+      <Routes>
+        <Route path={`${BASE}/workflows/:workflow`} element={<Page />} />
+      </Routes>
+    </MemoryRouter>
+  );
   render(
     <ApiProvider client={api.client}>
-      <MemoryRouter initialEntries={[`${BASE}/workflows/main`]}>
-        <Routes>
-          <Route path={`${BASE}/workflows/:workflow`} element={<Page />} />
-        </Routes>
-      </MemoryRouter>
+      {flowLock ? (
+        <SessionProvider>
+          <SignedIn>{routes}</SignedIn>
+        </SessionProvider>
+      ) : (
+        routes
+      )}
     </ApiProvider>,
   );
   return { sent, stored, checked, calls: api.calls, user: userEvent.setup() };
@@ -678,5 +701,46 @@ describe("the step-model builder", () => {
     await user.click(screen.getByTestId("flow-bar-save"));
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(stored).toHaveLength(0);
+  });
+
+  // docs/environments-plan.md §2: where the API holds the line, the chart is read-only (no + to
+  // add, no dragging, no remove, no Builder, no new workflow) and each step's settings still save.
+  describe("where production holds the line", () => {
+    it("offers adding, removing and the Builder when the flag is off", async () => {
+      const { user } = setup(workflow());
+      await screen.findByTestId("flow-chart");
+      expect(document.querySelector('[data-testid^="flow-insert-"]')).not.toBeNull();
+      expect(screen.getByTestId("flow-bar-builder")).toBeTruthy();
+      expect(screen.getByTestId("builder-workflow-add")).toBeTruthy();
+      await user.click(screen.getByTestId("flow-box-enter"));
+      const drawer = await screen.findByTestId("steps-drawer");
+      expect(within(drawer).getByTestId("flow-panel-remove")).toBeTruthy();
+      expect(within(drawer).getByTestId("flow-panel-ask-builder")).toBeTruthy();
+    });
+
+    it("shows the chart read-only and keeps a step's settings editable", async () => {
+      const { user, sent } = setup(workflow(), {}, undefined, true);
+      await screen.findByTestId("flow-chart");
+      expect(rootOrder()).toEqual(["enter", "end"]);
+      expect(document.querySelector('[data-testid^="flow-insert-"]')).toBeNull();
+      expect(screen.queryByTestId("flow-tail")).toBeNull();
+      expect(screen.queryByTestId("flow-bar-builder")).toBeNull();
+      expect(screen.queryByTestId("builder-workflow-add")).toBeNull();
+
+      await user.click(screen.getByTestId("flow-box-enter"));
+      const drawer = await screen.findByTestId("steps-drawer");
+      expect(within(drawer).queryByTestId("flow-panel-remove")).toBeNull();
+      expect(within(drawer).queryByTestId("flow-panel-ask-builder")).toBeNull();
+      // The step's name is a setting: it changes and saves.
+      const name = within(drawer).getByTestId("flow-panel-name");
+      await user.clear(name);
+      await user.type(name, "Enter it");
+      await user.click(screen.getByTestId("flow-bar-save"));
+      await waitFor(() => expect(sent).toHaveLength(1));
+      const saved = sent[0] as {
+        bundle: { workflows: { workflow: { steps: { name: string }[] } }[] };
+      };
+      expect(saved.bundle.workflows[0]?.workflow.steps[0]?.name).toBe("Enter it");
+    });
   });
 });

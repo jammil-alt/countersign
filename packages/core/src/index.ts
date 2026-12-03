@@ -11,6 +11,8 @@ export * from "./account/guard";
 export * from "./account/reach";
 export * from "./account/views";
 export * from "./account/words";
+// Environments (docs/environments-plan.md): what may change in production
+export * from "./agent-copy/flow";
 export * from "./api/a2p";
 export * from "./api/access";
 export * from "./api/account";
