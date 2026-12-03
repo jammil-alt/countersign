@@ -438,6 +438,107 @@ function clientsOf(lines: readonly BillingLine[]) {
   }));
 }
 
+/** $1,234.56 from a decimal, without floats. */
+export function dollars(v: Decimal): string {
+  const [whole = "0", cents = "00"] = v.toDecimalPlaces(2, 4).abs().toFixed(2).split(".");
+  return `${v.isNegative() ? "-" : ""}$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
+}
+
+/**
+ * Owner, 2026-12-03: the email to whoever sent the invoice: the bills to create by customer and
+ * amount, the total, the work not billable (covered by a plan, at its cost), and what is held.
+ * Plain text (agents never send HTML), laid out to read in any mail app.
+ */
+export function billingSummary(r: {
+  lines: readonly BillingLine[];
+  clients: readonly {
+    clientId: string;
+    clientName: string | null;
+    workOrders: number;
+    total: string;
+  }[];
+  exceptions: readonly { workOrder: string; reason: string; item?: Record<string, unknown> }[];
+  twins: readonly { workOrder: string; item?: Record<string, unknown>; question?: string }[];
+}): { text: string; billed: string; notBillableCost: string; notBillableWorkOrders: number } {
+  const sum = (xs: readonly BillingLine[], f: (l: BillingLine) => string) =>
+    xs.reduce((t, l) => t.plus(f(l)), dec("0"));
+  const billed = r.clients.reduce((t, c) => t.plus(c.total), dec("0"));
+  const covered = r.lines.filter((l) => l.covered);
+  const coveredCost = sum(covered, (l) => l.cost);
+  const coveredOrders = new Set(covered.map((l) => l.workOrder)).size;
+  const charging = r.lines.filter((l) => !l.covered && dec(l.amount).greaterThan(0));
+  const chargedOrders = new Set(charging.map((l) => l.workOrder)).size;
+  // Each customer with something to bill, counting only the work orders it pays for.
+  const paid = new Map<string, Set<string>>();
+  for (const l of charging) {
+    paid.set(l.clientId, (paid.get(l.clientId) ?? new Set()).add(l.workOrder));
+  }
+  const charged = r.clients
+    .filter((c) => dec(c.total).greaterThan(0))
+    .map((c) => ({ ...c, workOrders: paid.get(c.clientId)?.size ?? c.workOrders }));
+  // What a work order not billed yet cost us: the amount the vendor's contract allows for it.
+  const costOf = (items: readonly { item?: Record<string, unknown> }[]) =>
+    items.reduce((t, x) => {
+      const v = x.item?.allowed ?? x.item?.payable;
+      return typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()) ? t.plus(v.trim()) : t;
+    }, dec("0"));
+  const twinCost = costOf(r.twins);
+  const heldCost = costOf(r.exceptions);
+  const totalCost = sum(r.lines, (l) => l.cost)
+    .plus(twinCost)
+    .plus(heldCost);
+  const totalOrders =
+    new Set(r.lines.map((l) => l.workOrder)).size + r.twins.length + r.exceptions.length;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const text = [
+    `Bills to create now: ${plural(charged.length, "customer")}, ${dollars(billed)} in all`,
+    "",
+    ...(charged.length === 0
+      ? ["None."]
+      : charged.map(
+          (c) =>
+            `- ${c.clientName ?? c.clientId} (${c.clientId}): ${dollars(dec(c.total))}, ${plural(c.workOrders, "work order")}`,
+        )),
+    "",
+    "How the invoice adds up",
+    `Our cost from the vendor: ${dollars(totalCost)} for ${plural(totalOrders, "work order")} in this email.`,
+    `- Billed now: ${plural(chargedOrders, "work order")}. Cost ${dollars(sum(charging, (l) => l.cost))} + markup ${dollars(sum(charging, (l) => l.markup))} + service fees ${dollars(sum(charging, (l) => l.serviceFee))} = ${dollars(billed)} to your customers.`,
+    `- Covered by the customer's plan: ${plural(coveredOrders, "work order")}, costing ${dollars(coveredCost)}. Not billable: we absorb this cost.`,
+    ...(r.twins.length > 0
+      ? [
+          `- Waiting on which ATM: ${plural(r.twins.length, "work order")}, costing ${dollars(twinCost)}. Not billed yet (see below).`,
+        ]
+      : []),
+    ...(r.exceptions.length > 0
+      ? [
+          `- Held for a person: ${plural(r.exceptions.length, "work order")}${heldCost.greaterThan(0) ? `, costing ${dollars(heldCost)}` : ""}. Not billed yet (see below).`,
+        ]
+      : []),
+    ...(r.twins.length > 0
+      ? [
+          "",
+          `Waiting on which ATM (${r.twins.length})`,
+          "Each of these was done at a site with two or more ATMs of the same model, and the invoice doesn't say which one was serviced. The ATMs can be on different customers or plans, so we don't bill them on a guess. We've asked the vendor which ATM it serviced; if the vendor doesn't answer, your process owner is asked. Once we know, we bill them in a second file and email it to you.",
+          ...r.twins.map((t) => `- ${t.question ?? t.workOrder}`),
+        ]
+      : []),
+    ...(r.exceptions.length > 0
+      ? [
+          "",
+          `Held for a person (${r.exceptions.length})`,
+          "The rules can't bill these on their own. Each is waiting in your inbox with the reason:",
+          ...r.exceptions.map((e) => `- ${e.workOrder}: ${e.reason}`),
+        ]
+      : []),
+  ].join("\n");
+  return {
+    text: text.slice(0, 9_000),
+    billed: money(billed),
+    notBillableCost: money(coveredCost),
+    notBillableWorkOrders: coveredOrders,
+  };
+}
+
 const BillingLineOut = z.object({
   clientId: z.string(),
   clientName: z.string().nullable(),
@@ -476,7 +577,14 @@ export function alreadyBilled(
     exceptions.push({
       workOrder: l.workOrder,
       reason: `already billed to ${l.clientId} on ${d.at.slice(0, 10)}, from invoice ${d.invoiceNumber}`,
-      item: { number: l.workOrder },
+      item: {
+        number: l.workOrder,
+        allowed: money(
+          r.lines
+            .filter((x) => x.workOrder === l.workOrder)
+            .reduce((t, x) => t.plus(x.cost), dec("0")),
+        ),
+      },
       candidates: [],
     });
   }
@@ -546,6 +654,13 @@ export const billWorkOrdersTool = defineTool({
     ),
     /** The twins' questions, one per line: what the vendor is asked. */
     twinQuestions: z.string(),
+    /** The bills by customer, the total, the work not billable and what is held, as email text. */
+    summary: z.string(),
+    /** What the bills come to. */
+    billed: z.string(),
+    /** The cost of the work a plan covers (not billable), and how many work orders. */
+    notBillableCost: z.string(),
+    notBillableWorkOrders: z.number().int(),
   }),
   run: async (input, ctx) => {
     const r = billWorkOrders(
@@ -563,7 +678,13 @@ export const billWorkOrdersTool = defineTool({
         )
       : new Map();
     const out = done.size === 0 ? r : alreadyBilled(r, done);
-    return { ...out, twinQuestions: out.twins.map((t) => t.question).join("\n") };
+    const { text, ...totals } = billingSummary(out);
+    return {
+      ...out,
+      twinQuestions: out.twins.map((t) => t.question).join("\n"),
+      summary: text,
+      ...totals,
+    };
   },
 });
 

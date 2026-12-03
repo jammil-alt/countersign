@@ -60,6 +60,7 @@ import {
   type ReportStart,
   reportStartOf,
 } from "../collect/email";
+import { createContact } from "../messaging/contacts";
 import { tenantLocale } from "../routes/language";
 import { createRunRow } from "../runs/dispatch";
 import { emitInboundMessage, inboundMessageSeen, storeInboundMessage } from "./inbound-message";
@@ -374,7 +375,7 @@ export async function receiveAgentEmail(
     // The From header names the sender only when its domain passed DMARC.
     const from = headers.headers.from;
     const proven = trustedFromHeader(from, headers.headers.dmarcPassFrom) ? from : null;
-    const sender = proven ? await contactByEmail(tx, tenantId, proven) : null;
+    let sender = proven ? await contactByEmail(tx, tenantId, proven) : null;
     const facts: SenderFacts = sender ? contactFacts(sender) : { kind: "stranger" };
     // Email intake (owner, 2026-11-28): the agent may take mail only from a domain, only from a
     // list, or from anyone, in place of its triggers' People filters (`people`, the default).
@@ -452,6 +453,25 @@ export async function receiveAgentEmail(
     if (await inboundMessageSeen(tx, { tenantId, connectionId: conn.id, key })) {
       return dropped("duplicate");
     }
+    // Owner, 2026-12-03 ("open email, any email is fine"): a sender the agent's intake took (not a
+    // People filter) whose address is proven becomes a contact, so the agent can answer them the
+    // way it answers any contact: through a Send step, approval and all.
+    // DECISION: proven only (DMARC), on the relationship basis (they wrote to the client about its
+    // business), which opens email only; an unproven sender is still taken, never made a contact.
+    if (!sender && proven && admitted) {
+      sender = await createContact(
+        tx,
+        tenantId,
+        {
+          name: headers.headers.fromName || proven,
+          email: proven,
+          consent: { basis: "relationship", source: `emailed ${agentName}` },
+        },
+        null,
+        now,
+        { source: "email_intake", log: { agentId: found.agentId } },
+      );
+    }
 
     const events: EventRow[] = [];
     const documents: string[] = [];
@@ -512,6 +532,8 @@ export async function receiveAgentEmail(
       rawRecordId: storedId,
       documents,
       now,
+      // The intake took it (not a People filter): the router doesn't ask the filters again.
+      admittedByIntake: admitted === true,
     });
     if (ev) events.push(ev);
     const confirm = accepting.find((t) => t.on.reply)?.on.reply?.confirm;
