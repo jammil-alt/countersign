@@ -496,12 +496,50 @@ describe("commodity and brand-matters kinds", () => {
     expect(keySignature(p.category, p.attributes)).not.toContain("brand");
   });
 
+  // QuickBooks names drop the fraction's slash: `8X114` is #8 x 1-1/4in (#965).
+  it.each([
+    ["Screw 8X114", "1-1/4in"],
+    ["Screw 8X112", "1-1/2in"],
+    ["Screw 8X134", "1-3/4in"],
+    ["Screw 8X58", "5/8in"],
+    ["Screw 8X34", "3/4in"],
+    ["Screw 8X12", "1/2in"],
+    ["Screw 8X516", "5/16in"],
+    ["Screw 8X2", "2in"],
+    ["Screw 8X3", "3in"],
+    ["Screw 8X150", undefined],
+    ["Screw 8X85", "85in"],
+    ["Screw #8X1-1/4", "1-1/4in"],
+    ["Screw 8X1-1/4", "1-1/4in"],
+  ])("%s has length %s", (raw, length) => {
+    const p = parseLine(raw);
+    expect(p.attributes).toMatchObject({ kind: "screw", gauge: "8" });
+    expect(p.attributes.length).toBe(length);
+  });
+
+  it("a metric screw size is left as it was", () => {
+    expect(parseLine("Screw 7X50MM").attributes).toMatchObject({ kind: "screw", model: "7x50mm" });
+    expect(parseLine("Screw 7X50MM").attributes.length).toBeUndefined();
+  });
+
   it("a stain's colour is key; its container is a pack", () => {
     expect(sig("MINWAX WIPING STAIN ESPRESSO 1 QUART")).toBe(sig("WIPING STAIN ESPRESSO 1 GALLON"));
     expect(sig("WIPING STAIN ESPRESSO 1 GALLON")).not.toBe(
       sig("WIPING STAIN EARLY AMERICAN 1 GALLON"),
     );
     expect(parseLine("WIPING STAIN 1 GALLON").missing).toContain("colour");
+  });
+
+  // A brand we don't list, first and followed by the product, is not the colour (#965).
+  it.each([
+    ["Keystone WIPING_STAIN finish", undefined],
+    ["Keystone wiping stain Espresso", "espresso"],
+    ["Minwax stain Early American", "early_american"],
+  ])("%s has colour %s", (raw, colour) => {
+    const p = parseLine(raw);
+    expect(p.attributes.kind).toBe("stain");
+    expect(p.attributes.colour).toBe(colour);
+    if (!colour) expect(p.missing).toContain("colour");
   });
 
   it("a finish with no type compares by its maker and product until one is stated", () => {
