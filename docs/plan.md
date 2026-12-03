@@ -4968,7 +4968,7 @@ HAL), Sloan, and anything starting with S.
 Open for the owner:
 1. **The name pool** above: keep, cut or add.
 
-### 1.118 Templates from staging to production (owner, 2026-11-16; plan, not built)
+### 1.118 Templates from staging to production (owner, 2026-11-16; replaced by §1.258, never built)
 
 "If we build an agent in staging and get it to work, we should be able to promote it to prod." Then:
 "it would only be the templates, not the actual agent, no data etc, just the tested set up." Staging
@@ -6420,6 +6420,22 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | Cost and limits | The operator's own cost, metered as the back office's `questions`; 10 a minute and 200 a day per person per client (`what_if` in `METERED_LIMITS`). HIPAA mode refuses it until `anthropic` is covered (`WHAT_IF_FEATURE`). // DECISION |
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
+
+### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; plan, not built)
+
+The plan is `docs/environments-plan.md`; it replaces §1.118. The owner (2026-12-02): we "need a
+smooth process where we can build, test multiple times and then deploy... we also need the ability
+to fix code for agents that get modified in prod, so it really should be 1, not 2 processes."
+
+| Topic | Decision |
+|---|---|
+| Where agents are made | Staging: the flow and any code. Production runs them, and every setting can be changed there in real time (owner, 2026-12-03). |
+| The line | The flow: steps added, removed or moved, what a step is or uses, where a handoff points, workflows and triggers added or removed, new templates, shared skills, Loops, the Builder. Production locks it where `AGENT_FLOW_LOCK=on`. // DECISION |
+| Moving agents | One copy tool, both ways, always as drafts: pull down to change or debug, send up when tested. Code goes up only by release. On demand, no standing mirror. |
+| Handoffs | A pull brings every agent of the client connected by handoffs; a send-up sends only what changed, checks downstream and upstream, and publishes the group together. |
+| On staging | A stand-in client per production client (a Sandbox client): its own connections, personas for the roles, scheduled triggers off. Definitions only, never client data; clients in HIPAA mode refused. |
+| In production | A three-way merge into the agent that's there (base: the version pulled); approvals never looser than production's live version. |
+| Streams | E1 to E7, send-up first (`docs/environments-plan.md` §7), as short PRs to `main`, not a long-lived branch (§8). |
 
 ### 1.257 Work orders kept: double billing caught (owner, 2026-12-02; migration 0112)
 
