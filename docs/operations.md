@@ -1014,6 +1014,73 @@ WorkOS values below. Each PR's checks pass before it merges.
 6. **Clients:** finish the Mezonas client from step 4 (`### Mezonas, our own client` below: its
    internal flag, approvals, packs) and create the first real client; switch on their packs; build or fork their agents as on staging.
 
+### Agents between staging and production (`docs/plan.md` §1.258, `docs/environments-plan.md`)
+
+Agents are built and changed on staging and run in production. One copy tool moves them, always
+as drafts. Code goes up only by release, never with an agent.
+
+**Send one up** (staging to production), once its change is tested:
+
+1. On staging, open the agent and choose Send up, or call `agent_export` (`GET /api/ops/agents/:id/export`).
+   The file holds the agent and every agent of its client connected by handoffs, each at its live
+   version (`drafts=1`: its newest; `version`: another version of the chosen agent; `only`: just
+   those agents). Platform agents and a template's test copy are left out. The answer is a link good
+   for 15 minutes; the file never passes through the session.
+2. In production, open `/ops/agents/import` (Bring in agents), or call `agent_import`
+   (`POST /api/ops/agents/import`) with the link and, for a client agent, the client. Each agent lands
+   as a draft: merged into the agent it came from, or new. The live versions keep running.
+3. A setting changed on both sides comes back as conflicts. Choose ours, theirs or base for each (the
+   screen, or `resolutions` on the same call), then call again.
+4. Publish the group together: the screen's button, or `POST /api/ops/agents/import/publish`
+   (through `ops_call` as `opsAgentImportPublish`) with each agent and version the import returned. Only
+   the operator who imported can publish, and only on the live version each draft was made on.
+5. A new client agent lands unbound. Set its connections, channels and grants in production before
+   publishing.
+
+**Bring one down** (production to staging), to change or debug it:
+
+1. In production, export the agent as above.
+2. On staging, call `agent_pull` (`POST /api/ops/agents/pull`) with the link. The group lands in the
+   stand-in client "<client>, from production" (a Sandbox client, made on the first pull and reused),
+   published there so runs start by hand or through the MCP. Connectors bind to the stand-in's own
+   connections; a kind it lacks is named and that agent stays a draft. Each people role gets a made-up
+   persona. Scheduled triggers are off. Intake senders and a person's approver are made up or cleared;
+   a browser script's typed text becomes placeholders. Mode, stage and approvals stay as production had
+   them. Run-made test cases come too.
+3. Pulling again replaces the stand-in's copies. If they have edits since the last pull, the answer is
+   409 `unsent_changes` naming them; send `force: true` to go ahead.
+4. The pull remembers the version it took as the base for the next send-up. The swaps never go up as
+   changes.
+
+**The flow lock.** Where `AGENT_FLOW_LOCK=on` (production), the flow of an agent changes on staging
+only: steps added, removed or moved, what a step is or uses, who does a Do step, where a handoff points,
+workflows and triggers added or removed. Settings change anywhere: a step's input, model, review,
+approvals, a fork path's rule, the agent's mode, a trigger's timing, people, connections, grants. A save
+that changes the flow is refused `flow_locked`, naming up to five changes. Also off there, whole: the
+Builder and builds board, new templates, drafts from the Builder, a Loop's test run, saving a step as a
+skill, the workflow chart's editing and `agent_edit`. A template update merge is not held to the line; a
+promotion is. Unset, nothing is locked (staging, local). Set it in the production config, not by hand.
+
+**What never travels.** Records, documents, runs, memory, aliases, catalogs, connections, secrets, contacts,
+usage and cost. A client in HIPAA mode is refused both ways. Not yet: automations (an agent using one
+is refused), report template assets, and a Loop's test cases from the file (a new Loop can't publish in
+production until its test set exists there).
+
+**Refusals an operator may see.** Each names what to fix; nothing is saved.
+
+| Code | Meaning |
+|---|---|
+| `import_refused` (422) | The file or its needs failed. `details` lists each problem by agent: `skill_missing`, `skill_missing_from_file`, `invalid_skill`, `skill_archived`, `shared_skill_differs`, `invalid_bundle`, `connection_missing` and kin, `handoff_unknown_agent`, `handoff_no_live`, `handoff_unknown_workflow`, `handoff_unknown_step`, `handoff_target_disabled`, `origin_missing`, `origin_kind`, `origin_other_client`, `origin_slug`, `slug_taken`, `client_required`, `hipaa`. |
+| `import_conflicts` (409) | The same setting changed on both sides; resolve and call again. |
+| `shared_skill_differs` | A client agent's shared skill was edited on staging; send its template first. |
+| `fetch_failed`, `url_not_allowed`, `file_too_large`, `invalid_file` | The link isn't a Mezonas link, wasn't reachable (15 minutes), is over 8 MB or isn't the file. |
+| `loop_untested` | A Loop in the group has no passed test run here. |
+| `not_an_import_draft`, `not_your_import`, `reimport`, `duplicate_agent` | Group publish: a draft that isn't from an import, by another operator, already published, or listed twice. |
+| `unsent_changes` (409) | Pull: the stand-in has edits since the last pull; `force` replaces them. |
+| `pull_on_production`, `unknown_source`, `no_client`, `stand_in_not_sandbox`, `template_not_pulled` | Pull: run on staging, from a production file, for a client you serve; a template group isn't pulled. |
+| `test_copy`, `platform_agent`, `no_version`, `hipaa` | Export: nothing sendable in what was chosen. |
+| `flow_locked` (403) | Production's line: do it on staging and send it up. |
+
 ### The first operator
 
 A fresh environment has no users, and sign-in only admits invited addresses, so the first operator
