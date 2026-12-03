@@ -47,6 +47,11 @@ export const InboundMessagePayload = z.strictObject({
    * contact it went to), so a workflow tells a reply from a new request. Absent: none.
    */
   inReplyTo: z.strictObject({ runId: Id }).nullish(),
+  /**
+   * Staging, 2026-12-03: the agent's email intake (open, a domain or a list) took it, in place of
+   * its triggers' People filters, so the router doesn't hold it to them again. Absent: the filters.
+   */
+  admittedByIntake: z.boolean().optional(),
 });
 export type InboundMessagePayload = z.infer<typeof InboundMessagePayload>;
 
@@ -163,6 +168,8 @@ export interface MessageRunPayload {
   documents: string[];
   /** A reply to an agent's plain email: the run that sent it; null for a new message. */
   inReplyTo: { runId: string } | null;
+  /** The agent's email intake took it, in place of the People filters. */
+  admittedByIntake?: boolean;
 }
 
 /** A handoff trigger's run payload. */

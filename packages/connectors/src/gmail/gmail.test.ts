@@ -57,6 +57,9 @@ function services(opts: { agreed?: boolean; forwarding?: string | null } = {}) {
     async plainReplyTag() {
       return null;
     },
+    async senderOf() {
+      return null;
+    },
     async checkSend({ to }) {
       if (to !== "maria@proveedor.example") return { ok: false, message: "not a contact" };
       return opts.agreed === false

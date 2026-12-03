@@ -274,6 +274,8 @@ export const MAX_FORWARDED_BYTES = 25 * 1024 * 1024;
 
 export interface ForwardedHeaders {
   from: string | null;
+  /** The From header's display name ("Jammil Doe" in `Jammil Doe <j@x.com>`), or null. */
+  fromName?: string | null;
   to: string[];
   subject: string | null;
   date: string | null;
@@ -455,6 +457,7 @@ export async function parseForwardedEmail(
   return {
     headers: {
       from: email.from && "address" in email.from ? addressOf(email.from) : null,
+      fromName: email.from?.name?.trim().slice(0, 200) || null,
       to,
       subject: email.subject ?? null,
       date: email.date ?? null,

@@ -329,6 +329,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       messageId: null,
       documents: p.documents ?? [],
       inReplyTo: p.inReplyTo ?? null,
+      ...(p.admittedByIntake ? { admittedByIntake: true } : {}),
     };
   }
   if (event.type === "thread.message_posted") {
@@ -437,8 +438,9 @@ async function routeW2E(
         ? await options.sender({ contactId: message.contactId, userId: message.userId })
         : { kind: "stranger" };
       for (const { slug, triggerId, on } of triggers) {
-        // Only senders the trigger's People filter takes (ARCHITECTURE §10.8).
-        if (!matchesPeople(on.from, sender)) continue;
+        // Only senders the trigger's People filter takes (ARCHITECTURE §10.8), unless the agent's
+        // email intake took the message in their place (it decided when the mail came in).
+        if (!message.admittedByIntake && !matchesPeople(on.from, sender)) continue;
         add({
           ...base,
           runId: await eventRunId({ eventId: event.id, agentId: agent.id, workflowSlug: slug }),

@@ -116,7 +116,17 @@ export async function sandboxOwnAddresses(
     .innerJoin(appUser, eq(appUser.id, membership.userId))
     .where(eq(membership.tenantId, tenantId));
   const emails = [...new Set(people.map((p) => p.email.toLowerCase()))];
-  if (channel === "email") return emails;
+  if (channel === "email") {
+    // Owner, 2026-12-03: and whoever emailed the Sandbox's intake (a prospect trying it out): a
+    // proven sender made a contact by the intake wrote to it first, so its answers go to them.
+    const senders = await tx
+      .select({ email: contact.email })
+      .from(contact)
+      .where(and(eq(contact.tenantId, tenantId), eq(contact.source, "email_intake")));
+    return [
+      ...new Set([...emails, ...senders.flatMap((c) => (c.email ? [c.email.toLowerCase()] : []))]),
+    ];
+  }
   if (emails.length === 0) return [];
   const entries = await tx
     .select({ phone: contact.phone, whatsapp: contact.whatsapp })

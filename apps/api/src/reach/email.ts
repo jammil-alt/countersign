@@ -14,8 +14,10 @@ import {
   RESEND_CONNECTOR_ID,
   UPLOAD_CONNECTOR_ID,
 } from "@countersign/connectors";
-import { consentBlockFor, uuidv7 } from "@countersign/core";
+import { consentBlockFor, ownForEmail, uuidv7 } from "@countersign/core";
 import {
+  areaOwner,
+  areaOwnerVersion,
   connection as connectionTable,
   contact,
   type Db,
@@ -24,10 +26,12 @@ import {
   rawRecord,
   run,
   type Tx,
+  tenant,
   withTenant,
 } from "@countersign/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  clientMemberEmails,
   contactThread,
   getContact,
   reachContactFor,
@@ -128,6 +132,45 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
       return withTenant(db, tenantId, (tx) =>
         keptReplyTag(tx, connection, idempotencyKey, new Date(), PLAIN_REPLY_TAG_ENTITY),
       );
+    },
+    // Owner, 2026-12-03: the sender's name is the run's area owner (its name now) at the client.
+    senderOf({ idempotencyKey, to }) {
+      // The key starts with the run's id (`<run>:<node>:…`, the executor's idempotency key).
+      const runId = idempotencyKey.split(":")[0] ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(runId)) return Promise.resolve(null);
+      return withTenant(db, tenantId, async (tx) => {
+        const [client] = await tx
+          .select({ name: tenant.name })
+          .from(tenant)
+          .where(eq(tenant.id, tenantId));
+        const [owner] = await tx
+          .select({ name: areaOwner.name })
+          .from(run)
+          .innerJoin(
+            areaOwnerVersion,
+            and(
+              eq(areaOwnerVersion.id, run.ownerVersionId),
+              eq(areaOwnerVersion.tenantId, run.tenantId),
+            ),
+          )
+          .innerJoin(
+            areaOwner,
+            and(
+              eq(areaOwner.id, areaOwnerVersion.ownerId),
+              eq(areaOwner.tenantId, areaOwnerVersion.tenantId),
+            ),
+          )
+          .where(and(eq(run.id, runId), eq(run.tenantId, tenantId)));
+        // To the client's own people (an employee or a user) it comes from Mezonas.
+        const [c] = await tx
+          .select({ relationship: contact.relationship })
+          .from(contact)
+          .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
+        const internal =
+          ownForEmail({ relationship: c?.relationship }) ||
+          (await clientMemberEmails(tx, tenantId)).has(to.toLowerCase());
+        return { person: owner?.name ?? null, client: client?.name ?? "", internal };
+      });
     },
     checkSend({ to }) {
       return withTenant(db, tenantId, async (tx) => {

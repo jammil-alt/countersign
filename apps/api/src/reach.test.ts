@@ -1027,7 +1027,8 @@ describe.skipIf(!h)("reach out through the API", () => {
       if (type.startsWith("inbox-")) return approveItem(type);
       const sent = resend.emails.at(-1);
       expect(sent).toMatchObject({
-        from: "Client A orders <orders@shop.example>",
+        // Owner, 2026-12-03: "<area owner> at <company>", whatever name the connection has.
+        from: expect.stringMatching(/^\p{L}+ at (Mezonas|Client A) <orders@shop\.example>$/u),
         to: ["sam@shop.example"],
         subject: expect.stringMatching(refSubject(PURPOSE)),
       });

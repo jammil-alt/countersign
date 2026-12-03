@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { checkServiceInvoice } from "./audit";
 import { cobaltContract, RTS_240871, redlineContract } from "./fixtures.test-helper";
 import type { ServiceInvoiceReading, ServiceTicket } from "./reading";
+import { submitterNotes } from "./tools";
 
 describe("the work-order check", () => {
   const r = checkServiceInvoice(RTS_240871(), redlineContract());
@@ -523,5 +524,17 @@ describe("the work-order check on a contract that works differently", () => {
       ["D1", [["duplicate_ticket", "220.70"]]],
     ]);
     expect(r.invoice).toMatchObject({ billed: "441.40", allowed: "220.70" });
+  });
+});
+
+describe("the summary for whoever emailed the invoice", () => {
+  it("gives the invoice total, each issue, the approved amount, and that billing has it", () => {
+    const r = checkServiceInvoice(RTS_240871(), redlineContract());
+    const { subject, body } = submitterNotes(r);
+    expect(subject).toContain("Invoice RTS-240871 reviewed");
+    expect(body).toContain("Invoice total:    $52,060.78");
+    expect(body).toMatch(/Approved amount: {2}\$[\d,]+\.\d\d/);
+    expect(body).toContain("Issues found (10):");
+    expect(body.trim().endsWith("sent to the Billing agent with the correct amounts.")).toBe(true);
   });
 });
