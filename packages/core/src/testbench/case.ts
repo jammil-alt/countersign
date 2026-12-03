@@ -7,7 +7,7 @@ import { z } from "zod";
 import { DecimalString } from "../money";
 import { Slug, ToolId } from "../schemas/common";
 
-export const TEST_TARGET_KINDS = ["skill", "template"] as const;
+export const TEST_TARGET_KINDS = ["skill", "template", "agent"] as const;
 export const TestTargetKind = z.enum(TEST_TARGET_KINDS);
 export type TestTargetKind = z.infer<typeof TestTargetKind>;
 
