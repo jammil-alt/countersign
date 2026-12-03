@@ -1313,12 +1313,6 @@ export interface AgentHold {
   reason: string;
 }
 
-export interface AgentOrigin {
-  environment: string;
-  agentId: string;
-  versionId: string;
-}
-
 export interface AgentPause {
   side: "client" | "operator" | "system";
   by: string | null;
