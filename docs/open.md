@@ -760,6 +760,7 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   answer key, but a sign of a work order billed on the wrong invoice.
 - **HTML email for summaries** (2026-12-03, invoice emails): agents send plain text only; a table
   of bills by customer would read better.
+- **Replies to the invoice emails** (2026-12-03, invoice emails): a reply already finds the email it answers (reply tag, Message-ID) but starts nothing; decide what a reply does (review attached files, hand text to the process owner, or the agent answers) and give every email about one invoice a hidden case id, so a reply to the bills email and one to the summary reach the same case. Owner: nothing happens on replies until decided.
 - **Act on a requester's reply to a quote recommendation** (2026-12-02, #910): today it goes to
   the client's team; the agent could ask the vendors they name or record the choice.
 - **Send the requester's attachments with the RFQ** (2026-12-02, #910): vendors get the lines
