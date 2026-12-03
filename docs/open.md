@@ -75,6 +75,8 @@ Now:
 Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
+- [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`):
+  E1 to E7, send-up (E3) first for the agents nearing go-live; the owner's D1 to D5.
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
 - [ ] **AP agents** [code]: five Purchasing templates (AP intake, Nightly catch-up, Item pricing
   analyst, Master item manager, Vendor manager), Hand off and wait, and the master-list guard
@@ -329,8 +331,9 @@ Next:
   `bb05507a` (#711), which isn't on staging: its deploys failed (§2).
 - **Agents:** the platform's (the Builder, Sloan, the Coordinator, the Document clerk, the Bill
   clerk) are seeded in v5. **No pack ships a template** until each is rebuilt in v5.
-- **Templates to production** (`docs/plan.md` §1.118): planned, not built. Only a template's
-  tested set-up moves from staging to production, never client agents or their data.
+- **Agents across staging and production** (`docs/environments-plan.md`, `docs/plan.md` §1.258):
+  planned, not built. Agents are built on staging and run in production; one copy tool moves
+  them both ways as drafts. It replaces §1.118.
 
 ## 1. Production, sign-in and deploys
 
@@ -753,6 +756,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Copy every production agent to staging before each release** (2026-12-03, #973): run their
+  scenarios there to catch a code change that breaks a live agent; worth it once many are live.
+- **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
+  could take one half of a changed handoff pair.
+- **Clear stale stand-in clients on staging** (2026-12-03, #973): pulled copies are scratch.
 - **Check warranty repeats in both directions by service date** (2026-12-03, batch 2 tests): an
   older visit that arrives after the newer one is billed isn't caught today; service dates on
   both would let the late one flag the newer.
@@ -793,7 +801,6 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   startup exceeded CPU time limit" and passed on retry; near the limit, a deploy may fail for real.
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
-- **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
