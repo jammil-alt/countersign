@@ -21,7 +21,13 @@ import { compareKeys, notComparable, parseNormalized } from "./catalog/keys";
 import { modelParse } from "./catalog/model";
 import { normalize } from "./catalog/normalize";
 import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
-import { createItem, itemView, notRetired, searchCatalog } from "./catalog/store";
+import {
+  type CatalogItemRow,
+  createItem,
+  itemView,
+  notRetired,
+  searchCatalog,
+} from "./catalog/store";
 import { chargeItem, chargesSummary } from "./pricing/charges";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
@@ -244,10 +250,10 @@ export const catalogCreateItem = defineTool({
   id: "materials.catalog.create_item",
   usesModel: "reads a name its rules can't parse with a model (its category and attributes)",
   description:
-    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes. Refuses a description that doesn't state the category's required attributes. A charge (freight, delivery, shipping, surcharges, fees, pallets, tax, discounts, credits, returns) answers the client's charge item for its kind from a fixed list instead, never a new name: give `chargeKind` to choose the kind when the words don't say it. `unit`, the unit the line was billed in: an item of no other category (rentals, services) billed by the day, hour, month or load keeps that unit, so its prices compare per day or hour.",
+    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes (created false, and `note` says so: nothing new was added, so never tell anyone it was). Refuses a description that doesn't state the category's required attributes. A charge (freight, delivery, shipping, surcharges, fees, pallets, tax, discounts, credits, returns) answers the client's charge item for its kind from a fixed list instead, never a new name: give `chargeKind` to choose the kind when the words don't say it. `unit`, the unit the line was billed in: an item of no other category (rentals, services) billed by the day, hour, month or load keeps that unit, so its prices compare per day or hour.",
   sideEffect: "internal",
   entity: "catalog_item",
-  summary: "Added {{item.name}} to the catalog",
+  summary: "{{note}}",
   input: z.object({
     description: z.string().min(1).max(500),
     unit: z.string().max(40).nullish(),
@@ -256,8 +262,24 @@ export const catalogCreateItem = defineTool({
       .nullish()
       .describe("This is a charge of this kind (the fixed list), whatever its words say."),
   }),
-  output: z.object({ item: ItemOut, created: z.boolean(), sources: z.array(z.string()) }),
+  output: z.object({
+    item: ItemOut,
+    created: z.boolean(),
+    /** What happened, in words: added, or the existing item with the same key details. */
+    note: z.string(),
+    sources: z.array(z.string()),
+  }),
   async run(input, ctx) {
+    // DECISION (quote agent tests, 2026-12-03): an item answered for its key, not made, says so in
+    // words, so a person who asked for a new item is told which item it already is, never "added".
+    const answer = (made: { item: CatalogItemRow; created: boolean }) => ({
+      item: itemView(made.item),
+      created: made.created,
+      note: made.created
+        ? `Added ${made.item.canonicalName} to the catalog`
+        : `Not added: ${made.item.canonicalName} already has the same key details, so this is that item. To keep it separate, the description must state what tells it apart.`,
+      sources: [made.item.id],
+    });
     // Owner, 2026-12-02: a charge is the charge item for its kind, made on first use from the
     // fixed list; nothing else makes a `charges` item.
     const kind = input.chargeKind ?? notComparable(input.description);
@@ -265,7 +287,7 @@ export const catalogCreateItem = defineTool({
       const made = await savedUnlessTest(ctx, (tx) =>
         chargeItem(tx, ctx.tenantId, kind, { agentVersionId: ctx.agentVersionId }),
       );
-      return { item: itemView(made.item), created: made.created, sources: [made.item.id] };
+      return answer(made);
     }
     const normalized = normalize(input.description);
     let parsed = parseNormalized(normalized);
@@ -286,7 +308,7 @@ export const catalogCreateItem = defineTool({
         agentVersionId: ctx.agentVersionId,
       }),
     );
-    return { item: itemView(made.item), created: made.created, sources: [made.item.id] };
+    return answer(made);
   },
 });
 

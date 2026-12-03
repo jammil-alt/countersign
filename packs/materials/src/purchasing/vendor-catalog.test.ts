@@ -246,6 +246,49 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
     ]);
   });
 
+  it("finds a commodity item that records fewer details than the request", async () => {
+    // Quote agent tests, 2026-12-03: the master item records no head, and its name is too unlike
+    // the request's for the name search; the request says flat head.
+    const attributes = { kind: "screw", class: "commodity", gauge: "8", length: "1-1/4in" };
+    const [row] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: B.tenantId,
+        category: "hardware",
+        canonicalName: "Screw 8X114",
+        attributes,
+        standardUom: "each",
+        keySignature: keySignature("hardware", attributes),
+      })
+      .returning();
+    const plain = row?.id as string;
+    const r = await call(
+      catalogMatchText,
+      { descriptions: ["#8 x 1-1/4 flat head wood screws, any brand"] },
+      B,
+    );
+    expect(r.lines[0]).toMatchObject({
+      decision: "matched",
+      catalogItemId: plain,
+      method: "rules",
+    });
+    // Another length is still never that item.
+    const other = await call(
+      catalogMatchText,
+      { descriptions: ["#8 x 2 flat head wood screws"] },
+      B,
+    );
+    expect(other.lines[0]).toMatchObject({ decision: "unsure", catalogItemId: null });
+  });
+
+  it("answers no vendors, rather than failing, when no line has an item", async () => {
+    const r = await call(
+      vendorsForItemsTool,
+      vendorsForItemsTool.input.parse({ catalogItemIds: [] }),
+    );
+    expect(r).toMatchObject({ items: [], vendorIds: [], cannotEmail: [], missing: [] });
+  });
+
   it("never matches one client's lines through another client's catalog", async () => {
     const r = await call(catalogMatchText, { descriptions: ["baltic birch KB-3455"] }, B);
     expect(r.lines[0]).toMatchObject({ decision: "unsure", catalogItemId: null });

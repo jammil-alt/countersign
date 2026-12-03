@@ -59,6 +59,32 @@ const std = (price: string, more: Partial<CompareOfferInput> = {}) => ({
 const base = { requestId: REQ, neededBy: null, asOf: "2026-11-08", quotes };
 
 describe("compareOffers", () => {
+  it("carries a vendor's substitute as its words, never priced against the line", () => {
+    // Quote agent tests, 2026-12-03: Titebond III asked; one vendor offers Gorilla instead.
+    const c = compareOffers({
+      ...base,
+      lines: [sheet("l1", 1, "2")],
+      offers: [
+        offer("q-a", "l1", std("38.00", { qty: "2" })),
+        offer("q-b", "l1", {
+          available: false,
+          notes: "Not carried. Offered Gorilla Wood Glue at $29.50 per gallon.",
+        }),
+      ],
+    });
+    const offers = c.lines[0]?.offers ?? [];
+    expect(offers.map((o) => [o.vendorName, o.available, o.comparable, o.vendorNote])).toEqual([
+      ["Atlas Panel", true, true, null],
+      [
+        "Birch Supply",
+        false,
+        false,
+        "Not carried. Offered Gorilla Wood Glue at $29.50 per gallon.",
+      ],
+    ]);
+    expect(c.lines[0]?.best?.vendorId).toBe("v-a");
+  });
+
   it("reads a delivery date as a lead time from the quote's day, and a vendor delivering after needed-by is late", () => {
     // "Delivery Friday 12/4" and "earliest 12/10", quoted on 12/1.
     expect(leadTimeOf({ deliveryDate: "2026-12-04" }, "2026-12-01")).toBe(3);

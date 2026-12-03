@@ -78,6 +78,8 @@ export interface CompareOfferInput {
   /** How much one of the vendor's units holds, as the vendor stated it on this quote (0111). */
   packQty?: string | null | undefined;
   packUnit?: string | null | undefined;
+  /** What the vendor said about the line, as read from its quote (a substitute it offered). */
+  notes?: string | null | undefined;
 }
 
 export interface Offer {
@@ -105,6 +107,13 @@ export interface Offer {
   overWaste: boolean;
   /** Sold in another unit with no pack size and no rule: ask the vendor; not compared. */
   needsPackSize: boolean;
+  /**
+   * What the vendor said about the line (its quote line's notes): a substitute it offered for an
+   * item it doesn't carry is here, never priced against the line.
+   */
+  // DECISION (quote agent tests, 2026-12-03): a substitute stays words for the requester to
+  // decide; the comparison only carries them, so the recommendation can name it.
+  vendorNote: string | null;
 }
 
 export interface LineComparison {
@@ -448,6 +457,7 @@ export function compareOffers(input: {
         wastePct: fit?.wastePct ?? null,
         overWaste: fit?.overWaste ?? false,
         needsPackSize,
+        vendorNote: o.notes ?? null,
       });
     }
     // The basis the line compares in: its standard unit when any offer converts to it, else the
@@ -993,6 +1003,7 @@ export async function compareQuotesTx(
         available: o.available,
         packQty: o.packQty,
         packUnit: o.packUnit,
+        notes: o.notes,
       })),
     });
   }

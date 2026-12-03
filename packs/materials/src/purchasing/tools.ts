@@ -389,7 +389,7 @@ export const vendorsForItemsTool = defineTool({
   entity: "vendor_item",
   summary: "Found {{vendorIds.length}} vendors for {{items.length}} items",
   input: z.object({
-    catalogItemIds: z.array(z.uuid()).min(1).max(50),
+    catalogItemIds: z.array(z.uuid()).max(50),
     days: z.number().int().min(1).max(1825).optional(),
   }),
   output: z.object({
@@ -428,6 +428,11 @@ export const vendorsForItemsTool = defineTool({
     sources: z.array(z.string()),
   }),
   async run(input, ctx) {
+    // DECISION (quote agent tests, 2026-12-03): a request whose lines have no catalog item yet
+    // finds no vendors; the run goes on to ask the requester instead of failing here.
+    if (input.catalogItemIds.length === 0) {
+      return { items: [], vendorIds: [], cannotEmail: [], missing: [], sources: [] };
+    }
     // DECISION (2026-12-02): whether a vendor can be emailed is vendor-contacts' own check, read in
     // the same transaction, so a short list never names a vendor no request can reach unmarked.
     const { r, contacts } = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
@@ -878,12 +883,14 @@ const OfferOut = z.object({
   wastePct: z.string().nullable(),
   overWaste: z.boolean(),
   needsPackSize: z.boolean(),
+  /** What the vendor said about the line: a substitute it offered is here, never priced. */
+  vendorNote: z.string().nullable(),
 });
 
 export const quoteCompare = defineTool({
   id: "materials.quote.compare",
   description:
-    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked and with its charges for the whole order (delivery, freight: charges, chargesTotal, totalWithCharges, which the suggestion compares), lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`. A vendor selling in another unit is compared by the pack it stated (packsNeeded, qtyBought, wastePct = (qtyBought − needed) / qtyBought as a %; overWaste above `maxWastePct`, default 10, for the requester to confirm); one that stated no pack has needsPackSize, to ask it.",
+    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked and with its charges for the whole order (delivery, freight: charges, chargesTotal, totalWithCharges, which the suggestion compares), lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`. A vendor selling in another unit is compared by the pack it stated (packsNeeded, qtyBought, wastePct = (qtyBought − needed) / qtyBought as a %; overWaste above `maxWastePct`, default 10, for the requester to confirm); one that stated no pack has needsPackSize, to ask it. Each offer carries what the vendor said about the line (vendorNote), such as a substitute it offered for an item it does not carry: never priced against the line.",
   sideEffect: "none",
   entity: "quote",
   summary: "Compared {{vendors.length}} quotes: {{suggestion.kind}}",

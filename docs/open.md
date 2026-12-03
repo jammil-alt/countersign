@@ -315,6 +315,12 @@ Next:
     persona inbox (#931) [code].
   - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
     how long a branch holds staging during a scenario test [decision].
+  - [ ] Glue is keyed by kind and type only, so a cross-link PVA and a plain PVA (Gorilla) are one
+    master item; decide whether cross-link (or Type I/II) is its own type (`catalog/parsers.ts`
+    `FINISH_TYPE`; 2026-12-03 edge-case round) [decision].
+  - [ ] A substitute the requester okays ("any wood glue is fine") isn't put in the RFQ, and a
+    vendor's substitute is only words on its offer (`vendorNote`), never priced or in a total
+    (2026-12-03) [agent, decision].
 
 ## Where things stand
 
