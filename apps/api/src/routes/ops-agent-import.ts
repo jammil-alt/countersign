@@ -4,11 +4,13 @@
 // The import refuses, changing nothing, on: a file core can't read (format, schema, hashes, a
 // skill it doesn't carry); anything it needs that isn't here; a definition the shared validator
 // refuses with this environment's registries (invariants 4, 5); a handoff that no longer lands,
-// either way (§4); a client in HIPAA mode. Every write happens in the request's one transaction,
-// so a refusal thrown after skills were made rolls them back too. An agent with a counterpart here
-// (by `origin`) is merged three ways into a new draft on top of its live version, which keeps
+// either way (§4); a client in HIPAA mode. A linked file is fetched first, outside any transaction;
+// then every write happens in one transaction, so a refusal thrown after skills were made rolls
+// them back too. An agent with a counterpart here (by `origin`, in the client named or among
+// templates) is merged three ways into a new draft on top of its live version, which keeps
 // running; a new agent comes in as a new template or client agent whose first version is the
-// draft. Approvals never come in looser than here (invariant 8).
+// draft. Approvals never come in looser than here (invariant 8). The drafts go live only through
+// the group publish, by the operator who imported them, on the live versions they were made on.
 //
 // DECISION (environments plan §2, E5): the import and its publish write versions and skills
 // through the registry here, never through the back office's save routes, so production's
@@ -20,6 +22,7 @@ import {
   AgentsError,
   type AgentVersionRow,
   agentStepSkillPrefix,
+  candidatesFor,
   createClientAgent,
   createSkill,
   createSkillVersion,
@@ -32,7 +35,7 @@ import {
   publishStepSkills,
   validateForPublish,
 } from "@countersign/agents";
-import { globalFetch } from "@countersign/connectors";
+import { globalFetch, readLimited, timeoutSignal } from "@countersign/connectors";
 import {
   type AgentBundle,
   type AgentCopyFile,
@@ -64,19 +67,30 @@ import {
 } from "@countersign/core";
 import { agent, agentVersion, skill, skillVersion, type Tx, tenant } from "@countersign/db";
 import { knownModelIds, PREVIOUS_PRICES } from "@countersign/llm";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
 import { liveOnPublish } from "../build/live";
-import { type AppEnv, ensureClient, type HandlerCtx, HttpError, mount, notFound } from "../http";
+import { environmentOf } from "../environment";
+import {
+  type AppEnv,
+  ensureClient,
+  type HandlerCtx,
+  HttpError,
+  type LongHandlerCtx,
+  mount,
+  mountLong,
+  notFound,
+} from "../http";
 import { assertLoopTestsPass, isLoopSkill } from "../testbench/gate";
 import { versionSummary } from "./mappers";
 
 /** This environment's name, as an exported file's `source.environment` and `origin` hold it. */
-// DECISION: a local environment (development) plays production, the side a send-up lands on, so
-// the import can be run and tested there; origins name only staging or production.
-const thisEnvironment = (env: { ENVIRONMENT?: string | undefined }): string => {
-  const name = env.ENVIRONMENT?.trim().toLowerCase() || "development";
+// DECISION: for the import only, a local environment (development) plays production, the side a
+// send-up lands on, so the import can be run and tested there; origins name only staging or
+// production. An empty or unknown ENVIRONMENT is refused (environmentOf, 500).
+const thisEnvironment = (env: { ENVIRONMENT?: string | undefined }): AgentOrigin["environment"] => {
+  const name = environmentOf(env);
   return name === "development" ? "production" : name;
 };
 
@@ -91,7 +105,8 @@ const refuse = (refusals: readonly ImportRefusal[]): HttpError =>
     { refusals },
   );
 
-type Ctx = HandlerCtx<typeof routes.opsAgentImport>;
+/** The import's handler context, inside the one transaction its writes happen in. */
+type Ctx = LongHandlerCtx<typeof routes.opsAgentImport> & { tx: Tx };
 
 /** How this agent's step skills are renamed: the exported agent's and its template's, for here. */
 const renameFor = (p: Pick<Plan, "agentId" | "entry">) => ({
@@ -119,6 +134,9 @@ interface Plan {
 
 // ── Skills ──────────────────────────────────────────────────────────────────────────────────────
 
+type SkillRow = typeof skill.$inferSelect;
+type SkillVersionRow = typeof skillVersion.$inferSelect;
+
 const skillRowsBySlug = (tx: Tx, tenantId: string | null, slug: string) =>
   tx
     .select()
@@ -131,34 +149,45 @@ const skillRowsBySlug = (tx: Tx, tenantId: string | null, slug: string) =>
     )
     .then((rows) => rows[0]);
 
-/**
- * Where a skill the agent names is kept here: a step's own skill in the agent's scope (the
- * client's, or shared for a template), as a run looks it up; any other in the client's own skill
- * of that slug, else the shared one.
- */
-// DECISION: a `custom:` skill that is new here is made where the agent is: the client's own for
-// a client agent (it reaches no other client), shared for a template. One that exists here keeps
-// its scope, and a new version is made in it only when no version has the same hash.
-async function skillScope(
-  tx: Tx,
-  id: string,
-  plan: Pick<Plan, "kind" | "tenantId">,
-  prefix: string,
-): Promise<{ tenantId: string | null; row: typeof skill.$inferSelect | undefined }> {
-  const slug = id.slice("custom:".length);
-  if (plan.kind === "template" || slug.startsWith(prefix)) {
-    return { tenantId: plan.tenantId, row: await skillRowsBySlug(tx, plan.tenantId, slug) };
-  }
-  const own = await skillRowsBySlug(tx, plan.tenantId, slug);
-  if (own) return { tenantId: plan.tenantId, row: own };
-  const shared = await skillRowsBySlug(tx, null, slug);
-  return shared ? { tenantId: null, row: shared } : { tenantId: plan.tenantId, row: undefined };
+/** Where a skill's slug is kept here, for an agent of `tenantId`, as a run looks it up. */
+interface SkillPlace {
+  /** The first row a run looks in (the client's own, its copy of the shared one, the shared one). */
+  home: SkillRow | null;
+  /** Each version number a pinned reference reaches here, from the first row that has it. */
+  versions: Map<number, { row: SkillRow; v: SkillVersionRow }>;
 }
 
 /**
- * The file's skill versions this agent names, lined up with this environment's (by hash), the
- * missing ones made here as drafts. Returns each reference's number here, as the file names it.
+ * The rows a pinned `custom:slug@N` reaches for an agent of `tenantId`, in run order: the
+ * registry's own lookup (candidatesFor), so a number given here is the version a run finds.
  */
+async function skillPlace(tx: Tx, tenantId: string | null, slug: string): Promise<SkillPlace> {
+  const place: SkillPlace = { home: null, versions: new Map() };
+  for (const [t, s] of candidatesFor(tenantId, slug)) {
+    const row = await skillRowsBySlug(tx, t, s);
+    if (!row) continue;
+    place.home ??= row;
+    if (row.status !== "active") continue;
+    const versions = await tx.select().from(skillVersion).where(eq(skillVersion.skillId, row.id));
+    for (const v of versions)
+      if (!place.versions.has(v.version)) place.versions.set(v.version, { row, v });
+  }
+  return place;
+}
+
+const slugOf = (id: string) => id.slice("custom:".length);
+
+/**
+ * The file's skill versions this agent names, lined up with this environment's (by hash, in the
+ * order a run looks them up), the missing ones made here as drafts. Returns each reference's
+ * number here, as the file names it.
+ */
+// DECISION (review S5): a version the file has and this environment doesn't is made where a run
+// would find it: in the client's own skill of that slug for a client agent (made when there is
+// none), among shared skills for a template. When a run would find a shared skill first (the
+// client's copy of it, or the shared one itself), a client agent's import never adds a version to
+// it, as that would change it for every agent using it: it is refused, and the shared skill goes
+// up with its template.
 async function landSkills(
   ctx: Ctx,
   file: AgentCopyFile,
@@ -167,18 +196,24 @@ async function landSkills(
 ): Promise<Map<string, number>> {
   const { tx } = ctx;
   const rename = renameFor(plan);
-  const prefix = rename.prefix;
   const named = new Set(customSkillRefs(plan.entry.bundle).map((r) => parseSkillRef(r).id));
+  const places = new Map<string, SkillPlace>();
+  const placeOf = async (idHere: string) => {
+    let place = places.get(idHere);
+    if (!place) {
+      place = await skillPlace(tx, plan.tenantId, slugOf(idHere));
+      places.set(idHere, place);
+    }
+    return place;
+  };
   const here: { id: string; version: number; hash: string }[] = [];
   for (const id of new Set(file.skills.map((s) => s.id).filter((id) => named.has(id)))) {
     const idHere = skillIdHere(id, rename);
-    const { row } = await skillScope(tx, idHere, plan, prefix);
-    if (!row) continue;
-    const versions = await tx
-      .select({ version: skillVersion.version, hash: skillVersion.definitionHash })
-      .from(skillVersion)
-      .where(eq(skillVersion.skillId, row.id));
-    for (const v of versions) here.push({ id: idHere, version: v.version, hash: v.hash });
+    if (places.has(idHere)) continue;
+    const place = await placeOf(idHere);
+    for (const [version, { v }] of place.versions) {
+      here.push({ id: idHere, version, hash: v.definitionHash });
+    }
   }
   const matched = await matchSkillVersions({
     bundle: plan.entry.bundle,
@@ -191,53 +226,60 @@ async function landSkills(
   for (const r of matched.refusals) refusals.push({ ...r, agent: plan.entry.slug });
   if (matched.refusals.length > 0) return numbers;
   for (const { from, skill: s } of create) {
-    const { tenantId, row } = await skillScope(tx, s.id, plan, prefix);
+    const place = await placeOf(s.id);
+    // Two of the file's versions may land on one here (a template's step skill and the agent's
+    // own, both renamed for the agent here): the second reuses the first when they are the same.
+    // As stored: the file's definition with the schema's defaults.
+    const hash = await hashJson(SkillDefinition.parse(s.definition));
+    const same = [...place.versions]
+      .filter(([, x]) => x.v.definitionHash === hash)
+      .sort(([a], [b]) => b - a)[0];
+    if (same) {
+      numbers.set(from, same[0]);
+      continue;
+    }
+    const home = place.home;
+    if (home && (home.tenantId !== plan.tenantId || home.slug !== slugOf(s.id))) {
+      refusals.push({
+        code: "shared_skill_differs",
+        agent: plan.entry.slug,
+        subject: from,
+        message: `${plan.entry.name} uses the shared skill ${from}, and this shared skill differs here: send it up through its template.`,
+      });
+      continue;
+    }
+    if (home && home.status !== "active") {
+      refusals.push({
+        code: "skill_archived",
+        agent: plan.entry.slug,
+        subject: from,
+        message: `${plan.entry.name} uses the skill ${from}, which is archived here.`,
+      });
+      continue;
+    }
     try {
-      // Two of the file's versions may land on one here (a template's step skill and the agent's
-      // own, both renamed for the agent here): the second reuses the first when they are the same.
-      const same = row
-        ? (
-            await tx
-              .select({ version: skillVersion.version })
-              .from(skillVersion)
-              .where(
-                and(
-                  eq(skillVersion.skillId, row.id),
-                  // As stored: the file's definition with the schema's defaults (an export carries
-                  // them already; this keeps a file without them from making a copy of one here).
-                  eq(
-                    skillVersion.definitionHash,
-                    await hashJson(SkillDefinition.parse(s.definition)),
-                  ),
-                ),
-              )
-              .orderBy(desc(skillVersion.version))
-              .limit(1)
-          )[0]
-        : undefined;
-      if (same) {
-        numbers.set(from, same.version);
-        continue;
-      }
       const changeNote = `Imported from ${file.source.environment} (${from})`;
-      const v = row
-        ? await createSkillVersion(tx, {
-            skillId: row.id,
-            definition: s.definition,
-            authorId: ctx.session.user.id,
-            changeNote,
-            tools: ctx.services.platform.tools,
-          })
-        : (
-            await createSkill(tx, {
-              tenantId,
+      const made = home
+        ? {
+            skill: home,
+            version: await createSkillVersion(tx, {
+              skillId: home.id,
               definition: s.definition,
               authorId: ctx.session.user.id,
               changeNote,
               tools: ctx.services.platform.tools,
-            })
-          ).version;
-      numbers.set(from, v.version);
+            }),
+          }
+        : await createSkill(tx, {
+            tenantId: plan.tenantId,
+            definition: s.definition,
+            authorId: ctx.session.user.id,
+            changeNote,
+            tools: ctx.services.platform.tools,
+          });
+      place.home = made.skill;
+      place.versions.set(made.version.version, { row: made.skill, v: made.version });
+      numbers.set(from, made.version.version);
     } catch (error) {
       if (!(error instanceof AgentsError)) throw error;
       refusals.push({
@@ -251,16 +293,35 @@ async function landSkills(
   return numbers;
 }
 
+/** The skill row and version a pinned `custom:slug@N` reaches for an agent of `tenantId`. */
+async function pinnedSkill(tx: Tx, tenantId: string | null, ref: string) {
+  const { id, version } = parseSkillRef(ref);
+  if (!id.startsWith("custom:") || version === null) return null;
+  return (await skillPlace(tx, tenantId, slugOf(id))).versions.get(version) ?? null;
+}
+
 // ── The import ──────────────────────────────────────────────────────────────────────────────────
 
-const newestVersion = (tx: Tx, agentId: string, authorType?: "import") =>
+const newestVersion = (tx: Tx, agentId: string) =>
+  tx
+    .select()
+    .from(agentVersion)
+    .where(eq(agentVersion.agentId, agentId))
+    .orderBy(desc(agentVersion.version))
+    .limit(1)
+    .then((rows) => rows[0] ?? null);
+
+/** The newest version an import made on this agent; with `everLive`, of those live or retired. */
+const newestImport = (tx: Tx, agentId: string, everLive: boolean) =>
   tx
     .select()
     .from(agentVersion)
     .where(
-      authorType
-        ? and(eq(agentVersion.agentId, agentId), eq(agentVersion.authorType, authorType))
-        : eq(agentVersion.agentId, agentId),
+      and(
+        eq(agentVersion.agentId, agentId),
+        eq(agentVersion.authorType, "import"),
+        everLive ? inArray(agentVersion.status, ["live", "retired"]) : undefined,
+      ),
     )
     .orderBy(desc(agentVersion.version))
     .limit(1)
@@ -268,27 +329,31 @@ const newestVersion = (tx: Tx, agentId: string, authorType?: "import") =>
 
 /**
  * The agent here a file's agent is the same agent as, with the merge's base; null for a new one.
- * Either its origin is here (it was pulled from that agent, at that version), or an agent here
- * came from it (an earlier import: `agent.origin` names it). The base is the later of the version
- * it was pulled at and the version the last import made.
+ * Either the file's agent was pulled from an agent here (forward: its `origin` names it), or an
+ * agent here came from it (reverse: an earlier import, whose `agent.origin` names the file's agent).
  */
-// DECISION (E3b review): after an import, the agent here records where its latest import came
-// from in `origin` (that agent and version there), new or merged. So a second send-up of an agent
-// built on staging merges into the first one's copy, on the version that import made, rather than
-// landing beside it; and a pull after an import (newer, so a later base) still wins. Looked for in
-// the client named (or among templates) only, so the same agent may be sent to two clients.
+// DECISION (review B1): the forward lookup is taken only on production, for a file from staging
+// whose agent was pulled from production: the one case where its `origin` names an agent here.
+// Everything else is looked up the reverse way, among templates or in the client named only, so an
+// import never merges into (or refreshes the origin of) an agent in another client, and a staging
+// agent's own file brought back to staging lands as a copy, never on the agent it came from.
 async function counterpartOf(
   ctx: Ctx,
   file: AgentCopyFile,
   entry: CopyAgentEntry,
-  here: string,
+  here: AgentOrigin["environment"],
   refusals: ImportRefusal[],
 ): Promise<{ row: AgentRow; base: AgentVersionRow } | null | "refused"> {
   const { tx } = ctx;
   const origin = entry.origin;
+  const clientId = ctx.body.clientId;
   let row: AgentRow | undefined;
   let pulled: AgentVersionRow | null = null;
-  if (origin && origin.environment === here) {
+  if (
+    here === "production" &&
+    file.source.environment === "staging" &&
+    origin?.environment === "production"
+  ) {
     [row] = await tx.select().from(agent).where(eq(agent.id, origin.agentId));
     if (!row || (row.tenantId !== null && !ctx.tenantIds.includes(row.tenantId))) {
       refusals.push({
@@ -296,6 +361,15 @@ async function counterpartOf(
         agent: entry.slug,
         subject: origin.agentId,
         message: `${entry.name} came from an agent here that we can't find (${origin.agentId}).`,
+      });
+      return "refused";
+    }
+    if (row.tenantId !== null && row.tenantId !== clientId) {
+      refusals.push({
+        code: "origin_other_client",
+        agent: entry.slug,
+        subject: origin.agentId,
+        message: `${entry.name} came from ${row.name}, an agent of another client here: import it into that client.`,
       });
       return "refused";
     }
@@ -314,19 +388,15 @@ async function counterpartOf(
     }
   }
   if (!row) {
-    const scope =
-      entry.kind === "template"
-        ? isNull(agent.tenantId)
-        : ctx.body.clientId
-          ? eq(agent.tenantId, ctx.body.clientId)
-          : undefined;
-    if (entry.kind === "client" && !scope) return null;
+    if (entry.kind === "client" && !clientId) return null;
     [row] = await tx
       .select()
       .from(agent)
       .where(
         and(
-          scope,
+          entry.kind === "template"
+            ? isNull(agent.tenantId)
+            : eq(agent.tenantId, clientId as string),
           sql`${agent.origin}->>'environment' = ${file.source.environment}`,
           sql`${agent.origin}->>'agentId' = ${entry.agentId}`,
         ),
@@ -334,13 +404,18 @@ async function counterpartOf(
       .limit(1);
     if (!row) return null;
   }
-  const copied =
-    row.origin?.environment === file.source.environment && row.origin.agentId === entry.agentId
-      ? await newestVersion(tx, row.id, "import")
-      : null;
-  const base = [pulled, copied]
-    .filter((v): v is AgentVersionRow => v !== null)
-    .sort((a, b) => b.version - a.version)[0];
+  // DECISION (review S1): the base is the newest version an import of this agent made here that
+  // was ever live (live or retired), or the version it was pulled at, whichever is later: a pull
+  // taken after that import is newer, and the file is built on it. An import never published
+  // here (its draft, or a new agent's first version) is the base only when there is nothing else.
+  const fromHere =
+    row.origin?.environment === file.source.environment && row.origin.agentId === entry.agentId;
+  const imported = fromHere ? await newestImport(tx, row.id, true) : null;
+  const base =
+    [pulled, imported]
+      .filter((v): v is AgentVersionRow => v !== null)
+      .sort((a, b) => b.version - a.version)[0] ??
+    (fromHere ? await newestImport(tx, row.id, false) : null);
   if (!base) return null;
   return { row, base };
 }
@@ -354,8 +429,20 @@ async function planLandings(
   const { tx } = ctx;
   const here = thisEnvironment(ctx.services.env);
   const plans: Plan[] = [];
-  const clients = new Set<string>();
+  // DECISION (review B1): every client agent of the file lands in the client the import names,
+  // new or merged, and one import names one client (handoffs find agents by slug within a
+  // client). Its counterparts are looked for there only.
+  const clientId = ctx.body.clientId ?? null;
+  if (clientId) ensureClient(ctx, clientId);
   for (const entry of file.agents) {
+    if (entry.kind === "client" && !clientId) {
+      refusals.push({
+        code: "client_required",
+        agent: entry.slug,
+        message: `${entry.name} is a client agent: say which client it goes to.`,
+      });
+      continue;
+    }
     const base = { entry, conflicts: [], approvals: [], widenings: [] };
     const found = await counterpartOf(ctx, file, entry, here, refusals);
     if (found === "refused") continue;
@@ -381,7 +468,6 @@ async function planLandings(
       const ours = row.liveVersionId
         ? await getVersion(tx, row.liveVersionId)
         : await newestVersion(tx, row.id);
-      if (row.tenantId) clients.add(row.tenantId);
       plans.push({
         ...base,
         kind: row.kind,
@@ -397,38 +483,13 @@ async function planLandings(
       ...base,
       kind: entry.kind,
       agentId: uuidv7(),
-      tenantId: null,
+      tenantId: entry.kind === "client" ? clientId : null,
       counterpart: null,
       base: null,
       ours: null,
     });
   }
-  // DECISION: one import lands its client agents in one client: handoffs find agents by slug
-  // within a client. A counterpart's client is where it lands; `clientId`, when given, must agree.
-  const wanted = ctx.body.clientId;
-  if (wanted) clients.add(wanted);
-  if (clients.size > 1) {
-    refusals.push({
-      code: "several_clients",
-      message:
-        "The file's agents belong to more than one client here; send each client's agents on their own.",
-    });
-  }
-  const clientId = [...clients][0] ?? null;
-  for (const p of plans) {
-    if (p.kind !== "client" || p.counterpart) continue;
-    if (!clientId) {
-      refusals.push({
-        code: "client_required",
-        agent: p.entry.slug,
-        message: `${p.entry.name} is a client agent new here: say which client it goes to.`,
-      });
-      continue;
-    }
-    p.tenantId = clientId;
-  }
   if (clientId) {
-    ensureClient(ctx, clientId);
     const [t] = await tx
       .select({ settings: tenant.settings })
       .from(tenant)
@@ -470,14 +531,18 @@ const FILE_MAX_BYTES = 8 * 1024 * 1024;
 /** The Mezonas environments a file is fetched from: the other one, and this one (tests on staging). */
 const FILE_ORIGINS = ["https://staging.mezonas.com", "https://app.mezonas.com"];
 
+/** How long the file's link has to answer. */
+const FETCH_TIMEOUT_MS = 10_000;
+
 /**
  * The file: given in the body (the web's upload), or fetched from `url` (the MCP tool, so the file
- * never passes through the model).
+ * never passes through the model). Read before the import's transaction opens.
  */
-// DECISION (E3b review): a `url` is fetched only from a Mezonas environment (staging, production,
-// or this one's APP_ORIGIN), with no redirects and at most 8 MB, inside the request: the file is a
-// few hundred KB and the export's signed link answers at once.
-async function fileFrom(ctx: Ctx): Promise<unknown> {
+// DECISION (E3b review, review B2 and S6): a `url` is fetched only from a Mezonas environment
+// (staging, production, or this one's APP_ORIGIN), outside the import's transaction, within 10
+// seconds, with no redirect followed (a 3xx is refused: workerd has no redirect "error") and at
+// most 8 MB, counted in bytes as they arrive. The export's signed link answers at once.
+async function fileFrom(ctx: LongHandlerCtx<typeof routes.opsAgentImport>): Promise<unknown> {
   const { file, url } = ctx.body;
   if ((file === undefined) === (url === undefined)) {
     throw new HttpError(
@@ -502,45 +567,55 @@ async function fileFrom(ctx: Ctx): Promise<unknown> {
   const fetch = ctx.services.deps.fetch?.(env) ?? globalFetch();
   let res: Awaited<ReturnType<typeof fetch>>;
   try {
-    res = await fetch(url, { redirect: "error" });
+    res = await fetch(url, { redirect: "manual", signal: timeoutSignal(FETCH_TIMEOUT_MS) });
   } catch {
     throw fail("fetch_failed", "We couldn't fetch the file from its link.");
   }
+  const type = (res as { type?: string }).type;
+  if ((res.status >= 300 && res.status < 400) || type === "opaqueredirect") {
+    await res.body?.cancel?.().catch(() => {});
+    throw fail(
+      "fetch_failed",
+      "The file's link sent us somewhere else: use the export's own link.",
+    );
+  }
   if (!res.ok) {
+    await res.body?.cancel?.().catch(() => {});
     throw fail(
       "fetch_failed",
       `The file's link answered ${res.status}: it may have expired (export it again).`,
     );
   }
-  const declared = Number(res.headers.get("content-length") ?? "");
-  if (Number.isFinite(declared) && declared > FILE_MAX_BYTES) {
-    throw fail("file_too_large", "The file is larger than 8 MB.");
-  }
-  const text = await res.text();
-  if (text.length > FILE_MAX_BYTES) throw fail("file_too_large", "The file is larger than 8 MB.");
+  let bytes: Uint8Array | null;
   try {
-    return JSON.parse(text);
+    bytes = await readLimited(res, FILE_MAX_BYTES);
+  } catch {
+    throw fail("fetch_failed", "We couldn't read the file from its link.");
+  }
+  if (!bytes) throw fail("file_too_large", "The file is larger than 8 MB.");
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     throw fail("invalid_file", "The file at that link isn't JSON.");
   }
+}
+
+/** A client's agents (test copies aside) at their live versions, for the handoff checks. */
+async function liveAgentsOf(tx: Tx, clientId: string) {
+  const rows = await tx
+    .select({ slug: agent.slug, name: agent.name, bundle: agentVersion.bundle })
+    .from(agent)
+    .leftJoin(agentVersion, eq(agentVersion.id, agent.liveVersionId))
+    .where(and(eq(agent.tenantId, clientId), eq(agent.kind, "client"), eq(agent.testCopy, false)));
+  return rows.map((r) => ({ slug: r.slug, name: r.name, bundle: r.bundle ?? null }));
 }
 
 /** The pinned `custom:` references of `bundle` that are Loop versions still drafts here. */
 async function draftLoopRefs(tx: Tx, p: Plan, bundle: AgentBundle): Promise<string[]> {
   const out: string[] = [];
   for (const ref of customSkillRefs(bundle)) {
-    const { id, version } = parseSkillRef(ref);
-    if (version === null) continue;
-    const slug = id.slice("custom:".length);
-    const s =
-      (p.tenantId ? await skillRowsBySlug(tx, p.tenantId, slug) : undefined) ??
-      (await skillRowsBySlug(tx, null, slug));
-    if (!s) continue;
-    const [v] = await tx
-      .select({ status: skillVersion.status, definition: skillVersion.definition })
-      .from(skillVersion)
-      .where(and(eq(skillVersion.skillId, s.id), eq(skillVersion.version, version)));
-    if (v?.status === "draft" && isLoopSkill(v.definition)) out.push(ref);
+    const found = await pinnedSkill(tx, p.tenantId, ref);
+    if (found?.v.status === "draft" && isLoopSkill(found.v.definition)) out.push(ref);
   }
   return out;
 }
@@ -569,9 +644,19 @@ function needsOf(ctx: Ctx, file: AgentCopyFile): CopyNeeds {
   return importNeeds(file, { tools, connectors });
 }
 
-async function importFile(ctx: Ctx) {
+/**
+ * The import: the file read first (a link fetched outside any transaction), then every check and
+ * write in one transaction, so a refusal thrown after skills were made rolls them back too.
+ */
+async function importRoute(ctx: LongHandlerCtx<typeof routes.opsAgentImport>) {
+  thisEnvironment(ctx.services.env);
+  const raw = await fileFrom(ctx);
+  return ctx.inTx((scoped) => importFile({ ...ctx, ...scoped }, raw));
+}
+
+async function importFile(ctx: Ctx, raw: unknown) {
   const { tx, services, session } = ctx;
-  const read = await readCopyFile(await fileFrom(ctx));
+  const read = await readCopyFile(raw);
   if (!read.file) throw refuse(read.refusals);
   const file = read.file;
 
@@ -672,14 +757,7 @@ async function importFile(ctx: Ctx) {
     const incoming = plans
       .filter((p) => p.kind === "client")
       .map((p) => ({ slug: p.entry.slug, name: p.entry.name, bundle: p.bundle as AgentBundle }));
-    const rows = await tx
-      .select({ slug: agent.slug, name: agent.name, bundle: agentVersion.bundle })
-      .from(agent)
-      .leftJoin(agentVersion, eq(agentVersion.id, agent.liveVersionId))
-      .where(
-        and(eq(agent.tenantId, clientId), eq(agent.kind, "client"), eq(agent.testCopy, false)),
-      );
-    const hereAgents = rows.map((r) => ({ slug: r.slug, name: r.name, bundle: r.bundle ?? null }));
+    const hereAgents = await liveAgentsOf(tx, clientId);
     refusals.push(...checkDownstream({ incoming, here: hereAgents }));
     refusals.push(...checkUpstream({ incoming, here: hereAgents }));
   }
@@ -880,22 +958,40 @@ async function publishLoops(tx: Tx, row: AgentRow, bundle: AgentBundle): Promise
       if (step.kind === "loop" && step.skill) refs.push(step.skill);
     });
     for (const ref of refs) {
-      const { id, version } = parseSkillRef(ref);
-      if (!id.startsWith("custom:") || version === null) continue;
-      const slug = id.slice("custom:".length);
-      const s =
-        (row.tenantId ? await skillRowsBySlug(tx, row.tenantId, slug) : undefined) ??
-        (await skillRowsBySlug(tx, null, slug));
-      if (!s) continue;
-      const [v] = await tx
-        .select()
-        .from(skillVersion)
-        .where(and(eq(skillVersion.skillId, s.id), eq(skillVersion.version, version)));
-      if (v?.status !== "draft" || !isLoopSkill(v.definition)) continue;
-      await assertLoopTestsPass(tx, s, v.id);
-      await publishSkill(tx, { skillId: s.id, versionId: v.id });
+      const found = await pinnedSkill(tx, row.tenantId, ref);
+      if (found?.v.status !== "draft" || !isLoopSkill(found.v.definition)) continue;
+      // Review S5: a client agent's import never makes a shared skill's version live.
+      if (row.tenantId !== null && found.row.tenantId !== row.tenantId) {
+        throw new HttpError(
+          409,
+          "shared_skill_differs",
+          `${row.name} uses ${ref}, a shared skill's draft here: send it up through its template.`,
+        );
+      }
+      await assertLoopTestsPass(tx, found.row, found.v.id);
+      await publishSkill(tx, { skillId: found.row.id, versionId: found.v.id });
     }
   }
+}
+
+/**
+ * Handoffs both ways (§4), for each client the drafts belong to: the drafts against that client's
+ * agents as they are live now, which may have changed since the import.
+ */
+async function handoffRefusals(
+  tx: Tx,
+  pending: readonly { row: AgentRow; v: AgentVersionRow }[],
+): Promise<CopyRefusal[]> {
+  const out: CopyRefusal[] = [];
+  const clients = new Set(pending.map((p) => p.row.tenantId).filter((t) => t !== null));
+  for (const clientId of clients) {
+    const mine = pending.filter((p) => p.row.tenantId === clientId && p.row.kind === "client");
+    const incoming = mine.map((p) => ({ slug: p.row.slug, name: p.row.name, bundle: p.v.bundle }));
+    const hereAgents = await liveAgentsOf(tx, clientId);
+    out.push(...checkDownstream({ incoming, here: hereAgents }));
+    out.push(...checkUpstream({ incoming, here: hereAgents }));
+  }
+  return out;
 }
 
 async function publishGroup(ctx: PublishCtx) {
@@ -918,8 +1014,30 @@ async function publishGroup(ctx: PublishCtx) {
         `v${v.version} of ${row.name} isn't a draft an import made`,
       );
     }
+    // DECISION (review S4): the operator who imported publishes the group; another operator
+    // imports it again (the import is cheap and shows what it changes).
+    if (v.authorId !== session.user.id) {
+      throw new HttpError(
+        403,
+        "not_your_import",
+        `v${v.version} of ${row.name} was imported by someone else: import it again to publish it`,
+      );
+    }
+    // Review S2: a merged draft was made on the live version; if another went live since, what
+    // it merged is stale. A new agent's first version has no parent, and nothing live yet.
+    // DECISION: a draft merged onto an agent never published here (no live version) still
+    // publishes, as there is nothing live it could have missed.
+    if (row.liveVersionId !== null && row.liveVersionId !== v.parentVersionId) {
+      throw new HttpError(
+        409,
+        "reimport",
+        `${row.name} has had another version go live since v${v.version} was imported: import it again`,
+      );
+    }
     pending.push({ row, v });
   }
+  const refusals = await handoffRefusals(tx, pending);
+  if (refusals.length > 0) throw refuse(refusals);
   for (const { row, v } of pending) await publishLoops(tx, row, v.bundle);
   // Agents sent together are published together (§4): one transaction, each its own new version.
   // A draft that hands off to a step only its partner's draft has validates once that partner is
@@ -944,6 +1062,7 @@ async function publishGroup(ctx: PublishCtx) {
     if (next.length === left.length) throw last;
     left = next;
   }
+  const clientOf = new Map(pending.map((p) => [p.row.id, p.row.tenantId]));
   await auditInTx(tx, null, {
     tenantId: pending.find((p) => p.row.tenantId)?.row.tenantId ?? null,
     actorKind: "user",
@@ -951,7 +1070,10 @@ async function publishGroup(ctx: PublishCtx) {
     action: "agent.import.publish",
     outcome: "ok",
     target: Object.fromEntries(
-      done.map((v) => [`agent:${v.agentId}`, `v${v.version} ${v.id} ${v.bundleHash}`]),
+      done.map((v) => [
+        `agent:${v.agentId}`,
+        `v${v.version} ${v.id} ${v.bundleHash} client ${clientOf.get(v.agentId) ?? "template"}`,
+      ]),
     ),
   });
   return { versions: done.map(versionSummary) };
@@ -981,6 +1103,6 @@ async function publishOne(ctx: PublishCtx, row: AgentRow, v: AgentVersionRow) {
 }
 
 export function opsAgentImportRoutes(app: Hono<AppEnv>): void {
-  mount(app, routes.opsAgentImport, importFile);
+  mountLong(app, routes.opsAgentImport, importRoute);
   mount(app, routes.opsAgentImportPublish, publishGroup);
 }

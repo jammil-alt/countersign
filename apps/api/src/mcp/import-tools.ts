@@ -21,10 +21,10 @@ const agentImport: Tool<OpsToolCtx> = {
   name: "agent_import",
   title: "Import agents sent up from the other environment",
   description:
-    "Land a send-up file (from agent_export on the other Mezonas environment) here as drafts: an agent that came from one here is merged into it as a new draft (settings changed here kept, approvals never looser than live), a new one becomes a new agent whose first version is the draft. The live versions keep running. Give the export's download link as url, and client for client agents new here. Refused, changing nothing, when anything it needs isn't here, a definition doesn't validate, a handoff wouldn't land, or the client is in HIPAA mode; the answer lists each problem. The same setting changed on both sides comes back as conflicts: call again with resolutions (by agent slug, each {path, choice: ours|theirs|base}). Then publish the drafts together with ops_call on opsAgentImportPublish (versions: each agentId and versionId from this answer).",
+    "Land a send-up file (from agent_export on the other Mezonas environment) here as drafts: an agent that came from one here is merged into it as a new draft (settings changed here kept, approvals never looser than live), a new one becomes a new agent whose first version is the draft. The live versions keep running. Give the export's download link as url, and client for any client agent (they land, new or merged, in that client only; templates need none). Refused, changing nothing, when anything it needs isn't here, a definition doesn't validate, a handoff wouldn't land, or the client is in HIPAA mode; the answer lists each problem. The same setting changed on both sides comes back as conflicts: call again with resolutions (by agent slug, each {path, choice: ours|theirs|base}). Then publish the drafts together with ops_call on opsAgentImportPublish (versions: each agentId and versionId from this answer).",
   input: z.strictObject({
     url: z.url().max(4000).describe("The export's download link (agent_export's downloadUrl)"),
-    client: Id.optional().describe("The client new client agents land in"),
+    client: Id.optional().describe("The client the file's client agents land in, new or merged"),
     resolutions: z
       .record(
         z.string(),

@@ -638,6 +638,19 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
     // The rules and the AI written in this version's steps were saved as drafts and pinned in its
     // skills; the version going live makes exactly those versions live (stream F).
     const pinning = await getVersion(ctx.tx, ctx.params.vid);
+    // Sending up (environments plan §6): an import's drafts go live together, through the group
+    // publish, which checks the handoffs between them and their Loops' test sets.
+    if (
+      pinning.agentId === row.id &&
+      pinning.status === "draft" &&
+      pinning.authorType === "import"
+    ) {
+      throw new HttpError(
+        409,
+        "import_draft",
+        `v${pinning.version} came with an import: publish it with the rest of that import (POST /api/ops/agents/import/publish)`,
+      );
+    }
     if (pinning.agentId === row.id) {
       await publishStepSkills(ctx.tx, {
         agentId: row.id,
