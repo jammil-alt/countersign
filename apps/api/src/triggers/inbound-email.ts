@@ -463,7 +463,7 @@ export async function receiveAgentEmail(
         tx,
         tenantId,
         {
-          name: proven,
+          name: headers.headers.fromName || proven,
           email: proven,
           consent: { basis: "relationship", source: `emailed ${agentName}` },
         },
@@ -532,6 +532,8 @@ export async function receiveAgentEmail(
       rawRecordId: storedId,
       documents,
       now,
+      // The intake took it (not a People filter): the router doesn't ask the filters again.
+      admittedByIntake: admitted === true,
     });
     if (ev) events.push(ev);
     const confirm = accepting.find((t) => t.on.reply)?.on.reply?.confirm;
