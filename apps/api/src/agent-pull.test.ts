@@ -328,7 +328,7 @@ describe.skipIf(!h)("agent pull (pull down)", () => {
       url: "https://app.mezonas.com/redirect.json",
     });
     expect(res.status).toBe(422);
-    expect(JSON.stringify(j(res.json).error.details.refusals)).toContain("redirects");
+    expect(JSON.stringify(j(res.json).error.details.refusals)).toContain("somewhere else");
   });
 
   it("never writes a shared skill: a hash staging lacks lands as the stand-in's own", async () => {

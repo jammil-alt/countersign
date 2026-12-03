@@ -52,6 +52,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
+import { environmentOf } from "../environment";
 import { type AppEnv, type HandlerCtx, HttpError, mountLong } from "../http";
 import { createContact } from "../messaging/contacts";
 import {
@@ -73,10 +74,9 @@ type Ctx = HandlerCtx<typeof routes.opsAgentPull>;
 /** What a pull writes in a version's change note, and what "changes since the last pull" counts from. */
 const PULLED = "Pulled from ";
 
-// DECISION: only production is production (as the export has it); a local or test Worker plays
-// staging. TODO(E3a review): use `environmentOf` (apps/api/src/environment.ts) once it lands.
+// DECISION: a development Worker (local, tests) plays staging for a pull; only production refuses.
 const isProduction = (env: { ENVIRONMENT?: string | undefined }) =>
-  env.ENVIRONMENT?.trim().toLowerCase() === "production";
+  environmentOf(env) === "production";
 
 /** The persona for one role: made once in the stand-in, found again by its note. */
 async function personaFor(ctx: Ctx, tenantId: string, role: string) {

@@ -15,6 +15,9 @@
 // - the merge: a draft on the agent it came from, keeping a setting changed here meanwhile; the
 //   same field changed on both sides comes back as a conflict, and imports once resolved
 // - approvals never loosen: a step looser than live is set back, a new step starts required
+// - only in the client named: an origin in another client, or a client agent with no client
+//   named, is refused; skills made before a later refusal are rolled back
+// - a merged draft publishes only on the live version it was made on, and never alone
 // - operator-only: a client admin is refused, an operator who doesn't serve the client sees nothing
 
 import { createQboConnector, type FetchLike, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
@@ -50,12 +53,16 @@ import {
 
 /** What the fake export link serves. */
 const served: { body: string } = { body: "" };
-const fetch: FetchLike = async (url) => ({
-  status: url.startsWith("https://staging.mezonas.com/") ? 200 : 404,
-  ok: url.startsWith("https://staging.mezonas.com/"),
-  headers: { get: () => null },
-  text: async () => served.body,
-});
+// Real Responses (a byte stream, as a Worker's fetch hands back), typed as the narrow FetchLike.
+const fetch = (async (url: string, init?: { redirect?: string }) => {
+  // A link that moved: a Worker's fetch with redirect "manual" hands the 3xx back.
+  if (url.startsWith("https://staging.mezonas.com/moved")) {
+    expect(init?.redirect).toBe("manual");
+    return new Response(null, { status: 302, headers: { location: "https://example.com/" } });
+  }
+  const here = url.startsWith("https://staging.mezonas.com/");
+  return new Response(here ? served.body : "", { status: here ? 200 : 404 });
+}) as unknown as FetchLike;
 
 const qbo = fakeQbo();
 const h = await createApiHarness({
@@ -355,6 +362,17 @@ describe.skipIf(!h)("agent import (send up)", () => {
       { url: "https://example.com/file.json", clientId: H.A.tenantId },
       "url_not_allowed",
     );
+    // A redirect is never followed, even to a Mezonas link.
+    await refused(
+      { url: "https://staging.mezonas.com/moved", clientId: H.A.tenantId },
+      "fetch_failed",
+    );
+    // Larger than 8 MB, counted in bytes (a 3-byte character each).
+    served.body = "€".repeat(3 * 1024 * 1024);
+    await refused(
+      { url: "https://staging.mezonas.com/api/ops/agent-files/big", clientId: H.A.tenantId },
+      "file_too_large",
+    );
   });
 
   it("refuses, changing nothing: the file, needs and the validator", async () => {
@@ -461,6 +479,7 @@ describe.skipIf(!h)("agent import (send up)", () => {
             versionId: receiver.versionId,
           }),
         ]),
+        clientId: H.B.tenantId,
       },
       "handoff_step_missing",
     );
@@ -493,7 +512,7 @@ describe.skipIf(!h)("agent import (send up)", () => {
     ]);
     const file = await fileOf([await entry("receiver", draft, origin)]);
     const before = await rows();
-    const res = await importFile({ file });
+    const res = await importFile({ file, clientId: H.B.tenantId });
     expect(res.status, JSON.stringify(res.json)).toBe(409);
     expect(j(res.json).error.code).toBe("import_conflicts");
     const conflicts = j(res.json).error.details.agents[0].conflicts;
@@ -502,6 +521,7 @@ describe.skipIf(!h)("agent import (send up)", () => {
 
     const resolved = await ok("POST", "/api/ops/agents/import", {
       file,
+      clientId: H.B.tenantId,
       resolutions: {
         receiver: conflicts.map((c: { path: string }) => ({ path: c.path, choice: "theirs" })),
       },
@@ -539,6 +559,7 @@ describe.skipIf(!h)("agent import (send up)", () => {
           versionId: row?.liveVersionId as string,
         }),
       ]),
+      clientId: H.B.tenantId,
     });
     const a = res.agents[0];
     const [v] = await H.t.db.select().from(agentVersion).where(eq(agentVersion.id, a.version.id));
@@ -601,6 +622,71 @@ describe.skipIf(!h)("agent import (send up)", () => {
     expect(j(res.json).error.code).toBe("tests_failing");
     const [row] = await H.t.db.select().from(agent).where(eq(agent.id, a.agentId));
     expect(row?.liveVersionId).toBeNull();
+  });
+
+  it("merges only in the client named: another client's agent, or none named, is refused", async () => {
+    const [row] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
+    const file = await fileOf([
+      await entry("receiver", small("Receiver", [update("take")]), {
+        environment: "production",
+        agentId: receiver.agentId,
+        versionId: row?.liveVersionId as string,
+      }),
+    ]);
+    await refused({ file, clientId: H.A.tenantId }, "origin_other_client");
+    await refused({ file }, "client_required");
+    const [after] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
+    expect(after?.origin).toEqual(row?.origin);
+  });
+
+  it("rolls back the skills it made when a later check refuses", async () => {
+    const lost = small("Lost", [handoff("pass", "nobody", "x")]);
+    j(lost).definition.skills = [{ skill: "custom:lost-helper@1", settings: {} }];
+    // refused() checks that agents, versions, skills and skill versions are all as they were.
+    const list = await refused(
+      { file: await fileOf([await entry("lost", lost)]), clientId: H.A.tenantId },
+      "handoff_agent_missing",
+    );
+    // The skill itself was fine (so it was made, then rolled back).
+    expect(list.map((r: { code: string }) => r.code)).toEqual(["handoff_agent_missing"]);
+  });
+
+  it("publishes a merged draft only on the live version it was made on, and only as a group", async () => {
+    const [row] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
+    const out = await ok("POST", "/api/ops/agents/import", {
+      file: await fileOf([
+        await entry("receiver", small("Receiver", [update("take"), update("later")]), {
+          environment: "production",
+          agentId: receiver.agentId,
+          versionId: row?.liveVersionId as string,
+        }),
+      ]),
+      clientId: H.B.tenantId,
+    });
+    const draft = out.agents[0].version;
+    // The single publish leaves an import's draft to the group publish.
+    const single = await post(
+      `/api/ops/agents/${receiver.agentId}/versions/${draft.id}/publish`,
+      {},
+    );
+    expect(single.status, JSON.stringify(single.json)).toBe(409);
+    expect(j(single.json).error.code).toBe("import_draft");
+    // Another version goes live here meanwhile: the draft is stale, and is imported again.
+    const live = await ok("GET", `/api/ops/agents/${receiver.agentId}`);
+    const here = cloneJson(live.latest.bundle);
+    here.workflows[0].workflow.steps[0].purpose = "Changed again here";
+    const saved = await ok("POST", `/api/ops/agents/${receiver.agentId}/versions`, {
+      bundle: here,
+      parentVersionId: live.latest.id,
+    });
+    await ok("POST", `/api/ops/agents/${receiver.agentId}/versions/${saved.version.id}/publish`);
+    const res = await post("/api/ops/agents/import/publish", {
+      versions: [{ agentId: receiver.agentId, versionId: draft.id }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(409);
+    expect(j(res.json).error.code).toBe("reimport");
+    const [after] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
+    expect(after?.liveVersionId).toBe(saved.version.id);
   });
 
   it("is operator-only, and scoped to the clients the operator serves", async () => {
