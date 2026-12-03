@@ -192,17 +192,42 @@ describe("the billing summary for whoever sent the invoice", () => {
         },
       ],
       st,
+      [
+        {
+          item: { ...wo("TWIN-1", "repair"), allowed: "300.00" },
+          reason: "2 rows at the site are model MX8800",
+          candidates: [
+            { rowNo: 7, row: asset("B1", "None") },
+            { rowNo: 8, row: asset("B2", "None") },
+          ],
+        },
+        {
+          item: { ...wo("NOWHERE", "repair"), allowed: "250.00" },
+          reason: "no row is at 1 Nowhere St",
+          candidates: [],
+        },
+      ],
     );
     const s = billingSummary(r);
     expect(s.billed).toBe("1010.00");
     expect(s.notBillableCost).toBe("600.00");
     expect(s.notBillableWorkOrders).toBe(2);
-    expect(s.text).toContain("Bills to create: 2 customers, $1,010.00 in all");
+    expect(s.text).toContain("Bills to create now: 2 customers, $1,010.00 in all");
     expect(s.text).toContain("- Old Harbor Federal Credit Union (C1001): $505.00, 1 work order");
     expect(s.text).toContain("- Peak Fresh Grocers (C2002): $505.00, 1 work order");
+    // How the invoice adds up: every work order's cost, billed, covered, or not billed yet.
+    expect(s.text).toContain("Our cost from the vendor: $1,750.00 for 6 work orders");
     expect(s.text).toContain(
-      "Not billable: 2 work orders covered by the customer's plan, costing $600.00.",
+      "- Billed now: 2 work orders. Cost $600.00 + markup $210.00 + service fees $200.00 = $1,010.00",
     );
+    expect(s.text).toContain(
+      "- Covered by the customer's plan: 2 work orders, costing $600.00. Not billable",
+    );
+    expect(s.text).toContain("- Waiting on which ATM: 1 work order, costing $300.00.");
+    expect(s.text).toContain("- Held for a person: 1 work order, costing $250.00.");
+    expect(s.text).toContain("We've asked the vendor which ATM it serviced");
+    expect(s.text).toContain("- TWIN-1, 2026-10-05");
+    expect(s.text).toContain("- NOWHERE: no row is at 1 Nowhere St");
   });
 
   it("formats dollars with separators, without floats", () => {
