@@ -2,7 +2,7 @@
 // browser's sign-in and its second step, codes in memory) and a fake AuthKit (Claude's tokens):
 // off without the step; on, Claude connects but each tool call is refused with a link until the
 // person, signed in past the step, approves it; the link is the person's own, kept as an HMAC,
-// replaced on each refusal and good for 30 minutes; the approval is tied to the AuthKit session;
+// given to every refused call while it waits and good for 30 minutes; the approval is tied to the AuthKit session;
 // a client's link opens the portal; set up wrongly, it fails closed.
 
 import type { WorkOSAuthentication, WorkOSClient } from "@countersign/auth";
@@ -300,19 +300,37 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     expect(rows[0]?.codeHash).not.toContain(firstCode);
   });
 
-  it("gives a new link on each refused call; the old one matches nothing", async () => {
-    const again = await whoami(await token(WORKOS_IDS.operator));
-    expect(again.code).not.toBe(firstCode);
-    const old = await request(operator, "GET", `/api/auth/claude-connections/${firstCode}`);
-    expect(old.status).toBe(404);
-    firstCode = again.code;
-    firstConfirm = again.confirm;
+  it("gives the same link to every call while it waits, even calls sent at once", async () => {
+    const bearer = await token(WORKOS_IDS.operator);
+    const again = await whoami(bearer);
+    expect(again.code).toBe(firstCode);
+    expect(again.confirm).toBe(firstConfirm);
+    // Claude often calls several tools at once: each is told the same link and code.
+    const atOnce = await Promise.all(Array.from({ length: 4 }, () => whoami(bearer)));
+    expect(new Set(atOnce.map((r) => r.code))).toEqual(new Set([firstCode]));
+    expect(new Set(atOnce.map((r) => r.confirm))).toEqual(new Set([firstConfirm]));
+    const seen = await request(operator, "GET", `/api/auth/claude-connections/${firstCode}`);
+    expect(seen.status).toBe(200);
+    expect(seen.json.status).toBe("waiting");
     // Still one row for the session.
     const rows = await H.t.db
       .select()
       .from(mcpSessionApproval)
       .where(eq(mcpSessionApproval.workosSessionId, "authkit_1"));
     expect(rows).toHaveLength(1);
+  });
+
+  it("gives a new link once the last is past its 30 minutes; the old one matches nothing", async () => {
+    const bearer = await token(WORKOS_IDS.operator, "authkit_renew");
+    const first = await whoami(bearer);
+    await H.t.db
+      .update(mcpSessionApproval)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(mcpSessionApproval.workosSessionId, "authkit_renew"));
+    const next = await whoami(bearer);
+    expect(next.code).not.toBe(first.code);
+    const old = await request(operator, "GET", `/api/auth/claude-connections/${first.code}`);
+    expect(old.status).toBe(404);
   });
 
   it("can't be read or approved from a browser that hasn't passed the step", async () => {
