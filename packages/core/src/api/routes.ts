@@ -1813,6 +1813,10 @@ export const opsRoutes = {
       version: ApiId.optional(),
       /** Agent ids (comma-separated) of the group to send; the rest are left out of the file. */
       only: z.string().max(2000).optional(),
+      /** 1: every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.enum(["1"]).optional(),
+      /** 1: answer with the whole file (the web's download button) instead of a link to it. */
+      inline: z.enum(["1"]).optional(),
     }),
     response: z.record(z.string(), z.unknown()),
   }),

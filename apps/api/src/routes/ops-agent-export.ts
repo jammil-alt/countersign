@@ -11,11 +11,12 @@ import {
   listTemplates,
   parseVersionBundle,
   resolveCustomSkill,
+  untestedLoopReason,
 } from "@countersign/agents";
 import {
   AGENT_COPY_FORMAT,
   type AgentBundle,
-  type AgentCopyFile,
+  agentLinks,
   type BundleNeeds,
   bundleBrowserScripts,
   bundleHash,
@@ -34,23 +35,38 @@ import {
   readCopyFile,
   routes,
   type SkillDefinition,
+  uuidv7,
 } from "@countersign/core";
 import { browserScript, browserScriptVersion, tenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
 import { type AppEnv, auditActor, HttpError, mount, notFound } from "../http";
+import { scrubSecrets } from "../mcp/output";
 import { deployedSha } from "../ready";
+import { signerFor } from "../storage";
 import { agentInScope } from "./ops-lineage";
 
-/** Where this Worker runs, as `AgentOrigin.environment` names it. */
-export const thisEnvironment = (env: { ENVIRONMENT?: string | undefined }): string =>
-  env.ENVIRONMENT?.trim().toLowerCase() || "development";
+/**
+ * Where this Worker runs, as `AgentOrigin.environment` names it.
+ * DECISION: only production is production; a local or test Worker counts as staging.
+ */
+export const thisEnvironment = (env: {
+  ENVIRONMENT?: string | undefined;
+}): "staging" | "production" =>
+  env.ENVIRONMENT?.trim().toLowerCase() === "production" ? "production" : "staging";
 
 export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsAgentExport, async (ctx) => {
     const { tx, services, session } = ctx;
     const chosen = await agentInScope(ctx, ctx.params.id);
+    if (chosen.testCopy) {
+      throw new HttpError(
+        422,
+        "test_copy",
+        "A template's test copy isn't sent; send the template.",
+      );
+    }
 
     // HIPAA mode: a client's agents don't leave through a connector or a file (§6).
     if (chosen.tenantId) {
@@ -69,12 +85,22 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
     const rows = chosen.tenantId
       ? await listClientAgents(tx, chosen.tenantId)
       : await listTemplates(tx);
-    const all = rows.some((r) => r.id === chosen.id) ? rows : [chosen, ...rows];
+    // DECISION: a template's test copy is made and kept by its own template here; it is no part of
+    // a group.
+    const all = (rows.some((r) => r.id === chosen.id) ? rows : [chosen, ...rows]).filter(
+      (r) => !r.testCopy,
+    );
     const versionOf = new Map<string, Awaited<ReturnType<typeof getVersion>>>();
     const members: CopyAgent[] = [];
     for (const r of all) {
+      // DECISION: live by default; `drafts=1` reads every member at its newest version, a draft
+      // ahead of live included (each entry's `versionId` says which).
       const versionId =
-        r.id === chosen.id && ctx.query.version ? ctx.query.version : r.liveVersionId;
+        r.id === chosen.id && ctx.query.version
+          ? ctx.query.version
+          : ctx.query.drafts
+            ? null
+            : r.liveVersionId;
       let v = versionId ? await getVersion(tx, versionId) : null;
       if (v && v.agentId !== r.id) throw notFound("version");
       if (!v) {
@@ -118,6 +144,22 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       if (group.length === 0) throw new HttpError(422, "nothing_to_send", "No agent to send.");
     }
 
+    // A hand-off to a workflow that is switched off would stop the run there: refused here.
+    for (const g of group) {
+      for (const link of g.bundle ? agentLinks(g.bundle) : []) {
+        if (link.kind !== "handoff_step" && link.kind !== "handoff_output") continue;
+        const target = members.find((m) => m.slug === link.agent)?.bundle;
+        const wf = target?.workflows.find((w) => w.slug === link.toWorkflow);
+        if (wf && !wf.enabled) {
+          throw new HttpError(
+            422,
+            "handoff_target_disabled",
+            `${g.slug} hands off to ${link.agent}'s workflow ${link.toWorkflow}, which is switched off.`,
+          );
+        }
+      }
+    }
+
     const environment = thisEnvironment(services.env);
     const agentEntries: CopyAgentEntry[] = [];
     const skills = new Map<string, CopySkillVersion>();
@@ -137,18 +179,28 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
         slug: row.slug,
         name: row.name,
         kind: row.kind === "template" ? "template" : "client",
+        templateId: row.templateId ?? null,
         versionId: v.id,
         // As the version stores it: the hash is over exactly this.
         bundle: v.bundle as AgentBundle,
         bundleHash: await bundleHash(v.bundle),
-        origin: row.origin ?? { environment, agentId: row.id, versionId: v.id },
+        origin: (row.origin as CopyAgentEntry["origin"]) ?? {
+          environment,
+          agentId: row.id,
+          versionId: v.id,
+        },
       });
 
       for (const ref of customSkillRefs(bundle)) {
         const { id } = parseSkillRef(ref);
         const resolved = await resolveCustomSkill(tx, { tenantId: row.tenantId, ref });
         if (!resolved?.version) {
-          throw new HttpError(422, "skill_missing", `${row.name} uses ${ref}, which isn't here.`);
+          const untested = await untestedLoopReason(tx, { tenantId: row.tenantId, ref });
+          throw new HttpError(
+            422,
+            "skill_missing",
+            untested ?? `${row.name} uses ${ref}, which isn't here.`,
+          );
         }
         skillDefs[ref] = resolved.definition;
         const key = `${id}@${resolved.version}`;
@@ -225,9 +277,35 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       );
     }
 
-    // DECISION: the audit row names each agent with its version and the start of its hash (ids and
-    // hashes only, never bodies); the row's target holds up to 50 strings of 200 characters.
-    const target: Record<string, string> = { environment, count: String(agentEntries.length) };
+    // DECISION: the file is stored in object storage (under the client's own prefix, so retention
+    // deletes it with the rest; templates' under `agent-copy/templates/`) and answered as a link,
+    // so it never passes through a model or `scrubSecrets`. The whole file comes back only with
+    // `inline=1` (the web's download button).
+    const fileId = uuidv7();
+    const bytes = new TextEncoder().encode(JSON.stringify(file));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const key = chosen.tenantId
+      ? `tenants/${chosen.tenantId.toLowerCase()}/agent-copy/${fileId}.json`
+      : `agent-copy/templates/${fileId}.json`;
+    const filename = `mezonas-${thisEnvironment(services.env)}-${chosen.slug}.json`;
+    await services.deps.objects(services.env).put(key, bytes, { contentType: "application/json" });
+    const ttl = 15 * 60;
+    const downloadUrl = await signerFor(
+      services.env,
+      new URL(ctx.c.req.url).origin,
+      () => filename,
+    ).signedGetUrl(key, { expiresInSeconds: ttl });
+
+    // Fields the model-facing tools would blank (`scrubSecrets`): named, so the person knows.
+    const warnings = scrubbedFields(file, scrubSecrets(file));
+
+    // The audit row names each agent with its version and the start of its hash (ids and hashes).
+    const target: Record<string, string> = {
+      environment,
+      count: String(agentEntries.length),
+      file: fileId,
+    };
     for (const a of agentEntries) {
       target[a.agentId] = `${a.versionId} ${a.bundleHash.slice(0, 16)}`;
     }
@@ -239,6 +317,37 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       httpStatus: 200,
       target,
     });
-    return file as AgentCopyFile as unknown as Record<string, unknown>;
+    if (ctx.query.inline) return file;
+    return {
+      fileId,
+      hash,
+      downloadUrl,
+      expiresAt: new Date(Date.now() + ttl * 1000).toISOString(),
+      agents: agentEntries.map((a) => ({
+        agentId: a.agentId,
+        slug: a.slug,
+        name: a.name,
+        versionId: a.versionId,
+        bundleHash: a.bundleHash,
+      })),
+      warnings,
+    };
   });
+}
+
+/** The paths where `scrubbed` differs from `original` (a secret-named field was blanked). */
+function scrubbedFields(original: unknown, scrubbed: unknown, path = "", out: string[] = []) {
+  if (out.length >= 10) return out;
+  if (Array.isArray(original) && Array.isArray(scrubbed)) {
+    original.forEach((v, i) => {
+      scrubbedFields(v, scrubbed[i], `${path}[${i}]`, out);
+    });
+  } else if (original && scrubbed && typeof original === "object" && typeof scrubbed === "object") {
+    for (const [k, v] of Object.entries(original)) {
+      scrubbedFields(v, (scrubbed as Record<string, unknown>)[k], path ? `${path}.${k}` : k, out);
+    }
+  } else if (JSON.stringify(original) !== JSON.stringify(scrubbed)) {
+    out.push(path);
+  }
+  return out;
 }

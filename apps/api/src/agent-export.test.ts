@@ -2,7 +2,7 @@
 // and the `agent_export` tool. The Sandbox's AP agents (fixtures/agent-copy) are seeded into a
 // client; the file is read back with core's `readCopyFile`.
 
-import { createClientAgent } from "@countersign/agents";
+import { createClientAgent, createTemplate, createVersion } from "@countersign/agents";
 import {
   type AgentBundle,
   bundleHash,
@@ -133,8 +133,13 @@ describe.skipIf(!h)("agent export", () => {
     return out;
   }
 
+  /** The whole file (`inline=1`), unless the query says otherwise. */
   const get = (agentId: string, qs = "", who: string | null = OPERATOR) =>
-    H.call(who, "GET", `/api/ops/agents/${agentId}/export${qs}`);
+    H.call(
+      who,
+      "GET",
+      `/api/ops/agents/${agentId}/export${qs ? `${qs}&` : "?"}${qs.includes("inline") ? "" : "inline=1"}`,
+    );
 
   it("seeds the Sandbox group", async () => {
     Object.assign(ids, await seed(H.A.tenantId));
@@ -151,7 +156,7 @@ describe.skipIf(!h)("agent export", () => {
       expect(read.refusals).toEqual([]);
       const file = read.file;
       if (!file) throw new Error("no file");
-      expect(file.source.environment).toBe("development");
+      expect(file.source.environment).toBe("staging");
       expect(file.needs.release).toBe("abc1234def");
       expect(file.agents[0]?.agentId).toBe(id);
       // Hashes match the stored versions and the bundles as exported.
@@ -163,7 +168,7 @@ describe.skipIf(!h)("agent export", () => {
         expect(a.bundleHash).toBe(v?.bundleHash);
         expect(await bundleHash(a.bundle)).toBe(a.bundleHash);
         expect(a.origin).toEqual({
-          environment: "development",
+          environment: "staging",
           agentId: a.agentId,
           versionId: a.versionId,
         });
@@ -235,5 +240,85 @@ describe.skipIf(!h)("agent export", () => {
     const res = await get((other as Record<string, string>)["ap-invoice-booking"] as string);
     expect(res.status).toBe(409);
     expect(j(res.json).error.code).toBe("hipaa");
+  });
+
+  it("answers a stored file's link and summary, not the file, unless inline", async () => {
+    const id = ids["ap-invoice-booking"] as string;
+    const res = await H.call(OPERATOR, "GET", `/api/ops/agents/${id}/export`);
+    expect(res.status).toBe(200);
+    const out = j(res.json);
+    expect(out.bundle).toBeUndefined();
+    expect(out.agents.length).toBeGreaterThan(1);
+    const file = await H.app.request(new URL(out.downloadUrl).pathname, {}, H.env);
+    const read = await readCopyFile(JSON.parse(await file.text()));
+    expect(read.refusals).toEqual([]);
+  });
+
+  it("sends drafts ahead of live only with drafts=1", async () => {
+    const id = ids["ap-invoice-booking"] as string;
+    const [row] = await H.t.db.select().from(agent).where(eq(agent.id, id));
+    const live = row?.liveVersionId as string;
+    const [lv] = await H.t.db.select().from(agentVersion).where(eq(agentVersion.id, live));
+    const bundle = structuredClone(lv?.bundle) as AgentBundle;
+    bundle.definition.identity.mission = "A changed mission for the draft";
+    const draft = await withOperator(H.db, [H.A.tenantId], (tx) =>
+      createVersion(tx, { agentId: id, bundle }),
+    );
+    const byId = (file: unknown) =>
+      Object.fromEntries(
+        j(file).agents.map((a: { agentId: string; versionId: string }) => [a.agentId, a.versionId]),
+      );
+    expect(byId((await get(id)).json)[id]).toBe(live);
+    expect(byId((await get(id, "?drafts=1")).json)[id]).toBe(draft.id);
+  });
+
+  it("refuses another agent's version with 404, and a template's test copy", async () => {
+    const id = ids["ap-invoice-booking"] as string;
+    const [other] = await H.t.db
+      .select()
+      .from(agent)
+      .where(eq(agent.id, ids["master-item-manager"] as string));
+    const res = await get(id, `?version=${other?.liveVersionId}`);
+    expect(res.status).toBe(404);
+    const copy = await withOperator(H.db, [H.A.tenantId], async (tx) => {
+      const [tpl] = await tx.select().from(agent).where(eq(agent.slug, "supervisor"));
+      const made = await createClientAgent(tx, {
+        tenantId: H.A.tenantId,
+        slug: "a-test-copy",
+        bundle: nightlyBillCatchUp.bundle,
+      });
+      await tx
+        .update(agent)
+        .set({ testCopy: true, templateId: tpl?.id ?? made.agent.id })
+        .where(eq(agent.id, made.agent.id));
+      return made;
+    });
+    const refused = await get(copy.agent.id);
+    expect(refused.status).toBe(422);
+    expect(j(refused.json).error.code).toBe("test_copy");
+  });
+
+  it("exports a template", async () => {
+    const made = await withOperator(H.db, [], async (tx) => {
+      const t = await createTemplate(tx, {
+        slug: "export-template",
+        bundle: nightlyBillCatchUp.bundle,
+        authorType: "operator",
+      });
+      await tx
+        .update(agentVersion)
+        .set({ status: "live" })
+        .where(eq(agentVersion.id, t.version.id));
+      await tx.update(agent).set({ liveVersionId: t.version.id }).where(eq(agent.id, t.agent.id));
+      return t;
+    });
+    const res = await get(made.agent.id);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const read = await readCopyFile(res.json);
+    expect(read.refusals).toEqual([]);
+    expect(read.file?.agents.map((a) => [a.slug, a.kind])).toEqual([
+      ["export-template", "template"],
+    ]);
+    expect(read.file?.agents[0]?.templateId).toBeNull();
   });
 });
