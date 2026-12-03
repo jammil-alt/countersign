@@ -103,6 +103,12 @@ Next:
   - [ ] Browser script `{text}` and examples, and `emailIntake.senders` and `permissions.approver` ids,
     can leave in a file; the pull swaps them on staging, the export doesn't strip them [code]
     (#996, #999).
+  - [ ] Import by link: a Worker fetching an export's `downloadUrl` gets 522 (staging test,
+    2026-12-03, `/mnt/project-files/environments/staging-sendup-test-2026-12-03.md`); pass the
+    file inline until the link path works (same-zone fetch, or a service binding) [code] (#997).
+  - [ ] Import refusals: no `clientId` answers `import_refused` instead of `client_required`;
+    `agent_publish`'s preview of an import draft shows no refusal until the publish itself [code]
+    (#997).
   - [ ] Pull: the stand-in is not logged in Sales (not made through `opsCreateClient`) [decision];
     browser scripts for a site with no stand-in browser login are named but not landed; a
     schedule's `off` flag is lost if its trigger is edited in the stand-in; no slow-link test of
