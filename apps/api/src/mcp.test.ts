@@ -517,7 +517,9 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_step_update",
         "agent_edit",
         "agent_publish",
+        "agent_export",
         "agent_import",
+        "agent_pull",
         "ops_routes",
         "ops_call",
         "lookup",
@@ -550,6 +552,7 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_edit",
         "agent_publish",
         "agent_import",
+        "agent_pull",
         "ops_call",
       ]);
       for (const t of tools) {

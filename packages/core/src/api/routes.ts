@@ -2010,6 +2010,53 @@ export const opsRoutes = {
     }),
     response: AgentImportResult,
   }),
+  // Environments (docs/environments-plan.md §5): a production export pulled down into the client's
+  // stand-in on staging, published there. Refusals are 422 `import_refused`; edits in the stand-in
+  // since its last pull are 409 `unsent_changes` (`details.agents`), and `force` goes ahead.
+  opsAgentPull: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/pull",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Pull a production export into that client's stand-in client on staging (made on the first pull), published there",
+    body: z.strictObject({
+      /** The export's download link (production's `agent_export` answer). */
+      url: z.url().max(4000),
+      /** Replace the stand-in's copies although they have changes made since the last pull. */
+      force: z.boolean().optional(),
+    }),
+    response: z.object({
+      client: z.object({ id: ApiId, name: z.string(), created: z.boolean() }),
+      agents: z.array(
+        z.object({
+          slug: z.string(),
+          name: z.string(),
+          agentId: ApiId,
+          versionId: ApiId.nullable(),
+          version: z.number().int().nullable(),
+          landed: z.enum(["new", "replaced", "unchanged"]),
+          stage: z.string().nullable(),
+          published: z.boolean(),
+          /** Why it stayed a draft. */
+          notPublished: z.string().nullable(),
+        }),
+      ),
+      /** Connectors the agents use that the stand-in has no connection of: add one there. */
+      missingConnections: z.array(z.string()),
+      /** The personas made for the agents' people roles. */
+      personas: z.array(z.object({ role: z.string(), contactId: ApiId, name: z.string() })),
+      swaps: z.object({
+        schedulesOff: z.number().int(),
+        emailIntake: z.number().int(),
+        approver: z.number().int(),
+        browserScripts: z.number().int(),
+      }),
+      testCases: z.number().int(),
+      /** Browser scripts the stand-in has no browser login for. */
+      skippedBrowserScripts: z.array(z.string()),
+    }),
+  }),
   opsAgentImportPublish: defineRoute({
     method: "POST",
     path: "/api/ops/agents/import/publish",

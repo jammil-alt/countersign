@@ -37,8 +37,16 @@ import {
   type SkillDefinition,
   uuidv7,
 } from "@countersign/core";
-import { browserScript, browserScriptVersion, tenant } from "@countersign/db";
-import { and, eq } from "drizzle-orm";
+import {
+  agentGrant,
+  browserScript,
+  browserScriptVersion,
+  connection,
+  type Tx,
+  tenant,
+  testCase,
+} from "@countersign/db";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
 import { type AppEnv, auditActor, HttpError, mount, notFound } from "../http";
@@ -69,8 +77,10 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
     }
 
     // HIPAA mode: a client's agents don't leave through a connector or a file (§6).
+    let clientName: string | null = null;
     if (chosen.tenantId) {
       const [t] = await tx.select().from(tenant).where(eq(tenant.id, chosen.tenantId));
+      clientName = t?.name ?? null;
       if (t && complianceOf(t.settings).hipaa) {
         throw new HttpError(
           409,
@@ -189,6 +199,16 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
           agentId: row.id,
           versionId: v.id,
         },
+        // What a pull gives its stand-in (§5): the stage, the area and the shape of the grants.
+        ...(row.tenantId
+          ? {
+              setup: {
+                stage: row.stage ?? null,
+                area: row.area ?? null,
+                grants: await grantShapes(tx, row.id),
+              },
+            }
+          : {}),
       });
 
       for (const ref of customSkillRefs(bundle)) {
@@ -266,6 +286,54 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       },
     };
 
+    // A client's agents carry who they are for and its approval matrix, and the cases runs made.
+    if (chosen.tenantId && clientName) {
+      const conns = await tx
+        .select({ connector: connection.connector, permissions: connection.permissions })
+        .from(connection)
+        .where(eq(connection.tenantId, chosen.tenantId))
+        .orderBy(asc(connection.createdAt), asc(connection.id));
+      const matrix: Record<
+        string,
+        Record<"read" | "create" | "update" | "delete", "auto" | "approval" | "off">
+      > = {};
+      for (const c of conns) {
+        const { read, create, update, delete: del } = c.permissions;
+        matrix[c.connector] ??= { read, create, update, delete: del };
+      }
+      file.client = { id: chosen.tenantId, name: clientName, matrix };
+      // DECISION: only cases a run made (E6: source `run`, not archived) travel; they are
+      // lookalikes with made-up values. Manual and Builder cases stay where they were written.
+      const cases = await tx
+        .select()
+        .from(testCase)
+        .where(
+          and(
+            eq(testCase.tenantId, chosen.tenantId),
+            eq(testCase.targetKind, "agent"),
+            eq(testCase.source, "run"),
+            isNull(testCase.archivedAt),
+            inArray(
+              testCase.targetId,
+              agentEntries.map((a) => a.agentId),
+            ),
+          ),
+        )
+        .orderBy(asc(testCase.createdAt), asc(testCase.id));
+      if (cases.length > 0) {
+        file.testCases = cases.map((c) => ({
+          agentId: c.targetId,
+          name: c.name,
+          input: c.input,
+          fixtures: c.fixtures,
+          expected: c.expected,
+          matcher: c.matcher,
+          required: c.required,
+          sourceRef: c.sourceRef,
+        }));
+      }
+    }
+
     // What leaves must be what an import reads: through the JSON a client gets.
     const read = await readCopyFile(JSON.parse(JSON.stringify(file)));
     if (!read.file) {
@@ -333,6 +401,16 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       warnings,
     };
   });
+}
+
+/** An agent's grants as shapes: by connector, the ceiling it narrows to (never a connection). */
+async function grantShapes(tx: Tx, agentId: string) {
+  const rows = await tx
+    .select({ connector: connection.connector, limits: agentGrant.limits })
+    .from(agentGrant)
+    .innerJoin(connection, eq(connection.id, agentGrant.connectionId))
+    .where(eq(agentGrant.agentId, agentId));
+  return Object.fromEntries(rows.map((r) => [r.connector, r.limits]));
 }
 
 /** The paths where `scrubbed` differs from `original` (a secret-named field was blanked). */

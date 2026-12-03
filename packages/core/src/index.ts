@@ -19,6 +19,7 @@ export * from "./agent-copy/group";
 export * from "./agent-copy/merge";
 export * from "./agent-copy/needs";
 export * from "./agent-copy/origin";
+export * from "./agent-copy/standin";
 export * from "./api/a2p";
 export * from "./api/access";
 export * from "./api/account";
