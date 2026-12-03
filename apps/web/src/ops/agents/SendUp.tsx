@@ -2,17 +2,19 @@
 // group the export takes (the agent and the agents it hands off to), live or newest drafts, the link
 // to give the other environment (valid for 15 minutes), and the file to download.
 import { useState } from "react";
+import { z } from "zod";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { Button, CopyButton } from "../../ui/primitives";
 import { errorText, Notice, plural, useAction } from "./ui";
 
-interface Sent {
-  fileId: string;
-  downloadUrl: string;
-  expiresAt: string;
-  agents: { agentId: string; slug: string; name: string; versionId: string }[];
-  warnings: string[];
-}
+// The route answers loosely (the same path gives the whole file with inline=1), so the link
+// answer is read here.
+const Sent = z.object({
+  downloadUrl: z.string(),
+  agents: z.array(z.object({ agentId: z.string(), name: z.string() })),
+  warnings: z.array(z.string()),
+});
+type Sent = z.infer<typeof Sent>;
 
 export function SendUp({ agent }: { agent: AgentSummary }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +31,9 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
       params: { id: agent.id },
       query: drafts ? { drafts: "1" } : {},
     });
-    if (res.ok) setSent(res.data as Sent);
+    if (!res.ok) return;
+    const parsed = Sent.safeParse(res.data);
+    if (parsed.success) setSent(parsed.data);
   }
 
   function choose(next: boolean) {
