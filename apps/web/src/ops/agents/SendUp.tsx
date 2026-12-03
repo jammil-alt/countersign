@@ -29,7 +29,7 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
       params: { id: agent.id },
       query: drafts ? { drafts: "1" } : {},
     });
-    if (res.ok) setSent(res.data as unknown as Sent);
+    if (res.ok) setSent(res.data as Sent);
   }
 
   function choose(next: boolean) {
@@ -50,7 +50,8 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
     a.href = url;
     a.download = `mezonas-${agent.slug}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    // After the click has started the download.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
 
   if (!open) {
@@ -112,7 +113,8 @@ export function SendUp({ agent }: { agent: AgentSummary }) {
           </ul>
           {sent.warnings.length > 0 ? (
             <Notice tone="neutral" testId="send-up-warnings">
-              Left blank in the file: {sent.warnings.join(", ")}
+              {plural(sent.warnings.length, "field")} that look like secrets were left blank in the
+              file.
             </Notice>
           ) : null}
           <p className="text-sm text-ink-muted">

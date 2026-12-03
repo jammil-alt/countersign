@@ -84,6 +84,7 @@ import {
 } from "../http";
 import { assertLoopTestsPass, isLoopSkill } from "../testbench/gate";
 import { versionSummary } from "./mappers";
+import { labels } from "./ops-lineage";
 
 /** This environment's name, as an exported file's `source.environment` and `origin` hold it. */
 // DECISION: for the import only, a local environment (development) plays production, the side a
@@ -95,15 +96,42 @@ const thisEnvironment = (env: { ENVIRONMENT?: string | undefined }): AgentOrigin
 };
 
 /** A refusal of the import: core's, or one of the import's own (codes are strings on the wire). */
-type ImportRefusal = Omit<CopyRefusal, "code"> & { code: string };
+type ImportRefusal = Omit<CopyRefusal, "code"> & {
+  code: string;
+  /** The names for the screen, so it needn't show slugs and step ids (set by `refuse`). */
+  agentName?: string;
+  workflowName?: string;
+  stepName?: string;
+};
 
-const refuse = (refusals: readonly ImportRefusal[]): HttpError =>
-  new HttpError(
+/** The agents a refusal can point at, as the file or the drafts have them. */
+interface Named {
+  slug: string;
+  name: string;
+  bundle: AgentBundle;
+}
+
+const refuse = (refusals: readonly ImportRefusal[], agents: readonly Named[] = []): HttpError => {
+  const named = refusals.map((r): ImportRefusal => {
+    const a = agents.find((x) => x.slug === r.agent);
+    if (!a) return r;
+    const names = labels(a.bundle);
+    const workflowName = r.workflow ? names[`workflow:${r.workflow}`] : undefined;
+    const stepName = r.at ? names[`step:${r.at}`] : undefined;
+    return {
+      ...r,
+      agentName: a.name,
+      ...(workflowName ? { workflowName } : {}),
+      ...(stepName && stepName !== `step:${r.at}` ? { stepName } : {}),
+    };
+  });
+  return new HttpError(
     422,
     "import_refused",
     `The import was refused, and nothing changed: ${refusals.length} ${refusals.length === 1 ? "problem" : "problems"}. ${refusals[0]?.message ?? ""}`,
-    { refusals },
+    { refusals: named },
   );
+};
 
 /** The import's handler context, inside the one transaction its writes happen in. */
 type Ctx = LongHandlerCtx<typeof routes.opsAgentImport> & { tx: Tx };
@@ -701,7 +729,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
       bundle: ownStepSkillsFirst(p.entry.bundle, p.entry.agentId, p.entry.templateId),
     };
   refusals.push(...checkNeeds(needsOf(ctx, file), environmentHas(ctx)));
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Skills first: the bundles are renumbered with this environment's versions.
   const conflicted: Plan[] = [];
@@ -730,7 +758,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
       if (fresh.unmappedSkills.length > 0) unmapped(p, fresh.unmappedSkills, refusals);
     }
   }
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
   if (conflicted.length > 0) {
     throw new HttpError(
       409,
@@ -785,7 +813,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
     refusals.push(...checkDownstream({ incoming, here: hereAgents }));
     refusals.push(...checkUpstream({ incoming, here: hereAgents }));
   }
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Land each agent: a draft on its counterpart, or a new agent whose first version is the draft.
   const out = [];
@@ -960,6 +988,8 @@ function landing(p: Plan, landed: "merged" | "new" | "unchanged", v: AgentVersio
     conflicts: p.conflicts,
     approvals: p.approvals,
     widenings: p.widenings,
+    // Names for the steps and workflows its conflicts and approvals point at (the merge view's).
+    labels: labels(...(p.ours ? [p.ours.bundle] : []), p.entry.bundle),
   } as const;
 }
 
@@ -1061,7 +1091,12 @@ async function publishGroup(ctx: PublishCtx) {
     pending.push({ row, v });
   }
   const refusals = await handoffRefusals(tx, pending);
-  if (refusals.length > 0) throw refuse(refusals);
+  if (refusals.length > 0) {
+    throw refuse(
+      refusals,
+      pending.map((p) => ({ slug: p.row.slug, name: p.row.name, bundle: p.v.bundle })),
+    );
+  }
   for (const { row, v } of pending) await publishLoops(tx, row, v.bundle);
   // Agents sent together are published together (§4): one transaction, each its own new version.
   // A draft that hands off to a step only its partner's draft has validates once that partner is

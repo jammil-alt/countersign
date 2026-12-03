@@ -9,7 +9,7 @@
 // it opens on Workflow. The old Build, Overview, Manual, Security, Report and Runs addresses open
 // their new homes (the full report stays at /report, linked from Runs). `/revise` asks the Builder
 // for a new draft. `?version=N` shows an older version on the bundle tabs.
-import type { AgentBundle } from "@countersign/core";
+import { type AgentBundle, isPlatformAgent } from "@countersign/core";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
@@ -937,7 +937,13 @@ function AgentActions({
         : {})}
       testId="agent-request-action"
     />,
-    !view.testCopy ? <SendUp key="send-up" agent={view} /> : null,
+    // The export refuses platform agents: they exist in both environments.
+    !view.testCopy &&
+    !isPlatformAgent(
+      ((detail.live ?? detail.latest)?.bundle as AgentBundle | undefined) ?? null,
+    ) ? (
+      <SendUp key="send-up" agent={view} />
+    ) : null,
     canDiscard(view) ? (
       <DiscardButton key="discard" agent={view} onDiscarded={onDiscarded} />
     ) : null,

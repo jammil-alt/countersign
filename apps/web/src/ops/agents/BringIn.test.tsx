@@ -37,6 +37,7 @@ const landing = (over: Record<string, unknown> = {}) => ({
   conflicts: [],
   approvals: [],
   widenings: [],
+  labels: { "workflow:main": "Main", "step:send": "Send the payment" },
   ...over,
 });
 const CONFLICT = {
@@ -83,10 +84,13 @@ describe("BringInScreen", () => {
             details: {
               refusals: [
                 {
-                  code: "needs",
+                  code: "handoff_step_missing",
                   agent: "invoice-review",
+                  agentName: "Invoice review",
                   workflow: "main",
+                  workflowName: "Main",
                   at: "send",
+                  stepName: "Send the payment",
                   message: "Needs the Odoo connector: release it first.",
                 },
               ],
@@ -95,10 +99,12 @@ describe("BringInScreen", () => {
         }),
     });
     await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.selectOptions(screen.getByTestId("bring-in-client"), "templates");
     await user.click(screen.getByTestId("bring-in-submit"));
     const box = await screen.findByTestId("bring-in-refused");
     expect(box.textContent).toContain("nothing was changed");
-    expect(box.textContent).toContain("invoice-review · main · step send");
+    expect(box.textContent).toContain("Invoice review · Main · step Send the payment");
+    expect(box.textContent).not.toContain("invoice-review");
     expect(box.textContent).toContain("Odoo connector");
   });
 
@@ -115,11 +121,14 @@ describe("BringInScreen", () => {
                 landing({
                   approvals: [
                     {
-                      what: "Approval on send",
+                      workflow: "main",
+                      at: "send",
+                      what: "approval",
                       from: "not_required",
                       to: "required",
-                      reason: "kept as production has it",
+                      reason: "looser_than_live",
                     },
+                    { what: "person_on_reject", from: "continue", to: "stop", reason: "new_step" },
                   ],
                   widenings: ["The agent may now read Gmail."],
                 }),
@@ -137,6 +146,7 @@ describe("BringInScreen", () => {
     });
     await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
     await screen.findByRole("option", { name: "Demo client" });
+    expect((screen.getByTestId("bring-in-submit") as HTMLButtonElement).disabled).toBe(true);
     await user.selectOptions(screen.getByTestId("bring-in-client"), CLIENT);
     await user.click(screen.getByTestId("bring-in-submit"));
     await screen.findByTestId("bring-in-conflicts");
@@ -151,9 +161,12 @@ describe("BringInScreen", () => {
       "invoice-review": [{ path: CONFLICT.path, choice: "theirs" }],
     });
     expect(bodies[1]?.clientId).toBe(CLIENT);
-    expect(screen.getByTestId("bring-in-approvals-invoice-review").textContent).toContain(
-      "kept as production has it",
+    const approvals = screen.getByTestId("bring-in-approvals-invoice-review").textContent ?? "";
+    expect(approvals).toContain(
+      "Main · Send the payment: Approval on this step, the file loosened it",
     );
+    expect(approvals).toContain("What a turn-down does, a new step here");
+    expect(approvals).not.toContain("looser_than_live");
     expect(screen.getByTestId("bring-in-widenings-invoice-review").textContent).toContain("Gmail");
 
     await user.click(screen.getByTestId("bring-in-publish"));
@@ -211,10 +224,69 @@ describe("BringInScreen publish", () => {
         new Reply(409, { error: { code: "reimport", message: "stale" } }),
     });
     await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.selectOptions(screen.getByTestId("bring-in-client"), "templates");
     await user.click(screen.getByTestId("bring-in-submit"));
     await user.click(await screen.findByTestId("bring-in-publish"));
     await user.click(screen.getByTestId("bring-in-publish-confirm"));
     const e = await screen.findByTestId("bring-in-publish-error");
     expect(e.textContent).toContain("Production changed since this was brought in");
+  });
+});
+
+describe("BringInScreen errors", () => {
+  it("shows every handoff problem when the publish is refused", async () => {
+    const { user } = bringIn({
+      "POST /api/ops/agents/import": () => ({ clientId: CLIENT, agents: [landing()] }),
+      "POST /api/ops/agents/import/publish": () =>
+        new Reply(422, {
+          error: {
+            code: "import_refused",
+            message: "refused",
+            details: {
+              refusals: [
+                { code: "handoff_step_missing", agentName: "Invoice review", message: "First." },
+                { code: "handoff_field_missing", agentName: "Payment run", message: "Second." },
+              ],
+            },
+          },
+        }),
+    });
+    await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.selectOptions(screen.getByTestId("bring-in-client"), "templates");
+    await user.click(screen.getByTestId("bring-in-submit"));
+    await user.click(await screen.findByTestId("bring-in-publish"));
+    await user.click(screen.getByTestId("bring-in-publish-confirm"));
+    const box = await screen.findByTestId("bring-in-publish-refused");
+    expect(box.textContent).toContain("2 problems");
+    expect(box.textContent).toContain("First.");
+    expect(box.textContent).toContain("Second.");
+  });
+
+  it("shows a failure inside the conflicts card, and sends no client for templates", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = bringIn({
+      "POST /api/ops/agents/import": ({ init }) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        return body.resolutions
+          ? new Reply(500, { error: { code: "server_error", message: "Something broke." } })
+          : new Reply(409, {
+              error: {
+                code: "import_conflicts",
+                message: "conflicts",
+                details: { agents: [landing({ conflicts: [CONFLICT], version: null })] },
+              },
+            });
+      },
+    });
+    await user.type(screen.getByTestId("bring-in-link"), "https://example.com/f.json");
+    await user.selectOptions(screen.getByTestId("bring-in-client"), "templates");
+    await user.click(screen.getByTestId("bring-in-submit"));
+    await screen.findByTestId("bring-in-conflicts");
+    await user.click(screen.getByTestId("merge-conflict-0-theirs"));
+    await user.click(screen.getByTestId("bring-in-resolve"));
+    const card = screen.getByTestId("bring-in-conflicts");
+    await waitFor(() => expect(card.textContent).toContain("Something broke."));
+    expect(bodies[0]?.clientId).toBeUndefined();
   });
 });
