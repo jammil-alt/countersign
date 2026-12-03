@@ -5,6 +5,7 @@
 // other routes through ops_routes and ops_call.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
+import { readCopyFile } from "@countersign/core";
 import {
   agentVersion,
   appUser,
@@ -329,6 +330,7 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       "agent_step_update",
       "agent_edit",
       "agent_publish",
+      "agent_export",
       "ops_routes",
       "ops_call",
     ]) {
@@ -1110,6 +1112,26 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     // Changed by its address: a draft of that client's agent.
     r = await ok("agent_step_update", { address, set: { "input.amount": "17.25" } });
     expect(r.data().step.settings.input).toMatchObject({ amount: "17.25" });
+  });
+
+  it("exports an agent to storage: the answer is a link and a summary, and the stored file reads", async () => {
+    const r = await ok("agent_export", { agent: clientAgent });
+    const out = r.data();
+    // The file itself never comes back through the tool.
+    expect(out.agents).toHaveLength(1);
+    expect(out.bundle).toBeUndefined();
+    expect(JSON.stringify(out)).not.toContain('"workflows"');
+    expect(out.downloadUrl).toContain("/api/files/");
+    const res = await H.app.request(new URL(out.downloadUrl).pathname, {}, H.env);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    expect([...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")).toBe(
+      out.hash,
+    );
+    const read = await readCopyFile(JSON.parse(text));
+    expect(read.refusals).toEqual([]);
+    expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
   });
 
   // docs/environments-plan.md §2: with the flow lock on, the MCP's calls reach the same refusals.

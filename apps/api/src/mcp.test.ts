@@ -517,6 +517,7 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_step_update",
         "agent_edit",
         "agent_publish",
+        "agent_export",
         "agent_import",
         "ops_routes",
         "ops_call",

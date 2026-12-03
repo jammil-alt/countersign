@@ -788,10 +788,50 @@ const agentPublish: Tool<OpsToolCtx> = {
   },
 };
 
+const agentExport: Tool<OpsToolCtx> = {
+  name: "agent_export",
+  title: "Export an agent and its group",
+  description:
+    "Writes the send-up file (docs/environments-plan.md §6) for an agent and every agent connected to it by handoffs, and keeps it in storage. The file never passes through here: the answer is its id, hash, a download link good for 15 minutes and a summary of the agents in it (bundles with hashes, origin, the skills and browser scripts they use, what they need). Give the link to agent_import in the other environment. By default each agent is sent at its live version; drafts true sends every agent of the group at its newest version, a draft ahead of live included (each entry's versionId says which). Platform agents are left out; a template's test copy isn't sent; a client in HIPAA mode is refused. version sends another version of the chosen agent; only (agent ids) sends just those agents of the group. The summary warns when a field has a secret-looking name.",
+  input: z.strictObject({
+    agent: AgentId,
+    version: Id.optional().describe("A version id of the chosen agent, instead of its live one"),
+    drafts: z
+      .boolean()
+      .optional()
+      .describe("Send every agent at its newest version, drafts included"),
+    only: z
+      .array(Id)
+      .max(50)
+      .optional()
+      .describe("Agent ids of the group to send; the rest stay out"),
+  }),
+  annotations: READ,
+  async run(ctx, args) {
+    const a = args as { agent: string; version?: string; drafts?: boolean; only?: string[] };
+    const out = await route(ctx, routes.opsAgentExport, {
+      params: { id: a.agent },
+      query: {
+        ...(a.version ? { version: a.version } : {}),
+        ...(a.drafts ? { drafts: "1" } : {}),
+        ...(a.only?.length ? { only: a.only.join(",") } : {}),
+      },
+    });
+    const agents = (out.agents ?? []) as { slug: string }[];
+    const warnings = (out.warnings ?? []) as string[];
+    return dataResult(
+      "agent_export",
+      `${agents.length} agent${agents.length === 1 ? "" : "s"} in the file: ${agents.map((x) => x.slug).join(", ")}. Give downloadUrl to agent_import in the other environment; it works for 15 minutes.${warnings.length ? ` Warning: ${warnings.join(", ")} have secret-looking names; the file carries them as they are.` : ""}`,
+      out,
+    );
+  },
+};
+
 export const AGENT_TOOLS: readonly Tool<OpsToolCtx>[] = [
   agentsList,
   agentSteps,
   agentStepUpdate,
   agentEdit,
   agentPublish,
+  agentExport,
 ];
