@@ -446,6 +446,29 @@ function inches(value: string): string | undefined {
   return /^(?:\d+-)?\d+\/\d+$|^\d+(?:\.\d+)?$/.test(v) ? `${v.toLowerCase()}in` : undefined;
 }
 
+// DECISION (staging, 2026-12-03): a screw's length written without the fraction's slash
+// (QuickBooks names such as `8X114`, `8X58`) is read as the fraction it spells: three digits are
+// whole and fraction (114 is 1-1/4in), or else a fraction over 16 (516 is 5/16in); two digits
+// are a fraction (58 is 5/8in). Only a real fraction counts (numerator under a denominator of 2,
+// 4, 8 or 16); otherwise three digits stay unread and two stay whole inches. One digit is whole.
+function screwLength(value: string): string | undefined {
+  const fraction = (n: string, d: string) =>
+    ["2", "4", "8", "16"].includes(d) && Number(n) > 0 && Number(n) < Number(d)
+      ? `${n}/${d}`
+      : undefined;
+  if (/^\d{3}$/.test(value)) {
+    const mixed = fraction(value[1] ?? "", value[2] ?? "");
+    if (mixed && value[0] !== "0") return `${value[0]}-${mixed}in`;
+    const sixteenths = fraction(value[0] ?? "", value.slice(1));
+    return sixteenths ? `${sixteenths}in` : undefined;
+  }
+  if (/^\d{2}$/.test(value)) {
+    const f = fraction(value[0] ?? "", value[1] ?? "");
+    return f ? `${f}in` : inches(value);
+  }
+  return inches(value);
+}
+
 /** A diameter: `5MM` is 5mm, `1/4` is 1/4in. */
 function diameter(tokens: readonly string[]): string | undefined {
   for (const t of tokens) {
@@ -466,7 +489,7 @@ function commodityHardware(a: Attributes, text: string, tokens: readonly string[
     if (gauge) a.gauge = String(Number(gauge.slice(1)));
     else if (w1 && /^\d{1,2}$/.test(w1) && Number(w1) <= 14) a.gauge = String(Number(w1));
     const length =
-      (a.gauge && w2 ? inches(w2) : undefined) ??
+      (a.gauge && w2 ? screwLength(w2) : undefined) ??
       tokens
         .map((t) =>
           /^(?:\d+-)?\d+\/\d+(?:"|IN)?$|^\d+(?:\.\d+)?(?:"|IN)$/.test(t) ? inches(t) : undefined,
@@ -911,6 +934,17 @@ export const finishes: CategorySpec = {
             !/\d/.test(t) &&
             !/^(?:OF|PER|GAL|QT|PT|EA|ML|CAMPBELL|M\.?L\.?)$/.test(t),
         );
+      // DECISION (staging, 2026-12-03): a first word followed straight by the product's kind or
+      // type (`KEYSTONE WIPING STAIN`) is a brand we don't list, not the colour. A stain with no
+      // other colour word is left without one, and so reported missing its colour.
+      const [lead, next] = tokens;
+      if (
+        lead &&
+        next &&
+        words[0] === lead &&
+        (first(next, FINISH_KIND) || first(next, FINISH_TYPE))
+      )
+        words.shift();
       if (words.length > 0)
         a.colour = words
           .join("_")
