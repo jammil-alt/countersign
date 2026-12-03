@@ -731,6 +731,9 @@ describe("the step-model builder", () => {
       const drawer = await screen.findByTestId("steps-drawer");
       expect(within(drawer).queryByTestId("flow-panel-remove")).toBeNull();
       expect(within(drawer).queryByTestId("flow-panel-ask-builder")).toBeNull();
+      // Who does the step is flow: read-only, and Save as skill is gone.
+      for (const radio of within(drawer).getAllByRole("radio")) expect(radio).toBeDisabled();
+      expect(within(drawer).queryByText("Save as skill")).toBeNull();
       // The step's name is a setting: it changes and saves.
       const name = within(drawer).getByTestId("flow-panel-name");
       await user.clear(name);

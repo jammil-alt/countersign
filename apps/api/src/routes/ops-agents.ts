@@ -620,9 +620,12 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
     const row = await agentInScope(ctx, ctx.params.id);
     // docs/environments-plan.md §2: in production a save changes settings only. Compared with the
     // version it was edited from (else the latest); the throw rolls the save back.
-    const before = body.parentVersionId
-      ? await getVersion(tx, body.parentVersionId)
-      : await latestVersion(tx, row.id);
+    const lockOn = flowLockOn(services.env);
+    const before = !lockOn
+      ? null
+      : body.parentVersionId
+        ? await getVersion(tx, body.parentVersionId)
+        : await latestVersion(tx, row.id);
     const v = await createVersion(tx, {
       agentId: row.id,
       bundle: body.bundle,
@@ -673,16 +676,22 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
 
   mount(app, routes.opsRollback, async (ctx) => {
     const row = await agentInScope(ctx, ctx.params.id);
-    const live = row.liveVersionId ? await getVersion(ctx.tx, row.liveVersionId) : null;
+    // DECISION: a rollback to a version that was published (live or retired) is allowed in
+    // production, the way back from a bad send-up; a draft target is held to the line, checked
+    // before rollback() publishes it.
+    if (flowLockOn(ctx.services.env) && row.liveVersionId) {
+      const target = await getVersion(ctx.tx, ctx.body.versionId);
+      if (target.status !== "live" && target.status !== "retired") {
+        const live = await getVersion(ctx.tx, row.liveVersionId);
+        assertSameFlow(ctx.services.env, live.bundle, target.bundle);
+      }
+    }
     const v = await rollback(ctx.tx, {
       agentId: row.id,
       toVersionId: ctx.body.versionId,
       actorId: ctx.session.user.id,
       ctx: ctx.services.platform.ctx,
     });
-    // DECISION: a rollback that would change the flow is refused in production too: the way back
-    // is a send-up from staging, which the line keeps in one place.
-    if (live) assertSameFlow(ctx.services.env, live.bundle, v.bundle);
     return { version: versionSummary(v) };
   });
 

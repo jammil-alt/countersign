@@ -5,6 +5,7 @@
 import { uuidv7 } from "@countersign/core";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import { useFlowLock } from "../../../session/session";
 import { Button } from "../../../ui/primitives";
 import { NEW_LOOP_PATH } from "../../lab/loops/paths";
 import { formFromStep, fromSavedLoop, readableFor, writeInStep } from "../../lab/loops/use-loop";
@@ -113,6 +114,8 @@ const area = "ds-textarea min-h-20 w-full";
 // ── Loop ─────────────────────────────────────────────────────────────────────────────────────────
 
 export function LoopForm(props: StepFormProps<Of<"loop">>) {
+  // Production holds the line: a Loop's saved Loop and reads are staging's.
+  const locked = useFlowLock();
   const { step, env } = props;
   const set = (patch: Partial<Of<"loop">>) => props.onChange({ ...step, ...patch });
   // Step model §8: a saved Loop (from the Agent lab's Loop designer) or one written in the step.
@@ -141,6 +144,7 @@ export function LoopForm(props: StepFormProps<Of<"loop">>) {
         >
           <SmallSelect
             aria-label="Saved Loop"
+            disabled={locked}
             value={step.skill ?? ""}
             onChange={(e) => {
               const next = saved.find((l) => l.ref === e.target.value);
@@ -200,6 +204,7 @@ export function LoopForm(props: StepFormProps<Of<"loop">>) {
                   <input
                     type="checkbox"
                     checked={step.reads.includes(a.id)}
+                    disabled={locked}
                     onChange={(e) =>
                       set({
                         reads: e.target.checked
@@ -519,6 +524,8 @@ export function WaitForm(props: StepFormProps<Of<"wait">>) {
 }
 
 export function HandoffForm(props: StepFormProps<Of<"handoff">>) {
+  // Production holds the line: where a handoff points is staging's.
+  const locked = useFlowLock();
   const { step, env } = props;
   const mine = step.to.agent === "@self";
   // A step of this agent's own workflow, or (another agent) written as its id.
@@ -533,6 +540,7 @@ export function HandoffForm(props: StepFormProps<Of<"handoff">>) {
       <Field label="Hand off to" step={step} field="to.agent" props={props}>
         <SmallSelect
           aria-label="Hand off to"
+          disabled={locked}
           value={step.to.agent}
           onChange={(e) => set({ agent: e.target.value, step: "" })}
         >
@@ -549,6 +557,7 @@ export function HandoffForm(props: StepFormProps<Of<"handoff">>) {
         <Row label="At step">
           <SmallSelect
             aria-label="At step"
+            disabled={locked}
             value={step.to.step}
             onChange={(e) => set({ step: e.target.value })}
           >

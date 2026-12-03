@@ -56,6 +56,8 @@ const EXACT = new Set([
   "POST /api/ops/agents/draft",
   "POST /api/ops/agents/:id/revise",
   "POST /api/ops/skills/:id/try-loop",
+  // Saving a step as a shared skill makes and publishes one.
+  "POST /api/ops/agents/:id/save-as-skill",
 ]);
 
 export const flowLockedRoute = (spec: { method: string; path: string }): boolean =>

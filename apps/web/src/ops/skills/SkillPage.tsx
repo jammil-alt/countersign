@@ -77,7 +77,7 @@ export function SkillPage() {
   if (!detail.data || !library.data) return <Loading />;
   const latest = detail.data.versions[0];
   if (!latest) return <EmptyState>This skill has no versions.</EmptyState>;
-  if (locked && detail.data.skill.source !== "client") {
+  if (locked && detail.data.skill.source === "shared") {
     return <NotFoundPage home={SKILLS_PATH} />;
   }
   // Step model §8: a Loop is designed in the Agent lab, not edited as an AI skill.

@@ -3,8 +3,16 @@
 
 import { routes } from "@countersign/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type ApiHarness, createApiHarness, OPERATOR, testBundle } from "./api.test-helper";
+import {
+  type ApiHarness,
+  createApiHarness,
+  OPERATOR,
+  storedSkill,
+  testBundle,
+} from "./api.test-helper";
 import { flowLockedRoute, flowLockOn } from "./flow-lock";
+import type { RunDeps } from "./runs/execute";
+import { runDepsFromEnv } from "./runs/execute";
 
 const h = await createApiHarness();
 afterAll(() => h?.close());
@@ -273,5 +281,159 @@ describe.skipIf(!h)("the flow lock", () => {
     // Settings routes are not among them.
     expect(off).not.toContain("POST /api/ops/agents/:id/versions");
     expect(off).not.toContain("PATCH /api/ops/agents/:id/operation");
+  });
+
+  describe("rollback, merges and skills", () => {
+    const publish = (id: string, vid: string) =>
+      H.call(OPERATOR, "POST", `/api/ops/agents/${id}/versions/${vid}/publish`);
+    const withStep = (b: Bundle, id: string): Bundle => {
+      const c = JSON.parse(JSON.stringify(b)) as Bundle;
+      steps(c).splice(0, 0, { id, name: "Wait", kind: "wait", for: "1 hour" } as never);
+      return c;
+    };
+
+    it("rolls back to a published version, but holds a draft target to the line", async () => {
+      const made = await H.call(OPERATOR, "POST", "/api/ops/templates", {
+        slug: "rb-clerk",
+        bundle: testBundle("Rollback clerk"),
+      });
+      const id = j(made.json).agent.id as string;
+      const v1 = j(made.json).version.id as string;
+      expect((await publish(id, v1)).status).toBe(200);
+      const v2 = await save(withStep(testBundle("Rollback clerk"), "w2"), id);
+      expect(v2.status, JSON.stringify(v2.json)).toBe(200);
+      expect((await publish(id, j(v2.json).version.id)).status).toBe(200);
+      const v3 = await H.call(OPERATOR, "POST", `/api/ops/agents/${id}/versions`, {
+        bundle: withStep(withStep(testBundle("Rollback clerk"), "w2"), "w3"),
+        parentVersionId: j(v2.json).version.id,
+      });
+      expect(v3.status, JSON.stringify(v3.json)).toBe(200);
+      lock("on");
+      try {
+        const draft = await H.call(OPERATOR, "POST", `/api/ops/agents/${id}/rollback`, {
+          versionId: j(v3.json).version.id,
+        });
+        expect(draft.status, JSON.stringify(draft.json)).toBe(403);
+        const back = await H.call(OPERATOR, "POST", `/api/ops/agents/${id}/rollback`, {
+          versionId: v1,
+        });
+        expect(back.status, JSON.stringify(back.json)).toBe(200);
+      } finally {
+        lock(undefined);
+      }
+    });
+
+    it("applies a template's update merge, and refuses a promotion that changes the flow", async () => {
+      const made = await H.call(OPERATOR, "POST", "/api/ops/templates", {
+        slug: "mg-clerk",
+        bundle: testBundle("Merge clerk"),
+      });
+      const tid = j(made.json).agent.id as string;
+      await publish(tid, j(made.json).version.id);
+      const forked = await H.call(OPERATOR, "POST", `/api/ops/templates/${tid}/fork`, {
+        clientId: H.A.tenantId,
+        serviceName: "Merging",
+      });
+      const cid = j(forked.json).agent.id as string;
+      expect((await publish(cid, j(forked.json).version.id)).status).toBe(200);
+      // The template gains a step; the client's agent takes it by the update merge.
+      const t2 = await save(withStep(testBundle("Merge clerk"), "m2"), tid);
+      expect((await publish(tid, j(t2.json).version.id)).status).toBe(200);
+      lock("on");
+      try {
+        const update = await H.call(OPERATOR, "POST", `/api/ops/agents/${cid}/update`, {
+          resolutions: [],
+        });
+        expect(update.status, JSON.stringify(update.json)).toBe(200);
+      } finally {
+        lock(undefined);
+      }
+      // The client's agent adds a step of its own, published; promoting it would change the template's flow.
+      const c2 = await save(withStep(testBundle("Merge clerk"), "m3"), cid);
+      expect(c2.status, JSON.stringify(c2.json)).toBe(200);
+      expect((await publish(cid, j(c2.json).version.id)).status).toBe(200);
+      lock("on");
+      try {
+        const promote = await H.call(OPERATOR, "POST", `/api/ops/agents/${cid}/promote`, {
+          resolutions: [],
+        });
+        expect(promote.status, JSON.stringify(promote.json)).toBe(403);
+        expect(j(promote.json).error.code).toBe("flow_locked");
+      } finally {
+        lock(undefined);
+      }
+    });
+
+    it("turns away a shared skill's save, publish and rollback, and a Loop, but not a client's skill", async () => {
+      const def = (id: string, more: Record<string, unknown> = {}) => ({
+        schemaVersion: 1,
+        id,
+        name: "A skill",
+        description: "Checks a record",
+        category: "purchasing",
+        mode: "task",
+        model: { id: "claude-haiku-5-5" },
+        instructions: "Check the record.",
+        tools: [],
+        input: { type: "object", properties: {} },
+        output: { type: "object", properties: { ok: { type: "boolean" } } },
+        ...more,
+      });
+      const shared = await storedSkill(H, def("custom:fl-shared"));
+      const own = await storedSkill(H, def("custom:fl-own"), H.A.tenantId);
+      const loop = await storedSkill(H, def("custom:fl-loop"), H.A.tenantId);
+      lock("on");
+      try {
+        for (const [path, body] of [
+          [`/api/ops/skills/${shared.skillId}/versions`, { definition: def("custom:fl-shared") }],
+          [`/api/ops/skills/${shared.skillId}/versions/${shared.versionId}/publish`, undefined],
+          [`/api/ops/skills/${shared.skillId}/rollback`, { versionId: shared.versionId }],
+        ] as const) {
+          const out = await H.call(OPERATOR, "POST", path, body);
+          expect(out.status, path).toBe(403);
+          expect(j(out.json).error.code).toBe("flow_locked");
+        }
+        const mine = await H.call(OPERATOR, "POST", `/api/ops/skills/${own.skillId}/versions`, {
+          definition: def("custom:fl-own", { instructions: "Check it twice." }),
+        });
+        expect(mine.status, JSON.stringify(mine.json)).toBe(200);
+        const asLoop = await H.call(OPERATOR, "POST", `/api/ops/skills/${loop.skillId}/versions`, {
+          definition: { ...def("custom:fl-loop"), loop: {} },
+        });
+        expect(asLoop.status, JSON.stringify(asLoop.json)).toBe(403);
+      } finally {
+        lock(undefined);
+      }
+    });
+
+    it("turns away Save as skill", async () => {
+      lock("on");
+      try {
+        const out = await H.call(
+          OPERATOR,
+          "POST",
+          `/api/ops/agents/${clientAgentId}/save-as-skill`,
+          {
+            workflow: {},
+            stepId: "n1",
+            name: "A skill",
+            description: "From a step.",
+            scope: "client",
+          },
+        );
+        expect(out.status, JSON.stringify(out.json)).toBe(403);
+        expect(j(out.json).error.code).toBe("flow_locked");
+      } finally {
+        lock(undefined);
+      }
+    });
+
+    it("keeps an area owner from drafting a flow fix while the lock is on", () => {
+      const deps = (env: object) =>
+        runDepsFromEnv(env as never, { db: H.db, platform: H.platform });
+      const on: RunDeps = deps({ ...H.env, AGENT_FLOW_LOCK: "on" });
+      expect(on.flowLock).toBe(true);
+      expect(deps({ ...H.env }).flowLock).toBeUndefined();
+    });
   });
 });

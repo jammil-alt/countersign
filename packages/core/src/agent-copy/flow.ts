@@ -74,6 +74,8 @@ const skillId = (ref: string): string => {
   return at === -1 ? ref : ref.slice(0, at);
 };
 
+// DECISION: who does a Do step (`doneBy`) and a Loop's `reads` count as what a step uses, so
+// changing them is flow, not settings.
 /** What the step uses, as a comparable string. A skill's pinned version is not a different skill. */
 function usesOf(step: Step): string {
   if (step.kind === "do") {
@@ -101,6 +103,8 @@ function usesOf(step: Step): string {
 
 /** Where the step points: a handoff's agent, workflow and step; a Do step another agent runs. */
 function targetOf(step: Step): string {
+  // An End's outputs are what the path delivers: a different set is a different flow.
+  if (step.kind === "end") return `end:${[...step.outputs].sort().join(",")}`;
   if (step.kind === "handoff") return `${step.to.agent}/${step.to.workflow ?? ""}/${step.to.step}`;
   if (step.kind === "do") return step.agent ?? "";
   return "";

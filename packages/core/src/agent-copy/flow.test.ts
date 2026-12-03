@@ -374,4 +374,13 @@ describe("flowChanges: the flow", () => {
       detail: "A do step was removed.",
     });
   });
+
+  it("what an End delivers is flow", () => {
+    const withOutputs = (outputs: string[]) =>
+      edit(base, (d) => {
+        top(d).push({ id: "e1", name: "Done", kind: "end", outputs, status: "succeeded" } as Step);
+      });
+    expect(kinds(withOutputs(["a", "b"]), withOutputs(["b", "a"]))).toEqual([]);
+    expect(kinds(withOutputs(["a"]), withOutputs(["a", "b"]))).toEqual(["step_target"]);
+  });
 });
