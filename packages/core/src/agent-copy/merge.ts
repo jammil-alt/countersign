@@ -11,7 +11,7 @@ import { classifyChange } from "../process/change-class";
 import type { AgentBundle } from "../schemas/agent";
 import { parseSkillRef } from "../schemas/common";
 import { eachStep } from "../steps/walk";
-import { type ApprovalReset, clampApprovals } from "./checks";
+import { type ApprovalReset, type CopyRefusal, clampApprovals } from "./checks";
 import type { CopySkillVersion } from "./file";
 import { customSkillRefs } from "./needs";
 
@@ -68,15 +68,31 @@ export async function matchSkillVersions(input: {
   create: { from: string; skill: CopySkillVersion }[];
   /** Skills of different ids there that would take one id here: the import must not go on. */
   collisions: string[];
+  /**
+   * Why the import must not go on: a step's own skill of an agent that is neither the exported
+   * agent nor its template (`foreign_step_skill`), and each collision (`step_skill_collision`).
+   */
+  refusals: CopyRefusal[];
 }> {
   const named = new Set(customSkillRefs(input.bundle));
   const numbers = new Map<string, number>();
   const create: { from: string; skill: CopySkillVersion }[] = [];
   const sourceOf = new Map<string, string>();
   const collisions = new Set<string>();
+  const refusals: CopyRefusal[] = [];
+  const owners = new Set(input.stepSkills.from.map((x) => x.toLowerCase()));
   for (const s of input.skills) {
     const from = `${s.id}@${s.version}`;
     if (!named.has(from) && !named.has(s.id)) continue;
+    const owner = STEP_SKILL.exec(s.id)?.groups?.owner;
+    if (owner !== undefined && !owners.has(owner)) {
+      refusals.push({
+        code: "foreign_step_skill",
+        subject: from,
+        message: `${from} is the step skill of another agent (${owner}), not this one's or its template's.`,
+      });
+      continue;
+    }
     const id = skillIdHere(s.id, input.stepSkills);
     const was = sourceOf.get(id);
     if (was !== undefined && was !== s.id) collisions.add(id);
@@ -89,7 +105,14 @@ export async function matchSkillVersions(input: {
     if (same) numbers.set(from, same.version);
     else create.push({ from, skill: { ...s, id, definition, hash } });
   }
-  return { numbers, create, collisions: [...collisions] };
+  for (const id of collisions) {
+    refusals.push({
+      code: "step_skill_collision",
+      subject: id,
+      message: `Two skills in the file would both be ${id} here.`,
+    });
+  }
+  return { numbers, create, collisions: [...collisions], refusals };
 }
 
 /**

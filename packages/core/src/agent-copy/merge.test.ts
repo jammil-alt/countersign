@@ -10,7 +10,8 @@
 // - a version with the same hash is reused by its number here; another is to be made
 // - a step's own skill is renamed for the agent here, its hash taken over the renamed definition
 // - pinned references are renamed and renumbered; one with no number here is reported
-// - another agent's step skill isn't renamed; two skills taking one id here are a collision
+// - another agent's step skill isn't renamed, and is refused; two skills taking one id here are
+//   a collision, refused
 // - a new agent: renumbered, every step new
 
 import { describe, expect, it } from "vitest";
@@ -235,6 +236,22 @@ describe("skills", () => {
       stepSkills: RENAME,
     });
     expect(m.collisions).toEqual([`custom:${PREFIX}gather`]);
+    expect(m.refusals).toMatchObject([{ code: "step_skill_collision" }]);
+  });
+
+  it("refuses another agent's step skill", async () => {
+    const other = "custom:step-01a22fe1-6d24-783b-86f2-064160ec7b90-s";
+    const bundle = make([
+      take("s", [], { doneBy: "ai", uses: { type: "skill", skill: `${other}@4` } }),
+    ]);
+    const m = await matchSkillVersions({
+      bundle,
+      skills: [await entry(other, 4)],
+      here: [],
+      stepSkills: RENAME,
+    });
+    expect(m.create).toEqual([]);
+    expect(m.refusals).toMatchObject([{ code: "foreign_step_skill", subject: `${other}@4` }]);
   });
 
   it("prepares a new agent: renumbered, approvals on", () => {
