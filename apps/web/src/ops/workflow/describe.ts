@@ -75,7 +75,11 @@ export function triggerDetail(trigger: Trigger): string | null {
     case "event":
       return on.filter && on.filter.rules.length > 0 ? `if ${rulesText(on.filter)}` : null;
     case "schedule":
-      return [scheduleText(on), on.skipHolidays ? "skips holidays" : null]
+      return [
+        scheduleText(on),
+        on.skipHolidays ? "skips holidays" : null,
+        on.off ? "switched off" : null,
+      ]
         .filter(Boolean)
         .join(" · ");
     case "manual":

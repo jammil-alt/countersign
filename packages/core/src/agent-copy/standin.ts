@@ -62,7 +62,8 @@ export function standInBundle(bundle: AgentBundle): { bundle: AgentBundle; swaps
 
 /**
  * The send-up's draft with each swapped field as the base (production's version, the one pulled)
- * has it, so what the pull swapped never goes up as a change: a scheduled trigger the draft still
+ * has it, so what the pull swapped never goes up as a change (a default approver removed on
+ * staging looks the same as the swap, so it comes back from the base too): a scheduled trigger the draft still
  * has takes the base's, by id (its timing is production's setting, §2); the email intake and the
  * default approver take the base's when the draft still holds exactly the swapped value. A field
  * the operator changed on staging goes up as theirs.

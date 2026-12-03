@@ -205,7 +205,7 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
               setup: {
                 stage: row.stage ?? null,
                 area: row.area ?? null,
-                grants: await grantShapes(tx, row.id),
+                grants: await grantShapes(tx, row.tenantId, row.id),
               },
             }
           : {}),
@@ -404,12 +404,12 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
 }
 
 /** An agent's grants as shapes: by connector, the ceiling it narrows to (never a connection). */
-async function grantShapes(tx: Tx, agentId: string) {
+async function grantShapes(tx: Tx, tenantId: string, agentId: string) {
   const rows = await tx
     .select({ connector: connection.connector, limits: agentGrant.limits })
     .from(agentGrant)
     .innerJoin(connection, eq(connection.id, agentGrant.connectionId))
-    .where(eq(agentGrant.agentId, agentId));
+    .where(and(eq(agentGrant.agentId, agentId), eq(agentGrant.tenantId, tenantId)));
   return Object.fromEntries(rows.map((r) => [r.connector, r.limits]));
 }
 

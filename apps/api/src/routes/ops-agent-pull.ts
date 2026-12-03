@@ -52,7 +52,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
-import { type AppEnv, type HandlerCtx, HttpError, mount } from "../http";
+import { type AppEnv, type HandlerCtx, HttpError, mountLong } from "../http";
 import { createContact } from "../messaging/contacts";
 import {
   environmentHas,
@@ -95,7 +95,13 @@ async function personaFor(ctx: Ctx, tenantId: string, role: string) {
   // 555-01xx, as the Sandbox's own people have; the first free one from 50.
   let n = 50;
   while (taken.has(`+1512555${String(100 + n).padStart(4, "0")}`)) n++;
-  const slug = role.replace(/[^a-z0-9]+/g, "-");
+  if (n > 99) {
+    throw new HttpError(422, "too_many_personas", "The stand-in has no 555-01xx numbers left.");
+  }
+  // A short hash of the exact role keeps `ap_clerk` and `ap-clerk` apart.
+  let h = 0;
+  for (const ch of role) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const slug = `${role.replace(/[^a-z0-9]+/g, "-")}-${h.toString(16).slice(0, 6)}`;
   const row = await createContact(
     tx,
     tenantId,
@@ -127,7 +133,19 @@ async function standInFor(ctx: Ctx, file: AgentCopyFile) {
         sql`${tenant.settings}->'standIn'->>'environment' = ${source}`,
       ),
     );
-  if (found) return { row: found, created: false };
+  if (found) {
+    // Only a Sandbox client stands in: a row that says otherwise is never written to.
+    if ((found.settings as { sandbox?: unknown }).sandbox !== true) {
+      throw refuse([
+        {
+          code: "stand_in_not_sandbox",
+          subject: found.id,
+          message: `${found.name} is marked as a stand-in but isn't a Sandbox client: nothing was changed.`,
+        },
+      ]);
+    }
+    return { row: found, created: false };
+  }
   const [row] = await tx
     .insert(tenant)
     .values({
@@ -170,18 +188,8 @@ async function unsentChanges(ctx: Ctx, a: AgentRow) {
     }));
 }
 
-async function pull(ctx: Ctx) {
+async function pull(ctx: Ctx, file: AgentCopyFile) {
   const { tx, services, session, body } = ctx;
-  if (isProduction(services.env)) {
-    throw new HttpError(
-      422,
-      "pull_on_production",
-      "Agents are pulled down to staging; production is where they are built from.",
-    );
-  }
-  const read = await readCopyFile(await fetchFile(services, body.url));
-  if (!read.file) throw refuse(read.refusals);
-  const file = read.file;
   const source = file.source.environment;
   // DECISION: a pull takes production's agents; staging's only on a Worker that isn't production,
   // so staging-to-staging works for tests.
@@ -228,6 +236,23 @@ async function pull(ctx: Ctx) {
     ]);
   }
   const tenantId = standIn.id;
+
+  // A slug the stand-in already uses for an agent that wasn't pulled from this one.
+  for (const e of file.agents) {
+    const [same] = await tx
+      .select({ id: agent.id, origin: agent.origin })
+      .from(agent)
+      .where(and(eq(agent.tenantId, tenantId), eq(agent.slug, e.slug)));
+    if (same && same.origin?.agentId !== e.agentId) {
+      throw refuse([
+        {
+          code: "slug_taken",
+          agent: e.slug,
+          message: `${e.name}: the stand-in already has an agent called ${e.slug} that didn't come from it.`,
+        },
+      ]);
+    }
+  }
 
   // The stand-in's copies of these agents, found by what they were pulled from.
   const existing = new Map<string, AgentRow>();
@@ -280,12 +305,18 @@ async function pull(ctx: Ctx) {
     file.skills.map((s) => [`${s.id}@${s.version}`, s.definition]),
   );
   // Production's approval matrix for each connector, onto the stand-in's connection of that kind.
+  // Delete stays off whatever a file says (invariant 8).
+  const notes: string[] = [];
+  const noConnection = new Set<string>();
   for (const [connector, matrix] of Object.entries(client?.matrix ?? {})) {
     const c = connOf.get(connector);
-    if (!c) continue;
+    if (!c) {
+      noConnection.add(connector);
+      continue;
+    }
     await tx
       .update(connection)
-      .set({ permissions: { ...c.permissions, ...matrix } })
+      .set({ permissions: { ...c.permissions, ...matrix, delete: "off" } })
       .where(and(eq(connection.id, c.id), eq(connection.tenantId, tenantId)));
   }
 
@@ -311,7 +342,7 @@ async function pull(ctx: Ctx) {
       tenantId,
     };
     const sk: ImportRefusal[] = [];
-    const numbers = await landSkills(ctx, file, plan, sk);
+    const numbers = await landSkills(ctx, file, plan, sk, { ownScopeOnly: true });
     if (sk.length > 0) throw refuse(sk);
     const renamed = rewriteSkillRefs(plan.entry.bundle, numbers, renameFor(plan));
     if (renamed.unmapped.length > 0) {
@@ -520,7 +551,12 @@ async function pull(ctx: Ctx) {
   while (left.length > 0) {
     const next: typeof left = [];
     for (const l of left) {
-      const fresh = (await tx.select().from(agent).where(eq(agent.id, l.row.id)))[0] as AgentRow;
+      const fresh = (
+        await tx
+          .select()
+          .from(agent)
+          .where(and(eq(agent.id, l.row.id), eq(agent.tenantId, tenantId)))
+      )[0] as AgentRow;
       try {
         await publishOne(ctx, fresh, l.version as AgentVersionRow);
         live.add(l.row.id);
@@ -582,9 +618,33 @@ async function pull(ctx: Ctx) {
     swaps,
     testCases: cases,
     skippedBrowserScripts: skippedScripts,
+    notes: [
+      ...notes,
+      ...(noConnection.size > 0
+        ? [
+            `No connection of these kinds in the stand-in yet, so their approval matrix and grants weren't copied: ${[...noConnection].sort().join(", ")}. Connect them there, then pull again.`,
+          ]
+        : []),
+    ],
   };
 }
 
 export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
-  mount(app, routes.opsAgentPull, pull);
+  // The link is fetched and the file read before any transaction opens (a slow link must not
+  // hold the request's one connection); the writes then run in one short transaction.
+  mountLong(app, routes.opsAgentPull, async (ctx) => {
+    if (isProduction(ctx.services.env)) {
+      throw new HttpError(
+        422,
+        "pull_on_production",
+        "Agents are pulled down to staging; production is where they are built from.",
+      );
+    }
+    const read = await readCopyFile(await fetchFile(ctx.services, ctx.body.url));
+    if (!read.file) throw refuse(read.refusals);
+    const file = read.file;
+    return ctx.inTx((scoped) =>
+      pull({ ...ctx, tx: scoped.tx, tenantIds: scoped.tenantIds } as unknown as Ctx, file),
+    );
+  });
 }

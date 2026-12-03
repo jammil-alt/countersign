@@ -11,6 +11,8 @@ import {
   type AgentBundleInput,
   bundleHash,
   cloneJson,
+  hashJson,
+  SkillDefinition,
   uuidv7,
 } from "@countersign/core";
 import {
@@ -20,10 +22,12 @@ import {
   connection,
   contact,
   run,
+  skill,
+  skillVersion,
   tenant,
   testCase,
 } from "@countersign/db";
-import { and, count, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   type ApiHarness,
@@ -31,16 +35,23 @@ import {
   createApiHarness,
   doAction,
   OPERATOR,
+  storedSkill,
   v5Workflow,
 } from "./api.test-helper";
 
 const served: { body: string } = { body: "" };
-const fetch: FetchLike = async (url) => ({
-  status: url.startsWith("https://app.mezonas.com/") ? 200 : 404,
-  ok: url.startsWith("https://app.mezonas.com/"),
-  headers: { get: () => null },
-  text: async () => served.body,
-});
+const seen: { init: { redirect?: string; signal?: unknown } | undefined } = { init: undefined };
+const fetch: FetchLike = async (url, init) => {
+  seen.init = init;
+  const redirect = url.includes("redirect");
+  const good = url.startsWith("https://app.mezonas.com/") && !redirect;
+  return {
+    status: redirect ? 302 : good ? 200 : 404,
+    ok: good,
+    headers: { get: () => null },
+    text: async () => served.body,
+  };
+};
 
 // This Worker is not production (development plays staging here).
 const h = await createApiHarness({ fetch });
@@ -306,6 +317,113 @@ describe.skipIf(!h)("agent pull (pull down)", () => {
     expect(odd.status).toBe(422);
     expect(await standIns()).toHaveLength(stand.length);
     expect(await others()).toEqual(before);
+  });
+
+  it("fetches without following redirects, with a timeout, and refuses a redirecting link", async () => {
+    await pull(fileOf([a1, a2]), { force: true });
+    expect(seen.init?.redirect).toBe("manual");
+    expect(seen.init?.signal).toBeDefined();
+    served.body = JSON.stringify(fileOf([a1]));
+    const res = await H.call(OPERATOR, "POST", "/api/ops/agents/pull", {
+      url: "https://app.mezonas.com/redirect.json",
+    });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(j(res.json).error.details.refusals)).toContain("redirects");
+  });
+
+  it("never writes a shared skill: a hash staging lacks lands as the stand-in's own", async () => {
+    const def = (instructions: string) => ({
+      schemaVersion: 1,
+      id: "custom:shared-note",
+      category: "in-a-step",
+      name: "Shared note",
+      description: "A note",
+      mode: "task",
+      model: { id: "claude-haiku-5-5" },
+      instructions,
+      tools: [],
+      input: { type: "object" },
+      output: { type: "object" },
+    });
+    await storedSkill(H, def("Shared here."), null);
+    const sharedVersions = async () =>
+      (
+        await H.t.db
+          .select({ n: count() })
+          .from(skillVersion)
+          .innerJoin(skill, eq(skill.id, skillVersion.skillId))
+          .where(isNull(skill.tenantId))
+      )[0]?.n;
+    const before = await sharedVersions();
+    const e = await entry("Pull Skilled", "pull-skilled");
+    (e.bundle as AgentBundle).definition.skills.push({
+      skill: "custom:shared-note@1",
+      settings: {},
+    } as never);
+    e.bundleHash = await bundleHash(e.bundle);
+    const parsedDef = SkillDefinition.parse(def("From production."));
+    const file = fileOf([e], {
+      skills: [
+        {
+          id: "custom:shared-note",
+          version: 1,
+          definition: parsedDef,
+          hash: await hashJson(parsedDef),
+        },
+      ],
+    });
+    const res = await pull(file);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(await sharedVersions()).toBe(before);
+    const own = await H.t.db
+      .select()
+      .from(skill)
+      .where(and(eq(skill.slug, "shared-note"), eq(skill.tenantId, j(res.json).client.id)));
+    expect(own).toHaveLength(1);
+  });
+
+  it("clamps delete off in a crafted matrix, copying the rest once the stand-in has the connection", async () => {
+    const [t] = await standIns();
+    const [c] = await H.t.db
+      .insert(connection)
+      .values({ tenantId: t?.id as string, connector: "testkit", status: "connected" })
+      .returning();
+    const matrix = {
+      testkit: { read: "auto", create: "approval", update: "approval", delete: "auto" },
+    };
+    const first = await pull(fileOf([a1, a2], { client: { ...SOURCE_CLIENT, matrix } }), {
+      force: true,
+    });
+    expect(first.status, JSON.stringify(first.json)).toBe(200);
+    const [after] = await H.t.db
+      .select()
+      .from(connection)
+      .where(eq(connection.id, c?.id as string));
+    expect(after?.permissions).toMatchObject({ read: "auto", delete: "off" });
+    // Without a connection of a kind, the answer says to connect, then pull again.
+    const lacking = await pull(
+      fileOf([a1], { client: { ...SOURCE_CLIENT, matrix: { qbo: matrix.testkit } } }),
+      { force: true },
+    );
+    expect(j(lacking.json).notes.join(" ")).toContain("pull again");
+  });
+
+  it("refuses a stand-in that isn't a Sandbox client, changing nothing", async () => {
+    const [t] = await standIns();
+    const settings = t?.settings as Record<string, unknown>;
+    await H.t.db
+      .update(tenant)
+      .set({ settings: { ...settings, sandbox: false } })
+      .where(eq(tenant.id, t?.id as string));
+    const before = await others();
+    const res = await pull(fileOf([a1, a2]), { force: true });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(j(res.json).error.details.refusals)).toContain("stand_in_not_sandbox");
+    expect(await others()).toEqual(before);
+    await H.t.db
+      .update(tenant)
+      .set({ settings })
+      .where(eq(tenant.id, t?.id as string));
   });
 
   it("is for operators only", async () => {

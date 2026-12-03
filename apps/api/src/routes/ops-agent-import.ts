@@ -32,7 +32,7 @@ import {
   publishStepSkills,
   validateForPublish,
 } from "@countersign/agents";
-import { globalFetch } from "@countersign/connectors";
+import { globalFetch, timeoutSignal } from "@countersign/connectors";
 import {
   type AgentBundle,
   type AgentCopyFile,
@@ -145,9 +145,10 @@ async function skillScope(
   id: string,
   plan: Pick<Plan, "kind" | "tenantId">,
   prefix: string,
+  ownScopeOnly = false,
 ): Promise<{ tenantId: string | null; row: typeof skill.$inferSelect | undefined }> {
   const slug = id.slice("custom:".length);
-  if (plan.kind === "template" || slug.startsWith(prefix)) {
+  if (plan.kind === "template" || slug.startsWith(prefix) || ownScopeOnly) {
     return { tenantId: plan.tenantId, row: await skillRowsBySlug(tx, plan.tenantId, slug) };
   }
   const own = await skillRowsBySlug(tx, plan.tenantId, slug);
@@ -165,7 +166,11 @@ export async function landSkills(
   file: AgentCopyFile,
   plan: Pick<Plan, "agentId" | "entry" | "kind" | "tenantId">,
   refusals: ImportRefusal[],
+  // DECISION (hard rule on staging data): a pull never reads or writes a shared (tenant-null)
+  // skill: a version staging lacks lands as the stand-in's own skill of that slug.
+  options: { ownScopeOnly?: boolean } = {},
 ): Promise<Map<string, number>> {
+  const own = options.ownScopeOnly === true;
   const { tx } = ctx;
   const rename = renameFor(plan);
   const prefix = rename.prefix;
@@ -173,7 +178,7 @@ export async function landSkills(
   const here: { id: string; version: number; hash: string }[] = [];
   for (const id of new Set(file.skills.map((s) => s.id).filter((id) => named.has(id)))) {
     const idHere = skillIdHere(id, rename);
-    const { row } = await skillScope(tx, idHere, plan, prefix);
+    const { row } = await skillScope(tx, idHere, plan, prefix, own);
     if (!row) continue;
     const versions = await tx
       .select({ version: skillVersion.version, hash: skillVersion.definitionHash })
@@ -192,7 +197,7 @@ export async function landSkills(
   for (const r of matched.refusals) refusals.push({ ...r, agent: plan.entry.slug });
   if (matched.refusals.length > 0) return numbers;
   for (const { from, skill: s } of create) {
-    const { tenantId, row } = await skillScope(tx, s.id, plan, prefix);
+    const { tenantId, row } = await skillScope(tx, s.id, plan, prefix, own);
     try {
       // Two of the file's versions may land on one here (a template's step skill and the agent's
       // own, both renamed for the agent here): the second reuses the first when they are the same.
@@ -467,6 +472,8 @@ async function planLandings(
 
 /** The most a fetched file may hold. */
 const FILE_MAX_BYTES = 8 * 1024 * 1024;
+/** How long a file link may take. */
+const FETCH_TIMEOUT_MS = 15_000;
 
 /** The Mezonas environments a file is fetched from: the other one, and this one (tests on staging). */
 const FILE_ORIGINS = ["https://staging.mezonas.com", "https://app.mezonas.com"];
@@ -508,9 +515,13 @@ export async function fetchFile(services: Ctx["services"], url: string): Promise
   const fetch = services.deps.fetch?.(env) ?? globalFetch();
   let res: Awaited<ReturnType<typeof fetch>>;
   try {
-    res = await fetch(url, { redirect: "error" });
+    // Workers reject `redirect: "error"`: ask for the redirect and refuse it below.
+    res = await fetch(url, { redirect: "manual", signal: timeoutSignal(FETCH_TIMEOUT_MS) });
   } catch {
     throw fail("fetch_failed", "We couldn't fetch the file from its link.");
+  }
+  if (res.status >= 300 && res.status < 400) {
+    throw fail("url_not_allowed", "The file's link redirects, and we don't follow redirects.");
   }
   if (!res.ok) {
     throw fail(
@@ -522,8 +533,40 @@ export async function fetchFile(services: Ctx["services"], url: string): Promise
   if (Number.isFinite(declared) && declared > FILE_MAX_BYTES) {
     throw fail("file_too_large", "The file is larger than 8 MB.");
   }
-  const text = await res.text();
-  if (text.length > FILE_MAX_BYTES) throw fail("file_too_large", "The file is larger than 8 MB.");
+  // Read in chunks where the body streams, so the cap holds in bytes without reading it all.
+  let text: string;
+  try {
+    const reader = res.body?.getReader();
+    if (reader) {
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value?.byteLength ?? 0;
+        if (size > FILE_MAX_BYTES) {
+          await reader.cancel();
+          throw fail("file_too_large", "The file is larger than 8 MB.");
+        }
+        if (value) chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let at = 0;
+      for (const c of chunks) {
+        bytes.set(c, at);
+        at += c.byteLength;
+      }
+      text = new TextDecoder().decode(bytes);
+    } else {
+      text = await res.text();
+      if (new TextEncoder().encode(text).byteLength > FILE_MAX_BYTES) {
+        throw fail("file_too_large", "The file is larger than 8 MB.");
+      }
+    }
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw fail("fetch_failed", "We couldn't read the file from its link.");
+  }
   try {
     return JSON.parse(text);
   } catch {

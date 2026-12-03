@@ -2055,6 +2055,8 @@ export const opsRoutes = {
       testCases: z.number().int(),
       /** Browser scripts the stand-in has no browser login for. */
       skippedBrowserScripts: z.array(z.string()),
+      /** What to do next, in words (connect a kind, then pull again). */
+      notes: z.array(z.string()),
     }),
   }),
   opsAgentImportPublish: defineRoute({

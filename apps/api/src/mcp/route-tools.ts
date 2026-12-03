@@ -72,7 +72,9 @@ const DRAFT_ONLY: ReadonlySet<Name> = new Set<Name>([
   "opsSaveSkillVersion",
   // It lands drafts only; publishing them (opsAgentImportPublish) takes the confirm.
   "opsAgentImport",
-  // It writes only into the stand-in client it makes and reuses.
+  // DECISION: no confirm: a pull writes only into the scratch stand-in client it makes and
+  // reuses (a Sandbox client, never a real client's agents, connections or data), and replaces
+  // only copies that came from a pull; edits made there since are refused until `force`.
   "opsAgentPull",
 ]);
 

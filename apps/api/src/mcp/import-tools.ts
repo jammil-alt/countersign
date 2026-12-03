@@ -158,6 +158,7 @@ const agentPull: Tool<OpsToolCtx> = {
         out.missingConnections.length
           ? `Add a connection of each kind to the stand-in: ${out.missingConnections.join(", ")}.`
           : "",
+        ...out.notes,
       ]
         .filter(Boolean)
         .join("\n"),
