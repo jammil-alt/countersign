@@ -2,6 +2,7 @@
 // model is on the form itself (owner, 2026-11-26). Deadline and channel live with a person's or a contact's instructions, where they are said.
 // "Run by another agent" is the step's `agent` (a slug of the client's other agents).
 
+import { useFlowLock } from "../../../session/session";
 import { SmallInput, SmallSelect } from "../fields";
 import type { StepFormEnv } from "./form-kit";
 import type { DoStep } from "./types";
@@ -15,6 +16,7 @@ export function MoreSection({
   env: StepFormEnv;
   onChange(next: DoStep): void;
 }) {
+  const locked = useFlowLock();
   return (
     <details className="border-t border-line pt-3" data-testid="do-more">
       <summary className="eyebrow cursor-pointer text-ink-muted">More</summary>
@@ -23,6 +25,7 @@ export function MoreSection({
           Run by another agent
           <SmallSelect
             aria-label="Run by another agent"
+            disabled={locked}
             value={step.agent ?? ""}
             onChange={(e) => {
               const { agent: _a, ...rest } = step;

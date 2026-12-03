@@ -18,6 +18,7 @@ import { type DragEvent, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRoutes } from "../../../api/routes";
 import { useApi, useApiClient } from "../../../api/useApi";
+import { useFlowLock } from "../../../session/session";
 import { ErrorNotice } from "../../../ui/ErrorState";
 import { Page } from "../../../ui/page";
 import { Loading, PageHeader } from "../../../ui/primitives";
@@ -51,6 +52,8 @@ type SortKey = "rank" | "what" | "client" | "kind" | "stage" | "status" | "urg" 
 
 export function BuildSection() {
   const { tab: raw } = useParams();
+  // Production holds the line: the Builder's board is staging's (docs/environments-plan.md §2).
+  const locked = useFlowLock();
   const tab: BuildTab = isTab(raw) ? raw : "all";
   const list = useApi(apiRoutes.opsWork, { query: { tab } });
   const today = todayIso();
@@ -89,9 +92,11 @@ export function BuildSection() {
         subtitle={WORK_WORDS.build.lede}
         actions={
           <>
-            <Link className="ds-btn ds-btn--ghost ds-btn--sm" to={OPS_PATHS.labDrafts}>
-              {WORK_WORDS.build.builderBoard}
-            </Link>
+            {locked ? null : (
+              <Link className="ds-btn ds-btn--ghost ds-btn--sm" to={OPS_PATHS.labDrafts}>
+                {WORK_WORDS.build.builderBoard}
+              </Link>
+            )}
             <NewIssueLink />
           </>
         }

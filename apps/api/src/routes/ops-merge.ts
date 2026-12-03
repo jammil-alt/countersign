@@ -18,6 +18,7 @@ import {
 } from "@countersign/agents";
 import { diffBundles, type Resolution, routes } from "@countersign/core";
 import type { Hono } from "hono";
+import { assertSavedKeepsFlow } from "../flow-lock";
 import { type AppEnv, HttpError, mount } from "../http";
 import { agentSummary, versionDetail, versionSummary } from "./mappers";
 import { agentInScope, labels } from "./ops-lineage";
@@ -60,6 +61,8 @@ export function opsMergeRoutes(app: Hono<AppEnv>): void {
       changeNote: ctx.body.changeNote ?? null,
       ctx: ctx.services.platform.ctx,
     });
+    // DECISION: a template's update merge is not held to the line: its flow comes only from the
+    // template or the agent's own versions (design §6), so it works in production.
     return { version: versionSummary(version) };
   });
 
@@ -96,6 +99,8 @@ export function opsMergeRoutes(app: Hono<AppEnv>): void {
       releaseNote: body.releaseNote ?? null,
       ctx: ctx.services.platform.ctx,
     });
+    // DECISION: a promotion edits a template, which is staging's: refused when it changes the flow.
+    await assertSavedKeepsFlow(ctx.tx, ctx.services.env, version);
     const template = await getAgent(ctx.tx, version.agentId);
     return { template: agentSummary(template), version: versionSummary(version) };
   });
