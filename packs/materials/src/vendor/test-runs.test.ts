@@ -129,16 +129,29 @@ describe.skipIf(!online)("Save to records tools in a test run", () => {
     expect(after.length).toBe(before.length);
   });
 
-  it("catalog.create_item refuses a charge with its reason (owner, 2026-12-02)", async () => {
+  type Made = { item: { category: string; name: string } };
+  it("catalog.create_item answers the charge item for a charge's kind, from the fixed list (owner, 2026-12-02)", async () => {
+    const made: [string, string][] = [];
     for (const description of [
       "FREIGHT CHARGE",
       "Fuel surcharge",
       "Sales tax",
       "Promotional discount",
     ]) {
-      await expect(catalogCreateItem.run({ description }, test())).rejects.toThrow(
-        /a charge, not goods we compare/,
-      );
+      const r = (await catalogCreateItem.run({ description }, test())) as Made;
+      made.push([r.item.category, r.item.name]);
     }
+    expect(made).toEqual([
+      ["charges", "Carrier or out-of-town shipment"],
+      ["charges", "Fuel surcharge"],
+      ["charges", "Sales tax"],
+      ["charges", "Promotional or volume discount"],
+    ]);
+    // The Master item manager may name the kind when the words don't.
+    const r = (await catalogCreateItem.run(
+      { description: "Environmental recovery", chargeKind: "other_charge" },
+      test(),
+    )) as Made;
+    expect([r.item.category, r.item.name]).toEqual(["charges", "Other charge"]);
   });
 });

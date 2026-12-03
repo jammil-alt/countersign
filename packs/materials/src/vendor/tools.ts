@@ -74,6 +74,18 @@ const RegisteredOut = z.object({
   note: z.string().nullable(),
 });
 
+const ChargeOut = z.object({
+  lineNo: z.number().int().nullable(),
+  label: z.string(),
+  kind: z.string(),
+  catalogItemId: z.string(),
+  vendorItemId: z.string(),
+  observationId: z.string().nullable(),
+  amount: z.string(),
+  goodsSubtotal: z.string().nullable(),
+  subtotalPct: z.string().nullable(),
+});
+
 const NeedsPersonOut = z.object({
   lineNo: z.number().int(),
   docLineId: z.string(),
@@ -116,7 +128,7 @@ export const vendorItemsRegister = defineTool({
   usesModel:
     "embeds the master items it adds, for the search by meaning (OpenAI embeddings); vendor items are not embedded",
   description:
-    "Registers a document's decided lines: each line's match, the vendor's item (made when new), its SKU and wording, a new master item when the line is new everywhere (or, with newMasterItems \"list\", the line listed in newItemLines for the Master item manager and left unregistered), and the price, which becomes the vendor item's last price unless a newer one is kept. Lines nobody is sure of are listed for a person. Given a person's answers (each line's master item, or a new one) it registers them as theirs, so the vendor's wording is known next time. A line registered before is left as it is.",
+    "Registers a document's decided lines: each line's match, the vendor's item (made when new), its SKU and wording, a new master item when the line is new everywhere (or, with newMasterItems \"list\", the line listed in newItemLines for the Master item manager and left unregistered), and the price, which becomes the vendor item's last price unless a newer one is kept. Lines nobody is sure of are listed for a person. Charges (freight, delivery, surcharges, fees, tax, discounts, credits, returns, as lines or in the totals) are recorded against the charge item for their kind with the goods subtotal and their share of it, never listed as new items. Given a person's answers (each line's master item, or a new one) it registers them as theirs, so the vendor's wording is known next time. A line registered before is left as it is.",
   sideEffect: "internal",
   entity: "vendor_item",
   summary: "Registered {{registered}} lines; {{needsPersonCount}} for a person",
@@ -146,6 +158,8 @@ export const vendorItemsRegister = defineTool({
     anyNewItemLines: z.boolean(),
     catalogItemIds: z.array(z.string()),
     vendorItemIds: z.array(z.string()),
+    /** Charges recorded against their charge items: charge lines and the reading's totals. */
+    charges: z.array(ChargeOut),
     testRun: z.boolean(),
     /** Master items it made searchable by meaning now (none in a test run, or without a model). */
     embedded: z.number().int(),
@@ -197,6 +211,7 @@ export const vendorItemsRegister = defineTool({
           ...(l.vendorItemId ? [l.vendorItemId] : []),
           ...(l.observationId ? [l.observationId] : []),
         ]),
+        ...r.charges.flatMap((c) => (c.observationId ? [c.observationId] : [])),
       ],
     };
   },

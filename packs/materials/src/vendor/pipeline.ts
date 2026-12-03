@@ -36,13 +36,8 @@ import {
 import { lineArithmetic } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import {
-  notComparable,
-  notComparableReason,
-  parseLine,
-  parseNormalized,
-  scorePair,
-} from "../catalog/keys";
+import type { ChargeKind } from "../catalog/charges";
+import { notComparable, parseLine, parseNormalized, scorePair } from "../catalog/keys";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import type { Attributes } from "../catalog/parsers";
 import {
@@ -65,6 +60,7 @@ import {
   wordsDiffer,
 } from "../catalog/store";
 import { materialsEventRegistry } from "../events";
+import { type RecordedCharge, recordCharge } from "../pricing/charges";
 import { pricedInEarlierReading } from "../pricing/record";
 import {
   convertLine,
@@ -312,6 +308,13 @@ export interface LoadedDocument {
   observedOn: string;
   currency: string;
   lines: DocLineRow[];
+  /** The reading's totals: its printed subtotal, freight, surcharges and tax (decimal strings). */
+  totals: {
+    subtotal: string;
+    freight: string;
+    surcharges: { label: string; amount: string }[];
+    tax: string;
+  };
 }
 
 const isoDay = (v: unknown): string | null =>
@@ -327,6 +330,10 @@ export async function loadDocument(
       extractionId: docExtraction.id,
       header: docExtraction.header,
       currency: docExtraction.currency,
+      subtotal: docExtraction.subtotal,
+      freight: docExtraction.freight,
+      surcharges: docExtraction.surcharges,
+      tax: docExtraction.tax,
       transactionId: document.transactionId,
       receivedAt: document.receivedAt,
       txnDate: transaction.txnDate,
@@ -369,6 +376,14 @@ export async function loadDocument(
       row.receivedAt.toISOString().slice(0, 10),
     currency: row.currency ?? "USD",
     lines,
+    totals: {
+      subtotal: row.subtotal,
+      freight: row.freight ?? "0",
+      surcharges: ((row.surcharges ?? []) as { label: string; amount: string }[]).filter(
+        (x) => typeof x?.amount === "string",
+      ),
+      tax: row.tax ?? "0",
+    },
   };
 }
 
@@ -653,7 +668,18 @@ export interface RegisterResult {
   vendorItemIds: string[];
   /** Vendor items moved to another master item now: their specs changed, so they embed again. */
   changedVendorItemIds: string[];
+  /**
+   * Charges recorded against their charge items (owner, 2026-12-02): the reading's charge lines
+   * and its printed freight, surcharges and tax, each with the goods subtotal and its share.
+   */
+  charges: RegisteredCharge[];
   testRun: boolean;
+}
+
+export interface RegisteredCharge extends RecordedCharge {
+  /** The document line, or null for a charge printed in the reading's totals. */
+  lineNo: number | null;
+  label: string;
 }
 
 class RollBack extends Error {
@@ -768,6 +794,88 @@ async function vendorNameOf(tx: Tx, tenantId: string, vendorId: string): Promise
   return v?.name ?? null;
 }
 
+/** A line that is a charge, not goods: its words say so (`notComparable`), or it is negative. */
+function isChargeLine(line: DocLineRow): boolean {
+  return (
+    notComparable(line.rawDescription) !== null ||
+    dec(line.extPrice || "0").isNegative() ||
+    dec(line.unitPrice || "0").isNegative()
+  );
+}
+
+/**
+ * Records a reading's charges (owner, 2026-12-02): each charge line, and the freight, surcharges
+ * and tax printed in its totals, against the charge item for its kind. The goods subtotal is the
+ * reading's printed subtotal less the charge lines inside it. Recording them again adds nothing:
+ * a line is keyed by its document line, a total by `<extraction id>:<which>`.
+ */
+// DECISION: the printed subtotal, not the lines' sum, is the base (the owner's word: "the
+// extraction has subtotal"); a discount or freight line inside the lines comes off it.
+async function registerCharges(
+  tx: Tx,
+  tenantId: string,
+  vendorId: string,
+  doc: LoadedDocument,
+  by: { agentVersionId: string } | { userId: string },
+): Promise<RegisteredCharge[]> {
+  const lines = doc.lines.filter(isChargeLine);
+  const inLines = lines.reduce((t, l) => t.plus(dec(l.extPrice || "0")), dec("0"));
+  const goods = dec(doc.totals.subtotal || "0").minus(inLines);
+  const goodsSubtotal = goods.greaterThan(0) ? toNumeric(goods) : null;
+  const base = {
+    vendorId,
+    goodsSubtotal,
+    observedOn: doc.observedOn,
+    currency: doc.currency,
+    transactionId: doc.transactionId,
+    source: "document" as const,
+  };
+  const out: RegisteredCharge[] = [];
+  const keep = async (lineNo: number | null, label: string, r: RecordedCharge | null) => {
+    if (r) out.push({ ...r, lineNo, label });
+  };
+  for (const l of lines) {
+    await keep(
+      l.lineNo,
+      l.rawDescription,
+      await recordCharge(
+        tx,
+        tenantId,
+        { ...base, label: l.rawDescription, amount: l.extPrice || "0", docLineId: l.id },
+        by,
+      ),
+    );
+  }
+  const totals: { ref: string; label: string; amount: string; kind?: ChargeKind }[] = [
+    { ref: "freight", label: "Freight", amount: doc.totals.freight, kind: "carrier_shipment" },
+    ...doc.totals.surcharges.map((x, i) => ({
+      ref: `surcharge:${i + 1}`,
+      label: x.label || "Surcharge",
+      amount: x.amount,
+    })),
+    { ref: "tax", label: "Sales tax", amount: doc.totals.tax, kind: "sales_tax" },
+  ];
+  for (const t of totals) {
+    await keep(
+      null,
+      t.label,
+      await recordCharge(
+        tx,
+        tenantId,
+        {
+          ...base,
+          label: t.label,
+          amount: t.amount || "0",
+          chargeRef: `${doc.extractionId}:${t.ref}`,
+          kind: t.kind ?? null,
+        },
+        by,
+      ),
+    );
+  }
+  return out;
+}
+
 async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
   const registry = materialsEventRegistry();
   const { tenantId } = input;
@@ -828,9 +936,15 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
     catalogItemIds: [],
     vendorItemIds: [],
     changedVendorItemIds: [],
+    charges: [],
     testRun: input.testRun,
   };
+  result.charges = await registerCharges(tx, tenantId, input.vendorId, doc, by);
+  const chargeLines = new Set(result.charges.flatMap((c) => (c.lineNo === null ? [] : [c.lineNo])));
   for (const line of doc.lines) {
+    // Owner, 2026-12-02: a charge line is recorded against its charge item above, never as goods,
+    // whatever was decided for it.
+    if (chargeLines.has(line.lineNo) || isChargeLine(line)) continue;
     const decided = decisions.get(line.lineNo);
     if (!decided) continue;
     const normalized = lineText(line.rawDescription, abbreviations);
@@ -892,15 +1006,6 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
         })),
       });
     };
-    // Owner, 2026-12-02: a charge (freight, a fee, a discount, tax) or a negative line is no goods
-    // we compare: never a master item, a vendor item or a price, whatever was decided for it.
-    const charge =
-      notComparable(line.rawDescription) ??
-      (line.unitPrice && dec(line.unitPrice).lessThan(0) ? "credit" : null);
-    if (charge) {
-      result.lines.push({ ...base, note: notComparableReason(charge) });
-      continue;
-    }
     // A line decided before (a retried step, a re-run) is left as it is; a person's answer is
     // registered over an agent's unsure one.
     const priorItem =

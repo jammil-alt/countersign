@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHARGE_KINDS,
+  type ChargeKind,
   chargeKind,
   chargeStats,
   emptyCharge,
@@ -44,6 +45,8 @@ describe("chargeKind", () => {
       "Blum 71B3550 hinge",
       "Titebond III 1 gal",
       "#8 x 1-1/4 pan head screw",
+      "Trip charge - Zone 1",
+      "Sanding discs 5in 120 grit",
     ]) {
       expect(chargeKind(goods)).toBeNull();
     }
@@ -107,25 +110,39 @@ describe("summary", () => {
   });
 
   it("groups by vendor and kind, and across vendors", () => {
+    const row = (
+      vendor: string,
+      kind: ChargeKind,
+      amount: string,
+      pct: string,
+      currency = "USD",
+    ) => ({
+      vendorId: vendor.toLowerCase(),
+      vendor,
+      kind,
+      amount,
+      currency,
+      subtotalPct: pct,
+    });
     const s = summarizeCharges([
-      { vendorId: "b", vendor: "Beta", kind: "local_delivery", amount: "50", subtotalPct: "10" },
-      { vendorId: "a", vendor: "Alpha", kind: "local_delivery", amount: "60", subtotalPct: "15" },
-      {
-        vendorId: "a",
-        vendor: "Alpha",
-        kind: "promotional_discount",
-        amount: "-10",
-        subtotalPct: "-2.5",
-      },
+      row("Beta", "local_delivery", "50", "10"),
+      row("Alpha", "local_delivery", "60", "15"),
+      row("Alpha", "promotional_discount", "-10", "-2.5"),
+      row("Alpha", "local_delivery", "70", "7", "CAD"),
     ]);
-    expect(s.byVendor.map((r) => `${r.vendor}:${r.kind}:${r.total}`)).toEqual([
-      "Alpha:local_delivery:60.0000",
-      "Alpha:promotional_discount:-10.0000",
-      "Beta:local_delivery:50.0000",
+    expect(s.byVendor.map((r) => `${r.vendor}:${r.kind}:${r.currency}:${r.total}`)).toEqual([
+      "Alpha:local_delivery:CAD:70.0000",
+      "Alpha:local_delivery:USD:60.0000",
+      "Alpha:promotional_discount:USD:-10.0000",
+      "Beta:local_delivery:USD:50.0000",
     ]);
-    expect(s.allVendors.map((r) => `${r.kind}:${r.count}:${r.total}:${r.medianPct}`)).toEqual([
-      "local_delivery:2:110.0000:12.5000",
-      "promotional_discount:1:-10.0000:-2.5000",
+    // Each currency apart: never added together.
+    expect(
+      s.allVendors.map((r) => `${r.kind}:${r.currency}:${r.count}:${r.total}:${r.medianPct}`),
+    ).toEqual([
+      "local_delivery:CAD:1:70.0000:7.0000",
+      "local_delivery:USD:2:110.0000:12.5000",
+      "promotional_discount:USD:1:-10.0000:-2.5000",
     ]);
   });
 });

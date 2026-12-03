@@ -28,6 +28,7 @@ import { invoiceKey } from "@countersign/documents";
 import { and, asc, eq, gt, gte, inArray, isNotNull, lte, or, type SQL, sql } from "drizzle-orm";
 import { notComparable } from "../catalog/keys";
 import { type CatalogItemRow, liveItem } from "../catalog/store";
+import { recordCharge } from "../pricing/charges";
 import { convert, PACKAGING_UOMS } from "../pricing/uom";
 import { priceObservation } from "../schema";
 
@@ -94,9 +95,14 @@ export interface BackfillResult {
   qboItemsTied: number;
   /**
    * Lines without a quantity or unit price (an account line without an amount), with no
-   * conversion rule, or that aren't goods we compare (freight, fees, a return, discount or tax: `notAnItem`).
+   * conversion rule, or a charge that is empty (zero, free, included).
    */
   skipped: number;
+  /**
+   * Charges recorded against their charge items (owner, 2026-12-02): freight, fees, surcharges,
+   * tax, discounts, credits and returns (`notAnItem`), with the bill's goods subtotal.
+   */
+  charges: number;
   /**
    * Lines no vendor item has by their unique id (account lines included), at most 50, for the Master item manager;
    * left unpriced until answered (§5.2, DQ-003).
@@ -162,7 +168,8 @@ function billLine(l: QboLine): BillLine | null {
  * A line that isn't goods we compare (owner, 2026-12-02): its amount is negative, or its words,
  * QuickBooks item or account name a charge (freight, delivery, shipping, fuel and other
  * surcharges, fees, discounts, rebates, credits, returns, refunds, tax, restocking). It is never
- * listed, made a master item or vendor item, or priced; the bill in QuickBooks still holds it.
+ * listed for the Master item manager or priced as goods: it is recorded against the charge item
+ * for its kind (`recordCharge`), with the bill's goods subtotal.
  */
 // DECISION: item lines too (a QuickBooks item called "Freight" is a charge); this replaces the
 // 2026-12-01 rule that account lines such as freight are spend recorded against a master item.
@@ -264,6 +271,7 @@ export async function backfillFromBills(
     newVendorItems: 0,
     qboItemsTied: 0,
     skipped: 0,
+    charges: 0,
     newItemLines: [],
     newItemLineCount: 0,
     unrecordedBills: [],
@@ -408,6 +416,62 @@ export async function backfillFromBills(
       }
     };
 
+    /**
+     * Records a charge line against its charge item, with the bill's goods subtotal: the sum of
+     * its other lines' positive amounts (a QuickBooks bill prints no subtotal).
+     */
+    const recordBillCharge = async (
+      b: BillRow,
+      bill: NonNullable<ReturnType<typeof readBill>>,
+      l: QboLine,
+      lineId: string,
+    ): Promise<void> => {
+      const ref = l.ItemBasedExpenseLineDetail?.ItemRef?.name;
+      const account = l.AccountBasedExpenseLineDetail?.AccountRef?.name;
+      const label = (l.Description ?? ref ?? account ?? "").trim();
+      if (l.Amount === undefined || ctx.testRun) {
+        if (l.Amount === undefined) out.skipped++;
+        return;
+      }
+      const goods = (bill.Line ?? []).reduce(
+        (t, g) =>
+          (g.DetailType === "ItemBasedExpenseLineDetail" ||
+            g.DetailType === "AccountBasedExpenseLineDetail") &&
+          g.Amount !== undefined &&
+          !notAnItem(g)
+            ? t.plus(dec(qboAmount(g.Amount)))
+            : t,
+        dec("0"),
+      );
+      const charge = await recordCharge(
+        tx,
+        ctx.tenantId,
+        {
+          vendorId: b.t.vendorId as string,
+          label: label || (account ?? ""),
+          context: [ref, account],
+          amount: qboAmount(l.Amount),
+          goodsSubtotal: goods.greaterThan(0) ? toNumeric(goods) : null,
+          observedOn: bill.TxnDate ?? (b.t.txnDate as string),
+          currency: (bill.CurrencyRef?.value ?? "USD").toUpperCase(),
+          transactionId: b.t.id,
+          rawRecordId: b.raw.id,
+          rawLineId: lineId,
+          source: "qbo_bill",
+        },
+        by,
+      );
+      if (!charge) {
+        out.skipped++;
+        return;
+      }
+      out.charges++;
+      if (charge.observationId) {
+        recorded.set(`${b.t.id}:${lineId}`, charge.catalogItemId);
+        out.sources.push(charge.observationId);
+      } else out.alreadyRecorded++;
+    };
+
     /** Records one line's price against `item`, filed under `vi` when it has one. */
     const record = async (
       b: BillRow,
@@ -535,8 +599,12 @@ export async function backfillFromBills(
           out.alreadyRecorded++;
           continue;
         }
+        if (notAnItem(l)) {
+          await recordBillCharge(b, bill, l, a.lineId);
+          continue;
+        }
         const line = billLine(l);
-        if (!line || notAnItem(l)) {
+        if (!line) {
           out.skipped++;
           continue;
         }
@@ -616,6 +684,9 @@ export async function backfillFromBills(
       out.bills++;
       // AP agents (2026-12-01): list mode reads the same lines with the same rules (a line
       // recorded, a bill booked from a registered invoice) and records nothing.
+      // DECISION (2026-12-02): a bill is listed for its goods lines only; its charges are recorded
+      // whenever it is read for prices, so a bill whose goods were all recorded before charges
+      // were kept is not listed again for them.
       if (input.listOnly) {
         const open = (bill.Line ?? []).filter(
           (l, i) =>
@@ -659,11 +730,15 @@ export async function backfillFromBills(
           out.alreadyRecorded++;
           // Its item may since have been merged into another: the live one is tied.
           const live = await liveItem(tx, ctx.tenantId, priced);
-          if (live) await tie(live.id, l);
+          if (live && live.category !== "charges") await tie(live.id, l);
+          continue;
+        }
+        if (notAnItem(l)) {
+          await recordBillCharge(b, bill, l, lineId);
           continue;
         }
         const line = billLine(l);
-        if (!line || notAnItem(l)) {
+        if (!line) {
           out.skipped++;
           continue;
         }

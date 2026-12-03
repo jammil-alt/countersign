@@ -32,7 +32,7 @@ export function chargeSpec(kind: ChargeKind) {
 
 // DECISION: the rules, first match wins, over the line's words (and, for a bill, its QuickBooks
 // item and account names). The specific kinds come before the words any charge uses (fee,
-// surcharge, charge), which fall to `other_charge`.
+// surcharge), which fall to `other_charge`.
 const RULES: readonly (readonly [RegExp, ChargeKind])[] = [
   [/\brestock(?:ing)?\b/, "restocking_fee"],
   [/\bfuel\b/, "fuel_surcharge"],
@@ -42,7 +42,7 @@ const RULES: readonly (readonly [RegExp, ChargeKind])[] = [
     "early_pay_discount",
   ],
   [
-    /\bdisc(?:ount)?s?\b|\brebates?\b|\bpromo(?:tion(?:al)?)?\b|\bvolume\s+(?:disc|rebate)/,
+    /\bdiscounts?\b|\bdisc\.|\brebates?\b|\bpromo(?:tion(?:al)?)?\b|\bvolume\s+(?:disc|rebate)/,
     "promotional_discount",
   ],
   [/\b(?:credit\s+)?card\s+(?:fee|surcharge)|\bcc\s+fee/, "other_charge"],
@@ -56,7 +56,9 @@ const RULES: readonly (readonly [RegExp, ChargeKind])[] = [
     "carrier_shipment",
   ],
   [/\bdeliver(?:y|ies|ed)?\b|\bdel\.?\s*(?:chg|charge|fee)\b/, "local_delivery"],
-  [/\bsurcharges?\b|\bfees?\b|\b(?:chg|charge)\b/, "other_charge"],
+  // A bare "charge" is no charge kind: a service vendor's "Trip charge" is a contracted rate,
+  // checked against its contract like goods (contracts.test.ts).
+  [/\bsurcharges?\b|\bfees?\b/, "other_charge"],
 ];
 
 /**
@@ -98,6 +100,7 @@ export interface ChargeRow {
   vendor: string | null;
   kind: ChargeKind;
   amount: string;
+  currency: string;
   subtotalPct: string | null;
 }
 
@@ -141,36 +144,55 @@ export function chargeStats(
 }
 
 export interface ChargeSummary {
-  /** Each vendor's charges of each kind. */
-  byVendor: ({ vendorId: string; vendor: string | null; kind: ChargeKind } & ChargeStats)[];
-  /** Each kind across all vendors. */
-  allVendors: ({ kind: ChargeKind } & ChargeStats)[];
+  /** Each vendor's charges of each kind, in each currency. */
+  byVendor: ({
+    vendorId: string;
+    vendor: string | null;
+    kind: ChargeKind;
+    currency: string;
+  } & ChargeStats)[];
+  /** Each kind across all vendors, in each currency. */
+  allVendors: ({ kind: ChargeKind; currency: string } & ChargeStats)[];
 }
 
-/** The rows grouped by vendor and kind, and by kind across vendors, in the list's order. */
+/**
+ * The rows grouped by vendor and kind, and by kind across vendors, in the list's order; each
+ * currency apart (invariant 6: amounts in two currencies are never added).
+ */
 export function summarizeCharges(rows: readonly ChargeRow[]): ChargeSummary {
   const order = (k: ChargeKind) => CHARGE_KIND_IDS.indexOf(k);
   const byVendor = new Map<string, ChargeRow[]>();
-  const byKind = new Map<ChargeKind, ChargeRow[]>();
+  const byKind = new Map<string, ChargeRow[]>();
   for (const r of rows) {
-    const key = `${r.vendorId}|${r.kind}`;
+    const key = `${r.vendorId}|${r.kind}|${r.currency}`;
     byVendor.set(key, [...(byVendor.get(key) ?? []), r]);
-    byKind.set(r.kind, [...(byKind.get(r.kind) ?? []), r]);
+    const kindKey = `${r.kind}|${r.currency}`;
+    byKind.set(kindKey, [...(byKind.get(kindKey) ?? []), r]);
   }
   return {
     byVendor: [...byVendor.values()]
       .map((g) => {
         const f = g[0] as ChargeRow;
-        return { vendorId: f.vendorId, vendor: f.vendor, kind: f.kind, ...chargeStats(g) };
+        return {
+          vendorId: f.vendorId,
+          vendor: f.vendor,
+          kind: f.kind,
+          currency: f.currency,
+          ...chargeStats(g),
+        };
       })
       .sort(
         (a, b) =>
           (a.vendor ?? "").localeCompare(b.vendor ?? "") ||
           a.vendorId.localeCompare(b.vendorId) ||
-          order(a.kind) - order(b.kind),
+          order(a.kind) - order(b.kind) ||
+          a.currency.localeCompare(b.currency),
       ),
-    allVendors: [...byKind.entries()]
-      .map(([kind, g]) => ({ kind, ...chargeStats(g) }))
-      .sort((a, b) => order(a.kind) - order(b.kind)),
+    allVendors: [...byKind.values()]
+      .map((g) => {
+        const f = g[0] as ChargeRow;
+        return { kind: f.kind, currency: f.currency, ...chargeStats(g) };
+      })
+      .sort((a, b) => order(a.kind) - order(b.kind) || a.currency.localeCompare(b.currency)),
   };
 }

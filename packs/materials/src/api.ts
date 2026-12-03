@@ -23,7 +23,15 @@ import {
   VENDOR_CHOICE_REVIEW,
   vendorChoiceView,
 } from "./purchasing/reviews";
-import { catalogCsv, catalogReport, priceWatch, priceWatchCsv, reviewLines } from "./reports";
+import {
+  catalogCsv,
+  catalogReport,
+  chargesCsv,
+  chargesReport,
+  priceWatch,
+  priceWatchCsv,
+  reviewLines,
+} from "./reports";
 import { vendorItem } from "./schema";
 import {
   discontinue,
@@ -53,8 +61,19 @@ export interface PackReportHandler {
 export const MATERIALS_REPORTS: Readonly<Record<string, PackReportHandler>> = {
   prices: {
     title: "Price watch",
-    json: async (tx, tenantId, today) => ({ ...(await priceWatch(tx, tenantId, { today })) }),
+    // Owner, 2026-12-02: the last 90 days' charges across vendors, beside the prices (never
+    // among them: charges are not compared like goods).
+    json: async (tx, tenantId, today) => ({
+      ...(await priceWatch(tx, tenantId, { today })),
+      charges: (await chargesReport(tx, tenantId, today)).allVendors,
+    }),
     csv: async (tx, tenantId, today) => priceWatchCsv(await priceWatch(tx, tenantId, { today })),
+  },
+  // Owner, 2026-12-02: charges by vendor and kind, and across vendors, over the last 90 days.
+  charges: {
+    title: "Charges",
+    json: async (tx, tenantId, today) => ({ ...(await chargesReport(tx, tenantId, today)) }),
+    csv: async (tx, tenantId, today) => chargesCsv(await chargesReport(tx, tenantId, today)),
   },
   catalog: {
     title: "Catalog",

@@ -39,10 +39,25 @@ export interface PriceWatchAlert {
   documents: { id: string; label: string }[];
 }
 
+/** Owner, 2026-12-02: one kind of charge across vendors, over the last 90 days. */
+export interface ChargeKindRow {
+  kind: string;
+  name: string;
+  currency: string;
+  count: number;
+  total: string;
+  averageAmount: string;
+  averagePct: string | null;
+  medianPct: string | null;
+  withPct: number;
+}
+
 export interface PriceWatchReport {
   asOf: string;
   rows: PriceWatchRow[];
   alerts: PriceWatchAlert[];
+  /** Freight, fees, tax, discounts and credits: never compared like prices. */
+  charges?: ChargeKindRow[];
   totals: {
     items: number;
     vendors: number;
@@ -116,6 +131,25 @@ export const CATEGORY_LABEL: Record<string, PlainKey> = {
   hardware: "materials.category.hardware",
   finishes: "materials.category.finishes",
   other: "materials.category.other",
+  charges: "materials.category.charges",
+  supplies: "materials.category.supplies",
+};
+
+/** Owner, 2026-12-02: the fixed list of charge kinds (packs/materials/src/catalog/charges.ts). */
+export const CHARGE_LABEL: Record<string, PlainKey> = {
+  local_delivery: "materials.charge.local_delivery",
+  carrier_shipment: "materials.charge.carrier_shipment",
+  parcel: "materials.charge.parcel",
+  fuel_surcharge: "materials.charge.fuel_surcharge",
+  small_order_fee: "materials.charge.small_order_fee",
+  pallet_fee: "materials.charge.pallet_fee",
+  cutting_handling_fee: "materials.charge.cutting_handling_fee",
+  restocking_fee: "materials.charge.restocking_fee",
+  sales_tax: "materials.charge.sales_tax",
+  early_pay_discount: "materials.charge.early_pay_discount",
+  promotional_discount: "materials.charge.promotional_discount",
+  credit_return: "materials.charge.credit_return",
+  other_charge: "materials.charge.other_charge",
 };
 
 export const ALERT_LABEL: Record<string, PlainKey> = {

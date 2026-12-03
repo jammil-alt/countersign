@@ -18,7 +18,7 @@ import {
 import { lineArithmetic, vendorForDocument } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { parseLine } from "../catalog/keys";
+import { notComparable, parseLine } from "../catalog/keys";
 import { identifyingSku, latestMatch, liveItem } from "../catalog/store";
 import { materialsEventRegistry } from "../events";
 import { priceObservation } from "../schema";
@@ -51,7 +51,9 @@ import { convertLine, readUom } from "./uom";
  */
 // DECISION (2026-12-01): filtered in the price queries, as superseded readings are.
 export function unitPriced(): SQL {
-  return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb)`;
+  // Owner, 2026-12-02: nor a charge (freight, a fee, tax, a discount): a delivery doubling for an
+  // out-of-town order is no price increase. Charges are read by `chargesSummary` alone.
+  return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb or ${priceObservation.ext} ? 'charge')`;
 }
 
 /**
@@ -298,6 +300,15 @@ export async function priceLines(
       m?.catalogItemId && m.decision !== "unsure"
         ? await liveItem(tx, tenantId, m.catalogItemId)
         : null;
+    // Owner, 2026-12-02: a charge is never priced as goods (no price, no check, no alert); Register
+    // records it against its charge item (`recordCharge`).
+    if (item?.category === "charges" || notComparable(l.rawDescription)) {
+      out.push({
+        ...base,
+        skipped: "a charge: recorded against its charge item, not priced as goods",
+      });
+      continue;
+    }
     if (!item) {
       out.push({ ...base, skipped: "not matched to a catalog item yet" });
       continue;

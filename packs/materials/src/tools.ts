@@ -16,14 +16,16 @@ import {
 } from "@countersign/llm";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { compareKeys, notComparable, notComparableReason, parseNormalized } from "./catalog/keys";
+import { CHARGE_KIND_IDS, type ChargeKind, chargeSpec } from "./catalog/charges";
+import { compareKeys, notComparable, parseNormalized } from "./catalog/keys";
 import { modelParse } from "./catalog/model";
 import { normalize } from "./catalog/normalize";
 import { MATCH_CONFIDENCE_AUTO } from "./catalog/settings";
 import { createItem, itemView, notRetired, searchCatalog } from "./catalog/store";
+import { chargeItem, chargesSummary } from "./pricing/charges";
 import { checkPrices } from "./pricing/check";
 import { compareVendors, priceHistory, weeklyDigest } from "./pricing/history";
-import { priceSettingsFrom } from "./pricing/rules";
+import { daysBefore, priceSettingsFrom } from "./pricing/rules";
 import { withBilledUnit } from "./pricing/uom";
 import { CATEGORIES, catalogItem } from "./schema";
 
@@ -242,19 +244,29 @@ export const catalogCreateItem = defineTool({
   id: "materials.catalog.create_item",
   usesModel: "reads a name its rules can't parse with a model (its category and attributes)",
   description:
-    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes. Refuses a description that doesn't state the category's required attributes, and a charge that isn't goods we compare (freight, delivery, surcharges, fees, discounts, credits, returns, tax). `unit`, the unit the line was billed in: an item of no other category (rentals, services) billed by the day, hour, month or load keeps that unit, so its prices compare per day or hour.",
+    "Adds an item to the client's catalog from a description such as '3/4 BB/BB BALTIC BIRCH 5X5'. Answers the existing item instead when one has the same key attributes. Refuses a description that doesn't state the category's required attributes. A charge (freight, delivery, shipping, surcharges, fees, pallets, tax, discounts, credits, returns) answers the client's charge item for its kind from a fixed list instead, never a new name: give `chargeKind` to choose the kind when the words don't say it. `unit`, the unit the line was billed in: an item of no other category (rentals, services) billed by the day, hour, month or load keeps that unit, so its prices compare per day or hour.",
   sideEffect: "internal",
   entity: "catalog_item",
   summary: "Added {{item.name}} to the catalog",
   input: z.object({
     description: z.string().min(1).max(500),
     unit: z.string().max(40).nullish(),
+    chargeKind: z
+      .enum(CHARGE_KIND_IDS)
+      .nullish()
+      .describe("This is a charge of this kind (the fixed list), whatever its words say."),
   }),
   output: z.object({ item: ItemOut, created: z.boolean(), sources: z.array(z.string()) }),
   async run(input, ctx) {
-    // Owner, 2026-12-02: charges are never master items.
-    const charge = notComparable(input.description);
-    if (charge) throw new Error(notComparableReason(charge));
+    // Owner, 2026-12-02: a charge is the charge item for its kind, made on first use from the
+    // fixed list; nothing else makes a `charges` item.
+    const kind = input.chargeKind ?? notComparable(input.description);
+    if (kind) {
+      const made = await savedUnlessTest(ctx, (tx) =>
+        chargeItem(tx, ctx.tenantId, kind, { agentVersionId: ctx.agentVersionId }),
+      );
+      return { item: itemView(made.item), created: made.created, sources: [made.item.id] };
+    }
     const normalized = normalize(input.description);
     let parsed = parseNormalized(normalized);
     if (!parsed.complete && ctx.llm) {
@@ -297,7 +309,9 @@ export const catalogDuplicates = defineTool({
     sources: z.array(z.string()),
   }),
   async run(input, ctx) {
-    const categories = input.category ? [input.category] : CATEGORIES.filter((c) => c !== "other");
+    const categories = input.category
+      ? [input.category]
+      : CATEGORIES.filter((c) => c !== "other" && c !== "charges");
     const pairs: {
       a: ReturnType<typeof itemView>;
       b: ReturnType<typeof itemView>;
@@ -523,6 +537,54 @@ export const pricesDigest = defineTool({
     ),
 });
 
+const ChargeStatsOut = {
+  kind: z.string(),
+  currency: z.string(),
+  /** The kind's standard name, from the fixed list. */
+  name: z.string(),
+  count: z.number().int(),
+  total: z.string(),
+  averageAmount: z.string(),
+  /** Over the charges with a goods subtotal; null when none had one. */
+  averagePct: z.string().nullable(),
+  medianPct: z.string().nullable(),
+  withPct: z.number().int(),
+};
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "yyyy-mm-dd");
+
+export const chargesSummaryTool = defineTool({
+  id: "materials.charges.summary",
+  description:
+    "The client's charges (freight, delivery, surcharges, fees, tax, discounts, credits and returns) by vendor and kind, and by kind across all vendors, for bills dated `from` to `to` (default the last 90 days): how many, the total, the average amount, and the average and median percentage of each bill's goods subtotal. Discounts and credits are negative. Charges are never compared like goods prices.",
+  sideEffect: "none",
+  entity: "price",
+  summary: "Summarized {{allVendors.length}} kinds of charges",
+  input: z.object({ from: isoDate.optional(), to: isoDate.optional() }),
+  output: z.object({
+    from: z.string(),
+    to: z.string(),
+    byVendor: z.array(
+      z.object({ vendorId: z.string(), vendor: z.string().nullable(), ...ChargeStatsOut }),
+    ),
+    allVendors: z.array(z.object(ChargeStatsOut)),
+    sources: z.array(z.string()),
+  }),
+  async run(input, ctx) {
+    const to = input.to ?? today();
+    const from = input.from ?? daysBefore(to, 90);
+    if (from > to) throw new Error("`from` is after `to`");
+    const r = await withTenant(ctx.db, ctx.tenantId, (tx) =>
+      chargesSummary(tx, ctx.tenantId, { from, to }),
+    );
+    const named = <T extends { kind: ChargeKind }>(x: T) => ({
+      ...x,
+      name: chargeSpec(x.kind).name,
+    });
+    return { ...r, byVendor: r.byVendor.map(named), allVendors: r.allVendors.map(named) };
+  },
+});
+
 export const MATERIALS_TOOLS: readonly PackTool[] = [
   catalogSearch,
   catalogCreateItem,
@@ -531,4 +593,5 @@ export const MATERIALS_TOOLS: readonly PackTool[] = [
   pricesHistory,
   pricesCompareVendors,
   pricesDigest,
+  chargesSummaryTool,
 ];

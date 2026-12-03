@@ -8,7 +8,7 @@
 import { promptJson, promptText } from "@countersign/core";
 import { DEFAULT_MODELS, type LlmClient } from "@countersign/llm";
 import { z } from "zod";
-import { CATEGORIES, type Category } from "../schema";
+import { GOODS_CATEGORIES, type GoodsCategory } from "../schema";
 import { type ParsedLine, withCompleteness } from "./keys";
 import { type Attributes, CATEGORY_SPECS } from "./parsers";
 
@@ -24,7 +24,7 @@ const DATA_RULE =
 // Owner, 2026-12-02: screws, shelf pins, dowels, cam locks, pulls and knobs with no model, and every
 // finish and glue are commodities, keyed by what makes two the same (the brand is kept, not keyed);
 // a stain's colour is key, so two stains of one line in different colours stay two items.
-const FORMATS: Record<Category, string> = {
+const FORMATS: Record<GoodsCategory, string> = {
   sheet_goods:
     'material (plywood, mdf, particleboard, melamine, hardboard, osb), face (species or colour, e.g. baltic_birch, maple, white; "none" for raw mdf), core (veneer, mdf, particleboard, combi, all_ply), thickness (nominal, e.g. 3/4in), size (e.g. 48x96in, shorter side first), grade (e.g. bb/bb, a1), finish (unfinished, prefinished, primed, none), cut (plain, rotary, rift, quartered), spec (standard, fire_rated, moisture_resistant, nauf)',
   hardwood:
@@ -39,7 +39,7 @@ const FORMATS: Record<Category, string> = {
 };
 
 export const AttributeReading = z.object({
-  category: z.enum(CATEGORIES),
+  category: z.enum(GOODS_CATEGORIES),
   attributes: z
     .array(z.object({ name: z.string(), value: z.string() }))
     .describe("Only attributes the line states; leave out any it doesn't."),
@@ -51,7 +51,7 @@ export async function modelParse(
   line: { raw: string; normalized: string },
   label?: string,
 ): Promise<ParsedLine> {
-  const formats = CATEGORIES.map((c) => `- ${c}: ${FORMATS[c]}`).join("\n");
+  const formats = GOODS_CATEGORIES.map((c) => `- ${c}: ${FORMATS[c]}`).join("\n");
   const { value } = await llm.callTool({
     model: MODEL,
     maxTokens: MAX_TOKENS,

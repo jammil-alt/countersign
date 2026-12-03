@@ -3,6 +3,7 @@
 // comparison scores candidates, decides rule matches and vetoes the model.
 
 import type { Category, StandardUom } from "../schema";
+import { type ChargeKind, chargeKind, chargeSpec } from "./charges";
 import { type NormalizeOptions, normalize } from "./normalize";
 import { type Attributes, CATEGORY_SPECS, detectCategory, keysOf } from "./parsers";
 
@@ -206,21 +207,17 @@ export function canonicalName(
 }
 
 /**
- * Words that make a line a charge, not goods we compare (owner, 2026-12-02): freight, delivery,
- * shipping, fuel and other surcharges, fees, handling, discounts, rebates, credits, returns,
- * refunds, tax and restocking. Such a line is never a master item, a vendor item or a price.
+ * Whether a line is a charge, not goods we compare (owner, 2026-12-02): freight, delivery,
+ * shipping, fuel and other surcharges, fees, handling, pallets, tax, discounts, rebates, credits,
+ * returns and restocking. Such a line is never goods: it is recorded against the charge item for
+ * its kind (../pricing/charges.ts `recordCharge`), never compared like goods.
  */
-// DECISION: read from the line's words (and, for a bill, its QuickBooks item and account names);
-// this replaces the 2026-12-01 rule that freight and fees go to the master data.
-const NOT_COMPARABLE =
-  /\b(freight|deliver(?:y|ies)|shipping|fuel|surcharges?|fees?|handling|discounts?|rebates?|credits?|returns?|refunds?|(?:sales\s+)?tax(?:es)?|gst|hst|vat|restocking)\b/i;
-
-/** The word that makes this text a charge rather than goods, or null. */
-export function notComparable(...texts: readonly (string | null | undefined)[]): string | null {
-  const m = NOT_COMPARABLE.exec(texts.filter(Boolean).join(" "));
-  return m?.[1] ? m[1].toLowerCase() : null;
+// DECISION: read from the line's words (and, for a bill, its QuickBooks item and account names)
+// by the charge rules, which also say its kind: one set of words finds and files a charge.
+export function notComparable(...texts: readonly (string | null | undefined)[]): ChargeKind | null {
+  return chargeKind(...texts);
 }
 
 /** Why such a line is left out, for an answer or an error. */
-export const notComparableReason = (word: string) =>
-  `"${word}" is a charge, not goods we compare: it is left out of the master items, vendor items and prices`;
+export const notComparableReason = (kind: ChargeKind) =>
+  `a charge (${chargeSpec(kind).name.toLowerCase()}), not goods we compare: recorded against its charge item, never as goods`;
