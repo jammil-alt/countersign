@@ -76,6 +76,27 @@ describe("billing by maintenance plan", () => {
     expect(r.exceptions).toEqual([]);
   });
 
+  // Batch 2, CFT-40261: $436.39 allowed ($147.84 parts) bills $689.13 (436.39 × 1.35 + 100),
+  // not the $689.12 two separately rounded lines add up to.
+  it("rounds the work order once, so its lines add up to cost × 1.35 + $100", () => {
+    const item = {
+      ...wo("CFT-40261", "repair"),
+      lines: [
+        { charge: "labor", description: "Labor", allowed: "172.50" },
+        { charge: "uplift", description: "Union surcharge", allowed: "31.05" },
+        { charge: "trip", description: "Trip", allowed: "85.00" },
+        { charge: "part", description: "Rollers", allowed: "132.00" },
+        { charge: "handling", description: "Handling", allowed: "15.84" },
+      ],
+    };
+    const r = billWorkOrders([{ item, row: asset("A9", "Plus") }], st);
+    expect(amounts(r, "CFT-40261")).toEqual([
+      ["Parts", "199.58", false],
+      ["Service", "489.55", false],
+    ]);
+    expect(r.lines.find((l) => l.category === "Service")?.markup).toBe("101.00");
+  });
+
   it("leaves a removed ATM's work and an unknown plan to a person", () => {
     const r = billWorkOrders(
       [
