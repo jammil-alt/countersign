@@ -18,6 +18,7 @@ import {
   skill,
   skillVersion,
   tenant,
+  testCase,
   withOperator,
 } from "@countersign/db";
 import { and, eq, like } from "drizzle-orm";
@@ -227,6 +228,33 @@ describe.skipIf(!h)("agent export", () => {
       .from(auditEvent)
       .where(like(auditEvent.action, "GET /api/ops/agents/:id/export"));
     expect(route.length).toBeGreaterThan(0);
+  });
+
+  it("carries the client, each agent's setup and the cases runs made (not others, not archived)", async () => {
+    const id = ids["ap-invoice-booking"] as string;
+    const [a] = await H.t.db.select().from(agent).where(eq(agent.id, id));
+    const base = {
+      tenantId: a?.tenantId as string,
+      targetKind: "agent" as const,
+      targetId: id,
+      input: { lines: 1 },
+      expected: { ok: true },
+      matcher: { kind: "subset" },
+    };
+    await H.t.db.insert(testCase).values([
+      { ...base, name: "From a run", source: "run" },
+      { ...base, name: "Written by hand", source: "manual" },
+      { ...base, name: "Old run case", source: "run", archivedAt: new Date() },
+    ]);
+    const res = await get(id);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const read = await readCopyFile(res.json);
+    const file = read.file;
+    if (!file) throw new Error("no file");
+    expect(file.client).toMatchObject({ id: a?.tenantId });
+    expect(file.agents.every((x) => x.setup !== undefined)).toBe(true);
+    expect(file.testCases?.map((c) => c.name)).toEqual(["From a run"]);
+    expect(file.testCases?.[0]?.agentId).toBe(id);
   });
 
   it("refuses a client in HIPAA mode", async () => {

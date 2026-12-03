@@ -81,6 +81,7 @@ export function guardWords(on: TriggerOn): string[] {
     case "schedule":
       out.push(on.tz ? `in ${on.tz}` : "in the client's time zone");
       if (on.skipHolidays) out.push("skips holidays");
+      if (on.off) out.push("switched off");
       break;
     case "manual":
       if (on.client?.canRun)

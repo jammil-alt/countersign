@@ -133,6 +133,10 @@ export const TriggerOn = z.discriminatedUnion("type", [
     tz: z.string().optional(),
     // v0.12 W2-E: skip US federal holidays (observed) and the client's own dates, in its zone.
     skipHolidays: z.boolean().optional(),
+    // Environments (docs/environments-plan.md §5): a schedule switched off in place, as a pulled
+    // agent has it on staging; the router starts nothing from it. Optional, so stored versions
+    // parse and hash as they were.
+    off: z.boolean().optional(),
     // DECISION (owner, 2026-11-21: "every other Monday"; docs/plan.md §1.177): cron cannot say
     // "every other week", so the trigger says it beside its cron: of the cron's ticks, only those
     // in every `weeks`th week run, in whole weeks counted from `from` (a date in the trigger's
