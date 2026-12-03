@@ -571,7 +571,7 @@ const ThinLineOut = z.object({
 export const quoteCreate = defineTool({
   id: "materials.quote.create",
   description:
-    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. `requested` adds lines a person asked to have quoted at a vendor (marked requestedBy: person), carried or not, and asks that vendor even if it carries nothing; they count toward uncovered and thinLines. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
+    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ, and an empty vendorIds (nobody can be emailed) drafts none; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. `requested` adds lines a person asked to have quoted at a vendor (marked requestedBy: person), carried or not, and asks that vendor even if it carries nothing; they count toward uncovered and thinLines. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
   sideEffect: "internal",
   // docs/plan.md §1.188: each RFQ by its vendor.
   about: [{ kind: "vendor", each: "quotes", id: "vendorId", label: "vendorName" }],
@@ -579,7 +579,7 @@ export const quoteCreate = defineTool({
   summary: "Drafted {{quotes.length}} requests for quotes",
   input: z.object({
     requestId: z.uuid(),
-    vendorIds: z.array(z.uuid()).min(1).max(10),
+    vendorIds: z.array(z.uuid()).max(10),
     dueAt: Moment.optional(),
     notes: Text(2000).optional(),
     // P-9: an RFQ PDF goes with each email (materials.quote.document), so a long list fits.

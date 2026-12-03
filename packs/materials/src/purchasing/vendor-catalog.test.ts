@@ -443,6 +443,17 @@ describe.skipIf(!online)("the vendor catalog in purchasing (database)", () => {
     expect(await vendorItems(ids.northline, ids.screws)).toEqual([]);
   });
 
+  it("drafts no RFQ when no vendor can be emailed, and answers every line uncovered", async () => {
+    const req = await call(requestCreate, {
+      channel: "email",
+      lines: [{ description: "#8 X 1-1/4 FLAT HEAD WOOD SCREW", qty: "500", unit: "each" }],
+    });
+    const q = await call(quoteCreate, { requestId: req.request.id, vendorIds: [] });
+    expect(q.quotes).toEqual([]);
+    expect(q.uncovered).toMatchObject([{ lineNo: 1, reason: "no_vendor_carries" }]);
+    expect(q.thinLines).toMatchObject([{ lineNo: 1, vendors: 0 }]);
+  });
+
   it("adds a box from a quote only with the size its own line states, in that word", async () => {
     const req = await call(requestCreate, {
       channel: "email",
