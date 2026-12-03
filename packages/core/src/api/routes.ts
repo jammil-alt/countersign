@@ -319,6 +319,8 @@ export const ClientSummary = z.object({
   sandbox: z.boolean().optional(),
   /** §1.73: one of our own (`tenant.settings.internal`, Mezonas): the Marketing entry opens it. */
   internal: z.boolean().optional(),
+  /** When the client was retired; set only on the retired list (`?retired=only`). */
+  retiredAt: Timestamp.optional(),
 });
 
 export const AgentSummary = z.object({
@@ -1483,7 +1485,11 @@ export const opsRoutes = {
     roles: OPS,
     summary: "The clients this operator serves",
     // §1.84: `names` leaves out Needs us and runs waiting (the costly counts), for pickers.
-    query: z.object({ view: z.enum(["full", "names"]).optional() }),
+    // Retired clients are left out; `retired=only` lists just them (the Clients page's Retired section).
+    query: z.object({
+      view: z.enum(["full", "names"]).optional(),
+      retired: z.enum(["only"]).optional(),
+    }),
     response: z.object({ clients: z.array(ClientSummary) }),
   }),
   opsCreateClient: defineRoute({
