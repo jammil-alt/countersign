@@ -67,7 +67,7 @@ import {
 } from "@countersign/core";
 import { agent, agentVersion, skill, skillVersion, type Tx, tenant } from "@countersign/db";
 import { knownModelIds, PREVIOUS_PRICES } from "@countersign/llm";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
 import { liveOnPublish } from "../build/live";
@@ -188,6 +188,9 @@ const slugOf = (id: string) => id.slice("custom:".length);
 // client's copy of it, or the shared one itself), a client agent's import never adds a version to
 // it, as that would change it for every agent using it: it is refused, and the shared skill goes
 // up with its template.
+// DECISION (coordinator, review of S5): this is stricter than environments plan §6, which lets an
+// agent's skills travel with it: a client agent whose shared skill was edited on staging is
+// refused (shared_skill_differs) and the skill goes up through its template first.
 async function landSkills(
   ctx: Ctx,
   file: AgentCopyFile,
@@ -311,8 +314,23 @@ const newestVersion = (tx: Tx, agentId: string) =>
     .limit(1)
     .then((rows) => rows[0] ?? null);
 
-/** The newest version an import made on this agent; with `everLive`, of those live or retired. */
-const newestImport = (tx: Tx, agentId: string, everLive: boolean) =>
+/** How an import's version names the agent it came from, in its change note. */
+const importNote = (source: string, e: Pick<CopyAgentEntry, "agentId" | "versionId">) =>
+  `Imported from ${source} (agent ${e.agentId}, version ${e.versionId})`;
+
+/**
+ * The newest version an import of `sourceAgentId` made on this agent; with `everLive`, of those
+ * live or retired.
+ */
+// DECISION (review S1): an import's version names the agent it came from only in its change note
+// (importNote, written by the import itself), so the base is looked for by that note's prefix:
+// another staging agent's import onto the same agent is never taken as the base.
+const newestImport = (
+  tx: Tx,
+  agentId: string,
+  source: { environment: string; agentId: string },
+  everLive: boolean,
+) =>
   tx
     .select()
     .from(agentVersion)
@@ -320,6 +338,11 @@ const newestImport = (tx: Tx, agentId: string, everLive: boolean) =>
       and(
         eq(agentVersion.agentId, agentId),
         eq(agentVersion.authorType, "import"),
+        // importNote's words up to the version (an environment's name and a uuid: no wildcards).
+        like(
+          agentVersion.changeNote,
+          `Imported from ${source.environment} (agent ${source.agentId}, version %`,
+        ),
         everLive ? inArray(agentVersion.status, ["live", "retired"]) : undefined,
       ),
     )
@@ -410,12 +433,13 @@ async function counterpartOf(
   // here (its draft, or a new agent's first version) is the base only when there is nothing else.
   const fromHere =
     row.origin?.environment === file.source.environment && row.origin.agentId === entry.agentId;
-  const imported = fromHere ? await newestImport(tx, row.id, true) : null;
+  const source = { environment: file.source.environment, agentId: entry.agentId };
+  const imported = fromHere ? await newestImport(tx, row.id, source, true) : null;
   const base =
     [pulled, imported]
       .filter((v): v is AgentVersionRow => v !== null)
       .sort((a, b) => b.version - a.version)[0] ??
-    (fromHere ? await newestImport(tx, row.id, false) : null);
+    (fromHere ? await newestImport(tx, row.id, source, false) : null);
   if (!base) return null;
   return { row, base };
 }
@@ -767,7 +791,7 @@ async function importFile(ctx: Ctx, raw: unknown) {
   const out = [];
   for (const p of plans) {
     const bundle = p.bundle as AgentBundle;
-    const changeNote = `Imported from ${file.source.environment} (agent ${p.entry.agentId}, version ${p.entry.versionId})`;
+    const changeNote = importNote(file.source.environment, p.entry);
     if (p.counterpart && p.ours) {
       if ((await bundleHash(bundle)) === p.ours.bundleHash) {
         out.push(landing(p, "unchanged", null));

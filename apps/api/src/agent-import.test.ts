@@ -48,6 +48,7 @@ import {
   doAction,
   OPERATOR,
   OTHER_OPERATOR,
+  storedSkill,
   v5Workflow,
 } from "./api.test-helper";
 
@@ -671,6 +672,12 @@ describe.skipIf(!h)("agent import (send up)", () => {
     );
     expect(single.status, JSON.stringify(single.json)).toBe(409);
     expect(j(single.json).error.code).toBe("import_draft");
+    // Nor does Turn on publish it.
+    const turnOn = await post(`/api/ops/agents/${receiver.agentId}/turn-on`, {
+      versionId: draft.id,
+    });
+    expect(turnOn.status, JSON.stringify(turnOn.json)).toBe(409);
+    expect(j(turnOn.json).error.code).toBe("import_draft");
     // Another version goes live here meanwhile: the draft is stale, and is imported again.
     const live = await ok("GET", `/api/ops/agents/${receiver.agentId}`);
     const here = cloneJson(live.latest.bundle);
@@ -687,6 +694,43 @@ describe.skipIf(!h)("agent import (send up)", () => {
     expect(j(res.json).error.code).toBe("reimport");
     const [after] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
     expect(after?.liveVersionId).toBe(saved.version.id);
+  });
+
+  it("merges on the version pulled when it is newer than the last import", async () => {
+    // Staging pulled the live version (purpose "Changed again here") and set the purpose back.
+    const live = await ok("GET", `/api/ops/agents/${receiver.agentId}`);
+    const pulled = cloneJson(live.latest.bundle);
+    expect(pulled.workflows[0].workflow.steps[0].purpose).toBe("Changed again here");
+    pulled.workflows[0].workflow.steps[0].purpose = "Set back on staging";
+    const out = await ok("POST", "/api/ops/agents/import", {
+      file: await fileOf([
+        await entry("receiver", pulled, {
+          environment: "production",
+          agentId: receiver.agentId,
+          versionId: live.latest.id,
+        }),
+      ]),
+      clientId: H.B.tenantId,
+    });
+    // On the pulled base only staging changed the purpose, so it comes in with no conflict (on an
+    // older import's base, both sides would have changed it).
+    const a = out.agents[0];
+    expect(a).toMatchObject({ landed: "merged", conflicts: [] });
+    const [v] = await H.t.db.select().from(agentVersion).where(eq(agentVersion.id, a.version.id));
+    const first = (v?.bundle.workflows[0]?.workflow.steps ?? [])[0] as { purpose?: string };
+    expect(first.purpose).toBe("Set back on staging");
+  });
+
+  it("never adds a version to a shared skill from a client agent's import", async () => {
+    await storedSkill(H, { ...STEP_SKILL, id: "custom:shared-text", name: "Shared text" });
+    const uses = small("Uses shared", [update("u")]);
+    j(uses).definition.skills = [{ skill: "custom:shared-text@1", settings: {} }];
+    // The file's version of it differs from the shared one here.
+    const list = await refused(
+      { file: await fileOf([await entry("uses-shared", uses)]), clientId: H.A.tenantId },
+      "shared_skill_differs",
+    );
+    expect(list[0].subject).toBe("custom:shared-text@1");
   });
 
   it("is operator-only, and scoped to the clients the operator serves", async () => {
