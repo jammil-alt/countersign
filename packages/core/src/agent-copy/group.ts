@@ -49,7 +49,8 @@ export interface AgentLink {
  * its template's `definition.kind`, as `isAccountAgent` reads Sloan.
  */
 export function isPlatformAgent(bundle: Pick<AgentBundle, "definition"> | null): boolean {
-  return bundle?.definition.kind === "platform";
+  // A stored bundle that fails the schema (the agent screen still shows it) may lack a definition.
+  return bundle?.definition?.kind === "platform";
 }
 
 function hasInput(step: Step): step is Step & { input: unknown } {

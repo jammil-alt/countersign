@@ -1093,6 +1093,8 @@ export const AgentImportLanding = z.object({
   approvals: z.array(ApprovalResetSchema),
   /** What the draft loosens against the live version, in words, for the merge view. */
   widenings: z.array(z.string()),
+  /** A name for each step and workflow the conflicts and approvals name (as the merge view's). */
+  labels: z.record(z.string(), z.string()),
 });
 
 export const AgentImportResult = z.object({

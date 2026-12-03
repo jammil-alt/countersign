@@ -518,6 +518,8 @@ describe.skipIf(!h)("agent import (send up)", () => {
     expect(j(res.json).error.code).toBe("import_conflicts");
     const conflicts = j(res.json).error.details.agents[0].conflicts;
     expect(conflicts.length).toBeGreaterThan(0);
+    // The merge view's names for the steps the conflicts point at.
+    expect(j(res.json).error.details.agents[0].labels["step:take"]).toBe("Named on staging");
     expect(await rows()).toEqual(before);
 
     const resolved = await ok("POST", "/api/ops/agents/import", {
