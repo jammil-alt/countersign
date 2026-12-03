@@ -41,6 +41,7 @@ import { browserScript, browserScriptVersion, tenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
+import { environmentOf } from "../environment";
 import { type AppEnv, auditActor, HttpError, mount, notFound } from "../http";
 import { scrubSecrets } from "../mcp/output";
 import { deployedSha } from "../ready";
@@ -49,12 +50,12 @@ import { agentInScope } from "./ops-lineage";
 
 /**
  * Where this Worker runs, as `AgentOrigin.environment` names it.
- * DECISION: only production is production; a local or test Worker counts as staging.
+ * DECISION: a local or test Worker (development) exports as staging, the side a send-up starts
+ * from; an empty or unknown ENVIRONMENT is refused (environmentOf, 500).
  */
 export const thisEnvironment = (env: {
   ENVIRONMENT?: string | undefined;
-}): "staging" | "production" =>
-  env.ENVIRONMENT?.trim().toLowerCase() === "production" ? "production" : "staging";
+}): "staging" | "production" => (environmentOf(env) === "production" ? "production" : "staging");
 
 export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsAgentExport, async (ctx) => {

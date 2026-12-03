@@ -2,6 +2,7 @@
 // fixes the keys it allows and its "never the same if" rules; the step sets the rest.
 
 import { steps } from "@countersign/core";
+import { useFlowLock } from "../../../session/session";
 import { Button } from "../../../ui/primitives";
 import { SmallInput, SmallSelect } from "../fields";
 import type { StepFormProps } from "./form-kit";
@@ -19,6 +20,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export function MatchSection({ step, env, onChange }: StepFormProps<DoStep>) {
+  const locked = useFlowLock();
   if (step.uses?.type !== "match") return null;
   const m = step.uses.match;
   const profile = env.uses.profiles.find((p) => p.id === m.to);
@@ -67,6 +69,7 @@ export function MatchSection({ step, env, onChange }: StepFormProps<DoStep>) {
       <Line label="Match to">
         <SmallSelect
           aria-label="Match to"
+          disabled={locked}
           value={m.to}
           onChange={(e) => {
             const next = env.uses.profiles.find((p) => p.id === e.target.value);

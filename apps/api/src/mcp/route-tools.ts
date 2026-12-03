@@ -70,6 +70,8 @@ const DRAFT_ONLY: ReadonlySet<Name> = new Set<Name>([
   "opsCreateSkill",
   "opsCloneSkill",
   "opsSaveSkillVersion",
+  // It lands drafts only; publishing them (opsAgentImportPublish) takes the confirm.
+  "opsAgentImport",
 ]);
 
 /**

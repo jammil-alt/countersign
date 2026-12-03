@@ -9,7 +9,7 @@
 //
 // The route sweep (#141, apps/web/e2e/route-sweep.mjs) reads the `path="…"` lines of this file.
 
-import { lazy, Suspense } from "react";
+import { lazy, type ReactNode, Suspense } from "react";
 import { Route } from "react-router-dom";
 // §1.73: the Marketing area, one file per screen (packs/marketing/ops).
 import { MarketingAudienceScreen } from "../packs/marketing/ops/Audience";
@@ -43,8 +43,9 @@ import {
 } from "../packs/opsScreens";
 import { OpsRecordScreen } from "../records/RecordScreens";
 import { ConnectClaudeScreen } from "../session/ConnectClaude";
+import { useFlowLock } from "../session/session";
 import { Redirect } from "../shell/Redirect";
-import { Loading, Placeholder } from "../ui/primitives";
+import { Loading, NotFoundPage, Placeholder } from "../ui/primitives";
 import { NewClientAgentScreen } from "./agents/NewClientAgentScreen";
 import { TemplatePage } from "./agents/TemplateScreens";
 import { BuildScreen } from "./builds/BuildsScreen";
@@ -154,6 +155,15 @@ const OpsClientBillsToPayScreen = lazy(() =>
   import("../packs/ap/OpsBillsToPay").then((m) => ({ default: m.OpsClientBillsToPayScreen })),
 );
 
+/**
+ * The Builder's, builds' and Loops' screens, and the shared skill editor's: off where
+ * AGENT_FLOW_LOCK is on (production), which answers as an address no screen has
+ * (docs/environments-plan.md §2). Staging and local show them as before.
+ */
+function StagingOnly({ children }: { children: ReactNode }) {
+  return useFlowLock() ? <NotFoundPage home="/ops" /> : children;
+}
+
 export const opsRoutes = (
   <>
     {/* O1 Command center (UI-2a) */}
@@ -165,8 +175,22 @@ export const opsRoutes = (
     {/* O2 Agent lab, update merge (UI-2b) */}
     <Route path="lab" element={<LabScreen />} />
     {/* Step model §8: the Loop designer, laid out as the skill page is. */}
-    <Route path="lab/loops/new" element={<NewLoopScreen />} />
-    <Route path="lab/loops/:id" element={<LoopPage />} />
+    <Route
+      path="lab/loops/new"
+      element={
+        <StagingOnly>
+          <NewLoopScreen />
+        </StagingOnly>
+      }
+    />
+    <Route
+      path="lab/loops/:id"
+      element={
+        <StagingOnly>
+          <LoopPage />
+        </StagingOnly>
+      }
+    />
     {/* §1.212: the eval scorecard, per template workflow and version (its own chunk) */}
     <Route
       path="scorecard"
@@ -184,7 +208,14 @@ export const opsRoutes = (
     <Route path="agents/:id/merge" element={<MergeScreen />} />
     {/* O5 New agent, by conversation with the Builder (UI-2c) */}
     {/* Owner (2026-11-17): a new template starts as a build, from the Agent lab's New. */}
-    <Route path="templates/new" element={<Redirect to="/ops/lab?tab=drafts&new=template" />} />
+    <Route
+      path="templates/new"
+      element={
+        <StagingOnly>
+          <Redirect to="/ops/lab?tab=drafts&new=template" />
+        </StagingOnly>
+      }
+    />
     <Route path="clients/:clientId/agents/new" element={<NewClientAgentScreen />} />
     {/* Back-office agent page (UI-2b), with O6 Workflow builder and O7 Triggers as tabs (UI-2c) */}
     <Route path="clients/:clientId/agents/:slug/*" element={<AgentPage />} />
@@ -205,7 +236,14 @@ export const opsRoutes = (
     <Route path="library/record-types" element={<RecordTypesBank />} />
     <Route path="library/conditions" element={<ConditionsBank />} />
     {/* O8 New skill, a skill's page and an automation's page (UI-2d) */}
-    <Route path="skills/new" element={<NewSkillScreen />} />
+    <Route
+      path="skills/new"
+      element={
+        <StagingOnly>
+          <NewSkillScreen />
+        </StagingOnly>
+      }
+    />
     <Route path="skills/:id" element={<SkillPage />} />
     <Route path="skills/automations/:id" element={<AutomationPage />} />
     {/* F7 (docs/builder-plan.md §12.1): an automation's steps in the one-screen builder */}
@@ -226,9 +264,23 @@ export const opsRoutes = (
     {/* docs/plan.md §1.108: builds, from intake to go-live */}
     {/* Owner (2026-11-17): the Builder board is the Agent lab's Drafts tab. */}
     <Route path="builds" element={<Redirect to="/ops/lab?tab=drafts" />} />
-    <Route path="builds/:id" element={<BuildScreen />} />
+    <Route
+      path="builds/:id"
+      element={
+        <StagingOnly>
+          <BuildScreen />
+        </StagingOnly>
+      }
+    />
     {/* docs/plan.md §1.170: a new agent build's Check the steps, in the Agent lab after Describe it (owner, 2026-11-21: new agents stay in the lab). */}
-    <Route path="lab/check/:id" element={<CheckStepsScreen />} />
+    <Route
+      path="lab/check/:id"
+      element={
+        <StagingOnly>
+          <CheckStepsScreen />
+        </StagingOnly>
+      }
+    />
     <Route path="clients" element={<ClientsScreen />} />
     <Route
       path="accounts"

@@ -214,6 +214,13 @@ export interface Vars {
   // §1.77 (docs/marketing-plan.md §11.5): `on` lets `web.search` and `web.fetch` call the model
   // vendor's search and fetch; anything else (or unset) keeps them off.
   MARKETING_RESEARCH?: string;
+  /**
+   * docs/environments-plan.md §2: `on` holds the line in production: the API refuses changes to an
+   * agent's flow (steps, handoffs, workflows, triggers) and the Builder, builds, Loops and shared
+   * skills are off; settings still change. Anything else (or unset): no change anywhere. Set by
+   * hand or by the config PR that switches production on, never in wrangler.jsonc by default.
+   */
+  AGENT_FLOW_LOCK?: string;
   // §1.77: our LinkedIn app (Community Management API); unset: LinkedIn is "not available yet".
   LINKEDIN_CLIENT_ID?: string;
   LINKEDIN_CLIENT_SECRET?: string;

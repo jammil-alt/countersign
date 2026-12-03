@@ -23,6 +23,7 @@ export function WorkflowSwitcher({
   adding,
   onAdd,
   view,
+  canAdd = true,
 }: {
   workflows: readonly { slug: string; name: string; enabled?: boolean | undefined }[];
   current: string;
@@ -30,6 +31,8 @@ export function WorkflowSwitcher({
   adding: boolean;
   onAdd(): void;
   view: FlowView;
+  /** False where workflows are added on staging only (the flow lock). */
+  canAdd?: boolean;
 }) {
   return (
     <nav
@@ -57,17 +60,19 @@ export function WorkflowSwitcher({
             );
           })
         : null}
-      <button
-        type="button"
-        data-testid="builder-workflow-add"
-        aria-label="Add a workflow"
-        aria-expanded={adding}
-        onClick={onAdd}
-        className="ds-btn ds-btn--link px-2.5 text-sm"
-      >
-        <Icon name="add" />
-        Workflow
-      </button>
+      {canAdd ? (
+        <button
+          type="button"
+          data-testid="builder-workflow-add"
+          aria-label="Add a workflow"
+          aria-expanded={adding}
+          onClick={onAdd}
+          className="ds-btn ds-btn--link px-2.5 text-sm"
+        >
+          <Icon name="add" />
+          Workflow
+        </button>
+      ) : null}
     </nav>
   );
 }

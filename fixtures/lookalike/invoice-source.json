@@ -1,0 +1,42 @@
+{
+  "workflow": "book-invoice",
+  "payload": {
+    "from": "billing@northwind-steel.example",
+    "documentNumber": "INV-48213",
+    "vendor": "Northwind Steel Supply",
+    "phone": "+1 415 555 0142",
+    "address": "1200 Harbor Street, Tacoma",
+    "total": "1843.50",
+    "lines": [
+      { "sku": "NW-BOLT-M8", "description": "Hex bolt M8", "qty": 100, "price": "4.25" },
+      { "sku": "NW-PLATE-12", "description": "Steel plate 12mm", "qty": 3, "price": "472.83" }
+    ]
+  },
+  "steps": {
+    "read": {
+      "status": "ok",
+      "vendor": "Northwind Steel Supply",
+      "total": "1843.50",
+      "lineCount": 2
+    },
+    "match": {
+      "status": "matched",
+      "matches": [
+        { "sku": "NW-BOLT-M8", "item": "bolt-m8" },
+        { "sku": "NW-PLATE-12", "item": "plate-12" }
+      ]
+    }
+  },
+  "reads": [
+    {
+      "tool": "materials.find_vendor_item",
+      "input": { "sku": "NW-BOLT-M8" },
+      "output": { "vendor": "Northwind Steel Supply", "item": "bolt-m8" }
+    },
+    {
+      "tool": "materials.find_vendor_item",
+      "input": { "sku": "NW-PLATE-12" },
+      "output": { "vendor": "Northwind Steel Supply", "item": "plate-12" }
+    }
+  ]
+}

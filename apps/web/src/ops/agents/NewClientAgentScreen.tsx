@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
-import { useSession } from "../../session/session";
+import { useFlowLock, useSession } from "../../session/session";
 import {
   Button,
   buttonClass,
@@ -57,10 +57,12 @@ export function NewClientAgentScreen() {
   const { clientId = "" } = useParams();
   const navigate = useNavigate();
   const session = useSession();
+  // Production: an agent starts from a template or a copy; the Builder and a blank one are staging's.
+  const locked = useFlowLock();
   const client = useApi(apiRoutes.opsClient, { params: { id: clientId } });
   const templates = useApi(apiRoutes.opsTemplates);
 
-  const [start, setStart] = useState<Start>({ kind: "builder" });
+  const [start, setStart] = useState<Start>({ kind: locked ? "copy" : "builder" });
   const [fields, setFields] = useState<NewAgentFields>({
     name: "",
     role: "",
@@ -152,17 +154,21 @@ export function NewClientAgentScreen() {
   const startChoices = (
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2" data-testid="new-agent-start">
-        <BuilderOption
-          selected={start.kind === "builder"}
-          onSelect={() => choose({ kind: "builder" })}
-        />
-        <StartOption
-          selected={start.kind === "blank"}
-          title="Blank workflow"
-          text="Start empty and add skills, actions and people yourself."
-          onSelect={() => choose({ kind: "blank" })}
-          testId="new-agent-start-blank"
-        />
+        {locked ? null : (
+          <>
+            <BuilderOption
+              selected={start.kind === "builder"}
+              onSelect={() => choose({ kind: "builder" })}
+            />
+            <StartOption
+              selected={start.kind === "blank"}
+              title="Blank workflow"
+              text="Start empty and add skills, actions and people yourself."
+              onSelect={() => choose({ kind: "blank" })}
+              testId="new-agent-start-blank"
+            />
+          </>
+        )}
         {offered.map((t) => (
           <StartOption
             key={t.id}

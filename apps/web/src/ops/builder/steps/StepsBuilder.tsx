@@ -48,6 +48,7 @@ import { detailMessages, errorText, Notice, useAction } from "../../agents/ui";
 import { Chart } from "../../flow/Chart";
 import { FlowBar, type FlowView } from "../../flow/FlowBar";
 import "../../flow/flow.css";
+import { useFlowLock } from "../../../session/session";
 import { samplePayload, type Triggered } from "../../agents/TestPayload";
 import { StepPanel } from "../../flow/StepPanel";
 import { StepTable } from "../../flow/StepTable";
@@ -208,6 +209,9 @@ function Body(
   },
 ) {
   const { agent, from, catalog } = props;
+  // Production holds the line (docs/environments-plan.md §2): the chart is read-only and the
+  // Builder is off, while each step's settings stay editable. The server refuses a flow change.
+  const locked = useFlowLock();
   const action = useAction();
   const navigate = useNavigate();
   // The agent's workflows to switch to, and "+ Workflow" (the v4 builder's, `../workflow-switcher`).
@@ -657,6 +661,7 @@ function Body(
                 adding={adding}
                 onAdd={() => setAdding((a) => !a)}
                 view={view}
+                canAdd={!locked}
               />
             }
             name={agent.serviceName ?? agent.name}
@@ -682,7 +687,7 @@ function Body(
                 onChange={(r) => setOversight((o) => withOversightReview(o, r))}
               />
             }
-            onAskBuilder={() => openTool("builder")}
+            {...(locked ? {} : { onAskBuilder: () => openTool("builder") })}
             onTry={() => openTool("try")}
             tryBlocked={tryBlocked}
             onSave={() => void save()}
@@ -702,7 +707,7 @@ function Body(
             }
           />
         </div>
-        {adding ? (
+        {adding && !locked ? (
           <AddWorkflowForm
             bundle={{ workflows }}
             events={catalog.events.map((e) => e.type)}
@@ -782,15 +787,19 @@ function Body(
               if (findStep(workflow, id)) select(id);
               else if (workflow.outputs.some((o) => o.id === id)) showOutput(id);
             }}
-            fix={(i) => fixFor(i, workflow, catalog.uses)}
-            onApply={(run) => edit(run(workflow))}
-            onAsk={(i) => {
-              setPrefill((p) => ({ text: `Fix this: ${i.message}`, n: (p?.n ?? 0) + 1 }));
-              if (i.at && findStep(workflow, i.at)) {
-                select(i.at);
-                askBuilderHere();
-              } else openTool("builder");
-            }}
+            {...(locked
+              ? {}
+              : {
+                  fix: (i: BuilderIssue) => fixFor(i, workflow, catalog.uses),
+                  onApply: (run: (w: Workflow) => Workflow) => edit(run(workflow)),
+                  onAsk: (i: BuilderIssue) => {
+                    setPrefill((p) => ({ text: `Fix this: ${i.message}`, n: (p?.n ?? 0) + 1 }));
+                    if (i.at && findStep(workflow, i.at)) {
+                      select(i.at);
+                      askBuilderHere();
+                    } else openTool("builder");
+                  },
+                })}
           />
         ) : null}
         {/* Feedback, 2026-11-26: the chart scrolls inside a frame as tall as the window under the
@@ -805,6 +814,7 @@ function Body(
         >
           {view === "chart" ? (
             <Chart
+              readOnly={locked}
               process={process}
               header={props.above}
               ends={ends}
@@ -841,11 +851,18 @@ function Body(
                 onSelect={select}
                 label={label as never}
                 supervisor={supervisor}
-                onAdd={() => {
-                  setSelection(null);
-                  setToolFolded(true);
-                  setAddAt({ container: ROOT, index: Math.max(0, workflow.steps.length - 1) });
-                }}
+                {...(locked
+                  ? {}
+                  : {
+                      onAdd: () => {
+                        setSelection(null);
+                        setToolFolded(true);
+                        setAddAt({
+                          container: ROOT,
+                          index: Math.max(0, workflow.steps.length - 1),
+                        });
+                      },
+                    })}
               />
             </div>
           )}
@@ -876,7 +893,7 @@ function Body(
           </div>
         </details>
       </div>
-      {addAt ? (
+      {addAt && !locked ? (
         <Drawer label="Add a step" testId="steps-drawer" narrow onClose={() => setAddAt(null)}>
           <Palette onPick={add} onClose={() => setAddAt(null)} />
         </Drawer>
@@ -885,7 +902,7 @@ function Body(
           label="Step settings"
           testId="steps-drawer"
           onClose={() => setSelection(null)}
-          {...(tool === "builder" && !toolFolded
+          {...(tool === "builder" && !toolFolded && !locked
             ? {
                 companion: (
                   <BuilderChat
@@ -907,11 +924,13 @@ function Body(
             status={shown.get(selected.id)}
             onClose={() => setSelection(null)}
             onDone={() => setSelection(null)}
-            {...(tool === "builder" && !toolFolded ? {} : { onAskBuilder: askBuilderHere })}
+            {...(locked || (tool === "builder" && !toolFolded)
+              ? {}
+              : { onAskBuilder: askBuilderHere })}
             onPreviousStep={stepAt(-1) ? () => select(stepAt(-1) as string) : undefined}
             onNextStep={stepAt(1) ? () => select(stepAt(1) as string) : undefined}
             onRemove={
-              canRemove(workflow, selected.id)
+              !locked && canRemove(workflow, selected.id)
                 ? () => {
                     edit(removeStep(workflow, selected.id));
                     setSelection(null);
@@ -985,7 +1004,7 @@ function Body(
             onClose={() => setTool(null)}
           />
         </Drawer>
-      ) : tool === "builder" ? (
+      ) : tool === "builder" && !locked ? (
         <Drawer
           label="Builder"
           testId="steps-tool-drawer"
