@@ -75,8 +75,47 @@ Now:
 Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
-- [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`):
-  E1 to E7, send-up (E3) first for the agents nearing go-live; the owner's D1 to D5.
+- [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`,
+  `docs/plan.md` §1.258; built E1 to E6, #973; the first send-up is still to run). Left, from the
+  PRs that built it:
+  - [ ] The owner's D1 to D5 [decision].
+  - [ ] Turn `AGENT_FLOW_LOCK=on` in production in its own config PR; first finish or stop open
+    production builds, and walk `wrangler dev` with the flag and a 15-minute staging window (`agent_edit`
+    refused, `agent_step_update` allowed) [code, check] (#990).
+  - [ ] Production's MCP instructions still advertise Builder tools; platform seeds and pack template
+    installs are code and are not held by the flag [code] (#990).
+  - [ ] Send up: a client agent whose shared skill was edited on staging is refused
+    (`shared_skill_differs`); the skill goes up through its template first, which is stricter than
+    the plan's §6 [decision] (#997).
+  - [ ] Send up: a new Loop can't publish in production until its test set exists there; carry a
+    Loop's made-up cases in the file [code] (#997, #998).
+  - [ ] Send up: a new client agent lands unbound; its connections, channels and grants are set by
+    hand before the group publish; bind a connector where the client has exactly one usable
+    connection [code] (#997).
+  - [ ] Send up: an explicit send-up id grouping an import's drafts, instead of the caller listing
+    them for the group publish [code] (#997).
+  - [ ] What doesn't travel yet: automations (an agent using one is refused), report template
+    assets (R2), browser scripts with a templated site or name or no published version
+    [code] (#991, #996).
+  - [ ] Export with `only` leaves the rest of the group out of the file, so the importer can't check
+    against it [code] (#996). A "live only" notice for a draft-only agent exported without `drafts`
+    [code] (#996).
+  - [ ] Browser script `{text}` and examples, and `emailIntake.senders` and `permissions.approver` ids,
+    can leave in a file; the pull swaps them on staging, the export doesn't strip them [code]
+    (#996, #999).
+  - [ ] Pull: the stand-in is not logged in Sales (not made through `opsCreateClient`) [decision];
+    browser scripts for a site with no stand-in browser login are named but not landed; a
+    schedule's `off` flag is lost if its trigger is edited in the stand-in; no slow-link test of
+    the fetch timeout; pulling a template group, or a version other than live [code] (#999).
+  - [ ] Bring in agents shows "Here" and "The file", not the source environment's name; show the
+    workflow chart for a landed draft as the template update merge does [code] (#998).
+  - [ ] Test case from a run: a document trigger's lookalike has no document file (needs a made-up
+    Sandbox document); cross-value consistency is asked for in the prompt, not checked [code]
+    (#988).
+  - [ ] Check on staging: a Worker fetching its own origin for an import `url` (not tried); a
+    send-up and a pull end to end between the two environments [check] (#997, #987).
+  - [ ] `clampApprovals` takes a "does this step write" function so a staging approval added to a
+    read step isn't dropped [code] (#991).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
 - [ ] **AP agents** [code]: five Purchasing templates (AP intake, Nightly catch-up, Item pricing
   analyst, Master item manager, Vendor manager), Hand off and wait, and the master-list guard
@@ -332,8 +371,9 @@ Next:
 - **Agents:** the platform's (the Builder, Sloan, the Coordinator, the Document clerk, the Bill
   clerk) are seeded in v5. **No pack ships a template** until each is rebuilt in v5.
 - **Agents across staging and production** (`docs/environments-plan.md`, `docs/plan.md` §1.258):
-  planned, not built. Agents are built on staging and run in production; one copy tool moves
-  them both ways as drafts. It replaces §1.118.
+  built E1 to E6, in review E7 (docs); how to use it: `docs/operations.md`, "Agents between staging and
+  production". Agents are built on staging and run in production; one copy tool moves them both
+  ways as drafts. It replaces §1.118.
 
 ## 1. Production, sign-in and deploys
 

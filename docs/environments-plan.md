@@ -1,6 +1,6 @@
 # Agents across staging and production: build on staging, run in production
 
-> **Status (2026-12-03): plan, not built.** Agreed with the owner in conversation on 2026-12-02
+> **Status (2026-12-03): built (E1 to E6; E7 is the docs).** Agreed with the owner in conversation on 2026-12-02
 > and 2026-12-03. Replaces `docs/plan.md` §1.118 (templates from staging to production); the
 > entry is §1.258. What's open is in `docs/open.md` and §9 below.
 

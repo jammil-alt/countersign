@@ -6421,7 +6421,7 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
 
-### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; plan, not built)
+### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; built E1 to E6)
 
 The plan is `docs/environments-plan.md`; it replaces §1.118. The owner (2026-12-02): we "need a
 smooth process where we can build, test multiple times and then deploy... we also need the ability
@@ -6436,6 +6436,19 @@ to fix code for agents that get modified in prod, so it really should be 1, not 
 | On staging | A stand-in client per production client (a Sandbox client): its own connections, personas for the roles, scheduled triggers off. Definitions only, never client data; clients in HIPAA mode refused. |
 | In production | A three-way merge into the agent that's there (base: the version pulled); approvals never looser than production's live version. |
 | Streams | E1 to E7, send-up first (`docs/environments-plan.md` §7), as short PRs to `main`, not a long-lived branch (§8). |
+
+What each stream built (DECISIONs in the code):
+
+| Stream | Decision |
+|---|---|
+| E1, #989 | Migration 0114, additive: an agent's `origin`, the `import` version author type and the `agent` test target kind. |
+| E2, #991 | `packages/core/src/agent-copy`: the file schema and reader, the handoff group walk, needs, the checks (needs, downstream, upstream, approvals never looser) and the import merge with skill renaming. |
+| E3a, #997 | `POST /api/ops/agents/import` lands a file (or Mezonas link) as drafts: merged into the counterpart found by origin, or new. It refuses on the file, recomputed needs, the shared validator, handoffs both ways and HIPAA; conflicts come back for the merge. `POST /api/ops/agents/import/publish` publishes one import's drafts together, only by the importer. A shared skill is never changed by a client agent's import; a Loop must have a passed test run. The link allow-list is Mezonas origins, 10 s, 8 MB. |
+| E3b, #996 | `GET /api/ops/agents/:id/export` writes the chosen agent's whole group at live versions (`drafts=1` for newest), read back with `readCopyFile` before it is answered; one audit row names every agent, version and hash. A template's test copy and platform agents are not sent. |
+| E3c, #998 | Send up on the agent page and Bring in agents at `/ops/agents/import`, over the two routes. |
+| E4, #999 | `POST /api/ops/agents/pull` lands a production export in the stand-in "<client>, from production" (a Sandbox client, found among the operator's clients), swaps connections, people, channels, intake and approver ids, and turns scheduled triggers off (`off` flag, flow kept). Swaps are rule-based and not recorded; send-up takes the base's value for them. |
+| E5, #990 | `AGENT_FLOW_LOCK=on`: one classifier in core (`flowChanges`), enforced at version save and by route, shown in the web through the session's `flowLock`. A skill's pinned version is not flow; who does a Do step, a Loop's reads, an End's outputs and a fork path's order are. The template update merge is not held to the line; a promotion is. |
+| E6, #988 | "Make a test case from this run": `POST /api/ops/runs/:id/test-case` writes a made-up lookalike on the agent's template, `source: "run"`. The no-leak check is conservative (a 3+ digit run or longer copied text refuses). |
 
 ### 1.257 Work orders kept: double billing caught (owner, 2026-12-02; migration 0112)
 
