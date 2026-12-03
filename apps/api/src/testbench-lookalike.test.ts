@@ -5,7 +5,7 @@
 // called; the audit row is written.
 
 import { readFileSync } from "node:fs";
-import { LOOKALIKE_CASE_FEATURE, processorForModel } from "@countersign/core";
+import { AgentBundle, LOOKALIKE_CASE_FEATURE, processorForModel } from "@countersign/core";
 import {
   agent,
   agentVersion,
@@ -77,8 +77,8 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
           runId: r.id,
           nodeId,
           nodeType: "tool",
-          status: "succeeded",
-          output,
+          status: "succeeded" as const,
+          output: output as Record<string, unknown>,
         })
         .returning();
       ids[nodeId] = (s as { id: string }).id;
@@ -167,7 +167,7 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
         tenantId: H.A.tenantId,
         agentId: clientAgent.id,
         version: 1,
-        bundle: {
+        bundle: AgentBundle.parse({
           ...testBundle("Book invoice"),
           workflows: [
             {
@@ -179,7 +179,7 @@ describe.skipIf(!h)("a test case from a run (E6)", () => {
               ]),
             },
           ],
-        },
+        }),
         bundleHash: "hash-e6",
         status: "live",
         authorType: "operator",
