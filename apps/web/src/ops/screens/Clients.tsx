@@ -4,6 +4,8 @@
 // page. Cards (the default) or a table; each card adds the last day's runs and failures, coloured
 // by the client's worst state. "Needs us" is the command center's count for the client (the sidebar's badge reads the same
 // field), and its figure links to Escalations for that client; waiting runs link to its runs.
+// Retired clients are left out of the list (and every picker); a Retired section below names
+// them, each linking to its page, where its exports stay until its data is purged.
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { ResponseOf } from "../../api/client";
@@ -13,7 +15,14 @@ import { EN } from "../../i18n/i18n";
 import { cx } from "../../ui/cx";
 import type { AccentTone } from "../../ui/figures";
 import { Loaded, Page } from "../../ui/page";
-import { buttonClass, CardGo, EmptyState, PageHeader, Tag } from "../../ui/primitives";
+import {
+  buttonClass,
+  CardGo,
+  EmptyState,
+  PageHeader,
+  SectionLabel,
+  Tag,
+} from "../../ui/primitives";
 import { type ChipState, StatusChip } from "../../ui/status";
 import { OPS_PATHS } from "../paths";
 import { runsLink } from "../run/links";
@@ -47,7 +56,43 @@ export function ClientsScreen() {
         actions={<NewClientLink />}
       />
       <Loaded state={state}>{(data) => <ClientList clients={data.clients} />}</Loaded>
+      <RetiredClients />
     </Page>
+  );
+}
+
+// DECISION: retired clients are a short list under the others (owner, 2026-12-03): name and the
+// day it was retired, each opening its page. Nothing shows while there are none.
+function RetiredClients() {
+  const state = useApi(apiRoutes.opsClients, { query: { view: "names", retired: "only" } });
+  const retired = state.data?.clients ?? [];
+  if (retired.length === 0) return null;
+  return (
+    <section className="mt-8" data-testid="ops-clients-retired">
+      <SectionLabel>Retired</SectionLabel>
+      <div className="dt dt-ana overflow-x-auto">
+        <table>
+          <thead>
+            <tr className="dt-cols">
+              <th>Client</th>
+              <th>Retired</th>
+            </tr>
+          </thead>
+          <tbody>
+            {retired.map((c) => (
+              <tr key={c.id} data-testid={`ops-client-retired-${c.id}`}>
+                <td>
+                  <Link to={OPS_PATHS.client(c.id)} className="ui-link text-ink hover:underline">
+                    {c.name}
+                  </Link>
+                </td>
+                <td className="text-ink-muted">{c.retiredAt ? EN.fmt.date(c.retiredAt) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

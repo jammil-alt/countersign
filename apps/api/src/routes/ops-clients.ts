@@ -45,7 +45,7 @@ import {
 } from "@countersign/db";
 import type { EventRow } from "@countersign/senses";
 import { nextSchedules, type RoutableAgent } from "@countersign/workflows";
-import { and, count, desc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { sloanByDefault, withSloan } from "../account/sloan";
 import { browserConfigEdit, editedSettings, settingsOf } from "../connector-access/service";
@@ -413,6 +413,7 @@ async function clientSummaries(
   ids: readonly string[],
   services: Pick<Services, "auth" | "env" | "platform">,
   view: "full" | "names" = "full",
+  retired: "exclude" | "only" = "exclude",
 ) {
   if (ids.length === 0) return [];
   // §1.84: `names` (the back office's picker) leaves out the costly counts; its badges come from
@@ -425,7 +426,12 @@ async function clientSummaries(
     tx
       .select()
       .from(tenant)
-      .where(inArray(tenant.id, [...ids]))
+      .where(
+        and(
+          inArray(tenant.id, [...ids]),
+          retired === "only" ? isNotNull(tenant.retiredAt) : isNull(tenant.retiredAt),
+        ),
+      )
       .orderBy(tenant.name),
     tx
       .select({ tenantId: agent.tenantId, n: count() })
@@ -496,6 +502,7 @@ async function clientSummaries(
     sandbox: isSandbox(t.settings as Record<string, unknown>),
     // §1.73: one of our own (Mezonas), for the back office's Marketing entry.
     internal: isInternal(t.settings as Record<string, unknown>),
+    ...(t.retiredAt ? { retiredAt: t.retiredAt.toISOString() } : {}),
   }));
 }
 
@@ -736,7 +743,13 @@ async function connectionInScope(tx: Tx, tenantIds: readonly string[], id: strin
 
 export function opsClientRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsClients, async (ctx) => ({
-    clients: await clientSummaries(ctx.tx, ctx.tenantIds, ctx.services, ctx.query.view),
+    clients: await clientSummaries(
+      ctx.tx,
+      ctx.tenantIds,
+      ctx.services,
+      ctx.query.view,
+      ctx.query.retired === "only" ? "only" : "exclude",
+    ),
   }));
 
   mount(app, routes.opsCreateClient, async (ctx) => {
