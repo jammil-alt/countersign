@@ -1844,6 +1844,28 @@ export const opsRoutes = {
       }),
     response: z.object({ agent: AgentSummary, version: VersionSummary }),
   }),
+  // Environments (docs/environments-plan.md §6): the send-up file for an agent and its handoff
+  // group. The answer is `AgentCopyFile`; it stays loose here because parsing it would add the
+  // schema's defaults to bundles whose hashes were taken as stored.
+  opsAgentExport: defineRoute({
+    method: "GET",
+    path: "/api/ops/agents/:id/export",
+    auth: "session",
+    roles: OPS,
+    summary: "The send-up file for an agent and its handoff group (staging to production)",
+    params: IdParams,
+    query: z.object({
+      /** A version of the chosen agent to send, instead of its live one. */
+      version: ApiId.optional(),
+      /** Agent ids (comma-separated) of the group to send; the rest are left out of the file. */
+      only: z.string().max(2000).optional(),
+      /** 1: every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.enum(["1"]).optional(),
+      /** 1: answer with the whole file (the web's download button) instead of a link to it. */
+      inline: z.enum(["1"]).optional(),
+    }),
+    response: z.record(z.string(), z.unknown()),
+  }),
   opsAgent: defineRoute({
     method: "GET",
     path: "/api/ops/agents/:id",
