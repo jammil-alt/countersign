@@ -249,6 +249,9 @@
       ],
       "vars": {
         "ENVIRONMENT": "production",
+        // The flow lock (docs/environments-plan.md §2): an agent's flow changes on staging and
+        // arrives by send-up; production changes only step settings. Owner, 2026-12-03.
+        "AGENT_FLOW_LOCK": "on",
         // As staging: the code service's mail domain, handed on through CODES.
         "AGENT_EMAIL_DOMAIN": "agents.mezonas.com",
         "AUTH_PROVIDER": "workos",
