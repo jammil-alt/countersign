@@ -371,18 +371,6 @@ Next:
     persona inbox (#931) [code].
   - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
     how long a branch holds staging during a scenario test [decision].
-- [ ] **Pricing analyst, master item manager and vendor manager, after the Sandbox round**
-  (2026-12-04, #1016; the drafts below wait for the owner's publish):
-  - [ ] Publish the vendor manager's Sandbox draft v12 and template draft v11 (W-9 name check by
-    line 1 or 2, so a sole proprietor's DBA passes; first-name greeting) and the master item
-    manager template draft v34 (plain reply), then rerun the DBA scenario [owner].
-  - [ ] A line priced by a unit with no conversion rule (a bundle of sheets) is skipped
-    silently ("no conversion rule"); tell someone or ask for the rule [code, decision].
-  - [ ] The master item manager asks the client admin for a missing detail, not the person who
-    emailed the request [agent].
-  - [ ] Nothing checks who a certificate of insurance names as its holder [decision].
-  - [ ] AP bills: the due date came out as the invoice date on one bill and empty on another;
-    use the vendor's terms [agent].
 
 ## Where things stand
 
@@ -825,8 +813,6 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
-- **A Match "none" carries the model's reason to the person** (2026-12-04, #1016): the person
-  asked about an unsure "none" would see why the model doubted the near name.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
   could take one half of a changed handoff pair.
 - **Clear stale stand-in clients on staging** (2026-12-03, #973): pulled copies are scratch.
