@@ -2046,6 +2046,11 @@ export const opsRoutes = {
       url: z.url().max(4000).optional(),
       /** Or the file itself, as the export gave it (exactly one of `url` and `file`). */
       file: z.unknown().optional(),
+      /**
+       * Or a production agent's id, fetched over the production link where it is set up
+       * (docs/environment-link-plan.md). Exactly one of `url`, `file` and `productionAgentId`.
+       */
+      productionAgentId: ApiId.optional(),
       /** Replace the stand-in's copies although they have changes made since the last pull. */
       force: z.boolean().optional(),
     }),
@@ -2081,6 +2086,37 @@ export const opsRoutes = {
       /** What to do next, in words (connect a kind, then pull again). */
       notes: z.array(z.string()),
     }),
+  }),
+  // The production link (docs/environment-link-plan.md): staging reaches production's `EnvLink`
+  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (503
+  // `link_off`) where the binding or ENV_LINK_KEY is missing, and on production itself.
+  opsProductionClients: defineRoute({
+    method: "GET",
+    path: "/api/ops/production/clients",
+    auth: "session",
+    roles: OPS,
+    summary: "The production clients this operator serves there, over the production link",
+    response: z.object({ clients: z.array(z.object({ id: ApiId, name: z.string() })) }),
+  }),
+  opsAgentSend: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/send",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Send a client agent and its handoff group to a production client over the production link, landed there as drafts as Bring in lands them",
+    params: IdParams,
+    body: z.strictObject({
+      /** The production client the agents land in. */
+      clientId: ApiId,
+      /** Every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.boolean().optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier send answered. */
+      // DECISION: the send takes the import's choices too, so conflicts are settled in the same
+      // sheet rather than by falling back to the file.
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
   }),
   opsAgentImportPublish: defineRoute({
     method: "POST",

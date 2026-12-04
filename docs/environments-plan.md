@@ -85,6 +85,11 @@ groups.
 
 ## 5. Pulling down (production → staging)
 
+**How.** By default, once it is set up, over the production link (`docs/environment-link-plan.md`):
+on staging, Pull from production with the production agent's id (`agent_pull` with `agent`).
+Production exports it as the signed-in operator and changes nothing but its audit rows. Otherwise
+by file: production's export, pulled on staging by its link or the file itself.
+
 **What comes down.** Each agent's bundle at its live version (or a version chosen), with step ids
 kept, plus the shared skills and browser scripts it uses at those versions. These settings are
 copied as they are, so the approval gate decides the same way on staging:
@@ -140,9 +145,16 @@ pulled at. That version is the base of the merge when it goes back up.
 - **what it needs**: tool ids, connectors, packs, model ids, step kinds, and the release it was
   built on (the Worker's commit).
 
-**How it moves.** An operator signed in to both environments exports on one and imports on the
-other, through the back office or the MCP tools `agent_export` and `agent_import`. No signing key:
-the import is operator-only, audited, and lands as a draft nobody else can publish.
+**How it moves.** By default, once it is set up, over the production link
+(`docs/environment-link-plan.md`): staging calls production's `EnvLink` entrypoint through its
+`PRODUCTION` service binding with the shared `ENV_LINK_KEY`, as the signed-in operator, whom
+production finds by email among its own operators. Send to production (`agent_send`) exports on
+staging and imports on production in one step; Pull from production (`agent_pull` with `agent`)
+exports on production and pulls on staging. The file never leaves Cloudflare, and the same import,
+export and pull run with every check below. The link carries client agents only. Without it, or
+between other accounts, an operator signed in to both environments exports on one and imports on
+the other, through the back office or the MCP tools `agent_export` and `agent_import`. No signing
+key on the file: the import is operator-only, audited, and lands as a draft nobody else can publish.
 // DECISION: replaces §1.118's Ed25519 key pair.
 
 **The import refuses, changing nothing, when:**

@@ -4,7 +4,7 @@
 // confirm, a first publish and a loosening change included (owner, 2026-11-30); the back office's
 // other routes through ops_routes and ops_call.
 
-import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
+import { generateEncryptionKey, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
 import { readCopyFile, uuidv7 } from "@countersign/core";
 import {
   agentVersion,
@@ -32,6 +32,9 @@ import {
   v5Workflow,
 } from "./api.test-helper";
 import { type DraftJobAnswer, draftJobRequest, MemoryDraftJobs } from "./build/draft-job";
+import type { Bindings } from "./env";
+import { callEnvLink } from "./env-link/link";
+import type { EnvLinkService } from "./env-link/types";
 import { memoryRateLimiter } from "./mcp/limits";
 import type { McpDeps } from "./mcp/routes";
 
@@ -1195,13 +1198,70 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
 
     it("refuses url and file together, or neither, for agent_import and agent_pull", async () => {
       const url = "https://staging.mezonas.test/api/files/x";
-      for (const name of ["agent_import", "agent_pull"]) {
+      for (const [name, words] of [
+        ["agent_import", "exactly one of url and file"],
+        ["agent_pull", "exactly one of url, file and agent"],
+      ] as const) {
         const both = await tool(name, { url, file });
         expect(both.isError, name).toBe(true);
-        expect(both.text).toContain("exactly one of url and file");
+        expect(both.text).toContain(words);
         const neither = await tool(name, {});
         expect(neither.isError, name).toBe(true);
-        expect(neither.text).toContain("exactly one of url and file");
+        expect(neither.text).toContain(words);
+      }
+      const all = await tool("agent_pull", { agent: clientAgent, url });
+      expect(all.isError).toBe(true);
+      expect(all.text).toContain("exactly one of url, file and agent");
+    });
+  });
+
+  // docs/environment-link-plan.md: agent_send, and agent_pull by a production agent's id, over the
+  // production link. Production is this app called as production (what EnvLink runs).
+  describe("over the production link", () => {
+    const KEY = "link-key-".repeat(5);
+    const env = () => H.env as Partial<Bindings>;
+    const production = () => {
+      const { PRODUCTION: _none, ...rest } = H.env;
+      return {
+        ...rest,
+        ENVIRONMENT: "production",
+        ENV_LINK_KEY: KEY,
+        ENCRYPTION_KEY: generateEncryptionKey(),
+      } as Bindings;
+    };
+    const fake: EnvLinkService = {
+      clients: (a) => callEnvLink(H.app, production(), undefined, "clients", a),
+      import: (a) => callEnvLink(H.app, production(), undefined, "import", a),
+      export: (a) => callEnvLink(H.app, production(), undefined, "export", a),
+    };
+
+    it("answers link_off where it isn't set up", async () => {
+      for (const [name, args] of [
+        ["agent_send", { agent: clientAgent, client: H.B.tenantId }],
+        ["agent_pull", { agent: clientAgent }],
+      ] as const) {
+        const r = await tool(name, args);
+        expect(r.isError, name).toBe(true);
+        expect(r.text).toContain("link_off");
+      }
+    });
+
+    it("sends an agent to a production client as drafts, and pulls one by its id", async () => {
+      env().PRODUCTION = fake;
+      env().ENV_LINK_KEY = KEY;
+      try {
+        const sent = await ok("agent_send", { agent: clientAgent, client: H.B.tenantId });
+        expect(sent.text).toContain("Imported as drafts in production");
+        expect(sent.data().clientId).toBe(H.B.tenantId);
+        expect(sent.data().agents[0]).toMatchObject({ landed: "new" });
+        expect(sent.data().publish.versions).toHaveLength(1);
+
+        const pulled = await ok("agent_pull", { agent: clientAgent });
+        expect(pulled.data().client.name).toBe("Client A, from production");
+        expect(pulled.data().agents.length).toBeGreaterThan(0);
+      } finally {
+        delete env().PRODUCTION;
+        delete env().ENV_LINK_KEY;
       }
     });
   });

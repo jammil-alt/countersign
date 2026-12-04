@@ -25,5 +25,9 @@ export const TestSuiteWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptio
 export const CaptureWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions, Capture);
 // A build's draft, written in the background (./build/draft-job.ts).
 export const BuildDraftWorkflow = Sentry.instrumentWorkflowWithSentry(sentryOptions, BuildDraft);
+// The production link (docs/environment-link-plan.md): reached only by staging's PRODUCTION
+// service binding (entrypoint `EnvLink`). Its calls run through the app's fetch, as a request
+// made in this isolate (./env-link/link.ts), which reports its own failures.
+export { EnvLink } from "./env-link/entrypoint";
 
 export default Sentry.withSentry(sentryOptions, api);
