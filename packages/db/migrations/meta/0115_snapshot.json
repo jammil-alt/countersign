@@ -1,5 +1,5 @@
 {
-  "id": "925161d7-9fd9-4b84-86d8-5f947b4ca258",
+  "id": "17e8a90e-3a94-4ae7-ae19-7aee6d1f0e35",
   "prevId": "bd794f51-4dc7-49b0-9fe1-16f49b53f117",
   "version": "7",
   "dialect": "postgresql",
@@ -22002,108 +22002,6 @@
         "sign_in_approval_used_check": {
           "name": "sign_in_approval_used_check",
           "value": "\"sign_in_approval\".\"used_at\" is null or \"sign_in_approval\".\"status\" = 'approved'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.simulated_state": {
-      "name": "simulated_state",
-      "schema": "",
-      "columns": {
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connector": {
-          "name": "connector",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "simulated_state_tenant_idx": {
-          "name": "simulated_state_tenant_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "simulated_state_tenant_id_tenant_id_fk": {
-          "name": "simulated_state_tenant_id_tenant_id_fk",
-          "tableFrom": "simulated_state",
-          "tableTo": "tenant",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "simulated_state_connection_fk": {
-          "name": "simulated_state_connection_fk",
-          "tableFrom": "simulated_state",
-          "tableTo": "connection",
-          "columnsFrom": [
-            "connection_id",
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id",
-            "tenant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "simulated_state_json_check": {
-          "name": "simulated_state_json_check",
-          "value": "jsonb_typeof(\"simulated_state\".\"state\") = 'object'"
         }
       },
       "isRLSEnabled": false

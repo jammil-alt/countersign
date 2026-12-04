@@ -7229,7 +7229,6 @@ export const TENANT_TABLES = [
   "item_summary",
   // docs/test-data-plan.md (0115): test data on staging.
   "seed_set",
-  "simulated_state",
 ] as const;
 export type TenantTable = (typeof TENANT_TABLES)[number];
 
@@ -7329,34 +7328,5 @@ export const seedSet = pgTable(
       "seed_set_json_check",
       sql`jsonb_typeof(${t.params}) = 'object' and jsonb_typeof(${t.items}) = 'array' and jsonb_typeof(${t.notes}) = 'array'`,
     ),
-  ],
-);
-
-/**
- * A simulated connection's vendor (docs/test-data-plan.md §5.2): the state its simulator answers
- * from, in the vendor's own format, saved back after every call that changes it. One row per
- * connection; `version` guards concurrent saves. Staging and development only.
- */
-export const simulatedState = pgTable(
-  "simulated_state",
-  {
-    connectionId: uuid("connection_id").primaryKey(),
-    tenantId: tenantId(),
-    connector: text("connector").notNull(),
-    state: json("state").notNull().default({}),
-    version: integer("version").notNull().default(0),
-    updatedAt: ts("updated_at")
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
-  },
-  (t) => [
-    foreignKey({
-      name: "simulated_state_connection_fk",
-      columns: [t.connectionId, t.tenantId],
-      foreignColumns: [connection.id, connection.tenantId],
-    }),
-    index("simulated_state_tenant_idx").on(t.tenantId),
-    check("simulated_state_json_check", sql`jsonb_typeof(${t.state}) = 'object'`),
   ],
 );
