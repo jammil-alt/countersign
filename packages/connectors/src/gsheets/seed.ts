@@ -16,7 +16,6 @@ import { simulatedAddressFor } from "../gdrive/fake";
 import { DRIVE_FILE_SCOPE } from "../gdrive/index";
 import {
   between,
-  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
@@ -154,7 +153,7 @@ const simulator: Simulator = {
     GsheetsCredentials.parse({
       accessToken: token,
       refreshToken: token,
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      expiresAt: "2099-01-01T00:00:00.000Z", // a simulated session never needs a refresh
       tokenType: "Bearer",
       scope: DRIVE_FILE_SCOPE,
       address: simulatedAddressFor(connectionOfToken(token)),
@@ -226,7 +225,7 @@ const simulator: Simulator = {
       // only if that is what it says.
       const at =
         tab && m.reference
-          ? tab.rows.findIndex((r) => hasSeedReference(r, m.reference as string))
+          ? tab.rows.findIndex((r) => r[0] === m.reference) // the reference column (A) only
           : -1;
       if (!tab || at < 0) return "left";
       tab.rows.splice(at, 1);

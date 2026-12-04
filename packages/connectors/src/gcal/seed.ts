@@ -239,7 +239,7 @@ const simulator: Simulator = {
     GcalCredentials.parse({
       accessToken: token,
       refreshToken: token,
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      expiresAt: "2099-01-01T00:00:00.000Z", // a simulated session never needs a refresh
       tokenType: "Bearer",
       scope: ["openid", "email", GCAL_EVENTS_SCOPE].join(" "),
       address: simulatedAddressFor(connectionOfToken(token)),

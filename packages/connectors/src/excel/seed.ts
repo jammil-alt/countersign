@@ -16,7 +16,6 @@ import {
 } from "../microsoft/seed";
 import {
   between,
-  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
@@ -210,7 +209,8 @@ const simulator: Simulator = {
     // it move up, as they do when a person deletes a row.
     const outcomes: SeedOutcome[] = made.map((m) => {
       if (!ws || !m.reference) return "left";
-      const at = ws.rows.findIndex((r) => hasSeedReference(r, m.reference as string));
+      // Only the Ref column (E) says whose row it is; a note quoting a reference elsewhere doesn't.
+      const at = ws.rows.findIndex((r) => r[4] === m.reference);
       if (at < 1) return "left";
       ws.rows.splice(at, 1);
       return "removed";

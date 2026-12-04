@@ -175,7 +175,7 @@ const simulator: Simulator = {
     GdriveCredentials.parse({
       accessToken: token,
       refreshToken: token,
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      expiresAt: "2099-01-01T00:00:00.000Z", // a simulated session never needs a refresh
       tokenType: "Bearer",
       scope: DRIVE_FILE_SCOPE,
       address: simulatedAddressFor(connectionOfToken(token)),
@@ -264,13 +264,19 @@ const simulator: Simulator = {
 
   remove(state, made) {
     const drive = loaded(state);
-    const outcomes: SeedOutcome[] = made.map((m) => {
+    const outcomes: SeedOutcome[] = made.map(() => "left");
+    // Files before folders, and a folder only once nothing is left in it.
+    const order = made
+      .map((m, i) => ({ m, i, folder: drive.files.get(m.id)?.mimeType === DRIVE_FOLDER_MIME }))
+      .sort((a, b) => Number(a.folder) - Number(b.folder));
+    for (const { m, i, folder } of order) {
       // Read first: ours only if it is there and still has this set's reference in its name.
       const file = drive.files.get(m.id);
-      if (!file || !m.reference || !hasSeedReference(file.name, m.reference)) return "left";
+      if (!file || !m.reference || !hasSeedReference(file.name, m.reference)) continue;
+      if (folder && [...drive.files.values()].some((f) => f.parents.includes(m.id))) continue;
       drive.files.delete(m.id);
-      return "removed";
-    });
+      outcomes[i] = "removed";
+    }
     return { state: drive.snapshot() as unknown as JsonObject, outcomes };
   },
 };
