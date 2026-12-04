@@ -47,7 +47,7 @@ const Dollars = z.number().finite().min(0);
 export const BillcomVendorData = z.strictObject({
   name: z.string().min(1).max(200),
   accountType: z.enum(["BUSINESS", "PERSON"]).optional(),
-  email: z.email().max(254).optional(),
+  email: z.string().includes("@").max(254).optional(),
   phone: z.string().min(1).max(40).optional(),
   accountNumber: z.string().min(1).max(60).optional(),
   address: z
@@ -153,7 +153,9 @@ function vendorDrafts(ctx: Parameters<SeedScenario["build"]>[1], count: number):
     const data: VendorData = {
       name: v.name,
       accountType: "BUSINESS",
-      ...(v.email ? { email: v.email } : {}),
+      ...(v.email
+        ? { email: v.email.includes("@") ? v.email : `${v.email}@${ctx.business.domain}` }
+        : {}),
       phone: `555-01${String(i).padStart(2, "0")}`,
       accountNumber: `RB-${between(ctx.random, 1000, 9999)}`,
       address: {

@@ -43,7 +43,7 @@ const Ref = z.number().int().min(1);
 export const OdooPartnerData = z.strictObject({
   name: Text,
   is_company: z.boolean().optional(),
-  email: z.email().max(254).optional(),
+  email: z.string().includes("@").max(254).optional(),
   phone: z.string().min(1).max(40).optional(),
   city: z.string().min(1).max(100).optional(),
   ref: z.string().min(1).max(100).optional(),
@@ -63,7 +63,7 @@ export const OdooLeadData = z.strictObject({
   partnerRef: Ref.optional(),
   partner_name: Text.optional(),
   contact_name: Text.optional(),
-  email_from: z.email().max(254).optional(),
+  email_from: z.string().includes("@").max(254).optional(),
   phone: z.string().min(1).max(40).optional(),
   expected_revenue: Num.min(0).optional(),
   probability: Num.min(0).max(100).optional(),
@@ -225,12 +225,14 @@ function productDrafts(ctx: Ctx): SeedDraft[] {
 function partnerDrafts(
   people: readonly { name: string; email?: string }[],
   count: number,
+  domain: string,
 ): SeedDraft[] {
   return people.slice(0, Math.max(1, count)).map((p) => {
     const data: z.infer<typeof OdooPartnerData> = {
       name: p.name,
       is_company: true,
-      ...(p.email ? { email: p.email } : {}),
+      // The sample business may give only the part before the @.
+      ...(p.email ? { email: p.email.includes("@") ? p.email : `${p.email}@${domain}` } : {}),
       city: "Portland",
     };
     return { kind: "partner", data: data as JsonObject };
@@ -249,7 +251,11 @@ const purchasing: SeedScenario = {
   }) as unknown as z.ZodType<JsonObject>,
   build(params, ctx) {
     const count = Number(params.count);
-    const vendors = partnerDrafts(ctx.business.vendors, Number(params.vendors));
+    const vendors = partnerDrafts(
+      ctx.business.vendors,
+      Number(params.vendors),
+      ctx.business.domain,
+    );
     const products = productDrafts(ctx);
     const v = vendors.length;
     const p = products.length;
@@ -332,7 +338,11 @@ const salesPipeline: SeedScenario = {
   }) as unknown as z.ZodType<JsonObject>,
   build(params, ctx) {
     const count = Number(params.count);
-    const customers = partnerDrafts(ctx.business.customers, Number(params.customers));
+    const customers = partnerDrafts(
+      ctx.business.customers,
+      Number(params.customers),
+      ctx.business.domain,
+    );
     const products = productDrafts(ctx);
     const c = customers.length;
     const drafts: SeedDraft[] = [...customers, ...products];
