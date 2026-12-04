@@ -119,13 +119,18 @@ QuickBooks' webhook follows by itself). Plaid's sandbox can also add custom tran
 
 ### 5.2 Lane B: a simulated connection
 
-A sandbox client connects **"Simulated <vendor>"** from the back office (no sign-in). The
-connection's credentials say `simulated`; the connector is built for that call with a `fetch`
-answered by its fake, which loads its state from `simulated_state` (one row per connection),
-answers, and saves any change back. So an agent's write to a simulated Zoho lands in the
-simulator and a later read sees it. Seeding writes the state directly in the vendor's format,
-validated by the driver's schema. Inbound events (a Plaid webhook, `zoho_crm.record.changed`, a
-QuickBooks change) go through the real webhook route, signed by the fake as today.
+A sandbox client connects **"Simulated <vendor>"** from the back office or the MCP (no sign-in).
+The connection's stored credentials carry a signed token (`mzsim.<connector>.<client>.<connection>.<mac>`)
+wherever the connector puts its access token. Where test data is on, every connector with a
+simulator is built with a fetch that answers any call carrying such a token from that
+connection's state, and sends every other call on untouched. The state is the connector's own
+fake (`fake.ts`), saved as versioned objects in the Worker's R2 bucket
+(`simulated/<client>/<connection>/v<n>.json`), not a table: a connector call has no database
+handle of its own (one pooled connection per request). So an agent's write to a simulated Zoho
+lands in the simulator and a later read sees it, and tools, sync and the gate run unchanged.
+Seeding writes the state directly in the vendor's format, validated by the driver's schema.
+Inbound events (a Plaid webhook, `zoho_crm.record.changed`, a QuickBooks change) go through the
+real webhook route, signed by the fake as today.
 
 ### 5.3 Making data up, and pulling it
 
@@ -166,10 +171,12 @@ owner opens (§10, S0); until then each connector runs on Lane B.
 
 ## 7. The Staging MCP
 
-Four tools, listed only where seeding is on (§3):
+Five tools, listed only where seeding is on (§3), over the routes `/api/ops/clients/:id/seed`,
+`/seed/simulated`, `/seed/sets` and `/seed/cleanup`:
 
 - `seed_catalog`: per connector, its scenarios, parameters, and which lane each of the client's
   connections offers. Read.
+- `seed_simulated`: connects a simulated vendor in a sandbox client.
 - `seed_apply`: client, connection, scenario (or records), parameters. Answers the set's id, what
   it made, and the vendor ids. Optional `keep: true` leaves it out of "clean up everything" (§4). Optional `notify: true` fires the vendor's change event, so a
   workflow's trigger starts as it would in real life.
@@ -217,8 +224,8 @@ decide safety.
 | # | What | Files | Model |
 |---|---|---|---|
 | S0 | Owner: open the sandbox accounts (Zoho Developer Edition, HubSpot developer test account, BILL sandbox, Podio, Odoo trial, Google and Microsoft test accounts; Ramp if it offers one) and confirm Plaid sandbox keys on staging | none | owner |
-| S1 | Migration: `seed_set` (tenant, connection, connector, lane, scenario, params, mark, ledger, status) and `simulated_state` (connection, state, version); RLS forced. Own PR | `packages/db` | Sonnet |
-| S2 | Framework: `SeedDriver` type, marks, a seeded random, the `simulated` connection kind building a connector with its fake as `fetch`; guards and `TEST_DATA` | `packages/connectors/src/connector.ts`, `apps/api/src/test-data/` (new), `apps/api/src/platform.ts`, `wrangler.jsonc` | Opus (safety) |
+| S1 | Migration 0115: `seed_set` (tenant, connection, connector, lane, scenario, params, ref, ledger, status, keep); RLS forced. Own PR (#1019) | `packages/db` | Opus |
+| S2 | Framework: `SeedDriver`, references, a seeded random, simulated connections and their fetch; guards and `TEST_DATA` (#1021) | `packages/connectors/src/seed.ts`, `apps/api/src/seeding/`, `apps/api/src/platform.ts`, `wrangler.jsonc` | Opus (safety) |
 | S3 | Routes and MCP tools: catalog, apply, sets, cleanup; audit rows | `packages/core/src/api`, `apps/api/src/routes`, `apps/api/src/mcp/ops-tools.ts` | Sonnet |
 | S4 | QuickBooks (folds in `sample-quickbooks.ts`) and Plaid, both lanes: proves the design end to end | `qbo/seed.ts`, `bankfeed/seed.ts` | Sonnet, Opus review |
 | S5 | Zoho, HubSpot, BILL, Podio, Odoo, Ramp | their `seed.ts` | Sonnet |
