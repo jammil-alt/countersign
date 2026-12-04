@@ -1876,6 +1876,8 @@ export const opsRoutes = {
       drafts: z.enum(["1"]).optional(),
       /** 1: answer with the whole file (the web's download button) instead of a link to it. */
       inline: z.enum(["1"]).optional(),
+      /** file: the link and summary as usual, and the whole file in the answer's `file` (the MCP tool). */
+      with: z.enum(["file"]).optional(),
     }),
     response: z.record(z.string(), z.unknown()),
   }),
@@ -2035,7 +2037,9 @@ export const opsRoutes = {
       "Pull a production export into that client's stand-in client on staging (made on the first pull), published there",
     body: z.strictObject({
       /** The export's download link (production's `agent_export` answer). */
-      url: z.url().max(4000),
+      url: z.url().max(4000).optional(),
+      /** Or the file itself, as the export gave it (exactly one of `url` and `file`). */
+      file: z.unknown().optional(),
       /** Replace the stand-in's copies although they have changes made since the last pull. */
       force: z.boolean().optional(),
     }),

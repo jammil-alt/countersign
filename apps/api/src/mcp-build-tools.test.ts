@@ -5,7 +5,7 @@
 // other routes through ops_routes and ops_call.
 
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { readCopyFile } from "@countersign/core";
+import { readCopyFile, uuidv7 } from "@countersign/core";
 import {
   agentVersion,
   appUser,
@@ -1132,6 +1132,51 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     const read = await readCopyFile(JSON.parse(text));
     expect(read.refusals).toEqual([]);
     expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
+  });
+
+  // The send-up file through the tools without a link: inline gives it, file takes it.
+  describe("send-up file without a link", () => {
+    let file: Record<string, unknown>;
+
+    it("agent_export with inline answers the whole file beside the link", async () => {
+      const r = await ok("agent_export", { agent: clientAgent, inline: true });
+      const block = /source="mezonas:agent_export_file">\n([\s\S]*?)\n<\/untrusted-data>/.exec(
+        r.text,
+      );
+      expect(block?.[1]).toBeTruthy();
+      file = JSON.parse(block?.[1] as string);
+      const read = await readCopyFile(file);
+      expect(read.refusals).toEqual([]);
+      expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
+      // The link stays, and the summary has no file in it.
+      expect(r.text).toContain("/api/files/");
+      expect(r.text).not.toContain('"file":');
+      // Without inline, the answer has no file.
+      const plain = await ok("agent_export", { agent: clientAgent });
+      expect(plain.text).not.toContain("agent_export_file");
+    });
+
+    it("agent_import with file lands drafts", async () => {
+      // As if it came from another environment: an agent that isn't here yet.
+      const sent = JSON.parse(JSON.stringify(file));
+      sent.agents[0].agentId = uuidv7();
+      sent.agents[0].slug = "sent-up-clerk";
+      const r = await ok("agent_import", { file: sent, client: H.A.tenantId });
+      expect(r.text).toContain("Imported as drafts");
+      expect(r.data().agents).toMatchObject([{ slug: "sent-up-clerk", landed: "new" }]);
+    });
+
+    it("refuses url and file together, or neither, for agent_import and agent_pull", async () => {
+      const url = "https://staging.mezonas.test/api/files/x";
+      for (const name of ["agent_import", "agent_pull"]) {
+        const both = await tool(name, { url, file });
+        expect(both.isError, name).toBe(true);
+        expect(both.text).toContain("exactly one of url and file");
+        const neither = await tool(name, {});
+        expect(neither.isError, name).toBe(true);
+        expect(neither.text).toContain("exactly one of url and file");
+      }
+    });
   });
 
   // docs/environments-plan.md §2: with the flow lock on, the MCP's calls reach the same refusals.

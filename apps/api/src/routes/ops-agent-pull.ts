@@ -640,7 +640,15 @@ export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
         "Agents are pulled down to staging; production is where they are built from.",
       );
     }
-    const read = await readCopyFile(await fetchFile(ctx.services, ctx.body.url));
+    const { file: given, url } = ctx.body;
+    if ((given === undefined) === (url === undefined)) {
+      throw new HttpError(
+        422,
+        "invalid_body",
+        "send the file, or the url to fetch it from (one of them)",
+      );
+    }
+    const read = await readCopyFile(url === undefined ? given : await fetchFile(ctx.services, url));
     if (!read.file) throw refuse(read.refusals);
     const file = read.file;
     return ctx.inTx((scoped) =>

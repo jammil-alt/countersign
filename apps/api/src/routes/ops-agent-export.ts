@@ -391,7 +391,10 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       target,
     });
     if (ctx.query.inline) return file;
+    // DECISION: `with=file` (the MCP tool's `inline`) answers the usual link and summary and the
+    // whole file beside them, so a client can save it without fetching the link.
     return {
+      ...(ctx.query.with ? { file } : {}),
       fileId,
       hash,
       downloadUrl,
