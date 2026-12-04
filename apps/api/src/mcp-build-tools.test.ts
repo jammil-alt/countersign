@@ -388,6 +388,13 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       files: [{ filename: "x.pdf", contentBase64: "not base64!" }],
     });
     expect(bad.isError).toBe(true);
+    // Sentry MEZONAS-API-15: base64's characters at a length atob refuses are a 400, not a 500.
+    const short = await tool("sandbox_upload", {
+      client: H.B.tenantId,
+      files: [{ filename: "x.pdf", contentBase64: `${pdf}A` }],
+    });
+    expect(short.isError).toBe(true);
+    expect(short.text).toContain("base64 cut short");
 
     // Owner, 2026-12-02: a file too large for base64 in a call goes to a link, as it is.
     const link = (await ok("sandbox_upload_link", { client: H.B.tenantId })).data() as {
@@ -820,6 +827,26 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       ops: [{ op: "move", step: "s_b", at: { after: "nope" } }],
     });
     expect(r.text).toContain("not_found");
+    // Sentry MEZONAS-API-1A: a fork added without its paths' steps is refused, and the op after it
+    // never meets it (it threw a TypeError walking the workflow).
+    r = await tool("agent_edit", {
+      agent: id,
+      ops: [
+        {
+          op: "add",
+          step: {
+            id: "s_f",
+            kind: "fork",
+            name: "Which way",
+            paths: [{ id: "p1", name: "One", when: {} }],
+            otherwise: { steps: [] },
+          },
+        },
+        { op: "add", step: { ...second, id: "s_c" } },
+      ],
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("path p1 has no steps list");
     r = await ok("agent_edit", { agent: id, ops: [{ op: "remove", step: "s_b" }] });
     r = await ok("agent_steps", { agent: id });
     expect(r.data().workflows[0].steps).toHaveLength(2);

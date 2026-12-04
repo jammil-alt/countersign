@@ -79,6 +79,10 @@ export function scrubEvent<E extends ErrorEvent>(event: E): E {
   if (event.message) event.message = clean(event.message);
   for (const ex of event.exception?.values ?? []) {
     if (ex.value) ex.value = clean(ex.value);
+    // A message sent with its stack (reportProblem, reportFinding) comes as an exception with no
+    // type, which Sentry titled by the function that sent it ("reportFinding" for every health
+    // finding); with a type, the title is what the message says.
+    if (!ex.type && event.message) ex.type = "Report";
     // A multi-line message comes back from the SDK's stack parser as "frames" with no line
     // number, carrying its text; a real frame always has a line.
     const frames = ex.stacktrace?.frames;

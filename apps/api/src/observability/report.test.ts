@@ -29,7 +29,23 @@ describe("reportHandled", () => {
     reportProblem("an agent version has an unreadable client view", { agent_version: "v1" });
     expect(captureMessage).toHaveBeenCalledWith("an agent version has an unreadable client view", {
       level: "warning",
+      fingerprint: ["problem", "an agent version has an unreadable client view"],
       tags: { handled: "yes", agent_version: "v1" },
+    });
+    log.mockRestore();
+  });
+
+  it("sends a dropped database connection as a warning, one issue per job (MEZONAS-API-P)", () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = Object.assign(new Error("write CONNECTION_CLOSED abc.hyperdrive.local:5432"), {
+      code: "CONNECTION_CLOSED",
+    });
+    reportHandled("lifecycle cron for client c1 failed", error, { job: "lifecycle", client: "c1" });
+    expect(captureException).toHaveBeenCalledWith(error, {
+      level: "warning",
+      fingerprint: ["database_drop", "lifecycle"],
+      tags: { handled: "yes", db: "dropped", job: "lifecycle", client: "c1" },
+      extra: { what: "lifecycle cron for client c1 failed" },
     });
     log.mockRestore();
   });
