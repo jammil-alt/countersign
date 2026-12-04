@@ -455,6 +455,12 @@ export const OpsRun = z.object({
   /** What the run is about, for its title: see RunSubject. */
   subject: RunSubject.optional(),
   /**
+   * Who the message that started the run came from (the contact's name), for a run started by a
+   * message or handed on from one; null when no person is known. Absent where a route doesn't
+   * read it (staging feedback, 2026-12-04: runs titled by their trigger).
+   */
+  from: z.string().nullable().optional(),
+  /**
    * How long the run has waited on people in all, in ms: its inbox items' spans joined (an open
    * one counts to now). "Took" is start to finish less this. Absent where a route doesn't read it.
    */

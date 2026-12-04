@@ -14,7 +14,7 @@ import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
 import { connectionStatusLabel } from "../../connections/ConnectorMark";
 import { msWords, shortTime } from "../../runs/format";
-import { opsRunTitle } from "../../runs/subject";
+import { opsRunTrigger } from "../../runs/subject";
 import { useDebounced } from "../../runs/useDebounced";
 import { KpiStrip, StatTile } from "../../ui/figures";
 import { TextInput } from "../../ui/forms";
@@ -315,9 +315,7 @@ function AttentionRow({ run }: { run: Run }) {
         className="ui-link min-w-0 flex-1 truncate text-ink hover:underline"
         {...intent(run.id, (p) => prefetchRun(p, run.id))}
       >
-        {failed
-          ? runErrorLine(run.error, run.errorStep)
-          : opsRunTitle(run.subject, run.workflowName ?? run.workflowSlug)}
+        {failed ? runErrorLine(run.error, run.errorStep) : opsRunTrigger(run)}
       </Link>
       {wait ? (
         <span className="shrink-0 text-sm text-ink-muted">
@@ -506,7 +504,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
             <thead>
               <tr className="dt-cols">
                 <th>Started</th>
-                <th>Run</th>
+                <th>Trigger</th>
                 <th>Workflow</th>
                 <th>Status</th>
                 <th className="n">Cost</th>
@@ -527,7 +525,7 @@ function RunsList({ agentId, tryIt }: { agentId: string; tryIt: string }) {
                         className="ui-link hover:underline"
                         {...intent(r.id, (p) => prefetchRun(p, r.id))}
                       >
-                        {opsRunTitle(r.subject, r.workflowName ?? r.workflowSlug)}
+                        {opsRunTrigger(r)}
                       </Link>
                       {r.mode === "test" ? <Tag className="ml-2">Test</Tag> : null}
                     </td>
