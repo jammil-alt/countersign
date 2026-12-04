@@ -81,9 +81,22 @@ function idToken(claims: Record<string, unknown>): string {
   return `${part({ typ: "JWT", alg: "RS256", kid: "fake" })}.${part(claims)}.c2ln`;
 }
 
+/** The address of a simulated Microsoft connection: its own, made from the connection's id. */
+export function simulatedMicrosoftAddress(connectionId: string): string {
+  return `sim-${connectionId}@ridgeline-simulated.example`;
+}
+
+const SIMULATED_TOKEN = /^mzsim\.[a-z][a-z0-9_]*\.[0-9a-f-]{36}\.([0-9a-f-]{36})\.[0-9a-f]{32}$/;
+
+/**
+ * `simulated` (test data, docs/test-data-plan.md): the simulated connection's own token is the
+ * access token and the refresh token, so any Bearer carrying one is its grant and a refresh
+ * answers the same token again. The platform's simulated fetch has already checked its signature.
+ */
 export function fakeMicrosoftIdentity(
   defaultScopes: string[],
   app: FakeMicrosoftApp = FAKE_MICROSOFT_APP,
+  simulated = false,
 ): FakeMicrosoftIdentity {
   let n = 0;
   const codes = new Map<string, FakeMicrosoftGrant>();
@@ -153,7 +166,21 @@ export function fakeMicrosoftIdentity(
     app,
     handle(url, init) {
       if (url !== MICROSOFT_TOKEN_URL || init?.method !== "POST") return null;
-      return token(formDecode(typeof init.body === "string" ? init.body : ""));
+      const form = formDecode(typeof init.body === "string" ? init.body : "");
+      if (
+        simulated &&
+        form.grant_type === "refresh_token" &&
+        SIMULATED_TOKEN.test(form.refresh_token ?? "")
+      ) {
+        return jsonResponse(200, {
+          token_type: "Bearer",
+          scope: defaultScopes.join(" "),
+          expires_in: 3600,
+          access_token: form.refresh_token,
+          refresh_token: form.refresh_token,
+        });
+      }
+      return token(form);
     },
     issueCode(opts = {}) {
       const code = `M.C5_fake-code-${++n}`;
@@ -169,6 +196,16 @@ export function fakeMicrosoftIdentity(
     grantFor(headers) {
       const auth = headers?.authorization ?? "";
       if (!auth.startsWith("Bearer ")) return null;
+      const sim = simulated ? SIMULATED_TOKEN.exec(auth.slice("Bearer ".length)) : null;
+      if (sim) {
+        return {
+          address: simulatedMicrosoftAddress(sim[1] as string),
+          scopes: defaultScopes,
+          tid: "4a1b2c3d-0000-4000-8000-0000000000a1",
+          claim: "email",
+          revoked: false,
+        };
+      }
       const at = accessTokens.get(auth.slice("Bearer ".length));
       if (!at?.live || at.grant.revoked) return null;
       return at.grant;

@@ -44,6 +44,33 @@ export function bingDate(day: string): string {
   return `/Date(${Date.parse(`${day}T07:00:00Z`)}-0700)/`;
 }
 
+/**
+ * What `GetQueryStats` and `GetPageStats` answer: the figures by day and query, or by day and page
+ * (a page's URL where the query goes). Shared with the seed driver's simulated Bing.
+ */
+export function bingStats(rows: readonly FakeBingRow[], method: "GetPageStats" | "GetQueryStats") {
+  const by = method === "GetPageStats" ? "url" : "query";
+  const groups = new Map<string, { key: string; day: string; i: number; c: number; w: number }>();
+  for (const r of rows) {
+    const key = r[by];
+    const k = `${r.day}\u0000${key}`;
+    const g = groups.get(k) ?? { key, day: r.day, i: 0, c: 0, w: 0 };
+    g.i += r.impressions;
+    g.c += r.clicks;
+    g.w += r.position * r.impressions;
+    groups.set(k, g);
+  }
+  return [...groups.values()].map((g) => ({
+    __type: "QueryStats:#Microsoft.Bing.Webmaster.Api",
+    AvgClickPosition: -1,
+    AvgImpressionPosition: g.i > 0 ? g.w / g.i : -1,
+    Clicks: g.c,
+    Date: bingDate(g.day),
+    Impressions: g.i,
+    Query: g.key,
+  }));
+}
+
 export function fakeBing(rows: FakeBingRow[] = []): FakeBing {
   let fail = 0;
   const fake: FakeBing = {
@@ -72,29 +99,8 @@ export function fakeBing(rows: FakeBingRow[] = []): FakeBing {
       // UNCHECKED: Bing's answer for a site the key's user can't see; an error object, no `d`.
       return respond(200, { ErrorCode: 14, Message: "NotAuthorized" });
     }
-    const by = method === "GetPageStats" ? "url" : method === "GetQueryStats" ? "query" : null;
-    if (!by) return respond(404, {});
-    const groups = new Map<string, { key: string; day: string; i: number; c: number; w: number }>();
-    for (const r of fake.rows) {
-      const key = r[by];
-      const k = `${r.day}\u0000${key}`;
-      const g = groups.get(k) ?? { key, day: r.day, i: 0, c: 0, w: 0 };
-      g.i += r.impressions;
-      g.c += r.clicks;
-      g.w += r.position * r.impressions;
-      groups.set(k, g);
-    }
-    return respond(200, {
-      d: [...groups.values()].map((g) => ({
-        __type: "QueryStats:#Microsoft.Bing.Webmaster.Api",
-        AvgClickPosition: -1,
-        AvgImpressionPosition: g.i > 0 ? g.w / g.i : -1,
-        Clicks: g.c,
-        Date: bingDate(g.day),
-        Impressions: g.i,
-        Query: g.key,
-      })),
-    });
+    if (method !== "GetPageStats" && method !== "GetQueryStats") return respond(404, {});
+    return respond(200, { d: bingStats(fake.rows, method) });
   };
   return fake;
 }

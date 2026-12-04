@@ -59,3 +59,7 @@ covers the last read's start minus 3 days (card purchases reach Ramp late), stor
 once as a raw record (`entity_type = 'Transaction'`, version null) and emits the event for those it
 stored. The first read of a new connection emits nothing. A transaction's later changes (pending to
 cleared, a receipt added) are not events in v1.
+
+## Test data (docs/test-data-plan.md)
+
+`seed.ts` seeds a simulated Ramp only (the connector's own fake): users and transactions in Ramp's JSON, the reference in `memo` (transactions) and `last_name` (users). No Lane A: the connector reaches production hosts only (the demo environment is not wired). Receipt upload is not answered by the simulator (bytes bodies).

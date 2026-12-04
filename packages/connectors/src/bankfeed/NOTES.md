@@ -77,6 +77,13 @@ client connects a real bank, and fix the connector, the fake and this file toget
   `options.count` (≤ 500), `options.offset`, `options.account_ids`, and answers
   `total_transactions`. It may answer `PRODUCT_NOT_READY` right after connecting.
 
+- Test data (`seed.ts`, docs/test-data-plan.md): `/sandbox/transactions/create` is **unchecked
+  live**. We send `access_token` and `transactions: [{date_transacted, date_posted, amount,
+  description, iso_currency_code}]` one at a time, and expect `{request_id}`, on an item made with
+  the `user_transactions_dynamic` sandbox user. Check: that endpoint and field names, which account
+  gets the transaction, that the sandbox can't make a pending one, how soon `/transactions/sync`
+  shows it, and that nothing deletes it (cleanup leaves these). The fake answers the same shape.
+
 ## Webhooks
 
 - The webhook URL is set per item through the Link token:

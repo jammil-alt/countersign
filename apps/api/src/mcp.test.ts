@@ -564,6 +564,27 @@ describe.skipIf(!h)("MCP server", () => {
       ).toEqual(["id", "note", "confirm_token"]);
     });
 
+    // docs/test-data-plan.md §3, guard 4: the seed tools only where test data is on.
+    it("lists the test data tools only where test data is on, never in production", async () => {
+      const names = async (env: Partial<Bindings>) => {
+        const res = await post(
+          opToken,
+          { jsonrpc: "2.0", id: nextId++, method: "tools/list" },
+          {},
+          env,
+        );
+        return (res.json.result.tools as { name: string }[]).map((t) => t.name);
+      };
+      const seed = ["seed_catalog", "seed_simulated", "seed_apply", "seed_sets", "seed_cleanup"];
+      const on = { TEST_DATA: "on", OAUTH_STATE_SECRET: "state-secret-".repeat(4) };
+      expect(await names(on)).toEqual(expect.arrayContaining(seed));
+      for (const env of [{}, { ...on, ENVIRONMENT: "production" }]) {
+        const listed = await names(env);
+        expect(listed.length).toBeGreaterThan(10);
+        expect(listed.filter((n) => n.startsWith("seed_"))).toEqual([]);
+      }
+    });
+
     it("answers JSON-RPC errors: unknown method, unknown tool, bad arguments, bad JSON, batches", async () => {
       expect((await rpc(opToken, "resources/list")).json.error.code).toBe(-32601);
       expect((await rpc(opToken, "tools/call", { name: "drop_tables" })).json.error.code).toBe(

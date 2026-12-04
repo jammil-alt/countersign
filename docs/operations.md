@@ -937,6 +937,32 @@ sends**, and it refuses any client but the Sandbox and any environment but stagi
   id): in the MCP server's `ops_health` at once and in Sentry at the 13:12 pass (staging's daily
   digest). A skip says why (no bill to read, a call the connection has off).
 
+### Test data on staging
+
+Seeding (`docs/test-data-plan.md`) puts made-up records into a client's tools so an agent reads
+them through the real connector, as it would in real life. It runs only where `TEST_DATA=on` and
+`ENVIRONMENT` is `staging` or `development`, only for a client marked `sandbox`, and never needs an
+approval. Every record carries a visible reference `MZ-SEED-<ref>-<n>` (a name suffix, a memo or a
+note), and cleanup removes only records that still carry their set's reference.
+
+- **Two lanes.** Lane A writes to a vendor sandbox through the connector (QuickBooks' sandbox
+  company; BILL when `BILL_ENV=sandbox`), refused unless the connection is proven to be on a
+  sandbox. Lane B is a **simulated connection**: a signed `mzsim.` token that the connector's own
+  code sends, answered by the connector's simulator in the vendor's format, its state in R2
+  (`simulated/<tenant>/<connection>.json`). A simulator is offered only for connectors in
+  `SIMULATED_CONNECTORS` (`apps/api/src/seeding/drivers.ts`).
+- **The flow, from the Staging MCP:** seed into the Sandbox (owner, 2026-12-04), or a client of
+  its own from `seed_client` when live Sandbox agents must not see the set; `seed_catalog` (drivers, scenarios, params), `seed_simulated` (a
+  simulated connection), `seed_apply` (a scenario: one call, its set's reference back), run or test
+  the agent, then `seed_cleanup` (`all` for every set on the client, `disconnect` to also disconnect
+  simulated connections no open set uses). `seed_sets` lists what is there. A set made with `keep`
+  stays for multi-agent flows until cleaned by name.
+- **Sets** are rows in `seed_set` (written `applying` before any record, then `applied`), so a
+  crash leaves a set that cleanup still finds; cleanup leaves an `applying` set alone for 15
+  minutes.
+- **Every connector has a driver** (`packages/connectors/src/<id>/seed.ts`) or a line in
+  `SEED_EXEMPT` saying why not; `apps/api/src/seeding-coverage.test.ts` fails otherwise.
+
 ### The first production release
 
 Production (`https://app.mezonas.com`) is **already live**: Deploy run 207 put `747d7ff` there by

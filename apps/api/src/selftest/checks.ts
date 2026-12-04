@@ -145,6 +145,7 @@ const QBO_BEFORE_CHECKED = new Set<string>([
   QBO_TOOLS.invoiceAddNote,
   QBO_TOOLS.vendorCreate,
   QBO_TOOLS.billCreate,
+  QBO_TOOLS.vendorCreditCreate,
   QBO_TOOLS.purchaseOrderCreate,
 ]);
 
@@ -421,6 +422,22 @@ export async function qboChecks(list: CheckList, e: CheckEnv): Promise<void> {
     async () => {
       if (!vendorId || !expense) return skip("no vendor or expense account to write a bill with");
       await before(QBO_TOOLS.billCreate, {
+        vendorId,
+        docNumber: `MZST${mark()}`,
+        txnDate: today,
+        expectedTotal: "1.00",
+        privateNote: "Mezonas self-test: checked, never created",
+        lines: [{ accountId: expense.id, amount: "1.00", description: "Mezonas self-test" }],
+      });
+      return undefined;
+    },
+  );
+  await list.check(
+    `${QBO_TOOLS.vendorCreditCreate}:before`,
+    "Check a new vendor credit as creating it would (its vendor, accounts and a duplicate number)",
+    async () => {
+      if (!vendorId || !expense) return skip("no vendor or expense account to write a credit with");
+      await before(QBO_TOOLS.vendorCreditCreate, {
         vendorId,
         docNumber: `MZST${mark()}`,
         txnDate: today,
