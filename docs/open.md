@@ -176,10 +176,6 @@ Next:
       Sandbox copy only (v18–v20): publish them to the template [decision].
     - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
       v29, Sandbox v16), not published.
-    - Sandbox master list from before the fixes (the plate, the two locks and "Base" were renamed
-      2026-12-02): the "Promotional discount" and "Sales tax" items can't be taken out (no pack
-      action retires an item), and the one Keystone stain item for two colours can be neither split
-      nor renamed (`rename-item` reads only the finish brands it lists, not a house brand).
     - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
       real run.
     - Contact steps (#923): one that waits its turn behind another conversation should count its
@@ -811,6 +807,10 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Keep each bill line's price true when a discount is booked** (2026-12-04, #1015): AP intake
+  nets a whole-invoice discount into the largest goods line (QuickBooks takes no negative bill
+  line), so that line's price reads low in QuickBooks; spreading it over the goods lines or booking
+  a vendor credit would keep each price true.
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
