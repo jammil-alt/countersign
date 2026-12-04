@@ -10,7 +10,10 @@ name: Deploy
 # request's CI already passed the tests and the screen sweep: the `tested` job), and it copies the
 # secrets only when run by hand or when the push changes how they are copied.
 # Production takes the full route: every check on the tagged commit first, and only a commit that
-# staging has run with a passing smoke test (the `staged` job).
+# staging has run with a passing smoke test (the `staged` job). It runs in one of three lanes, picked
+# by what changed since the commit production runs (scripts/deploy-lane.mjs, docs/operations.md,
+# "Deploy lanes"): a hotfix skips the tests and the screen sweep when the merged pull request's CI
+# passed them, a careful one also needs staging to have run the commit for an hour (`soak`).
 # Any branch can go to staging by hand, without merging: quick-deploy.yml.
 # The public site (apps/site, Worker mezonas-site, mezonas.com) deploys in its own job, from main only.
 # Inert until the secrets in docs/operations.md §1 exist, and until apps/api has a wrangler.jsonc (M0).
@@ -29,6 +32,15 @@ on:
         type: choice
         options: [staging, production]
         default: staging
+      lane:
+        description: "Production only. auto picks the lane from what changed; careful raises it. Never lowers it."
+        type: choice
+        options: [auto, careful]
+        default: auto
+
+# The lane shows in the title of a production run started by hand with careful. The lane picked
+# from the files is only known once `tested` has run: it is in the production job's name and the summary.
+run-name: ${{ github.event.inputs.target == 'production' && github.event.inputs.lane == 'careful' && format('Deploy production (careful) {0}', github.ref_name) || format('Deploy {0}', github.ref_name) }}
 
 permissions:
   contents: read
@@ -59,9 +71,106 @@ jobs:
       contents: read
       checks: read
     outputs:
-      skip: ${{ steps.look.outputs.skip }}
+      # A hotfix's skip (steps.hotfix) wins; otherwise staging's (steps.look). Empty runs the tests.
+      skip: ${{ steps.hotfix.outputs.skip || steps.look.outputs.skip }}
       secrets: ${{ steps.secrets.outputs.copy }}
+      # Production only. Empty (the step did not finish) is treated as careful by its readers.
+      lane: ${{ steps.lane.outputs.lane }}
     steps:
+      - uses: actions/checkout@v7
+        if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production'
+
+      # The lane of a production deploy (docs/deploy-lanes-plan.md, section 2; scripts/deploy-lane.mjs).
+      # Compares the commit production runs (/api/ready's sha) with this one and sorts the files
+      # changed. Fails closed: anything it can't read is careful. `lane: careful` on a manual run
+      # raises it; nothing lowers it.
+      - id: lane
+        if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RAISE: ${{ github.event.inputs.lane }}
+        run: |
+          set -uo pipefail
+          sha=$(git rev-parse 'HEAD^{commit}')
+          publish() {
+            echo "lane=$1" >> "$GITHUB_OUTPUT"
+            echo "$1: $2"
+            {
+              printf '### Deploy lane: %s\n\n%s\n' "$1" "$2"
+              if [ "$1" = careful ]; then
+                printf '\nFor the approver, before the click (nothing checks these for you):\n\n'
+                printf -- '- [ ] The pull requests in this deploy carry an Opus review.\n'
+                printf -- '- [ ] The staging self-test (`selftest_run`) passes on this commit.\n'
+                printf -- '- [ ] You mean careful: staging must have run %s for an hour (the `soak` job checks that).\n' "${sha:0:7}"
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          if [ "${RAISE:-auto}" = careful ]; then
+            publish careful "Raised by hand: the run was started with lane careful."
+          fi
+          prod=$(timeout 30 curl -fsS https://app.mezonas.com/api/ready | jq -r '.sha // empty') || prod=""
+          if ! [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]]; then
+            publish careful "Production's commit could not be read from /api/ready."
+          fi
+          cmp=$(timeout 60 gh api "repos/$REPO/compare/$prod...$sha" \
+            --jq '{status, files: [.files[] | {filename, additions, deletions}]}') ||
+            publish careful "The comparison of production's ${prod:0:7} with ${sha:0:7} could not be read."
+          status=$(jq -r .status <<<"$cmp")
+          if [ "$status" != ahead ] && [ "$status" != identical ]; then
+            publish careful "${sha:0:7} is $status production's ${prod:0:7}, not ahead of it."
+          fi
+          if [ "$(jq '.files | length' <<<"$cmp")" -ge 300 ]; then
+            publish careful "The deploy changes 300 files or more, more than the comparison lists."
+          fi
+          picked=$(jq -c .files <<<"$cmp" | node scripts/deploy-lane.mjs) || publish careful "The lane script failed."
+          lane=$(sed -n 's/^lane=//p' <<<"$picked")
+          reason=$(sed -n 's/^reason=//p' <<<"$picked")
+          case "$lane" in
+            hotfix | standard | careful) publish "$lane" "$reason (production ${prod:0:7} to ${sha:0:7})." ;;
+            *) publish careful "The lane script gave no lane." ;;
+          esac
+
+      # A hotfix skips the tests and the screen sweep when main's own CI passed them: the same rule
+      # as staging's `look` below, for the commit being deployed. That commit must be a merge commit
+      # whose second parent (the pull request's head) has successful `checks / check` and
+      # `checks / sweep`. Only the tip's pull request is looked at, not every commit since
+      # production's: each of those was on staging, and the lane limits what a hotfix can change.
+      # Never fails: on any error the tests run.
+      - id: hotfix
+        if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production' && steps.lane.outputs.lane == 'hotfix'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          decide() {
+            echo "skip=$1" >> "$GITHUB_OUTPUT"
+            echo "$2"
+            printf '### Before the deploy\n\n%s\n' "$2" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+          full="The full checks run (tests and screen sweep)"
+          sha=$(git rev-parse 'HEAD^{commit}')
+          parents=$(timeout 60 gh api "repos/$REPO/commits/$sha" --jq '[.parents[].sha] | join(" ")') ||
+            decide false "$full: the commit's parents could not be read."
+          read -r first second extra <<<"$parents" || true
+          if [ -z "${second:-}" ] || [ -n "${extra:-}" ]; then
+            decide false "$full: $sha is not a merge commit with two parents (a direct push, or a squash or rebase merge)."
+          fi
+          for name in "checks / check" "checks / sweep"; do
+            conclusion=$(timeout 60 gh api -X GET "repos/$REPO/commits/$second/check-runs" \
+              -f check_name="$name" -f filter=latest \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last | (.conclusion // .status // "missing")') ||
+              decide false "$full: the check runs of the pull request's head $second could not be read."
+            if [ "$conclusion" != success ]; then
+              decide false "$full: CI's \`$name\` on the pull request's head $second is ${conclusion:-missing}, not success."
+            fi
+          done
+          decide true "Hotfix: tests and screen sweep skipped, the merged pull request's CI passed \`checks / check\` and \`checks / sweep\` on its head $second. Staging's smoke test and the approval still apply."
+
       - id: look
         continue-on-error: true
         env:
@@ -200,9 +309,60 @@ jobs:
           printf '### Not deployed\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
-  # Production: after every check (the full checks always run for production) and `staged`.
+  # A careful deploy needs staging to have run the commit for at least an hour: the first
+  # successful `staging` deployment of it (the same record `staged` reads) must be 1 hour old.
+  # A younger one fails with the time to run this again. Hotfix and standard pass at once; a lane
+  # that is missing (the lane step didn't finish) counts as careful.
+  soak:
+    needs: tested
+    if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Staging has run this commit for an hour
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          LANE: ${{ needs.tested.outputs.lane }}
+        run: |
+          set -euo pipefail
+          if [ "$LANE" = hotfix ] || [ "$LANE" = standard ]; then
+            echo "Lane $LANE: no wait on staging."
+            exit 0
+          fi
+          sha=$(git rev-parse 'HEAD^{commit}')
+          first=""
+          for id in $(gh api -X GET "repos/$REPO/deployments" -f sha="$sha" -f environment=staging -f per_page=100 --jq '.[].id'); do
+            at=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=100" --jq '[.[] | select(.state == "success") | .created_at] | min // empty')
+            [ -n "$at" ] || continue
+            at=$(date -d "$at" +%s)
+            if [ -z "$first" ] || [ "$at" -lt "$first" ]; then first=$at; fi
+          done
+          if [ -z "$first" ]; then
+            message="Careful lane: staging has not run $sha with a passing smoke test. Deploy it to staging first, then run this again an hour later."
+            echo "::error title=Not deployed: careful lane::$message"
+            printf '### Not deployed\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          due=$((first + 3600))
+          if [ "$(date +%s)" -lt "$due" ]; then
+            message="Careful lane: staging first ran $sha at $(date -u -d "@$first" '+%Y-%m-%d %H:%M UTC'), under an hour ago. Run this again after $(date -u -d "@$due" '+%H:%M UTC')."
+            echo "::error title=Not deployed: staging soak::$message"
+            printf '### Not deployed\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Careful lane: staging has run $sha since $(date -u -d "@$first" '+%Y-%m-%d %H:%M UTC'), at least an hour."
+
+  # Production: after every check (the full checks always run for production, a hotfix's skipped
+  # when CI passed them), `staged` and `soak`. Its name shows the lane in the approval page.
   deploy-production:
-    needs: [checks, staged]
+    name: Deploy production (${{ needs.tested.outputs.lane || 'careful' }})
+    needs: [tested, checks, staged, soak]
     if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production'
     concurrency:
       group: deploy-production

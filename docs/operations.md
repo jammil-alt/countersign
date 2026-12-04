@@ -1853,6 +1853,28 @@ are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
   (`desktop-light`, `desktop-dark`, `phone-light`, `phone-dark`) and `SWEEP_SHOTS=<folder>` saves a
   screenshot of every page in each (`apps/web/e2e/harness.mjs`).
 
+### Deploy lanes (production)
+
+A production deploy is sorted by what it changes since the commit production runs
+(`https://app.mezonas.com/api/ready` names it). `scripts/deploy-lane.mjs` picks the lane; the `tested`
+job runs it and writes the lane and why to the run's summary. Anything it can't read (production's
+commit, the comparison, 300 files or more, a commit that isn't ahead of production's) is careful. The
+riskiest file wins.
+
+| Lane | When | What it needs |
+|---|---|---|
+| Hotfix | only `apps/web`, `apps/site`, `docs` or `*.md` change, or at most 5 files and 150 lines with nothing careful | `staged` and the approval. The tests and sweep don't rerun if CI's `checks / check` and `checks / sweep` passed on the head of the pull request merged as that commit. |
+| Standard | any other change | the full checks, `staged`, the approval (as before) |
+| Careful | a migration, `packages/auth`, `apps/mfa`, tenant code (`packages/db/src/client.ts`), the permission gate, approvals, external actions, the vault and secrets, compliance, `.github/workflows`, `apps/*/wrangler.jsonc` or `pnpm-lock.yaml` | everything standard needs, and staging's first passing deploy of the commit at least 1 hour old (the `soak` job fails and says when to run it again) |
+
+- Run Deploy by hand with `lane: careful` to raise a lane; nothing lowers it. A run started that way
+  says "careful" in its title; otherwise the lane is in the summary and in the name of the
+  `Deploy production` job the approval waits on.
+- A careful deploy's summary lists what the approver checks by hand, which nothing in CI checks:
+  the pull requests carry an Opus review, and the staging self-test (`selftest_run`) passes on the commit.
+- A hotfix looks only at the tip commit's pull request for the skip, not every commit since production's.
+- The list of careful paths is `CAREFUL` in `scripts/deploy-lane.mjs`, with its test table beside it.
+
 ## 3. Migrations
 
 - Applied by `deploy.yml` before the Worker is deployed, so the new schema is always in place before
