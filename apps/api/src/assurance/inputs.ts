@@ -10,18 +10,21 @@ import {
   type AssuranceInput,
   type BrowserTier,
   bundleHash,
+  changeSubject,
   isUuid,
   type Levels,
   type PermissionMatrix,
   PROCESSORS,
   type Processor,
   parseCoveredProcessors,
+  pickLocalized,
   type SopLevel,
   siteTier,
   sopStepModels,
   sopView,
 } from "@countersign/core";
 import {
+  appUser,
   auditEvent,
   browserSite,
   browserSiteVersion,
@@ -34,6 +37,7 @@ import {
   tenantKey,
 } from "@countersign/db";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { changeDisplay } from "../change-display";
 import type { Platform } from "../platform";
 import { sopInputFor, sopVersion } from "../sop/inputs";
 import { sopSettings } from "../sop/revisions";
@@ -210,6 +214,29 @@ export async function assuranceInputFor(
   // DECISION (A2): "during its trial" is read from the agent's stage now. The stage's history isn't
   // stored per run yet, so an agent that went live inside the period counts its changes as live.
   const trial = a.stage === "trial" || a.stage === "signoff";
+  // Who approved each change, by name, and what each change was, for the list behind a runs
+  // check (owner, 2026-12-04).
+  const approverIds = [
+    ...new Set(acts.map((x) => x.approvedBy).filter((id): id is string => !!id)),
+  ];
+  const approvers = new Map(
+    approverIds.length === 0
+      ? []
+      : (
+          await tx
+            .select({ id: appUser.id, name: appUser.name, email: appUser.email })
+            .from(appUser)
+            .where(inArray(appUser.id, approverIds))
+        ).map((u) => [u.id, u.name || u.email] as const),
+  );
+  const labelOf = (x: (typeof acts)[number]): string => {
+    const view = changeDisplay(platform, x.tool);
+    if (!view) return x.tool;
+    const subject = changeSubject(view.tool, view.connectorName, x.before, x.input);
+    const name = pickLocalized(subject.name, "en");
+    const head = subject.number ? `${name} ${subject.number}` : name;
+    return subject.with ? `${head} · ${subject.with}` : head;
+  };
   const actions: AssuranceAction[] = acts.map((x) => ({
     id: x.id,
     status: x.status as AssuranceAction["status"],
@@ -220,6 +247,10 @@ export async function assuranceInputFor(
     audited: x.inboxItemId !== null && audited.has(x.inboxItemId),
     approverIsMember: x.approvedBy ? members.has(x.approvedBy) : true,
     duringTrial: trial,
+    ...(x.runId ? { runId: x.runId } : {}),
+    label: labelOf(x),
+    at: x.createdAt.toISOString(),
+    approverName: x.approvedBy ? (approvers.get(x.approvedBy) ?? null) : null,
   }));
 
   const bundle = v.bundle as AgentBundle;

@@ -2239,6 +2239,13 @@ export const en = {
   "assurance.inReviewSince":
     "In review since {date}. We're looking at it; nothing for you to do unless we ask.",
   "assurance.openIssue": "Open the issue",
+  "assurance.changes.open": "See the {count} changes",
+  "assurance.changes.title": "Changes in the period",
+  "assurance.changes.lede":
+    "Each change this check looked at, newest first. Open one to see its run.",
+  "assurance.changes.approvedBy": "Approved first by {name}",
+  "assurance.changes.own": "Ran on its own, as allowed",
+  "assurance.changes.unsigned": "Made without the approval it asked for",
   "assurance.showControls": "Show controls",
   "assurance.hideControls": "Hide controls",
   "assurance.soc2Note":

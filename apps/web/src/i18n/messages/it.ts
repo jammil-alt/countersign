@@ -2316,6 +2316,13 @@ export const it: Messages = {
   "assurance.inReviewSince":
     "In revisione dal {date}. Lo stiamo esaminando; non deve fare nulla a meno che non glielo chiediamo.", // fluent review
   "assurance.openIssue": "Apri la segnalazione", // fluent review
+  "assurance.changes.open": "Vedi le {count} modifiche", // fluent review
+  "assurance.changes.title": "Modifiche del periodo", // fluent review
+  "assurance.changes.lede":
+    "Ogni modifica esaminata da questo controllo, dalla più recente. Aprine una per vederne l'esecuzione.", // fluent review
+  "assurance.changes.approvedBy": "Approvata prima da {name}", // fluent review
+  "assurance.changes.own": "Fatta da sola, come consentito", // fluent review
+  "assurance.changes.unsigned": "Fatta senza l'approvazione richiesta", // fluent review
   "assurance.showControls": "Mostra i controlli", // fluent review
   "assurance.hideControls": "Nascondi i controlli", // fluent review
   "assurance.soc2Note":

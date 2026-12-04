@@ -2354,6 +2354,13 @@ export const de: Messages = {
   "assurance.inReviewSince":
     "In Prüfung seit {date}. Wir sehen es uns an; Sie müssen nichts tun, außer wir fragen.", // fluent review
   "assurance.openIssue": "Vorgang öffnen", // fluent review
+  "assurance.changes.open": "Die {count} Änderungen ansehen", // fluent review
+  "assurance.changes.title": "Änderungen im Zeitraum", // fluent review
+  "assurance.changes.lede":
+    "Jede Änderung, die diese Prüfung angesehen hat, die neueste zuerst. Öffnen Sie eine, um ihren Lauf zu sehen.", // fluent review
+  "assurance.changes.approvedBy": "Zuerst freigegeben von {name}", // fluent review
+  "assurance.changes.own": "Lief wie erlaubt von selbst", // fluent review
+  "assurance.changes.unsigned": "Ohne die erbetene Freigabe gemacht", // fluent review
   "assurance.showControls": "Kontrollen zeigen", // fluent review
   "assurance.hideControls": "Kontrollen ausblenden", // fluent review
   "assurance.soc2Note":

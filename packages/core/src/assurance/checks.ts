@@ -231,6 +231,11 @@ export type AssuranceAction = {
   approverIsMember: boolean;
   /** Made while the agent was in its trial or sign-off stage. */
   duringTrial: boolean;
+  /** For the list behind a runs check (owner, 2026-12-04): its run, what it was, when, who signed. */
+  runId?: string;
+  label?: string;
+  at?: string;
+  approverName?: string | null;
 };
 
 export type AssuranceCall = { provider: Processor; model: string; action: string; count: number };

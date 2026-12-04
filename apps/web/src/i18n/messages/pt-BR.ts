@@ -2304,6 +2304,13 @@ export const ptBR: Messages = {
   "assurance.inReviewSince":
     "Em análise desde {date}. Estamos analisando; você não precisa fazer nada, a menos que pedirmos.", // fluent review
   "assurance.openIssue": "Abrir o chamado", // fluent review
+  "assurance.changes.open": "Ver as {count} alterações", // fluent review
+  "assurance.changes.title": "Alterações do período", // fluent review
+  "assurance.changes.lede":
+    "Cada alteração que esta verificação analisou, a mais recente primeiro. Abra uma para ver sua execução.", // fluent review
+  "assurance.changes.approvedBy": "Aprovada antes por {name}", // fluent review
+  "assurance.changes.own": "Feita sozinha, como permitido", // fluent review
+  "assurance.changes.unsigned": "Feita sem a aprovação que pediu", // fluent review
   "assurance.showControls": "Mostrar controles", // fluent review
   "assurance.hideControls": "Ocultar controles", // fluent review
   "assurance.soc2Note":

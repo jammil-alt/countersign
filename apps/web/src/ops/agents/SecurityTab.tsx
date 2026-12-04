@@ -49,7 +49,14 @@ export function SecurityTab({ agentId }: { agentId: string }) {
       </div>
       {error ? <ErrorNotice error={error} /> : null}
       <Loaded state={view} skeleton={<SkeletonRows rows={8} columns={1} />}>
-        {(v) => <AssuranceBody view={v} audience="ops" issueHref={OPS_PATHS.issue} />}
+        {(v) => (
+          <AssuranceBody
+            view={v}
+            audience="ops"
+            issueHref={OPS_PATHS.issue}
+            runHref={(run) => `${OPS_PATHS.runs}/${run}`}
+          />
+        )}
       </Loaded>
     </div>
   );
