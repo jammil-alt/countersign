@@ -9,7 +9,16 @@ import type { CrmKeys } from "../schema";
 import { companySimilarity, dealSimilarity, personSimilarity } from "./similar";
 
 /** The keys a row is matched on. */
-export const KEY_FIELDS = ["email", "phone", "domain", "company", "name", "deal"] as const;
+export const KEY_FIELDS = [
+  "email",
+  "phone",
+  "domain",
+  "duns",
+  "address",
+  "company",
+  "name",
+  "deal",
+] as const;
 export type KeyField = (typeof KEY_FIELDS)[number];
 
 /** What a module's record is: a person (lead, contact), a company (account), a deal. */
@@ -33,11 +42,15 @@ const CONFLICT_CAP = 0.45;
 
 export type Veto = "email" | "phone";
 
+/** The exact keys a score may rest on. */
+export const EXACT_KEYS = ["email", "phone", "domain", "duns", "address"] as const;
+export type ExactKey = (typeof EXACT_KEYS)[number];
+
 export interface PairScore {
   score: number;
-  /** The exact key the score rests on (email, phone, domain), when it rests on one. */
-  key: "email" | "phone" | "domain" | null;
-  /** A hard rule ruled the pair out: two different emails, or two different phones. */
+  /** The exact key the score rests on (email, phone, domain, D-U-N-S, address), when one. */
+  key: ExactKey | null;
+  /** A hard rule ruled the pair out: two different emails, or two different phones for a person. */
   vetoed: Veto | null;
   /** The fields both sides state and agree on, and those they state differently. */
   agree: KeyField[];
@@ -80,7 +93,7 @@ export function scorePair(
   };
   const agree: KeyField[] = [];
   const differ: KeyField[] = [];
-  const exact = (f: "email" | "phone" | "domain"): boolean | null => {
+  const exact = (f: ExactKey): boolean | null => {
     const pair = both(f);
     if (!pair) return null;
     const same = pair[0] === pair[1];
@@ -90,6 +103,8 @@ export function scorePair(
   const email = exact("email");
   const phone = exact("phone");
   const domain = exact("domain");
+  const duns = exact("duns");
+  const address = exact("address");
   const sims: Partial<Record<"name" | "company" | "deal", number>> = {};
   for (const f of ["name", "company", "deal"] as const) {
     const pair = both(f);
@@ -99,9 +114,15 @@ export function scorePair(
     if (s >= AGREE) agree.push(f);
     else if (s < CONFLICT) differ.push(f);
   }
-  // Hard rules (invariant 7): never the same with two different emails or two different phones.
+  // Hard rules (invariant 7): never the same with two different emails, or a person with two
+  // different phones.
+  // DECISION: a company has many numbers (a main line, a yard, a fax): two different phones on an
+  // account only fail to help, as two different D-U-N-S numbers (a head office and a branch) or
+  // addresses do (owner, 2026-12-04: UCC filings name whichever number the lender had).
   if (email === false) return { score: VETOED_SCORE, key: null, vetoed: "email", agree, differ };
-  if (phone === false) return { score: VETOED_SCORE, key: null, vetoed: "phone", agree, differ };
+  if (phone === false && options.kind !== "company") {
+    return { score: VETOED_SCORE, key: null, vetoed: "phone", agree, differ };
+  }
 
   const primary = PRIMARY[options.kind];
   const conflict = (f: "name" | "company" | "deal") => sims[f] !== undefined && sims[f] < CONFLICT;
@@ -115,6 +136,12 @@ export function scorePair(
   if (email === true) {
     keyScore = 1;
     key = "email";
+  } else if (duns === true) {
+    key = "duns";
+    // DECISION: a D-U-N-S number is one business at one place: the record, unless the names both
+    // sides state disagree (a number typed on the wrong account).
+    if (conflict(primary) || (options.kind !== "company" && conflict("company"))) keyScore = 0.5;
+    else keyScore = agrees(primary) ? 0.99 : 0.95;
   } else if (phone === true) {
     key = "phone";
     // DECISION: a phone may be a company's main line: when the names both sides state disagree,
@@ -122,6 +149,14 @@ export function scorePair(
     if (conflict(primary) || (options.kind !== "company" && conflict("company"))) keyScore = 0.5;
     else if (agrees(primary)) keyScore = 0.98;
     else keyScore = 0.92;
+  } else if (address === true) {
+    key = "address";
+    // DECISION: one street address can hold several businesses (an office park, a yard shared by
+    // two family companies): it settles a record only with its name agreeing (owner, 2026-12-04:
+    // "company name and normalized address"); alone it is a strong lead for the model or a person.
+    if (conflict(primary) || (options.kind !== "company" && conflict("company"))) keyScore = 0.4;
+    else if (agrees(primary)) keyScore = 0.97;
+    else keyScore = options.kind === "company" ? 0.8 : 0.6;
   } else if (domain === true) {
     key = "domain";
     // A domain is a company's: it names an account, and a person or deal only with their name.

@@ -37,7 +37,7 @@ import {
   textCandidates,
 } from "../store";
 import { kindOf, rowKeys } from "./match";
-import { MATCH_THRESHOLD, scorePair } from "./score";
+import { type ExactKey, MATCH_THRESHOLD, scorePair } from "./score";
 
 /** What a profile's store needs of a call: one client, its database and model, test or live. */
 export type CrmMatchContext = Pick<PackToolContext, "tenantId" | "db" | "llm" | "mode">;
@@ -64,6 +64,14 @@ export const CRM_RECORDS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse(
     { name: "firstName", type: "text", required: false },
     { name: "lastName", type: "text", required: false },
     { name: "deal", type: "text", required: false },
+    { name: "duns", type: "text", required: false, about: "A company's D-U-N-S number" },
+    {
+      name: "street",
+      type: "text",
+      required: false,
+      about: "The street line of an address: number, street and any suite",
+    },
+    { name: "zip", type: "text", required: false, about: "The address's ZIP code" },
     {
       name: "module",
       type: "text",
@@ -75,12 +83,14 @@ export const CRM_RECORDS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse(
     { id: "email", name: "Email", field: "email" },
     { id: "phone", name: "Phone", field: "phone" },
     { id: "website", name: "Website", field: "website" },
+    { id: "duns", name: "D-U-N-S number", field: "duns" },
+    { id: "address", name: "Street address", field: "street" },
   ],
   semantic: { text: ["name", "company", "deal"] },
   types: ["exact", "semantic", "hybrid"],
   neverSame: [
     { id: "email", words: "Two different emails" },
-    { id: "phone", words: "Two different phones" },
+    { id: "phone", words: "Two different phones on a person" },
   ],
   learns: true,
 });
@@ -104,6 +114,9 @@ export function crmItemKeys(item: Readonly<Record<string, unknown>>): CrmKeys {
     "firstName",
     "lastName",
     "deal",
+    "duns",
+    "street",
+    "zip",
   ]) {
     const v = text(item[f]);
     if (v !== undefined) values[f] = v;
@@ -111,10 +124,12 @@ export function crmItemKeys(item: Readonly<Record<string, unknown>>): CrmKeys {
   return rowKeys(values);
 }
 
-const KEY_FIELD: Readonly<Record<string, "email" | "phone" | "domain">> = {
+const KEY_FIELD: Readonly<Record<string, ExactKey>> = {
   email: "email",
   phone: "phone",
   website: "domain",
+  duns: "duns",
+  address: "address",
 };
 
 /**
@@ -194,6 +209,8 @@ export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
             emails: field === "email" ? [value] : [],
             phones: field === "phone" ? [value] : [],
             domains: field === "domain" ? [value] : [],
+            duns: field === "duns" ? [value] : [],
+            addresses: field === "address" ? [value] : [],
           }),
         ),
       );
