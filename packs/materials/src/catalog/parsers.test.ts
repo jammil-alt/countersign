@@ -1,7 +1,7 @@
 // Parser tables (docs/plan.md §4 M8): the spellings vendors use, each read to one value.
 
 import { describe, expect, it } from "vitest";
-import { compareKeys, keySignature, parseLine, scorePair } from "./keys";
+import { compareKeys, keySignature, parseLine, parseWithVendorSku, scorePair } from "./keys";
 import { descriptionHash, normalize } from "./normalize";
 import { findSheetSize, findThickness, nominalThickness } from "./units";
 
@@ -546,5 +546,28 @@ describe("commodity and brand-matters kinds", () => {
     expect(
       scorePair(parseLine("3M 90 SPRAY ADHESIVE"), parseLine("3M 77 SPRAY ADHESIVE")).confidence,
     ).toBe(0);
+  });
+});
+
+// Staging, 2026-12-04 (invoice BCS-3107): the vendor's own code on an unbranded pull is no model.
+describe("parseWithVendorSku", () => {
+  const read = (raw: string, sku: string | null) => parseWithVendorSku(normalize(raw), sku);
+  it("reads an unbranded pull without the vendor's code", () => {
+    expect(read("Pull BCSPL96 96mm brushed nickel", "BCS-PL96").attributes).toMatchObject({
+      class: "commodity",
+      kind: "pull",
+      size: "96mm",
+      finish: "brushed_nickel",
+    });
+    expect(read("Pull BCSPL96 96mm brushed nickel", null).attributes.class).toBe("exact");
+  });
+  it("keeps a maker's model, and a code that isn't the vendor's", () => {
+    expect(read("Blum Tandem slide 563H5330B 21in", "563H5330B").attributes).toMatchObject({
+      brand: "blum",
+      model: "563h5330b",
+    });
+    expect(read("Pull AMBP53005 96mm brushed nickel", "BCSPL96").attributes.model).toBe(
+      "ambp53005",
+    );
   });
 });
