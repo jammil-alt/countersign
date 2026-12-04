@@ -82,6 +82,18 @@ export function givenCurrency(value: string | null | undefined): string | null {
   return known && !known.has(code) ? null : code;
 }
 
+/** The fields of a `bankfeed.transactions.query` transaction a look-back reads. */
+const FetchedTxn = z.object({
+  id: z.string().min(1).max(200),
+  account: z.object({ id: z.string() }),
+  amount: z.object({ amount: Money, currency: z.string() }),
+  direction: z.enum(["in", "out"]),
+  date: Day,
+  pending: z.boolean(),
+  merchantName: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+});
+
 /** Where a side's balance and items come from. */
 export const SideInput = z.discriminatedUnion("source", [
   z.object({
@@ -93,6 +105,12 @@ export const SideInput = z.discriminatedUnion("source", [
     current: Money.nullable().optional(),
     /** Or the balance as of the date, given. */
     balance: Money.optional(),
+    /**
+     * `bankfeed.transactions.query`'s transactions: Plaid's history for months older than the 90
+     * days we keep, read when a reconciliation looks back. Only this account's posted ones count;
+     * one we keep wins over the same one given.
+     */
+    transactions: z.array(z.record(z.string(), z.unknown())).max(2000).optional(),
     label: z.string().max(100).optional(),
   }),
   z.object({
@@ -272,6 +290,27 @@ export async function buildSide(
     closing = toNumeric(after.reduce((s, t) => s.minus(dec(effectOf(t, link))), dec(current)));
   }
   const items = inPeriod.map((t) => asItem(t, link));
+  const sources = inPeriod.map((t) => t.rawRecordId);
+  const currencies = inPeriod.map((t) => t.currency);
+  const kept = new Set(inPeriod.map((t) => t.externalId));
+  for (const raw of input.transactions ?? []) {
+    const t = FetchedTxn.safeParse(raw);
+    if (!t.success) throw new PackRefusal("a transaction given isn't one of the bank feed's");
+    const f = t.data;
+    if (f.account.id !== link.externalAccountId || f.pending || kept.has(f.id)) continue;
+    if (f.date > asOf || (period.start && f.date < period.start)) continue;
+    kept.add(f.id);
+    items.push({
+      ref: `bankfeed:${f.id}`,
+      date: f.date,
+      effect: effectOf({ amount: f.amount.amount, direction: f.direction }, link),
+      reference: null,
+      description: f.merchantName ?? f.description,
+    });
+    sources.push(`bankfeed:${f.id}`);
+    currencies.push(f.amount.currency);
+  }
+  items.sort((x, y) => (x.date ?? "").localeCompare(y.date ?? "") || x.ref.localeCompare(y.ref));
   // DECISION: the feed's opening is its closing less the period's transactions (the feed is what
   // moved the balance); an item missing from the feed then shows in the residual.
   const opening = period.start
@@ -286,11 +325,8 @@ export async function buildSide(
       items,
     },
     key: `bank:${link.id}`,
-    sources: inPeriod.map((t) => t.rawRecordId),
-    currency: oneCurrency(
-      link.name ?? "The bank account",
-      inPeriod.map((t) => t.currency),
-    ),
+    sources,
+    currency: oneCurrency(link.name ?? "The bank account", currencies),
   };
 }
 

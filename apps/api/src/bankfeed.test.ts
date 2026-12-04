@@ -146,6 +146,8 @@ describe.skipIf(!h)("bank and card feeds through the API", () => {
       itemId,
       fakePlaidTransaction("old-1", { amount: 55.1 }),
       fakePlaidTransaction("old-2", { amount: -300, account_id: FAKE_CHECKING }),
+      // Older than 90 days: left at Plaid, read only when a reconciliation looks back.
+      fakePlaidTransaction("older", { amount: 20, date: "2026-07-01" }),
     );
     expect(await cron(BANKFEED_CRON_MINUTE + 1)).toBeNull();
     expect(await cron()).toEqual({ connections: 1, stored: 2 });

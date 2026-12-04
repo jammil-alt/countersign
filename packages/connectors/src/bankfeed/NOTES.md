@@ -18,11 +18,14 @@ client connects a real bank, and fix the connector, the fake and this file toget
 
 - `/link/token/create` with `products: ["transactions"]`, `country_codes: ["US"]`, `language`
   (`en` or `es`), `user.client_user_id` (a SHA-256-derived hex string, no email), `webhook`,
-  `redirect_uri` and `transactions.days_requested: 90`. Check:
+  `redirect_uri` and `transactions.days_requested: 730`. Check:
   - which Link languages Plaid supports for US institutions (we send only `en` and `es`);
   - that `redirect_uri` must be registered in the dashboard and must be `https` (except localhost
     in sandbox), and that a link token without it still works for non-OAuth banks;
-  - that `days_requested` is accepted at 90 and how it affects billing.
+  - that `days_requested` is accepted at 730 (Plaid's documented maximum), how long the first
+    sync then takes, and whether it changes billing. It can't be raised on an item already linked.
+    We store only the last 90 days (`PLAID_STORED_DAYS`); check that `/transactions/get` reads
+    the older months on demand for a look-back.
 - Update mode: the same request with `access_token` and **without** `products`. Confirm Plaid
   refuses `products` in update mode, and that Link's `onSuccess` in update mode gives a public
   token we may ignore (the access token stays the same).

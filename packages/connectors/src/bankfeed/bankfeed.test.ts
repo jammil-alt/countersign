@@ -176,7 +176,7 @@ describe("bankfeed: connecting with Plaid Link", () => {
       language: "es",
       webhook: WEBHOOK,
       redirect_uri: REDIRECT,
-      transactions: { days_requested: 90 },
+      transactions: { days_requested: 730 },
     });
     const userId = (body?.user as { client_user_id: string } | undefined)?.client_user_id;
     expect(userId).toBe(await plaidClientUserId(TENANT));
