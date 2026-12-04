@@ -7,7 +7,7 @@
 
 import type { HttpResponseLike } from "../http";
 import { formDecode, parseUrl } from "../http";
-import { fromUtf8 } from "../runtime";
+import { fromBase64, fromUtf8, toBase64 } from "../runtime";
 import type { DriveFetch, DriveRequestInit } from "./index";
 import {
   DRIVE_FILE_SCOPE,
@@ -35,6 +35,28 @@ export interface FakeDriveFile {
   createdTime: string;
 }
 
+/** The address a simulated Google connection signs in as: its own, from its connection id. */
+export const simulatedAddressFor = (connectionId: string) =>
+  `sim-${connectionId}@simulated.mezonas.example`;
+/** The same, from a simulated connection's token (`mzsim.<connector>.<tenant>.<connection>.<mac>`). */
+export const simulatedGoogleAddress = (token: string) =>
+  simulatedAddressFor(token.split(".")[3] ?? "unknown");
+
+/** What a simulated Drive keeps between calls, as plain JSON (the simulated vendor's state). */
+export interface FakeDriveState {
+  n: number;
+  files: (Omit<FakeDriveFile, "bytes"> & { bytes: string | null })[];
+}
+
+export interface FakeDriveOptions {
+  /**
+   * A simulated Drive (docs/test-data-plan.md): a simulated connection's token (`mzsim.`, signed
+   * by the platform) opens the state's files, its refresh is answered with the same token, and a
+   * file upload is refused (the simulated fetch carries no bytes).
+   */
+  simulated?: boolean;
+}
+
 interface Grant {
   address: string;
   scopes: string[];
@@ -56,6 +78,17 @@ export interface FakeGoogleDrive {
   nextUploadLocation(location: string): void;
   /** A file someone else made, which `drive.file` can't see. */
   seedForeignFile(name: string, parentId: string): FakeDriveFile;
+  /** A file or folder the app made (simulated Drive's seeding); `id` and `createdTime` as given. */
+  add(input: {
+    id: string;
+    name: string;
+    mimeType: string;
+    parents: string[];
+    bytes?: Uint8Array | null;
+    createdTime?: string;
+  }): FakeDriveFile;
+  snapshot(): FakeDriveState;
+  restore(state: FakeDriveState): void;
   /** The file's path of folder names from My Drive, e.g. `Mezonas - Acme/Bills/2026/11/a.pdf`. */
   pathOf(id: string): string;
   /** Files (not folders) made by the app, with their paths. */
@@ -202,7 +235,7 @@ const FIELDS_OUT = (f: FakeDriveFile) => ({
   ...(Object.keys(f.appProperties).length ? { appProperties: f.appProperties } : {}),
 });
 
-export function fakeGoogleDrive(): FakeGoogleDrive {
+export function fakeGoogleDrive(options: FakeDriveOptions = {}): FakeGoogleDrive {
   let n = 0;
   const requests: FakeGoogleDrive["requests"] = [];
   const files = new Map<string, FakeDriveFile>();
@@ -228,6 +261,18 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
   }
 
   function token(form: Record<string, string>): HttpResponseLike {
+    if (
+      options.simulated &&
+      form.grant_type === "refresh_token" &&
+      form.refresh_token?.startsWith("mzsim.")
+    ) {
+      return respond(200, {
+        access_token: form.refresh_token,
+        expires_in: 3599,
+        scope: DRIVE_FILE_SCOPE,
+        token_type: "Bearer",
+      });
+    }
     if (
       form.client_id !== FAKE_GOOGLE_DRIVE.clientId ||
       form.client_secret !== FAKE_GOOGLE_DRIVE.clientSecret
@@ -257,6 +302,13 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
 
   function authorized(init: DriveRequestInit | undefined): Grant | null {
     const auth = init?.headers?.authorization ?? "";
+    if (options.simulated && auth.startsWith("Bearer mzsim.")) {
+      return {
+        address: simulatedGoogleAddress(auth.slice("Bearer ".length)),
+        scopes: [DRIVE_FILE_SCOPE],
+        revoked: false,
+      };
+    }
     const at = accessTokens.get(auth.slice("Bearer ".length));
     if (!auth.startsWith("Bearer ") || !at?.live || at.grant.revoked) return null;
     return at.grant.scopes.includes(DRIVE_FILE_SCOPE) ? at.grant : null;
@@ -269,9 +321,11 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
     appProperties?: Record<string, string>;
     byApp?: boolean;
     bytes?: Uint8Array | null;
+    id?: string;
+    createdTime?: string;
   }): FakeDriveFile {
     const f: FakeDriveFile = {
-      id: `1Fake${String(++n).padStart(6, "0")}`,
+      id: input.id ?? `1Fake${String(++n).padStart(6, "0")}`,
       name: input.name,
       mimeType: input.mimeType,
       parents: input.parents,
@@ -279,7 +333,7 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
       trashed: false,
       byApp: input.byApp ?? true,
       bytes: input.bytes ?? null,
-      createdTime: now(),
+      createdTime: input.createdTime ?? now(),
     };
     files.set(f.id, f);
     return f;
@@ -332,6 +386,7 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
   }
 
   function startUpload(init: DriveRequestInit | undefined, grant: Grant): HttpResponseLike {
+    if (options.simulated) return error(501, "the simulated Drive can't take file bytes");
     const metadata = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
     const parent = (metadata.parents as string[] | undefined)?.[0] ?? "root";
     if (parent !== "root" && !files.get(parent)?.byApp)
@@ -447,6 +502,28 @@ export function fakeGoogleDrive(): FakeGoogleDrive {
     },
     seedForeignFile(name, parentId) {
       return make({ name, mimeType: "application/pdf", parents: [parentId], byApp: false });
+    },
+    add: (input) => make(input),
+    snapshot: () => ({
+      n,
+      files: [...files.values()].map((f) => ({
+        ...f,
+        parents: [...f.parents],
+        appProperties: { ...f.appProperties },
+        bytes: f.bytes ? toBase64(f.bytes) : null,
+      })),
+    }),
+    restore(state) {
+      n = state.n;
+      files.clear();
+      for (const f of state.files) {
+        files.set(f.id, {
+          ...f,
+          parents: [...f.parents],
+          appProperties: { ...f.appProperties },
+          bytes: f.bytes === null ? null : fromBase64(f.bytes),
+        });
+      }
     },
     pathOf,
     uploaded: () =>

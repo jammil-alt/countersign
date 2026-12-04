@@ -74,6 +74,7 @@ import {
   // v0.14 W4-A
   createWhatsappMetaConnector,
   createZohoCrmConnector,
+  type DriveFetch,
   type FetchLike,
   plaidEnvironment,
   QBO_CONNECTOR_ID,
@@ -406,13 +407,19 @@ export function deploymentConnectors(
     ),
     // v0.12 W3-B: Google Drive (drive.file, on Gmail's Google client) and Outlook (send only), like
     // Gmail: registered everywhere, signing in once their client and OAUTH_STATE_SECRET are set.
-    createGdriveConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGdriveConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated as unknown as DriveFetch } : {}),
+    }),
     // v0.14 W4-D: Google Sheets (drive.file, picked sheets only), on the same Google client.
-    createGsheetsConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGsheetsConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     createOutlookConnector(
       microsoftReady
         ? { clientId: env.OUTLOOK_CLIENT_ID, clientSecret: env.OUTLOOK_CLIENT_SECRET }
@@ -431,9 +438,12 @@ export function deploymentConnectors(
     createOutlookCalendarConnector(
       oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
     ),
-    createGcalConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGcalConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Microsoft Teams, our bot: registered everywhere; a client connects it once
     // TEAMS_BOT_APP_ID, TEAMS_BOT_APP_SECRET and TEAMS_BOT_TENANT_ID are set.
     createTeamsConnector({

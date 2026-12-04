@@ -9,6 +9,9 @@ import {
   type Connector,
   createBillcomSeedDriver,
   createQboSeedDriver,
+  gcalSeedDriver,
+  gdriveSeedDriver,
+  gsheetsSeedDriver,
   hubspotSeedDriver,
   ODOO_CONNECTOR_ID,
   odooSeedDriver,
@@ -31,6 +34,9 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   rampSeedDriver,
   billcomSeedDriver,
   odooSeedDriver,
+  gdriveSeedDriver,
+  gsheetsSeedDriver,
+  gcalSeedDriver,
 ];
 
 /**
@@ -74,6 +80,9 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   "ramp",
   BILLCOM_CONNECTOR_ID,
   ODOO_CONNECTOR_ID,
+  "gdrive",
+  "gsheets",
+  "gcal",
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

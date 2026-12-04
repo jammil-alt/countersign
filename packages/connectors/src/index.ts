@@ -40,10 +40,12 @@ export * from "./elevenlabs/index";
 // §1.114: Excel, the workbooks the client picks.
 export * from "./excel/index";
 export * from "./gcal/index";
+export { gcalSeedDriver } from "./gcal/seed";
 // v0.14 W4-E
 export * from "./gchat/index";
 export * from "./gdrive/index";
 export * from "./gdrive/path";
+export { gdriveSeedDriver } from "./gdrive/seed";
 export * from "./gmail/index";
 export * from "./gmail/mime";
 // M45: Google Search Console, read only, and the search records both share (docs/plan.md §1.75).
@@ -53,6 +55,7 @@ export * from "./gsc/oauth";
 // v0.14 W4-D: Google Sheets (picked sheets only).
 export * from "./gsheets/a1";
 export * from "./gsheets/index";
+export { gsheetsSeedDriver, SIMULATED_SHEET_ID } from "./gsheets/seed";
 // §1.77: Hacker News, read only (the forum watch).
 export * from "./hackernews/index";
 export * from "./http";
