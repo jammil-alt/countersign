@@ -45,11 +45,33 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
 - It acts as that operator only for clients they serve there, and it records them as the author and in the audit row.
 - If the email isn't an operator on production, the call is refused.
 
+## The shape (owner's questions, 2026-12-04)
+
+- **Sending up.** Staging asks which production client. The agents land in that client as drafts, never live.
+  - A new agent lands at the bench stage, which writes nothing: it is the client's sandbox in production.
+  - A change to an agent already there lands as a draft beside its live version, which keeps running.
+  - A live agent needs a passing test run there before its draft publishes (#1007).
+- **Pulling down.** It's started on staging, never in production.
+  - It lands in staging's stand-in for that client, "<client>, from production", a Sandbox client.
+  - It reads production and changes nothing there: no pause, no new version. It writes only an audit row.
+  - The staging copy is already held back:
+    - schedules off;
+    - made-up people;
+    - intake senders and approvers cleared;
+    - browser scripts as placeholders;
+    - approvals as production had them.
+  - Test cases made from production runs come along.
+  - DECISION: no new restriction.
+- **Templates.**
+  - The link can carry templates, which are settings, not code. They need a code deploy first only when they use a tool or step production doesn't have yet.
+  - Production has no use for templates now. Agents are built on staging and sent up as each client's own agent, and the flow lock keeps building off production.
+  - So the link sends client agents only, and the "send the business templates up" step is dropped. File send-up can still carry a template if one is ever needed.
+
 ## What you see
 
 **On staging's agent page**
 - Send up gets two choices:
-  - "Send to production", picking a production client from a list production returns;
+  - "Send to production", picking a production client from a list production returns (a client must be picked: templates don't go this way);
   - "Download the file", as today.
 - Sending answers the same way the Bring in screen does on production: the drafts, conflicts and refusals.
 - You publish in production's back office, as today. The publish stays a production step that a person takes there.
