@@ -600,6 +600,18 @@ Also open: new connections are bound with the agent's grants, not narrowed to wh
 (`docs/connectors-plan.md` §5.5) [decision]. Not planned until the owner picks one: Zoho Books,
 Inventory and Expense; SharePoint.
 
+Sales matching for UCC filings (Jammil, 2026-12-04; D-U-N-S and address keys, migration 0117):
+- [ ] Zoho connections synced before addresses were read keep their records' addresses empty until
+  each record next changes in Zoho; a full re-read fills them (the sync reads again only for a
+  change of the connection's own fields) [code].
+- [ ] A client's D-U-N-S field is found only under the API names `DUNS`, `DUNS_Number`,
+  `Duns_Number` or `D_U_N_S_Number` (`packs/sales/src/keys/zoho.ts`); check ROMCO's [check].
+- [ ] The UCC agent's manager review is a worksheet uploaded on a form: a form question can't list
+  given rows to answer, and holds at most 40 questions [code].
+- [ ] Answers can't be written to a custom Zoho module (a UCC module): the connector reaches Leads,
+  Contacts, Accounts, Deals, notes and tasks only [code, decision].
+- [ ] Write table makes one sheet per file; the UCC report wants tabs [code].
+
 ### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
 
 Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
@@ -843,6 +855,8 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **A D-U-N-S field named by the client** (2026-12-04, UCC matching): a setting for the Zoho
+  field holding it, rather than a fixed list of API names, if a client names it otherwise.
 - **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
   transfer back from a vendor arrives in the bank feed; the Bookkeeper could book it as a deposit
   from that vendor and apply it to the open vendor credit, so A/P stays right.
