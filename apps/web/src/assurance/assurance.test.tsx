@@ -216,6 +216,49 @@ describe("section 14, architecture and security", () => {
     expect(screen.getByTestId("arch-diagram")).toHaveTextContent("QuickBooks Online");
   });
 
+  it("opens the changes behind a check in a side sheet, each linking to its run", async () => {
+    const v = view("client");
+    v.checks = [
+      check({
+        id: "approval_before_change",
+        number: "K1",
+        name: "No change without approval when it needs one",
+        kind: "runs",
+        found:
+          "2 changes in the period: 1 approved by a person first, 1 allowed to run on their own",
+        changes: [
+          {
+            id: "a1",
+            runId: "r1",
+            label: "QuickBooks bill 20418 · Northline",
+            at: "2026-11-20T10:00:00.000Z",
+            approvedBy: "Ben Ortiz",
+            asked: true,
+          },
+          {
+            id: "a2",
+            runId: "r2",
+            label: "QuickBooks bill 20419",
+            at: "2026-11-19T10:00:00.000Z",
+            approvedBy: null,
+            asked: false,
+          },
+        ],
+      }),
+    ];
+    mount(<AssuranceBody view={v} audience="client" runHref={(r) => `/runs/${r}`} />);
+    await userEvent.click(
+      await screen.findByTestId("assurance-changes-open-approval_before_change"),
+    );
+    const sheet = await screen.findByTestId("assurance-changes-approval_before_change");
+    expect(within(sheet).getByText("QuickBooks bill 20418 · Northline")).toHaveAttribute(
+      "href",
+      "/runs/r1",
+    );
+    expect(sheet).toHaveTextContent("Approved first by Ben Ortiz");
+    expect(sheet).toHaveTextContent("Ran on its own, as allowed");
+  });
+
   it("lays boxes out in their zones, and wraps long lines", () => {
     const { placed } = layoutArchitecture(view("client").architecture);
     const run = placed.find((p) => p.key === "mezonas:run");

@@ -2304,6 +2304,13 @@ export const ptBR: Messages = {
   "assurance.inReviewSince":
     "Em análise desde {date}. Estamos analisando; você não precisa fazer nada, a menos que pedirmos.", // fluent review
   "assurance.openIssue": "Abrir o chamado", // fluent review
+  "assurance.changes.open": "Ver as {count} alterações", // fluent review
+  "assurance.changes.title": "Alterações do período", // fluent review
+  "assurance.changes.lede":
+    "Cada alteração que esta verificação analisou, a mais recente primeiro. Abra uma para ver sua execução.", // fluent review
+  "assurance.changes.approvedBy": "Aprovada antes por {name}", // fluent review
+  "assurance.changes.own": "Feita sozinha, como permitido", // fluent review
+  "assurance.changes.unsigned": "Feita sem a aprovação que pediu", // fluent review
   "assurance.soc2Note":
     "As referências SOC 2 indicam os Trust Services Criteria que cada controle atende, pelo nosso próprio mapeamento. Não significam que somos certificados: um auditor confirma o mapeamento, e ainda não temos um relatório SOC 2.", // fluent review
   "assurance.coverage.title": "Todos os controles, considerados", // fluent review

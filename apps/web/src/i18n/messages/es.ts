@@ -2298,6 +2298,13 @@ export const es: Messages = {
   "assurance.inReviewSince":
     "En revisión desde el {date}. Lo estamos revisando; no tiene que hacer nada salvo que se lo pidamos.", // fluent review
   "assurance.openIssue": "Abrir la incidencia", // fluent review
+  "assurance.changes.open": "Ver los {count} cambios", // fluent review
+  "assurance.changes.title": "Cambios del periodo", // fluent review
+  "assurance.changes.lede":
+    "Cada cambio que revisó esta comprobación, el más reciente primero. Abra uno para ver su ejecución.", // fluent review
+  "assurance.changes.approvedBy": "Aprobado antes por {name}", // fluent review
+  "assurance.changes.own": "Se hizo solo, como estaba permitido", // fluent review
+  "assurance.changes.unsigned": "Hecho sin la aprobación que pidió", // fluent review
   "assurance.soc2Note":
     "Las referencias SOC 2 nombran los Trust Services Criteria que atiende cada control, según nuestra propia correspondencia. No significan que estemos certificados: un auditor confirma la correspondencia, y aún no tenemos un informe SOC 2.", // fluent review
   "assurance.coverage.title": "Todos los controles, contabilizados", // fluent review

@@ -2341,6 +2341,13 @@ export const fr: Messages = {
   "assurance.inReviewSince":
     "En examen depuis le {date}. Nous l'examinons ; vous n'avez rien à faire sauf si nous vous le demandons.", // fluent review
   "assurance.openIssue": "Ouvrir le ticket", // fluent review
+  "assurance.changes.open": "Voir les {count} modifications", // fluent review
+  "assurance.changes.title": "Modifications de la période", // fluent review
+  "assurance.changes.lede":
+    "Chaque modification examinée par ce contrôle, la plus récente d'abord. Ouvrez-en une pour voir son exécution.", // fluent review
+  "assurance.changes.approvedBy": "Approuvée d'abord par {name}", // fluent review
+  "assurance.changes.own": "Faite seule, comme autorisé", // fluent review
+  "assurance.changes.unsigned": "Faite sans l'approbation demandée", // fluent review
   "assurance.soc2Note":
     "Les références SOC 2 nomment les Trust Services Criteria auxquels répond chaque contrôle, selon notre propre correspondance. Elles ne signifient pas que nous sommes certifiés : un auditeur confirme la correspondance, et nous n'avons pas encore de rapport SOC 2.", // fluent review
   "assurance.coverage.title": "Chaque contrôle, pris en compte", // fluent review
