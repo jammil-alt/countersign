@@ -158,15 +158,20 @@ jobs:
           }
           full="The full checks run (tests and screen sweep)"
           sha=$(git rev-parse 'HEAD^{commit}')
-          list=$(timeout 60 gh api "repos/$REPO/compare/$PROD...$sha" \
-            --jq 'if .total_commits == (.commits | length) then .commits[] | [.sha, (.parents | map(.sha) | join(","))] | @tsv else "INCOMPLETE" end') ||
-            decide false "$full: the commits since production's $PROD could not be read."
-          if [ -z "$list" ] || [ "$list" = INCOMPLETE ]; then
-            decide false "$full: the commit list since production's $PROD is empty or too long to trust."
-          fi
+          # Main's own history: from the target back to production's commit along first parents.
+          # Each step must be a merge whose pull request's CI passed (a PR's own commits are on
+          # second parents, so they aren't walked).
           heads=""
-          while IFS=$'\t' read -r commit parents; do
-            IFS=, read -r first second extra <<<"$parents" || true
+          commit=$sha
+          steps=0
+          while [ "${commit:0:7}" != "${PROD:0:7}" ]; do
+            steps=$((steps + 1))
+            if [ "$steps" -gt 50 ]; then
+              decide false "$full: production's $PROD is not within 50 merges of $sha on main's first-parent line."
+            fi
+            parents=$(timeout 60 gh api "repos/$REPO/commits/$commit" --jq '[.parents[].sha] | join(" ")') ||
+              decide false "$full: the parents of $commit could not be read."
+            read -r first second extra <<<"$parents" || true
             if [ -z "${second:-}" ] || [ -n "${extra:-}" ]; then
               decide false "$full: $commit is not a merge commit with two parents (a direct push, or a squash or rebase merge)."
             fi
@@ -180,8 +185,9 @@ jobs:
               fi
             done
             heads="$heads ${second:0:7}"
-          done <<<"$list"
-          decide true "Hotfix: tests and screen sweep skipped. Every commit since production's was a merge whose pull request's CI passed \`checks / check\` and \`checks / sweep\` (heads:$heads). Staging's smoke test and the approval still apply."
+            commit=$first
+          done
+          decide true "Hotfix: tests and screen sweep skipped. Every merge on main since production's commit had a pull request whose pull request's CI passed \`checks / check\` and \`checks / sweep\` (heads:$heads). Staging's smoke test and the approval still apply."
 
       - id: look
         continue-on-error: true
