@@ -281,6 +281,10 @@ const simulator: Simulator = {
         subtype: a.subtype,
       })),
     },
+    // A simulated bank has no history to backfill: its first sync announces what it finds, so a
+    // set seeded straight after connecting starts the agents bound to the feed (apps/api
+    // bankfeed/sync.ts `BankfeedCursor`).
+    syncCursor: { plaid: true, itemId: itemIdOf(connectionId), cursor: null, announcing: true },
   }),
   initial: () => {
     const state: FakePlaidState = {

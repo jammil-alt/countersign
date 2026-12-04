@@ -35,6 +35,22 @@ type SetView = { ref: string; scenario: string; status: string; items: unknown[]
 const setLine = (s: SetView) =>
   `${s.scenario} (MZ-SEED-${s.ref}, ${s.lane}): ${s.items.length} records, ${s.status}`;
 
+const seedClient: Tool<OpsToolCtx> = {
+  name: "seed_client",
+  title: "Test data: a new test client",
+  description:
+    "Staging only. Makes a new, empty sandbox client to test in (no agents, no connections), served by you, so seeded data never reaches another client's live agents. Answers its id for seed_simulated and seed_apply; put the agents under test in it.",
+  input: z.strictObject({
+    name: z.string().trim().min(1).max(120).optional().describe("Defaults to 'Test data <time>'"),
+  }),
+  annotations: WRITE,
+  async run(ctx, args) {
+    const out = await route(ctx, allRoutes.opsSeedClient, { body: args as { name?: string } });
+    ctx.audit.target = { client: out.client.id };
+    return dataResult("seed_client", `Made ${out.client.name} (${out.client.id}).`, out);
+  },
+};
+
 const seedCatalog: Tool<OpsToolCtx> = {
   name: "seed_catalog",
   title: "Test data: what can be seeded",
@@ -129,11 +145,17 @@ const seedCleanup: Tool<OpsToolCtx> = {
   name: "seed_cleanup",
   title: "Test data: clean up",
   description:
-    "Staging only. Cleans up one seed set (set) or every open set of a sandbox client not marked keep (all true): removes exactly the records each made, newest first, or voids them where the vendor won't delete. Nothing else in the vendor is touched, and Mezonas' own history (synced records, runs, the audit log) stays. Twice is a no-op.",
+    "Staging only. Cleans up one seed set (set) or every open set of a sandbox client not marked keep (all true): removes exactly the records each made, newest first, or voids them where the vendor won't delete; with all and disconnect true, also disconnects the simulated connections no open set uses. Nothing else in the vendor is touched, and Mezonas' own history (synced records, runs, the audit log) stays. Twice is a no-op.",
   input: z.strictObject({
     client: Client,
     set: z.string().optional().describe("One set's id, from seed_sets"),
     all: z.literal(true).optional(),
+    disconnect: z
+      .literal(true)
+      .optional()
+      .describe(
+        "With all: also disconnect the simulated connections no open set uses (after the last sync you need)",
+      ),
   }),
   annotations: { ...WRITE, destructiveHint: true },
   async run(ctx, args) {
@@ -142,13 +164,19 @@ const seedCleanup: Tool<OpsToolCtx> = {
     const out = await route(ctx, allRoutes.opsSeedCleanup, { params: { id: client }, body });
     return dataResult(
       "seed_cleanup",
-      out.sets.length ? out.sets.map(setLine).join("\n") : "Nothing to clean up.",
+      [
+        out.sets.length ? out.sets.map(setLine).join("\n") : "Nothing to clean up.",
+        ...(out.disconnected.length
+          ? [`Disconnected ${out.disconnected.length} simulated connection(s).`]
+          : []),
+      ].join("\n"),
       out,
     );
   },
 };
 
 export const SEED_TOOLS: readonly Tool<OpsToolCtx>[] = [
+  seedClient,
   seedCatalog,
   seedSimulated,
   seedApply,

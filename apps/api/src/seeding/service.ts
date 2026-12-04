@@ -151,6 +151,7 @@ export async function connectSimulated(
       status: "connected",
       externalAccountId: account.externalAccountId,
       config: { ...account.config, simulated: true },
+      ...(account.syncCursor ? { syncCursor: account.syncCursor } : {}),
       connectedBy: input.userId,
     })
     .returning();
