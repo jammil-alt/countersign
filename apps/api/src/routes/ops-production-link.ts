@@ -2,7 +2,7 @@
 // operator serves there, and "Send to production": this environment's export of the agent and its
 // handoff group, imported by production as drafts in the client picked. The pull's link half is
 // in ./ops-agent-pull.ts (`productionAgentId`). Each call goes as the signed-in operator, whom
-// production finds by email among its own operators. Off (503 `link_off`) without the PRODUCTION
+// production finds by email among its own operators. Off (409 `link_off`) without the PRODUCTION
 // binding and ENV_LINK_KEY, and on production itself.
 //
 // DECISION: slow routes (`mountLong`): no transaction is held while production answers. The

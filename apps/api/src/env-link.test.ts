@@ -300,7 +300,7 @@ describe.skipIf(!h)("the production link", () => {
       // Production has no link of its own, whatever it is bound to (its sign-in isn't dev's, so
       // this is checked on the function the routes start with).
       expect(() => productionLink(productionEnv({ PRODUCTION: fake }))).toThrow(
-        expect.objectContaining({ status: 503, code: "link_off" }),
+        expect.objectContaining({ status: 409, code: "link_off" }),
       );
       for (const env of [
         noBinding as Bindings,
@@ -308,12 +308,12 @@ describe.skipIf(!h)("the production link", () => {
       ]) {
         const before = calls.length;
         const clients = await callWith(env, "GET", "/api/ops/production/clients");
-        expect(clients.status).toBe(503);
+        expect(clients.status).toBe(409);
         expect(clients.json.error.code).toBe("link_off");
         const send = await callWith(env, "POST", `/api/ops/agents/${id}/send`, {
           clientId: H.B.tenantId,
         });
-        expect(send.status).toBe(503);
+        expect(send.status).toBe(409);
         const pull = await callWith(env, "POST", "/api/ops/agents/pull", {
           productionAgentId: id,
         });

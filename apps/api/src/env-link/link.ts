@@ -10,7 +10,7 @@
 // Then the back office's own routes run as that operator (`invokeRoute`, via "link"): the import,
 // the export and the client list keep every check and audit row they have.
 //
-// Staging's half: `productionLink` (the PRODUCTION binding and the key, or 503 `link_off`) and
+// Staging's half: `productionLink` (the PRODUCTION binding and the key, or 409 `link_off`) and
 // `overLink` (a link answer back into the route's answer or its HttpError).
 //
 // DECISION: the link carries client agents only. A template is refused both ways, and an import
@@ -285,18 +285,18 @@ async function answer(
 // ── Staging's half ──────────────────────────────────────────────────────────────────────────────
 
 /**
- * The production link here, or 503 `link_off`: on production itself, and wherever the PRODUCTION
+ * The production link here, or 409 `link_off`: on production itself, and wherever the PRODUCTION
  * binding or ENV_LINK_KEY is missing (local development has no link: it uses files).
  */
 export function productionLink(env: Bindings): { link: EnvLinkService; key: string } {
   if (environmentOf(env) === "production") {
-    throw new HttpError(503, "link_off", "This is production: agents are sent here from staging.", {
+    throw new HttpError(409, "link_off", "This is production: agents are sent here from staging.", {
       where: "production",
     });
   }
   const key = env.ENV_LINK_KEY?.trim() ?? "";
   if (!env.PRODUCTION || key === "") {
-    throw new HttpError(503, "link_off", "The production link isn't set up.");
+    throw new HttpError(409, "link_off", "The production link isn't set up.");
   }
   return { link: env.PRODUCTION, key };
 }
@@ -323,7 +323,7 @@ export async function overLink<T>(call: () => Promise<EnvLinkAnswer<T>>): Promis
   }
   if (answered.ok) return answered.value;
   if (LINK_REFUSALS.has(answered.code)) {
-    throw new HttpError(503, "link_off", `The production link isn't set up: ${answered.message}`);
+    throw new HttpError(409, "link_off", `The production link isn't set up: ${answered.message}`);
   }
   const status = STATUSES.has(answered.status) ? (answered.status as HttpError["status"]) : 502;
   throw new HttpError(status, answered.code, answered.message, answered.details);

@@ -2088,7 +2088,7 @@ export const opsRoutes = {
     }),
   }),
   // The production link (docs/environment-link-plan.md): staging reaches production's `EnvLink`
-  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (503
+  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (409
   // `link_off`) where the binding or ENV_LINK_KEY is missing, and on production itself.
   opsProductionClients: defineRoute({
     method: "GET",

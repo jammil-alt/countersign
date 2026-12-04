@@ -296,9 +296,9 @@ describe("BringInScreen errors", () => {
 const PROD_CLIENT = "00000000-0000-4000-8000-00000000c001";
 const PROD_CLIENTS = { clients: [{ id: PROD_CLIENT, name: "Acme in production" }] };
 const LINK_OFF = () =>
-  new Reply(503, { error: { code: "link_off", message: "The production link isn't set up." } });
+  new Reply(409, { error: { code: "link_off", message: "The production link isn't set up." } });
 const ON_PRODUCTION = () =>
-  new Reply(503, {
+  new Reply(409, {
     error: { code: "link_off", message: "This is production.", details: { where: "production" } },
   });
 

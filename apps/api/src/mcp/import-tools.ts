@@ -149,7 +149,7 @@ const agentSend: Tool<OpsToolCtx> = {
   name: "agent_send",
   title: "Send a client agent to production",
   description:
-    "On staging: send a client agent and the agents it hands work to straight to a production client over the production link, as agent_export then agent_import on production would, without a file. They land in that client as drafts, as you on production (production finds you by your email among its operators, and only for clients you serve there): an agent that came from one there is merged into it as a new draft, approvals never looser than live; a new one starts at the bench stage. The live versions keep running. client is the production client's id (ops_call opsProductionClients lists them); drafts true sends each agent's newest version instead of its live one. Templates don't go this way. Refused, changing nothing, as agent_import is; the same setting changed on both sides comes back as conflicts: call again with resolutions. Publish the drafts in production's back office (agent_publish or ops_call opsAgentImportPublish there); a live agent's draft needs a passing test run there first. Answers 503 link_off where the link isn't set up: use agent_export and agent_import.",
+    "On staging: send a client agent and the agents it hands work to straight to a production client over the production link, as agent_export then agent_import on production would, without a file. They land in that client as drafts, as you on production (production finds you by your email among its operators, and only for clients you serve there): an agent that came from one there is merged into it as a new draft, approvals never looser than live; a new one starts at the bench stage. The live versions keep running. client is the production client's id (ops_call opsProductionClients lists them); drafts true sends each agent's newest version instead of its live one. Templates don't go this way. Refused, changing nothing, as agent_import is; the same setting changed on both sides comes back as conflicts: call again with resolutions. Publish the drafts in production's back office (agent_publish or ops_call opsAgentImportPublish there); a live agent's draft needs a passing test run there first. Answers 409 link_off where the link isn't set up: use agent_export and agent_import.",
   input: z.strictObject({
     agent: Id.describe("The client agent here to send, with its handoff group"),
     client: Id.describe("The production client it lands in"),
@@ -220,7 +220,7 @@ const agentPull: Tool<OpsToolCtx> = {
         .describe("The export's download link (agent_export's downloadUrl)"),
       file: FILE.optional(),
       agent: Id.optional().describe(
-        "Or a production client agent's id, fetched over the production link (503 link_off where it isn't set up)",
+        "Or a production client agent's id, fetched over the production link (409 link_off where it isn't set up)",
       ),
       force: z
         .boolean()
