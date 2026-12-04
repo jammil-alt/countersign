@@ -161,7 +161,7 @@ export async function connectSimulated(
     tenantId: input.tenantId,
     connectionId: id,
   });
-  await (await connectionCredentials(tx, services.env, row)).set(sim.credentials(token));
+  await (await connectionCredentials(tx, services.env, row)).set(await sim.credentials(token));
   const name = services.platform.connectors.get(input.connector)?.manifest.name ?? input.connector;
   return { connection: { id, connector: input.connector, name: `Simulated ${name}` } };
 }

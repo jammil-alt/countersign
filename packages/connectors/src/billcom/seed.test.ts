@@ -122,7 +122,7 @@ async function simulatedBill() {
     environment: "sandbox",
     fetch: fetch as never,
   });
-  const ctx = context(sim.credentials(token));
+  const ctx = context(await sim.credentials(token));
   const save = async (state: JsonObject) => {
     expect(await store.save(target, state, store.state ? String(store.version) : null)).toBe(true);
   };

@@ -118,7 +118,7 @@ async function simulatedConnector() {
       config: account.config,
       permissions: DEFAULT_PERMISSIONS,
     },
-    credentials: memoryCredentials(sim.credentials(token)),
+    credentials: memoryCredentials(sim.credentials(token) as JsonObject),
     logger: memoryLogger(),
     now: () => NOW,
     idempotencyKey: "run-1:step-1:0",

@@ -20,7 +20,7 @@ import {
   type HttpResponseLike,
   hmacSha256Hex,
 } from "./http";
-import { fromBase64, fromUtf8, utf8 } from "./runtime";
+import { fromBase64, fromBase64Url, fromUtf8, utf8 } from "./runtime";
 
 // ── References ───────────────────────────────────────────────────────────────────────────────────
 
@@ -97,7 +97,7 @@ export interface SeedMade {
  */
 export interface Simulator {
   /** The credentials a simulated connection stores: the connector's own shape, with `token`. */
-  credentials(token: string): JsonObject;
+  credentials(token: string): JsonObject | Promise<JsonObject>;
   /** What the connection's `externalAccountId` and `config` are, as a real sign-in would set. */
   account(connectionId: string): {
     externalAccountId: string;
@@ -272,6 +272,20 @@ function withDecodedBasic(value: string): string {
   }
 }
 
+/**
+ * The claims of a JWT sent as a form's `assertion` (a service account's token request), decoded:
+ * the one place that call can name its simulated connection, in `iss`.
+ */
+function decodedAssertion(body: string | undefined): string {
+  const m = /(?:^|&)assertion=[\w-]+\.([\w-]+)\.[\w-]*/.exec(body ?? "");
+  if (!m?.[1]) return "";
+  try {
+    return fromUtf8(fromBase64Url(m[1]));
+  } catch {
+    return "";
+  }
+}
+
 function headersOf(init: HttpRequestInit | undefined): Record<string, string> {
   return Object.fromEntries(
     Object.entries(init?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]),
@@ -294,7 +308,7 @@ export function simulatedFetch(opts: {
   return async (url, init) => {
     const headers = headersOf(init);
     const body = typeof init?.body === "string" ? init.body : undefined;
-    const text = `${url}\n${Object.values(headers).map(withDecodedBasic).join("\n")}\n${body ?? ""}`;
+    const text = `${url}\n${Object.values(headers).map(withDecodedBasic).join("\n")}\n${body ?? ""}\n${decodedAssertion(body)}`;
     const target = await simulatedTarget(opts.secret, text);
     if (target === null) {
       // Fail closed: anything that looks like a simulated token but isn't one we can read (cut,

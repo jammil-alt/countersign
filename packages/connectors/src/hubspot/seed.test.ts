@@ -101,7 +101,7 @@ async function simulatedHubspot() {
       config: account.config,
       permissions: {},
     },
-    credentials: memoryCredentials(sim.credentials(token)),
+    credentials: memoryCredentials(await sim.credentials(token)),
     logger: noopLogger,
     now: () => NOW,
   };

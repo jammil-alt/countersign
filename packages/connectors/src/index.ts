@@ -27,6 +27,7 @@ export * from "./billcom/index";
 export { billcomSeedDriver, createBillcomSeedDriver } from "./billcom/seed";
 // M45: Bing Webmaster Tools, read only (docs/plan.md §1.75).
 export * from "./bing_webmaster/index";
+export { bingWebmasterSeedDriver } from "./bing_webmaster/seed";
 export * from "./browser/index";
 export * from "./builtin";
 // §1.114: calendars (Outlook Calendar and Google Calendar share the `calendar` tools).
@@ -53,6 +54,7 @@ export * from "./gmail/mime";
 export * from "./gsc/index";
 // M50: Search Console by Google sign-in, beside the service account (docs/plan.md §1.78).
 export * from "./gsc/oauth";
+export { gscSeedDriver } from "./gsc/seed";
 // v0.14 W4-D: Google Sheets (picked sheets only).
 export * from "./gsheets/a1";
 export * from "./gsheets/index";

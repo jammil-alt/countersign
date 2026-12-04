@@ -92,7 +92,7 @@ async function simulatedOnedrive(connectionId = CONNECTION) {
   });
   const connector = createOnedriveConnector({ clientId: "id", clientSecret: "secret", fetch });
   const account = sim.account(connectionId);
-  const credentials = sim.credentials(token);
+  const credentials = await sim.credentials(token);
   const ctx: ConnectionContext = {
     tenantId: TENANT,
     connection: {

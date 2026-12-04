@@ -103,7 +103,7 @@ async function simulatedZoho() {
       config: account.config,
       permissions: DEFAULT_PERMISSIONS,
     },
-    credentials: memoryCredentials(sim.credentials(token)),
+    credentials: memoryCredentials(await sim.credentials(token)),
     logger: noopLogger,
     // The wall clock: seeding stamps records with it (a simulator has no clock of its own).
     now: () => new Date(),

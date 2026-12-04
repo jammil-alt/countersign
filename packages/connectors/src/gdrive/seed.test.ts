@@ -95,7 +95,7 @@ async function simulatedDrive(connectionId = CONNECTION) {
     fetch: fetch as unknown as DriveFetch,
   });
   const account = sim.account(connectionId);
-  const credentials = memoryCredentials(sim.credentials(token));
+  const credentials = memoryCredentials(await sim.credentials(token));
   const ctx: ConnectionContext = {
     tenantId: TENANT,
     connection: {
