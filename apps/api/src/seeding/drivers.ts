@@ -6,14 +6,21 @@ import {
   bankfeedSeedDriver,
   type Connector,
   createQboSeedDriver,
+  podioSeedDriver,
   QBO_CONNECTOR_ID,
   type QboConnector,
   qboSeedDriver,
   type SeedDriver,
+  zohoCrmSeedDriver,
 } from "@countersign/connectors";
 
 /** The drivers' simulators (Lane B); what `testDataFetch` builds the simulated fetch from. */
-export const SEED_DRIVERS: readonly SeedDriver[] = [qboSeedDriver, bankfeedSeedDriver];
+export const SEED_DRIVERS: readonly SeedDriver[] = [
+  qboSeedDriver,
+  bankfeedSeedDriver,
+  zohoCrmSeedDriver,
+  podioSeedDriver,
+];
 
 /**
  * The drivers with their vendor lanes (Lane A), which run through this deployment's own
@@ -39,6 +46,8 @@ export function seedDriversFor(connectors: readonly Connector[]): SeedDriver[] {
 export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   QBO_CONNECTOR_ID,
   "bankfeed",
+  "zoho_crm",
+  "podio",
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

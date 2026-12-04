@@ -78,6 +78,7 @@ export * from "./outlook/index";
 export * from "./outlook_calendar/index";
 export * from "./permissions";
 export * from "./podio/index";
+export { PODIO_SIM_APPS, podioSeedDriver } from "./podio/seed";
 export * from "./qbo/index";
 // v0.12 W3-B
 export * from "./ramp/index";
@@ -114,3 +115,4 @@ export * from "./website/index";
 // v0.14 W4-A: WhatsApp through Meta (docs/plan.md §1.57).
 export * from "./whatsapp_meta/index";
 export * from "./zoho_crm/index";
+export { zohoCrmSeedDriver } from "./zoho_crm/seed";
