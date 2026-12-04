@@ -74,6 +74,7 @@ import {
   // v0.14 W4-A
   createWhatsappMetaConnector,
   createZohoCrmConnector,
+  type DriveFetch,
   type FetchLike,
   plaidEnvironment,
   QBO_CONNECTOR_ID,
@@ -406,13 +407,19 @@ export function deploymentConnectors(
     ),
     // v0.12 W3-B: Google Drive (drive.file, on Gmail's Google client) and Outlook (send only), like
     // Gmail: registered everywhere, signing in once their client and OAUTH_STATE_SECRET are set.
-    createGdriveConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGdriveConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated as unknown as DriveFetch } : {}),
+    }),
     // v0.14 W4-D: Google Sheets (drive.file, picked sheets only), on the same Google client.
-    createGsheetsConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGsheetsConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     createOutlookConnector(
       microsoftReady
         ? { clientId: env.OUTLOOK_CLIENT_ID, clientSecret: env.OUTLOOK_CLIENT_SECRET }
@@ -421,19 +428,29 @@ export function deploymentConnectors(
     // §1.114: OneDrive (the app folder only, Google Drive's tools), on its own Entra app: registered
     // everywhere, signing in once ONEDRIVE_CLIENT_ID, ONEDRIVE_CLIENT_SECRET and OAUTH_STATE_SECRET
     // are set.
-    createOnedriveConnector(oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env)),
+    createOnedriveConnector({
+      ...oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Excel (the workbooks the client picks), on its own Entra app: registered everywhere,
     // signing in once EXCEL_CLIENT_ID, EXCEL_CLIENT_SECRET and OAUTH_STATE_SECRET are set.
-    createExcelConnector(oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env)),
+    createExcelConnector({
+      ...oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: the calendars, sharing the `calendar` tools: Outlook Calendar on its own Entra app,
     // Google Calendar on Gmail's Google client; each signs in once its client and
     // OAUTH_STATE_SECRET are set.
-    createOutlookCalendarConnector(
-      oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
-    ),
-    createGcalConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createOutlookCalendarConnector({
+      ...oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
+    createGcalConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Microsoft Teams, our bot: registered everywhere; a client connects it once
     // TEAMS_BOT_APP_ID, TEAMS_BOT_APP_SECRET and TEAMS_BOT_TENANT_ID are set.
     createTeamsConnector({

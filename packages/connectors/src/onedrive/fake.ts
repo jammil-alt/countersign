@@ -7,13 +7,14 @@
 
 import { formDecode, type HttpResponseLike, parseUrl, type UrlLike } from "../http";
 import {
+  FAKE_MICROSOFT_APP,
   fakeMicrosoftIdentity,
   graphErrorResponse,
   jsonResponse,
   unauthorized,
 } from "../microsoft/fake";
 import { GRAPH_API, type GraphFetch } from "../microsoft/identity";
-import { fromUtf8, utf8 } from "../runtime";
+import { fromBase64, fromUtf8, toBase64, utf8 } from "../runtime";
 import { ONEDRIVE_GRAPH_SCOPE } from "./index";
 
 export interface FakeDriveItem {
@@ -45,12 +46,33 @@ export interface FakeOnedrive {
   failUploads(count: number, status: number): void;
   /** The next upload is stored, but its answer is lost (the call throws). */
   loseNextUploadAnswer(): void;
+  /** The app folder's id, made if nothing has yet. */
+  ensureAppRoot(): string;
+  /** A file under the app folder at these folder names (made as needed); the file's id. */
+  putFile(folders: readonly string[], name: string, text: string, mimeType: string): string;
+  /** Removes an item and what is under it. */
+  removeItem(id: string): void;
+  /** The drive as plain JSON (test data keeps it between calls), and back. */
+  snapshot(): FakeOnedriveState;
+  restore(state: FakeOnedriveState): void;
+}
+
+/** The drive as test data keeps it: bytes as base64. */
+export interface FakeOnedriveState {
+  n: number;
+  appRootId: string | null;
+  items: (Omit<FakeDriveItem, "bytes"> & { bytes?: string })[];
 }
 
 const APP_NAME = "Mezonas";
 
-export function fakeOnedrive(): FakeOnedrive {
-  const identity = fakeMicrosoftIdentity([`https://graph.microsoft.com/${ONEDRIVE_GRAPH_SCOPE}`]);
+/** `simulated`: test data's simulated connection (its own token is its grant). */
+export function fakeOnedrive(options: { simulated?: boolean } = {}): FakeOnedrive {
+  const identity = fakeMicrosoftIdentity(
+    [`https://graph.microsoft.com/${ONEDRIVE_GRAPH_SCOPE}`],
+    FAKE_MICROSOFT_APP,
+    options.simulated === true,
+  );
   const items = new Map<string, FakeDriveItem>();
   const requests: FakeOnedrive["requests"] = [];
   let n = 0;
@@ -254,6 +276,11 @@ export function fakeOnedrive(): FakeOnedrive {
     return cur;
   }
 
+  function drop(id: string): void {
+    for (const child of childrenOf(id)) drop(child.id);
+    items.delete(id);
+  }
+
   return {
     identity,
     items,
@@ -266,6 +293,34 @@ export function fakeOnedrive(): FakeOnedrive {
       return b ? fromUtf8(b) : undefined;
     },
     addOutside: (name) => make("ROOT", name, false, { bytes: utf8("private") }),
+    ensureAppRoot: () => appRoot().id,
+    putFile(folders, name, text, mimeType) {
+      let parent = appRoot().id;
+      for (const folder of folders) {
+        parent = (childNamed(parent, folder) ?? make(parent, folder, true)).id;
+      }
+      return make(parent, name, false, { bytes: utf8(text), mimeType }).id;
+    },
+    removeItem: drop,
+    snapshot: () => ({
+      n,
+      appRootId,
+      items: [...items.values()].map(({ bytes, ...rest }) => ({
+        ...rest,
+        ...(bytes ? { bytes: toBase64(bytes) } : {}),
+      })),
+    }),
+    restore(state) {
+      n = state.n;
+      appRootId = state.appRootId;
+      items.clear();
+      for (const { bytes, ...rest } of state.items) {
+        items.set(rest.id, {
+          ...rest,
+          ...(bytes !== undefined ? { bytes: fromBase64(bytes) } : {}),
+        });
+      }
+    },
     failUploads(count, status) {
       failing = { count, status };
     },

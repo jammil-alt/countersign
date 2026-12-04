@@ -9,9 +9,18 @@ import {
   type Connector,
   createBillcomSeedDriver,
   createQboSeedDriver,
+  EXCEL_CONNECTOR_ID,
+  excelSeedDriver,
+  gcalSeedDriver,
+  gdriveSeedDriver,
+  gsheetsSeedDriver,
   hubspotSeedDriver,
   ODOO_CONNECTOR_ID,
+  ONEDRIVE_CONNECTOR_ID,
+  OUTLOOK_CALENDAR_CONNECTOR_ID,
   odooSeedDriver,
+  onedriveSeedDriver,
+  outlookCalendarSeedDriver,
   podioSeedDriver,
   QBO_CONNECTOR_ID,
   type QboConnector,
@@ -31,6 +40,12 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   rampSeedDriver,
   billcomSeedDriver,
   odooSeedDriver,
+  gdriveSeedDriver,
+  gsheetsSeedDriver,
+  gcalSeedDriver,
+  onedriveSeedDriver,
+  excelSeedDriver,
+  outlookCalendarSeedDriver,
 ];
 
 /**
@@ -74,6 +89,12 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   "ramp",
   BILLCOM_CONNECTOR_ID,
   ODOO_CONNECTOR_ID,
+  "gdrive",
+  "gsheets",
+  "gcal",
+  ONEDRIVE_CONNECTOR_ID,
+  EXCEL_CONNECTOR_ID,
+  OUTLOOK_CALENDAR_CONNECTOR_ID,
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */
