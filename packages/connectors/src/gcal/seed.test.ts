@@ -105,7 +105,7 @@ async function simulatedCalendar(connectionId = CONNECTION) {
     fetch: fetch as FetchLike,
   });
   const account = sim.account(connectionId);
-  const credentials = memoryCredentials(sim.credentials(token));
+  const credentials = memoryCredentials(await sim.credentials(token));
   const ctx: ConnectionContext & { idempotencyKey: string } = {
     tenantId: TENANT,
     connection: {

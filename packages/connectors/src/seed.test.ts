@@ -167,6 +167,24 @@ describe("simulatedFetch", () => {
     expect(realCalls).toEqual([]);
   });
 
+  it("reads a token from the claims of a signed assertion (a service account's token request)", async () => {
+    realCalls.length = 0;
+    const f = simulatedFetch({ real, secret: SECRET, store: memoryStore(), simulators: { notes } });
+    const token = await simulatedToken(SECRET, T);
+    const part = (v: unknown) =>
+      toBase64(utf8(JSON.stringify(v)))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, "");
+    const assertion = `${part({ alg: "RS256" })}.${part({ iss: `${token}@sim.example` })}.c2ln`;
+    const r = await f("https://oauth2.notes.example/token", {
+      method: "GET",
+      body: `grant_type=jwt-bearer&assertion=${assertion}`,
+    });
+    expect(JSON.parse(await r.text())).toEqual({ notes: [] });
+    expect(realCalls).toEqual([]);
+  });
+
   it("answers 409 and keeps the other change when the vendor changed meanwhile", async () => {
     const store = memoryStore();
     const f = simulatedFetch({ real, secret: SECRET, store, simulators: { notes } });

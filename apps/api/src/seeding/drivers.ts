@@ -4,15 +4,19 @@
 
 import {
   BILLCOM_CONNECTOR_ID,
+  BING_WEBMASTER_CONNECTOR_ID,
   bankfeedSeedDriver,
   billcomSeedDriver,
+  bingWebmasterSeedDriver,
   type Connector,
   createBillcomSeedDriver,
   createQboSeedDriver,
   EXCEL_CONNECTOR_ID,
   excelSeedDriver,
+  GSC_CONNECTOR_ID,
   gcalSeedDriver,
   gdriveSeedDriver,
+  gscSeedDriver,
   gsheetsSeedDriver,
   hubspotSeedDriver,
   ODOO_CONNECTOR_ID,
@@ -46,6 +50,8 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   onedriveSeedDriver,
   excelSeedDriver,
   outlookCalendarSeedDriver,
+  gscSeedDriver,
+  bingWebmasterSeedDriver,
 ];
 
 /**
@@ -95,6 +101,8 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   ONEDRIVE_CONNECTOR_ID,
   EXCEL_CONNECTOR_ID,
   OUTLOOK_CALENDAR_CONNECTOR_ID,
+  GSC_CONNECTOR_ID,
+  BING_WEBMASTER_CONNECTOR_ID,
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

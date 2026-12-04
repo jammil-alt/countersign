@@ -98,7 +98,7 @@ async function simulatedPodio() {
       config: account.config,
       permissions: DEFAULT_PERMISSIONS,
     },
-    credentials: memoryCredentials(sim.credentials(token)),
+    credentials: memoryCredentials(await sim.credentials(token)),
     logger: noopLogger,
     now: () => new Date(),
   };
