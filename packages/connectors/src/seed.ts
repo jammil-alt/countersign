@@ -20,7 +20,7 @@ import {
   type HttpResponseLike,
   hmacSha256Hex,
 } from "./http";
-import { utf8 } from "./runtime";
+import { fromBase64, fromUtf8, utf8 } from "./runtime";
 
 // ── References ───────────────────────────────────────────────────────────────────────────────────
 
@@ -259,7 +259,7 @@ function withDecodedBasic(value: string): string {
   const m = /^\s*basic\s+([A-Za-z0-9+/=_-]+)\s*$/i.exec(value);
   if (!m?.[1]) return value;
   try {
-    return `${value}\n${atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))}`;
+    return `${value}\n${fromUtf8(fromBase64(m[1].replace(/-/g, "+").replace(/_/g, "/")))}`;
   } catch {
     return value;
   }

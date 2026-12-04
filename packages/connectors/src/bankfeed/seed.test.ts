@@ -204,7 +204,7 @@ describe("bankfeed seed: the simulated bank (Lane B)", () => {
   it("gives seeded transactions to the connector's sync as added, and its tool reads them", async () => {
     const c = await simulatedBank();
     const recs = records(build("bankfeed.card_month", { count: 5 }));
-    const seeded = c.sim.seed((await c.store.load({} as never))?.state ?? {}, recs);
+    const seeded = await c.sim.seed((await c.store.load({} as never))?.state ?? {}, recs);
     expect(seeded.made.map((m) => m.id)).toEqual(recs.map((r) => seedTransactionId(r.reference)));
     await c.save(seeded.state);
 
@@ -228,7 +228,7 @@ describe("bankfeed seed: the simulated bank (Lane B)", () => {
   it("keeps a pending charge's replacement as Plaid does: added posted, removed pending", async () => {
     const c = await simulatedBank();
     const recs = records(build("bankfeed.card_month", { count: 10 }));
-    await c.save(c.sim.seed((await c.store.load({} as never))?.state ?? {}, recs).state);
+    await c.save((await c.sim.seed((await c.store.load({} as never))?.state ?? {}, recs)).state);
     const r = await sync(c, null);
     const posted = r.added.find((t) => t.pendingTransactionId);
     expect(posted?.pendingTransactionId).toBe(seedTransactionId("MZ-SEED-4f2a-0001"));
@@ -240,22 +240,22 @@ describe("bankfeed seed: the simulated bank (Lane B)", () => {
     const cards = records(build("bankfeed.card_month", { count: 5 }), "aaaa");
     const deposits = records(build("bankfeed.deposits", { count: 2 }), "bbbb");
     const state0 = (await c.store.load({} as never))?.state ?? {};
-    const a = c.sim.seed(state0, cards);
-    const b = c.sim.seed(a.state, deposits);
+    const a = await c.sim.seed(state0, cards);
+    const b = await c.sim.seed(a.state, deposits);
     await c.save(b.state);
     const first = await sync(c, null);
     expect(first.added).toHaveLength(7);
     expect(first.added.filter((t) => t.account.type === "depository")).toHaveLength(2);
     expect(first.added.filter((t) => t.direction === "in")).toHaveLength(3);
 
-    const cleaned = c.sim.remove(b.state, a.made);
+    const cleaned = await c.sim.remove(b.state, a.made);
     expect(cleaned.outcomes).toEqual(a.made.map(() => "removed"));
     await c.save(cleaned.state);
     const second = await sync(c, first.nextCursor);
     expect(second.added).toEqual([]);
     expect(second.removed.map((x) => x.id).sort()).toEqual(a.made.map((m) => m.id).sort());
     // Cleaning again changes nothing.
-    expect(c.sim.remove(cleaned.state, a.made).state).toEqual(cleaned.state);
+    expect((await c.sim.remove(cleaned.state, a.made)).state).toEqual(cleaned.state);
     const left = (await runReadTool(
       c.connector,
       BANKFEED_TOOLS.transactions,

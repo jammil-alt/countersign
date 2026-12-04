@@ -36,7 +36,10 @@ export function seedDriversFor(connectors: readonly Connector[]): SeedDriver[] {
  * offered only for these, so a simulated connection is never made for a connector whose calls
  * would go out to the real vendor.
  */
-export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([QBO_CONNECTOR_ID, "bankfeed"]);
+export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
+  QBO_CONNECTOR_ID,
+  "bankfeed",
+]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */
 export function offeredDrivers(drivers: readonly SeedDriver[]): SeedDriver[] {

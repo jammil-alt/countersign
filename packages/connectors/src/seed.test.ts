@@ -16,6 +16,7 @@ import {
   simulatedTarget,
   simulatedToken,
 } from "./seed";
+import { toBase64, utf8 } from "./runtime";
 import { jsonResponse } from "./testing";
 
 const SECRET = "test-secret-for-simulated-connections";
@@ -156,7 +157,7 @@ describe("simulatedFetch", () => {
     const f = simulatedFetch({ real, secret: SECRET, store: memoryStore(), simulators: { notes } });
     const token = await simulatedToken(SECRET, T);
     const basic = await f("https://api.notes.example/notes", {
-      headers: { authorization: `Basic ${btoa(`${token}:`)}` },
+      headers: { authorization: `Basic ${toBase64(utf8(`${token}:`))}` },
     });
     expect(JSON.parse(await basic.text())).toEqual({ notes: [] });
     const cut = await f("https://api.notes.example/notes", {

@@ -187,6 +187,7 @@ import {
   secondFactorRoutes,
   setupLinkRoutes,
 } from "./routes/second-factor";
+import { seedingRoutesFor } from "./routes/seeding";
 // 2026-11-28: the connector self-test on the Sandbox client's live connections.
 import { selftestRouteHandlers } from "./routes/selftest";
 import { sessionRoutes } from "./routes/session";
@@ -205,7 +206,6 @@ import { supervisorRouteHandlers } from "./routes/supervisor";
 import { tableRouteHandlers } from "./routes/table";
 // §1.114
 import { teamsRoutes } from "./routes/teams";
-import { seedingRoutesFor } from "./routes/seeding";
 // v0.12 W2-C
 import { testbenchRoutes } from "./routes/testbench";
 import { textSignupRoutes } from "./routes/text-signup";
