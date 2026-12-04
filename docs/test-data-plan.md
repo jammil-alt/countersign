@@ -1,8 +1,7 @@
 # Test data on staging: seed every integration, read it back like real life
 
-> **Status (2026-12-04): proposed, waiting on the owner.** Asked for by the owner on 2026-12-04.
-> Nothing here is built. Decisions D1 to D6 (§11) and the test approach (§9) need the owner's
-> answer before any code.
+> **Status (2026-12-04): owner answered D2 to D6 (§11); D1 and the test approach (§9) to confirm.**
+> Asked for by the owner on 2026-12-04. Nothing here is built.
 
 ## 0. What the owner asked
 
@@ -83,13 +82,22 @@ listing). // DECISION: runtime guards, not a separate production bundle (D6).
 
 - **A seed set** is one apply: client, connection, connector, lane, scenario, its parameters, who
   ran it, when, and a short id (`S-4f2a`).
-- **Vendor-side mark.** Every record carries `mz-seed:S-4f2a` where the vendor has a free text
-  field (QuickBooks memo or private note, Plaid transaction name prefix in the simulator, Zoho and
-  HubSpot a description or tag, BILL a description). Reuses `referenceMark`'s idea from
-  `sample-quickbooks.ts`. A person looking in the vendor's UI can see what is seeded.
+- **A reference number on everything we seed** (owner, 2026-12-04). Every record carries
+  `MZ-SEED-4f2a-0007` (the set and the record's place in it) in a field the vendor shows and
+  searches: QuickBooks a bill's or invoice's reference number (`DocNumber`) where it has one, and
+  its memo or private note otherwise; Plaid a transaction name prefix; Zoho and HubSpot a
+  description or tag; BILL the invoice number or description; files and sheets the file name or a
+  column. Reuses `referenceMark`'s idea from `sample-quickbooks.ts`. A person in the vendor's
+  screens can see and search what is seeded, and a driver test fails if any record lacks it.
 - **Ledger.** Each created record's vendor id is kept on the set, so cleanup removes exactly those
   and never searches by name.
-- **Cleanup** removes the set's records from the vendor (Lane A) or the simulator (Lane B), newest
+- **Kept until we clean it** (owner, 2026-12-04). A set stays in the vendor until someone
+  cleans it: nothing expires or cleans itself, so a multi-agent flow can run over days on the same
+  data, each agent reading and changing what the one before it left. Several sets (QuickBooks
+  bills, Plaid charges, Zoho deals) can sit side by side in one test client, and `seed_sets`
+  lists what is there. A set can be marked **keep**, so "clean up everything" in that client
+  passes over it.
+- **Cleanup**, when asked, removes the set's records from the vendor (Lane A) or the simulator (Lane B), newest
   first, and marks the set cleaned. Twice is a no-op. A record a person changed since is still
   removed only if the driver can tell it is ours (the ledger id); a vendor that refuses deletion
   (QuickBooks voids or inactivates instead) gets that, and the set says so.
@@ -140,7 +148,7 @@ owner opens (§10, S0); until then each connector runs on Lane B.
 | QuickBooks (`qbo`) | bills, vendors, invoices, payments, accounts, banking, journal | Intuit sandbox company (have) | fake QBO | AP bills, AR invoices and payments, vendor list, bank and card purchases |
 | Bank feed (`bankfeed`, Plaid) | accounts, transactions, sync webhook | Plaid sandbox (confirm keys on staging) | fake Plaid | a month of card charges, deposits, pending then posted |
 | BILL (`billcom`) | bills, vendors, payments | BILL sandbox org | fake BILL | AP bills with documents, scheduled payments |
-| Zoho CRM (`zoho_crm`) | Leads, Contacts, Accounts, Deals, notes; change events | Developer Edition org | `fakeZoho` | clients and deals, a pipeline, activities (D5) |
+| Zoho CRM (`zoho_crm`) | Leads, Contacts, Accounts, Deals, notes; change events | Developer Edition org | `fakeZoho` | clients, accounts and deals, a pipeline |
 | HubSpot (`hubspot`) | records, notes, tasks | developer test account | fake HubSpot | contacts, companies, deals |
 | Odoo (`odoo`) | partners, leads, orders, invoices, activities | trial or self-hosted db | fake Odoo | sales and purchase orders, activities |
 | Podio (`podio`) | apps, items, comments | free org | `fakePodio` | jobs app items |
@@ -163,7 +171,7 @@ Four tools, listed only where seeding is on (§3):
 - `seed_catalog`: per connector, its scenarios, parameters, and which lane each of the client's
   connections offers. Read.
 - `seed_apply`: client, connection, scenario (or records), parameters. Answers the set's id, what
-  it made, and the vendor ids. Optional `notify: true` fires the vendor's change event, so a
+  it made, and the vendor ids. Optional `keep: true` leaves it out of "clean up everything" (§4). Optional `notify: true` fires the vendor's change event, so a
   workflow's trigger starts as it would in real life.
 - `seed_sets`: the client's sets, with status and counts. Read.
 - `seed_cleanup`: one set, or every open set of a client. Answers what it removed and what it
@@ -180,6 +188,8 @@ Sandbox's connection page (the existing "Fill the sample company" moves there).
   `seed.ts` (at least one scenario per entity its read tools return, apply and cleanup), its fake
   usable as a simulator, and a `NOTES.md` line on its sandbox (has one, how to get it, what the
   guard checks).
+- **When a connector changes** (owner, 2026-12-04): a PR that adds a read to a connector adds its
+  seed scenario in the same PR, so seeding never falls behind what agents can fetch.
 - **Enforced by a test** in `packages/connectors`: every registered connector has a seed driver or
   sits in an exempt list with a reason (send-only, public data). Each driver's scenarios round-trip:
   build, apply to its fake, read back through its own read tools, same records.
@@ -211,7 +221,7 @@ decide safety.
 | S2 | Framework: `SeedDriver` type, marks, a seeded random, the `simulated` connection kind building a connector with its fake as `fetch`; guards and `TEST_DATA` | `packages/connectors/src/connector.ts`, `apps/api/src/test-data/` (new), `apps/api/src/platform.ts`, `wrangler.jsonc` | Opus (safety) |
 | S3 | Routes and MCP tools: catalog, apply, sets, cleanup; audit rows | `packages/core/src/api`, `apps/api/src/routes`, `apps/api/src/mcp/ops-tools.ts` | Sonnet |
 | S4 | QuickBooks (folds in `sample-quickbooks.ts`) and Plaid, both lanes: proves the design end to end | `qbo/seed.ts`, `bankfeed/seed.ts` | Sonnet, Opus review |
-| S5 | Zoho (with activities, D5), HubSpot, BILL, Podio, Odoo, Ramp | their `seed.ts` | Sonnet |
+| S5 | Zoho, HubSpot, BILL, Podio, Odoo, Ramp | their `seed.ts` | Sonnet |
 | S6 | Files, sheets, calendars, desktop | their `seed.ts` | Haiku |
 | S7 | Inbound: forwarded documents, texts and calls from personas, webhook events, search figures | `upload`, `messaging`, `voice`, `webhook`, `gsc`, `bing_webmaster` | Haiku |
 | S8 | The rule and its test (§8), back office panel, docs (`operations.md`, `open.md`, `README.md`) | `packages/connectors`, `apps/web`, `docs/` | Sonnet |
@@ -226,20 +236,26 @@ S1 and S2 first, then S3 and S4 together, then S5 to S7 in parallel, S8 last. St
   ledgered, without `external_action` or approvals. Agents still never delete (invariant 8 is
   unchanged for agents). *Recommended:* cleanup needs delete, and these are our own test accounts
   in sandbox clients only. *Instead:* keep `sample-quickbooks.ts`'s way (operator-signed external
-  actions, no delete; cleanup voids or inactivates).
+  actions, no delete; cleanup voids or inactivates). Either way the data is saved in the vendor's
+  sandbox account itself, where agents read it; D1 is only about whether seeding goes through
+  approvals. Owner asked (2026-12-04); to confirm.
 - **D2. Where seeding is allowed:** sandbox-marked clients only (the Sandbox and clients made for
-  a test). *Recommended.*
+  a test). **Agreed** (owner, 2026-12-04), with a reference number on every seeded record (§4).
 - **D3. One call on the MCP** for `seed_apply` and `seed_cleanup` in sandbox clients (no two-step
   confirm), so a test can seed unattended. *Recommended:* the guards in §3 already hold it to test
-  data, and cleanup only removes its own ledger.
+  data, and cleanup only removes its own ledger. **Agreed** (owner, 2026-12-04): a test creates
+  data, feeds it and runs without an approval at each step. Seeding needs none; the agent's own
+  approvals in the Sandbox are answered by the test as the person (`opsResolveInbox`), as the
+  `agent-scenarios` skill does today, so the whole test runs unattended.
 - **D4. Cleanup leaves Mezonas' history.** Synced `raw_record`s, runs and audit rows from seeded
-  data stay (invariants 3 and 14); a clean slate is a new test client. *Recommended.*
-- **D5. Zoho activities need a connector change.** The Zoho tools read Leads, Contacts, Accounts and
-  Deals; agents can't fetch Tasks, Calls or Events today. Add those modules to the read tools in S5
-  (new scopes, so existing Zoho connections reconnect). *Recommended*, since activities were the
-  owner's example.
+  data stay (invariants 3 and 14); a clean slate is a new test client. **Agreed** (owner,
+  2026-12-04), and seeded data stays in the vendor until we clean it, so multi-agent flows can be
+  tested on it (§4).
+- **D5. No connector changes now** (owner, 2026-12-04). Seeding covers what each connector reads
+  today; Zoho activities were an example, so Zoho stays on Leads, Contacts, Accounts and Deals.
+  Whenever a connector is changed to read something new, the same PR adds its seed scenario (§8).
 - **D6. Simulators ship in the Worker.** The fakes move from test-only into the Worker bundle,
-  unreachable in production by §3's guards. *Recommended* over a separate production build.
+  unreachable in production by §3's guards. **Agreed** (owner, 2026-12-04).
 
 ## 12. For later
 
