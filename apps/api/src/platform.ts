@@ -25,6 +25,7 @@ import {
   ToolRegistry,
 } from "@countersign/agents";
 import {
+  type BillcomFetch,
   // §1.87
   billcomEnvironment,
   type Connector,
@@ -79,6 +80,7 @@ import {
   QBO_SKILLS,
   type QboFetch,
   R2ObjectStore,
+  type RampFetch,
   type SeedDriver,
   TESTKIT_SAMPLE_RECORDS,
   TestkitBackend,
@@ -326,7 +328,7 @@ export function platformFor(
       key,
       platform: createPlatform({
         connectors,
-        seedDrivers: simulated ? seedDriversFor(connectors) : [],
+        seedDrivers: simulated ? seedDriversFor(connectors, env) : [],
       }),
     };
   }
@@ -384,12 +386,16 @@ export function deploymentConnectors(
       store: env.SITE_CONTENT ? new R2ObjectStore(env.SITE_CONTENT) : null,
       indexNowKey: env.INDEXNOW_KEY ?? null,
     }),
-    createZohoCrmConnector(
-      zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {},
-    ),
-    createPodioConnector(
-      podioReady ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET } : {},
-    ),
+    createZohoCrmConnector({
+      ...(zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
+    createPodioConnector({
+      ...(podioReady
+        ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // Texts and WhatsApp: registered everywhere; a client gets a connection only when the
     // operator makes its subaccount, which needs TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
     createTwilioConnector(),
@@ -465,8 +471,14 @@ export function deploymentConnectors(
     createResendConnector(),
     // v0.12 W3-B: Ramp and HubSpot, registered everywhere like Zoho; each signs in once its client
     // id and secret and OAUTH_STATE_SECRET are set (ARCHITECTURE §6.11, docs/plan.md §1.52).
-    createRampConnector(oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env)),
-    createHubspotConnector(oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env)),
+    createRampConnector({
+      ...oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated as unknown as RampFetch } : {}),
+    }),
+    createHubspotConnector({
+      ...oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // v0.12 bankfeed: bank and card feeds through Plaid (ARCHITECTURE §6.11, docs/plan.md §1.52),
     // registered everywhere like Zoho; a client connects in Plaid Link once PLAID_CLIENT_ID,
     // PLAID_SECRET and OAUTH_STATE_SECRET are set. PLAID_ENV picks sandbox or production.
@@ -499,11 +511,12 @@ export function deploymentConnectors(
     createBillcomConnector({
       devKey: env.BILL_DEV_KEY,
       environment: billcomEnvironment(env.BILL_ENV),
+      ...(simulated ? { fetch: simulated as unknown as BillcomFetch } : {}),
     }),
     // Odoo (docs/plan.md §1.113): CRM, sales, purchasing, invoicing and inventory in the client's
     // own Odoo, registered everywhere; the client admin enters the address, database, login and
     // API key of an Odoo user made for us. Nothing to configure for the deployment.
-    createOdooConnector(),
+    createOdooConnector(simulated ? { fetch: simulated } : {}),
     // §1.151, §1.204: folders on a client's computer through the Mezonas desktop app; registered
     // everywhere. A client admin pairs a computer from the app, never from the portal's Connect.
     createDesktopConnector(),
