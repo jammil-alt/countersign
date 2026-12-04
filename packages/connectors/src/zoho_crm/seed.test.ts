@@ -29,7 +29,6 @@ const TENANT = "0192f7a0-0000-7000-8000-0000000000aa";
 const CONNECTION = "0192f7a0-0000-7000-8000-000000000003";
 const SECRET = "state-secret-".repeat(4);
 const TODAY = "2026-12-04";
-const NOW = new Date(`${TODAY}T15:00:00.000Z`);
 
 const business: SampleBusiness = {
   name: "Ridgeline Builders",
@@ -106,7 +105,8 @@ async function simulatedZoho() {
     },
     credentials: memoryCredentials(sim.credentials(token)),
     logger: noopLogger,
-    now: () => NOW,
+    // The wall clock: seeding stamps records with it (a simulator has no clock of its own).
+    now: () => new Date(),
   };
   const save = async (state: JsonObject) => {
     expect(await store.save(target, state, store.state ? String(store.version) : null)).toBe(true);
@@ -188,7 +188,9 @@ describe("zoho_crm seed: scenarios", () => {
     const deal = records(build("zoho_crm.deals_pipeline", { count: 1 })).find(
       (r) => r.kind === "Deals",
     );
-    expect(String((deal?.data as { Deal_Name: string }).Deal_Name)).toMatch(/ MZ-SEED-4f2a-\d{4}$/);
+    expect(String(((deal as SeedRecord).data as { Deal_Name: string }).Deal_Name)).toMatch(
+      / MZ-SEED-4f2a-\d{4}$/,
+    );
     const kinds = zohoCrmSeedDriver.kinds;
     expect(kinds.Deals?.safeParse({ Deal_Name: "X", Stage: "Qualification" }).success).toBe(true);
     expect(kinds.Deals?.safeParse({ Deal_Name: "X" }).success).toBe(false);
@@ -263,7 +265,8 @@ describe("zoho_crm seed: the simulated Zoho (Lane B)", () => {
     // A set seeded after the first pass is what the next pass reads.
     await z.seedIn(records(build("zoho_crm.leads", { count: 2 }, 2), "bbbb"));
     const second = await syncAll(z, first.cursor);
-    const added = second.records.filter((r) => r.entityType === "Leads");
+    // The pass reads a minute back, so it may list the first set again (the same versions).
+    const added = second.records.filter((r) => company(r).includes("MZ-SEED-bbbb-"));
     expect(added).toHaveLength(2);
     expect(added.every((r) => company(r).includes("MZ-SEED-bbbb-"))).toBe(true);
   });
@@ -337,6 +340,7 @@ describe("zoho_crm seed: the simulated Zoho (Lane B)", () => {
     const forged = memoryCredentials({
       ...stored,
       accessToken: `${String(stored.accessToken).slice(0, -4)}0000`,
+      refreshToken: `${String(stored.accessToken).slice(0, -4)}0000`,
     } as JsonObject);
     await expect(
       runReadTool(
@@ -365,7 +369,7 @@ describe("zoho_crm seed: the simulated Zoho (Lane B)", () => {
     expect((out.output as { records: unknown[] }).records).toHaveLength(1);
     const after = (await expired.get()) as { accessToken: string; expiresAt: string };
     expect(after.accessToken).toBe(stored.accessToken);
-    expect(Date.parse(after.expiresAt)).toBeGreaterThan(NOW.getTime());
+    expect(Date.parse(after.expiresAt)).toBeGreaterThan(Date.now());
   });
 });
 

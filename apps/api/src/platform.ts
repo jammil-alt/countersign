@@ -384,12 +384,16 @@ export function deploymentConnectors(
       store: env.SITE_CONTENT ? new R2ObjectStore(env.SITE_CONTENT) : null,
       indexNowKey: env.INDEXNOW_KEY ?? null,
     }),
-    createZohoCrmConnector(
-      zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {},
-    ),
-    createPodioConnector(
-      podioReady ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET } : {},
-    ),
+    createZohoCrmConnector({
+      ...(zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
+    createPodioConnector({
+      ...(podioReady
+        ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // Texts and WhatsApp: registered everywhere; a client gets a connection only when the
     // operator makes its subaccount, which needs TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
     createTwilioConnector(),

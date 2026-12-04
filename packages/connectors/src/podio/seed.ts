@@ -18,6 +18,7 @@ import { z } from "zod";
 import { formDecode, parseUrl } from "../http";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
@@ -409,7 +410,7 @@ const simulator: Simulator = {
 
   handle(state, req: SimulatedRequest): SimulatedAnswer {
     const u = parseUrl(req.url);
-    if (!u || u.origin !== "https://api.podio.com") return notFound(req.url);
+    if (u?.origin !== "https://api.podio.com") return notFound(req.url);
     const method = req.method;
     const p = u.pathname;
 
@@ -428,7 +429,6 @@ const simulator: Simulator = {
     }
     const s = state as unknown as PodioState;
     const json = <T>(): T => JSON.parse(req.body ?? "{}") as T;
-    const q = formDecode((req.url.split("?")[1] ?? "").split("#")[0] ?? "");
 
     if (p === "/org/" && method === "GET") {
       return answer(200, [
@@ -577,7 +577,10 @@ const simulator: Simulator = {
   remove(state, made) {
     const s = clone(state);
     // One already gone is as removed as it gets. Its comments go with it.
-    const outcomes: SeedOutcome[] = made.map((m) => {
+    const outcomes: SeedOutcome[] = made.map((m): SeedOutcome => {
+      const item = s.items.find((i) => String(i.item_id) === m.id);
+      // Only an item that still carries the set's reference is ours to take out.
+      if (item && m.reference && !hasSeedReference(item, m.reference)) return "left";
       s.items = s.items.filter((i) => String(i.item_id) !== m.id);
       s.comments = s.comments.filter((c) => String(c.item_id) !== m.id);
       return "removed";

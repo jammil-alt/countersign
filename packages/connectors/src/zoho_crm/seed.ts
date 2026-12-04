@@ -21,6 +21,7 @@ import { z } from "zod";
 import { formDecode, parseUrl } from "../http";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
@@ -593,7 +594,7 @@ const simulator: Simulator = {
     // POST /{module}: create.
     if (parts.length === 1 && method === "POST") {
       const row = (JSON.parse(req.body ?? "{}") as { data?: Record<string, unknown>[] }).data?.[0];
-      if (!row || !row[MANDATORY[module]]) {
+      if (!row?.[MANDATORY[module]]) {
         return refused("MANDATORY_NOT_FOUND", "required field not found", MANDATORY[module]);
       }
       const w = clone(state);
@@ -725,11 +726,13 @@ const simulator: Simulator = {
     const s = clone(state);
     // As Zoho does: a deleted record goes to the recycle bin, which the deleted list reads, and
     // its notes go with it. One already gone is as removed as it gets.
-    const outcomes: SeedOutcome[] = madeIds.map((m) => {
+    const outcomes: SeedOutcome[] = madeIds.map((m): SeedOutcome => {
       const module = m.kind as ZohoSyncedModule;
       const list = s.records[module];
       const at = list?.findIndex((r) => r.id === m.id) ?? -1;
       if (list && at >= 0) {
+        // Only a record that still carries the set's reference is ours to take out.
+        if (m.reference && !hasSeedReference(list[at], m.reference)) return "left";
         list.splice(at, 1);
         s.deleted[module].push({ id: m.id, deleted_time: stamp(s, new Date()) });
         s.notes = s.notes.filter((n) => n.recordId !== m.id);
