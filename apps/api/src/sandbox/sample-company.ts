@@ -179,7 +179,7 @@ export interface PersonSpec {
   roles: string[];
 }
 
-const EMPLOYEES: PersonSpec[] = [
+export const EMPLOYEES: PersonSpec[] = [
   {
     key: "dana",
     name: "Dana Whitfield",

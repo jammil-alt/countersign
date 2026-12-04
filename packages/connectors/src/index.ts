@@ -21,6 +21,7 @@ export * from "./attachments";
 export * from "./attempts";
 // v0.12 bankfeed: bank and card feeds through Plaid (docs/plan.md §1.52).
 export * from "./bankfeed/index";
+export { bankfeedSeedDriver, createBankfeedSeedDriver } from "./bankfeed/seed";
 // §1.87: BILL (Bill.com), accounts payable.
 export * from "./billcom/index";
 // M45: Bing Webmaster Tools, read only (docs/plan.md §1.75).
@@ -85,6 +86,8 @@ export * from "./registry";
 export * from "./release-codes";
 export * from "./resend/index";
 export * from "./resend/webhook";
+// docs/test-data-plan.md: test data on staging (seed drivers, simulated connections).
+export * from "./seed";
 // v0.14 W4-C
 export * from "./slack/index";
 export * from "./slack/text";

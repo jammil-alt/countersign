@@ -187,6 +187,7 @@ import {
   secondFactorRoutes,
   setupLinkRoutes,
 } from "./routes/second-factor";
+import { seedingRoutesFor } from "./routes/seeding";
 // 2026-11-28: the connector self-test on the Sandbox client's live connections.
 import { selftestRouteHandlers } from "./routes/selftest";
 import { sessionRoutes } from "./routes/session";
@@ -443,6 +444,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   sandboxRoutesFor(app);
   // Owner, 2026-11-27: the Sandbox's sample company
   sampleCompanyRoutesFor(app);
+  // docs/test-data-plan.md: test data on staging
+  seedingRoutesFor(app);
   exportRoutes(app);
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   notifyRouteHandlers(app);

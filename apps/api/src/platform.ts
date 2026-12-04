@@ -73,10 +73,13 @@ import {
   // v0.14 W4-A
   createWhatsappMetaConnector,
   createZohoCrmConnector,
+  type FetchLike,
   plaidEnvironment,
   QBO_CONNECTOR_ID,
   QBO_SKILLS,
+  type QboFetch,
   R2ObjectStore,
+  type SeedDriver,
   TESTKIT_SAMPLE_RECORDS,
   TestkitBackend,
 } from "@countersign/connectors";
@@ -88,6 +91,8 @@ import { actionChannels } from "./channels/resolve";
 import type { Bindings } from "./env";
 import { DEPLOYMENT_PACKS, packToolSource, type RegisteredPack } from "./packs";
 import { type RecordCatalog, recordCatalog } from "./records/registry";
+import { SEED_DRIVERS, seedDriversFor } from "./seeding/drivers";
+import { testDataFetch } from "./seeding/simulated";
 
 export interface Platform {
   connectors: ConnectorRegistry;
@@ -100,6 +105,8 @@ export interface Platform {
   records: RecordCatalog;
   /** What publishing and validation need: tools, skills, event types. */
   ctx: RegistryContext;
+  /** docs/test-data-plan.md: the connectors' seed drivers (used only where test data is on). */
+  seedDrivers: readonly SeedDriver[];
 }
 
 export interface PlatformOptions {
@@ -107,6 +114,8 @@ export interface PlatformOptions {
   skills?: readonly SkillDefinition[];
   // P-1: default every pack the deployment registers (packs.ts).
   packs?: readonly RegisteredPack[];
+  /** docs/test-data-plan.md: default none. */
+  seedDrivers?: readonly SeedDriver[];
 }
 
 export function createPlatform(options: PlatformOptions = {}): Platform {
@@ -164,6 +173,7 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
   for (const p of packs) events.registerPack(p.manifest.id, p.manifest.events);
   return {
     connectors,
+    seedDrivers: options.seedDrivers ?? [],
     tools,
     catalog,
     events,
@@ -258,11 +268,15 @@ type OAuthEnvKey =
   | "BILL_ENV";
 
 export function platformFor(
-  env: Pick<Bindings, "ENVIRONMENT" | OAuthEnvKey | "BROWSER">,
+  env: Pick<Bindings, "ENVIRONMENT" | OAuthEnvKey | "BROWSER" | "TEST_DATA" | "ARTIFACTS">,
 ): Platform {
   const production = isProductionEnv(env);
+  // docs/test-data-plan.md: where test data is on, connectors with a simulator answer simulated
+  // connections' calls from it; undefined everywhere else (production always).
+  const simulated = testDataFetch(env, SEED_DRIVERS);
   const key = [
     production ? "production" : "other",
+    simulated ? "test-data" : "-",
     env.BROWSER ? "browser" : "-",
     env.OAUTH_STATE_SECRET ? "state" : "-",
     env.ZOHO_CLIENT_ID ?? "-",
@@ -307,9 +321,13 @@ export function platformFor(
     billcomEnvironment(env.BILL_ENV),
   ].join(":");
   if (cached?.key !== key) {
+    const connectors = deploymentConnectors(env, production, simulated);
     cached = {
       key,
-      platform: createPlatform({ connectors: deploymentConnectors(env, production) }),
+      platform: createPlatform({
+        connectors,
+        seedDrivers: simulated ? seedDriversFor(connectors) : [],
+      }),
     };
   }
   return cached.platform;
@@ -325,6 +343,8 @@ export function platformFor(
 export function deploymentConnectors(
   env: Pick<Bindings, OAuthEnvKey | "BROWSER">,
   production: boolean,
+  // docs/test-data-plan.md: given only where test data is on, to the connectors with a simulator.
+  simulated?: FetchLike,
 ): Connector[] {
   const zohoReady = Boolean(env.ZOHO_CLIENT_ID && env.ZOHO_CLIENT_SECRET && env.OAUTH_STATE_SECRET);
   const podioReady = Boolean(
@@ -353,6 +373,9 @@ export function deploymentConnectors(
       ...(qboReady ? { clientId: env.QBO_CLIENT_ID, clientSecret: env.QBO_CLIENT_SECRET } : {}),
       environment: qboEnvironment(env),
       webhookVerifier: env.QBO_WEBHOOK_VERIFIER,
+      // Test data (docs/test-data-plan.md): a simulated connection's calls are answered by the
+      // simulator and every other call goes out as before; undefined where test data is off.
+      ...(simulated ? { fetch: simulated as unknown as QboFetch } : {}),
     }),
     createWebhookConnector(),
     // M46: guides on a client's own site (docs/plan.md §1.76): registered everywhere; it writes
@@ -450,6 +473,7 @@ export function deploymentConnectors(
     createBankfeedConnector({
       ...(plaidReady ? { clientId: env.PLAID_CLIENT_ID, secret: env.PLAID_SECRET } : {}),
       environment: plaidEnvironment(env.PLAID_ENV),
+      ...(simulated ? { fetch: simulated } : {}),
     }),
     // Website logins (docs/plan.md §1.26): registered everywhere, so sites can be offered and
     // built with; agents sign in only where Browser Run is bound (BROWSER).

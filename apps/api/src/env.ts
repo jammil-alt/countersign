@@ -221,6 +221,12 @@ export interface Vars {
    * hand or by the config PR that switches production on, never in wrangler.jsonc by default.
    */
   AGENT_FLOW_LOCK?: string;
+  /**
+   * docs/test-data-plan.md: `on` turns on test data (seed sets and simulated connections) in
+   * sandbox clients. Set in wrangler.jsonc for development and staging only; refused in production
+   * whatever it says.
+   */
+  TEST_DATA?: string;
   // §1.77: our LinkedIn app (Community Management API); unset: LinkedIn is "not available yet".
   LINKEDIN_CLIENT_ID?: string;
   LINKEDIN_CLIENT_SECRET?: string;
