@@ -158,6 +158,7 @@ describe.skipIf(!h)("agent export", () => {
       const file = read.file;
       if (!file) throw new Error("no file");
       expect(file.source.environment).toBe("staging");
+      expect(file.sourceCommit).toBe("abc1234def");
       expect(file.needs.release).toBe("abc1234def");
       expect(file.agents[0]?.agentId).toBe(id);
       // Hashes match the stored versions and the bundles as exported.

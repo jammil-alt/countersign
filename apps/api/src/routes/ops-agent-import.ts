@@ -83,6 +83,7 @@ import {
   mountLong,
   notFound,
 } from "../http";
+import { deployedSha } from "../ready";
 import { assertLoopTestsPass, isLoopSkill } from "../testbench/gate";
 import { versionSummary } from "./mappers";
 import { labels } from "./ops-lineage";
@@ -136,6 +137,25 @@ export const refuse = (
     { refusals: named },
   );
 };
+
+/**
+ * The one extra refusal when the file came from another commit than this Worker runs: the missing
+ * pieces are likely code the other side has and this one doesn't yet.
+ * DECISION: no GitHub call; the compare link lists the PRs between the two commits (deploy lanes
+ * plan §1). Both commits must be known and differ; otherwise there is nothing to add.
+ */
+export function deployFirstRefusal(
+  fileCommit: string | undefined,
+  hereCommit: string | null,
+): ImportRefusal | null {
+  if (!fileCommit || !hereCommit || fileCommit === hereCommit) return null;
+  const x = hereCommit.slice(0, 7);
+  const y = fileCommit.slice(0, 7);
+  return {
+    code: "deploy_first",
+    message: `This environment runs ${x}, the file came from ${y}. Deploy this environment first, then bring the agent in again. What changed between them: https://github.com/jammil-alt/countersign/compare/${x}...${y}`,
+  };
+}
 
 /** The import's handler context, inside the one transaction its writes happen in. */
 type Ctx = LongHandlerCtx<typeof routes.opsAgentImport> & { tx: Tx };
@@ -750,7 +770,12 @@ async function importFile(ctx: Ctx, raw: unknown) {
       ...p.entry,
       bundle: ownStepSkillsFirst(p.entry.bundle, p.entry.agentId, p.entry.templateId),
     };
-  refusals.push(...checkNeeds(needsOf(ctx, file), environmentHas(ctx)));
+  const needsRefusals = checkNeeds(needsOf(ctx, file), environmentHas(ctx));
+  refusals.push(...needsRefusals);
+  if (needsRefusals.length > 0) {
+    const deploy = deployFirstRefusal(file.sourceCommit, deployedSha(services.env.DEPLOYED_SHA));
+    if (deploy) refusals.push(deploy);
+  }
   if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Skills first: the bundles are renumbered with this environment's versions.

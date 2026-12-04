@@ -154,6 +154,11 @@ export const AgentCopyFile = z.strictObject({
   client: CopyClient.optional(),
   /** Cases run-made on the agents (E6); optional so older files read. */
   testCases: z.array(CopyTestCase).max(500).optional(),
+  /** The commit the exporting Worker ran (its `DEPLOYED_SHA`); optional so older files read. */
+  sourceCommit: z
+    .string()
+    .regex(/^[0-9a-f]{7,40}$/)
+    .optional(),
 });
 export type AgentCopyFile = z.infer<typeof AgentCopyFile>;
 
