@@ -939,8 +939,6 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Seeding: richer simulators** (2026-12-04, #1022, #1023): HubSpot deal-to-company
   associations, Odoo stock quantities, new spreadsheets or workbooks, recurring events; BILL
   payments checked to name a bill in the set.
-- **Seeding: a back office panel** (2026-12-04): sets per client and a cleanup button; the MCP
-  tools cover it for now.
 
 ## 18. Docs housekeeping
 
