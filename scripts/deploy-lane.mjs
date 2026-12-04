@@ -16,7 +16,28 @@ import { pathToFileURL } from "node:url";
 // errs towards careful.
 export const CAREFUL = [
   [/^packages\/db\/migrations\//, "a migration"],
-  [/^packages\/db\/src\/(client|rls|scope|lockdown)[^/]*$/, "tenant isolation"],
+  // DECISION: RLS and withTenant live in client.ts (the app.tenant_ids settings), schema.ts (the
+  // policies' tables) and lockdown.ts; operators.ts holds who may reach which client.
+  [/^packages\/db\/src\/(client|lockdown|schema|operators)\.ts$/, "tenant isolation"],
+  [/^apps\/api\/src\/(http|audit)\.ts$/, "the route wrapper and the audit log"],
+  [
+    /^packages\/connectors\/src\/(tenant-keys|permissions)\.ts$/,
+    "a client's keys and connection permissions",
+  ],
+  [/^packages\/connectors\/src\/oauth\//, "connection sign-in"],
+  [/^packages\/agents\/src\/registry\/grants\.ts$/, "agent grants"],
+  [/^packages\/agents\/src\/runtime\/record-grants\.ts$/, "record grants"],
+  [/^apps\/browser\//, "the browser service"],
+  [/^apps\/api\/src\/browser\/sites\.ts$/, "the browser sites list"],
+  [/^packages\/connectors\/src\/browser\/session\.ts$/, "browser sign-in"],
+  [/^apps\/api\/src\/lockdown\//, "lockdown"],
+  [
+    /^apps\/api\/src\/mcp\/(hipaa|authorization-server|approval)\.ts$/,
+    "the MCP sign-in and approval",
+  ],
+  [/^apps\/api\/src\/routes\/session\.ts$/, "sessions"],
+  [/^apps\/api\/src\/mobile\/phone-session\.ts$/, "phone sessions"],
+  [/^scripts\/setup-postgres\.sh$/, "the database roles"],
   [/^packages\/auth\//, "sign-in and sessions"],
   [/^apps\/mfa\//, "the code service"],
   [/^apps\/api\/src\/(auth|secrets)(\.ts|\/)/, "sign-in or secrets"],

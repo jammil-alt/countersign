@@ -110,12 +110,15 @@ jobs:
           if [ "${RAISE:-auto}" = careful ]; then
             publish careful "Raised by hand: the run was started with lane careful."
           fi
-          prod=$(timeout 30 curl -fsS https://app.mezonas.com/api/ready | jq -r '.sha // empty') || prod=""
+          # No -f: /api/ready answers 503 when its database check fails, sha still in the body. A
+          # body without a sha of the right shape is careful, below.
+          prod=$(timeout 30 curl -sS https://app.mezonas.com/api/ready | jq -r '.sha // empty') || prod=""
           if ! [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]]; then
             publish careful "Production's commit could not be read from /api/ready."
           fi
+          echo "prod=$prod" >> "$GITHUB_OUTPUT"
           cmp=$(timeout 60 gh api "repos/$REPO/compare/$prod...$sha" \
-            --jq '{status, files: [.files[] | {filename, additions, deletions}]}') ||
+            --jq '{status, files: [.files[] | {filename, additions, deletions}], commits: [.commits[] | {sha, parents: [.parents[].sha]}]}') ||
             publish careful "The comparison of production's ${prod:0:7} with ${sha:0:7} could not be read."
           status=$(jq -r .status <<<"$cmp")
           if [ "$status" != ahead ] && [ "$status" != identical ]; then
@@ -133,17 +136,18 @@ jobs:
           esac
 
       # A hotfix skips the tests and the screen sweep when main's own CI passed them: the same rule
-      # as staging's `look` below, for the commit being deployed. That commit must be a merge commit
-      # whose second parent (the pull request's head) has successful `checks / check` and
-      # `checks / sweep`. Only the tip's pull request is looked at, not every commit since
-      # production's: each of those was on staging, and the lane limits what a hotfix can change.
-      # Never fails: on any error the tests run.
+      # as staging's `look` below, for every commit between production's and this one (the
+      # compare's commit list). Each must be a merge commit with two parents whose second parent
+      # (the pull request's head) has successful `checks / check` and `checks / sweep`. A direct
+      # push, a squash or rebase merge, a list the API cut short, or any check that isn't a
+      # success runs the full checks. Never fails: on any error the tests run.
       - id: hotfix
         if: (github.event.inputs.target || (startsWith(github.ref, 'refs/tags/v') && 'production' || 'staging')) == 'production' && steps.lane.outputs.lane == 'hotfix'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          PROD: ${{ steps.lane.outputs.prod }}
         run: |
           set -euo pipefail
           decide() {
@@ -154,22 +158,30 @@ jobs:
           }
           full="The full checks run (tests and screen sweep)"
           sha=$(git rev-parse 'HEAD^{commit}')
-          parents=$(timeout 60 gh api "repos/$REPO/commits/$sha" --jq '[.parents[].sha] | join(" ")') ||
-            decide false "$full: the commit's parents could not be read."
-          read -r first second extra <<<"$parents" || true
-          if [ -z "${second:-}" ] || [ -n "${extra:-}" ]; then
-            decide false "$full: $sha is not a merge commit with two parents (a direct push, or a squash or rebase merge)."
+          list=$(timeout 60 gh api "repos/$REPO/compare/$PROD...$sha" \
+            --jq 'if .total_commits == (.commits | length) then .commits[] | [.sha, (.parents | map(.sha) | join(","))] | @tsv else "INCOMPLETE" end') ||
+            decide false "$full: the commits since production's $PROD could not be read."
+          if [ -z "$list" ] || [ "$list" = INCOMPLETE ]; then
+            decide false "$full: the commit list since production's $PROD is empty or too long to trust."
           fi
-          for name in "checks / check" "checks / sweep"; do
-            conclusion=$(timeout 60 gh api -X GET "repos/$REPO/commits/$second/check-runs" \
-              -f check_name="$name" -f filter=latest \
-              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last | (.conclusion // .status // "missing")') ||
-              decide false "$full: the check runs of the pull request's head $second could not be read."
-            if [ "$conclusion" != success ]; then
-              decide false "$full: CI's \`$name\` on the pull request's head $second is ${conclusion:-missing}, not success."
+          heads=""
+          while IFS=$'\t' read -r commit parents; do
+            IFS=, read -r first second extra <<<"$parents" || true
+            if [ -z "${second:-}" ] || [ -n "${extra:-}" ]; then
+              decide false "$full: $commit is not a merge commit with two parents (a direct push, or a squash or rebase merge)."
             fi
-          done
-          decide true "Hotfix: tests and screen sweep skipped, the merged pull request's CI passed \`checks / check\` and \`checks / sweep\` on its head $second. Staging's smoke test and the approval still apply."
+            for name in "checks / check" "checks / sweep"; do
+              conclusion=$(timeout 60 gh api -X GET "repos/$REPO/commits/$second/check-runs" \
+                -f check_name="$name" -f filter=latest \
+                --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.started_at) | last | (.conclusion // .status // "missing")') ||
+                decide false "$full: the check runs of $commit's pull request head $second could not be read."
+              if [ "$conclusion" != success ]; then
+                decide false "$full: CI's \`$name\` on the pull request head $second (merged as $commit) is ${conclusion:-missing}, not success."
+              fi
+            done
+            heads="$heads ${second:0:7}"
+          done <<<"$list"
+          decide true "Hotfix: tests and screen sweep skipped. Every commit since production's was a merge whose pull request's CI passed \`checks / check\` and \`checks / sweep\` (heads:$heads). Staging's smoke test and the approval still apply."
 
       - id: look
         continue-on-error: true
