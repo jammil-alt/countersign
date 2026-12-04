@@ -104,6 +104,8 @@ describe("resolving", () => {
   it("says one of a thing in the singular, and stored amounts with two places", () => {
     expect(renderSummary("Found {{bills.length}} bills", { bills: [1] })).toBe("Found 1 bill");
     expect(renderSummary("Found {{bills.length}} bills", { bills: [1, 2] })).toBe("Found 2 bills");
+    expect(renderSummary("Found {{n}} matches", { n: 1 })).toBe("Found 1 match");
+    expect(renderSummary("{{n}} boxes and addresses", { n: 1 })).toBe("1 box and addresses");
     expect(renderSummary("Looked at {{count}} recent runs", { count: 1 })).toBe(
       "Looked at 1 recent run",
     );

@@ -320,6 +320,8 @@ function singular(word: string): string | null {
   if (NOT_PLURAL.has(lower)) return null;
   if (lower.length < 3 || !lower.endsWith("s") || /(ss|us|is)$/.test(lower)) return null;
   if (lower.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  // "matches", "boxes", "addresses": the plural adds "es", not "s".
+  if (/(ch|sh|x|ss)es$/.test(lower)) return word.slice(0, -2);
   return word.slice(0, -1);
 }
 
