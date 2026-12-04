@@ -37,7 +37,13 @@ import { lineArithmetic } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { ChargeKind } from "../catalog/charges";
-import { notComparable, parseLine, parseNormalized, scorePair } from "../catalog/keys";
+import {
+  notComparable,
+  parseLine,
+  parseNormalized,
+  parseWithVendorSku,
+  scorePair,
+} from "../catalog/keys";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import type { Attributes } from "../catalog/parsers";
 import {
@@ -437,7 +443,7 @@ export async function lookupBySku(
   const known: KnownLine[] = [];
   for (const l of doc.lines) {
     const normalized = normalize(l.rawDescription, { abbreviations });
-    const parsed = parseNormalized(normalized);
+    const parsed = parseWithVendorSku(normalized, l.sku);
     // A special-order or short code is no SKU (`identifyingSku`): the line's words decide it.
     const sku = identifyingSku(cleanSku(l.sku), l.lineNo);
     const taughtSku = sku ? null : taughtCode(l.sku, l.lineNo);
@@ -954,7 +960,7 @@ async function register(tx: Tx, input: RegisterInput): Promise<RegisterResult> {
     if (d.decision === "matched" && d.method !== "human" && d.catalogItemId) {
       const item = await liveItem(tx, tenantId, d.catalogItemId);
       if (item && (await settledBySku()).get(line.lineNo) !== item.id) {
-        const rules = parseNormalized(normalized);
+        const rules = parseWithVendorSku(normalized, line.sku);
         const read = withModelReading(
           { description: normalized, category: rules.category, attributes: rules.attributes },
           d.attributes ?? undefined,

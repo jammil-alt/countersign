@@ -212,6 +212,8 @@ describe.skipIf(!online)("the Purchasing area's match profiles", () => {
       unsure: false,
     });
     expect(await vi({ vendorId: northline, sku: "BB34-56" })).toMatchObject({ matched: null });
+    // The same SKU punctuated another way (staging, 2026-12-04: BCSKN30 for BCS-KN30).
+    expect(await vi({ vendorId: northline, sku: "BB 3455" })).toMatchObject({ matched: viBaltic });
     // A line as an invoice is read hands its code on as `vendorSku` (staging, 2026-11-28).
     expect(await vi({ vendorId: northline, vendorSku: "BB34-55" })).toMatchObject({
       matched: viBaltic,
