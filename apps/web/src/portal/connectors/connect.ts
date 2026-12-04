@@ -37,10 +37,17 @@ export function afterConnectPath(connector: string): string {
   return connector ? PORTAL_PATHS.connector(connector, agentId) : PORTAL_PATHS.connectors;
 }
 
+/**
+ * Which connection a sign-in is for, where a tool has several (B-5): `add` a new one ("Connect
+ * another"), or sign in again to one `connection`. Left out: the newest, as before.
+ */
+export type ConnectTarget = { add: true } | { connection: string };
+
 export async function startConnect(
   api: ApiClient,
   connector: string,
   forAgent?: string | null,
+  target?: ConnectTarget,
 ): Promise<void> {
   rememberFor(connector, forAgent);
   // v0.14 W4-A: Meta's Embedded Signup runs on a page of its own (Meta's SDK is allowed only
@@ -49,7 +56,17 @@ export async function startConnect(
     window.location.assign(WHATSAPP_META_SIGNUP_PATH);
     return;
   }
-  const res = await api.call(apiRoutes.portalAuthorize, { params: { connector } });
+  // Without it, "Connect another" signed in again to the newest connection (owner, 2026-12-04:
+  // Plaid's Connect another reopened the Sandbox's simulated bank instead of a new one).
+  const query = target
+    ? "add" in target
+      ? { add: "1" as const }
+      : { connection: target.connection }
+    : undefined;
+  const res = await api.call(apiRoutes.portalAuthorize, {
+    params: { connector },
+    ...(query ? { query } : {}),
+  });
   // An OAuth connector answers where the provider's sign-in starts.
   if (res.redirectUrl) window.location.assign(res.redirectUrl);
   // v0.12 bankfeed: Plaid Link opens here; its result goes to the callback.
