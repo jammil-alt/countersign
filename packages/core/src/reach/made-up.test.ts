@@ -3,14 +3,18 @@ import {
   isMadeUpAddress,
   isMadeUpEmail,
   isMadeUpPhone,
+  onlyTestRecipients,
   readSandboxDelivery,
   readTestPeople,
   redirectedSubject,
   redirectedText,
   sandboxRedirect,
+  TestPersonPick,
   testPersonAddress,
   testPersonSubject,
   testPersonText,
+  testReachOf,
+  testRunTarget,
 } from "./made-up";
 
 describe("the test person (owner, 2026-11-27)", () => {
@@ -177,5 +181,120 @@ describe("the Sandbox's delivery", () => {
     expect(redirectedText("Can you confirm?", "Dana Whitfield")).toBe(
       "For Dana Whitfield: Can you confirm?",
     );
+  });
+});
+
+// Owner, 2026-12-04: AS8 extended: every client's test run, both environments, calls included.
+describe("a test run's test people (owner, 2026-12-04)", () => {
+  const DANA = "dana@ridgeline.co";
+  const SAM = "+15125557788";
+  const listed = {
+    by: "u-1",
+    email: null,
+    phone: null,
+    standIn: false,
+    people: [
+      { personId: "c-1", name: "Dana", email: DANA, phone: null, external: true },
+      {
+        personId: null,
+        name: "Me",
+        email: "me@realmail.co",
+        phone: "+15125551234",
+        external: false,
+      },
+    ],
+  };
+
+  it("keeps the named people and the one-off testers on the run's trigger", () => {
+    expect(readTestPeople({ testPeople: listed })).toEqual(listed);
+    // A row from before 2026-12-04: the operator stands in.
+    expect(readTestPeople({ testPeople: { by: "u-1", email: null, phone: null } })).toEqual({
+      by: "u-1",
+      email: null,
+      phone: null,
+    });
+  });
+
+  it("sends to a test person, in any client", () => {
+    const reach = testReachOf({}, false, listed);
+    expect(onlyTestRecipients(reach, [{ channel: "email", to: "Dana@Ridgeline.co" }])).toBe(true);
+    expect(onlyTestRecipients(reach, [{ channel: "sms", to: "+1 (512) 555-1234" }])).toBe(true);
+    expect(onlyTestRecipients(reach, [{ channel: "email", to: "pat@ridgeline.co" }])).toBe(false);
+  });
+
+  it("holds a mixed recipient list whole, and a send that names nobody", () => {
+    const reach = testReachOf({}, false, listed);
+    expect(
+      onlyTestRecipients(reach, [
+        { channel: "email", to: DANA },
+        { channel: "email", to: "pat@ridgeline.co" },
+      ]),
+    ).toBe(false);
+    expect(onlyTestRecipients(reach, [])).toBe(false);
+  });
+
+  it("holds a call to anyone but a test person, and places one to a test person", () => {
+    const reach = testReachOf({}, false, listed);
+    expect(onlyTestRecipients(reach, [{ channel: "voice", to: SAM }])).toBe(false);
+    expect(onlyTestRecipients(reach, [{ channel: "voice", to: "+15125551234" }])).toBe(true);
+  });
+
+  it("counts a one-off tester only for the run that names them", () => {
+    const other = { by: "u-1", email: null, phone: null, standIn: false, people: [] };
+    const mine = testReachOf({}, false, listed);
+    const theirs = testReachOf({}, false, other);
+    expect(onlyTestRecipients(mine, [{ channel: "email", to: "me@realmail.co" }])).toBe(true);
+    expect(onlyTestRecipients(theirs, [{ channel: "email", to: "me@realmail.co" }])).toBe(false);
+  });
+
+  it("counts the stand-in and the personas in the Sandbox only", () => {
+    const askMe = { by: "u-1", email: "me@realmail.co", phone: null };
+    const persona = { channel: "email" as const, to: "pat@example.com" };
+    expect(onlyTestRecipients(testReachOf({}, true, askMe), [persona])).toBe(true);
+    expect(
+      onlyTestRecipients(testReachOf({}, true, askMe), [
+        { channel: "email", to: "me@realmail.co" },
+      ]),
+    ).toBe(true);
+    expect(onlyTestRecipients(testReachOf({}, false, askMe), [persona])).toBe(false);
+    expect(
+      onlyTestRecipients(testReachOf({}, false, askMe), [
+        { channel: "email", to: "me@realmail.co" },
+      ]),
+    ).toBe(false);
+  });
+
+  it("sends a Contact step's message to a test person as addressed, else to the stand-in, else holds it", () => {
+    const dana = { id: "c-1", name: "Dana", address: DANA };
+    const pat = { id: "c-2", name: "Pat", address: "pat@ridgeline.co" };
+    const base = { settings: {}, channel: "email" as const };
+    expect(testRunTarget({ ...base, sandbox: false, people: listed, who: dana })).toEqual({
+      kind: "as_is",
+      to: DANA,
+    });
+    expect(testRunTarget({ ...base, sandbox: false, people: listed, who: pat })).toEqual({
+      kind: "held",
+      reason: "held: Pat isn't one of this test's people",
+    });
+    const askMe = { by: "u-1", email: "me@realmail.co", phone: null };
+    expect(testRunTarget({ ...base, sandbox: true, people: askMe, who: pat })).toEqual({
+      kind: "stand_in",
+      to: "me@realmail.co",
+    });
+    // The Sandbox's personas keep working without the stand-in.
+    const persona = { id: "c-3", name: "Lee", address: "lee@example.com" };
+    expect(testRunTarget({ ...base, sandbox: true, people: listed, who: persona })).toEqual({
+      kind: "as_is",
+      to: "lee@example.com",
+    });
+    expect(testRunTarget({ ...base, sandbox: false, people: listed, who: persona }).kind).toBe(
+      "held",
+    );
+  });
+
+  it("refuses a one-off tester with no address", () => {
+    expect(TestPersonPick.safeParse({ name: "Me" }).success).toBe(false);
+    expect(TestPersonPick.safeParse({ email: "me@realmail.co" }).success).toBe(true);
+    expect(TestPersonPick.safeParse({ personId: "c-1", confirmExternal: true }).success).toBe(true);
   });
 });

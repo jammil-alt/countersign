@@ -129,14 +129,193 @@ export function redirectedText(text: string, name: string): string {
 // their phone from the Sandbox contact with that email); the Sandbox's `sandboxDelivery` setting,
 // when set, overrides where the messages go. Kept on the run's trigger (`trigger.testPeople`).
 
-/** Who stands in for everyone in a Sandbox test run: the operator who started it, and where. */
+// Owner, 2026-12-04 (docs/environment-link-plan.md, item 7): any client's test run, on staging
+// and production, may also name its test people: people from the client's list, or one-off
+// testers for that run only (kept here, never saved to the client's people). An email, text or
+// call of the run goes out only when code finds, as it is sent, that every recipient is one of
+// them; any other recipient is held and shown. In the Sandbox, its personas (made-up addresses,
+// which its sealed delivery keeps or sends to its delivery address) count as test people too.
+
+/** Most test people one run may name. */
+export const TEST_PEOPLE_MAX = 20;
+
+/** One of a test run's test people: a person from the client's list, or a one-off tester. */
+export const TestPerson = z.object({
+  /** The client's contact; null: a one-off tester, kept on this run's record only. */
+  personId: z.string().nullable(),
+  name: z.string().max(200),
+  email: z.email().max(254).nullable(),
+  phone: E164.nullable(),
+  /** Not the client's own team or ours: added only with the operator's explicit tick. */
+  external: z.boolean(),
+});
+export type TestPerson = z.infer<typeof TestPerson>;
+
+/** Who a test run may reach: the operator standing in for everyone ("Ask me"), and its people. */
 export const TestPeople = z.object({
   /** The operator's user id: their Your call gets the run's approvals and decisions. */
   by: z.string().min(1),
+  /** The stand-in's address and number ("Ask me", the Sandbox only); null when not asked. */
   email: z.email().max(254).nullable(),
   phone: E164.nullable(),
+  /** False: the operator doesn't stand in for everyone. Absent (rows before 2026-12-04): they do. */
+  standIn: z.boolean().optional(),
+  /** The run's named test people (owner, 2026-12-04). */
+  people: z.array(TestPerson).max(TEST_PEOPLE_MAX).optional(),
 });
 export type TestPeople = z.infer<typeof TestPeople>;
+
+/**
+ * A test person as Try it and the MCP tools pick them: a person from the client's list by id, or a
+ * one-off tester for this run (a name, and an email or a phone). `confirmExternal` is the
+ * operator's tick for someone outside the client's team and ours ("Yes, send test messages to
+ * this person"); the API refuses an external pick without it.
+ */
+// DECISION: the tick is per person, so one tick never covers someone else picked with them.
+export const TestPersonPick = z.union([
+  z.strictObject({ personId: z.string().min(1).max(100), confirmExternal: z.boolean().optional() }),
+  z
+    .strictObject({
+      name: z.string().trim().min(1).max(200).optional(),
+      email: z.email().max(254).optional(),
+      phone: E164.optional(),
+      confirmExternal: z.boolean().optional(),
+    })
+    .refine((p) => p.email !== undefined || p.phone !== undefined, {
+      message: "give a one-off tester an email or a phone number",
+    }),
+]);
+export type TestPersonPick = z.infer<typeof TestPersonPick>;
+
+/** Who a test run may reach, as its page and the MCP run read show it before it starts. */
+export const MayReach = z.object({
+  /** The operator standing in for everyone ("Ask me", the Sandbox only); null when not. */
+  standIn: z.object({ email: z.string().nullable(), phone: z.string().nullable() }).nullable(),
+  people: z.array(TestPerson),
+  /** The Sandbox's personas count too. */
+  personas: z.boolean(),
+});
+export type MayReach = z.infer<typeof MayReach>;
+
+/** Who a test run with `people` may reach, in a client with `settings`. */
+export function mayReachOf(settings: unknown, sandbox: boolean, people: TestPeople): MayReach {
+  return {
+    standIn:
+      sandbox && hasStandIn(people)
+        ? {
+            email: testPersonAddress(settings, people, "email"),
+            phone: testPersonAddress(settings, people, "sms"),
+          }
+        : null,
+    people: people.people ?? [],
+    personas: sandbox,
+  };
+}
+
+/** Whether the operator who started the run stands in for everyone ("Ask me"). */
+export function hasStandIn(people: TestPeople): boolean {
+  return people.standIn !== false;
+}
+
+/** Where a test run may send, as `sandboxAddressKey`s; read as each message is sent. */
+export interface TestReach {
+  email: string[];
+  phone: string[];
+  /** The Sandbox: its personas (made-up addresses) count as test people. */
+  personas: boolean;
+}
+
+/**
+ * Every address and number a test run may send to: its named people's, and in the Sandbox its
+ * stand-in's (`testPersonAddress`) and its personas.
+ */
+// DECISION: the stand-in ("Ask me") counts only in the Sandbox, as before; named people count in
+// every client, on staging and production (owner, 2026-12-04).
+// DECISION: personas count only in a Sandbox run that has test people at all: a test run without
+// them still composes its messages and sends none (owner, 2026-11-27).
+export function testReachOf(settings: unknown, sandbox: boolean, people: TestPeople): TestReach {
+  const email = new Set<string>();
+  const phone = new Set<string>();
+  for (const p of people.people ?? []) {
+    if (p.email) email.add(sandboxAddressKey("email", p.email));
+    if (p.phone) phone.add(sandboxAddressKey("sms", p.phone));
+  }
+  if (sandbox && hasStandIn(people)) {
+    const e = testPersonAddress(settings, people, "email");
+    const n = testPersonAddress(settings, people, "sms");
+    if (e) email.add(sandboxAddressKey("email", e));
+    if (n) phone.add(sandboxAddressKey("sms", n));
+  }
+  email.delete("");
+  phone.delete("");
+  return { email: [...email], phone: [...phone], personas: sandbox };
+}
+
+/** Whether `address` on `channel` is a test person's (texts, WhatsApp and calls: the phone). */
+export function isTestRecipient(reach: TestReach, channel: ReachChannel, address: string): boolean {
+  const key = sandboxAddressKey(channel, address);
+  if (key === "") return false;
+  if ((channel === "email" ? reach.email : reach.phone).includes(key)) return true;
+  return reach.personas && isMadeUpAddress(channel, address);
+}
+
+/**
+ * AS8, extended (owner, 2026-12-04): whether a test run's send may go out: it names at least one
+ * recipient and every one of them is a test person. A mixed list is held whole.
+ */
+export function onlyTestRecipients(
+  reach: TestReach,
+  recipients: readonly { channel: ReachChannel; to: string }[],
+): boolean {
+  return recipients.length > 0 && recipients.every((r) => isTestRecipient(reach, r.channel, r.to));
+}
+
+/** Where a test run's message to a person on a channel goes. */
+export type TestRunTarget =
+  | { kind: "as_is"; to: string }
+  | { kind: "stand_in"; to: string }
+  | { kind: "held"; reason: string };
+
+/**
+ * A Contact step's message in a test run with people in it: to the person it names when they are
+ * one of the test people (or, in the Sandbox, a persona); else to the stand-in ("Ask me", the
+ * Sandbox only), whoever the step names; else held, with why.
+ */
+export function testRunTarget(input: {
+  sandbox: boolean;
+  settings: unknown;
+  people: TestPeople;
+  channel: ReachChannel;
+  who: { id: string; name: string; address: string | null };
+}): TestRunTarget {
+  const { people, channel, who } = input;
+  const reach = testReachOf(input.settings, input.sandbox, people);
+  const named = (people.people ?? []).some((p) => p.personId === who.id);
+  const own = who.address;
+  const listed =
+    !!own &&
+    (people.people ?? []).some((p) => {
+      const theirs = channel === "email" ? p.email : p.phone;
+      return !!theirs && sandboxAddressKey(channel, theirs) === sandboxAddressKey(channel, own);
+    });
+  if ((named || listed) && own) return { kind: "as_is", to: own };
+  if (input.sandbox && hasStandIn(people)) {
+    const to = testPersonAddress(input.settings, people, channel);
+    return to
+      ? { kind: "stand_in", to }
+      : {
+          kind: "held",
+          reason: `we have no ${channel === "email" ? "email address" : "phone number"} for you as the test person: set where test messages go on the Sandbox's Records page`,
+        };
+  }
+  if (own && reach.personas && isMadeUpAddress(channel, own)) return { kind: "as_is", to: own };
+  return {
+    kind: "held",
+    reason: named
+      ? `${who.name} has no ${channel === "email" ? "email address" : "phone number"} for this message`
+      : `held: ${who.name} isn't one of this test's people`,
+  };
+}
 
 /** The run trigger's key for the test person. */
 export const TEST_PEOPLE_TRIGGER = "testPeople";
