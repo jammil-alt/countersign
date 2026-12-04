@@ -86,14 +86,31 @@ export interface FakeOutlookCalendar {
   loseNextCreateAnswer(): void;
   /** Turns off our extended-property lookup, so only `transactionId` guards a retry. */
   hidePropertyLookups(): void;
+  /** The calendar as plain JSON (test data keeps it between calls), and back. */
+  snapshot(): FakeOutlookCalendarState;
+  restore(state: FakeOutlookCalendarState): void;
+}
+
+/** The calendar as test data keeps it. */
+export interface FakeOutlookCalendarState {
+  n: number;
+  events: FakeGraphEvent[];
+  notices: FakeGraphNotice[];
 }
 
 const ACCOUNT_DEFAULT = "pat.lee@shop.example";
 
+/** An organizer address that means whoever is signed in: a simulated event is its owner's own. */
+export const SIMULATED_ME = "@me";
+
+/** `simulated`: test data's simulated connection (its own token is its grant). */
 export function fakeOutlookCalendar(
   app: FakeMicrosoftApp = FAKE_OUTLOOK_CALENDAR,
+  options: { simulated?: boolean } = {},
 ): FakeOutlookCalendar {
-  const identity = fakeMicrosoftIdentity([CALENDARS_READWRITE], app);
+  const identity = fakeMicrosoftIdentity([CALENDARS_READWRITE], app, options.simulated === true);
+  // Whose calendar the call being answered is (for `SIMULATED_ME`).
+  let viewer = ACCOUNT_DEFAULT;
   const requests: FakeOutlookCalendar["requests"] = [];
   const events = new Map<string, FakeGraphEvent>();
   const notices: FakeGraphNotice[] = [];
@@ -149,7 +166,12 @@ export function fakeOutlookCalendar(
       location: { displayName: e.location },
       body: { contentType: "text", content: e.body },
       bodyPreview: e.body.slice(0, 255),
-      organizer: { emailAddress: e.organizer },
+      organizer: {
+        emailAddress: {
+          ...e.organizer,
+          address: e.organizer.address === SIMULATED_ME ? viewer : e.organizer.address,
+        },
+      },
       attendees: e.attendees.map((a) => ({
         type: a.type,
         status: { response: a.response, time: "0001-01-01T00:00:00Z" },
@@ -252,6 +274,7 @@ export function fakeOutlookCalendar(
   ): HttpResponseLike {
     const grant = identity.grantFor(headers);
     if (!grant) return unauthorized();
+    viewer = grant.address;
     if (!identity.hasScope(grant, CALENDARS_READWRITE)) {
       return graphErrorResponse(403, "ErrorAccessDenied", "Access is denied.");
     }
@@ -443,6 +466,14 @@ export function fakeOutlookCalendar(
     },
     hidePropertyLookups() {
       propertyLookups = false;
+    },
+    snapshot: () => ({ n, events: [...events.values()], notices: [...notices] }),
+    restore(state) {
+      n = state.n;
+      events.clear();
+      for (const e of state.events) events.set(e.id, e);
+      notices.length = 0;
+      notices.push(...state.notices);
     },
   };
 }

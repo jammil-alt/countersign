@@ -428,16 +428,23 @@ export function deploymentConnectors(
     // §1.114: OneDrive (the app folder only, Google Drive's tools), on its own Entra app: registered
     // everywhere, signing in once ONEDRIVE_CLIENT_ID, ONEDRIVE_CLIENT_SECRET and OAUTH_STATE_SECRET
     // are set.
-    createOnedriveConnector(oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env)),
+    createOnedriveConnector({
+      ...oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Excel (the workbooks the client picks), on its own Entra app: registered everywhere,
     // signing in once EXCEL_CLIENT_ID, EXCEL_CLIENT_SECRET and OAUTH_STATE_SECRET are set.
-    createExcelConnector(oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env)),
+    createExcelConnector({
+      ...oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: the calendars, sharing the `calendar` tools: Outlook Calendar on its own Entra app,
     // Google Calendar on Gmail's Google client; each signs in once its client and
     // OAUTH_STATE_SECRET are set.
-    createOutlookCalendarConnector(
-      oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
-    ),
+    createOutlookCalendarConnector({
+      ...oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     createGcalConnector({
       ...(googleReady
         ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
