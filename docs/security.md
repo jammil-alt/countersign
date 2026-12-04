@@ -265,7 +265,12 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
   own tick (`confirmExternal`); the API refuses the pick without it (422). In the Sandbox, its
   personas (made-up addresses, which its sealed delivery keeps or sends to its delivery address)
   and the operator standing in ("Ask me") count as test people too. The connectors' own checks
-  (a contact of the client, consent, opt-out, quiet hours) still hold for every send.
+  (a contact of the client, consent, opt-out, quiet hours) still hold for every send, with one
+  narrow exception: in a test run only, one of that run's own test people passes the contact and
+  consent check, the operator who added them being the consent, recorded on the run with each
+  person (`runTestPerson` in `apps/api/src/messaging/contacts.ts`, read from the run's row at
+  send time). Any other run, a live run, or no run gets the check as before; an opt-out still
+  stops them.
 - **Webhooks** from Twilio, Stripe, QuickBooks and ElevenLabs are signature-checked.
 - **Bodies with no session** (webhooks, the beacon, the token-link pages and the sign-in steps)
   are read with a cap: a declared length over the route's limit is refused unread, and a body with

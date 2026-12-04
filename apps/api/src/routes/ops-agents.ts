@@ -176,7 +176,7 @@ async function testPeopleFor(
 // relationship said included, is external. A one-off tester is judged by the client's contact with
 // the same address, else by a login with that email; an address nobody here has is external.
 async function pickTestPeople(
-  ctx: Pick<HandlerCtx<never>, "tx">,
+  ctx: Pick<HandlerCtx<never>, "tx" | "session">,
   tenantId: string,
   picks: readonly TestPersonPick[],
 ): Promise<TestPerson[]> {
@@ -191,6 +191,9 @@ async function pickTestPeople(
       relationship: c?.relationship ?? null,
       member: !!c?.email && members.has(c.email.toLowerCase()),
     });
+  // Owner, 2026-12-04: the operator adding them is the consent to this run's test messages,
+  // recorded on the run with each person (core `testPersonOf` reads it at send time).
+  const consent = { by: ctx.session.user.id, at: new Date().toISOString() };
   const out: TestPerson[] = [];
   const unconfirmed: { name: string; personId: string | null }[] = [];
   for (const pick of picks) {
@@ -209,6 +212,7 @@ async function pickTestPeople(
         email: email.success ? email.data : null,
         phone: phone.success ? phone.data : null,
         external: externalOf(c),
+        consent,
       };
       if (!person.email && !person.phone) {
         throw new HttpError(
@@ -240,6 +244,7 @@ async function pickTestPeople(
         email,
         phone,
         external: c ? externalOf(c) : !(email && members.has(email)),
+        consent,
       };
     }
     if (person.external && pick.confirmExternal !== true) {

@@ -289,7 +289,7 @@ export async function executeAction(
       action.tool,
       action.editedInput ?? action.input,
       {
-        ...connectionContext(deps, input.tenantId, conn, writer?.agentId),
+        ...connectionContext(deps, input.tenantId, conn, writer?.agentId, action.runId),
         idempotencyKey: action.idempotencyKey,
         // v0.14 W4-D: what the approver saw, for tools that refuse a change made since.
         proposedBefore: action.before,
@@ -484,7 +484,7 @@ export async function checkEditedInput(
       own.connector,
       tool.spec.id,
       edited,
-      connectionContext(deps, tenantId, conn, owner.agentId),
+      connectionContext(deps, tenantId, conn, owner.agentId, action.runId),
     );
     return { ok: true, input: captured.input as JsonObject, before: captured.before };
   } catch (error) {

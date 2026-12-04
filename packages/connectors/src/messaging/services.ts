@@ -18,6 +18,8 @@ export interface SendCheckInput {
   now: Date;
   /** Skip the quiet-hours check (an approval card is drawn at any hour; the send itself is not). */
   ignoreQuietHours?: boolean;
+  /** Owner, 2026-12-04: the run sending, so a test run's own test people pass for that run only. */
+  runId?: string | undefined;
 }
 
 export interface SendContact {

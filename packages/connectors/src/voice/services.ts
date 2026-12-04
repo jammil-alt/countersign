@@ -14,6 +14,8 @@ export interface CallCheckInput {
   now: Date;
   /** Skip the quiet-hours check (the approval card is drawn at any hour; the call itself is not). */
   ignoreQuietHours?: boolean;
+  /** Owner, 2026-12-04: the run calling, so a test run's own test people pass for that run only. */
+  runId?: string | undefined;
 }
 
 export type CallCheck =

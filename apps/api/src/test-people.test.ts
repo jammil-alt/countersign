@@ -8,9 +8,18 @@
 // A write waits for the operator's decision: approved, it is still not written; rejected, the step
 // takes its reject path. Without "Ask me", nothing is sent or waited for.
 
-import { createResendConnector, generateEncryptionKey } from "@countersign/connectors";
+import {
+  type ConnectionRef,
+  createResendConnector,
+  generateEncryptionKey,
+} from "@countersign/connectors";
 import { FAKE_RESEND_MAIN, fakeResend } from "@countersign/connectors/testing";
-import { AgentBundle, type AgentBundleInput } from "@countersign/core";
+import {
+  AgentBundle,
+  type AgentBundleInput,
+  TEST_PERSON_CONTACT_ID,
+  uuidv7,
+} from "@countersign/core";
 import {
   agent,
   appUser,
@@ -19,6 +28,7 @@ import {
   externalAction,
   inboxItem,
   membership,
+  run as runTable,
   stepRun,
   tenant,
 } from "@countersign/db";
@@ -37,9 +47,12 @@ import {
   unsigned,
   v5Workflow,
 } from "./api.test-helper";
+import { dbVoiceServices } from "./calls/services";
 import { handleEmail } from "./email";
 import { defaultDeps } from "./http";
+import { dbMessagingServices } from "./messaging/services";
 import { quietNever } from "./quiet-hours.test-helper";
+import { dbEmailServices } from "./reach/email";
 import { credentialsFor, executeRun } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -75,6 +88,9 @@ const MY_PHONE = "+15125551234";
 const ROBIN = "robin@ridgeline.co";
 /** One of the Sandbox's personas: a made-up address. */
 const LEE = "lee@example.com";
+/** A one-off tester no contact of the client has: their own email and phone. */
+const SOLO = "sol@realmail.co";
+const SOLO_PHONE = "+15125557788";
 const GOAL = "Find out how many sheets of ply they need and by when.";
 const FOUND = { qty: 12, neededBy: "Friday" };
 const turn = (input: Record<string, unknown>): FakeTurn => ({ toolUse: { name: "turn", input } });
@@ -169,6 +185,11 @@ function bundle(): AgentBundle {
         slug: "mail-lee",
         name: "Mail Lee",
         workflow: workflowOf("mail-lee", [sendStep(LEE, "mail-l")]),
+      },
+      {
+        slug: "mail-solo",
+        name: "Mail Sol",
+        workflow: workflowOf("mail-solo", [sendStep(SOLO, "mail-s")]),
       },
       {
         slug: "fix",
@@ -741,7 +762,15 @@ describe.skipIf(!h)("test people in any client's test run", () => {
       standIn: null,
       personas: false,
       people: [
-        { personId: dana, name: "Dana Whitfield", email: DANA, phone: null, external: true },
+        {
+          personId: dana,
+          name: "Dana Whitfield",
+          email: DANA,
+          phone: null,
+          external: true,
+          // The operator adding them is the consent, recorded on the run.
+          consent: { by: H.operator, at: expect.any(String) },
+        },
       ],
     });
     const run = await H.call(OPERATOR, "GET", `/api/ops/runs/${j(ticked.json).runId}`);
@@ -775,7 +804,14 @@ describe.skipIf(!h)("test people in any client's test run", () => {
     expect(once.status, JSON.stringify(once.json)).toBe(200);
     const first = await ran(j(once.json).runId);
     expect(first.params.testPeople?.people).toEqual([
-      { personId: null, name: "Robin", email: ROBIN, phone: null, external: false },
+      {
+        personId: null,
+        name: "Robin",
+        email: ROBIN,
+        phone: null,
+        external: false,
+        consent: { by: H.operator, at: expect.any(String) },
+      },
     ]);
     expect(first.actions).toEqual(["done"]);
     expect(first.sent.map((m) => m.to)).toEqual([[ROBIN]]);
@@ -866,6 +902,57 @@ describe.skipIf(!h)("test people in any client's test run", () => {
     );
     expect(result).toEqual(ended());
     expect(step.waits).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-04: a one-off tester gets the run's messages though no contact has their
+  // address: the operator adding them is the consent, for that run only.
+  it("sends a one-off tester no contact has the run's email, text and call, for that run only", async () => {
+    const res = await testRun("mail-solo", {
+      testPeople: [{ name: "Sol", email: SOLO, phone: SOLO_PHONE, confirmExternal: true }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const runId = j(res.json).runId as string;
+    const out = await ran(runId);
+    expect(out.waits).toBe(0);
+    expect(out.actions).toEqual(["done"]);
+    expect(out.sent.map((m) => m.to)).toEqual([[SOLO]]);
+    // Never saved to the client's people.
+    expect(await H.t.db.select().from(contact).where(eq(contact.email, SOLO))).toEqual([]);
+
+    // The contact and consent check of every channel, as the connectors ask it.
+    const [conn] = await H.t.db.select().from(connection).where(eq(connection.tenantId, clientId));
+    const ref = conn as unknown as ConnectionRef;
+    const now = new Date();
+    const email = dbEmailServices(H.db, ref);
+    const texts = dbMessagingServices(H.db, ref);
+    const calls = dbVoiceServices(H.db, ref, {} as never);
+    const checks = async (id: string | undefined) => [
+      await email.checkSend({ to: SOLO, now, runId: id }),
+      await texts.checkSend({
+        channel: "sms",
+        to: SOLO_PHONE,
+        now,
+        ignoreQuietHours: true,
+        runId: id,
+      }),
+      await calls.checkCall({ to: SOLO_PHONE, now, ignoreQuietHours: true, runId: id }),
+    ];
+    for (const c of await checks(runId)) {
+      expect(c).toMatchObject({ ok: true, contact: { id: TEST_PERSON_CONTACT_ID, name: "Sol" } });
+    }
+
+    // A normal run, even one whose trigger names the same tester, is refused as before.
+    const [row] = await H.t.db.select().from(runTable).where(eq(runTable.id, runId));
+    if (!row) throw new Error("no run row");
+    const liveId = uuidv7();
+    await H.t.db.insert(runTable).values({ ...row, id: liveId, mode: "live" });
+    for (const c of await checks(liveId)) expect(c.ok).toBe(false);
+
+    // Another run without that tester is refused, and so is a send with no run.
+    const other = await testRun("mail-me", { testPeople: [{ personId: me }] });
+    expect(other.status, JSON.stringify(other.json)).toBe(200);
+    for (const c of await checks(j(other.json).runId)) expect(c.ok).toBe(false);
+    for (const c of await checks(undefined)) expect(c.ok).toBe(false);
   });
 
   it("without test people, a client's test run still sends nothing", async () => {

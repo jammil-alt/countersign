@@ -148,8 +148,39 @@ export const TestPerson = z.object({
   phone: E164.nullable(),
   /** Not the client's own team or ours: added only with the operator's explicit tick. */
   external: z.boolean(),
+  /**
+   * The consent for this run's test messages: the operator who added them, and when. A send's
+   * contact and consent check lets them through for this run only (`testPersonOf`).
+   */
+  consent: z.object({ by: z.string().min(1), at: z.string().min(1) }).optional(),
 });
 export type TestPerson = z.infer<typeof TestPerson>;
+
+/**
+ * The contact id a send to a one-off tester (no contact of the client) is recorded under: a uuid
+ * no contact has, so nothing is threaded to a person and every lookup by it finds nobody.
+ */
+export const TEST_PERSON_CONTACT_ID = "00000000-0000-4000-8000-000000000000";
+
+/**
+ * Owner, 2026-12-04: the test person a test run's send on `channel` to `address` is for, when the
+ * operator added them to that run (with their consent recorded); null otherwise. Only the run's
+ * named people: never the stand-in or the Sandbox's personas, who are contacts already.
+ */
+export function testPersonOf(
+  people: TestPeople | null,
+  channel: ReachChannel,
+  address: string,
+): TestPerson | null {
+  const key = sandboxAddressKey(channel, address);
+  if (!people || key === "") return null;
+  return (
+    (people.people ?? []).find((p) => {
+      const own = channel === "email" ? p.email : p.phone;
+      return !!p.consent && !!own && sandboxAddressKey(channel, own) === key;
+    }) ?? null
+  );
+}
 
 /** Who a test run may reach: the operator standing in for everyone ("Ask me"), and its people. */
 export const TestPeople = z.object({
