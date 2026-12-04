@@ -21,6 +21,7 @@ export * from "./attachments";
 export * from "./attempts";
 // v0.12 bankfeed: bank and card feeds through Plaid (docs/plan.md §1.52).
 export * from "./bankfeed/index";
+export { bankfeedSeedDriver, createBankfeedSeedDriver } from "./bankfeed/seed";
 // §1.87: BILL (Bill.com), accounts payable.
 export * from "./billcom/index";
 // M45: Bing Webmaster Tools, read only (docs/plan.md §1.75).

@@ -473,6 +473,7 @@ export function deploymentConnectors(
     createBankfeedConnector({
       ...(plaidReady ? { clientId: env.PLAID_CLIENT_ID, secret: env.PLAID_SECRET } : {}),
       environment: plaidEnvironment(env.PLAID_ENV),
+      ...(simulated ? { fetch: simulated } : {}),
     }),
     // Website logins (docs/plan.md §1.26): registered everywhere, so sites can be offered and
     // built with; agents sign in only where Browser Run is bound (BROWSER).

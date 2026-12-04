@@ -3,6 +3,7 @@
 // (S8's test holds every registered connector to one or the other).
 
 import {
+  bankfeedSeedDriver,
   type Connector,
   createQboSeedDriver,
   QBO_CONNECTOR_ID,
@@ -12,7 +13,7 @@ import {
 } from "@countersign/connectors";
 
 /** The drivers' simulators (Lane B); what `testDataFetch` builds the simulated fetch from. */
-export const SEED_DRIVERS: readonly SeedDriver[] = [qboSeedDriver];
+export const SEED_DRIVERS: readonly SeedDriver[] = [qboSeedDriver, bankfeedSeedDriver];
 
 /**
  * The drivers with their vendor lanes (Lane A), which run through this deployment's own
@@ -35,7 +36,7 @@ export function seedDriversFor(connectors: readonly Connector[]): SeedDriver[] {
  * offered only for these, so a simulated connection is never made for a connector whose calls
  * would go out to the real vendor.
  */
-export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([QBO_CONNECTOR_ID]);
+export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([QBO_CONNECTOR_ID, "bankfeed"]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */
 export function offeredDrivers(drivers: readonly SeedDriver[]): SeedDriver[] {
