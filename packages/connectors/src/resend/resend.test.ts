@@ -22,6 +22,7 @@ import {
   redirectedReply,
   senderName,
   sendReplyTag,
+  signedText,
   taggedReplyTo,
 } from "./index";
 
@@ -299,5 +300,46 @@ describe("the sender's name by recipient (owner, 2026-12-03)", () => {
     expect(senderName({ person: "Mae", client: "", internal: false })).toBe("Mae at Mezonas");
     expect(senderName({ person: null, client: "Acme Bank", internal: false })).toBeNull();
     expect(senderName(null)).toBeNull();
+  });
+});
+
+describe("a step's own email is signed (owner, 2026-12-04)", () => {
+  it("ends with who sends it, once", () => {
+    expect(signedText("Hi Wes,\n\nIt's on the list.\n\nThanks,", "Mae at Mezonas")).toBe(
+      "Hi Wes,\n\nIt's on the list.\n\nThanks,\n\nMae at Mezonas",
+    );
+    expect(signedText("Thanks,\nMae at Mezonas\n", "Mae at Mezonas")).toBe(
+      "Thanks,\nMae at Mezonas",
+    );
+    expect(signedText("Thanks,", null)).toBe("Thanks,");
+  });
+
+  it("signs a plain send by its sender, never a contact step's tagged one", async () => {
+    const resend = fakeResend();
+    const key = await createSendingKey(resend.fetch, FAKE_RESEND_MAIN.apiKey, {
+      name: "client",
+      domainId: null,
+    });
+    const connector = createResendConnector({ fetch: resend.fetch });
+    const { s, recorded } = services(true);
+    s.senderOf = async () => ({ person: "Mae", client: "Shop", internal: true });
+    const ctx = {
+      tenantId: CONN.tenantId,
+      connection: CONN,
+      credentials: memoryCredentials({ apiKey: key }),
+      logger: noopLogger,
+      now: () => new Date("2026-11-04T15:00:00.000Z"),
+      services: { email: s },
+    };
+    const plain = { to: "pat@shop.example", subject: "Added", text: "Hi Pat,\n\nDone.\n\nThanks," };
+    await executeWrite(connector, EMAIL_SEND_TOOL, plain, { ...ctx, idempotencyKey: "run:a:0" });
+    expect(resend.emails[0]).toMatchObject({
+      from: "Mae at Mezonas <orders@mail.mezonas.test>",
+      text: "Hi Pat,\n\nDone.\n\nThanks,\n\nMae at Mezonas",
+    });
+    expect(recorded[0]).toMatchObject({ text: "Hi Pat,\n\nDone.\n\nThanks,\n\nMae at Mezonas" });
+    const tagged = { ...plain, replyTag: "0192f7a0000070008000000000000001" };
+    await executeWrite(connector, EMAIL_SEND_TOOL, tagged, { ...ctx, idempotencyKey: "run:b:0" });
+    expect(resend.emails[1]).toMatchObject({ text: plain.text });
   });
 });
