@@ -39,6 +39,7 @@ export * from "./desktop/index";
 export * from "./elevenlabs/index";
 // §1.114: Excel, the workbooks the client picks.
 export * from "./excel/index";
+export { excelSeedDriver, SIMULATED_WORKBOOK_ID } from "./excel/seed";
 export * from "./gcal/index";
 // v0.14 W4-E
 export * from "./gchat/index";
@@ -77,8 +78,10 @@ export * from "./odoo/index";
 export { odooSeedDriver } from "./odoo/seed";
 // §1.114: OneDrive, the app folder only (Google Drive's tools).
 export * from "./onedrive/index";
+export { onedriveSeedDriver } from "./onedrive/seed";
 export * from "./outlook/index";
 export * from "./outlook_calendar/index";
+export { outlookCalendarSeedDriver } from "./outlook_calendar/seed";
 export * from "./permissions";
 export * from "./podio/index";
 export { PODIO_SIM_APPS, podioSeedDriver } from "./podio/seed";
