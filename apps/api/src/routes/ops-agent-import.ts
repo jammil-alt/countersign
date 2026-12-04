@@ -66,7 +66,7 @@ import {
   uuidv7,
   withBaseSwaps,
 } from "@countersign/core";
-import { agent, agentVersion, skill, skillVersion, type Tx, tenant } from "@countersign/db";
+import { agent, agentVersion, run, skill, skillVersion, type Tx, tenant } from "@countersign/db";
 import { knownModelIds, PREVIOUS_PRICES } from "@countersign/llm";
 import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -1033,6 +1033,42 @@ export async function publishLoops(tx: Tx, row: AgentRow, bundle: AgentBundle): 
 }
 
 /**
+ * Deploy lanes §3: an import's draft of an agent at the live stage publishes only once a test run
+ * of that draft passed here. Bench, trial and sign-off agents publish as before: the bench writes
+ * nothing, and trial and sign-off have every write signed.
+ */
+// DECISION: the signal is a `run` of this agent at this draft version, mode `test`, status
+// `succeeded`, in the agent's client, and not a run of a range of steps: what Try it and the
+// agent page's test run record. Runs are this environment's rows, and a run of the draft can only
+// start after the import made it, so "here, after the import" needs nothing more. A client
+// agent's test set isn't run here (`opsRunTests` refuses an agent's cases), so there is no suite
+// run of it to read.
+async function assertTriedHere(tx: Tx, row: AgentRow, v: AgentVersionRow): Promise<void> {
+  if (row.stage !== "live" || row.tenantId === null) return;
+  const [passed] = await tx
+    .select({ id: run.id })
+    .from(run)
+    .where(
+      and(
+        eq(run.tenantId, row.tenantId),
+        eq(run.agentId, row.id),
+        eq(run.agentVersionId, v.id),
+        eq(run.mode, "test"),
+        eq(run.status, "succeeded"),
+        sql`${run.trigger} -> 'range' is null`,
+      ),
+    )
+    .limit(1);
+  if (passed) return;
+  throw new HttpError(
+    409,
+    "untested_live_agent",
+    `${row.name} is live here: try v${v.version}, the imported draft, here first, and publish it once a test run of it passes`,
+    { agentId: row.id, versionId: v.id },
+  );
+}
+
+/**
  * Handoffs both ways (§4), for each client the drafts belong to: the drafts against that client's
  * agents as they are live now, which may have changed since the import.
  */
@@ -1092,6 +1128,7 @@ async function publishGroup(ctx: PublishCtx) {
         `${row.name} has had another version go live since v${v.version} was imported: import it again`,
       );
     }
+    await assertTriedHere(tx, row, v);
     pending.push({ row, v });
   }
   const refusals = await handoffRefusals(tx, pending);
