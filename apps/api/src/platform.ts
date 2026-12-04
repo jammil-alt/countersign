@@ -90,7 +90,7 @@ import { actionChannels } from "./channels/resolve";
 import type { Bindings } from "./env";
 import { DEPLOYMENT_PACKS, packToolSource, type RegisteredPack } from "./packs";
 import { type RecordCatalog, recordCatalog } from "./records/registry";
-import { SEED_DRIVERS } from "./seeding/drivers";
+import { offeredDrivers, SEED_DRIVERS } from "./seeding/drivers";
 import { testDataFetch } from "./seeding/simulated";
 
 export interface Platform {
@@ -324,7 +324,7 @@ export function platformFor(
       key,
       platform: createPlatform({
         connectors: deploymentConnectors(env, production, simulated),
-        seedDrivers: simulated ? SEED_DRIVERS : [],
+        seedDrivers: simulated ? offeredDrivers(SEED_DRIVERS) : [],
       }),
     };
   }

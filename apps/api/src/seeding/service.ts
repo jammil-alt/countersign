@@ -41,7 +41,7 @@ import {
   VENDORS,
 } from "../sandbox/sample-company";
 import { connectionCredentials } from "../secrets";
-import { SimulatedObjects, testDataOn } from "./simulated";
+import { simulatedStore, testDataOn } from "./simulated";
 
 // ── Guard 1 ──────────────────────────────────────────────────────────────────────────────────
 
@@ -198,8 +198,12 @@ function connectionContext(services: Services, row: ConnectionRow): ConnectionCo
   };
 }
 
+/** The same store the simulated fetch uses: R2 where deployed, the app's object store in tests. */
 function storeFor(services: Services): SimulatedStore {
-  return new SimulatedObjects(services.deps.objects(services.env));
+  const { env } = services;
+  const store = simulatedStore(env, env.ARTIFACTS ? undefined : services.deps.objects(env));
+  if (!store) throw new HttpError(503, "no_store", "No store for simulated vendors");
+  return store;
 }
 
 /** The records to put in, each marked with its reference, from a scenario or explicit records. */
@@ -304,74 +308,97 @@ export async function applySeed(
   },
 ): Promise<SeedSetView> {
   const { tenantId, body } = input;
-  const { row, ref } = await inTx(async (tx) => {
+  const row = await inTx(async (tx) => {
     const [r] = await tx
       .select()
       .from(connection)
       .where(and(eq(connection.id, body.connection), eq(connection.tenantId, tenantId)));
     if (!r) throw new HttpError(404, "not_found", "No such connection in this client");
-    return { row: r, ref: await newRef(tx, tenantId) };
+    return r;
   });
   if (row.status !== "connected") {
     throw new HttpError(409, "not_connected", "The connection isn't connected");
   }
   const driver = driverOf(services.platform.seedDrivers, row.connector);
-  const today = new Date().toISOString().slice(0, 10);
-  const { scenario, params, records } = recordsFor(driver, ref, body, today);
   const simulated = isSimulated(row);
-  const made: SeedMade[] = [];
-  const notes: string[] = [];
-  if (simulated) {
-    const sim = driver.simulator;
-    if (!sim) throw new HttpError(422, "no_simulator", `${row.connector} has no simulated vendor`);
-    const target = { connector: row.connector, tenantId, connectionId: row.id };
-    const store = storeFor(services);
-    const loaded = await store.load(target);
-    const out = sim.seed(loaded?.state ?? sim.initial(), records);
-    if (!(await store.save(target, out.state, loaded?.version ?? null))) {
-      throw new HttpError(
-        409,
-        "changed_meanwhile",
-        "The simulated vendor changed meanwhile; try again",
-      );
-    }
-    made.push(...out.made);
-  } else {
-    const vendor = driver.vendor;
-    const ctx = connectionContext(services, row);
-    if (!vendor || !(await vendor.isSandbox(ctx))) {
-      throw new HttpError(
-        409,
-        "not_vendor_sandbox",
-        `This ${row.connector} connection isn't one we can prove is the vendor's sandbox: seed a simulated connection instead`,
-      );
-    }
-    try {
-      for (const record of records) made.push(await vendor.put(ctx, record, made));
-    } catch (error) {
-      // What was made stays in the ledger, so cleanup can take it out.
-      notes.push(
-        `Stopped at record ${made.length + 1} of ${records.length}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+  const sim = driver.simulator;
+  const vendor = driver.vendor;
+  if (simulated && !sim) {
+    throw new HttpError(422, "no_simulator", `${row.connector} has no simulated vendor`);
   }
-  const [saved] = await inTx((tx) =>
-    tx
+  const ctx = simulated ? null : connectionContext(services, row);
+  if (ctx && (!vendor || !(await vendor.isSandbox(ctx)))) {
+    throw new HttpError(
+      409,
+      "not_vendor_sandbox",
+      `This ${row.connector} connection isn't one we can prove is the vendor's sandbox: seed a simulated connection instead`,
+    );
+  }
+  // The ledger row comes first (`applying`, its ref claimed by the unique key), so whatever the
+  // vendor writes after is always found by cleanup, even if this request dies halfway.
+  const today = new Date().toISOString().slice(0, 10);
+  const { set, records } = await inTx(async (tx) => {
+    const ref = await newRef(tx, tenantId);
+    const built = recordsFor(driver, ref, body, today);
+    const [saved] = await tx
       .insert(seedSet)
       .values({
         tenantId,
         connectionId: row.id,
         connector: row.connector,
         lane: simulated ? "simulated" : "vendor",
-        scenario,
-        params,
+        scenario: built.scenario,
+        params: built.params,
         ref,
-        items: itemsOf(records, made),
-        status: notes.length ? "partial" : "applied",
+        items: [],
+        status: "applying",
         keep: body.keep === true,
-        notes,
+        notes: [],
         createdBy: input.userId,
       })
+      .returning();
+    if (!saved) throw new Error("no seed set");
+    return { set: saved, records: built.records };
+  });
+  const made: SeedMade[] = [];
+  const notes: string[] = [];
+  const stopped = (error: unknown) =>
+    `Stopped at record ${made.length + 1} of ${records.length}: ${error instanceof Error ? error.message : String(error)}`;
+  if (simulated && sim) {
+    const target = { connector: row.connector, tenantId, connectionId: row.id };
+    const store = storeFor(services);
+    const loaded = await store.load(target);
+    const out = sim.seed(loaded?.state ?? sim.initial(), records);
+    if (await store.save(target, out.state, loaded?.version ?? null)) made.push(...out.made);
+    else notes.push("The simulated vendor changed meanwhile; nothing was seeded. Try again.");
+  }
+  if (ctx && vendor) {
+    for (const record of records) {
+      try {
+        made.push(await vendor.put(ctx, record, made));
+        // Each record goes in the ledger as soon as the vendor has it.
+        await inTx((tx) =>
+          tx
+            .update(seedSet)
+            .set({ items: itemsOf(records, made) })
+            .where(and(eq(seedSet.id, set.id), eq(seedSet.tenantId, tenantId))),
+        );
+      } catch (error) {
+        // What was made stays in the ledger, so cleanup can take it out.
+        notes.push(stopped(error));
+        break;
+      }
+    }
+  }
+  const [saved] = await inTx((tx) =>
+    tx
+      .update(seedSet)
+      .set({
+        items: itemsOf(records, made),
+        status: notes.length ? "partial" : "applied",
+        notes,
+      })
+      .where(and(eq(seedSet.id, set.id), eq(seedSet.tenantId, tenantId)))
       .returning(),
   );
   if (!saved) throw new Error("no seed set");
@@ -387,6 +414,8 @@ export async function listSets(tx: Tx, tenantId: string): Promise<SeedSetView[]>
     .limit(100);
   return rows.map(setView);
 }
+
+const APPLYING_GRACE_MS = 15 * 60_000;
 
 /** Cleans one set, or every open set not marked keep; each removes only its own ledger. */
 export async function cleanupSeed(
@@ -410,7 +439,10 @@ export async function cleanupSeed(
   if (input.set && sets.length === 0) throw new HttpError(404, "not_found", "No such seed set");
   const out: SeedSetView[] = [];
   for (const set of sets) {
-    if (set.status === "cleaned") {
+    // A set still being applied is left alone for a while; one older than that died halfway.
+    const inFlight =
+      set.status === "applying" && Date.now() - set.createdAt.getTime() < APPLYING_GRACE_MS;
+    if (set.status === "cleaned" || inFlight) {
       out.push(setView(set));
       continue;
     }

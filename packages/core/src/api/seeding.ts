@@ -51,7 +51,7 @@ export const SeedSetView = z.object({
   lane: SeedLane,
   scenario: z.string(),
   params: z.record(z.string(), z.unknown()),
-  status: z.enum(["applied", "cleaned", "partial"]),
+  status: z.enum(["applying", "applied", "cleaned", "partial"]),
   keep: z.boolean(),
   items: z.array(
     z.object({

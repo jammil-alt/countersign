@@ -247,6 +247,17 @@ function answer(
   };
 }
 
+/** A header value, plus its Basic credentials decoded (a token sent as `Basic base64(id:token)`). */
+function withDecodedBasic(value: string): string {
+  const m = /^\s*basic\s+([A-Za-z0-9+/=_-]+)\s*$/i.exec(value);
+  if (!m?.[1]) return value;
+  try {
+    return `${value}\n${atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))}`;
+  } catch {
+    return value;
+  }
+}
+
 function headersOf(init: HttpRequestInit | undefined): Record<string, string> {
   return Object.fromEntries(
     Object.entries(init?.headers ?? {}).map(([k, v]) => [k.toLowerCase(), String(v)]),
@@ -269,12 +280,17 @@ export function simulatedFetch(opts: {
   return async (url, init) => {
     const headers = headersOf(init);
     const body = typeof init?.body === "string" ? init.body : undefined;
-    const target = await simulatedTarget(
-      opts.secret,
-      `${url}\n${Object.values(headers).join("\n")}\n${body ?? ""}`,
-    );
-    if (target === null) return opts.real(url, init);
+    const text = `${url}\n${Object.values(headers).map(withDecodedBasic).join("\n")}\n${body ?? ""}`;
+    const target = await simulatedTarget(opts.secret, text);
+    if (target === null) {
+      // Fail closed: anything that looks like a simulated token but isn't one we can read (cut,
+      // encoded another way) never leaves for a real vendor.
+      if (text.includes("mzsim")) return answer(401, { error: "unreadable simulated token" });
+      return opts.real(url, init);
+    }
     if (target === "forged") return answer(401, { error: "invalid simulated token" });
+    // The token's tenant and connection are what we signed; the simulator's state is keyed by
+    // them, so a call reaches only the simulated connection whose credentials it was given.
     const sim = opts.simulators[target.connector];
     if (!sim) return answer(401, { error: "no simulator for this connector" });
     const loaded = await opts.store.load(target);

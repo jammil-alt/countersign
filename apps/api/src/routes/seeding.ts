@@ -5,7 +5,7 @@
 
 import { seedingRoutes as routes } from "@countersign/core";
 import type { Hono } from "hono";
-import { type AppEnv, mount, mountLong } from "../http";
+import { type AppEnv, mount, mountLong, txOnly } from "../http";
 import {
   applySeed,
   cleanupSeed,
@@ -47,7 +47,7 @@ export function seedingRoutesFor(app: Hono<AppEnv>): void {
     const t = await ctx.inTx(({ tx, tenantIds }) =>
       sandboxClient({ tx, tenantIds }, ctx.params.id, REFUSAL),
     );
-    return applySeed(ctx.services, (work) => ctx.inTx(({ tx }) => work(tx)), {
+    return applySeed(ctx.services, txOnly(ctx.inTx), {
       tenantId: t.id,
       userId: ctx.session.user.id,
       body: ctx.body,
@@ -60,7 +60,7 @@ export function seedingRoutesFor(app: Hono<AppEnv>): void {
       sandboxClient({ tx, tenantIds }, ctx.params.id, REFUSAL),
     );
     return {
-      sets: await cleanupSeed(ctx.services, (work) => ctx.inTx(({ tx }) => work(tx)), {
+      sets: await cleanupSeed(ctx.services, txOnly(ctx.inTx), {
         tenantId: t.id,
         set: ctx.body.set,
         all: ctx.body.all,

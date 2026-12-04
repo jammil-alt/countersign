@@ -151,6 +151,21 @@ describe("simulatedFetch", () => {
     expect(realCalls).toEqual([]);
   });
 
+  it("reads a token sent as Basic credentials, and refuses a cut one rather than send it on", async () => {
+    realCalls.length = 0;
+    const f = simulatedFetch({ real, secret: SECRET, store: memoryStore(), simulators: { notes } });
+    const token = await simulatedToken(SECRET, T);
+    const basic = await f("https://api.notes.example/notes", {
+      headers: { authorization: `Basic ${btoa(`${token}:`)}` },
+    });
+    expect(JSON.parse(await basic.text())).toEqual({ notes: [] });
+    const cut = await f("https://api.notes.example/notes", {
+      headers: { authorization: `Bearer ${token.slice(0, 40)}` },
+    });
+    expect(cut.status).toBe(401);
+    expect(realCalls).toEqual([]);
+  });
+
   it("answers 409 and keeps the other change when the vendor changed meanwhile", async () => {
     const store = memoryStore();
     const f = simulatedFetch({ real, secret: SECRET, store, simulators: { notes } });
