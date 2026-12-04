@@ -951,8 +951,8 @@ note), and cleanup removes only records that still carry their set's reference.
   code sends, answered by the connector's simulator in the vendor's format, its state in R2
   (`simulated/<tenant>/<connection>.json`). A simulator is offered only for connectors in
   `SIMULATED_CONNECTORS` (`apps/api/src/seeding/drivers.ts`).
-- **The flow, from the Staging MCP:** `seed_client` (a new test client, so live agents in the
-  Sandbox never read the set), `seed_catalog` (drivers, scenarios, params), `seed_simulated` (a
+- **The flow, from the Staging MCP:** seed into the Sandbox (owner, 2026-12-04), or a client of
+  its own from `seed_client` when live Sandbox agents must not see the set; `seed_catalog` (drivers, scenarios, params), `seed_simulated` (a
   simulated connection), `seed_apply` (a scenario: one call, its set's reference back), run or test
   the agent, then `seed_cleanup` (`all` for every set on the client, `disconnect` to also disconnect
   simulated connections no open set uses). `seed_sets` lists what is there. A set made with `keep`
