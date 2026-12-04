@@ -77,6 +77,7 @@ import {
   plaidEnvironment,
   QBO_CONNECTOR_ID,
   QBO_SKILLS,
+  type QboFetch,
   R2ObjectStore,
   type SeedDriver,
   TESTKIT_SAMPLE_RECORDS,
@@ -90,7 +91,7 @@ import { actionChannels } from "./channels/resolve";
 import type { Bindings } from "./env";
 import { DEPLOYMENT_PACKS, packToolSource, type RegisteredPack } from "./packs";
 import { type RecordCatalog, recordCatalog } from "./records/registry";
-import { offeredDrivers, SEED_DRIVERS } from "./seeding/drivers";
+import { SEED_DRIVERS, seedDriversFor } from "./seeding/drivers";
 import { testDataFetch } from "./seeding/simulated";
 
 export interface Platform {
@@ -320,11 +321,12 @@ export function platformFor(
     billcomEnvironment(env.BILL_ENV),
   ].join(":");
   if (cached?.key !== key) {
+    const connectors = deploymentConnectors(env, production, simulated);
     cached = {
       key,
       platform: createPlatform({
-        connectors: deploymentConnectors(env, production, simulated),
-        seedDrivers: simulated ? offeredDrivers(SEED_DRIVERS) : [],
+        connectors,
+        seedDrivers: simulated ? seedDriversFor(connectors) : [],
       }),
     };
   }
@@ -371,6 +373,9 @@ export function deploymentConnectors(
       ...(qboReady ? { clientId: env.QBO_CLIENT_ID, clientSecret: env.QBO_CLIENT_SECRET } : {}),
       environment: qboEnvironment(env),
       webhookVerifier: env.QBO_WEBHOOK_VERIFIER,
+      // Test data (docs/test-data-plan.md): a simulated connection's calls are answered by the
+      // simulator and every other call goes out as before; undefined where test data is off.
+      ...(simulated ? { fetch: simulated as unknown as QboFetch } : {}),
     }),
     createWebhookConnector(),
     // M46: guides on a client's own site (docs/plan.md §1.76): registered everywhere; it writes

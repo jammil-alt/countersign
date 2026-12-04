@@ -100,14 +100,21 @@ export interface Simulator {
   account(connectionId: string): { externalAccountId: string; config: JsonObject };
   /** A new vendor's state: empty, or a few starting records as the vendor has them. */
   initial(): JsonObject;
-  handle(state: JsonObject, req: SimulatedRequest): SimulatedAnswer;
+  // DECISION: the three may answer later (a simulator built on a connector's own fake answers
+  // through its async fetch), so each returns the answer or a promise of it.
+  handle(state: JsonObject, req: SimulatedRequest): SimulatedAnswer | Promise<SimulatedAnswer>;
   /** Puts records in; ids in order. */
-  seed(state: JsonObject, records: readonly SeedRecord[]): { state: JsonObject; made: SeedMade[] };
+  seed(
+    state: JsonObject,
+    records: readonly SeedRecord[],
+  ): { state: JsonObject; made: SeedMade[] } | Promise<{ state: JsonObject; made: SeedMade[] }>;
   /** Takes the set's records out; each one's outcome, in order. */
   remove(
     state: JsonObject,
     made: readonly SeedMade[],
-  ): { state: JsonObject; outcomes: SeedOutcome[] };
+  ):
+    | { state: JsonObject; outcomes: SeedOutcome[] }
+    | Promise<{ state: JsonObject; outcomes: SeedOutcome[] }>;
 }
 
 export interface SimulatedRequest {
@@ -295,7 +302,7 @@ export function simulatedFetch(opts: {
     if (!sim) return answer(401, { error: "no simulator for this connector" });
     const loaded = await opts.store.load(target);
     const state = loaded?.state ?? sim.initial();
-    const out = sim.handle(state, {
+    const out = await sim.handle(state, {
       url,
       method: (init?.method ?? "GET").toUpperCase(),
       headers,

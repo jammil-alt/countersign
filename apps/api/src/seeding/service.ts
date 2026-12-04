@@ -368,7 +368,7 @@ export async function applySeed(
     const target = { connector: row.connector, tenantId, connectionId: row.id };
     const store = storeFor(services);
     const loaded = await store.load(target);
-    const out = sim.seed(loaded?.state ?? sim.initial(), records);
+    const out = await sim.seed(loaded?.state ?? sim.initial(), records);
     if (await store.save(target, out.state, loaded?.version ?? null)) made.push(...out.made);
     else notes.push("The simulated vendor changed meanwhile; nothing was seeded. Try again.");
   }
@@ -463,7 +463,7 @@ export async function cleanupSeed(
       const store = storeFor(services);
       const loaded = await store.load(target);
       if (loaded) {
-        const res = driver.simulator.remove(loaded.state, open);
+        const res = await driver.simulator.remove(loaded.state, open);
         if (!(await store.save(target, res.state, loaded.version))) {
           throw new HttpError(
             409,
