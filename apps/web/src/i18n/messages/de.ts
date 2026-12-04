@@ -2354,6 +2354,8 @@ export const de: Messages = {
   "assurance.inReviewSince":
     "In Prüfung seit {date}. Wir sehen es uns an; Sie müssen nichts tun, außer wir fragen.", // fluent review
   "assurance.openIssue": "Vorgang öffnen", // fluent review
+  "assurance.showControls": "Kontrollen zeigen", // fluent review
+  "assurance.hideControls": "Kontrollen ausblenden", // fluent review
   "assurance.soc2Note":
     "SOC-2-Verweise nennen die Trust Services Criteria, die jede Kontrolle erfüllt, nach unserer eigenen Zuordnung. Sie bedeuten keine Zertifizierung: Ein Prüfer bestätigt die Zuordnung, und wir haben noch keinen SOC-2-Bericht.", // fluent review
   "assurance.coverage.title": "Jede Kontrolle erfasst", // fluent review

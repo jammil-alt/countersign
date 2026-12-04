@@ -803,13 +803,55 @@ button.sop-party:hover {
 .arch .arch-arrowhead {
   fill: var(--slate);
 }
-.arch .arch-label {
-  font-size: 10.5px;
-}
-.arch .arch-ctl {
-  font-family: var(--font-mono);
-  font-size: 10px;
+.arch .arch-badge {
   fill: var(--slate);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.arch .arch-badge-n {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--surface);
+}
+.arch-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-size: 13px;
+}
+.arch-key ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 6px 20px;
+  flex: 1 1 32rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arch-key li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.arch-key-n {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--slate);
+  color: var(--surface);
+  font-size: 11px;
+  font-weight: 600;
+}
+.arch-key-ctl {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--slate);
 }
 .assure-result {
   display: inline-flex;

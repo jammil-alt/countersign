@@ -2298,6 +2298,8 @@ export const es: Messages = {
   "assurance.inReviewSince":
     "En revisión desde el {date}. Lo estamos revisando; no tiene que hacer nada salvo que se lo pidamos.", // fluent review
   "assurance.openIssue": "Abrir la incidencia", // fluent review
+  "assurance.showControls": "Mostrar controles", // fluent review
+  "assurance.hideControls": "Ocultar controles", // fluent review
   "assurance.soc2Note":
     "Las referencias SOC 2 nombran los Trust Services Criteria que atiende cada control, según nuestra propia correspondencia. No significan que estemos certificados: un auditor confirma la correspondencia, y aún no tenemos un informe SOC 2.", // fluent review
   "assurance.coverage.title": "Todos los controles, contabilizados", // fluent review
