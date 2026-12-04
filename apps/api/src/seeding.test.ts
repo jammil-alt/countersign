@@ -236,6 +236,8 @@ describe.skipIf(!h)("test data on staging", () => {
     expect(sets).toHaveLength(1);
     expect(sets[0]).toMatchObject({ status: "cleaned", scenario: "testkit.notes" });
     expect(sets[0].items.every((i: { outcome: string }) => i.outcome === "removed")).toBe(true);
+    // The kept set still uses the simulated connection, so it stays connected.
+    expect(j(out.json).disconnected).toEqual([]);
 
     const store = new SimulatedObjects(H.objects);
     const left = await store.load({ connector: "testkit", tenantId: A(), connectionId: conn });
@@ -260,6 +262,28 @@ describe.skipIf(!h)("test data on staging", () => {
       .from(auditEvent)
       .where(sql`${auditEvent.action} like '%/seed%'`);
     expect(audited.length).toBeGreaterThan(0);
+  });
+
+  it("makes a test client of its own, and cleanup disconnects its simulated connections", async () => {
+    const made = await H.call(OPERATOR, "POST", "/api/ops/seed/clients", { name: "Seed test" });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const id = j(made.json).client.id as string;
+    const [row] = await H.t.db.select().from(tenant).where(eq(tenant.id, id));
+    expect(row?.settings).toMatchObject({ sandbox: true, testData: true });
+    const at = `/api/ops/clients/${id}/seed`;
+    const sim = await H.call(OPERATOR, "POST", `${at}/simulated`, { connector: "testkit" });
+    expect(sim.status, JSON.stringify(sim.json)).toBe(200);
+    const c = j(sim.json).connection.id as string;
+    const seeded = await H.call(OPERATOR, "POST", `${at}/sets`, {
+      connection: c,
+      scenario: "testkit.notes",
+      params: { count: 2 },
+    });
+    expect(seeded.status, JSON.stringify(seeded.json)).toBe(200);
+    const out = await H.call(OPERATOR, "POST", `${at}/cleanup`, { all: true, disconnect: true });
+    expect(j(out.json).disconnected).toEqual([c]);
+    const [after] = await H.t.db.select().from(connection).where(eq(connection.id, c));
+    expect(after?.status).toBe("disconnected");
   });
 
   it("answers 404 where test data is off, and refuses production whatever TEST_DATA says", async () => {
