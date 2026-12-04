@@ -59,9 +59,10 @@ export const PLAID_API_VERSION = "2020-09-14";
 export const PLAID_PRODUCTS: readonly string[] = ["transactions"];
 const MONEY_MOVEMENT_PRODUCTS = new Set(["auth", "transfer", "payment_initiation", "signal"]);
 
-// DECISION: 90 days of history at connection (Plaid's default, stated so it can't drift); the
-// first sync stores it and announces none of it.
-export const PLAID_DAYS_REQUESTED = 90;
+// DECISION: 730 days of history at connection (Plaid's maximum; its default is 90), so a
+// reconciliation can look back past 6 months (owner, 2026-12-04). Plaid fixes it when the item is
+// made, so a bank linked with less keeps less. The first sync stores it and announces none of it.
+export const PLAID_DAYS_REQUESTED = 730;
 
 /** PLAID_ENV, read leniently: anything but `production` is the sandbox. */
 export function plaidEnvironment(raw: string | null | undefined): PlaidEnvironment {
