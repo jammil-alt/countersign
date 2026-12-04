@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { ConnectionContext } from "../connector";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
@@ -62,60 +63,49 @@ export const BillcomVendorData = z.strictObject({
 });
 type VendorData = z.infer<typeof BillcomVendorData>;
 
-const OneOfVendor = (d: { vendorId?: string | undefined; vendorRef?: number | undefined }) =>
-  (d.vendorId === undefined) !== (d.vendorRef === undefined);
-const VENDOR_ONE = { message: "give either vendorId (BILL's) or vendorRef (a vendor in this set)" };
-
 /**
- * A bill to seed. `vendorRef` (draft only) is the number of a vendor in the same set; `vendorId` is
- * a vendor BILL already has. `paymentStatus` other than UNPAID is made only in the simulator (BILL
+ * A bill to seed. `vendorRef` is the number of a vendor in the same set (a record never names
+ * anything outside its own set). `paymentStatus` other than UNPAID is made only in the simulator (BILL
  * makes a bill UNPAID and a payment changes that).
  */
-export const BillcomBillData = z
-  .strictObject({
-    vendorId: z.string().min(1).max(40).optional(),
-    vendorRef: z.number().int().min(1).optional(),
-    invoice: z.strictObject({ invoiceNumber: z.string().min(1).max(100), invoiceDate: Day }),
-    dueDate: Day,
-    description: z.string().min(1).max(500).optional(),
-    billLineItems: z
-      .array(
-        z.strictObject({
-          amount: Dollars,
-          description: z.string().min(1).max(500),
-          chartOfAccountId: z.string().min(1).max(40).optional(),
-        }),
-      )
-      .min(1)
-      .max(50),
-    paymentStatus: z.enum(["UNPAID", "PARTIAL", "SCHEDULED", "PAID"]).optional(),
-    approvalStatus: z.string().min(1).max(40).optional(),
-  })
-  .refine(OneOfVendor, VENDOR_ONE);
+export const BillcomBillData = z.strictObject({
+  vendorRef: z.number().int().min(1),
+  invoice: z.strictObject({ invoiceNumber: z.string().min(1).max(100), invoiceDate: Day }),
+  dueDate: Day,
+  description: z.string().min(1).max(500).optional(),
+  billLineItems: z
+    .array(
+      z.strictObject({
+        amount: Dollars,
+        description: z.string().min(1).max(500),
+        chartOfAccountId: z.string().min(1).max(40).optional(),
+      }),
+    )
+    .min(1)
+    .max(50),
+  paymentStatus: z.enum(["UNPAID", "PARTIAL", "SCHEDULED", "PAID"]).optional(),
+  approvalStatus: z.string().min(1).max(40).optional(),
+});
 type BillData = z.infer<typeof BillcomBillData>;
 
 /** A payment to seed (simulator only: BILL needs an MFA-trusted session to make one). */
-export const BillcomPaymentData = z
-  .strictObject({
-    vendorId: z.string().min(1).max(40).optional(),
-    vendorRef: z.number().int().min(1).optional(),
-    amount: Dollars,
-    status: z.enum(["SCHEDULED", "PAID", "CANCELED"]),
-    processDate: Day,
-    billPayments: z
-      .array(
-        z.strictObject({
-          billId: z.string().min(1).max(40).optional(),
-          /** The number of a bill in the same set. */
-          billRef: z.number().int().min(1).optional(),
-          amount: Dollars,
-        }),
-      )
-      .min(1)
-      .max(50),
-    description: z.string().min(1).max(500).optional(),
-  })
-  .refine(OneOfVendor, VENDOR_ONE);
+export const BillcomPaymentData = z.strictObject({
+  vendorRef: z.number().int().min(1),
+  amount: Dollars,
+  status: z.enum(["SCHEDULED", "PAID", "CANCELED"]),
+  processDate: Day,
+  billPayments: z
+    .array(
+      z.strictObject({
+        /** The number of a bill in the same set. */
+        billRef: z.number().int().min(1),
+        amount: Dollars,
+      }),
+    )
+    .min(1)
+    .max(50),
+  description: z.string().min(1).max(500).optional(),
+});
 type PaymentData = z.infer<typeof BillcomPaymentData>;
 
 // DECISION: a vendor's reference is a suffix on its `name` (what BILL's vendor list shows and the
@@ -323,8 +313,7 @@ const simulator: Simulator = {
     const made: SeedMade[] = [];
     /** The id each record of the set got, by its number. */
     const idOf = new Map<number, string>();
-    const resolve = (id: string | undefined, ref: number | undefined) =>
-      id ?? (ref === undefined ? undefined : idOf.get(ref));
+    const resolve = (ref: number) => idOf.get(ref);
     for (const r of records) {
       const key = alnum(r.reference);
       if (r.kind === "vendor") {
@@ -339,8 +328,8 @@ const simulator: Simulator = {
         idOf.set(r.n, id);
         made.push({ kind: "vendor", id });
       } else if (r.kind === "bill") {
-        const { vendorRef, vendorId, ...data } = r.data as unknown as BillData;
-        const vendor = bill.vendors.find((v) => v.id === resolve(vendorId, vendorRef));
+        const { vendorRef, ...data } = r.data as unknown as BillData;
+        const vendor = bill.vendors.find((v) => v.id === resolve(vendorRef));
         if (!vendor) throw new Error(`bill ${r.n} names a vendor that isn't in BILL or this set`);
         const id = `${ID_PREFIX.bill}${key}`;
         const total = data.billLineItems.reduce(
@@ -365,8 +354,8 @@ const simulator: Simulator = {
         idOf.set(r.n, id);
         made.push({ kind: "bill", id });
       } else if (r.kind === "payment") {
-        const { vendorRef, vendorId, billPayments, ...data } = r.data as unknown as PaymentData;
-        const vendor = bill.vendors.find((v) => v.id === resolve(vendorId, vendorRef));
+        const { vendorRef, billPayments, ...data } = r.data as unknown as PaymentData;
+        const vendor = bill.vendors.find((v) => v.id === resolve(vendorRef));
         if (!vendor)
           throw new Error(`payment ${r.n} names a vendor that isn't in BILL or this set`);
         const id = `${ID_PREFIX.payment}${key}`;
@@ -376,7 +365,7 @@ const simulator: Simulator = {
           vendorId: vendor.id,
           vendorName: vendor.name,
           billPayments: billPayments.map((p) => ({
-            billId: resolve(p.billId, p.billRef),
+            billId: resolve(p.billRef),
             amount: p.amount,
           })),
           createdTime: at,
@@ -401,7 +390,8 @@ const simulator: Simulator = {
       const list: Raw[] =
         m.kind === "vendor" ? bill.vendors : m.kind === "bill" ? bill.bills : bill.payments;
       const row = list.find((x) => x.id === m.id);
-      if (!row) return "left";
+      // Only a record that still carries the set's reference is ours to take out.
+      if (!row || !m.reference || !hasSeedReference(row, m.reference)) return "left";
       if (m.kind === "payment") row.status = "CANCELED";
       else row.archived = true;
       row.updatedTime = at;
@@ -464,8 +454,8 @@ function vendorSeeder(options: BillcomSeedOptions): VendorSeeder {
     },
 
     async put(ctx, record, made) {
-      const resolve = (id: string | undefined, ref: number | undefined): string => {
-        const found = id ?? (ref === undefined ? undefined : made[ref - 1]?.id);
+      const resolve = (ref: number): string => {
+        const found = made[ref - 1]?.id;
         if (!found)
           throw new Error(`record ${record.n} names a record that isn't in BILL or this set`);
         return found;
@@ -483,14 +473,13 @@ function vendorSeeder(options: BillcomSeedOptions): VendorSeeder {
       if (record.kind === "bill") {
         const {
           vendorRef,
-          vendorId,
           paymentStatus: _s,
           approvalStatus: _a,
           ...data
         } = record.data as unknown as BillData;
         const answer = await withClient(ctx, (c) =>
           c.request("POST", "/bills", {
-            json: { ...data, vendorId: resolve(vendorId, vendorRef) },
+            json: { ...data, vendorId: resolve(vendorRef) },
             write: {
               title: `The bill ${data.invoice.invoiceNumber} may have been created in BILL`,
             },
@@ -507,6 +496,11 @@ function vendorSeeder(options: BillcomSeedOptions): VendorSeeder {
     // reference.
     async remove(ctx, made): Promise<SeedOutcome> {
       if (made.kind !== "bill") return "left";
+      // Read it first: only a bill that still carries the set's reference is ours to archive.
+      const row = await withClient(ctx, (c) =>
+        c.request("GET", `/bills/${encodeURIComponent(made.id)}`),
+      ).catch(() => null);
+      if (!row || !made.reference || !hasSeedReference(row, made.reference)) return "left";
       await withClient(ctx, (c) =>
         c.request("POST", `/bills/${encodeURIComponent(made.id)}/archive`, {
           write: { title: `The bill ${made.id} may have been archived in BILL` },

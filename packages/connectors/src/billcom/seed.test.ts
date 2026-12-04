@@ -133,7 +133,11 @@ async function simulatedBill() {
   const seed = async (recs: SeedRecord[]) => {
     const out = await sim.seed(store.state ?? {}, recs);
     await save(out.state);
-    return out;
+    // As cleanup hands them back: each with its reference.
+    return {
+      ...out,
+      made: out.made.map((m, i) => ({ ...m, reference: (recs[i] as SeedRecord).reference })),
+    };
   };
   return { store, connector, ctx, save, read, seed };
 }
@@ -198,13 +202,13 @@ describe("billcom seed: scenarios", () => {
     );
     const kinds = billcomSeedDriver.kinds;
     const bill = {
-      vendorId: "00901X",
+      vendorRef: 1,
       invoice: { invoiceNumber: "A-1", invoiceDate: "2026-12-01" },
       dueDate: "2026-12-31",
       billLineItems: [{ amount: 10, description: "x" }],
     };
     expect(kinds.bill?.safeParse(bill).success).toBe(true);
-    expect(kinds.bill?.safeParse({ ...bill, vendorRef: 1 }).success).toBe(false);
+    expect(kinds.bill?.safeParse({ ...bill, vendorId: "00901X" }).success).toBe(false);
     expect(
       kinds.bill?.safeParse({ ...bill, billLineItems: [{ amount: "10", description: "x" }] })
         .success,
@@ -289,9 +293,18 @@ describe("billcom seed: the simulated BILL (Lane B)", () => {
     expect(all.bills).toHaveLength(6);
     const again = await sim.remove(cleaned.state, a.made);
     expect(again.outcomes).toEqual(a.made.map(() => "voided"));
-    expect(await sim.remove(cleaned.state, [{ kind: "bill", id: "nope" }])).toMatchObject({
-      outcomes: ["left"],
-    });
+    expect(
+      await sim.remove(cleaned.state, [
+        { kind: "bill", id: "nope", reference: "MZ-SEED-aaaa-0001" },
+      ]),
+    ).toMatchObject({ outcomes: ["left"] });
+    // A record without the set's reference is never ours, whatever its id.
+    const other = b.made.find((m) => m.kind === "bill");
+    const wrong = await sim.remove(cleaned.state, [
+      { ...(other as SeedMade), reference: "MZ-SEED-zzzz-0001" },
+    ]);
+    expect(wrong.outcomes).toEqual(["left"]);
+    expect(wrong.state).toEqual(cleaned.state);
   });
 
   it("refuses a forged token", async () => {
@@ -366,7 +379,15 @@ describe("billcom seed: BILL's sandbox (Lane A)", () => {
     expect(bill.logouts()).toBe(bill.logins());
 
     const outcomes: string[] = [];
-    for (const m of [...made].reverse()) outcomes.push((await vendor?.remove(ctx, m)) ?? "");
+    expect(
+      await vendor?.remove(ctx, { ...(made[2] as SeedMade), reference: "MZ-SEED-zzzz-0001" }),
+    ).toBe("left");
+    for (let i = made.length - 1; i >= 0; i--) {
+      const m = made[i] as SeedMade;
+      outcomes.push(
+        (await vendor?.remove(ctx, { ...m, reference: (recs[i] as SeedRecord).reference })) ?? "",
+      );
+    }
     expect(outcomes).toEqual(["voided", "voided", "voided", "left", "left"]);
     expect(bill.bills.filter((b) => b.archived)).toHaveLength(3);
   });
