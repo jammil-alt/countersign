@@ -413,14 +413,47 @@ const refused = (code: string, message: string, field?: string) =>
     // an error answer changes nothing
   );
 
+/**
+ * The `(Field:op:value)` groups of a criteria string, in one pass (a value may escape `\` `(` `)`
+ * with a backslash); a malformed group is skipped.
+ */
+function parseCriteria(criteria: string): { field: string; op: string; value: string }[] {
+  const out: { field: string; op: string; value: string }[] = [];
+  let i = 0;
+  while (i < criteria.length) {
+    const open = criteria.indexOf("(", i);
+    if (open < 0) break;
+    let j = open + 1;
+    let inner = "";
+    let closed = false;
+    for (; j < criteria.length; j++) {
+      const ch = criteria[j] as string;
+      if (ch === "\\" && j + 1 < criteria.length) {
+        inner += ch + criteria[++j];
+        continue;
+      }
+      if (ch === "(") break;
+      if (ch === ")") {
+        closed = true;
+        break;
+      }
+      inner += ch;
+    }
+    i = closed ? j + 1 : j;
+    if (!closed) continue;
+    const m = /^([A-Za-z_][A-Za-z0-9_]*):(equals|starts_with):/.exec(inner);
+    if (!m) continue;
+    const raw = inner.slice(m[0].length);
+    let value = "";
+    for (let k = 0; k < raw.length; k++) value += raw[k] === "\\" ? (raw[++k] ?? "") : raw[k];
+    out.push({ field: m[1] as string, op: m[2] as string, value: value.toLowerCase() });
+  }
+  return out;
+}
+
 /** `(Field:equals:value)and(Field:starts_with:value)`: every condition (or any, with `or`). */
 function criteriaMatcher(criteria: string): (r: Rec) => boolean {
-  const re = /\(([A-Za-z_][A-Za-z0-9_]*):(equals|starts_with):((?:\\.|[^()\\])*)\)/g;
-  const conditions = [...criteria.matchAll(re)].map((m) => ({
-    field: m[1] as string,
-    op: m[2] as string,
-    value: (m[3] as string).replace(/\\(.)/g, "$1").toLowerCase(),
-  }));
+  const conditions = parseCriteria(criteria);
   const any = /\)\s*or\s*\(/i.test(criteria);
   const test = (r: Rec, c: (typeof conditions)[number]) => {
     const have = shown(r[c.field]).toLowerCase();
