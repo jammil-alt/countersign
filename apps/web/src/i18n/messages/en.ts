@@ -2239,6 +2239,8 @@ export const en = {
   "assurance.inReviewSince":
     "In review since {date}. We're looking at it; nothing for you to do unless we ask.",
   "assurance.openIssue": "Open the issue",
+  "assurance.showControls": "Show controls",
+  "assurance.hideControls": "Hide controls",
   "assurance.soc2Note":
     "SOC 2 references name the Trust Services Criteria each control answers, in our own mapping. They don't say we are certified: an auditor confirms the mapping, and we don't hold a SOC 2 report yet.",
   "assurance.coverage.title": "Every control, accounted for",
