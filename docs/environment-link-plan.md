@@ -59,7 +59,10 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
     - add a new contact on the spot, such as your own email and phone;
     - or pick people from the client's list.
   - **Picking someone external** (anyone who isn't the client's own team or ours, such as a vendor or customer) shows a notice naming them. They are added only after a second, explicit tick ("Yes, send test messages to this person"), so nobody is added by mistake.
+  - **One-off tester:** a tester just for one try. You type an email, a phone number, or whatever the steps use. They count only for that run, aren't saved to the client's people, and are kept on the run's record for its history.
   - The run's page lists who it may reach before it starts.
+  - **Both environments** (owner, 2026-12-04): the same rules hold on staging and production, for every client. On staging, the Sandbox's personas count as test people, as now.
+  - **Through MCP:** the try and test-run tools take `testPeople`. Each entry is a person from the client's list, by id, or a one-off tester (name, email, phone). Picking someone external needs `confirmExternal: true`; without it the answer names them and nothing runs. A read tool lists who a run may reach.
 - **Pulling down.** It's started on staging, never in production.
   - It lands in staging's stand-in for that client, "<client>, from production", a Sandbox client.
   - It reads production and changes nothing there: no pause, no new version. It writes only an audit row.
@@ -111,7 +114,7 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
    All three are audited.
 5. **Screens:** "Send to production" with a client picker in the Send up sheet, and "Pull from production" on the stand-in.
 6. **MCP:** `agent_send`, and `agent_pull` with `agent`.
-7. **Test people on every client:** the AS8 recipient check for any client's test run, calls included; Try it's setup to add a contact or pick from the client's list, with the external-person notice and tick. Tests: test person sent, anyone else held, external pick refused without the tick. CLAUDE.md invariant 8 updated in the same PR.
+7. **Test people on every client, both environments:** the AS8 recipient check for any client's test run, calls included; Try it's setup to add a contact, pick from the client's list, or add a one-off tester for that run, with the external-person notice and tick; the same through MCP (`testPeople`, `confirmExternal`). Its own PR, since it changes invariant 8. Tests: test person sent, anyone else held, external pick refused without the tick. CLAUDE.md invariant 8 updated in the same PR.
 8. **Tests and docs:** route tests with a fake binding; `docs/environments-plan.md` and `docs/operations.md` say the link is the default.
 
 Items 2 and 3 are config and CI changes, so they get their own PR (CLAUDE.md). The rest is a second PR.
