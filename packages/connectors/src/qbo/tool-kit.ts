@@ -365,6 +365,8 @@ export const QBO_TOOLS = {
   agingReport: "qbo.aging_report",
   invoiceAddNote: "qbo.invoice.add_note",
   billCreate: "qbo.bill.create",
+  /** A vendor's credit memo (owner, 2026-12-04): it lowers what the company owes that vendor. */
+  vendorCreditCreate: "qbo.vendorcredit.create",
   // P-2: QuickBooks ingredients (docs/plan.md §1.64).
   accountQuery: "qbo.account.query",
   classQuery: "qbo.class.query",

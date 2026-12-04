@@ -552,7 +552,11 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
 
   // v0.12 W1-F: a new bill (POST /bill without an Id): lines checked like an update's, the total
   // and balance computed, the vendor named, a new id and SyncToken 0.
-  function createBill(body: Entity & { VendorRef?: { value?: string } }): HttpResponseLike {
+  // A new vendor credit (POST /vendorcredit) is made the same way (owner, 2026-12-04).
+  function createBill(
+    body: Entity & { VendorRef?: { value?: string } },
+    entity: "Bill" | "VendorCredit" = "Bill",
+  ): HttpResponseLike {
     const vendor = table("Vendor").get(String(body.VendorRef?.value ?? ""));
     if (!vendor) {
       return response(400, {
@@ -587,8 +591,8 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     };
     row.TotalAmt = Number(linesTotal(row));
     row.Balance = row.TotalAmt;
-    touch("Bill", row, true);
-    return response(200, { Bill: clone(row), time: now().toISOString() });
+    touch(entity, row, true);
+    return response(200, { [entity]: clone(row), time: now().toISOString() });
   }
 
   // ── P-2: QuickBooks ingredients (docs/plan.md §1.64) ─────────────────────────────────────────
@@ -1020,6 +1024,7 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     if (first === "transfer") return createTransfer(body);
     if (first === "journalentry") return createJournalEntry(body);
     if (first === "bill") return createBill(body);
+    if (first === "vendorcredit") return createBill(body, "VendorCredit");
     if (first === "vendor") return createVendor(body);
     if (first === "purchaseorder") return createPurchaseOrder(body);
     return null;

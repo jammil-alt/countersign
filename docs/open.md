@@ -807,6 +807,9 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
+  transfer back from a vendor arrives in the bank feed; the Bookkeeper could book it as a deposit
+  from that vendor and apply it to the open vendor credit, so A/P stays right.
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
