@@ -366,11 +366,15 @@ export async function applySeed(
     `Stopped at record ${made.length + 1} of ${records.length}: ${error instanceof Error ? error.message : String(error)}`;
   if (simulated && sim) {
     const target = { connector: row.connector, tenantId, connectionId: row.id };
-    const store = storeFor(services);
-    const loaded = await store.load(target);
-    const out = await sim.seed(loaded?.state ?? sim.initial(), records);
-    if (await store.save(target, out.state, loaded?.version ?? null)) made.push(...out.made);
-    else notes.push("The simulated vendor changed meanwhile; nothing was seeded. Try again.");
+    try {
+      const store = storeFor(services);
+      const loaded = await store.load(target);
+      const out = await sim.seed(loaded?.state ?? sim.initial(), records);
+      if (await store.save(target, out.state, loaded?.version ?? null)) made.push(...out.made);
+      else notes.push("The simulated vendor changed meanwhile; nothing was seeded. Try again.");
+    } catch (error) {
+      notes.push(stopped(error));
+    }
   }
   if (ctx && vendor) {
     for (const record of records) {
@@ -398,10 +402,13 @@ export async function applySeed(
         status: notes.length ? "partial" : "applied",
         notes,
       })
-      .where(and(eq(seedSet.id, set.id), eq(seedSet.tenantId, tenantId)))
+      // Never over a cleanup that took the set meanwhile.
+      .where(
+        and(eq(seedSet.id, set.id), eq(seedSet.tenantId, tenantId), eq(seedSet.status, "applying")),
+      )
       .returning(),
   );
-  if (!saved) throw new Error("no seed set");
+  if (!saved) throw new HttpError(409, "cleaned_meanwhile", "The set was cleaned up meanwhile");
   return setView(saved);
 }
 
@@ -475,6 +482,13 @@ export async function cleanupSeed(
       }
     } else if (set.lane === "vendor" && driver.vendor) {
       const ctx = connectionContext(services, row);
+      if (!(await driver.vendor.isSandbox(ctx))) {
+        throw new HttpError(
+          409,
+          "not_vendor_sandbox",
+          "The connection is no longer one we can prove is the vendor's sandbox: nothing was removed",
+        );
+      }
       for (const item of [...open].reverse()) {
         try {
           outcomes.set(item.n, await driver.vendor.remove(ctx, item));

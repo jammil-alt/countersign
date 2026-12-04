@@ -18,6 +18,7 @@ import type { ConnectionContext } from "../connector";
 import { formEncode } from "../http";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedBuildContext,
   type SeedDraft,
@@ -36,6 +37,7 @@ import {
   QBO_MINOR_VERSION,
   QBO_SCOPE,
   QboApiError,
+  qboRequestId,
   readFault,
 } from "./api";
 import { FAKE_QBO_REALM, type FakeQbo, fakeQbo, QBO_FIXTURES } from "./fake";
@@ -295,11 +297,17 @@ async function resolve(api: Api, value: unknown, made: readonly SeedMade[]): Pro
   return value;
 }
 
-async function place(api: Api, record: SeedRecord, made: readonly SeedMade[]): Promise<SeedMade> {
+async function place(
+  api: Api,
+  record: SeedRecord,
+  made: readonly SeedMade[],
+  requestid: string,
+): Promise<SeedMade> {
   const k = kindOf(record.kind);
   const body = await resolve(api, record.data, made);
-  // The reference is also QuickBooks' request id (17 characters), so a repeated call is one record.
-  const answer = (await api.post(`/${k.path}`, body, { requestid: record.reference })) as Record<
+  // A repeated call is one record. In an Intuit sandbox company shared by several clients the
+  // reference alone isn't unique, so Lane A's request id also names the client and connection.
+  const answer = (await api.post(`/${k.path}`, body, { requestid })) as Record<
     string,
     { Id?: unknown } | undefined
   >;
@@ -312,6 +320,9 @@ async function takeOut(api: Api, made: SeedMade): Promise<SeedOutcome> {
   const k = kindOf(made.kind);
   const row = await api.read(k.entity, made.id);
   if (!row) return "removed";
+  // Only a record that still carries the set's reference is ours to take out (the connection may
+  // have been pointed at another company since).
+  if (made.reference && !hasSeedReference(row, made.reference)) return "left";
   const target = { Id: made.id, SyncToken: String(row.SyncToken ?? "0") };
   if (k.people) {
     // QuickBooks keeps a vendor or customer for its history: it is made inactive.
@@ -449,7 +460,7 @@ const simulator: Simulator = {
     const fake = simulatedFake(state, () => new Date());
     const api = fakeApi(fake);
     const made: SeedMade[] = [];
-    for (const record of records) made.push(await place(api, record, made));
+    for (const record of records) made.push(await place(api, record, made, record.reference));
     return { state: fake.snapshot(), made };
   },
 
@@ -480,7 +491,10 @@ export function qboVendorSeeder(connector: QboConnector): VendorSeeder {
       return connector.environment === "sandbox" && ctx.connection.config.environment === "sandbox";
     },
     async put(ctx, record, made) {
-      return place(await apiOf(ctx), record, made);
+      const requestid = await qboRequestId(
+        `seed:${ctx.tenantId}:${ctx.connection.id}:${record.reference}`,
+      );
+      return place(await apiOf(ctx), record, made, requestid);
     },
     async remove(ctx, made) {
       return takeOut(await apiOf(ctx), made);

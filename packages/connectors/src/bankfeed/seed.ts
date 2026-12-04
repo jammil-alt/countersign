@@ -346,8 +346,12 @@ const simulator: Simulator = {
         iso_currency_code: data.iso_currency_code ?? "USD",
       });
       plaid.add(item.itemId, txn);
-      // As Plaid does when a charge posts: the pending one it replaces goes away.
-      if (data.pending_transaction_id) plaid.remove(item.itemId, data.pending_transaction_id);
+      // As Plaid does when a charge posts: the pending one it replaces goes away, only ever one
+      // this set made.
+      const replaced = data.pending_transaction_id;
+      if (replaced && records.some((x) => seedTransactionId(x.reference) === replaced)) {
+        plaid.remove(item.itemId, replaced);
+      }
       made.push({ kind: "transaction", id });
     }
     return { state: plaid.snapshot() as unknown as JsonObject, made };

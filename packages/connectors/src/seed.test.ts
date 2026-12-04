@@ -5,6 +5,7 @@
 import type { JsonObject } from "@countersign/core";
 import { describe, expect, it } from "vitest";
 import type { FetchLike } from "./http";
+import { toBase64, utf8 } from "./runtime";
 import {
   hasSeedReference,
   type SimulatedStore,
@@ -16,7 +17,6 @@ import {
   simulatedTarget,
   simulatedToken,
 } from "./seed";
-import { toBase64, utf8 } from "./runtime";
 import { jsonResponse } from "./testing";
 
 const SECRET = "test-secret-for-simulated-connections";
