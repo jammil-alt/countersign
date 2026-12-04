@@ -82,7 +82,7 @@ import { daysOf, runsByDay } from "../runs/figures";
 import { handedOffFrom } from "../runs/handoff";
 import { itemSummaries, itemSummaryKey, summariesOf } from "../runs/item-summaries";
 import { opsStatusWhere, reachContext, runWaitedMs, runWaits, waitedMsOf } from "../runs/run-wait";
-import { payloadSources, runSubjects, sourceNames } from "../runs/subject";
+import { payloadSources, runSenders, runSubjects, sourceNames } from "../runs/subject";
 import { stepModelFacts } from "../skill-facts";
 import { checkZohoSetup } from "../zoho/fields";
 import { lastActivityOf, sourceActivity, usedByWith } from "./built-in-sources";
@@ -1139,8 +1139,9 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
     ]);
     const rows = found.slice(0, query.limit);
     const next = found.length > query.limit ? (rows[rows.length - 1]?.id ?? null) : null;
-    const [subjects, views, agents] = await Promise.all([
+    const [subjects, senders, views, agents] = await Promise.all([
       runSubjects(tx, ctx.tenantIds, rows, ctx.services.platform),
+      runSenders(tx, ctx.tenantIds, rows),
       opsRunViews(tx, rows, ctx.services),
       agentRefs(tx, ctx.tenantIds, [
         ...rows.map((r) => r.agentId),
@@ -1148,7 +1149,11 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       ]),
     ]);
     return {
-      runs: views.map((v) => ({ ...v, subject: subjects.get(v.id) })),
+      runs: views.map((v) => ({
+        ...v,
+        subject: subjects.get(v.id),
+        from: senders.get(v.id) ?? null,
+      })),
       agents,
       ...(perDay ? { perDay } : {}),
       ...(groups ? { groups } : {}),
@@ -1439,7 +1444,11 @@ export async function opsRunDetail(
   ]);
   const outcomes = stepOutcomes(steps, items);
   const response = {
-    run: { ...view, subject: subjects.get(r.id) },
+    run: {
+      ...view,
+      subject: subjects.get(r.id),
+      from: (await runSenders(tx, [r.tenantId], [r])).get(r.id) ?? null,
+    },
     steps: steps.map((s) => ({
       ...opsStep(s),
       models: modelsByStep.get(s.id) ?? [],

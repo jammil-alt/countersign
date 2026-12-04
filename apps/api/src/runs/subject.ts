@@ -12,6 +12,7 @@ import {
   runStartedBy,
 } from "@countersign/core";
 import {
+  contact,
   docExtraction,
   document,
   externalAction,
@@ -332,4 +333,45 @@ function kindWords(kind: string): string {
     .trim()
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The contact a run's trigger names: a message's sender, or the one a handoff passed on. */
+export function triggerContact(trigger: unknown): { id: string | null; name: string | null } {
+  if (!isPlainObject(trigger)) return { id: null, name: null };
+  const payload = isPlainObject(trigger.payload) ? trigger.payload : {};
+  const input = isPlainObject(payload.input) ? payload.input : {};
+  const id = payload.contactId ?? input.contactId;
+  const name = input.senderName;
+  return {
+    id: typeof id === "string" && isUuid(id) ? id : null,
+    name: typeof name === "string" && name.trim() !== "" ? name.trim() : null,
+  };
+}
+
+/**
+ * Who each run's trigger came from, by run id: the contact's name, else the name the handoff
+ * carried; null when neither is known (staging feedback, 2026-12-04: runs titled by trigger).
+ */
+export async function runSenders(
+  tx: Tx,
+  tenantIds: readonly string[],
+  runs: readonly RunLike[],
+): Promise<Map<string, string | null>> {
+  const named = new Map(runs.map((r) => [r.id, triggerContact(r.trigger)]));
+  const ids = [
+    ...new Set([...named.values()].map((c) => c.id).filter((id): id is string => id !== null)),
+  ];
+  const names = new Map<string, string>();
+  if (ids.length > 0 && tenantIds.length > 0) {
+    const rows = await tx
+      .select({ id: contact.id, name: contact.name, email: contact.email })
+      .from(contact)
+      .where(and(inArray(contact.tenantId, [...tenantIds]), inArray(contact.id, ids)));
+    for (const c of rows) names.set(c.id, c.name || c.email || "");
+  }
+  const out = new Map<string, string | null>();
+  for (const [runId, c] of named) {
+    out.set(runId, (c.id ? names.get(c.id) : undefined) || c.name);
+  }
+  return out;
 }
