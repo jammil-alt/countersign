@@ -205,6 +205,7 @@ import { supervisorRouteHandlers } from "./routes/supervisor";
 import { tableRouteHandlers } from "./routes/table";
 // §1.114
 import { teamsRoutes } from "./routes/teams";
+import { testDataRoutesFor } from "./routes/test-data";
 // v0.12 W2-C
 import { testbenchRoutes } from "./routes/testbench";
 import { textSignupRoutes } from "./routes/text-signup";
@@ -443,6 +444,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   sandboxRoutesFor(app);
   // Owner, 2026-11-27: the Sandbox's sample company
   sampleCompanyRoutesFor(app);
+  // docs/test-data-plan.md: test data on staging
+  testDataRoutesFor(app);
   exportRoutes(app);
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   notifyRouteHandlers(app);

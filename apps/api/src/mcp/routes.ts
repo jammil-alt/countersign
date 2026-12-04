@@ -34,6 +34,7 @@ import type { Bindings } from "../env";
 import { type AppContext, type AppDeps, type AppEnv, HttpError, requestState } from "../http";
 import { reportHandled, reportProblem } from "../observability/report";
 import { placeOf } from "../second-factor/phone";
+import { testDataOn } from "../test-data/simulated";
 import { claudeClientInWords, claudeConnectionGate } from "./approval";
 import {
   auditEventSink,
@@ -54,6 +55,7 @@ import { heldFromConnector, refuseHeld } from "./hipaa";
 import { type RateLimiter, rateLimiterFor } from "./limits";
 import { LEAVE_OUT_HELD, OPS_TOOLS, type OpsToolCtx, toolError } from "./ops-tools";
 import { handleHttp, type McpServer, RPC, rpcError, type Tool, type ToolResult } from "./protocol";
+import { SEED_TOOL_NAMES } from "./seed-tools";
 
 /** What the MCP server is built from; tests replace them (AppDeps.mcp). */
 export interface McpDeps {
@@ -439,7 +441,8 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     const ops: McpServer<OpsToolCtx> = {
       info: SERVER_INFO,
       instructions: instructions(config),
-      tools: OPS_TOOLS,
+      // docs/test-data-plan.md §3 (guard 4): the seed tools only where test data is on.
+      tools: testDataOn(c.env) ? OPS_TOOLS : OPS_TOOLS.filter((t) => !SEED_TOOL_NAMES.has(t.name)),
       call: (tool, raw) => {
         const jobs = (mcp.draftJobs ?? defaultMcpDeps.draftJobs)?.(c.env) ?? null;
         const ctx: OpsToolCtx = {

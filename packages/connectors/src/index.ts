@@ -85,6 +85,8 @@ export * from "./registry";
 export * from "./release-codes";
 export * from "./resend/index";
 export * from "./resend/webhook";
+// docs/test-data-plan.md: test data on staging (seed drivers, simulated connections).
+export * from "./seed";
 // v0.14 W4-C
 export * from "./slack/index";
 export * from "./slack/text";
