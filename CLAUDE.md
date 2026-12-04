@@ -223,3 +223,7 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
 - Unit tests next to the code (`*.test.ts`, Vitest). DB tests use a throwaway database on local Postgres.
 - Goldens: `fixtures/invoices` (extraction), `fixtures/matching` (≥ 95% precision on "same").
 - Tests never call the live model: `LLM_MODE=replay`. Record new fixtures with `LLM_MODE=record`.
+- **Every connector can be seeded** (owner, 2026-12-04; `docs/test-data-plan.md`). The PR that adds a
+  connector, or a read to one, adds or extends its seed driver (`packages/connectors/src/<id>/seed.ts`:
+  the kinds it reads, scenarios, a simulator) with tests, or a `SEED_EXEMPT` line saying why not;
+  `apps/api/src/seeding-coverage.test.ts` checks it. Seeding is staging only (`docs/operations.md`).
