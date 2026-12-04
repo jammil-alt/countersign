@@ -1599,32 +1599,60 @@ async function recheckOpenItems(tx: Tx, who: Decider): Promise<void> {
   }
 }
 
-/** The client's rule for this payee: a person's before a learned one, an account's before any. */
+/**
+ * The client's rule for this transaction: one for its payee first, else one by the bank's category
+ * or by words in its description; a person's before a learned one, an account's before any. A
+ * rule with an amount range covers only amounts inside it.
+ */
+// DECISION (owner, 2026-12-04: "a long list" of rules by merchant name, merchant type and
+// description): category and word rules are tried only when no payee rule fits, and each word must
+// appear in the bank's description as a whole word, lower case.
 export async function ruleFor(
   tx: Tx,
   tenantId: string,
-  t: Pick<TxnRow, "payeeKey" | "direction" | "accountLinkId">,
+  t: Pick<TxnRow, "payeeKey" | "direction" | "accountLinkId" | "amount"> &
+    Partial<Pick<TxnRow, "bankCategory" | "description">>,
 ) {
-  if (!t.payeeKey || isGenericPayeeKey(t.payeeKey)) return null;
-  const [rule] = await tx
+  const byPayee = !!t.payeeKey && !isGenericPayeeKey(t.payeeKey);
+  const rules = await tx
     .select()
     .from(bookingRule)
     .where(
       and(
         eq(bookingRule.tenantId, tenantId),
         eq(bookingRule.active, true),
-        eq(bookingRule.payeeKey, t.payeeKey),
         eq(bookingRule.direction, t.direction),
         or(isNull(bookingRule.accountLinkId), eq(bookingRule.accountLinkId, t.accountLinkId)),
+        or(isNull(bookingRule.minAmount), sql`${bookingRule.minAmount} <= ${t.amount}`),
+        or(isNull(bookingRule.maxAmount), sql`${bookingRule.maxAmount} >= ${t.amount}`),
+        or(
+          byPayee ? eq(bookingRule.payeeKey, t.payeeKey as string) : undefined,
+          and(
+            isNull(bookingRule.payeeKey),
+            or(
+              isNull(bookingRule.bankCategory),
+              eq(bookingRule.bankCategory, t.bankCategory ?? ""),
+            ),
+          ),
+        ),
       ),
     )
     .orderBy(
+      sql`case when ${bookingRule.payeeKey} is not null then 0 else 1 end`,
       sql`case when ${bookingRule.source} = 'person' then 0 else 1 end`,
       sql`case when ${bookingRule.accountLinkId} is null then 1 else 0 end`,
       desc(bookingRule.updatedAt),
     )
-    .limit(1);
-  return rule ?? null;
+    .limit(50);
+  const said = ` ${(t.description ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  const fits = (words: string | null) =>
+    !words ||
+    words
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean)
+      .every((w) => said.includes(` ${w} `));
+  return rules.find((r) => fits(r.words)) ?? null;
 }
 
 async function applyRule(tx: Tx, who: Decider, t: TxnRow, testRun = false): Promise<boolean> {
@@ -1653,13 +1681,20 @@ async function applyRule(tx: Tx, who: Decider, t: TxnRow, testRun = false): Prom
       memo: rule.memo,
       reason:
         rule.source === "person"
-          ? "The client's rule for this payee"
+          ? `The client's rule for this ${rule.payeeKey ? "payee" : "kind of transaction"}`
           : "Learned from earlier approvals of this payee",
       sources: [rule.id],
       agentVersionId: who.agentVersionId,
       runId: who.runId,
     },
-    [{ ledgerAccountId: account.id, amount: t.amount, classRef: rule.classRef }],
+    [
+      {
+        ledgerAccountId: account.id,
+        amount: t.amount,
+        classRef: rule.classRef,
+        customerRef: rule.customerRef,
+      },
+    ],
   );
   await tx
     .update(bookingRule)
