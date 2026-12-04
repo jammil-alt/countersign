@@ -74,7 +74,13 @@ Against the docs:
    them unchanged), whether a sparse `Item` update needs `Name` (we send it unchanged), and that a
    sparse `Line` replaces the whole list (kept lines are sent back with their `Id`).
 6. Whether QBO checks `Amount = Qty × UnitPrice` on item lines, and its rounding (we refuse lines
-   where the amount is not qty × unit price rounded half up to cents).
+   where the amount is not qty × unit price rounded half up to cents). Also that a bill takes a
+   negative `AccountBasedExpenseLineDetail` line (a discount or credit) while its total stays above
+   zero, as the QuickBooks screen does (`tool-kit.ts` `BillLine`, 2026-12-04). And that a vendor
+   credit is created by `POST /vendorcredit` with a bill's body less `DueDate` (`VendorRef`,
+   `DocNumber`, `TxnDate`, positive `Line`s) and answers `{ "VendorCredit": {…} }`, and that
+   `select * from VendorCredit where DocNumber = '…'` works as it does on Bill (`bill-create.ts`
+   `vendorCreditCreateTool`, 2026-12-04).
 7. Whether QBO gives new lines the ids of lines they replace (our "already done" check does not
    rely on line ids).
 8. Query filters we use: `Metadata.LastUpdatedTime >= '<UTC time, whole seconds, Z>'` with

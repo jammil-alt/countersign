@@ -15,6 +15,7 @@ import {
   type BankfeedTransaction,
   type BankfeedTransactionCreatedPayload,
   bankfeedEventFor,
+  bankfeedStoredFrom,
   bankfeedVersion,
   type ConnectionRef,
   type CredentialsAccessor,
@@ -184,7 +185,15 @@ export async function syncBankfeedConnection(
     throw error;
   }
   if ("skipped" in result) return { status: "skipped", stored: 0, events: [] };
-  const sync = result;
+  // Plaid hands back up to 730 days; only the last 90 are kept (PLAID_STORED_DAYS). Older ones are
+  // read from Plaid when a reconciliation looks back, never stored.
+  const storedFrom = bankfeedStoredFrom(at);
+  const recent = (t: BankfeedTransaction) => t.date >= storedFrom;
+  const sync = {
+    ...result,
+    added: result.added.filter(recent),
+    modified: result.modified.filter(recent),
+  };
   // The first pass never announces; later ones do once Plaid has the item's history.
   const announcing = saved?.announcing === true;
   const historyDone =

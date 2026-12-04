@@ -143,6 +143,11 @@ export interface ConnectionContext {
    * connector sends from that agent's own number when it has one, else the account's.
    */
   agentId?: string | undefined;
+  /**
+   * Owner, 2026-12-04: the run the call is made for, when there is one. A send's contact and
+   * consent check reads it only to let a test run's own test people through, for that run.
+   */
+  runId?: string | undefined;
 }
 
 export type ToolContext = ConnectionContext;

@@ -8,9 +8,18 @@
 // A write waits for the operator's decision: approved, it is still not written; rejected, the step
 // takes its reject path. Without "Ask me", nothing is sent or waited for.
 
-import { createResendConnector, generateEncryptionKey } from "@countersign/connectors";
+import {
+  type ConnectionRef,
+  createResendConnector,
+  generateEncryptionKey,
+} from "@countersign/connectors";
 import { FAKE_RESEND_MAIN, fakeResend } from "@countersign/connectors/testing";
-import { AgentBundle, type AgentBundleInput } from "@countersign/core";
+import {
+  AgentBundle,
+  type AgentBundleInput,
+  TEST_PERSON_CONTACT_ID,
+  uuidv7,
+} from "@countersign/core";
 import {
   agent,
   appUser,
@@ -19,6 +28,7 @@ import {
   externalAction,
   inboxItem,
   membership,
+  run as runTable,
   stepRun,
   tenant,
 } from "@countersign/db";
@@ -37,9 +47,12 @@ import {
   unsigned,
   v5Workflow,
 } from "./api.test-helper";
+import { dbVoiceServices } from "./calls/services";
 import { handleEmail } from "./email";
 import { defaultDeps } from "./http";
+import { dbMessagingServices } from "./messaging/services";
 import { quietNever } from "./quiet-hours.test-helper";
+import { dbEmailServices } from "./reach/email";
 import { credentialsFor, executeRun } from "./runs/execute";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -71,6 +84,13 @@ afterAll(() => h?.close());
 // A real address: the step names a real person, and still nothing reaches them.
 const DANA = "dana@ridgeline.co";
 const MY_PHONE = "+15125551234";
+/** Owner, 2026-12-04: a colleague at the client, tried as a one-off tester. */
+const ROBIN = "robin@ridgeline.co";
+/** One of the Sandbox's personas: a made-up address. */
+const LEE = "lee@example.com";
+/** A one-off tester no contact of the client has: their own email and phone. */
+const SOLO = "sol@realmail.co";
+const SOLO_PHONE = "+15125557788";
 const GOAL = "Find out how many sheets of ply they need and by when.";
 const FOUND = { qty: 12, neededBy: "Friday" };
 const turn = (input: Record<string, unknown>): FakeTurn => ({ toolUse: { name: "turn", input } });
@@ -155,6 +175,21 @@ function bundle(): AgentBundle {
         slug: "mail-dana",
         name: "Mail Dana",
         workflow: workflowOf("mail-dana", [sendStep(DANA, "mail-d")]),
+      },
+      {
+        slug: "mail-robin",
+        name: "Mail Robin",
+        workflow: workflowOf("mail-robin", [sendStep(ROBIN, "mail-r")]),
+      },
+      {
+        slug: "mail-lee",
+        name: "Mail Lee",
+        workflow: workflowOf("mail-lee", [sendStep(LEE, "mail-l")]),
+      },
+      {
+        slug: "mail-solo",
+        name: "Mail Sol",
+        workflow: workflowOf("mail-solo", [sendStep(SOLO, "mail-s")]),
       },
       {
         slug: "fix",
@@ -298,6 +333,8 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
           relationship: "employee",
           consent: consent(["email", "sms"]),
         },
+        // A persona: the Sandbox keeps what is sent to them (no delivery address is set).
+        { tenantId: sandbox, name: "Lee Park", email: LEE, consent: consent(["email"]) },
       ])
       .returning();
     dana = people[0]?.id as string;
@@ -537,6 +574,27 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
     expect(actions.map((a) => a.status)).toEqual(["proposed"]);
   });
 
+  // Owner, 2026-12-04: the Sandbox's personas still count as test people.
+  it("sends to a persona in a Sandbox test run with test people, kept by the sealed Sandbox", async () => {
+    const res = await testRun("mail-lee", { payload: {}, testPeople: [{ personId: me }] });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(j(res.json).mayReach).toMatchObject({ standIn: null, personas: true });
+    const params = H.instances.started.get(j(res.json).runId);
+    if (!params) throw new Error("no test run");
+    const before = resend.emails.length;
+    const step = new FakeWorkflowStep();
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    expect(step.waits).toHaveLength(0);
+    const actions = await H.t.db
+      .select()
+      .from(externalAction)
+      .where(eq(externalAction.runId, params.runId));
+    expect(actions.map((a) => a.status)).toEqual(["done"]);
+    // Kept, handed to no provider: nobody real gets it.
+    expect(resend.emails.length).toBe(before);
+  });
+
   it("holds a send to the test person in a test run without people in it", async () => {
     const res = await testRun("mail-me", { payload: {} });
     expect(res.status, JSON.stringify(res.json)).toBe(200);
@@ -551,5 +609,366 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
       .from(externalAction)
       .where(eq(externalAction.runId, params.runId));
     expect(actions.map((a) => a.status)).toEqual(["proposed"]);
+  });
+});
+
+// Owner, 2026-12-04 (docs/environment-link-plan.md, item 7): AS8 extended to every client's test
+// runs, both environments. A client's own agent, in a client that isn't the Sandbox: its test run
+// sends to its test people only, with nobody's click; anyone else is held. An external person is
+// added only with their own tick.
+describe.skipIf(!h)("test people in any client's test run", () => {
+  const H = h as ApiHarness;
+  let clientId = "";
+  let agentId = "";
+  let versionId = "";
+  let dana = "";
+  let me = "";
+  const ADMIN = "admin@ridgeline-people.example.com";
+
+  const deps = () => ({
+    db: H.db,
+    platform: H.platform,
+    transport: new FakeModel(),
+    instances: H.instances,
+    credentials: credentialsFor(H.db, { current: ENCRYPTION_KEY }),
+  });
+  const testRun = (workflow: string, body: Record<string, unknown> = {}) =>
+    H.call(OPERATOR, "POST", `/api/ops/agents/${agentId}/versions/${versionId}/test-run`, {
+      workflow,
+      payload: {},
+      ...body,
+    });
+  /** Runs a started test to its end: what it sent and what became of its sends. */
+  async function ran(runId: string) {
+    const params = H.instances.started.get(runId);
+    if (!params) throw new Error("no test run");
+    const before = resend.emails.length;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      // A held send waits for the operator's decision: approved, it still never goes.
+      const [item] = await H.t.db
+        .select()
+        .from(inboxItem)
+        .where(and(eq(inboxItem.runId, runId), eq(inboxItem.status, "open")));
+      if (!item) throw new Error("nothing asked");
+      const done = await H.call(OPERATOR, "POST", `/api/ops/inbox/${item.id}/resolve`, {
+        decision: "approve",
+      });
+      expect(done.status, JSON.stringify(done.json)).toBe(200);
+      return H.instances.events.find((e) => e.event.type === type)?.event.payload;
+    });
+    const result = await executeRun(deps(), params, cloudflareStepRunner(step));
+    expect(result).toEqual(ended());
+    const actions = await H.t.db
+      .select()
+      .from(externalAction)
+      .where(eq(externalAction.runId, runId));
+    return {
+      params,
+      waits: step.waits.length,
+      sent: resend.emails.slice(before),
+      actions: actions.map((a) => a.status),
+    };
+  }
+
+  beforeAll(async () => {
+    const [row] = await H.t.db
+      .insert(tenant)
+      .values({
+        name: "Ridgeline",
+        settings: {
+          connectors_offered: ["testkit"],
+          approvals: { undoSeconds: 0 },
+          messaging: { quietHours: quietNever() },
+        },
+      })
+      .returning();
+    clientId = row?.id as string;
+    const [you] = await H.t.db
+      .insert(appUser)
+      .values({ email: ADMIN, name: "Ridgeline admin" })
+      .returning();
+    await H.t.db.insert(membership).values([
+      { tenantId: clientId, userId: H.operator, role: "operator" },
+      { tenantId: clientId, userId: you?.id as string, role: "client_admin" },
+    ]);
+    const fwd = await H.call(ADMIN, "GET", "/api/connections/upload/forwarding");
+    expect(fwd.status, JSON.stringify(fwd.json)).toBe(200);
+    const made = await H.call(OPERATOR, "POST", `/api/ops/clients/${clientId}/email`, {
+      domain: "ridgeline-people.example",
+      localPart: "orders",
+      fromName: "Ridgeline orders",
+    });
+    expect(made.status, JSON.stringify(made.json)).toBe(200);
+    const emailConn = j(made.json).setup.connection.connectionId as string;
+    const people = await H.t.db
+      .insert(contact)
+      .values([
+        {
+          tenantId: clientId,
+          name: "Dana Whitfield",
+          email: DANA,
+          relationship: "vendor",
+          consent: consent(["email"]),
+        },
+        {
+          tenantId: clientId,
+          name: "Operator (you)",
+          email: OPERATOR,
+          relationship: "employee",
+          consent: consent(["email"]),
+        },
+        {
+          tenantId: clientId,
+          name: "Robin Hale",
+          email: ROBIN,
+          relationship: "employee",
+          consent: consent(["email"]),
+        },
+      ])
+      .returning();
+    dana = people[0]?.id as string;
+    me = people[1]?.id as string;
+    const own = bundle();
+    own.workflows = own.workflows.filter((w) => w.slug.startsWith("mail-") || w.slug === "ask");
+    const created = await H.call(OPERATOR, "POST", `/api/ops/clients/${clientId}/agents`, {
+      slug: "orders-anywhere",
+      bundle: own,
+    });
+    expect(created.status, JSON.stringify(created.json)).toBe(200);
+    agentId = j(created.json).agent.id;
+    versionId = j(created.json).version.id;
+    const ch = await H.call(OPERATOR, "PUT", `/api/ops/agents/${agentId}/channels`, {
+      channels: { email: emailConn },
+    });
+    expect(ch.status, JSON.stringify(ch.json)).toBe(200);
+    await H.t.db
+      .update(agent)
+      .set({ runStatus: "active", stage: "live" })
+      .where(eq(agent.id, agentId));
+  });
+
+  it("refuses an external pick without the tick, naming them, and allows it with the tick", async () => {
+    const without = await testRun("mail-dana", { testPeople: [{ personId: dana }] });
+    expect(without.status).toBe(422);
+    expect(j(without.json).error.code).toBe("external_test_person");
+    expect(j(without.json).error.message).toContain("Dana Whitfield isn't on the client's team");
+
+    const ticked = await testRun("mail-dana", {
+      testPeople: [{ personId: dana, confirmExternal: true }],
+    });
+    expect(ticked.status, JSON.stringify(ticked.json)).toBe(200);
+    // Who it may reach, before it starts.
+    expect(j(ticked.json).mayReach).toEqual({
+      standIn: null,
+      personas: false,
+      people: [
+        {
+          personId: dana,
+          name: "Dana Whitfield",
+          email: DANA,
+          phone: null,
+          external: true,
+          // The operator adding them is the consent, recorded on the run.
+          consent: { by: H.operator, at: expect.any(String) },
+        },
+      ],
+    });
+    const run = await H.call(OPERATOR, "GET", `/api/ops/runs/${j(ticked.json).runId}`);
+    expect(run.status, JSON.stringify(run.json)).toBe(200);
+    expect(j(run.json).mayReach.people[0]).toMatchObject({ name: "Dana Whitfield" });
+    const out = await ran(j(ticked.json).runId);
+    expect(out.waits).toBe(0);
+    expect(out.actions).toEqual(["done"]);
+    expect(out.sent.map((m) => m.to)).toEqual([[DANA]]);
+  });
+
+  it("sends to a test person with nobody's click, and holds a send to anyone else", async () => {
+    const mine = await testRun("mail-me", { testPeople: [{ personId: me }] });
+    expect(mine.status, JSON.stringify(mine.json)).toBe(200);
+    expect(j(mine.json).mayReach.people[0]).toMatchObject({ personId: me, external: false });
+    const sent = await ran(j(mine.json).runId);
+    expect(sent.waits).toBe(0);
+    expect(sent.actions).toEqual(["done"]);
+    expect(sent.sent.map((m) => m.to)).toEqual([[OPERATOR]]);
+
+    const other = await testRun("mail-dana", { testPeople: [{ personId: me }] });
+    expect(other.status, JSON.stringify(other.json)).toBe(200);
+    const held = await ran(j(other.json).runId);
+    expect(held.waits).toBe(1);
+    expect(held.actions).toEqual(["proposed"]);
+    expect(held.sent).toEqual([]);
+  });
+
+  it("counts a one-off tester only for its own run, and never saves them", async () => {
+    const once = await testRun("mail-robin", { testPeople: [{ name: "Robin", email: ROBIN }] });
+    expect(once.status, JSON.stringify(once.json)).toBe(200);
+    const first = await ran(j(once.json).runId);
+    expect(first.params.testPeople?.people).toEqual([
+      {
+        personId: null,
+        name: "Robin",
+        email: ROBIN,
+        phone: null,
+        external: false,
+        consent: { by: H.operator, at: expect.any(String) },
+      },
+    ]);
+    expect(first.actions).toEqual(["done"]);
+    expect(first.sent.map((m) => m.to)).toEqual([[ROBIN]]);
+    // Not saved to the client's people: Robin's contact is the one there was.
+    const robins = await H.t.db.select().from(contact).where(eq(contact.email, ROBIN));
+    expect(robins).toHaveLength(1);
+
+    const next = await testRun("mail-robin", { testPeople: [{ personId: me }] });
+    expect(next.status, JSON.stringify(next.json)).toBe(200);
+    const second = await ran(j(next.json).runId);
+    expect(second.actions).toEqual(["proposed"]);
+    expect(second.sent).toEqual([]);
+  });
+
+  it("asks for the tick for a one-off tester nobody here knows", async () => {
+    const res = await testRun("mail-robin", { testPeople: [{ email: "stranger@elsewhere.co" }] });
+    expect(res.status).toBe(422);
+    expect(j(res.json).error.code).toBe("external_test_person");
+    expect(j(res.json).error.message).toContain("stranger@elsewhere.co");
+  });
+
+  it("asks for the tick when a known email comes with a stranger's phone", async () => {
+    const res = await testRun("mail-robin", {
+      testPeople: [{ name: "Robin", email: ROBIN, phone: "+15550109999" }],
+    });
+    expect(res.status).toBe(422);
+    expect(j(res.json).error.code).toBe("external_test_person");
+  });
+
+  it("talks with a test person as addressed in a Contact step, marked as the test's", async () => {
+    const res = await testRun("ask", {
+      payload: { contactId: dana },
+      testPeople: [{ personId: dana, confirmExternal: true }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const params = H.instances.started.get(j(res.json).runId);
+    if (!params) throw new Error("no test run");
+    const model = new FakeModel([
+      turn({ action: "ask", message: "Hi Dana, how many sheets, and by when?" }),
+      turn({ action: "done", result: FOUND, confirmed: true }),
+    ]);
+    const before = resend.emails.length;
+    const conversation = `conversation-${params.runId}_ctalk`;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      expect(type).toBe(conversation);
+      const out = resend.emails.slice(before);
+      // To Dana herself, with nobody's click, marked as the test's.
+      expect(out.map((m) => m.to)).toEqual([[DANA]]);
+      expect(out[0]?.subject).toContain("[Test · For Dana Whitfield]");
+      const asked = await H.t.db
+        .select({ id: inboxItem.id })
+        .from(inboxItem)
+        .where(eq(inboxItem.runId, params.runId));
+      expect(asked).toHaveLength(0);
+      const from = H.instances.events.length;
+      const raw = new TextEncoder().encode(
+        [
+          `Authentication-Results: mx.cloudflare.net; spf=pass smtp.mailfrom=${DANA}; dmarc=pass header.from=ridgeline.co`,
+          `From: Dana <${DANA}>`,
+          `To: ${out[0]?.reply_to as string}`,
+          `Subject: Re: ${out[0]?.subject as string}`,
+          "Message-ID: <reply-anywhere-1@mailbox.test>",
+          "Content-Type: text/plain; charset=utf-8",
+          "",
+          "12 sheets, by Friday",
+        ].join("\r\n"),
+      );
+      const pending: Promise<unknown>[] = [];
+      await handleEmail(
+        {
+          from: DANA,
+          to: out[0]?.reply_to as string,
+          raw: new Response(raw).body as ReadableStream<Uint8Array>,
+          rawSize: raw.length,
+        },
+        H.env,
+        (p) => pending.push(p),
+        {
+          ...defaultDeps,
+          openDb: () => ({ db: H.db, close: async () => {} }),
+          instances: () => H.instances,
+          objects: () => H.objects,
+          extractionTransport: () => null,
+        },
+      );
+      await Promise.all(pending);
+      await H.settle();
+      const woke = H.instances.events.slice(from).find((e) => e.event.type === conversation);
+      if (!woke) throw new Error("the conversation's event wasn't sent");
+      return woke.event.payload;
+    });
+    const result = await executeRun(
+      { ...deps(), transport: model },
+      params,
+      cloudflareStepRunner(step),
+    );
+    expect(result).toEqual(ended());
+    expect(step.waits).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-04: a one-off tester gets the run's messages though no contact has their
+  // address: the operator adding them is the consent, for that run only.
+  it("sends a one-off tester no contact has the run's email, text and call, for that run only", async () => {
+    const res = await testRun("mail-solo", {
+      testPeople: [{ name: "Sol", email: SOLO, phone: SOLO_PHONE, confirmExternal: true }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const runId = j(res.json).runId as string;
+    const out = await ran(runId);
+    expect(out.waits).toBe(0);
+    expect(out.actions).toEqual(["done"]);
+    expect(out.sent.map((m) => m.to)).toEqual([[SOLO]]);
+    // Never saved to the client's people.
+    expect(await H.t.db.select().from(contact).where(eq(contact.email, SOLO))).toEqual([]);
+
+    // The contact and consent check of every channel, as the connectors ask it.
+    const [conn] = await H.t.db.select().from(connection).where(eq(connection.tenantId, clientId));
+    const ref = conn as unknown as ConnectionRef;
+    const now = new Date();
+    const email = dbEmailServices(H.db, ref);
+    const texts = dbMessagingServices(H.db, ref);
+    const calls = dbVoiceServices(H.db, ref, {} as never);
+    const checks = async (id: string | undefined) => [
+      await email.checkSend({ to: SOLO, now, runId: id }),
+      await texts.checkSend({
+        channel: "sms",
+        to: SOLO_PHONE,
+        now,
+        ignoreQuietHours: true,
+        runId: id,
+      }),
+      await calls.checkCall({ to: SOLO_PHONE, now, ignoreQuietHours: true, runId: id }),
+    ];
+    for (const c of await checks(runId)) {
+      expect(c).toMatchObject({ ok: true, contact: { id: TEST_PERSON_CONTACT_ID, name: "Sol" } });
+    }
+
+    // A normal run, even one whose trigger names the same tester, is refused as before.
+    const [row] = await H.t.db.select().from(runTable).where(eq(runTable.id, runId));
+    if (!row) throw new Error("no run row");
+    const liveId = uuidv7();
+    await H.t.db.insert(runTable).values({ ...row, id: liveId, mode: "live" });
+    for (const c of await checks(liveId)) expect(c.ok).toBe(false);
+
+    // Another run without that tester is refused, and so is a send with no run.
+    const other = await testRun("mail-me", { testPeople: [{ personId: me }] });
+    expect(other.status, JSON.stringify(other.json)).toBe(200);
+    for (const c of await checks(j(other.json).runId)) expect(c.ok).toBe(false);
+    for (const c of await checks(undefined)) expect(c.ok).toBe(false);
+  });
+
+  it("without test people, a client's test run still sends nothing", async () => {
+    const res = await testRun("mail-me");
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    expect(j(res.json).mayReach).toBeUndefined();
+    const out = await ran(j(res.json).runId);
+    expect(out.actions).toEqual(["proposed"]);
+    expect(out.sent).toEqual([]);
   });
 });

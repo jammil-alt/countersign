@@ -1,5 +1,5 @@
 {
-  "id": "98adaf8e-7692-43bb-95c6-e73f8f382a56",
+  "id": "17e8a90e-3a94-4ae7-ae19-7aee6d1f0e35",
   "prevId": "bd794f51-4dc7-49b0-9fe1-16f49b53f117",
   "version": "7",
   "dialect": "postgresql",
@@ -21669,6 +21669,202 @@
       },
       "isRLSEnabled": false
     },
+    "public.seed_set": {
+      "name": "seed_set",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuid_generate_v7()"
+        },
+        "tenant_id": {
+          "name": "tenant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connector": {
+          "name": "connector",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lane": {
+          "name": "lane",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scenario": {
+          "name": "scenario",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "ref": {
+          "name": "ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "items": {
+          "name": "items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'applied'"
+        },
+        "keep": {
+          "name": "keep",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "notes": {
+          "name": "notes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "cleaned_at": {
+          "name": "cleaned_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "seed_set_tenant_idx": {
+          "name": "seed_set_tenant_idx",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "seed_set_tenant_id_tenant_id_fk": {
+          "name": "seed_set_tenant_id_tenant_id_fk",
+          "tableFrom": "seed_set",
+          "tableTo": "tenant",
+          "columnsFrom": [
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "seed_set_created_by_app_user_id_fk": {
+          "name": "seed_set_created_by_app_user_id_fk",
+          "tableFrom": "seed_set",
+          "tableTo": "app_user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "seed_set_connection_fk": {
+          "name": "seed_set_connection_fk",
+          "tableFrom": "seed_set",
+          "tableTo": "connection",
+          "columnsFrom": [
+            "connection_id",
+            "tenant_id"
+          ],
+          "columnsTo": [
+            "id",
+            "tenant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "seed_set_ref_key": {
+          "name": "seed_set_ref_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "tenant_id",
+            "ref"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "seed_set_lane_check": {
+          "name": "seed_set_lane_check",
+          "value": "\"seed_set\".\"lane\" in ('vendor', 'simulated')"
+        },
+        "seed_set_status_check": {
+          "name": "seed_set_status_check",
+          "value": "\"seed_set\".\"status\" in ('applying', 'applied', 'cleaned', 'partial')"
+        },
+        "seed_set_json_check": {
+          "name": "seed_set_json_check",
+          "value": "jsonb_typeof(\"seed_set\".\"params\") = 'object' and jsonb_typeof(\"seed_set\".\"items\") = 'array' and jsonb_typeof(\"seed_set\".\"notes\") = 'array'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.sign_in_approval": {
       "name": "sign_in_approval",
       "schema": "",
@@ -32885,31 +33081,7 @@
           "name": "payee_key",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "bank_category": {
-          "name": "bank_category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "words": {
-          "name": "words",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "min_amount": {
-          "name": "min_amount",
-          "type": "numeric(14, 4)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "max_amount": {
-          "name": "max_amount",
-          "type": "numeric(14, 4)",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "direction": {
           "name": "direction",
@@ -32937,12 +33109,6 @@
         },
         "class_ref": {
           "name": "class_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer_ref": {
-          "name": "customer_ref",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -32978,19 +33144,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
-        },
-        "agent_version_id": {
-          "name": "agent_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ext": {
-          "name": "ext",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
         },
         "created_at": {
           "name": "created_at",
@@ -33056,19 +33209,6 @@
           "tableTo": "app_user",
           "columnsFrom": [
             "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "booking_rule_agent_version_id_agent_version_id_fk": {
-          "name": "booking_rule_agent_version_id_agent_version_id_fk",
-          "tableFrom": "booking_rule",
-          "tableTo": "agent_version",
-          "columnsFrom": [
-            "agent_version_id"
           ],
           "columnsTo": [
             "id"
@@ -33142,265 +33282,6 @@
         "booking_rule_source_check": {
           "name": "booking_rule_source_check",
           "value": "\"booking_rule\".\"source\" in ('person', 'learned')"
-        },
-        "booking_rule_matches_check": {
-          "name": "booking_rule_matches_check",
-          "value": "\"booking_rule\".\"payee_key\" is not null or \"booking_rule\".\"bank_category\" is not null or \"booking_rule\".\"words\" is not null"
-        },
-        "booking_rule_amounts_check": {
-          "name": "booking_rule_amounts_check",
-          "value": "(\"booking_rule\".\"min_amount\" is null or \"booking_rule\".\"min_amount\" >= 0) and (\"booking_rule\".\"max_amount\" is null or \"booking_rule\".\"min_amount\" is null or \"booking_rule\".\"max_amount\" >= \"booking_rule\".\"min_amount\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.receipt": {
-      "name": "receipt",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuid_generate_v7()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "merchant": {
-          "name": "merchant",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "receipt_date": {
-          "name": "receipt_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "total": {
-          "name": "total",
-          "type": "numeric(14, 4)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'USD'"
-        },
-        "paid_with": {
-          "name": "paid_with",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "memo": {
-          "name": "memo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "customer_ref": {
-          "name": "customer_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "class_ref": {
-          "name": "class_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "contact_id": {
-          "name": "contact_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'unmatched'"
-        },
-        "bank_txn_id": {
-          "name": "bank_txn_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "agent_version_id": {
-          "name": "agent_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ext": {
-          "name": "ext",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "receipt_status_idx": {
-          "name": "receipt_status_idx",
-          "columns": [
-            {
-              "expression": "tenant_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "receipt_tenant_id_tenant_id_fk": {
-          "name": "receipt_tenant_id_tenant_id_fk",
-          "tableFrom": "receipt",
-          "tableTo": "tenant",
-          "columnsFrom": [
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "receipt_agent_version_id_agent_version_id_fk": {
-          "name": "receipt_agent_version_id_agent_version_id_fk",
-          "tableFrom": "receipt",
-          "tableTo": "agent_version",
-          "columnsFrom": [
-            "agent_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "receipt_document_fk": {
-          "name": "receipt_document_fk",
-          "tableFrom": "receipt",
-          "tableTo": "document",
-          "columnsFrom": [
-            "document_id",
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id",
-            "tenant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "receipt_contact_fk": {
-          "name": "receipt_contact_fk",
-          "tableFrom": "receipt",
-          "tableTo": "contact",
-          "columnsFrom": [
-            "contact_id",
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id",
-            "tenant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "receipt_bank_txn_fk": {
-          "name": "receipt_bank_txn_fk",
-          "tableFrom": "receipt",
-          "tableTo": "bank_txn",
-          "columnsFrom": [
-            "bank_txn_id",
-            "tenant_id"
-          ],
-          "columnsTo": [
-            "id",
-            "tenant_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "receipt_id_tenant_key": {
-          "name": "receipt_id_tenant_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "tenant_id"
-          ]
-        },
-        "receipt_document_key": {
-          "name": "receipt_document_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "document_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "receipt_status_check": {
-          "name": "receipt_status_check",
-          "value": "\"receipt\".\"status\" in ('unmatched', 'matched', 'booked', 'dismissed')"
-        },
-        "receipt_total_check": {
-          "name": "receipt_total_check",
-          "value": "\"receipt\".\"total\" >= 0"
-        },
-        "receipt_matched_check": {
-          "name": "receipt_matched_check",
-          "value": "\"receipt\".\"status\" in ('unmatched', 'dismissed') or \"receipt\".\"bank_txn_id\" is not null"
         }
       },
       "isRLSEnabled": false

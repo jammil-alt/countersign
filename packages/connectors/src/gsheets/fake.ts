@@ -6,6 +6,7 @@
 // accounts it was picked by (or made by): anything else answers 404. Shaped like Google's answers
 // as far as we know them (NOTES.md).
 
+import { simulatedGoogleAddress } from "../gdrive/fake";
 import { DRIVE_FILE_SCOPE, GOOGLE_DRIVE_TOKEN_URL } from "../gdrive/index";
 import type { HttpRequestInit, HttpResponseLike } from "../http";
 import { formDecode, parseUrl } from "../http";
@@ -46,6 +47,21 @@ export interface FakeSpreadsheet {
   metadata: FakeMetadata[];
 }
 
+/** What a simulated Sheets keeps between calls, as plain JSON (the simulated vendor's state). */
+export interface FakeSheetsState {
+  n: number;
+  spreadsheets: (Omit<FakeSpreadsheet, "grantedTo"> & { grantedTo: string[] })[];
+}
+
+export interface FakeSheetsOptions {
+  /**
+   * A simulated Sheets (docs/test-data-plan.md): a simulated connection's token (`mzsim.`, signed
+   * by the platform) opens every spreadsheet in the state (the state is that connection's own),
+   * and its refresh is answered with the same token.
+   */
+  simulated?: boolean;
+}
+
 interface Grant {
   address: string;
   scopes: string[];
@@ -62,6 +78,8 @@ export interface FakeGoogleSheets {
   expireAccessTokens(): void;
   /** A spreadsheet in someone's Drive, with tabs of rows; nobody granted it to us yet. */
   seed(name: string, tabs: Record<string, Cell[][]>, opts?: { id?: string }): FakeSpreadsheet;
+  snapshot(): FakeSheetsState;
+  restore(state: FakeSheetsState): void;
   /** The person picks it with Google's Picker: Google grants `drive.file` access to it. */
   pick(id: string, address?: string): void;
   /** The next write (batchUpdate or values update) is applied, but its answer is lost (a 503). */
@@ -119,7 +137,7 @@ function cellFromData(d: unknown): Cell | "invalid" {
   return "invalid";
 }
 
-export function fakeGoogleSheets(): FakeGoogleSheets {
+export function fakeGoogleSheets(options: FakeSheetsOptions = {}): FakeGoogleSheets {
   let n = 0;
   const requests: FakeGoogleSheets["requests"] = [];
   const spreadsheets = new Map<string, FakeSpreadsheet>();
@@ -141,6 +159,18 @@ export function fakeGoogleSheets(): FakeGoogleSheets {
   }
 
   function token(form: Record<string, string>): HttpResponseLike {
+    if (
+      options.simulated &&
+      form.grant_type === "refresh_token" &&
+      form.refresh_token?.startsWith("mzsim.")
+    ) {
+      return respond(200, {
+        access_token: form.refresh_token,
+        expires_in: 3599,
+        scope: DRIVE_FILE_SCOPE,
+        token_type: "Bearer",
+      });
+    }
     if (
       form.client_id !== FAKE_GOOGLE_SHEETS.clientId ||
       form.client_secret !== FAKE_GOOGLE_SHEETS.clientSecret
@@ -171,6 +201,13 @@ export function fakeGoogleSheets(): FakeGoogleSheets {
   function authorized(init: HttpRequestInit | undefined): Grant | null {
     const auth = init?.headers?.authorization ?? "";
     if (!auth.startsWith("Bearer ")) return null;
+    if (options.simulated && auth.startsWith("Bearer mzsim.")) {
+      return {
+        address: simulatedGoogleAddress(auth.slice("Bearer ".length)),
+        scopes: [DRIVE_FILE_SCOPE],
+        revoked: false,
+      };
+    }
     const at = accessTokens.get(auth.slice("Bearer ".length));
     if (!at?.live || at.grant.revoked) return null;
     return at.grant.scopes.includes(DRIVE_FILE_SCOPE) ? at.grant : null;
@@ -183,7 +220,7 @@ export function fakeGoogleSheets(): FakeGoogleSheets {
 
   function visible(id: string, grant: Grant): FakeSpreadsheet | null {
     const s = spreadsheets.get(id);
-    return s && !s.trashed && s.grantedTo.has(grant.address) ? s : null;
+    return s && !s.trashed && (options.simulated || s.grantedTo.has(grant.address)) ? s : null;
   }
 
   function tabNamed(s: FakeSpreadsheet, title: string): FakeTab | undefined {
@@ -436,7 +473,9 @@ export function fakeGoogleSheets(): FakeGoogleSheets {
       if (u.pathname.startsWith(prefix) && method === "GET") {
         const id = decodeURIComponent(u.pathname.slice(prefix.length));
         const s = spreadsheets.get(id);
-        if (!s?.grantedTo.has(grant.address)) return error(404, `File not found: ${id}.`);
+        if (!s || !(options.simulated || s.grantedTo.has(grant.address))) {
+          return error(404, `File not found: ${id}.`);
+        }
         return respond(200, {
           id: s.id,
           name: s.name,
@@ -502,6 +541,21 @@ export function fakeGoogleSheets(): FakeGoogleSheets {
       };
       spreadsheets.set(id, s);
       return s;
+    },
+    snapshot: () => ({
+      n,
+      spreadsheets: [...spreadsheets.values()].map((s) =>
+        JSON.parse(JSON.stringify({ ...s, grantedTo: [...s.grantedTo] })),
+      ),
+    }),
+    restore(state) {
+      n = state.n;
+      spreadsheets.clear();
+      for (const s of JSON.parse(
+        JSON.stringify(state.spreadsheets),
+      ) as FakeSheetsState["spreadsheets"]) {
+        spreadsheets.set(s.id, { ...s, grantedTo: new Set(s.grantedTo) });
+      }
     },
     pick(id, address = "pat.lee@gmail.test") {
       spreadsheets.get(id)?.grantedTo.add(address);

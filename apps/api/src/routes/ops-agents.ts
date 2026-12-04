@@ -39,14 +39,19 @@ import {
   type AgentBundle,
   connectionAccountName,
   DEFAULT_OWNER_AREA,
+  type MayReach,
+  mayReachOf,
   OwnerArea,
+  ownForEmail,
   processArea,
   routes,
   steps,
   TestPeople,
+  TestPerson,
+  type TestPersonPick,
   testPersonAddress,
 } from "@countersign/core";
-import { connection, contact, tenant, tenantPack } from "@countersign/db";
+import { appUser, connection, contact, membership, tenant, tenantPack } from "@countersign/db";
 import {
   EventPayloadError,
   type EventTypeRegistry,
@@ -157,6 +162,121 @@ async function testPeopleFor(
     );
   }
   return people;
+}
+
+/**
+ * Owner, 2026-12-04: a test run's test people as picked in Try it or through MCP, in any client:
+ * people from the client's list (by id) and one-off testers (kept on this run only, never saved
+ * to the client's people). Someone outside the client's own team and ours needs their own
+ * `confirmExternal: true`; without it the run is refused with their names, and nothing runs.
+ */
+// DECISION: the client's own team and ours are the client's employees (the contact's own
+// `relationship`) and anyone with a login at this client (its users and the operators serving
+// it), as for email consent (core `ownForEmail`); anyone else, a contractor or a person with no
+// relationship said included, is external. A one-off tester is judged by the client's contact with
+// the same address, else by a login with that email; an address nobody here has is external.
+async function pickTestPeople(
+  ctx: Pick<HandlerCtx<never>, "tx" | "session">,
+  tenantId: string,
+  picks: readonly TestPersonPick[],
+): Promise<TestPerson[]> {
+  const logins = await ctx.tx
+    .select({ email: appUser.email })
+    .from(membership)
+    .innerJoin(appUser, eq(appUser.id, membership.userId))
+    .where(eq(membership.tenantId, tenantId));
+  const members = new Set(logins.map((l) => l.email.trim().toLowerCase()));
+  const externalOf = (c: { relationship: string | null; email: string | null } | undefined) =>
+    !ownForEmail({
+      relationship: c?.relationship ?? null,
+      member: !!c?.email && members.has(c.email.toLowerCase()),
+    });
+  // Owner, 2026-12-04: the operator adding them is the consent to this run's test messages,
+  // recorded on the run with each person (core `testPersonOf` reads it at send time).
+  const consent = { by: ctx.session.user.id, at: new Date().toISOString() };
+  const out: TestPerson[] = [];
+  const unconfirmed: { name: string; personId: string | null }[] = [];
+  for (const pick of picks) {
+    let person: TestPerson;
+    if ("personId" in pick) {
+      const [c] = await ctx.tx
+        .select()
+        .from(contact)
+        .where(and(eq(contact.id, pick.personId), eq(contact.tenantId, tenantId)));
+      if (!c) throw notFound("person in this client");
+      const email = TestPerson.shape.email.safeParse(c.email?.toLowerCase() ?? null);
+      const phone = TestPerson.shape.phone.safeParse(c.phone ?? null);
+      person = {
+        personId: c.id,
+        name: c.name.slice(0, 200),
+        email: email.success ? email.data : null,
+        phone: phone.success ? phone.data : null,
+        external: externalOf(c),
+        consent,
+      };
+      if (!person.email && !person.phone) {
+        throw new HttpError(
+          422,
+          "invalid_request",
+          `${c.name} has no email address or phone number to send test messages to`,
+        );
+      }
+    } else {
+      const email = pick.email?.toLowerCase() ?? null;
+      const phone = pick.phone ?? null;
+      // Each address is judged alone: a tester is ours only if every address they carry is.
+      const byEmail = email
+        ? (
+            await ctx.tx
+              .select({ relationship: contact.relationship, email: contact.email })
+              .from(contact)
+              .where(and(eq(contact.tenantId, tenantId), eq(contact.email, email)))
+              .limit(1)
+          )[0]
+        : undefined;
+      const byPhone = phone
+        ? (
+            await ctx.tx
+              .select({ relationship: contact.relationship, email: contact.email })
+              .from(contact)
+              .where(and(eq(contact.tenantId, tenantId), eq(contact.phone, phone)))
+              .limit(1)
+          )[0]
+        : undefined;
+      const emailExternal = email !== null && (byEmail ? externalOf(byEmail) : !members.has(email));
+      const phoneExternal = phone !== null && (byPhone ? externalOf(byPhone) : true);
+      person = {
+        personId: null,
+        name: (pick.name ?? email ?? phone ?? "Tester").slice(0, 200),
+        email,
+        phone,
+        external: emailExternal || phoneExternal,
+        consent,
+      };
+    }
+    if (person.external && pick.confirmExternal !== true) {
+      unconfirmed.push({ name: person.name, personId: person.personId });
+    }
+    const same = out.some(
+      (p) =>
+        (person.personId !== null && p.personId === person.personId) ||
+        (person.personId === null &&
+          p.personId === null &&
+          p.email === person.email &&
+          p.phone === person.phone),
+    );
+    if (!same) out.push(person);
+  }
+  if (unconfirmed.length > 0) {
+    const names = unconfirmed.map((u) => u.name).join(", ");
+    throw new HttpError(
+      422,
+      "external_test_person",
+      `${names} ${unconfirmed.length === 1 ? "isn't" : "aren't"} on the client's team or ours: tick "Yes, send test messages to this person" (confirmExternal) to add ${unconfirmed.length === 1 ? "them" : "each"}`,
+      { people: unconfirmed },
+    );
+  }
+  return out;
 }
 
 /** The channels a v5 workflow's Contact steps talk on (a call isn't sent yet). */
@@ -866,17 +986,41 @@ export function opsAgentRoutes(app: Hono<AppEnv>): void {
     }
     // Owner, 2026-11-27: "Ask me": the operator stands in for everyone in the test (the Sandbox
     // only); its messages go to them and it waits for their answers and approvals.
+    const runTenant = target.agent.tenantId as string;
     if (ctx.body.people === "ask_me") {
       const wf = target.version.bundle.workflows.find((w) => w.slug === ctx.body.workflow);
+      params = { ...params, testPeople: await testPeopleFor(ctx, runTenant, wf?.workflow) };
+    }
+    // Owner, 2026-12-04: the run's test people, in any client and both environments (AS8
+    // extended): its emails, texts and calls go to them only; anyone else is held. Kept on the
+    // run's trigger with the stand-in, one-off testers included (for this run only).
+    if (ctx.body.testPeople?.length) {
+      const people = await pickTestPeople(ctx, runTenant, ctx.body.testPeople);
       params = {
         ...params,
-        testPeople: await testPeopleFor(ctx, target.agent.tenantId as string, wf?.workflow),
+        testPeople: params.testPeople
+          ? { ...params.testPeople, people }
+          : { by: ctx.session.user.id, email: null, phone: null, standIn: false, people },
       };
     }
     await createRunRow(ctx.tx, params);
     const started = params;
     ctx.afterCommit(() => startAfterCommit(ctx.services, started));
-    return { runId: req.runId, agentId: target.agent.id, versionId: target.version.id };
+    let mayReach: MayReach | undefined;
+    if (params.testPeople) {
+      const [t] = await ctx.tx
+        .select({ settings: tenant.settings })
+        .from(tenant)
+        .where(eq(tenant.id, runTenant));
+      const sandbox = (t?.settings as { sandbox?: unknown } | undefined)?.sandbox === true;
+      mayReach = mayReachOf(t?.settings, sandbox, params.testPeople);
+    }
+    return {
+      runId: req.runId,
+      agentId: target.agent.id,
+      versionId: target.version.id,
+      ...(mayReach ? { mayReach } : {}),
+    };
   });
 
   mount(app, routes.opsEventCatalog, async ({ services }) => ({

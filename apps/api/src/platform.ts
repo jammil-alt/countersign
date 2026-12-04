@@ -25,6 +25,7 @@ import {
   ToolRegistry,
 } from "@countersign/agents";
 import {
+  type BillcomFetch,
   // §1.87
   billcomEnvironment,
   type Connector,
@@ -73,10 +74,15 @@ import {
   // v0.14 W4-A
   createWhatsappMetaConnector,
   createZohoCrmConnector,
+  type DriveFetch,
+  type FetchLike,
   plaidEnvironment,
   QBO_CONNECTOR_ID,
   QBO_SKILLS,
+  type QboFetch,
   R2ObjectStore,
+  type RampFetch,
+  type SeedDriver,
   TESTKIT_SAMPLE_RECORDS,
   TestkitBackend,
 } from "@countersign/connectors";
@@ -88,6 +94,8 @@ import { actionChannels } from "./channels/resolve";
 import type { Bindings } from "./env";
 import { DEPLOYMENT_PACKS, packToolSource, type RegisteredPack } from "./packs";
 import { type RecordCatalog, recordCatalog } from "./records/registry";
+import { SEED_DRIVERS, seedDriversFor } from "./seeding/drivers";
+import { testDataFetch } from "./seeding/simulated";
 
 export interface Platform {
   connectors: ConnectorRegistry;
@@ -100,6 +108,8 @@ export interface Platform {
   records: RecordCatalog;
   /** What publishing and validation need: tools, skills, event types. */
   ctx: RegistryContext;
+  /** docs/test-data-plan.md: the connectors' seed drivers (used only where test data is on). */
+  seedDrivers: readonly SeedDriver[];
 }
 
 export interface PlatformOptions {
@@ -107,6 +117,8 @@ export interface PlatformOptions {
   skills?: readonly SkillDefinition[];
   // P-1: default every pack the deployment registers (packs.ts).
   packs?: readonly RegisteredPack[];
+  /** docs/test-data-plan.md: default none. */
+  seedDrivers?: readonly SeedDriver[];
 }
 
 export function createPlatform(options: PlatformOptions = {}): Platform {
@@ -164,6 +176,7 @@ export function createPlatform(options: PlatformOptions = {}): Platform {
   for (const p of packs) events.registerPack(p.manifest.id, p.manifest.events);
   return {
     connectors,
+    seedDrivers: options.seedDrivers ?? [],
     tools,
     catalog,
     events,
@@ -258,11 +271,15 @@ type OAuthEnvKey =
   | "BILL_ENV";
 
 export function platformFor(
-  env: Pick<Bindings, "ENVIRONMENT" | OAuthEnvKey | "BROWSER">,
+  env: Pick<Bindings, "ENVIRONMENT" | OAuthEnvKey | "BROWSER" | "TEST_DATA" | "ARTIFACTS">,
 ): Platform {
   const production = isProductionEnv(env);
+  // docs/test-data-plan.md: where test data is on, connectors with a simulator answer simulated
+  // connections' calls from it; undefined everywhere else (production always).
+  const simulated = testDataFetch(env, SEED_DRIVERS);
   const key = [
     production ? "production" : "other",
+    simulated ? "test-data" : "-",
     env.BROWSER ? "browser" : "-",
     env.OAUTH_STATE_SECRET ? "state" : "-",
     env.ZOHO_CLIENT_ID ?? "-",
@@ -307,9 +324,13 @@ export function platformFor(
     billcomEnvironment(env.BILL_ENV),
   ].join(":");
   if (cached?.key !== key) {
+    const connectors = deploymentConnectors(env, production, simulated);
     cached = {
       key,
-      platform: createPlatform({ connectors: deploymentConnectors(env, production) }),
+      platform: createPlatform({
+        connectors,
+        seedDrivers: simulated ? seedDriversFor(connectors, env) : [],
+      }),
     };
   }
   return cached.platform;
@@ -325,6 +346,8 @@ export function platformFor(
 export function deploymentConnectors(
   env: Pick<Bindings, OAuthEnvKey | "BROWSER">,
   production: boolean,
+  // docs/test-data-plan.md: given only where test data is on, to the connectors with a simulator.
+  simulated?: FetchLike,
 ): Connector[] {
   const zohoReady = Boolean(env.ZOHO_CLIENT_ID && env.ZOHO_CLIENT_SECRET && env.OAUTH_STATE_SECRET);
   const podioReady = Boolean(
@@ -353,6 +376,9 @@ export function deploymentConnectors(
       ...(qboReady ? { clientId: env.QBO_CLIENT_ID, clientSecret: env.QBO_CLIENT_SECRET } : {}),
       environment: qboEnvironment(env),
       webhookVerifier: env.QBO_WEBHOOK_VERIFIER,
+      // Test data (docs/test-data-plan.md): a simulated connection's calls are answered by the
+      // simulator and every other call goes out as before; undefined where test data is off.
+      ...(simulated ? { fetch: simulated as unknown as QboFetch } : {}),
     }),
     createWebhookConnector(),
     // M46: guides on a client's own site (docs/plan.md §1.76): registered everywhere; it writes
@@ -361,12 +387,16 @@ export function deploymentConnectors(
       store: env.SITE_CONTENT ? new R2ObjectStore(env.SITE_CONTENT) : null,
       indexNowKey: env.INDEXNOW_KEY ?? null,
     }),
-    createZohoCrmConnector(
-      zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {},
-    ),
-    createPodioConnector(
-      podioReady ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET } : {},
-    ),
+    createZohoCrmConnector({
+      ...(zohoReady ? { clientId: env.ZOHO_CLIENT_ID, clientSecret: env.ZOHO_CLIENT_SECRET } : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
+    createPodioConnector({
+      ...(podioReady
+        ? { clientId: env.PODIO_CLIENT_ID, clientSecret: env.PODIO_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // Texts and WhatsApp: registered everywhere; a client gets a connection only when the
     // operator makes its subaccount, which needs TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.
     createTwilioConnector(),
@@ -377,13 +407,19 @@ export function deploymentConnectors(
     ),
     // v0.12 W3-B: Google Drive (drive.file, on Gmail's Google client) and Outlook (send only), like
     // Gmail: registered everywhere, signing in once their client and OAUTH_STATE_SECRET are set.
-    createGdriveConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGdriveConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated as unknown as DriveFetch } : {}),
+    }),
     // v0.14 W4-D: Google Sheets (drive.file, picked sheets only), on the same Google client.
-    createGsheetsConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createGsheetsConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     createOutlookConnector(
       microsoftReady
         ? { clientId: env.OUTLOOK_CLIENT_ID, clientSecret: env.OUTLOOK_CLIENT_SECRET }
@@ -392,19 +428,29 @@ export function deploymentConnectors(
     // §1.114: OneDrive (the app folder only, Google Drive's tools), on its own Entra app: registered
     // everywhere, signing in once ONEDRIVE_CLIENT_ID, ONEDRIVE_CLIENT_SECRET and OAUTH_STATE_SECRET
     // are set.
-    createOnedriveConnector(oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env)),
+    createOnedriveConnector({
+      ...oauthClient(env.ONEDRIVE_CLIENT_ID, env.ONEDRIVE_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Excel (the workbooks the client picks), on its own Entra app: registered everywhere,
     // signing in once EXCEL_CLIENT_ID, EXCEL_CLIENT_SECRET and OAUTH_STATE_SECRET are set.
-    createExcelConnector(oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env)),
+    createExcelConnector({
+      ...oauthClient(env.EXCEL_CLIENT_ID, env.EXCEL_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: the calendars, sharing the `calendar` tools: Outlook Calendar on its own Entra app,
     // Google Calendar on Gmail's Google client; each signs in once its client and
     // OAUTH_STATE_SECRET are set.
-    createOutlookCalendarConnector(
-      oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
-    ),
-    createGcalConnector(
-      googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
-    ),
+    createOutlookCalendarConnector({
+      ...oauthClient(env.OUTLOOK_CALENDAR_CLIENT_ID, env.OUTLOOK_CALENDAR_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
+    createGcalConnector({
+      ...(googleReady
+        ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+        : {}),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // §1.114: Microsoft Teams, our bot: registered everywhere; a client connects it once
     // TEAMS_BOT_APP_ID, TEAMS_BOT_APP_SECRET and TEAMS_BOT_TENANT_ID are set.
     createTeamsConnector({
@@ -442,28 +488,35 @@ export function deploymentConnectors(
     createResendConnector(),
     // v0.12 W3-B: Ramp and HubSpot, registered everywhere like Zoho; each signs in once its client
     // id and secret and OAUTH_STATE_SECRET are set (ARCHITECTURE §6.11, docs/plan.md §1.52).
-    createRampConnector(oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env)),
-    createHubspotConnector(oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env)),
+    createRampConnector({
+      ...oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated as unknown as RampFetch } : {}),
+    }),
+    createHubspotConnector({
+      ...oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // v0.12 bankfeed: bank and card feeds through Plaid (ARCHITECTURE §6.11, docs/plan.md §1.52),
     // registered everywhere like Zoho; a client connects in Plaid Link once PLAID_CLIENT_ID,
     // PLAID_SECRET and OAUTH_STATE_SECRET are set. PLAID_ENV picks sandbox or production.
     createBankfeedConnector({
       ...(plaidReady ? { clientId: env.PLAID_CLIENT_ID, secret: env.PLAID_SECRET } : {}),
       environment: plaidEnvironment(env.PLAID_ENV),
+      ...(simulated ? { fetch: simulated } : {}),
     }),
     // Website logins (docs/plan.md §1.26): registered everywhere, so sites can be offered and
     // built with; agents sign in only where Browser Run is bound (BROWSER).
     createBrowserConnector({ available: Boolean(env.BROWSER) }),
     // M45: search figures, read only (docs/plan.md §1.75): registered everywhere; each reads only
     // once the client admin has entered its key (nothing to configure for the deployment).
-    createGscConnector(),
+    createGscConnector(simulated ? { fetch: () => simulated } : {}),
     // M50 (docs/plan.md §1.78): Search Console by Google sign-in (webmasters.readonly), on Gmail's
     // Google client: registered everywhere, signing in once GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
     // and OAUTH_STATE_SECRET are set.
     createGscOauthConnector(
       googleReady ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : {},
     ),
-    createBingWebmasterConnector(),
+    createBingWebmasterConnector(simulated ? { fetch: () => simulated } : {}),
     // §1.77: Hacker News, read only and keyless (the forum watch), registered everywhere.
     createHackerNewsConnector(),
     // §1.77 (M49): LinkedIn company page posts, always signed; like Outlook, registered everywhere
@@ -475,11 +528,12 @@ export function deploymentConnectors(
     createBillcomConnector({
       devKey: env.BILL_DEV_KEY,
       environment: billcomEnvironment(env.BILL_ENV),
+      ...(simulated ? { fetch: simulated as unknown as BillcomFetch } : {}),
     }),
     // Odoo (docs/plan.md §1.113): CRM, sales, purchasing, invoicing and inventory in the client's
     // own Odoo, registered everywhere; the client admin enters the address, database, login and
     // API key of an Odoo user made for us. Nothing to configure for the deployment.
-    createOdooConnector(),
+    createOdooConnector(simulated ? { fetch: simulated } : {}),
     // §1.151, §1.204: folders on a client's computer through the Mezonas desktop app; registered
     // everywhere. A client admin pairs a computer from the app, never from the portal's Connect.
     createDesktopConnector(),

@@ -12,6 +12,8 @@ import {
   findNodeStep,
   type GoLive,
   GoLivePayload,
+  type MayReach,
+  mayReachOf,
   type OpsAgentActivity,
   parseCoveredProcessors,
   processingRefusal,
@@ -20,6 +22,7 @@ import {
   type RunWait,
   readPause,
   readStageState,
+  readTestPeople,
   routes,
   stepDocumentIds,
   stepNodeOf,
@@ -1278,6 +1281,21 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
  * The back office's run view (`opsRun`): steps, tool calls, writes, inbox items, oversight, the
  * owner's checks and the audit state; with the rows it was built from, for the run's export.
  */
+/** Owner, 2026-12-04: who a test run with test people may reach (core `mayReachOf`). */
+async function runMayReach(
+  tx: Tx,
+  r: { mode: string; tenantId: string; trigger: unknown },
+): Promise<{ mayReach?: MayReach }> {
+  const people = r.mode === "test" ? readTestPeople(r.trigger) : null;
+  if (!people) return {};
+  const [t] = await tx
+    .select({ settings: tenant.settings })
+    .from(tenant)
+    .where(eq(tenant.id, r.tenantId));
+  const sandbox = (t?.settings as { sandbox?: unknown } | undefined)?.sandbox === true;
+  return { mayReach: mayReachOf(t?.settings, sandbox, people) };
+}
+
 export async function opsRunDetail(
   {
     tx,
@@ -1448,6 +1466,7 @@ export async function opsRunDetail(
     stepFacts,
     ...(from ? { handedOffFrom: from } : {}),
     owner,
+    ...(await runMayReach(tx, r)),
   };
   return { response, rows: { run: r, steps, items, version, workflow: wf ?? null } };
 }

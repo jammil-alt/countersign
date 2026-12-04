@@ -63,3 +63,7 @@ about 5 requests a second. Each tool call makes one to three requests.
 
 The directory import source (ARCHITECTURE §6.11) is a follow-up (docs/plan.md §1.52). No other
 object types (tickets, line items, custom objects), no owners, no deletes, no merges.
+
+## Test data (docs/test-data-plan.md)
+
+`seed.ts` seeds a simulated HubSpot only (the connector's own fake): contacts, companies and deals in `{properties}` form, the reference at the end of lastname / name / dealname. No Lane A: nothing on a connection proves a developer test account. Unchecked: that a developer test account can be told apart by an endpoint we call; that search by `query` finds the reference in names as the fake does.

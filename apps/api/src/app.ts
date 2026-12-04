@@ -23,6 +23,7 @@ import { captureDepsFor, captureJobsFor } from "./conversations/start";
 import { shipDue, shipPass } from "./dev-queue/ship";
 import { readingSweep } from "./documents/sweep";
 import type { Bindings } from "./env";
+import { envLinkRoutes } from "./env-link/link";
 // §1.121: forms, "Request info"
 import { formsTick } from "./forms/service";
 import { platformHealthTick } from "./health/watch";
@@ -156,6 +157,7 @@ import { opsMergeRoutes } from "./routes/ops-merge";
 import { opsModelRoutes } from "./routes/ops-models";
 // v0.13 W2-I
 import { opsOversightRoutes } from "./routes/ops-oversight";
+import { opsProductionLinkRoutes } from "./routes/ops-production-link";
 import { opsReadTableRoutes } from "./routes/ops-read-table";
 import { opsRecordRoutes } from "./routes/ops-records";
 import { opsReportTemplateRoutes } from "./routes/ops-report-templates";
@@ -187,6 +189,7 @@ import {
   secondFactorRoutes,
   setupLinkRoutes,
 } from "./routes/second-factor";
+import { seedingRoutesFor } from "./routes/seeding";
 // 2026-11-28: the connector self-test on the Sandbox client's live connections.
 import { selftestRouteHandlers } from "./routes/selftest";
 import { sessionRoutes } from "./routes/session";
@@ -319,6 +322,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   opsSkillRoutes(app);
   opsStepSkillRoutes(app);
   opsAgentExportRoutes(app);
+  // The production link, staging's side (docs/environment-link-plan.md).
+  opsProductionLinkRoutes(app);
   opsBuilderRoutes(app);
   // Reshape data (2026-11-11): propose a Reshape step's mapping, and its sample values.
   opsReshapeRoutes(app);
@@ -443,6 +448,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   sandboxRoutesFor(app);
   // Owner, 2026-11-27: the Sandbox's sample company
   sampleCompanyRoutesFor(app);
+  // docs/test-data-plan.md: test data on staging
+  seedingRoutesFor(app);
   exportRoutes(app);
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   notifyRouteHandlers(app);
@@ -515,6 +522,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   mcpRoutes(app, deps);
   // A build's draft written in the background, reached only from this Worker (./build/draft-job.ts).
   draftJobRoutes(app, deps);
+  // The production link's calls, reached only from this Worker's EnvLink (./env-link/link.ts).
+  envLinkRoutes(app, deps);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
   // An error no route handled (routes answer their own through errorResponse): reported to
   // Sentry there, and answered here in the API's error shape.
@@ -582,7 +591,7 @@ export async function runCron(env: Bindings, scheduledTime: Date, deps: AppDeps 
     ).catch((error: unknown) =>
       reportHandled("back office tick failed", error, { job: "backoffice" }),
     );
-    await lifecycleTick(db, scheduledTime).catch((error: unknown) =>
+    await lifecycleTick(db, platform, scheduledTime).catch((error: unknown) =>
       reportHandled("lifecycle tick failed", error, { job: "lifecycle" }),
     );
     // docs/sop-plan.md §6: hourly, an agent whose SOP changed without a revision gets one.

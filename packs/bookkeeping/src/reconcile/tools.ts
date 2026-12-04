@@ -29,6 +29,8 @@ export function bankPairKey(linkId: string, connectionId: string, externalId: st
 
 const Pair = z.object({
   accountLinkId: z.string(),
+  /** The account's id at the bank feed, for `bankfeed.transactions.query` on a look-back. */
+  bankAccountId: z.string(),
   name: z.string(),
   kind: z.string(),
   ledgerAccountId: z.string(),
@@ -114,6 +116,7 @@ export const pairsTool = defineTool({
           .limit(1);
         pairs.push({
           accountLinkId: l.id,
+          bankAccountId: l.externalAccountId,
           name: [l.name, l.mask ? `…${l.mask}` : null].filter(Boolean).join(" ") || "Bank account",
           kind: l.kind,
           ledgerAccountId: a.id,

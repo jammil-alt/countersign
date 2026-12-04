@@ -16,6 +16,15 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
+- [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
+  so setting up a client's email (a domain and its own sending key) is refused (Sentry
+  MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
+  `RESEND_API_KEY`, and redeploy; production needs the same kind of key.
+- [ ] **Why production's second step fails to set up** [check]. Since 2026-11-26 every try at
+  `POST /api/auth/second-factor/setup` on app.mezonas.com answered 502 `code_service_failed`
+  (Sentry MEZONAS-WEB-B). Production's build (`269a3b70`) hides the cause; `main` reports Twilio's
+  status and code (or the exception) to Sentry, so the next production deploy shows it. Likely the
+  production Twilio Verify keys (`TWILIO_VERIFY_API_KEY_SID`, `_SECRET`) or the codes subaccount.
 - [ ] **Every key in production** [owner]. GitHub → Settings → Environments → `production`, then
   Actions → Deploy → production to copy them into the Worker (`docs/operations.md`, "Worker
   secrets"). Which are already there can't be seen from a session; check the list against it.
@@ -167,10 +176,6 @@ Next:
       Sandbox copy only (v18–v20): publish them to the template [decision].
     - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
       v29, Sandbox v16), not published.
-    - Sandbox master list from before the fixes (the plate, the two locks and "Base" were renamed
-      2026-12-02): the "Promotional discount" and "Sales tax" items can't be taken out (no pack
-      action retires an item), and the one Keystone stain item for two colours can be neither split
-      nor renamed (`rename-item` reads only the finish brands it lists, not a house brand).
     - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
       real run.
     - Contact steps (#923): one that waits its turn behind another conversation should count its
@@ -362,6 +367,10 @@ Next:
     persona inbox (#931) [code].
   - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
     how long a branch holds staging during a scenario test [decision].
+
+- [ ] **Test data seeding: what is left** [code, check] (`docs/test-data-plan.md`, §9.1; built
+  #1019 to #1025). Each simulator checked against its real vendor, Lane A where a vendor sandbox
+  can be proven, a simulated computer for desktop, an on-demand bank feed sync.
 
 ## Where things stand
 
@@ -591,6 +600,38 @@ Also open: new connections are bound with the agent's grants, not narrowed to wh
 (`docs/connectors-plan.md` §5.5) [decision]. Not planned until the owner picks one: Zoho Books,
 Inventory and Expense; SharePoint.
 
+### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
+
+Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
+
+- [ ] QuickBooks Lane A unchecked against Intuit's sandbox (reference in `DocNumber`, vendor
+  names, delete and inactive) [check].
+- [ ] Plaid's `/sandbox/transactions/create` unchecked live; Lane A needs the driver built with
+  Plaid's keys in `platform.ts`; the catalog shows a vendor lane for real bank feeds though it
+  refuses until then [code, check].
+- [ ] A simulated bank feed needs `PLAID_CLIENT_ID` and `PLAID_SECRET` on staging to sync, and
+  waits for the hourly sync (:26): no on-demand bank feed sync (`opsConnectionSync` is QuickBooks
+  only) [code].
+- [ ] Simulated QuickBooks customers show a zero balance though they have open invoices [code].
+- [ ] Simulated vendors' state in R2 is never purged; the client purge touches only the database
+  [code].
+- [ ] Any QuickBooks or Plaid call whose text contains `mzsim` is refused on staging (fail
+  closed); matching only the auth slot would be tighter [code].
+- [ ] Check the simulators against the real vendors: Zoho CRM (a Developer org; Lane A once a
+  `developer.zohoapis.*` api_domain is seen), Podio, HubSpot (Lane A if the token names a test
+  portal), Ramp (Lane A needs its demo environment), BILL (Lane A against a sandbox organization),
+  Odoo (a client-confirmed test database), Search Console (token signature not verified), Bing
+  (error shape for an unseen site); the file, sheet and calendar simulators inherit their fakes'
+  `NOTES.md` [check].
+- [ ] The simulated fetch passes text bodies only: a file upload to a simulated Drive or OneDrive
+  stores no bytes, so seeded files are small text invoices, not `fixtures/invoices` PDFs [code].
+- [ ] Desktop needs a simulated computer (takes the job queue, answers from a virtual folder)
+  before it can be seeded [code].
+- [ ] Zoho activities, Odoo notes and activities, HubSpot notes and tasks get seed kinds when
+  their connectors gain reads (D5) [code].
+- [ ] Search figures a nightly sync already stored stay after cleanup (raw records are history)
+  [decision].
+
 ## 10. Back office: onboarding, setup, forms, the Dev queue, area owners
 
 Onboarding (`docs/cases-plan.md` §7, `docs/plan.md` §1.149) [code]:
@@ -802,6 +843,9 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
+  transfer back from a vendor arrives in the bank feed; the Bookkeeper could book it as a deposit
+  from that vendor and apply it to the open vendor credit, so A/P stays right.
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
@@ -886,6 +930,17 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Neon scales to zero**: would save most of the remaining compute cost (about $37 a month at
   0.25 CU); needs Hyperdrive to stop holding idle connections and the every-minute cron to touch
   the database only when work is due (2026-12-02, jammil-alt/countersign#873).
+- **Seeding: pull real data from a vendor's sandbox into a set** (2026-12-04, #1022; plan §12):
+  richer sets than made-up ones.
+- **Seeding: a lock or `cleaning` status for concurrent cleanups** (2026-12-04, #1021): two
+  cleanups of one set could both call the vendor, if it ever matters.
+- **Seeding: keep the QuickBooks and Plaid fakes out of production's bundle** (2026-12-04, #1021):
+  the simulators reuse them; a staging-only bundle would leave them out.
+- **Seeding: richer simulators** (2026-12-04, #1022, #1023): HubSpot deal-to-company
+  associations, Odoo stock quantities, new spreadsheets or workbooks, recurring events; BILL
+  payments checked to name a bill in the set.
+- **Seeding: a back office panel** (2026-12-04): sets per client and a cleanup button; the MCP
+  tools cover it for now.
 
 ## 18. Docs housekeeping
 

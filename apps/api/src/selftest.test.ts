@@ -281,7 +281,7 @@ describe.skipIf(!h)("the connector self-test", () => {
     expect(sampled.filter((c) => c.status !== "pass")).toEqual([]);
     // The before reads run even while the connection's writes are off (a new connection's are).
     const befores = qbo.filter((c) => c.id.endsWith(":before"));
-    expect(befores.length).toBe(7);
+    expect(befores.length).toBe(8);
     expect(befores.filter((c) => c.status !== "pass")).toEqual([]);
     // The fake company has no bank account: its register is skipped, said so.
     expect(qbo.filter((c) => c.status === "skip").map((c) => [c.id, c.error])).toEqual([

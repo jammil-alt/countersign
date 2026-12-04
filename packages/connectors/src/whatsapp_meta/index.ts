@@ -136,6 +136,7 @@ async function checkSend(
     to,
     now: ctx.now(),
     ignoreQuietHours: !opts.forSending,
+    runId: ctx.runId,
   });
   if (!check.ok) throw new SendBlockedError(check.block, check.message);
   return { contact: check.contact, from, lastInboundAt: check.lastInboundAt };

@@ -937,6 +937,32 @@ sends**, and it refuses any client but the Sandbox and any environment but stagi
   id): in the MCP server's `ops_health` at once and in Sentry at the 13:12 pass (staging's daily
   digest). A skip says why (no bill to read, a call the connection has off).
 
+### Test data on staging
+
+Seeding (`docs/test-data-plan.md`) puts made-up records into a client's tools so an agent reads
+them through the real connector, as it would in real life. It runs only where `TEST_DATA=on` and
+`ENVIRONMENT` is `staging` or `development`, only for a client marked `sandbox`, and never needs an
+approval. Every record carries a visible reference `MZ-SEED-<ref>-<n>` (a name suffix, a memo or a
+note), and cleanup removes only records that still carry their set's reference.
+
+- **Two lanes.** Lane A writes to a vendor sandbox through the connector (QuickBooks' sandbox
+  company; BILL when `BILL_ENV=sandbox`), refused unless the connection is proven to be on a
+  sandbox. Lane B is a **simulated connection**: a signed `mzsim.` token that the connector's own
+  code sends, answered by the connector's simulator in the vendor's format, its state in R2
+  (`simulated/<tenant>/<connection>.json`). A simulator is offered only for connectors in
+  `SIMULATED_CONNECTORS` (`apps/api/src/seeding/drivers.ts`).
+- **The flow, from the Staging MCP:** seed into the Sandbox (owner, 2026-12-04), or a client of
+  its own from `seed_client` when live Sandbox agents must not see the set; `seed_catalog` (drivers, scenarios, params), `seed_simulated` (a
+  simulated connection), `seed_apply` (a scenario: one call, its set's reference back), run or test
+  the agent, then `seed_cleanup` (`all` for every set on the client, `disconnect` to also disconnect
+  simulated connections no open set uses). `seed_sets` lists what is there. A set made with `keep`
+  stays for multi-agent flows until cleaned by name.
+- **Sets** are rows in `seed_set` (written `applying` before any record, then `applied`), so a
+  crash leaves a set that cleanup still finds; cleanup leaves an `applying` set alone for 15
+  minutes.
+- **Every connector has a driver** (`packages/connectors/src/<id>/seed.ts`) or a line in
+  `SEED_EXEMPT` saying why not; `apps/api/src/seeding-coverage.test.ts` fails otherwise.
+
 ### The first production release
 
 Production (`https://app.mezonas.com`) is **already live**: Deploy run 207 put `747d7ff` there by
@@ -1019,7 +1045,29 @@ WorkOS values below. Each PR's checks pass before it merges.
 Agents are built and changed on staging and run in production. One copy tool moves them, always
 as drafts. Code goes up only by release, never with an agent.
 
-**Send one up** (staging to production), once its change is tested:
+**The production link is the default, once it is set up** (`docs/environment-link-plan.md`).
+Staging calls production directly through its `PRODUCTION` service binding (Worker `mezonas`,
+entrypoint `EnvLink`), so the file never leaves Cloudflare; production holds no binding back and
+exposes nothing new to the internet. Every call carries `ENV_LINK_KEY`, the same secret on both
+Workers; production compares it in constant time, answers only as production, finds the signed-in
+staging operator by email among its own operators, and acts only for clients they serve there.
+The import and export run as their own routes there, with every check and audit row (marked
+`link …`); drafts land with that operator as author, so they publish them in production's back
+office. The link carries client agents only. Without the binding or the key, the link is off:
+staging's buttons say so, its routes answer 503 `link_off`, and the file steps below still work
+(a fallback, and the way between other accounts). Local development has no link.
+
+- **Send to production:** on staging, Send up › pick a production client › Send to production
+  (`POST /api/ops/agents/:id/send` with `clientId` and `drafts`, or the MCP tool `agent_send`). It
+  answers as Bring in does: the drafts, conflicts (choose, then send again with `resolutions`) and
+  refusals. Then publish in production as in step 4 below.
+- **Pull from production:** on staging, Bring in agents › Pull from production with the
+  production agent's id (`POST /api/ops/agents/pull` with `productionAgentId`, or `agent_pull` with
+  `agent`). It runs the pull below; production changes nothing but its audit rows.
+- Production's clients for the picker: `GET /api/ops/production/clients`.
+- To rotate the key, change the GitHub secret and deploy both Workers.
+
+**Send one up by file** (staging to production), once its change is tested:
 
 1. On staging, open the agent and choose Send up, or call `agent_export` (`GET /api/ops/agents/:id/export`).
    The file holds the agent and every agent of its client connected by handoffs, each at its live
@@ -1037,7 +1085,7 @@ as drafts. Code goes up only by release, never with an agent.
 5. A new client agent lands unbound. Set its connections, channels and grants in production before
    publishing.
 
-**Bring one down** (production to staging), to change or debug it:
+**Bring one down by file** (production to staging), to change or debug it:
 
 1. In production, export the agent as above.
 2. On staging, call `agent_pull` (`POST /api/ops/agents/pull`) with the link. The group lands in the
@@ -1080,6 +1128,9 @@ production until its test set exists there).
 | `pull_on_production`, `unknown_source`, `no_client`, `stand_in_not_sandbox`, `template_not_pulled` | Pull: run on staging, from a production file, for a client you serve; a template group isn't pulled. |
 | `test_copy`, `platform_agent`, `no_version`, `hipaa` | Export: nothing sendable in what was chosen. |
 | `flow_locked` (403) | Production's line: do it on staging and send it up. |
+| `link_off` (503) | The production link isn't set up here (no `PRODUCTION` binding or `ENV_LINK_KEY`, or the keys differ), or this is production: use the file. |
+| `link_failed` (502) | Staging couldn't reach production over the link; try again, or use the file. |
+| `not_an_operator`, `not_served` (403), `client_required`, `template_refused` (422) | Link: your email isn't an operator on production, you don't serve that client there, no client was picked, or a template was sent (templates go by file). |
 
 ### The first operator
 

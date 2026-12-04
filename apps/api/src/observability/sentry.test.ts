@@ -89,6 +89,21 @@ describe("Sentry on the Worker", () => {
     expect(withoutQueryParams("no params here")).toBe("no params here");
   });
 
+  it("gives a message sent with its stack a type, so Sentry titles it by what it says", () => {
+    const words = "Connections need attention: zoho_crm:sync_stale";
+    const event = scrubEvent({
+      type: undefined,
+      message: words,
+      exception: { values: [{ value: words } as { type?: string; value: string }] },
+    });
+    expect(event.exception?.values?.[0]?.type).toBe("Report");
+    const thrown = scrubEvent({
+      type: undefined,
+      exception: { values: [{ type: "TypeError", value: "x is undefined" }] },
+    });
+    expect(thrown.exception?.values?.[0]?.type).toBe("TypeError");
+  });
+
   it("removes anything shaped like a key, token or password in a connection string", () => {
     const cases = [
       "OpenAI 401: Incorrect API key provided: sk-proj-abcdefghijklmnop1234",

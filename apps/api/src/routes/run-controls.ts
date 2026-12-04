@@ -492,7 +492,12 @@ export function runControlRoutes(app: Hono<AppEnv>): void {
     // conversation's answers were dropped as "a test run: nothing was sent". The test person now
     // goes to the run as a param, as a Try's does, and the row gets it from there.
     const { [TEST_PEOPLE_TRIGGER]: _people, ...rest } = trigger;
-    const testPeople = r.mode === "test" ? readTestPeople(r.trigger) : null;
+    const kept = r.mode === "test" ? readTestPeople(r.trigger) : null;
+    // DECISION (owner, 2026-12-04): a one-off tester counts only for the run they were added to;
+    // a replay is a new run, so it keeps the client's people and drops the one-off testers.
+    const testPeople = kept?.people
+      ? { ...kept, people: kept.people.filter((p) => p.personId !== null) }
+      : kept;
     // A test run in the run's own client (never the Sandbox: invariant 1); it never writes.
     const req: RunParams = {
       runId: uuidv7(),

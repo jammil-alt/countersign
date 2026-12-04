@@ -84,6 +84,15 @@ export interface FakeExcel {
   cells(id: string, sheet?: string): FakeCell[][];
   /** Sets a cell as a person would (row and column 1-based). */
   edit(id: string, sheet: string, row: number, col: number, value: FakeCell): void;
+  /** The workbooks as plain JSON (test data keeps them between calls), and back. */
+  snapshot(): FakeExcelState;
+  restore(state: FakeExcelState): void;
+}
+
+/** The workbooks as test data keeps them. */
+export interface FakeExcelState {
+  n: number;
+  items: (Omit<FakeDriveItem, "sharedWith"> & { sharedWith: string[] })[];
 }
 
 const isFormula = (v: FakeCell | undefined): v is FakeFormula =>
@@ -139,8 +148,16 @@ function textOf(c: FakeCell | undefined): string {
   return String(v);
 }
 
-export function fakeExcel(app: FakeMicrosoftApp = FAKE_EXCEL_APP): FakeExcel {
-  const identity = fakeMicrosoftIdentity(["Files.ReadWrite"], app);
+/**
+ * `simulated`: test data's simulated connection (its own token is its grant, and every file in
+ * its state is in its own OneDrive).
+ */
+export function fakeExcel(
+  app: FakeMicrosoftApp = FAKE_EXCEL_APP,
+  options: { simulated?: boolean } = {},
+): FakeExcel {
+  const simulated = options.simulated === true;
+  const identity = fakeMicrosoftIdentity(["Files.ReadWrite"], app, simulated);
   const requests: FakeExcel["requests"] = [];
   const items = new Map<string, FakeDriveItem>();
   let n = 0;
@@ -360,6 +377,7 @@ export function fakeExcel(app: FakeMicrosoftApp = FAKE_EXCEL_APP): FakeExcel {
       return graphErrorResponse(404, "notFound", `no fake for ${url}`);
     const grant = identity.grantFor(init?.headers);
     if (!grant) return unauthorized();
+    const viewer = simulated ? FAKE_EXCEL_ACCOUNT : grant.address;
     if (!identity.hasScope(grant, "Files.ReadWrite")) {
       return graphErrorResponse(403, "accessDenied", "Access denied.");
     }
@@ -369,7 +387,7 @@ export function fakeExcel(app: FakeMicrosoftApp = FAKE_EXCEL_APP): FakeExcel {
     const searchPrefix = "/me/drive/root/search(q='";
     if (path.startsWith(searchPrefix) && path.endsWith("')") && method === "GET") {
       const text = decodeURIComponent(path.slice(searchPrefix.length, -2)).split("''").join("'");
-      return search(text, grant.address, query);
+      return search(text, viewer, query);
     }
     const itemsPrefix = "/me/drive/items/";
     if (!path.startsWith(itemsPrefix))
@@ -377,11 +395,11 @@ export function fakeExcel(app: FakeMicrosoftApp = FAKE_EXCEL_APP): FakeExcel {
     const [rawId = "", ...rest] = path.slice(itemsPrefix.length).split("/");
     const item = items.get(decodeURIComponent(rawId));
     // Only the signed-in account's own OneDrive: anyone else's file is not found here.
-    if (!item || item.owner !== grant.address) {
+    if (!item || item.owner !== viewer) {
       return graphErrorResponse(404, "itemNotFound", "The resource could not be found.");
     }
     if (rest.length === 0 && method === "GET") {
-      return jsonResponse(200, driveItemJson(item, grant.address));
+      return jsonResponse(200, driveItemJson(item, viewer));
     }
     if (rest[0] === "workbook") return workbook(item, rest.slice(1), method, query, body);
     return graphErrorResponse(404, "notFound", `no fake for ${method} ${path}`);
@@ -434,6 +452,15 @@ export function fakeExcel(app: FakeMicrosoftApp = FAKE_EXCEL_APP): FakeExcel {
       refuseWrite = { status, code };
     },
     cells: (id, sheet) => trimmed(sheetOf(id, sheet).rows),
+    snapshot: () => ({
+      n,
+      items: [...items.values()].map((i) => ({ ...i, sharedWith: [...i.sharedWith] })),
+    }),
+    restore(state) {
+      n = state.n;
+      items.clear();
+      for (const i of state.items) items.set(i.id, { ...i, sharedWith: new Set(i.sharedWith) });
+    },
     edit(id, sheet, row, col, value) {
       const ws = sheetOf(id, sheet);
       while (ws.rows.length < row) ws.rows.push([]);
