@@ -1444,7 +1444,11 @@ export async function opsRunDetail(
   ]);
   const outcomes = stepOutcomes(steps, items);
   const response = {
-    run: { ...view, subject: subjects.get(r.id) },
+    run: {
+      ...view,
+      subject: subjects.get(r.id),
+      from: (await runSenders(tx, [r.tenantId], [r])).get(r.id) ?? null,
+    },
     steps: steps.map((s) => ({
       ...opsStep(s),
       models: modelsByStep.get(s.id) ?? [],
