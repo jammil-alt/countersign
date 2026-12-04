@@ -1,5 +1,6 @@
-// A fake Plaid for tests (re-exported by @countersign/connectors/testing; never imported by the
-// Worker). It answers the endpoints the bankfeed connector calls, shaped like Plaid's answers as
+// A fake Plaid for tests (re-exported by @countersign/connectors/testing). Where test data is on
+// (staging, docs/test-data-plan.md) it is also the simulated bank feed's engine (`simulated: true`,
+// bankfeed/seed.ts), so the Worker imports it there; in production nothing builds it. It answers the endpoints the bankfeed connector calls, shaped like Plaid's answers as
 // far as we know them (NOTES.md): Link tokens (new and update mode), the public token exchange,
 // items, institutions, accounts, `/transactions/sync` over a per-item change log with opaque
 // cursors, `/transactions/get`, item removal, item errors, and webhook verification keys. It signs
@@ -73,8 +74,17 @@ export interface FakePlaidRequest {
   body: Record<string, unknown>;
 }
 
+/** All the fake's mutable state, as plain JSON (the simulated vendor's saved state). */
+export interface FakePlaidState {
+  seq: number;
+  items: FakePlaidItem[];
+}
+
 export interface FakePlaid {
   fetch: FetchLike;
+  /** The state to save, and a way to load one saved before (access tokens are rebuilt from it). */
+  snapshot(): FakePlaidState;
+  restore(state: FakePlaidState): void;
   environment: PlaidEnvironment;
   requests: FakePlaidRequest[];
   /** Link tokens made, with the body that made each. */
@@ -207,7 +217,21 @@ function webCrypto(): WebCryptoForFake {
   return c;
 }
 
-export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid {
+/** The access tokens of a simulated connection start with this; they open the state's one item. */
+export const SIMULATED_TOKEN_PREFIX = "mzsim.";
+
+export interface FakePlaidOptions {
+  /**
+   * A simulated bank: any host, any key, and a simulated connection's token opens the state's
+   * first item (the platform signed that token; the fake doesn't check it again).
+   */
+  simulated?: boolean;
+}
+
+export function fakePlaid(
+  environment: PlaidEnvironment = "sandbox",
+  options: FakePlaidOptions = {},
+): FakePlaid {
   const host = PLAID_HOSTS[environment];
   const requests: FakePlaidRequest[] = [];
   const linkTokens = new Map<string, Record<string, unknown>>();
@@ -254,7 +278,10 @@ export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid 
 
   function itemFor(body: Record<string, unknown>): FakePlaidItem | HttpResponseLike {
     const token = typeof body.access_token === "string" ? body.access_token : "";
-    const item = byToken.get(token);
+    const item =
+      options.simulated && token.startsWith(SIMULATED_TOKEN_PREFIX)
+        ? [...items.values()][0]
+        : byToken.get(token);
     if (!item) return plaidError(400, "INVALID_INPUT", "INVALID_ACCESS_TOKEN");
     if (item.removed) return plaidError(400, "ITEM_ERROR", "ITEM_NOT_FOUND");
     return item;
@@ -435,6 +462,49 @@ export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid 
       },
     ],
     [
+      // Plaid's sandbox adds transactions to an item made with the `user_transactions_dynamic`
+      // user. UNCHECKED live (NOTES.md): we answer what its docs say: up to 10 transactions of
+      // date_transacted, date_posted, amount, description and iso_currency_code, answered {request_id}.
+      // DECISION: they land on the item's first account, as the real sandbox's choice is unknown.
+      "/sandbox/transactions/create",
+      async (body) => {
+        const item = itemFor(body);
+        if ("status" in item) return item;
+        const list = body.transactions;
+        if (!Array.isArray(list) || list.length === 0 || list.length > 10) {
+          return plaidError(400, "INVALID_FIELD", "INVALID_FIELD");
+        }
+        const account = item.accounts[0];
+        if (!account) return plaidError(400, "INVALID_INPUT", "INVALID_ACCOUNT_ID");
+        const made: FakePlaidTransaction[] = [];
+        for (const raw of list) {
+          const t = (raw ?? {}) as Record<string, unknown>;
+          if (
+            typeof t.date_posted !== "string" ||
+            typeof t.date_transacted !== "string" ||
+            typeof t.amount !== "number" ||
+            typeof t.description !== "string"
+          ) {
+            return plaidError(400, "INVALID_FIELD", "INVALID_FIELD");
+          }
+          made.push(
+            fakePlaidTransaction(next("txn-"), {
+              account_id: account.account_id,
+              amount: t.amount,
+              date: t.date_posted,
+              authorized_date: t.date_transacted,
+              name: t.description,
+              merchant_name: null,
+              iso_currency_code:
+                typeof t.iso_currency_code === "string" ? t.iso_currency_code : "USD",
+            }),
+          );
+        }
+        for (const txn of made) item.log.push({ kind: "added", txn });
+        return respond(200, { request_id: "r" });
+      },
+    ],
+    [
       "/item/remove",
       async (body) => {
         const item = itemFor(body);
@@ -471,7 +541,7 @@ export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid 
 
   const fetch: FetchLike = async (url: string, init?: HttpRequestInit) => {
     const parsed = parseUrl(url);
-    if (!parsed || parsed.origin !== host) {
+    if (!parsed || (!options.simulated && parsed.origin !== host)) {
       return plaidError(404, "INVALID_REQUEST", "WRONG_ENVIRONMENT");
     }
     const headers = Object.fromEntries(
@@ -485,8 +555,9 @@ export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid 
     }
     requests.push({ path: parsed.pathname, headers, body });
     if (
-      headers["plaid-client-id"] !== FAKE_PLAID.clientId ||
-      headers["plaid-secret"] !== FAKE_PLAID.secret
+      !options.simulated &&
+      (headers["plaid-client-id"] !== FAKE_PLAID.clientId ||
+        headers["plaid-secret"] !== FAKE_PLAID.secret)
     ) {
       return plaidError(400, "INVALID_INPUT", "INVALID_API_KEYS");
     }
@@ -497,6 +568,17 @@ export function fakePlaid(environment: PlaidEnvironment = "sandbox"): FakePlaid 
 
   return {
     fetch,
+    snapshot: () => ({ seq, items: JSON.parse(JSON.stringify([...items.values()])) }),
+    restore(state) {
+      const loaded = JSON.parse(JSON.stringify(state)) as FakePlaidState;
+      seq = loaded.seq;
+      items.clear();
+      byToken.clear();
+      for (const i of loaded.items) {
+        items.set(i.itemId, i);
+        byToken.set(i.accessToken, i);
+      }
+    },
     environment,
     requests,
     linkTokens,

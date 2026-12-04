@@ -58,6 +58,7 @@ import { IMPORT_TOOLS } from "./import-tools";
 import { clip, dataResult, errorResult, mcpFingerprint } from "./output";
 import type { Content, Tool, ToolResult } from "./protocol";
 import { ROUTE_TOOLS } from "./route-tools";
+import { SEED_TOOLS } from "./seed-tools";
 
 export interface OpsToolCtx {
   app: Hono<AppEnv>;
@@ -943,6 +944,8 @@ export const OPS_TOOLS: readonly Tool<OpsToolCtx>[] = [
   ...ROUTE_TOOLS,
   // Owner, 2026-11-30: a step's address or a run's step, found
   ...ADDRESS_TOOLS,
+  // docs/test-data-plan.md §7: test data, listed only where it is on (./routes.ts)
+  ...SEED_TOOLS,
 ];
 
 /**

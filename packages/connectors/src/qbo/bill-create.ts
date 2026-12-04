@@ -8,10 +8,11 @@ import { CurrencyCode, DecimalString, dec } from "@countersign/core";
 import { z } from "zod";
 import { defineWriteTool, type ToolContext, type ToolDefinition } from "../connector";
 import { QboApiError, type QboClient, qboLiteral, qboRequestId } from "./api";
-import { billCreateDisplay } from "./display";
+import { billCreateDisplay, vendorCreditCreateDisplay } from "./display";
 import { LineDetail, shapeLines } from "./line-detail";
 import { QboId, type QboTxn, toTxn, toVendor } from "./records";
 import {
+  BillLine,
   type ClientFor,
   IsoDate,
   lineRefsProblem,
@@ -40,7 +41,7 @@ export const BillCreateInput = z
     privateNote: z.string().max(4000).optional(),
     /** How much line detail is booked (`./line-detail.ts`); itemized when left out. */
     detail: LineDetail.optional(),
-    lines: z.array(NewLine).min(1).max(250),
+    lines: z.array(BillLine).min(1).max(250),
   })
   // The lines as they will be written, so the approval card shows those.
   .transform((i) => ({ ...i, lines: shapeLines(i.lines, i.detail) }));
@@ -232,4 +233,170 @@ export function billCreateTool(clientFor: ClientFor): ToolDefinition {
       return out(bill, false);
     },
   });
+}
+
+// ── A vendor's credit memo (owner, 2026-12-04) ──────────────────────────────────────────────────
+
+export const VendorCreditCreateInput = z
+  .object({
+    /** The vendor, by its QuickBooks id (`qbo.vendor.query`). */
+    vendorId: QboId,
+    /** The credit memo's number, as the vendor credit's number. */
+    docNumber: z.string().trim().min(1).max(21),
+    txnDate: IsoDate,
+    currency: CurrencyCode.optional(),
+    /** What the credit is worth, as a positive amount; refused if the lines don't add up to it. */
+    expectedTotal: DecimalString,
+    privateNote: z.string().max(4000).optional(),
+    detail: LineDetail.optional(),
+    /** What is credited, each as a positive amount on the account (or item) it takes back. */
+    lines: z.array(NewLine).min(1).max(250),
+  })
+  .transform((i) => ({ ...i, lines: shapeLines(i.lines, i.detail) }));
+export type VendorCreditCreateInput = z.infer<typeof VendorCreditCreateInput>;
+
+/** Vendor credits in QuickBooks now from this vendor with this number (compared normalized). */
+async function liveCredits(client: QboClient, input: VendorCreditCreateInput): Promise<QboTxn[]> {
+  const { rows } = await client.query(
+    `select * from VendorCredit where DocNumber = ${qboLiteral(input.docNumber)} maxresults 100`,
+    "VendorCredit",
+  );
+  const want = normalizeDocNumber(input.docNumber);
+  return rows
+    .map(creditTxn)
+    .filter(
+      (c) => c.vendor?.id === input.vendorId && normalizeDocNumber(c.docNumber ?? "") === want,
+    );
+}
+
+function creditProblem(input: VendorCreditCreateInput): QboApiError | null {
+  const total = sum(input.lines.map((l) => l.amount));
+  if (!dec(total).equals(dec(input.expectedTotal))) {
+    return new QboTotalWouldChangeError(
+      `the lines add up to ${total}, not the ${input.expectedTotal} expected`,
+    );
+  }
+  if (!dec(input.expectedTotal).greaterThan(0)) {
+    return new QboApiError(
+      422,
+      "EMPTY_CREDIT",
+      "a vendor credit's total must be more than zero (the credit as a positive amount)",
+      false,
+    );
+  }
+  return null;
+}
+
+function duplicateCredit(input: VendorCreditCreateInput): QboDuplicateBillError {
+  return new QboDuplicateBillError(
+    `a vendor credit ${input.docNumber} from this vendor is already in QuickBooks`,
+  );
+}
+
+// DECISION: a vendor credit is checked for a duplicate in QuickBooks only (by vendor and number,
+// read live), since the synced records hold bills, not vendor credits; QuickBooks takes it off
+// the vendor's next bill payment, so nothing else is written.
+export function vendorCreditCreateTool(clientFor: ClientFor): ToolDefinition {
+  return defineWriteTool({
+    id: QBO_TOOLS.vendorCreditCreate,
+    entity: "vendor_credit",
+    description:
+      "Create a vendor credit in QuickBooks from a vendor's credit memo: vendor, number, date, the lines credited (an account, or an item with qty and unit price, each a positive amount) and the credit's total as a positive amount. QuickBooks takes it off what the company owes that vendor. Refused if the lines don't add up, the vendor isn't the company's, or the credit is already there.",
+    verb: "create",
+    undo: { kind: "none" },
+    summary: "Created vendor credit {{docNumber}} for {{total}}",
+    amount: { path: "expectedTotal", currencyPath: "currency", currency: "USD" },
+    display: vendorCreditCreateDisplay,
+    counterparty: { kind: "vendor", path: "before.vendor" },
+    input: VendorCreditCreateInput,
+    output: z.object({
+      id: z.string(),
+      syncToken: z.string(),
+      docNumber: z.string().nullable(),
+      total: DecimalString,
+      lineCount: z.number().int(),
+      alreadyDone: z.boolean(),
+    }),
+    testOutput: (input) => ({
+      ...QBO_STAND_IN,
+      docNumber: input.docNumber,
+      total: input.expectedTotal,
+      lineCount: input.lines.length,
+    }),
+    beforeSchema: z.object({
+      vendor: z.object({ id: z.string(), name: z.string() }),
+      names: RefNames,
+    }),
+    async before(input, ctx) {
+      const problem = creditProblem(input);
+      if (problem) throw problem;
+      const client = await clientFor(ctx);
+      const vendor = await companyVendor(client, input.vendorId);
+      const refs = await lineRefsProblem(client, input.lines);
+      if (refs) throw refs;
+      const live = await liveCredits(client, input);
+      const ours = "idempotencyKey" in ctx && live.some((c) => sameCredit(c, input));
+      if (!ours && live.length > 0) throw duplicateCredit(input);
+      return { vendor, names: await refNames(client, [], input.lines, ctx) };
+    },
+    async run(input, ctx) {
+      const problem = creditProblem(input);
+      if (problem) throw problem;
+      const client = await clientFor(ctx);
+      await companyVendor(client, input.vendorId);
+      const refs = await lineRefsProblem(client, input.lines);
+      if (refs) throw refs;
+      const out = (c: QboTxn, alreadyDone: boolean) => ({
+        id: c.id,
+        syncToken: c.syncToken,
+        docNumber: c.docNumber,
+        total: c.total,
+        lineCount: c.lines.length,
+        alreadyDone,
+      });
+      const live = await liveCredits(client, input);
+      const ours = live.find((c) => sameCredit(c, input));
+      if (ours) {
+        ctx.logger.info("vendor credit already created", { id: ours.id });
+        return out(ours, true);
+      }
+      if (live.length > 0) throw duplicateCredit(input);
+      const body = {
+        VendorRef: { value: input.vendorId },
+        DocNumber: input.docNumber,
+        TxnDate: input.txnDate,
+        ...(input.currency ? { CurrencyRef: { value: input.currency } } : {}),
+        ...(input.privateNote ? { PrivateNote: input.privateNote } : {}),
+        Line: input.lines.map((l) => wireLine(l, {})),
+      };
+      ctx.logger.info("creating a vendor credit", {
+        vendorId: input.vendorId,
+        lines: input.lines.length,
+      });
+      const answer = (await client.post("/vendorcredit", body, {
+        requestid: await qboRequestId(ctx.idempotencyKey),
+      })) as Record<string, unknown>;
+      const credit = creditTxn(answer.VendorCredit);
+      if (!dec(credit.total).equals(dec(input.expectedTotal))) {
+        throw new QboApiError(
+          502,
+          "TOTAL_CHANGED",
+          `QuickBooks made vendor credit ${credit.id} total ${credit.total}, not ${input.expectedTotal}; check it`,
+          false,
+        );
+      }
+      return out(credit, false);
+    },
+  });
+}
+
+/** A vendor credit read as a transaction: it has a bill's shape (vendor, number, total, lines). */
+// DECISION: read with the bill reader rather than adding VendorCredit to the synced transaction
+// entities; only its id, number, total and lines are used here.
+function creditTxn(raw: unknown): QboTxn {
+  return toTxn("Bill", raw);
+}
+
+function sameCredit(c: QboTxn, input: VendorCreditCreateInput): boolean {
+  return dec(c.total).equals(dec(input.expectedTotal)) && c.lines.length === input.lines.length;
 }

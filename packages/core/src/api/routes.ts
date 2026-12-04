@@ -133,6 +133,8 @@ import {
 import { sampleCompanyRoutes } from "./sample-company";
 import { sandboxRoutes } from "./sandbox";
 import { secondFactorRoutes } from "./second-factor";
+// docs/test-data-plan.md: test data on staging
+import { seedingRoutes } from "./seeding";
 // The skill model (owner, 2026-11-10)
 import {
   SkillKindSchema,
@@ -3158,6 +3160,8 @@ export const routes = {
   ...sandboxRoutes,
   // Owner, 2026-11-27: the Sandbox's sample company
   ...sampleCompanyRoutes,
+  // docs/test-data-plan.md: test data on staging
+  ...seedingRoutes,
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   ...notifyRoutes,
   // §1.116: the phone app

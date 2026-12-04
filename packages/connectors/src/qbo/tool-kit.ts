@@ -34,67 +34,78 @@ export async function page<T>(
   return { rows: rows.slice(0, input.limit).map(map), more: rows.length > input.limit };
 }
 
-/** A line a write adds: an item line (qty × unit price) or an account line. */
-export const NewLine = z
-  .object({
-    /** An item line (the invoice's product), or … */
-    itemId: QboId.optional(),
-    /** … an account line. */
-    accountId: QboId.optional(),
-    description: z.string().max(4000).optional(),
-    qty: DecimalString.optional(),
-    unitPrice: DecimalString.optional(),
-    amount: DecimalString,
-    // P-2: job and class coding on a line (docs/plan.md §1.64).
-    /** The class the line is tracked under (`qbo.class.query`), when the company uses classes. */
-    classId: QboId.optional(),
-    /** The customer or job the cost is for (`qbo.customer.query`). */
-    customerId: QboId.optional(),
-    /** Whether the customer is to be billed for it; only with `customerId`. */
-    billable: z.boolean().optional(),
-    /**
-     * Sales tax on the other lines (an account line): spread over them by amount when the write
-     * books lines by category or as one (`./line-detail.ts`); written as it is when itemized.
-     */
-    tax: z.boolean().optional(),
-  })
-  .superRefine((l, ctx) => {
-    // P-2: billable says how a customer's cost is billed, so it needs the customer.
-    if (l.billable !== undefined && l.customerId === undefined) {
-      ctx.addIssue({ code: "custom", message: "billable needs a customerId" });
-    }
-    if (l.tax === true && l.itemId !== undefined) {
-      ctx.addIssue({ code: "custom", message: "a tax line is an account line" });
-    }
-    if ((l.itemId === undefined) === (l.accountId === undefined)) {
-      ctx.addIssue({ code: "custom", message: "give exactly one of itemId and accountId" });
+const LineShape = z.object({
+  /** An item line (the invoice's product), or … */
+  itemId: QboId.optional(),
+  /** … an account line. */
+  accountId: QboId.optional(),
+  description: z.string().max(4000).optional(),
+  qty: DecimalString.optional(),
+  unitPrice: DecimalString.optional(),
+  amount: DecimalString,
+  // P-2: job and class coding on a line (docs/plan.md §1.64).
+  /** The class the line is tracked under (`qbo.class.query`), when the company uses classes. */
+  classId: QboId.optional(),
+  /** The customer or job the cost is for (`qbo.customer.query`). */
+  customerId: QboId.optional(),
+  /** Whether the customer is to be billed for it; only with `customerId`. */
+  billable: z.boolean().optional(),
+  /**
+   * Sales tax on the other lines (an account line): spread over them by amount when the write
+   * books lines by category or as one (`./line-detail.ts`); written as it is when itemized.
+   */
+  tax: z.boolean().optional(),
+});
+
+/** What is wrong with a new line; `credit` lets an account line be negative (a bill's discount). */
+function lineIssues(l: z.infer<typeof LineShape>, ctx: z.RefinementCtx, credit: boolean) {
+  // P-2: billable says how a customer's cost is billed, so it needs the customer.
+  if (l.billable !== undefined && l.customerId === undefined) {
+    ctx.addIssue({ code: "custom", message: "billable needs a customerId" });
+  }
+  if (l.tax === true && l.itemId !== undefined) {
+    ctx.addIssue({ code: "custom", message: "a tax line is an account line" });
+  }
+  if ((l.itemId === undefined) === (l.accountId === undefined)) {
+    ctx.addIssue({ code: "custom", message: "give exactly one of itemId and accountId" });
+    return;
+  }
+  if (dec(l.amount).isNegative() && !(credit && l.accountId !== undefined && l.tax !== true)) {
+    ctx.addIssue({ code: "custom", message: "a line's amount can't be negative" });
+  }
+  if (!dec(l.amount).equals(dec(l.amount).toDecimalPlaces(2))) {
+    ctx.addIssue({ code: "custom", message: "a line's amount has at most 2 decimals" });
+  }
+  if (l.itemId !== undefined) {
+    if (l.qty === undefined || l.unitPrice === undefined) {
+      ctx.addIssue({ code: "custom", message: "an item line needs qty and unitPrice" });
       return;
     }
-    if (dec(l.amount).isNegative()) {
-      ctx.addIssue({ code: "custom", message: "a line's amount can't be negative" });
+    // DECISION: an item line's amount must be qty × unit price rounded half up to cents, as
+    // QuickBooks computes it; a mismatch is refused here rather than adjusted by QuickBooks.
+    const product = dec(l.qty).times(dec(l.unitPrice)).toDecimalPlaces(2);
+    if (!product.equals(dec(l.amount))) {
+      ctx.addIssue({
+        code: "custom",
+        message: `amount ${l.amount} is not qty × unitPrice (${product.toFixed(2)})`,
+      });
     }
-    if (!dec(l.amount).equals(dec(l.amount).toDecimalPlaces(2))) {
-      ctx.addIssue({ code: "custom", message: "a line's amount has at most 2 decimals" });
-    }
-    if (l.itemId !== undefined) {
-      if (l.qty === undefined || l.unitPrice === undefined) {
-        ctx.addIssue({ code: "custom", message: "an item line needs qty and unitPrice" });
-        return;
-      }
-      // DECISION: an item line's amount must be qty × unit price rounded half up to cents, as
-      // QuickBooks computes it; a mismatch is refused here rather than adjusted by QuickBooks.
-      const product = dec(l.qty).times(dec(l.unitPrice)).toDecimalPlaces(2);
-      if (!product.equals(dec(l.amount))) {
-        ctx.addIssue({
-          code: "custom",
-          message: `amount ${l.amount} is not qty × unitPrice (${product.toFixed(2)})`,
-        });
-      }
-    } else if (l.qty !== undefined || l.unitPrice !== undefined) {
-      ctx.addIssue({ code: "custom", message: "an account line has no qty or unitPrice" });
-    }
-  });
+  } else if (l.qty !== undefined || l.unitPrice !== undefined) {
+    ctx.addIssue({ code: "custom", message: "an account line has no qty or unitPrice" });
+  }
+}
+
+/** A line a write adds: an item line (qty × unit price) or an account line. */
+export const NewLine = LineShape.superRefine((l, ctx) => lineIssues(l, ctx, false));
 export type NewLine = z.infer<typeof NewLine>;
+
+/**
+ * A bill's line: a new line, or a discount, credit or return on the invoice as its own negative
+ * account line. The bill's total is still refused unless it is more than zero (`./bill-create.ts`).
+ */
+// DECISION (2026-12-04, owner): a discount or credit on a bill is booked as its own negative
+// account line, so every other line keeps its invoiced price; item and tax lines stay non-negative.
+export const BillLine = LineShape.superRefine((l, ctx) => lineIssues(l, ctx, true));
 
 export function sum(values: string[]): string {
   return toNumeric(values.reduce((s, v) => s.plus(dec(v)), dec("0")));
@@ -354,6 +365,8 @@ export const QBO_TOOLS = {
   agingReport: "qbo.aging_report",
   invoiceAddNote: "qbo.invoice.add_note",
   billCreate: "qbo.bill.create",
+  /** A vendor's credit memo (owner, 2026-12-04): it lowers what the company owes that vendor. */
+  vendorCreditCreate: "qbo.vendorcredit.create",
   // P-2: QuickBooks ingredients (docs/plan.md §1.64).
   accountQuery: "qbo.account.query",
   classQuery: "qbo.class.query",
