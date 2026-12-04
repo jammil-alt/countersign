@@ -113,3 +113,30 @@ export function offeredDrivers(drivers: readonly SeedDriver[]): SeedDriver[] {
     return rest;
   });
 }
+
+/**
+ * The connectors with no seed driver, each with why (docs/test-data-plan.md §8). A new connector
+ * gets a driver (`<id>/seed.ts`) in the PR that adds it, or a line here saying why it can't have
+ * one; `seeding-coverage.test.ts` holds every registered connector to one or the other.
+ */
+export const SEED_EXEMPT: Readonly<Record<string, string>> = {
+  upload: "inbound documents arrive by forwarding or sandbox_upload, not from a vendor's API",
+  webhook: "inbound events arrive on its own signed route; a test posts them there",
+  website: "writes guides to the client's own site; there is nothing at a vendor to read",
+  twilio: "texts and calls come in from the Sandbox's personas (opsPersonaReply)",
+  whatsapp_meta: "messages come in from the Sandbox's personas",
+  gmail: "send only; replies come in from the Sandbox's personas",
+  outlook: "send only; replies come in from the Sandbox's personas",
+  resend: "send only",
+  slack: "a channel people talk in; the Sandbox's personas stand in for them",
+  teams: "a channel people talk in; the Sandbox's personas stand in for them",
+  gchat: "a channel people talk in; the Sandbox's personas stand in for them",
+  browser:
+    "a website login, run by the browser service on the site itself; no vendor API to answer",
+  gsc_oauth: "the same Search Console figures as gsc; seed a gsc connection",
+  hackernews: "public, read-only data with no account to seed",
+  linkedin: "posts only; nothing it reads back",
+  desktop:
+    "its jobs go to the paired computer, not over HTTP; needs a simulated computer (open.md)",
+  testkit: "the platform's own test connector",
+};

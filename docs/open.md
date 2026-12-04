@@ -368,6 +368,10 @@ Next:
   - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
     how long a branch holds staging during a scenario test [decision].
 
+- [ ] **Test data seeding: what is left** [code, check] (`docs/test-data-plan.md`, §9.1; built
+  #1019 to #1025). Each simulator checked against its real vendor, Lane A where a vendor sandbox
+  can be proven, a simulated computer for desktop, an on-demand bank feed sync.
+
 ## Where things stand
 
 - **Built:** everything through M69 (`docs/plan.md` §4), the work recorded through §1.244 and the
@@ -595,6 +599,38 @@ owner's account and keys, then one pass of "To verify" against the real service.
 Also open: new connections are bound with the agent's grants, not narrowed to what it needs
 (`docs/connectors-plan.md` §5.5) [decision]. Not planned until the owner picks one: Zoho Books,
 Inventory and Expense; SharePoint.
+
+### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
+
+Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
+
+- [ ] QuickBooks Lane A unchecked against Intuit's sandbox (reference in `DocNumber`, vendor
+  names, delete and inactive) [check].
+- [ ] Plaid's `/sandbox/transactions/create` unchecked live; Lane A needs the driver built with
+  Plaid's keys in `platform.ts`; the catalog shows a vendor lane for real bank feeds though it
+  refuses until then [code, check].
+- [ ] A simulated bank feed needs `PLAID_CLIENT_ID` and `PLAID_SECRET` on staging to sync, and
+  waits for the hourly sync (:26): no on-demand bank feed sync (`opsConnectionSync` is QuickBooks
+  only) [code].
+- [ ] Simulated QuickBooks customers show a zero balance though they have open invoices [code].
+- [ ] Simulated vendors' state in R2 is never purged; the client purge touches only the database
+  [code].
+- [ ] Any QuickBooks or Plaid call whose text contains `mzsim` is refused on staging (fail
+  closed); matching only the auth slot would be tighter [code].
+- [ ] Check the simulators against the real vendors: Zoho CRM (a Developer org; Lane A once a
+  `developer.zohoapis.*` api_domain is seen), Podio, HubSpot (Lane A if the token names a test
+  portal), Ramp (Lane A needs its demo environment), BILL (Lane A against a sandbox organization),
+  Odoo (a client-confirmed test database), Search Console (token signature not verified), Bing
+  (error shape for an unseen site); the file, sheet and calendar simulators inherit their fakes'
+  `NOTES.md` [check].
+- [ ] The simulated fetch passes text bodies only: a file upload to a simulated Drive or OneDrive
+  stores no bytes, so seeded files are small text invoices, not `fixtures/invoices` PDFs [code].
+- [ ] Desktop needs a simulated computer (takes the job queue, answers from a virtual folder)
+  before it can be seeded [code].
+- [ ] Zoho activities, Odoo notes and activities, HubSpot notes and tasks get seed kinds when
+  their connectors gain reads (D5) [code].
+- [ ] Search figures a nightly sync already stored stay after cleanup (raw records are history)
+  [decision].
 
 ## 10. Back office: onboarding, setup, forms, the Dev queue, area owners
 
@@ -891,6 +927,17 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Neon scales to zero**: would save most of the remaining compute cost (about $37 a month at
   0.25 CU); needs Hyperdrive to stop holding idle connections and the every-minute cron to touch
   the database only when work is due (2026-12-02, jammil-alt/countersign#873).
+- **Seeding: pull real data from a vendor's sandbox into a set** (2026-12-04, #1022; plan §12):
+  richer sets than made-up ones.
+- **Seeding: a lock or `cleaning` status for concurrent cleanups** (2026-12-04, #1021): two
+  cleanups of one set could both call the vendor, if it ever matters.
+- **Seeding: keep the QuickBooks and Plaid fakes out of production's bundle** (2026-12-04, #1021):
+  the simulators reuse them; a staging-only bundle would leave them out.
+- **Seeding: richer simulators** (2026-12-04, #1022, #1023): HubSpot deal-to-company
+  associations, Odoo stock quantities, new spreadsheets or workbooks, recurring events; BILL
+  payments checked to name a bill in the set.
+- **Seeding: a back office panel** (2026-12-04): sets per client and a cleanup button; the MCP
+  tools cover it for now.
 
 ## 18. Docs housekeeping
 
