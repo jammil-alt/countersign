@@ -25,6 +25,7 @@ import {
   ToolRegistry,
 } from "@countersign/agents";
 import {
+  type BillcomFetch,
   // §1.87
   billcomEnvironment,
   type Connector,
@@ -327,7 +328,7 @@ export function platformFor(
       key,
       platform: createPlatform({
         connectors,
-        seedDrivers: simulated ? seedDriversFor(connectors) : [],
+        seedDrivers: simulated ? seedDriversFor(connectors, env) : [],
       }),
     };
   }
@@ -510,11 +511,12 @@ export function deploymentConnectors(
     createBillcomConnector({
       devKey: env.BILL_DEV_KEY,
       environment: billcomEnvironment(env.BILL_ENV),
+      ...(simulated ? { fetch: simulated as unknown as BillcomFetch } : {}),
     }),
     // Odoo (docs/plan.md §1.113): CRM, sales, purchasing, invoicing and inventory in the client's
     // own Odoo, registered everywhere; the client admin enters the address, database, login and
     // API key of an Odoo user made for us. Nothing to configure for the deployment.
-    createOdooConnector(),
+    createOdooConnector(simulated ? { fetch: simulated } : {}),
     // §1.151, §1.204: folders on a client's computer through the Mezonas desktop app; registered
     // everywhere. A client admin pairs a computer from the app, never from the portal's Connect.
     createDesktopConnector(),

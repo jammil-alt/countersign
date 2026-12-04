@@ -62,6 +62,17 @@ export interface FakeBillcom {
   failNextWrite(how: { status: number } | "lost"): void;
   /** Requests other than sign-in and sign-out. */
   apiCalls(): FakeBillcomRequest[];
+  /** What a simulated connection keeps between calls (docs/test-data-plan.md): the records and ids. */
+  snapshot(): FakeBillcomState;
+  restore(state: FakeBillcomState): void;
+}
+
+export interface FakeBillcomState {
+  seq: number;
+  vendors: Raw[];
+  bills: Raw[];
+  payments: Raw[];
+  documents: FakeBillcomDocument[];
 }
 
 function respond(status: number, body: unknown): HttpResponseLike {
@@ -125,7 +136,12 @@ function page(all: Raw[], query: Record<string, string>) {
   };
 }
 
-export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
+export function fakeBillcom(opts: { now?: () => Date; simulated?: boolean } = {}): FakeBillcom {
+  // `simulated` (docs/test-data-plan.md, Lane B): the fake answers for a simulated connection on
+  // staging. It starts empty, takes any developer key and either host, and signs in with the
+  // simulated token (the "password"), which is also the session id, so each call carries it and
+  // keeps no session between calls.
+  const simulated = opts.simulated === true;
   const now = opts.now ?? (() => new Date());
   let tick = 0;
   /** A later time for each change, so updatedTime moves even under a fixed clock. */
@@ -243,7 +259,13 @@ export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
     },
   ];
 
-  const base = BILLCOM_API_BASE.sandbox;
+  if (simulated) {
+    for (const list of [vendors, bills, payments, documents] as unknown[][]) list.length = 0;
+  }
+
+  const bases = simulated
+    ? [BILLCOM_API_BASE.sandbox, BILLCOM_API_BASE.production]
+    : [BILLCOM_API_BASE.sandbox];
 
   /** Applies a write and answers it, unless the next write is set to fail after being made. */
   function written(status: number, body: unknown): HttpResponseLike {
@@ -259,7 +281,8 @@ export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
     const headers = Object.fromEntries(
       Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]),
     );
-    if (!url.startsWith(base)) return error(404, "BDC_404", "not found");
+    const base = bases.find((b) => url.startsWith(b));
+    if (!base) return error(404, "BDC_404", "not found");
     const rest = url.slice(base.length);
     const q = rest.indexOf("?");
     const path = q < 0 ? rest : rest.slice(0, q);
@@ -271,6 +294,15 @@ export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
 
     if (path === "/login" && method === "POST") {
       const b = json();
+      if (simulated) {
+        logins += 1;
+        return respond(200, {
+          sessionId: String(b.password ?? ""),
+          organizationId: b.organizationId,
+          userId: "00601SIMULATED000001",
+          trusted: false,
+        });
+      }
       if (b.devKey !== FAKE_BILLCOM.devKey) return error(400, "BDC_1101", "Invalid devKey");
       if (
         b.username !== FAKE_BILLCOM.username ||
@@ -295,10 +327,12 @@ export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
       logouts += 1;
       return respond(200, {});
     }
-    if (headers.devkey !== FAKE_BILLCOM.devKey) return error(401, "BDC_1101", "Invalid devKey");
-    const session = sessions.get(headers.sessionid ?? "");
-    if (!session?.live || refuse)
-      return error(401, "BDC_1109", "Session is invalid. Please log in.");
+    if (!simulated) {
+      if (headers.devkey !== FAKE_BILLCOM.devKey) return error(401, "BDC_1101", "Invalid devKey");
+      const session = sessions.get(headers.sessionid ?? "");
+      if (!session?.live || refuse)
+        return error(401, "BDC_1109", "Session is invalid. Please log in.");
+    }
     if (limited > 0) {
       limited -= 1;
       return error(429, "BDC_1144", "Too many requests");
@@ -469,5 +503,15 @@ export function fakeBillcom(opts: { now?: () => Date } = {}): FakeBillcom {
       failWrite = how;
     },
     apiCalls: () => requests.filter((r) => r.path !== "/login" && r.path !== "/logout"),
+    snapshot: () =>
+      JSON.parse(JSON.stringify({ seq, vendors, bills, payments, documents })) as FakeBillcomState,
+    restore(state) {
+      const copy = JSON.parse(JSON.stringify(state)) as FakeBillcomState;
+      seq = copy.seq;
+      vendors.splice(0, vendors.length, ...copy.vendors);
+      bills.splice(0, bills.length, ...copy.bills);
+      payments.splice(0, payments.length, ...copy.payments);
+      documents.splice(0, documents.length, ...copy.documents);
+    },
   };
 }

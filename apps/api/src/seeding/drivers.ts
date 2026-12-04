@@ -3,10 +3,16 @@
 // (S8's test holds every registered connector to one or the other).
 
 import {
+  BILLCOM_CONNECTOR_ID,
   bankfeedSeedDriver,
+  billcomEnvironment,
+  billcomSeedDriver,
   type Connector,
+  createBillcomSeedDriver,
   createQboSeedDriver,
   hubspotSeedDriver,
+  ODOO_CONNECTOR_ID,
+  odooSeedDriver,
   podioSeedDriver,
   QBO_CONNECTOR_ID,
   type QboConnector,
@@ -24,14 +30,26 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   podioSeedDriver,
   hubspotSeedDriver,
   rampSeedDriver,
+  billcomSeedDriver,
+  odooSeedDriver,
 ];
 
 /**
  * The drivers with their vendor lanes (Lane A), which run through this deployment's own
  * connector (its app keys refresh the tokens), so they are made from the connectors it built.
  */
-export function seedDriversFor(connectors: readonly Connector[]): SeedDriver[] {
+export function seedDriversFor(
+  connectors: readonly Connector[],
+  // BILL's vendor lane needs our developer key and which BILL this deployment is (BILL_ENV).
+  env: { BILL_DEV_KEY?: string | undefined; BILL_ENV?: string | undefined } = {},
+): SeedDriver[] {
   const drivers = SEED_DRIVERS.map((d) => {
+    if (d.connector === BILLCOM_CONNECTOR_ID) {
+      return createBillcomSeedDriver({
+        devKey: env.BILL_DEV_KEY,
+        environment: billcomEnvironment(env.BILL_ENV),
+      });
+    }
     const connector = connectors.find((c) => c.manifest.id === d.connector) as
       | QboConnector
       | undefined;
@@ -54,6 +72,8 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   "podio",
   "hubspot",
   "ramp",
+  BILLCOM_CONNECTOR_ID,
+  ODOO_CONNECTOR_ID,
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

@@ -24,6 +24,7 @@ export * from "./bankfeed/index";
 export { bankfeedSeedDriver, createBankfeedSeedDriver } from "./bankfeed/seed";
 // §1.87: BILL (Bill.com), accounts payable.
 export * from "./billcom/index";
+export { billcomSeedDriver, createBillcomSeedDriver } from "./billcom/seed";
 // M45: Bing Webmaster Tools, read only (docs/plan.md §1.75).
 export * from "./bing_webmaster/index";
 export * from "./browser/index";
@@ -73,6 +74,7 @@ export * from "./oauth/state";
 export * from "./oauth/tokens";
 // Odoo: CRM, sales, purchasing, invoicing and inventory, signed in with a key the client enters.
 export * from "./odoo/index";
+export { odooSeedDriver } from "./odoo/seed";
 // §1.114: OneDrive, the app folder only (Google Drive's tools).
 export * from "./onedrive/index";
 export * from "./outlook/index";
