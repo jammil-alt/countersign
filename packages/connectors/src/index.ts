@@ -73,6 +73,7 @@ export * from "./oauth/state";
 export * from "./oauth/tokens";
 // Odoo: CRM, sales, purchasing, invoicing and inventory, signed in with a key the client enters.
 export * from "./odoo/index";
+export { odooSeedDriver } from "./odoo/seed";
 // §1.114: OneDrive, the app folder only (Google Drive's tools).
 export * from "./onedrive/index";
 export * from "./outlook/index";
