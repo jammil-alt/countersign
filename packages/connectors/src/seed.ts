@@ -99,7 +99,12 @@ export interface Simulator {
   /** The credentials a simulated connection stores: the connector's own shape, with `token`. */
   credentials(token: string): JsonObject;
   /** What the connection's `externalAccountId` and `config` are, as a real sign-in would set. */
-  account(connectionId: string): { externalAccountId: string; config: JsonObject };
+  account(connectionId: string): {
+    externalAccountId: string;
+    config: JsonObject;
+    /** The connection's starting sync cursor, where its sync waits for one before it announces. */
+    syncCursor?: JsonObject;
+  };
   /** A new vendor's state: empty, or a few starting records as the vendor has them. */
   initial(): JsonObject;
   // DECISION: the three may answer later (a simulator built on a connector's own fake answers

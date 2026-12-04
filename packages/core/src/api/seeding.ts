@@ -93,6 +93,11 @@ export const SeedCleanupBody = z
     /** One set, by id; or `all` for every open set of the client not marked keep. */
     set: Id.optional(),
     all: z.literal(true).optional(),
+    /**
+     * With all: also disconnect the simulated connections no open set uses. Leave it out while
+     * a sync should still see the removals (it marks the synced records deleted).
+     */
+    disconnect: z.literal(true).optional(),
   })
   .refine((b) => (b.set === undefined) !== (b.all === undefined), {
     message: "give a set or all, not both",
@@ -100,6 +105,16 @@ export const SeedCleanupBody = z
   });
 
 export const seedingRoutes = {
+  opsSeedClient: defineRoute({
+    method: "POST",
+    path: "/api/ops/seed/clients",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Test data on staging: make a new, empty sandbox client to seed and test in (no agents, no connections, no Sloan), served by the operator who makes it, so seeded data never reaches another client's live agents (404 test_data_off in production)",
+    body: z.strictObject({ name: z.string().trim().min(1).max(120).optional() }),
+    response: z.object({ client: z.object({ id: z.string(), name: z.string() }) }),
+  }),
   opsSeedCatalog: defineRoute({
     method: "GET",
     path: "/api/ops/clients/:id/seed",
@@ -150,9 +165,9 @@ export const seedingRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "Clean up one seed set, or every open set of a sandbox client not marked keep: removes exactly the records each made (newest first), or voids them where the vendor won't delete; nothing else is touched and Mezonas' own history stays. Twice is a no-op (404 test_data_off, 403 not_sandbox)",
+      "Clean up one seed set, or every open set of a sandbox client not marked keep: removes exactly the records each made (newest first), or voids them where the vendor won't delete; nothing else is touched and Mezonas' own history stays. With all and disconnect, it also disconnects the client's simulated connections that no open set uses. Twice is a no-op (404 test_data_off, 403 not_sandbox)",
     params: z.object({ id: Id }),
     body: SeedCleanupBody,
-    response: z.object({ sets: z.array(SeedSetView) }),
+    response: z.object({ sets: z.array(SeedSetView), disconnected: z.array(z.string()) }),
   }),
 } as const;
