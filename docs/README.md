@@ -20,6 +20,7 @@ line.
 | `docs/ap-agents-plan.md` | The four AP agents (booking, vendors, master items, nightly catch-up) and their two code changes; being built. |
 | `docs/step-model-plan.md` | The step model: agreed design, as built; its follow-ups are in `open.md` §2. |
 | `docs/environments-plan.md` | Agents across staging and production: built on staging, run in production, moved by one copy tool. Built (E1 to E6); use: `docs/operations.md`. |
+| `docs/test-data-plan.md` | Test data on staging: seed every integration (vendor sandboxes or simulated connections), tagged and removable, from the Staging MCP. Proposed. |
 | `docs/agent-setup-plan.md` | Putting an agent in a client: one setup list for us and the client, with Sloan on each item. Design for the owner to agree; mock-up `docs/design/agent-setup.html`. |
 | `docs/hipaa-plan.md` | HIPAA, SOC 2 and PCI: what's built and the owner's open steps. |
 | `docs/plaid-plan.md` | Plaid's attestation, due 2027-04-10. |
