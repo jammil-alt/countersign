@@ -291,8 +291,11 @@ export function refusalReason(error: unknown): string {
 }
 
 export interface EmailServices {
-  /** The contact with this address, with email consent, not opted out. */
-  checkSend(input: { to: string; now: Date }): Promise<EmailSendCheck>;
+  /**
+   * The contact with this address, with email consent, not opted out. `runId` (owner,
+   * 2026-12-04): the run sending, so a test run's own test people pass for that run only.
+   */
+  checkSend(input: { to: string; now: Date; runId?: string | undefined }): Promise<EmailSendCheck>;
   /**
    * Owner, 2026-12-03: who sends, for the sender's name: the area owner of the run this send's
    * key names (by its name now, so a client's rename shows), the client's name, and whether `to`
@@ -477,7 +480,11 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
         beforeSchema: EmailSendBefore,
         async before(input, ctx) {
           const config = configOf(ctx);
-          const check = await emailServices(ctx).checkSend({ to: input.to, now: ctx.now() });
+          const check = await emailServices(ctx).checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
@@ -498,7 +505,11 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           // A re-run after a crash returns what was sent, before any check.
           const sent = await services.sentFor(ctx.idempotencyKey);
           if (sent) return sent;
-          const check = await services.checkSend({ to: input.to, now: ctx.now() });
+          const check = await services.checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }

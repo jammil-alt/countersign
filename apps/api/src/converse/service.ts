@@ -59,7 +59,7 @@ import {
   readHold,
   readTestPeople,
   routeApproval,
-  testPersonAddress,
+  testRunTarget,
 } from "@countersign/core";
 import {
   agent,
@@ -377,20 +377,26 @@ function clientQuietHours(settings: unknown) {
  * with people in it (its row's `trigger.testPeople`) and an address or number for them on the
  * channel (core `testPersonAddress`, the same one reach out sends to). False anywhere else.
  */
+// Owner, 2026-12-04: any client's test run with test people, where the message to `who` goes to a
+// test person (core `testRunTarget`, the same one reach out sends by).
 async function testPersonReachable(
   tx: Tx,
   info: Pick<RunInfo, "id" | "tenantId" | "mode">,
   tenantRow: { settings: unknown },
   channel: ReachChannel,
+  who: { id: string; name: string; address: string | null },
 ): Promise<boolean> {
   if (info.mode !== "test") return false;
-  if ((tenantRow.settings as { sandbox?: unknown } | null)?.sandbox !== true) return false;
   const [r] = await tx
     .select({ trigger: run.trigger })
     .from(run)
     .where(and(eq(run.id, info.id), eq(run.tenantId, info.tenantId)));
   const people = readTestPeople(r?.trigger);
-  return people !== null && testPersonAddress(tenantRow.settings, people, channel) !== null;
+  if (!people) return false;
+  const sandbox = (tenantRow.settings as { sandbox?: unknown } | null)?.sandbox === true;
+  return (
+    testRunTarget({ sandbox, settings: tenantRow.settings, people, channel, who }).kind !== "held"
+  );
 }
 
 export function json(value: unknown): Record<string, unknown> {
@@ -1208,7 +1214,17 @@ export function conversePort(deps: ConverseDeps): ConversePort {
         // the test person is the one who would have clicked. The send is checked again when it is
         // made (`executeAction` runs a test run's send only to its test person).
         const toTester =
-          info.mode === "test" && (await testPersonReachable(tx, info, tenantRow, channel));
+          info.mode === "test" &&
+          (await testPersonReachable(tx, info, tenantRow, channel, {
+            id: chosen.who.id,
+            name: chosen.who.name,
+            address:
+              channel === "email"
+                ? chosen.who.email
+                : channel === "whatsapp"
+                  ? chosen.who.whatsapp
+                  : chosen.who.phone,
+          }));
         const automatic =
           toTester ||
           (req.approval.required === "not_required" &&

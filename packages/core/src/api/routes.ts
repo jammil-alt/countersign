@@ -14,6 +14,7 @@ import { OwnerThread } from "../oversight/thread";
 import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
+import { MayReach, TEST_PEOPLE_MAX, TestPersonPick } from "../reach/made-up";
 import { ROLES, Role } from "../roles";
 import { JsonSchema, Slug } from "../schemas/common";
 import { ConnectorAuth } from "../schemas/connector";
@@ -2341,9 +2342,21 @@ export const opsRoutes = {
        * (default): messages are composed and not sent, and approvals read as given.
        */
       people: z.enum(["ask_me", "skip"]).optional(),
+      /**
+       * Owner, 2026-12-04: the run's test people, in any client: people from the client's list or
+       * one-off testers for this run. Its emails, texts and calls go out only to them; anyone else
+       * is held. An external person needs their own `confirmExternal: true` (422 without it).
+       */
+      testPeople: z.array(TestPersonPick).max(TEST_PEOPLE_MAX).optional(),
     }),
     // For a template, the run belongs to its test copy: agentId and versionId name that copy.
-    response: z.object({ runId: z.string(), agentId: z.string(), versionId: z.string() }),
+    response: z.object({
+      runId: z.string(),
+      agentId: z.string(),
+      versionId: z.string(),
+      /** Owner, 2026-12-04: who the run may reach (absent: nobody, it sends nothing). */
+      mayReach: MayReach.optional(),
+    }),
   }),
   opsClientEvents: defineRoute({
     method: "GET",
@@ -2551,6 +2564,8 @@ export const opsRoutes = {
       handedOffFrom: RunHandoffView.optional(),
       // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
       owner: RunOwnerView.nullable().optional(),
+      /** Owner, 2026-12-04: a test run's test people, who it may reach; absent: it sends nothing. */
+      mayReach: MayReach.optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.

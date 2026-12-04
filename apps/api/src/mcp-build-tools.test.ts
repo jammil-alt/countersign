@@ -339,6 +339,10 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(names.filter((n) => /client_test|qa|go_live|activate|release|rollback/.test(n))).toEqual(
       [],
     );
+    // Owner, 2026-12-04: build_try takes the run's test people, each with its own tick.
+    const tryIt = tools.find((t) => t.name === "build_try");
+    expect(JSON.stringify(tryIt?.inputSchema)).toContain("testPeople");
+    expect(JSON.stringify(tryIt?.inputSchema)).toContain("confirmExternal");
     // Owner (2026-11-27): a build moves only to its draft here; from there it is published.
     const move = tools.find((t) => t.name === "build_move");
     expect(JSON.stringify(move?.inputSchema)).not.toContain("client_test");
@@ -481,6 +485,12 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     r = await ok("agent_publish", { agent: b.draft.agentId });
     expect(r.text).toContain("first publish");
     expect(r.data().from).toBeNull();
+
+    // Owner, 2026-12-04: a try with test people is a test run of the draft: it needs the workflow
+    // and the trigger's payload.
+    expect(
+      await tool("build_try", { id, testPeople: [{ email: "me@realmail.co" }] }),
+    ).toMatchObject({ isError: true });
 
     // Stopping takes two calls.
     r = await ok("build_stop", { id, reason: "Testing the MCP" });
