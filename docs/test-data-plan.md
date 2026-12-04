@@ -1,7 +1,7 @@
 # Test data on staging: seed every integration, read it back like real life
 
-> **Status (2026-12-04): owner answered D2 to D6 (§11); D1 and the test approach (§9) to confirm.**
-> Asked for by the owner on 2026-12-04. Nothing here is built.
+> **Status (2026-12-04): approved, building.** Asked for by the owner on 2026-12-04; D1 to D6
+> answered the same day (§11). Built in sections S1 to S8 (§10).
 
 ## 0. What the owner asked
 
@@ -238,7 +238,7 @@ S1 and S2 first, then S3 and S4 together, then S5 to S7 in parallel, S8 last. St
   in sandbox clients only. *Instead:* keep `sample-quickbooks.ts`'s way (operator-signed external
   actions, no delete; cleanup voids or inactivates). Either way the data is saved in the vendor's
   sandbox account itself, where agents read it; D1 is only about whether seeding goes through
-  approvals. Owner asked (2026-12-04); to confirm.
+  approvals. **Agreed** (owner, 2026-12-04): write directly.
 - **D2. Where seeding is allowed:** sandbox-marked clients only (the Sandbox and clients made for
   a test). **Agreed** (owner, 2026-12-04), with a reference number on every seeded record (§4).
 - **D3. One call on the MCP** for `seed_apply` and `seed_cleanup` in sandbox clients (no two-step
