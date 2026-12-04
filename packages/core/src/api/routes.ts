@@ -133,6 +133,8 @@ import {
 import { sampleCompanyRoutes } from "./sample-company";
 import { sandboxRoutes } from "./sandbox";
 import { secondFactorRoutes } from "./second-factor";
+// docs/test-data-plan.md: test data on staging
+import { seedingRoutes } from "./seeding";
 // The skill model (owner, 2026-11-10)
 import {
   SkillKindSchema,
@@ -151,8 +153,6 @@ import { PortalHealth, supervisorRoutes } from "./supervisor";
 import { tableRoutes } from "./table";
 // §1.114: Microsoft Teams (the bot's endpoint and the channels card).
 import { teamsRoutes } from "./teams";
-// docs/test-data-plan.md: test data on staging
-import { seedingRoutes } from "./seeding";
 // v0.12 W2-C: the test bench
 import { testbenchRoutes } from "./testbench";
 import { textSignupRoutes } from "./text-signup";

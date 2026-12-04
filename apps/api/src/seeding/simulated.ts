@@ -48,7 +48,7 @@ const r2Key = (t: SimulatedTarget) => `simulated/${t.tenantId}/${t.connectionId}
  * can't both save: the second gets null and the vendor answers 409.
  */
 // DECISION: R2 objects, not a table (one pooled connection per request; a connector call inside a
-// run's transaction must not open another). Staging's test data: it stays until the client is purged.
+// run's transaction must not open another). Staging's test data: nothing deletes it yet (docs/open.md).
 export class R2SimulatedStore implements SimulatedStore {
   constructor(private readonly bucket: R2Bucket) {}
 
