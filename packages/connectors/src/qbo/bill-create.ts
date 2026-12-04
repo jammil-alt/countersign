@@ -12,10 +12,10 @@ import { billCreateDisplay } from "./display";
 import { LineDetail, shapeLines } from "./line-detail";
 import { QboId, type QboTxn, toTxn, toVendor } from "./records";
 import {
+  BillLine,
   type ClientFor,
   IsoDate,
   lineRefsProblem,
-  NewLine,
   QBO_STAND_IN,
   QBO_TOOLS,
   QboTotalWouldChangeError,
@@ -40,7 +40,7 @@ export const BillCreateInput = z
     privateNote: z.string().max(4000).optional(),
     /** How much line detail is booked (`./line-detail.ts`); itemized when left out. */
     detail: LineDetail.optional(),
-    lines: z.array(NewLine).min(1).max(250),
+    lines: z.array(BillLine).min(1).max(250),
   })
   // The lines as they will be written, so the approval card shows those.
   .transform((i) => ({ ...i, lines: shapeLines(i.lines, i.detail) }));
