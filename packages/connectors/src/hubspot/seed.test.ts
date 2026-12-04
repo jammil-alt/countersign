@@ -287,3 +287,20 @@ describe("hubspot seed: the simulated HubSpot (Lane B)", () => {
     expect(fakeHubspot({ simulated: true }).objects).toHaveLength(0);
   });
 });
+
+describe("hubspot seed: emails across sets", () => {
+  it("tags each contact's email with its reference, so a second set of the same scenario seeds too", () => {
+    const draft = {
+      kind: "contact",
+      data: { properties: { firstname: "Alex", lastname: "Lee", email: "alex.lee@acme.example" } },
+    };
+    const a = hubspotSeedDriver.mark(draft, "MZ-SEED-aaaa-0001") as {
+      properties: { email: string };
+    };
+    const b = hubspotSeedDriver.mark(draft, "MZ-SEED-bbbb-0001") as {
+      properties: { email: string };
+    };
+    expect(a.properties.email).toBe("alex.lee+mz-seed-aaaa-0001@acme.example");
+    expect(a.properties.email).not.toBe(b.properties.email);
+  });
+});

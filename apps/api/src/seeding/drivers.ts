@@ -5,7 +5,6 @@
 import {
   BILLCOM_CONNECTOR_ID,
   bankfeedSeedDriver,
-  billcomEnvironment,
   billcomSeedDriver,
   type Connector,
   createBillcomSeedDriver,
@@ -47,7 +46,8 @@ export function seedDriversFor(
     if (d.connector === BILLCOM_CONNECTOR_ID) {
       return createBillcomSeedDriver({
         devKey: env.BILL_DEV_KEY,
-        environment: billcomEnvironment(env.BILL_ENV),
+        // Only a deployment that names the sandbox outright (the connector itself defaults to it).
+        environment: env.BILL_ENV?.trim().toLowerCase() === "sandbox" ? "sandbox" : "production",
       });
     }
     const connector = connectors.find((c) => c.manifest.id === d.connector) as

@@ -302,7 +302,12 @@ describe("zoho_crm seed: the simulated Zoho (Lane B)", () => {
 
   it("removes exactly the set's records: they leave search and the sync reports them deleted", async () => {
     const z = await simulatedZoho();
-    const a = await z.seedIn(records(build("zoho_crm.leads", { count: 3 }), "aaaa"));
+    const aRecords = records(build("zoho_crm.leads", { count: 3 }), "aaaa");
+    // Cleanup hands each made record its reference, as the service does.
+    const a = (await z.seedIn(aRecords)).map((m, i) => ({
+      ...m,
+      reference: aRecords[i]?.reference ?? "",
+    }));
     const b = await z.seedIn(records(build("zoho_crm.leads", { count: 2 }, 2), "bbbb"));
     const first = await syncAll(z);
     expect(first.records).toHaveLength(5);

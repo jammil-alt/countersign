@@ -580,7 +580,7 @@ const simulator: Simulator = {
     const outcomes: SeedOutcome[] = made.map((m): SeedOutcome => {
       const item = s.items.find((i) => String(i.item_id) === m.id);
       // Only an item that still carries the set's reference is ours to take out.
-      if (item && m.reference && !hasSeedReference(item, m.reference)) return "left";
+      if (item && (!m.reference || !hasSeedReference(item, m.reference))) return "left";
       s.items = s.items.filter((i) => String(i.item_id) !== m.id);
       s.comments = s.comments.filter((c) => String(c.item_id) !== m.id);
       return "removed";

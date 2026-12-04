@@ -732,7 +732,7 @@ const simulator: Simulator = {
       const at = list?.findIndex((r) => r.id === m.id) ?? -1;
       if (list && at >= 0) {
         // Only a record that still carries the set's reference is ours to take out.
-        if (m.reference && !hasSeedReference(list[at], m.reference)) return "left";
+        if (!m.reference || !hasSeedReference(list[at], m.reference)) return "left";
         list.splice(at, 1);
         s.deleted[module].push({ id: m.id, deleted_time: stamp(s, new Date()) });
         s.notes = s.notes.filter((n) => n.recordId !== m.id);

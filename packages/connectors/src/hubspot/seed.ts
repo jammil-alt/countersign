@@ -92,8 +92,12 @@ function mark(draft: SeedDraft, reference: string): JsonObject {
   if (!nameField || !schema) throw new Error(`HubSpot test data has no kind ${draft.kind}`);
   const { properties } = schema.parse(draft.data);
   const named = properties as Record<string, string | undefined>;
+  // HubSpot keeps one contact per email: a `+` tag with the reference keeps each set's apart.
+  const email = named.email?.includes("@")
+    ? { email: named.email.replace("@", `+${reference.toLowerCase()}@`) }
+    : {};
   return {
-    properties: { ...properties, [nameField]: `${named[nameField]} ${reference}` },
+    properties: { ...properties, [nameField]: `${named[nameField]} ${reference}`, ...email },
   } as JsonObject;
 }
 
