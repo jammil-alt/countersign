@@ -40,6 +40,7 @@ import {
 } from "@countersign/llm";
 import { leadOf } from "@countersign/threads";
 import { and, desc, eq, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
+import { z } from "zod";
 import { auditInTx } from "../audit";
 import { clientBusinessHours } from "../hours/hours";
 import { untrusted } from "../mcp/output";
@@ -51,8 +52,32 @@ import { logPlay } from "../work/play-log";
 import { addTodo } from "../work/todos-store";
 import { mayAct } from "./autopilot";
 
-/** What the model is asked for: the read without the times code sets. */
-const ReadAnswer = ReggieRead.omit({ at: true, sourceMessageId: true });
+/**
+ * What the model is asked for: the read without the times code sets.
+ * DECISION (Sentry MEZONAS-API-T): the model's lines may run longer than the stored read keeps (a
+ * found line of 300 characters failed the whole read); they are cut to fit in `checkedRead`.
+ */
+const LONG = z.string().max(2000);
+const ReadAnswer = ReggieRead.omit({ at: true, sourceMessageId: true }).extend({
+  title: LONG,
+  read: LONG,
+  found: z.array(z.object({ text: LONG, sources: z.array(z.string()) })).max(8),
+  plan: z
+    .array(
+      z.object({
+        text: LONG,
+        detail: LONG,
+        who: z.enum(["operator", "reggie", "client"]),
+        mode: z.enum(["approve", "draft", "auto"]),
+      }),
+    )
+    .max(6),
+  sure: LONG,
+});
+
+/** A line cut to `max` characters, with an ellipsis when cut. */
+const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 
 /** Issues read per pass of the every-minute cron. */
 export const READ_PASS_LIMIT = 10;
@@ -270,11 +295,15 @@ export function checkedRead(
   // DECISION: a finding whose every source is outside what Reggie was shown is dropped, not kept
   // without sources: agent outputs carry their sources (invariant 10).
   const found = a.found
-    .map((f) => ({ text: f.text, sources: f.sources.filter((s) => g.ids.has(s)) }))
+    .map((f) => ({ text: cut(f.text, 300), sources: f.sources.filter((s) => g.ids.has(s)) }))
     .filter((f) => f.sources.length > 0);
   const agentId = a.agentId && g.agents.some((x) => x.id === a.agentId) ? a.agentId : null;
   return ReggieRead.parse({
     ...a,
+    title: cut(a.title, 200),
+    read: cut(a.read, 600),
+    plan: a.plan.map((p) => ({ ...p, text: cut(p.text, 300), detail: cut(p.detail, 300) })),
+    sure: cut(a.sure, 200),
     agentId,
     found,
     at: at.toISOString(),

@@ -16,6 +16,15 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
+- [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
+  so setting up a client's email (a domain and its own sending key) is refused (Sentry
+  MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
+  `RESEND_API_KEY`, and redeploy; production needs the same kind of key.
+- [ ] **Why production's second step fails to set up** [check]. Since 2026-11-26 every try at
+  `POST /api/auth/second-factor/setup` on app.mezonas.com answered 502 `code_service_failed`
+  (Sentry MEZONAS-WEB-B). Production's build (`269a3b70`) hides the cause; `main` reports Twilio's
+  status and code (or the exception) to Sentry, so the next production deploy shows it. Likely the
+  production Twilio Verify keys (`TWILIO_VERIFY_API_KEY_SID`, `_SECRET`) or the codes subaccount.
 - [ ] **Every key in production** [owner]. GitHub → Settings → Environments → `production`, then
   Actions → Deploy → production to copy them into the Worker (`docs/operations.md`, "Worker
   secrets"). Which are already there can't be seen from a session; check the list against it.
@@ -167,10 +176,6 @@ Next:
       Sandbox copy only (v18–v20): publish them to the template [decision].
     - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
       v29, Sandbox v16), not published.
-    - Sandbox master list from before the fixes (the plate, the two locks and "Base" were renamed
-      2026-12-02): the "Promotional discount" and "Sales tax" items can't be taken out (no pack
-      action retires an item), and the one Keystone stain item for two colours can be neither split
-      nor renamed (`rename-item` reads only the finish brands it lists, not a house brand).
     - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
       real run.
     - Contact steps (#923): one that waits its turn behind another conversation should count its
@@ -802,6 +807,10 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Keep each bill line's price true when a discount is booked** (2026-12-04, #1015): AP intake
+  nets a whole-invoice discount into the largest goods line (QuickBooks takes no negative bill
+  line), so that line's price reads low in QuickBooks; spreading it over the goods lines or booking
+  a vendor credit would keep each price true.
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client

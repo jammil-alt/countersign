@@ -62,7 +62,24 @@ export async function vendorItemBySku(
       ),
     )
     .limit(1);
-  return row ?? null;
+  if (row) return row;
+  // Staging, 2026-12-04 (invoice BCS-3107): Brightwater printed BCSKN30 for the item kept as
+  // BCS-KN30, and no line matched. A SKU is the same however it is punctuated: the one item whose
+  // SKU has the same letters and digits, when only one does.
+  const bare = sku.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (bare.length === 0) return null;
+  const loose = await tx
+    .select()
+    .from(vendorItem)
+    .where(
+      and(
+        eq(vendorItem.tenantId, tenantId),
+        eq(vendorItem.vendorId, vendorId),
+        sql`regexp_replace(upper(${vendorItem.sku}), '[^A-Z0-9]', '', 'g') = ${bare}`,
+      ),
+    )
+    .limit(2);
+  return loose.length === 1 ? (loose[0] ?? null) : null;
 }
 
 /**

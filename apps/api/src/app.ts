@@ -582,7 +582,7 @@ export async function runCron(env: Bindings, scheduledTime: Date, deps: AppDeps 
     ).catch((error: unknown) =>
       reportHandled("back office tick failed", error, { job: "backoffice" }),
     );
-    await lifecycleTick(db, scheduledTime).catch((error: unknown) =>
+    await lifecycleTick(db, platform, scheduledTime).catch((error: unknown) =>
       reportHandled("lifecycle tick failed", error, { job: "lifecycle" }),
     );
     // docs/sop-plan.md §6: hourly, an agent whose SOP changed without a revision gets one.
