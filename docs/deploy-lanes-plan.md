@@ -113,3 +113,4 @@ It takes about 4 minutes instead of about 25.
 - Name the exact PR that adds a missing piece. This would mean calling GitHub from the back office. It matters if the comparison link proves too long to read.
 - Roll a hotfix back by itself. A redeploy of the previous commit already does this.
 - The send-up file reads strictly, so a new field breaks the older side (2026-12-03: production refused `sourceCommit` before its deploy). Either ship a new field to production before staging writes it, or let the import ignore unknown top-level fields.
+- The API Worker's startup is near Cloudflare's CPU limit: "Script startup exceeded CPU time limit" failed two staging deploys on 2026-12-03 (57e7379, 0c250e8), each passing on a re-run. Trim what runs at module load before it fails a production deploy.
