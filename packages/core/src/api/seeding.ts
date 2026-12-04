@@ -99,10 +99,10 @@ export const SeedCleanupBody = z
     path: ["set"],
   });
 
-export const testDataRoutes = {
+export const seedingRoutes = {
   opsSeedCatalog: defineRoute({
     method: "GET",
-    path: "/api/ops/clients/:id/test-data",
+    path: "/api/ops/clients/:id/seed",
     auth: "session",
     roles: OPS,
     summary:
@@ -112,7 +112,7 @@ export const testDataRoutes = {
   }),
   opsSeedSimulated: defineRoute({
     method: "POST",
-    path: "/api/ops/clients/:id/test-data/simulated",
+    path: "/api/ops/clients/:id/seed/simulated",
     auth: "session",
     roles: OPS,
     summary:
@@ -125,7 +125,7 @@ export const testDataRoutes = {
   }),
   opsSeedApply: defineRoute({
     method: "POST",
-    path: "/api/ops/clients/:id/test-data/sets",
+    path: "/api/ops/clients/:id/seed/sets",
     auth: "session",
     roles: OPS,
     summary:
@@ -136,7 +136,7 @@ export const testDataRoutes = {
   }),
   opsSeedSets: defineRoute({
     method: "GET",
-    path: "/api/ops/clients/:id/test-data/sets",
+    path: "/api/ops/clients/:id/seed/sets",
     auth: "session",
     roles: OPS,
     summary:
@@ -146,7 +146,7 @@ export const testDataRoutes = {
   }),
   opsSeedCleanup: defineRoute({
     method: "POST",
-    path: "/api/ops/clients/:id/test-data/cleanup",
+    path: "/api/ops/clients/:id/seed/cleanup",
     auth: "session",
     roles: OPS,
     summary:

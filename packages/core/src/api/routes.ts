@@ -152,7 +152,7 @@ import { tableRoutes } from "./table";
 // §1.114: Microsoft Teams (the bot's endpoint and the channels card).
 import { teamsRoutes } from "./teams";
 // docs/test-data-plan.md: test data on staging
-import { testDataRoutes } from "./test-data";
+import { seedingRoutes } from "./seeding";
 // v0.12 W2-C: the test bench
 import { testbenchRoutes } from "./testbench";
 import { textSignupRoutes } from "./text-signup";
@@ -3161,7 +3161,7 @@ export const routes = {
   // Owner, 2026-11-27: the Sandbox's sample company
   ...sampleCompanyRoutes,
   // docs/test-data-plan.md: test data on staging
-  ...testDataRoutes,
+  ...seedingRoutes,
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   ...notifyRoutes,
   // §1.116: the phone app

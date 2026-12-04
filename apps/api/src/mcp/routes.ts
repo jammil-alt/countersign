@@ -34,7 +34,7 @@ import type { Bindings } from "../env";
 import { type AppContext, type AppDeps, type AppEnv, HttpError, requestState } from "../http";
 import { reportHandled, reportProblem } from "../observability/report";
 import { placeOf } from "../second-factor/phone";
-import { testDataOn } from "../test-data/simulated";
+import { testDataOn } from "../seeding/simulated";
 import { claudeClientInWords, claudeConnectionGate } from "./approval";
 import {
   auditEventSink,

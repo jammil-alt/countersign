@@ -176,7 +176,7 @@ export * from "./api/supervisor";
 export * from "./api/table";
 export * from "./api/teams";
 // docs/test-data-plan.md: test data on staging
-export * from "./api/test-data";
+export * from "./api/seeding";
 // v0.12 W2-C: the test bench
 export * from "./api/testbench";
 export * from "./api/text-signup";

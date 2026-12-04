@@ -1,9 +1,9 @@
-// Test data on staging (packages/core `testDataRoutes`, docs/test-data-plan.md): operators only,
+// Test data on staging (packages/core `seedingRoutes`, docs/test-data-plan.md): operators only,
 // where test data is on (404 `test_data_off` elsewhere, production always), in sandbox clients only
 // (403 `not_sandbox`). `mount()` and `mountLong()` write the audit row; seeding and cleanup talk to
 // the vendor, so they hold no transaction across it.
 
-import { testDataRoutes as routes } from "@countersign/core";
+import { seedingRoutes as routes } from "@countersign/core";
 import type { Hono } from "hono";
 import { type AppEnv, mount, mountLong } from "../http";
 import {
@@ -13,12 +13,12 @@ import {
   ensureTestData,
   listSets,
   seedCatalog,
-} from "../test-data/service";
+} from "../seeding/service";
 import { sandboxClient } from "./ops-clients";
 
 const REFUSAL = "test data goes into sandbox clients only";
 
-export function testDataRoutesFor(app: Hono<AppEnv>): void {
+export function seedingRoutesFor(app: Hono<AppEnv>): void {
   mount(app, routes.opsSeedCatalog, async (ctx) => {
     ensureTestData(ctx.services.env);
     const t = await sandboxClient(ctx, ctx.params.id, REFUSAL);

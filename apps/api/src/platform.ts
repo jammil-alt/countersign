@@ -90,8 +90,8 @@ import { actionChannels } from "./channels/resolve";
 import type { Bindings } from "./env";
 import { DEPLOYMENT_PACKS, packToolSource, type RegisteredPack } from "./packs";
 import { type RecordCatalog, recordCatalog } from "./records/registry";
-import { SEED_DRIVERS } from "./test-data/drivers";
-import { testDataFetch } from "./test-data/simulated";
+import { SEED_DRIVERS } from "./seeding/drivers";
+import { testDataFetch } from "./seeding/simulated";
 
 export interface Platform {
   connectors: ConnectorRegistry;
