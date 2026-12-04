@@ -406,6 +406,44 @@ describe("qbo: create a bill", () => {
       captureBefore(s.connector, QBO_TOOLS.billCreate, bad, s.propose()),
     ).rejects.toBeInstanceOf(ToolCallError);
   });
+
+  it("books a discount as its own negative account line, never a negative total", async () => {
+    const s = await setup();
+    const discount = { accountId: "81", description: "Early-pay discount 2%", amount: "-4.25" };
+    const discounted = { ...bill, expectedTotal: "208.25", lines: [...bill.lines, discount] };
+    const written = await executeWrite(s.connector, QBO_TOOLS.billCreate, discounted, s.ctx());
+    expect(written.output).toMatchObject({ total: "208.2500", lineCount: 3 });
+    // The hinges keep their invoiced price.
+    const id = (written.output as { id: string }).id;
+    expect(s.qbo.get("Bill", id)).toMatchObject({ TotalAmt: 208.25 });
+    expect(s.qbo.apiCalls("POST", "bill")[0]?.body).toContain('"Amount":-4.25');
+    // A credit larger than the goods (a negative total) is still refused.
+    const credit = { ...discount, description: "Return credit", amount: "-300.00" };
+    const negative = {
+      ...bill,
+      docNumber: "PHF-3302",
+      expectedTotal: "-87.50",
+      lines: [...bill.lines, credit],
+    };
+    expect(
+      await refusal(captureBefore(s.connector, QBO_TOOLS.billCreate, negative, s.propose())),
+    ).toMatch(/must be more than zero/);
+    // Only an account line may be negative: not an item line or a tax line.
+    for (const line of [
+      { itemId: "23", qty: "-1", unitPrice: "3.25", amount: "-3.25" },
+      { accountId: "81", amount: "-3.25", tax: true },
+    ]) {
+      const bad = {
+        ...bill,
+        docNumber: "PHF-3303",
+        expectedTotal: "209.25",
+        lines: [...bill.lines, line],
+      };
+      await expect(
+        captureBefore(s.connector, QBO_TOOLS.billCreate, bad, s.propose()),
+      ).rejects.toThrow(/can't be negative/);
+    }
+  });
 });
 
 describe("qbo sync: customers, invoices and payments", () => {

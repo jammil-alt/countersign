@@ -807,10 +807,6 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
-- **Keep each bill line's price true when a discount is booked** (2026-12-04, #1015): AP intake
-  nets a whole-invoice discount into the largest goods line (QuickBooks takes no negative bill
-  line), so that line's price reads low in QuickBooks; spreading it over the goods lines or booking
-  a vendor credit would keep each price true.
 - **Copy every production agent to staging before each release** (2026-12-03, #973): run their
   scenarios there to catch a code change that breaks a live agent; worth it once many are live.
 - **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
