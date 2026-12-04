@@ -24,6 +24,7 @@ export * from "./bankfeed/index";
 export { bankfeedSeedDriver, createBankfeedSeedDriver } from "./bankfeed/seed";
 // §1.87: BILL (Bill.com), accounts payable.
 export * from "./billcom/index";
+export { billcomSeedDriver, createBillcomSeedDriver } from "./billcom/seed";
 // M45: Bing Webmaster Tools, read only (docs/plan.md §1.75).
 export * from "./bing_webmaster/index";
 export * from "./browser/index";
