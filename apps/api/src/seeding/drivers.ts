@@ -6,10 +6,12 @@ import {
   bankfeedSeedDriver,
   type Connector,
   createQboSeedDriver,
+  hubspotSeedDriver,
   podioSeedDriver,
   QBO_CONNECTOR_ID,
   type QboConnector,
   qboSeedDriver,
+  rampSeedDriver,
   type SeedDriver,
   zohoCrmSeedDriver,
 } from "@countersign/connectors";
@@ -20,6 +22,8 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   bankfeedSeedDriver,
   zohoCrmSeedDriver,
   podioSeedDriver,
+  hubspotSeedDriver,
+  rampSeedDriver,
 ];
 
 /**
@@ -48,6 +52,8 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   "bankfeed",
   "zoho_crm",
   "podio",
+  "hubspot",
+  "ramp",
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

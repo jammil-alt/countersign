@@ -1,5 +1,6 @@
-// A fake Ramp for tests (re-exported by @countersign/connectors/testing; never imported by the
-// Worker): the OAuth token and revoke endpoints and the developer API's business, transactions,
+// A fake Ramp for tests (re-exported by @countersign/connectors/testing). Where test data is on
+// (staging, docs/test-data-plan.md) it is also the simulated Ramp's engine (`simulated: true`,
+// ramp/seed.ts), so the Worker imports it there; in production nothing builds it. It answers the OAuth token and revoke endpoints and the developer API's business, transactions,
 // users and receipts, shaped like Ramp's answers as far as we know them (NOTES.md). Receipts are
 // kept by idempotency key: a second upload with the same key answers the first receipt.
 
@@ -46,8 +47,40 @@ export interface FakeRampReceipt {
   size: number;
 }
 
+export interface FakeRampUser {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  role: string;
+  status: string;
+  department_id: string | null;
+}
+
+/** All the fake's records, as plain JSON (the simulated vendor's saved state). */
+export interface FakeRampState {
+  n: number;
+  transactions: FakeRampTransaction[];
+  users: FakeRampUser[];
+  receipts: FakeRampReceipt[];
+}
+
+/** The access tokens of a simulated connection start with this. */
+export const SIMULATED_TOKEN_PREFIX = "mzsim.";
+
+export interface FakeRampOptions {
+  /**
+   * A simulated Ramp: no fixture records, and a simulated connection's token is accepted (the
+   * platform signed it; the fake doesn't check it again), its refresh included.
+   */
+  simulated?: boolean;
+}
+
 export interface FakeRamp {
   fetch: RampFetch;
+  /** The state to save, and a way to load one saved before. */
+  snapshot(): FakeRampState;
+  restore(state: FakeRampState): void;
   requests: {
     url: string;
     method: string;
@@ -131,10 +164,10 @@ function txn(over: Partial<FakeRampTransaction> & { id: string }): FakeRampTrans
   };
 }
 
-export function fakeRamp(): FakeRamp {
+export function fakeRamp(options: FakeRampOptions = {}): FakeRamp {
   let n = 0;
   const requests: FakeRamp["requests"] = [];
-  const transactions: FakeRampTransaction[] = [
+  const fixtureTransactions: FakeRampTransaction[] = [
     txn({
       id: "6f1c2d1e-8b3a-4c6f-9a51-2f0c7d9e1a01",
       amount: 412.5,
@@ -163,7 +196,7 @@ export function fakeRamp(): FakeRamp {
       },
     }),
   ];
-  const users = [
+  const fixtureUsers: FakeRampUser[] = [
     {
       id: FAKE_RAMP.users.pat,
       first_name: "Pat",
@@ -183,7 +216,11 @@ export function fakeRamp(): FakeRamp {
       department_id: null,
     },
   ];
+  const transactions = options.simulated ? [] : fixtureTransactions;
+  const users = options.simulated ? [] : fixtureUsers;
   const receipts: FakeRampReceipt[] = [];
+  const simulatedToken = (t: string) =>
+    options.simulated === true && t.startsWith(SIMULATED_TOKEN_PREFIX);
   const accessTokens = new Map<string, boolean>();
   const refreshTokens = new Set<string>();
   const revoked: string[] = [];
@@ -238,6 +275,16 @@ export function fakeRamp(): FakeRamp {
     const q = searchParams(url);
 
     if (path === "/developer/v1/token" && method === "POST") {
+      // A simulated token's refresh: the same token again, valid for a long time.
+      const asked = formDecode(text ?? "");
+      if (simulatedToken(asked.refresh_token ?? "") && asked.grant_type === "refresh_token") {
+        return respond(200, {
+          access_token: asked.refresh_token,
+          refresh_token: asked.refresh_token,
+          expires_in: 864000,
+          token_type: "Bearer",
+        });
+      }
       if (!clientOk(headers)) return respond(401, { error: "invalid_client" });
       const form = formDecode(text ?? "");
       if (form.grant_type === "authorization_code") {
@@ -255,13 +302,16 @@ export function fakeRamp(): FakeRamp {
       return respond(400, { error: "unsupported_grant_type" });
     }
     if (path === "/developer/v1/token/revoke" && method === "POST") {
-      if (!clientOk(headers)) return respond(401, { error: "invalid_client" });
+      if (!options.simulated && !clientOk(headers))
+        return respond(401, { error: "invalid_client" });
       revoked.push(formDecode(text ?? "").token ?? "");
       return respond(200, {});
     }
 
     const bearer = (headers.authorization ?? "").slice("Bearer ".length);
-    if (!accessTokens.get(bearer)) return respond(401, { error: "invalid_token" });
+    if (!accessTokens.get(bearer) && !simulatedToken(bearer)) {
+      return respond(401, { error: "invalid_token" });
+    }
     if (rateLimit > 0) {
       rateLimit -= 1;
       return respond(429, { error_v2: { error_code: "RATE_LIMITED", message: "slow down" } });
@@ -340,6 +390,14 @@ export function fakeRamp(): FakeRamp {
 
   return {
     fetch,
+    snapshot: () => ({ n, ...JSON.parse(JSON.stringify({ transactions, users, receipts })) }),
+    restore(state) {
+      const loaded = JSON.parse(JSON.stringify(state)) as FakeRampState;
+      n = loaded.n;
+      transactions.splice(0, transactions.length, ...loaded.transactions);
+      users.splice(0, users.length, ...loaded.users);
+      receipts.splice(0, receipts.length, ...loaded.receipts);
+    },
     requests,
     transactions,
     receipts,

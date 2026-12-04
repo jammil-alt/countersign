@@ -79,6 +79,7 @@ import {
   QBO_SKILLS,
   type QboFetch,
   R2ObjectStore,
+  type RampFetch,
   type SeedDriver,
   TESTKIT_SAMPLE_RECORDS,
   TestkitBackend,
@@ -469,8 +470,14 @@ export function deploymentConnectors(
     createResendConnector(),
     // v0.12 W3-B: Ramp and HubSpot, registered everywhere like Zoho; each signs in once its client
     // id and secret and OAUTH_STATE_SECRET are set (ARCHITECTURE §6.11, docs/plan.md §1.52).
-    createRampConnector(oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env)),
-    createHubspotConnector(oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env)),
+    createRampConnector({
+      ...oauthClient(env.RAMP_CLIENT_ID, env.RAMP_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated as unknown as RampFetch } : {}),
+    }),
+    createHubspotConnector({
+      ...oauthClient(env.HUBSPOT_CLIENT_ID, env.HUBSPOT_CLIENT_SECRET, env),
+      ...(simulated ? { fetch: simulated } : {}),
+    }),
     // v0.12 bankfeed: bank and card feeds through Plaid (ARCHITECTURE §6.11, docs/plan.md §1.52),
     // registered everywhere like Zoho; a client connects in Plaid Link once PLAID_CLIENT_ID,
     // PLAID_SECRET and OAUTH_STATE_SECRET are set. PLAID_ENV picks sandbox or production.

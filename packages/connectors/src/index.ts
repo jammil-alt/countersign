@@ -57,6 +57,7 @@ export * from "./hackernews/index";
 export * from "./http";
 // v0.12 W3-B
 export * from "./hubspot/index";
+export { hubspotSeedDriver } from "./hubspot/seed";
 export * from "./invoke";
 // §1.77 (M49): LinkedIn company page posts, always signed.
 export * from "./linkedin/index";
@@ -82,6 +83,7 @@ export { PODIO_SIM_APPS, podioSeedDriver } from "./podio/seed";
 export * from "./qbo/index";
 // v0.12 W3-B
 export * from "./ramp/index";
+export { rampSeedDriver } from "./ramp/seed";
 export * from "./records/vendors";
 export * from "./registry";
 export * from "./release-codes";
