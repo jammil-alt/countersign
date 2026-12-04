@@ -51,6 +51,11 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
   - A new agent lands at the bench stage, which writes nothing: it is the client's sandbox in production.
   - A change to an agent already there lands as a draft beside its live version, which keeps running.
   - A live agent needs a passing test run there before its draft publishes (#1007).
+- **The client's sandbox is the draft and bench stage** (owner, 2026-12-04). There's no separate sandbox client in production.
+  - A test run there goes through every step with real or made-up data and shows its results. It never writes to the client's tools.
+  - **Emails, texts and calls today:** in a production client they are held and shown, never sent. The only exception is the staging Sandbox: there, a message goes out when every recipient is one of the run's test people (invariant 8, AS8).
+  - **Proposed:** extend that rule to every client's test runs. An email, text or call goes out only when code finds, as it's sent, that every recipient is one of the run's named test people, such as you or the client's own tester. Any other recipient is held and shown, as now.
+  - This changes invariant 8, so it is the owner's call. Calls need the same check added where calls are placed.
 - **Pulling down.** It's started on staging, never in production.
   - It lands in staging's stand-in for that client, "<client>, from production", a Sandbox client.
   - It reads production and changes nothing there: no pause, no new version. It writes only an audit row.
@@ -88,7 +93,7 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
 - File download and upload stay, for a fallback or another account.
 - Production's back office has no "send" or "pull" of its own.
 
-## Build (7 items)
+## Build (8 items)
 
 1. **`EnvLink` entrypoint in `apps/api`.** It's exported beside the default handler, and its three methods reuse the existing import, export and client-list code. The key check and the operator lookup come first. Tests: wrong key refused; unknown or non-serving operator refused; import lands drafts; export returns the file.
 2. **`ENV_LINK_KEY`.** It goes in `worker-secrets.sh`, `docs/operations.md` and the security notes. With no key the link is off.
@@ -102,7 +107,8 @@ Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here 
    All three are audited.
 5. **Screens:** "Send to production" with a client picker in the Send up sheet, and "Pull from production" on the stand-in.
 6. **MCP:** `agent_send`, and `agent_pull` with `agent`.
-7. **Tests and docs:** route tests with a fake binding; `docs/environments-plan.md` and `docs/operations.md` say the link is the default.
+7. **Test people on every client** (if agreed): the AS8 recipient check for any client's test run, calls included; a client's test people are set on its People page. Tests for held and sent.
+8. **Tests and docs:** route tests with a fake binding; `docs/environments-plan.md` and `docs/operations.md` say the link is the default.
 
 Items 2 and 3 are config and CI changes, so they get their own PR (CLAUDE.md). The rest is a second PR.
 
