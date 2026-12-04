@@ -100,7 +100,8 @@ export interface Simulator {
   account(connectionId: string): { externalAccountId: string; config: JsonObject };
   /** A new vendor's state: empty, or a few starting records as the vendor has them. */
   initial(): JsonObject;
-  handle(state: JsonObject, req: SimulatedRequest): SimulatedAnswer;
+  /** May be async: a simulator built on a connector's fake awaits its answer. */
+  handle(state: JsonObject, req: SimulatedRequest): SimulatedAnswer | Promise<SimulatedAnswer>;
   /** Puts records in; ids in order. */
   seed(state: JsonObject, records: readonly SeedRecord[]): { state: JsonObject; made: SeedMade[] };
   /** Takes the set's records out; each one's outcome, in order. */
@@ -279,7 +280,7 @@ export function simulatedFetch(opts: {
     if (!sim) return answer(401, { error: "no simulator for this connector" });
     const loaded = await opts.store.load(target);
     const state = loaded?.state ?? sim.initial();
-    const out = sim.handle(state, {
+    const out = await sim.handle(state, {
       url,
       method: (init?.method ?? "GET").toUpperCase(),
       headers,
