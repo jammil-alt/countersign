@@ -157,6 +157,7 @@ describe.skipIf(!online)("reconciliation (database, as cs_worker)", () => {
     expect(out).toMatchObject({ periodStart: "2026-10-01", asOf: "2026-10-31" });
     expect(out.pairs).toHaveLength(1);
     expect(out.pairs[0]).toMatchObject({
+      bankAccountId: CHECKING.id,
       ledgerExternalId: "35",
       ledgerName: "Checking",
       current: "1550.00",
