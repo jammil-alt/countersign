@@ -253,21 +253,27 @@ describe("ramp seed: the simulated Ramp (Lane B)", () => {
 
   it("removes exactly the set's records and leaves the others; twice is a no-op", async () => {
     const c = await simulatedRamp();
-    const a = await c.sim.seed(
-      await c.state(),
-      records(build("ramp.card_spend", { count: 4 }), "aaaa"),
-    );
+    const recsA = records(build("ramp.card_spend", { count: 4 }), "aaaa");
+    const a = await c.sim.seed(await c.state(), recsA);
     const b = await c.sim.seed(a.state, records(build("ramp.card_spend", { count: 3 }, 2), "bbbb"));
     await c.save(b.state);
     expect((await transactions(c)).transactions).toHaveLength(7);
 
-    const cleaned = await c.sim.remove(b.state, a.made);
+    // A ledger entry whose record doesn't carry its reference (another account, a changed record)
+    // is left alone.
+    const wrong = a.made.map((m) => ({ ...m, reference: "MZ-SEED-zzzz-0001" }));
+    const kept = await c.sim.remove(b.state, wrong);
+    expect(kept.outcomes).toEqual(a.made.map(() => "left"));
+    expect(kept.state).toEqual(b.state);
+
+    const madeA = a.made.map((m, i) => ({ ...m, reference: recsA[i]?.reference ?? "" }));
+    const cleaned = await c.sim.remove(b.state, madeA);
     expect(cleaned.outcomes).toEqual(a.made.map(() => "removed"));
     await c.save(cleaned.state);
     const left = (await transactions(c)).transactions;
     expect(left).toHaveLength(3);
     expect(left.every((t) => t.memo?.startsWith("MZ-SEED-bbbb-"))).toBe(true);
-    expect((await c.sim.remove(cleaned.state, a.made)).state).toEqual(cleaned.state);
+    expect((await c.sim.remove(cleaned.state, madeA)).state).toEqual(cleaned.state);
   });
 
   it("does not save state for a read, and refuses a forged token", async () => {

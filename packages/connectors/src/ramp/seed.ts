@@ -10,10 +10,12 @@ import { dec, type JsonObject } from "@countersign/core";
 import { z } from "zod";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
   type SeedMade,
+  type SeedOutcome,
   type SeedRecord,
   type SeedScenario,
   type SimulatedAnswer,
@@ -289,13 +291,18 @@ const simulator: Simulator = {
   remove(state, made) {
     const ramp = loaded(state);
     const snap = ramp.snapshot();
-    const gone = new Set(made.map((m) => `${m.kind}/${m.id}`));
-    snap.users = snap.users.filter((u) => !gone.has(`user/${u.id}`));
-    snap.transactions = snap.transactions.filter((t) => !gone.has(`transaction/${t.id}`));
-    return {
-      state: snap as unknown as JsonObject,
-      outcomes: made.map(() => "removed" as const),
-    };
+    // Only a record in the set's ledger that still carries its reference is ours to take out; one
+    // already gone counts as removed, one without the reference is left.
+    const outcomes = made.map((m): SeedOutcome => {
+      const list: { id: string }[] = m.kind === "user" ? snap.users : snap.transactions;
+      const at = list.findIndex((r) => r.id === m.id);
+      const row = list[at];
+      if (!row) return "removed";
+      if (!m.reference || !hasSeedReference(row, m.reference)) return "left";
+      list.splice(at, 1);
+      return "removed";
+    });
+    return { state: snap as unknown as JsonObject, outcomes };
   },
 };
 

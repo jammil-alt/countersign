@@ -59,7 +59,7 @@ describe.skipIf(!h)("test data: Ramp", () => {
   const base = () => `/api/ops/clients/${A()}/seed`;
   let conn = "";
 
-  const poll = async () => {
+  const poll = async (at = new Date()) => {
     const [row] = await H.t.db.select().from(connection).where(eq(connection.id, conn));
     if (!row) throw new Error("no connection");
     return pollRampConnection(
@@ -69,7 +69,7 @@ describe.skipIf(!h)("test data: Ramp", () => {
         credentials: credentialsFor(H.db, { current: ENCRYPTION_KEY, previous: [] }),
       },
       row,
-      new Date(),
+      at,
     );
   };
   const stored = () =>
@@ -100,7 +100,7 @@ describe.skipIf(!h)("test data: Ramp", () => {
   });
 
   it("seeds card spend that the Ramp poll stores with its references", async () => {
-    expect(await poll()).toMatchObject({ stored: 0 });
+    expect(await poll(new Date(Date.now() - 20 * 86_400_000))).toMatchObject({ stored: 0 });
     const r = await H.call(OPERATOR, "POST", `${base()}/sets`, {
       connection: conn,
       scenario: "ramp.card_spend",

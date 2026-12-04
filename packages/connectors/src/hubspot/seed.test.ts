@@ -236,10 +236,8 @@ describe("hubspot seed: the simulated HubSpot (Lane B)", () => {
 
   it("removes exactly the set's records and leaves the others; twice is a no-op", async () => {
     const c = await simulatedHubspot();
-    const a = await c.sim.seed(
-      await c.state(),
-      records(build("hubspot.customers_contacts", { count: 2 }), "aaaa"),
-    );
+    const recsA = records(build("hubspot.customers_contacts", { count: 2 }), "aaaa");
+    const a = await c.sim.seed(await c.state(), recsA);
     const b = await c.sim.seed(
       a.state,
       records(build("hubspot.deals_pipeline", { count: 2 }), "bbbb"),
@@ -247,13 +245,21 @@ describe("hubspot seed: the simulated HubSpot (Lane B)", () => {
     await c.save(b.state);
     expect((await search(c, "deals", "MZ-SEED")).total).toBe(2);
 
-    const cleaned = await c.sim.remove(b.state, a.made);
+    // A ledger entry whose record doesn't carry its reference (another account, a changed record)
+    // is left alone.
+    const wrong = a.made.map((m) => ({ ...m, reference: "MZ-SEED-zzzz-0001" }));
+    const kept = await c.sim.remove(b.state, wrong);
+    expect(kept.outcomes).toEqual(a.made.map(() => "left"));
+    expect(kept.state).toEqual(b.state);
+
+    const madeA = a.made.map((m, i) => ({ ...m, reference: recsA[i]?.reference ?? "" }));
+    const cleaned = await c.sim.remove(b.state, madeA);
     expect(cleaned.outcomes).toEqual(a.made.map(() => "removed"));
     await c.save(cleaned.state);
     expect((await search(c, "companies", "MZ-SEED")).total).toBe(0);
     expect((await search(c, "contacts", "MZ-SEED")).total).toBe(0);
     expect((await search(c, "deals", "MZ-SEED-bbbb")).total).toBe(2);
-    expect((await c.sim.remove(cleaned.state, a.made)).state).toEqual(cleaned.state);
+    expect((await c.sim.remove(cleaned.state, madeA)).state).toEqual(cleaned.state);
   });
 
   it("does not save state for a read, and refuses a forged token", async () => {

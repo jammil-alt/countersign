@@ -9,10 +9,12 @@ import { dec, type JsonObject } from "@countersign/core";
 import { z } from "zod";
 import {
   between,
+  hasSeedReference,
   pick,
   type SeedDraft,
   type SeedDriver,
   type SeedMade,
+  type SeedOutcome,
   type SeedRecord,
   type SeedScenario,
   type SimulatedAnswer,
@@ -318,16 +320,19 @@ const simulator: Simulator = {
   remove(state, made) {
     const hubspot = loaded(state);
     const snap = hubspot.snapshot();
-    const gone = new Set(made.map((m) => `${typeOf(m.kind)}/${m.id}`));
-    hubspot.restore({
-      ...snap,
-      objects: snap.objects.filter((o) => !gone.has(`${o.type}/${o.id}`)),
+    // Only a record in the set's ledger that still carries its reference is ours to take out; one
+    // already gone counts as removed, one without the reference is left.
+    const outcomes = made.map((m): SeedOutcome => {
+      const at = snap.objects.findIndex((o) => o.type === typeOf(m.kind) && o.id === m.id);
+      const row = snap.objects[at];
+      if (!row) return "removed";
+      if (!m.reference || !hasSeedReference(row.properties, m.reference)) return "left";
+      snap.objects.splice(at, 1);
+      return "removed";
     });
     // The connector can't delete, but the simulator is ours: a set's records are really removed.
-    return {
-      state: hubspot.snapshot() as unknown as JsonObject,
-      outcomes: made.map(() => "removed" as const),
-    };
+    hubspot.restore(snap);
+    return { state: hubspot.snapshot() as unknown as JsonObject, outcomes };
   },
 };
 
