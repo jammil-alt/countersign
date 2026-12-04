@@ -416,6 +416,7 @@ export function OpsRunScreen() {
             />
           }
         />
+        {data.mayReach ? <MayReachLine reach={data.mayReach} /> : null}
         {wait ? (
           <WaitingBlock
             key={wait.item.id}
@@ -1054,6 +1055,37 @@ function ToolCallsBlock({ calls }: { calls: RunDetail["toolCalls"] }) {
         )
         .join("\n\n")}
     </pre>
+  );
+}
+
+/**
+ * Owner, 2026-12-04: who a test run may reach, its test people: "May reach: you (stand-in), Dana
+ * Whitfield (dana@ridgeline.co, external), the Sandbox's personas. Anyone else is held."
+ */
+function MayReachLine({ reach }: { reach: NonNullable<RunDetail["mayReach"]> }) {
+  const parts = [
+    ...(reach.standIn
+      ? [
+          `you, standing in for everyone (${[reach.standIn.email, reach.standIn.phone].filter(Boolean).join(", ") || "no address"})`,
+        ]
+      : []),
+    ...reach.people.map(
+      (p) =>
+        `${p.name} (${[
+          p.email,
+          p.phone,
+          p.personId ? null : "one-off",
+          p.external ? "external" : null,
+        ]
+          .filter(Boolean)
+          .join(", ")})`,
+    ),
+    ...(reach.personas ? ["the Sandbox's personas"] : []),
+  ];
+  return (
+    <p className="text-sm text-ink" data-testid="ops-run-may-reach">
+      Test people: {parts.join("; ") || "nobody"}. Anyone else is held.
+    </p>
   );
 }
 

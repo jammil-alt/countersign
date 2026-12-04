@@ -36,6 +36,12 @@ import { parseNodeId } from "../../run/checklist";
 import { findStep, walk } from "./model";
 import { TrySupervisorLines, trySupervision } from "./Supervisor";
 import {
+  type PickedTester,
+  TestPeoplePicker,
+  testPeopleBody,
+  testPeopleReady,
+} from "./TestPeoplePicker";
+import {
   FromField,
   type LiveMessage,
   LiveRunNotes,
@@ -311,6 +317,9 @@ export function TryPanel(props: TryPanelProps) {
   const [people, setPeople] = useState<"ask_me" | "skip">("ask_me");
   const peopleNow = askable && runsInSandbox ? people : "skip";
   const peopleField = useId();
+  // Owner, 2026-12-04: the run's test people, in any client (./TestPeoplePicker.tsx).
+  const [testers, setTesters] = useState<PickedTester[]>([]);
+  const testersAt = props.agent.kind === "template" ? where : props.agent.tenantId;
   const canMake = !(kind !== "json" && props.agent.kind === "client" && !inSandbox);
   // Who a made-up message is from, and Run it live in the Sandbox (owner, 2026-11-27).
   const forMessage = kind === "message" && canMake && !!sandbox;
@@ -476,13 +485,14 @@ export function TryPanel(props: TryPanelProps) {
             : {}),
           ...(props.agent.kind === "template" && where ? { clientId: where } : {}),
           ...(peopleNow === "ask_me" ? { people: "ask_me" as const } : {}),
+          ...(testers.length > 0 ? { testPeople: testPeopleBody(testers) } : {}),
         },
       });
       if (gen.current !== mine) return;
       setRunId(res.runId);
       setPhase("running");
       // With people in the test, a wait for you is followed until you answer.
-      const asking = peopleNow === "ask_me";
+      const asking = peopleNow === "ask_me" || testers.length > 0;
       const until = Date.now() + FOLLOW_MS;
       let refresh = false;
       for (;;) {
@@ -670,7 +680,7 @@ export function TryPanel(props: TryPanelProps) {
             </fieldset>
             <p className="text-xs text-ink-muted" data-testid="steps-try-people-words">
               {!runsInSandbox ? (
-                "Ask me works in the Sandbox only. Here, nobody is sent anything and approvals read as given."
+                "Ask me works in the Sandbox only. Here, only the test people below are sent anything."
               ) : peopleNow === "ask_me" ? (
                 <>
                   You stand in for everyone: its messages go to you, and it waits for your answers
@@ -690,6 +700,12 @@ export function TryPanel(props: TryPanelProps) {
             </p>
           </section>
         ) : null}
+        <TestPeoplePicker
+          clientId={testersAt ?? null}
+          picked={testers}
+          onChange={setTesters}
+          disabled={busy}
+        />
         <div className="flex flex-col gap-1 text-sm text-ink">
           <label htmlFor={inputField}>What starts it</label>
           <span className="text-xs text-ink-muted">
@@ -938,6 +954,7 @@ export function TryPanel(props: TryPanelProps) {
             !!rangeProblem ||
             !!givenBad ||
             noData ||
+            !testPeopleReady(testers) ||
             (props.agent.kind === "template" && !where)
           }
           onClick={() => void start()}

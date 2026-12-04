@@ -3,7 +3,8 @@
 // changes nothing and is shown in words. Conflicts show the merge view's rows (production's value
 // and the file's side by side) with a choice each; resubmitting sends the choices. What landed is
 // listed per agent, with approvals set back and what the draft loosens, and the drafts publish
-// together after a confirm.
+// together after a confirm. On staging, with the production link set up, "Pull from production"
+// takes a production agent by its id into its client's stand-in (docs/environment-link-plan.md).
 import type { Resolution } from "@countersign/core";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,11 +15,15 @@ import { Page } from "../../ui/page";
 import { Badge, Button, Card, PageHeader } from "../../ui/primitives";
 import { ConflictRow } from "../merge/MergeScreen";
 import type { Side } from "../merge/model";
+import { OPS_PATHS } from "../paths";
 import { errorDetails, errorText, Field, Notice, plural, Select, useAction } from "./ui";
 
-type Result = import("../../api/client").ResponseOf<typeof apiRoutes.opsAgentImport>;
-type Landing = Result["agents"][number];
-type Refusal = {
+// Send to production (./SendUp.tsx) answers as this import does, and shows its answer with the
+// pieces below: the refusals, the conflicts with a choice each, and what landed.
+export type ImportResult = import("../../api/client").ResponseOf<typeof apiRoutes.opsAgentImport>;
+type Result = ImportResult;
+export type Landing = Result["agents"][number];
+export type Refusal = {
   code: string;
   agent?: string;
   workflow?: string;
@@ -47,9 +52,12 @@ const SET_BACK: Record<string, string> = {
   person_on_reject: "What a turn-down does",
   person_if_no_answer: "What happens when nobody answers",
 };
-const WHY: Record<string, string> = {
-  looser_than_live: "the file loosened it, so it stays as it is live here",
-  new_step: "a new step here, so it starts with approval on",
+/** Where the agents landed, in words: this environment, or production (Send to production). */
+type Place = "here" | "in production";
+
+const WHY: Record<string, (place: Place) => string> = {
+  looser_than_live: (place) => `the file loosened it, so it stays as it is live ${place}`,
+  new_step: (place) => `a new step ${place}, so it starts with approval on`,
 };
 
 // Production's value is "ours" (what is live here); the file's is "theirs".
@@ -77,10 +85,81 @@ function refusalPlace(r: Refusal): string {
 }
 
 /** Errors the screen already shows as refusals or as the conflicts card. */
-const isHandled = (e: unknown) =>
+export const isHandled = (e: unknown) =>
   isApiError(e) && (e.code === "import_refused" || e.code === "import_conflicts");
 
-function Refusals({ refusals, testId }: { refusals: Refusal[]; testId: string }) {
+/** The choices made so far, by agent slug, then by the conflict's path. */
+export type Picked = Record<string, Record<string, Resolution>>;
+
+/** The import's refusals or conflicts from its error, for the screen to show. */
+export function importProblems(e: unknown): {
+  refusals: Refusal[] | null;
+  conflicts: Landing[] | null;
+} {
+  const details = errorDetails(e) as { refusals?: Refusal[]; agents?: Landing[] } | undefined;
+  return {
+    refusals: isApiError(e) && e.code === "import_refused" ? (details?.refusals ?? []) : null,
+    conflicts: isApiError(e) && e.code === "import_conflicts" ? (details?.agents ?? []) : null,
+  };
+}
+
+/** The choices as the import takes them back. */
+export const resolutionsOf = (picked: Picked) =>
+  Object.fromEntries(Object.entries(picked).map(([slug, byPath]) => [slug, Object.values(byPath)]));
+
+/** Conflicts not yet chosen. */
+export const waitingOn = (conflicts: Landing[] | null, picked: Picked) =>
+  (conflicts ?? []).reduce(
+    (n, a) => n + a.conflicts.filter((c) => !picked[a.slug]?.[c.path]).length,
+    0,
+  );
+
+/** Each agent's conflicts, production's value and the file's side by side, a choice each. */
+export function ConflictRows({
+  conflicts,
+  picked,
+  onPicked,
+  names = NAMES,
+}: {
+  conflicts: Landing[];
+  picked: Picked;
+  onPicked: (next: (p: Picked) => Picked) => void;
+  /** What each side is called; the Bring in screen's by default. */
+  names?: Record<Side | "base", string>;
+}) {
+  return (
+    <>
+      {conflicts.map((a) => (
+        <section key={a.slug}>
+          <h2 className="eyebrow text-ink-muted">{a.name}</h2>
+          <ul className="divide-y divide-line">
+            {a.conflicts.map((c, i) => (
+              <ConflictRow
+                key={c.path}
+                conflict={c}
+                index={i}
+                labels={a.labels}
+                names={names}
+                picked={picked[a.slug]?.[c.path]}
+                focused={false}
+                onPick={(r) =>
+                  onPicked((p) => {
+                    const mine = { ...(p[a.slug] ?? {}) };
+                    if (r) mine[c.path] = r;
+                    else delete mine[c.path];
+                    return { ...p, [a.slug]: mine };
+                  })
+                }
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+export function Refusals({ refusals, testId }: { refusals: Refusal[]; testId: string }) {
   return (
     <Notice tone="warning" testId={testId}>
       <p className="font-medium">
@@ -99,7 +178,11 @@ function Refusals({ refusals, testId }: { refusals: Refusal[]; testId: string })
 }
 
 /** One approval set back: where, what, and why, in words. */
-function approvalText(p: Landing["approvals"][number], labels: Record<string, string>): string {
+function approvalText(
+  p: Landing["approvals"][number],
+  labels: Record<string, string>,
+  place: Place,
+): string {
   const where = [
     p.workflow ? (labels[`workflow:${p.workflow}`] ?? p.workflow) : null,
     p.at && labels[`step:${p.at}`] ? labels[`step:${p.at}`] : null,
@@ -107,7 +190,8 @@ function approvalText(p: Landing["approvals"][number], labels: Record<string, st
     .filter(Boolean)
     .join(" · ");
   const what = SET_BACK[p.what] ?? "A setting";
-  return `${where ? `${where}: ` : ""}${what}, ${WHY[p.reason] ?? "kept as it is here"}.`;
+  const why = WHY[p.reason]?.(place) ?? `kept as it is ${place}`;
+  return `${where ? `${where}: ` : ""}${what}, ${why}.`;
 }
 
 export function BringInScreen() {
@@ -116,7 +200,7 @@ export function BringInScreen() {
   const [file, setFile] = useState<{ name: string; json: unknown } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [target, setTarget] = useState("");
-  const [picked, setPicked] = useState<Record<string, Record<string, Resolution>>>({});
+  const [picked, setPicked] = useState<Picked>({});
   const [conflicts, setConflicts] = useState<Landing[] | null>(null);
   const [refusals, setRefusals] = useState<Refusal[] | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -143,11 +227,7 @@ export function BringInScreen() {
     setConfirming(false);
     publish.clear();
     if (!withChoices) setPicked({});
-    const resolutions = withChoices
-      ? Object.fromEntries(
-          Object.entries(picked).map(([slug, byPath]) => [slug, Object.values(byPath)]),
-        )
-      : undefined;
+    const resolutions = withChoices ? resolutionsOf(picked) : undefined;
     const res = await action.call(apiRoutes.opsAgentImport, {
       body: {
         ...(file ? { file: file.json } : { url: link.trim() }),
@@ -160,10 +240,9 @@ export function BringInScreen() {
       setResult(res.data);
       return;
     }
-    const e = res.error;
-    const details = errorDetails(e) as { refusals?: Refusal[]; agents?: Landing[] } | undefined;
-    if (isApiError(e) && e.code === "import_refused") setRefusals(details?.refusals ?? []);
-    if (isApiError(e) && e.code === "import_conflicts") setConflicts(details?.agents ?? []);
+    const problems = importProblems(res.error);
+    if (problems.refusals) setRefusals(problems.refusals);
+    if (problems.conflicts) setConflicts(problems.conflicts);
   }
 
   const drafts = (result?.agents ?? []).filter((a) => a.version && a.agentId);
@@ -183,10 +262,7 @@ export function BringInScreen() {
       ? (publishDetails?.refusals ?? [])
       : null;
   const ready = (file !== null || link.trim() !== "") && target !== "" && !action.busy;
-  const waiting = (conflicts ?? []).reduce(
-    (n, a) => n + a.conflicts.filter((c) => !picked[a.slug]?.[c.path]).length,
-    0,
-  );
+  const waiting = waitingOn(conflicts, picked);
 
   return (
     <Page width="narrow" testId="bring-in">
@@ -257,32 +333,7 @@ export function BringInScreen() {
               The same setting was changed here and in the file. Choose which to keep. Nothing has
               changed yet.
             </p>
-            {conflicts.map((a) => (
-              <section key={a.slug}>
-                <h2 className="eyebrow text-ink-muted">{a.name}</h2>
-                <ul className="divide-y divide-line">
-                  {a.conflicts.map((c, i) => (
-                    <ConflictRow
-                      key={c.path}
-                      conflict={c}
-                      index={i}
-                      labels={a.labels}
-                      names={NAMES}
-                      picked={picked[a.slug]?.[c.path]}
-                      focused={false}
-                      onPick={(r) =>
-                        setPicked((p) => {
-                          const mine = { ...(p[a.slug] ?? {}) };
-                          if (r) mine[c.path] = r;
-                          else delete mine[c.path];
-                          return { ...p, [a.slug]: mine };
-                        })
-                      }
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <ConflictRows conflicts={conflicts} picked={picked} onPicked={setPicked} />
             {action.error && !refusals && !isHandled(action.error) ? (
               <Notice tone="warning" testId="bring-in-error">
                 {errorText(action.error)}
@@ -352,11 +403,147 @@ export function BringInScreen() {
           </div>
         )
       ) : null}
+
+      <PullFromProduction />
     </Page>
   );
 }
 
-function Landed({ result }: { result: Result }) {
+type Pulled = import("../../api/client").ResponseOf<typeof apiRoutes.opsAgentPull>;
+
+/**
+ * Whether the production link is there: on staging once it is set up. On production itself the
+ * link isn't one (`details.where`), and the card isn't shown.
+ */
+export function linkState(clients: {
+  data?: unknown;
+  error: unknown;
+  loading: boolean;
+}): "on" | "off" | "here" | "loading" | "failed" {
+  if (clients.data) return "on";
+  if (clients.loading) return "loading";
+  if (isApiError(clients.error) && clients.error.code === "link_off") {
+    const where = (errorDetails(clients.error) as { where?: string } | undefined)?.where;
+    return where === "production" ? "here" : "off";
+  }
+  return "failed";
+}
+
+/**
+ * The production link's pull (docs/environment-link-plan.md): a production agent, by its id, into
+ * that client's stand-in here, as the file pull does. Production changes nothing but its audit row.
+ */
+// DECISION: on the Bring in screen, where a first pull can start before the stand-in exists; by
+// the agent's id only (the link lists clients, not their agents).
+function PullFromProduction() {
+  const clients = useApi(apiRoutes.opsProductionClients, {});
+  const state = linkState(clients);
+  const [id, setId] = useState("");
+  const [pulled, setPulled] = useState<Pulled | null>(null);
+  const action = useAction();
+
+  async function pull(force: boolean) {
+    setPulled(null);
+    const res = await action.call(apiRoutes.opsAgentPull, {
+      body: { productionAgentId: id.trim(), ...(force ? { force: true } : {}) },
+    });
+    if (res.ok) setPulled(res.data);
+  }
+
+  if (state === "here" || state === "loading") return null;
+  const unsent = isApiError(action.error) && action.error.code === "unsent_changes";
+  const refusals = importProblems(action.error).refusals;
+  return (
+    <Card>
+      <div className="flex flex-col gap-3 p-4" data-testid="pull-from-production">
+        <h2 className="font-medium">Pull from production</h2>
+        {state === "off" ? (
+          <p className="text-sm text-ink-muted" data-testid="pull-link-off">
+            The production link isn't set up. Export the agent on production and paste its link
+            above.
+          </p>
+        ) : state === "failed" ? (
+          <Notice tone="warning">{errorText(clients.error)}</Notice>
+        ) : (
+          <>
+            <p className="text-sm text-ink-muted">
+              Takes a production agent and the agents it hands work to into that client's stand-in
+              here. Production doesn't change.
+            </p>
+            <Field label="Production agent's id">
+              <input
+                className="ds-input"
+                data-testid="pull-agent-id"
+                value={id}
+                onChange={(e) => setId(e.target.value)}
+              />
+            </Field>
+            <div>
+              <Button
+                variant="primary"
+                data-testid="pull-submit"
+                disabled={id.trim() === "" || action.busy}
+                onClick={() => pull(false)}
+              >
+                {action.busy ? "Pulling…" : "Pull from production"}
+              </Button>
+            </div>
+            {refusals ? (
+              <Refusals refusals={refusals} testId="pull-refused" />
+            ) : action.error ? (
+              <Notice tone="warning" testId="pull-error">
+                <p>{errorText(action.error)}</p>
+                {unsent ? (
+                  <div className="mt-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      data-testid="pull-force"
+                      disabled={action.busy}
+                      onClick={() => pull(true)}
+                    >
+                      Replace the stand-in's changes
+                    </Button>
+                  </div>
+                ) : null}
+              </Notice>
+            ) : null}
+            {pulled ? (
+              <Notice tone="positive" testId="pull-done">
+                <p>
+                  {plural(pulled.agents.length, "agent")} pulled into{" "}
+                  <Link to={OPS_PATHS.client(pulled.client.id)} className="text-slate">
+                    {pulled.client.name}
+                  </Link>
+                  .
+                </p>
+                <ul className="mt-2 list-disc pl-5">
+                  {pulled.agents.map((a) => (
+                    <li key={a.slug}>
+                      {a.name}:{" "}
+                      {a.published
+                        ? "published"
+                        : `a draft${a.notPublished ? `, ${a.notPublished}` : ""}`}
+                    </li>
+                  ))}
+                </ul>
+                {pulled.notes.map((n) => (
+                  <p key={n} className="mt-2">
+                    {n}
+                  </p>
+                ))}
+              </Notice>
+            ) : null}
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** What landed, per agent. `elsewhere`: it landed on production, so there is nothing here to open. */
+export function Landed({ result, elsewhere = false }: { result: Result; elsewhere?: boolean }) {
+  const place: Place = elsewhere ? "in production" : "here";
   return (
     <div className="flex flex-col gap-3" data-testid="bring-in-landed">
       {result.agents.map((a) => (
@@ -365,12 +552,12 @@ function Landed({ result }: { result: Result }) {
             <div className="flex flex-wrap items-center gap-2">
               <p className="font-medium">{a.name}</p>
               <Badge tone={a.landed === "unchanged" ? "neutral" : "positive"}>
-                {LANDED[a.landed]}
+                {a.landed === "merged" ? `Merged into the agent ${place}` : LANDED[a.landed]}
               </Badge>
               {a.version ? (
                 <span className="text-sm text-ink-muted">draft v{a.version.version}</span>
               ) : null}
-              {a.agentId && (result.clientId || a.kind === "template") ? (
+              {!elsewhere && a.agentId && (result.clientId || a.kind === "template") ? (
                 <Link
                   to={
                     a.kind === "template"
@@ -385,10 +572,12 @@ function Landed({ result }: { result: Result }) {
             </div>
             {a.approvals.length > 0 ? (
               <div data-testid={`bring-in-approvals-${a.slug}`}>
-                <p className="text-sm font-medium">Approvals kept as they are here</p>
+                <p className="text-sm font-medium">Approvals kept as they are {place}</p>
                 <ul className="list-disc pl-5 text-sm">
                   {a.approvals.map((p) => (
-                    <li key={`${p.workflow}-${p.at}-${p.what}`}>{approvalText(p, a.labels)}</li>
+                    <li key={`${p.workflow}-${p.at}-${p.what}`}>
+                      {approvalText(p, a.labels, place)}
+                    </li>
                   ))}
                 </ul>
               </div>

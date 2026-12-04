@@ -14,6 +14,7 @@ import { OwnerThread } from "../oversight/thread";
 import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
+import { MayReach, TEST_PEOPLE_MAX, TestPersonPick } from "../reach/made-up";
 import { ROLES, Role } from "../roles";
 import { JsonSchema, Slug } from "../schemas/common";
 import { ConnectorAuth } from "../schemas/connector";
@@ -2046,6 +2047,11 @@ export const opsRoutes = {
       url: z.url().max(4000).optional(),
       /** Or the file itself, as the export gave it (exactly one of `url` and `file`). */
       file: z.unknown().optional(),
+      /**
+       * Or a production agent's id, fetched over the production link where it is set up
+       * (docs/environment-link-plan.md). Exactly one of `url`, `file` and `productionAgentId`.
+       */
+      productionAgentId: ApiId.optional(),
       /** Replace the stand-in's copies although they have changes made since the last pull. */
       force: z.boolean().optional(),
     }),
@@ -2081,6 +2087,37 @@ export const opsRoutes = {
       /** What to do next, in words (connect a kind, then pull again). */
       notes: z.array(z.string()),
     }),
+  }),
+  // The production link (docs/environment-link-plan.md): staging reaches production's `EnvLink`
+  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (409
+  // `link_off`) where the binding or ENV_LINK_KEY is missing, and on production itself.
+  opsProductionClients: defineRoute({
+    method: "GET",
+    path: "/api/ops/production/clients",
+    auth: "session",
+    roles: OPS,
+    summary: "The production clients this operator serves there, over the production link",
+    response: z.object({ clients: z.array(z.object({ id: ApiId, name: z.string() })) }),
+  }),
+  opsAgentSend: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/send",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Send a client agent and its handoff group to a production client over the production link, landed there as drafts as Bring in lands them",
+    params: IdParams,
+    body: z.strictObject({
+      /** The production client the agents land in. */
+      clientId: ApiId,
+      /** Every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.boolean().optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier send answered. */
+      // DECISION: the send takes the import's choices too, so conflicts are settled in the same
+      // sheet rather than by falling back to the file.
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
   }),
   opsAgentImportPublish: defineRoute({
     method: "POST",
@@ -2341,9 +2378,21 @@ export const opsRoutes = {
        * (default): messages are composed and not sent, and approvals read as given.
        */
       people: z.enum(["ask_me", "skip"]).optional(),
+      /**
+       * Owner, 2026-12-04: the run's test people, in any client: people from the client's list or
+       * one-off testers for this run. Its emails, texts and calls go out only to them; anyone else
+       * is held. An external person needs their own `confirmExternal: true` (422 without it).
+       */
+      testPeople: z.array(TestPersonPick).max(TEST_PEOPLE_MAX).optional(),
     }),
     // For a template, the run belongs to its test copy: agentId and versionId name that copy.
-    response: z.object({ runId: z.string(), agentId: z.string(), versionId: z.string() }),
+    response: z.object({
+      runId: z.string(),
+      agentId: z.string(),
+      versionId: z.string(),
+      /** Owner, 2026-12-04: who the run may reach (absent: nobody, it sends nothing). */
+      mayReach: MayReach.optional(),
+    }),
   }),
   opsClientEvents: defineRoute({
     method: "GET",
@@ -2551,6 +2600,8 @@ export const opsRoutes = {
       handedOffFrom: RunHandoffView.optional(),
       // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
       owner: RunOwnerView.nullable().optional(),
+      /** Owner, 2026-12-04: a test run's test people, who it may reach; absent: it sends nothing. */
+      mayReach: MayReach.optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.

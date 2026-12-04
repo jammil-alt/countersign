@@ -23,6 +23,7 @@ import { captureDepsFor, captureJobsFor } from "./conversations/start";
 import { shipDue, shipPass } from "./dev-queue/ship";
 import { readingSweep } from "./documents/sweep";
 import type { Bindings } from "./env";
+import { envLinkRoutes } from "./env-link/link";
 // §1.121: forms, "Request info"
 import { formsTick } from "./forms/service";
 import { platformHealthTick } from "./health/watch";
@@ -156,6 +157,7 @@ import { opsMergeRoutes } from "./routes/ops-merge";
 import { opsModelRoutes } from "./routes/ops-models";
 // v0.13 W2-I
 import { opsOversightRoutes } from "./routes/ops-oversight";
+import { opsProductionLinkRoutes } from "./routes/ops-production-link";
 import { opsReadTableRoutes } from "./routes/ops-read-table";
 import { opsRecordRoutes } from "./routes/ops-records";
 import { opsReportTemplateRoutes } from "./routes/ops-report-templates";
@@ -320,6 +322,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   opsSkillRoutes(app);
   opsStepSkillRoutes(app);
   opsAgentExportRoutes(app);
+  // The production link, staging's side (docs/environment-link-plan.md).
+  opsProductionLinkRoutes(app);
   opsBuilderRoutes(app);
   // Reshape data (2026-11-11): propose a Reshape step's mapping, and its sample values.
   opsReshapeRoutes(app);
@@ -518,6 +522,8 @@ export function createApp(deps: AppDeps = defaultDeps): Hono<AppEnv> {
   mcpRoutes(app, deps);
   // A build's draft written in the background, reached only from this Worker (./build/draft-job.ts).
   draftJobRoutes(app, deps);
+  // The production link's calls, reached only from this Worker's EnvLink (./env-link/link.ts).
+  envLinkRoutes(app, deps);
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "no such route" } }, 404));
   // An error no route handled (routes answer their own through errorResponse): reported to
   // Sentry there, and answered here in the API's error shape.

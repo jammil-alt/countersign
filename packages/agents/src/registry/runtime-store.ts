@@ -10,7 +10,7 @@ import {
   readHold,
   readTestPeople,
   readWriteThresholds,
-  testPersonAddress,
+  testReachOf,
 } from "@countersign/core";
 import {
   agent,
@@ -311,21 +311,16 @@ export function dbRuntimeStore(db: Db): RuntimeStore {
           .where(and(eq(run.id, runId), eq(run.tenantId, tenantId)));
         if (!row) return null;
         const out = { mode: row.mode, agentId: row.agentId };
-        // Owner, 2026-11-27: a Sandbox test run with people in it, and where its messages go.
+        // Owner, 2026-11-27: a test run with people in it, and where its messages may go; any
+        // client since 2026-12-04 (the stand-in and personas in the Sandbox only).
         const people = row.mode === "test" ? readTestPeople(row.trigger) : null;
         if (!people) return out;
         const [t] = await tx
           .select({ settings: tenant.settings })
           .from(tenant)
           .where(eq(tenant.id, tenantId));
-        if ((t?.settings as { sandbox?: unknown } | undefined)?.sandbox !== true) return out;
-        return {
-          ...out,
-          testPerson: {
-            email: testPersonAddress(t?.settings, people, "email"),
-            phone: testPersonAddress(t?.settings, people, "sms"),
-          },
-        };
+        const sandbox = (t?.settings as { sandbox?: unknown } | undefined)?.sandbox === true;
+        return { ...out, testReach: testReachOf(t?.settings, sandbox, people) };
       });
     },
   };
