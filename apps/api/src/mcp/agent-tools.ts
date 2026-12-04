@@ -570,6 +570,35 @@ function place(wf: Json, step: Json, where: z.infer<typeof Place> = {}): void {
   top.splice(top.at(-1)?.kind === "end" ? top.length - 1 : top.length, 0, step);
 }
 
+/**
+ * Where a step holds steps but its list is missing: a fork's paths and otherwise, a for each's or a
+ * repeat's steps. Every op walks the workflow, so a step added without them broke the next op with
+ * a TypeError (Sentry MEZONAS-API-1A); it is refused when added instead.
+ */
+function missingList(step: Json, where = String(step.name || step.id)): string | null {
+  const inner = (list: unknown, at: string): string | null => {
+    if (!Array.isArray(list)) return `${at} has no steps list`;
+    for (const s of list) {
+      const missing = isObj(s) ? missingList(s, `${at} > ${String(s.name || s.id)}`) : null;
+      if (missing) return missing;
+    }
+    return null;
+  };
+  if (step.kind === "fork") {
+    if (!Array.isArray(step.paths)) return `${where} has no paths list`;
+    for (const p of step.paths) {
+      const missing = inner(
+        isObj(p) ? p.steps : undefined,
+        `${where}'s path ${String((p as Json)?.id)}`,
+      );
+      if (missing) return missing;
+    }
+    return inner(isObj(step.otherwise) ? step.otherwise.steps : undefined, `${where}'s otherwise`);
+  }
+  if (step.kind === "for_each" || step.kind === "repeat") return inner(step.steps, where);
+  return null;
+}
+
 function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
   const entries = (bundle.workflows ?? []) as Json[];
   if (op.op === "set_agent") {
@@ -636,6 +665,10 @@ function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
     }
     case "add": {
       const step: Json = { ...structuredClone(op.step), id: op.step.id ?? crypto.randomUUID() };
+      const missing = missingList(step);
+      if (missing) {
+        throw new HttpError(422, "invalid_request", `${missing}: give it one, even if empty ([])`);
+      }
       if (listOf(wf, String(step.id))) {
         throw new HttpError(409, "duplicate_id", `a step "${String(step.id)}" is there already`);
       }

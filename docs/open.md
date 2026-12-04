@@ -16,6 +16,15 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
+- [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
+  so setting up a client's email (a domain and its own sending key) is refused (Sentry
+  MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
+  `RESEND_API_KEY`, and redeploy; production needs the same kind of key.
+- [ ] **Why production's second step fails to set up** [check]. Since 2026-11-26 every try at
+  `POST /api/auth/second-factor/setup` on app.mezonas.com answered 502 `code_service_failed`
+  (Sentry MEZONAS-WEB-B). Production's build (`269a3b70`) hides the cause; `main` reports Twilio's
+  status and code (or the exception) to Sentry, so the next production deploy shows it. Likely the
+  production Twilio Verify keys (`TWILIO_VERIFY_API_KEY_SID`, `_SECRET`) or the codes subaccount.
 - [ ] **Every key in production** [owner]. GitHub → Settings → Environments → `production`, then
   Actions → Deploy → production to copy them into the Worker (`docs/operations.md`, "Worker
   secrets"). Which are already there can't be seen from a session; check the list against it.

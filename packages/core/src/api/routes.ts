@@ -946,7 +946,11 @@ export const SandboxUploadJsonBody = z.strictObject({
           .string()
           .min(1)
           .max(Math.ceil((8 * 1024 * 1024 * 4) / 3) + 4)
-          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only"),
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only")
+          // Sentry MEZONAS-API-15: the characters alone let through a length atob refuses (a 500).
+          .refine((b) => (b.endsWith("=") ? b.length % 4 === 0 : b.length % 4 !== 1), {
+            message: "base64 cut short: its length does not fit",
+          }),
       }),
     )
     .min(1)
