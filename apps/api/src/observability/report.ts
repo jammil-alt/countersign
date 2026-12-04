@@ -8,7 +8,7 @@
 // background work, `kind` for the Worker's own plumbing (deferred work, response contracts).
 // Ids (a client's, a run's) go in tags or the `what`; never a client's text.
 
-import { isClientLocked } from "@countersign/db";
+import { isClientLocked, isDatabaseDrop } from "@countersign/db";
 import { captureException, captureMessage } from "@sentry/cloudflare";
 
 export type ReportTags = Record<string, string>;
@@ -17,6 +17,12 @@ export function reportHandled(what: string, error: unknown, tags: ReportTags = {
   // §1.243: work refused because its client is locked is the lockdown doing its job, not a fault.
   if (isClientLocked(error)) {
     console.info(what, "(the client is locked)", tags);
+    return;
+  }
+  // A dropped connection is the database's moment, not this code's fault, wherever it is caught
+  // (Sentry MEZONAS-API-P: the lifecycle cron's pass reported one as an error).
+  if (isDatabaseDrop(error)) {
+    reportDrop(what, error, tags);
     return;
   }
   console.error(what, error);
@@ -36,6 +42,8 @@ export function reportDrop(what: string, error: unknown, tags: ReportTags = {}):
   console.warn(what, error);
   captureException(error, {
     level: "warning",
+    // One issue per job, not one per Hyperdrive host named in the message (MEZONAS-API-A, -P).
+    fingerprint: ["database_drop", tags.job ?? tags.kind ?? "other"],
     tags: { handled: "yes", db: "dropped", ...tags },
     extra: { what },
   });
@@ -48,5 +56,9 @@ export function reportDrop(what: string, error: unknown, tags: ReportTags = {}):
  */
 export function reportProblem(what: string, tags: ReportTags = {}): void {
   console.error(what, tags);
-  captureMessage(what, { level: "warning", tags: { handled: "yes", ...tags } });
+  captureMessage(what, {
+    level: "warning",
+    fingerprint: ["problem", what],
+    tags: { handled: "yes", ...tags },
+  });
 }
