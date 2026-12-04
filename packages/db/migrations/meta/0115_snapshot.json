@@ -21856,7 +21856,7 @@
         },
         "seed_set_status_check": {
           "name": "seed_set_status_check",
-          "value": "\"seed_set\".\"status\" in ('applied', 'cleaned', 'partial')"
+          "value": "\"seed_set\".\"status\" in ('applying', 'applied', 'cleaned', 'partial')"
         },
         "seed_set_json_check": {
           "name": "seed_set_json_check",

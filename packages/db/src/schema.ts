@@ -7269,7 +7269,7 @@ export const OPERATOR_ONLY_TABLES = [
 // ── Test data on staging (docs/test-data-plan.md) ─────────────────────────────────────────────
 
 export const SEED_LANES = ["vendor", "simulated"] as const;
-export const SEED_SET_STATUSES = ["applied", "cleaned", "partial"] as const;
+export const SEED_SET_STATUSES = ["applying", "applied", "cleaned", "partial"] as const;
 
 /** One record a seed set made, in order (`n` is its place in `MZ-SEED-<ref>-<n>`). */
 export interface SeedItem {

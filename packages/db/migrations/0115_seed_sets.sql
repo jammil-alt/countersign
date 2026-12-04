@@ -21,7 +21,7 @@ CREATE TABLE "seed_set" (
 	"cleaned_at" timestamp with time zone,
 	CONSTRAINT "seed_set_ref_key" UNIQUE("tenant_id","ref"),
 	CONSTRAINT "seed_set_lane_check" CHECK ("seed_set"."lane" in ('vendor', 'simulated')),
-	CONSTRAINT "seed_set_status_check" CHECK ("seed_set"."status" in ('applied', 'cleaned', 'partial')),
+	CONSTRAINT "seed_set_status_check" CHECK ("seed_set"."status" in ('applying', 'applied', 'cleaned', 'partial')),
 	CONSTRAINT "seed_set_json_check" CHECK (jsonb_typeof("seed_set"."params") = 'object' and jsonb_typeof("seed_set"."items") = 'array' and jsonb_typeof("seed_set"."notes") = 'array')
 );
 --> statement-breakpoint
