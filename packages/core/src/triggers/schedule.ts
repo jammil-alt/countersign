@@ -247,7 +247,39 @@ export function planText(plan: SchedulePlan): string {
  * "Every hour, on the hour"; anything else as its cron.
  */
 export function cronText(cron: string, every?: ScheduleEvery | undefined): string {
-  return planText(planOfSchedule({ cron, every }));
+  const plan = planOfSchedule({ cron, every });
+  if (plan.kind === "custom" && !every) {
+    const times = hourListText(cron);
+    if (times) return times;
+  }
+  return planText(plan);
+}
+
+/**
+ * A cron that runs at several hours of the same days ("0 8,12,16,20 * * *") in words: "Every
+ * day at 8:00 AM, 12:00 PM, 4:00 PM and 8:00 PM" (feedback, 2026-12-04: "make this human
+ * readable"). Null for any other cron.
+ */
+function hourListText(cron: string): string | null {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [min, hour, dom, mon, dow] = parts as [string, string, string, string, string];
+  const minute = intIn(min, 0, 59);
+  if (minute === null || dom !== "*" || mon !== "*" || !hour.includes(",")) return null;
+  const hours = hour.split(",").map((h) => intIn(h, 0, 23));
+  if (hours.some((h) => h === null)) return null;
+  const sorted = [...new Set(hours as number[])].sort((a, b) => a - b);
+  const days = dow === "*" ? ALL_DAYS : daysOf(dow);
+  if (!days || days.length === 0) return null;
+  // The days read as a one-time plan does ("Weekdays at 7:00 AM"), then the times listed.
+  const which = planText({ kind: "days", days, hour: 0, minute: 0, weeks: 1 }).replace(
+    / at .*$/,
+    "",
+  );
+  const times = sorted.map((h) => clock(h, minute));
+  const list =
+    times.length === 1 ? times[0] : `${times.slice(0, -1).join(", ")} and ${times.at(-1)}`;
+  return `${which} at ${list}`;
 }
 
 /**

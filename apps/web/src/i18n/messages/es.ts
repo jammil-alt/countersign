@@ -2305,6 +2305,8 @@ export const es: Messages = {
   "assurance.changes.approvedBy": "Aprobado antes por {name}", // fluent review
   "assurance.changes.own": "Se hizo solo, como estaba permitido", // fluent review
   "assurance.changes.unsigned": "Hecho sin la aprobación que pidió", // fluent review
+  "assurance.showControls": "Mostrar controles", // fluent review
+  "assurance.hideControls": "Ocultar controles", // fluent review
   "assurance.soc2Note":
     "Las referencias SOC 2 nombran los Trust Services Criteria que atiende cada control, según nuestra propia correspondencia. No significan que estemos certificados: un auditor confirma la correspondencia, y aún no tenemos un informe SOC 2.", // fluent review
   "assurance.coverage.title": "Todos los controles, contabilizados", // fluent review

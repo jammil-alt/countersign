@@ -2246,6 +2246,8 @@ export const en = {
   "assurance.changes.approvedBy": "Approved first by {name}",
   "assurance.changes.own": "Ran on its own, as allowed",
   "assurance.changes.unsigned": "Made without the approval it asked for",
+  "assurance.showControls": "Show controls",
+  "assurance.hideControls": "Hide controls",
   "assurance.soc2Note":
     "SOC 2 references name the Trust Services Criteria each control answers, in our own mapping. They don't say we are certified: an auditor confirms the mapping, and we don't hold a SOC 2 report yet.",
   "assurance.coverage.title": "Every control, accounted for",

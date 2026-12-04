@@ -2323,6 +2323,8 @@ export const it: Messages = {
   "assurance.changes.approvedBy": "Approvata prima da {name}", // fluent review
   "assurance.changes.own": "Fatta da sola, come consentito", // fluent review
   "assurance.changes.unsigned": "Fatta senza l'approvazione richiesta", // fluent review
+  "assurance.showControls": "Mostra i controlli", // fluent review
+  "assurance.hideControls": "Nascondi i controlli", // fluent review
   "assurance.soc2Note":
     "I riferimenti SOC 2 indicano i Trust Services Criteria a cui risponde ogni controllo, secondo la nostra corrispondenza. Non significano che siamo certificati: un revisore conferma la corrispondenza, e non abbiamo ancora un rapporto SOC 2.", // fluent review
   "assurance.coverage.title": "Ogni controllo, considerato", // fluent review

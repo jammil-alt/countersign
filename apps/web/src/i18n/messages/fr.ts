@@ -2348,6 +2348,8 @@ export const fr: Messages = {
   "assurance.changes.approvedBy": "Approuvée d'abord par {name}", // fluent review
   "assurance.changes.own": "Faite seule, comme autorisé", // fluent review
   "assurance.changes.unsigned": "Faite sans l'approbation demandée", // fluent review
+  "assurance.showControls": "Afficher les contrôles", // fluent review
+  "assurance.hideControls": "Masquer les contrôles", // fluent review
   "assurance.soc2Note":
     "Les références SOC 2 nomment les Trust Services Criteria auxquels répond chaque contrôle, selon notre propre correspondance. Elles ne signifient pas que nous sommes certifiés : un auditeur confirme la correspondance, et nous n'avons pas encore de rapport SOC 2.", // fluent review
   "assurance.coverage.title": "Chaque contrôle, pris en compte", // fluent review

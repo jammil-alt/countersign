@@ -2361,6 +2361,8 @@ export const de: Messages = {
   "assurance.changes.approvedBy": "Zuerst freigegeben von {name}", // fluent review
   "assurance.changes.own": "Lief wie erlaubt von selbst", // fluent review
   "assurance.changes.unsigned": "Ohne die erbetene Freigabe gemacht", // fluent review
+  "assurance.showControls": "Kontrollen zeigen", // fluent review
+  "assurance.hideControls": "Kontrollen ausblenden", // fluent review
   "assurance.soc2Note":
     "SOC-2-Verweise nennen die Trust Services Criteria, die jede Kontrolle erfüllt, nach unserer eigenen Zuordnung. Sie bedeuten keine Zertifizierung: Ein Prüfer bestätigt die Zuordnung, und wir haben noch keinen SOC-2-Bericht.", // fluent review
   "assurance.coverage.title": "Jede Kontrolle erfasst", // fluent review

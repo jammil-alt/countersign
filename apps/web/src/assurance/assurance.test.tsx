@@ -259,6 +259,20 @@ describe("section 14, architecture and security", () => {
     expect(sheet).toHaveTextContent("Ran on its own, as allowed");
   });
 
+  it("numbers the flows, keys their words under the drawing, and shows controls on asking", async () => {
+    const v = view("client");
+    mount(<AssuranceBody view={v} audience="client" />);
+    const key = await screen.findByTestId("arch-key");
+    const first = v.architecture.flows[0];
+    expect(first).toBeDefined();
+    expect(key).toHaveTextContent(first?.label ?? "");
+    expect(screen.getByTestId("arch-diagram")).not.toHaveTextContent(first?.label ?? "");
+    const ref = v.architecture.flows.flatMap((f) => f.refs)[0] ?? "";
+    expect(key).not.toHaveTextContent(ref);
+    await userEvent.click(screen.getByTestId("arch-controls"));
+    expect(key).toHaveTextContent(ref);
+  });
+
   it("lays boxes out in their zones, and wraps long lines", () => {
     const { placed } = layoutArchitecture(view("client").architecture);
     const run = placed.find((p) => p.key === "mezonas:run");

@@ -20,6 +20,10 @@ describe("schedule words", () => {
     expect(cronText("15 9 * * 1,4")).toBe("Mondays and Thursdays at 9:15 AM");
     expect(cronText("0 9 * * 1,3,5")).toBe("Mondays, Wednesdays and Fridays at 9:00 AM");
     expect(cronText("0 10 * * 0,6")).toBe("Weekends at 10:00 AM");
+    expect(cronText("0 8,12,16,20 * * *")).toBe(
+      "Every day at 8:00 AM, 12:00 PM, 4:00 PM and 8:00 PM",
+    );
+    expect(cronText("30 9,14 * * 1-5")).toBe("Weekdays at 9:30 AM and 2:30 PM");
   });
 
   it("keeps anything else as its cron", () => {
