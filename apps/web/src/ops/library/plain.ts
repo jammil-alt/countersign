@@ -166,6 +166,7 @@ export const TOOL_TITLES: Record<string, string> = {
   "bookkeeping.transactions.import": "Import bank transactions",
   "bookkeeping.transactions.settle": "Settle what rules can",
   "bookkeeping.transactions.open": "List undecided transactions",
+  "bookkeeping.transactions.booked": "List transactions already in QuickBooks",
   "bookkeeping.transactions.to-review": "List transactions to review",
   "bookkeeping.account.payees": "List the payees booked to an account",
   "bookkeeping.accounts.unclear": "List unclear accounts",

@@ -605,6 +605,44 @@ describe.skipIf(!online)("settling (database, as cs_worker)", () => {
     expect(r.checked).toBe(1);
   });
 
+  it("lists money out already in QuickBooks with its record, for a receipt to be attached to", async () => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const b = await books(
+      [{ account: CHECKING, ledger: "Checking" }],
+      [
+        { id: "booked", amount: "42.10", date: day(2), merchantName: "Staples" },
+        { id: "open", amount: "18.00", date: day(1), merchantName: "Shell" },
+        { id: "old", amount: "7.00", date: day(60), merchantName: "Shell" },
+      ],
+    );
+    for (const ext of ["booked", "old"]) {
+      const { bookingId } = await b.inA(async (tx) =>
+        propose(tx, b.who, {
+          bankTxnId: (await b.txn(ext)).id,
+          lines: [{ ledgerAccountId: b.A.accounts.Software ?? "" }],
+          confidence: 0.95,
+          reason: "office supplies",
+        }),
+      );
+      await b.posted(bookingId, "purchase", ext === "booked" ? "801" : "802");
+    }
+    const out = (await tool("bookkeeping.transactions.booked").run({}, b.ctx())) as {
+      transactions: { id: string; qboEntity: string; qboId: string; amount: string }[];
+    };
+    expect(out.transactions).toEqual([
+      expect.objectContaining({
+        id: (await b.txn("booked")).id,
+        amount: "42.1000",
+        qboEntity: "Purchase",
+        qboId: "801",
+      }),
+    ]);
+    const longer = (await tool("bookkeeping.transactions.booked").run({ days: 90 }, b.ctx())) as {
+      transactions: unknown[];
+    };
+    expect(longer.transactions).toHaveLength(2);
+  });
+
   it("hands on at most as many open transactions as the next step reads", async () => {
     const b = await books(
       [{ account: CHECKING, ledger: "Checking" }],
