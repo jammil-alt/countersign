@@ -52,6 +52,7 @@ export * from "./purchase-order";
 export * from "./records";
 export * from "./register";
 export * from "./sales";
+export * from "./seed";
 export * from "./skills";
 export * from "./sync";
 export * from "./tools";
