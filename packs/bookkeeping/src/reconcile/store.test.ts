@@ -229,6 +229,95 @@ describe.skipIf(!online)("reconciliation (database, as cs_worker)", () => {
     ]);
   });
 
+  it("looks back past what we keep with Plaid's history read on demand, and stores none of it", async () => {
+    const pairs = (await tool("bookkeeping.reconcile.pairs").run(
+      { month: "2026-10", accounts: [{ id: CHECKING.id, balances: { current: "1550.00" } }] },
+      ctx(A),
+    )) as { pairs: { accountLinkId: string; pairKey: string; current: string }[] };
+    const pair = pairs.pairs[0];
+    if (!pair) throw new Error("no pair");
+    // `bankfeed.transactions.query`'s transactions for September and October.
+    const plaid = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      account: {
+        id: CHECKING.id,
+        name: "Checking",
+        mask: "0001",
+        type: "depository",
+        subtype: null,
+      },
+      amount: { amount: "30.0000", currency: "USD" },
+      direction: "out",
+      date: "2026-09-10",
+      authorizedDate: null,
+      pending: false,
+      pendingTransactionId: null,
+      merchantName: "Grainger",
+      description: null,
+      category: null,
+      paymentChannel: null,
+      ...over,
+    });
+    const transactions = [
+      plaid("s-1"),
+      // One we keep (October's deposit) isn't counted twice.
+      plaid("o-1", {
+        amount: { amount: "500.0000", currency: "USD" },
+        direction: "in",
+        date: "2026-10-05",
+      }),
+      // Another account's, a pending one and one before the period aren't counted.
+      plaid("x-1", { account: { id: "elsewhere" } }),
+      plaid("p-1", { pending: true }),
+      plaid("a-1", { date: "2026-08-31" }),
+    ];
+    const out = (await tool("bookkeeping.reconcile").run(
+      {
+        a: {
+          source: "bank_feed",
+          accountLinkId: pair.accountLinkId,
+          current: pair.current,
+          transactions,
+        },
+        b: qbo("1080.00", "1350.00", [
+          { id: "qbo:Purchase:9", date: "2026-09-10", effect: "-30.00" },
+          { id: "qbo:Deposit:1", date: "2026-10-04", effect: "500.00" },
+          { id: "qbo:Purchase:2", date: "2026-10-12", effect: "-80.00" },
+          { id: "qbo:Check:3", date: "2026-10-20", effect: "-120.00", reference: "1042" },
+        ]),
+        periodStart: "2026-09-01",
+        asOf: "2026-10-31",
+      },
+      ctx(A, "test"),
+    )) as Record<string, unknown>;
+    expect(out).toMatchObject({
+      recorded: false,
+      outcome: "balanced",
+      aClosing: "1350.0000",
+      bClosing: "1350.0000",
+      matched: 4,
+      leftovers: 0,
+    });
+    expect(out.sources).toContain("bankfeed:s-1");
+    expect(out.sources).not.toContain("bankfeed:o-1");
+    await expect(
+      tool("bookkeeping.reconcile").run(
+        {
+          a: {
+            source: "bank_feed",
+            accountLinkId: pair.accountLinkId,
+            current: pair.current,
+            transactions: [{ id: "nope" }],
+          },
+          b: qbo("0", "0", []),
+          periodStart: "2026-09-01",
+          asOf: "2026-10-31",
+        },
+        ctx(A, "test"),
+      ),
+    ).rejects.toThrow(/isn't one of the bank feed's/);
+  });
+
   it("refuses a side that doesn't add up", async () => {
     await expect(
       tool("bookkeeping.reconcile").run(

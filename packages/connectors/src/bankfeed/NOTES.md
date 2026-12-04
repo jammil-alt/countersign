@@ -24,6 +24,8 @@ client connects a real bank, and fix the connector, the fake and this file toget
     in sandbox), and that a link token without it still works for non-OAuth banks;
   - that `days_requested` is accepted at 730 (Plaid's documented maximum), how long the first
     sync then takes, and whether it changes billing. It can't be raised on an item already linked.
+    We store only the last 90 days (`PLAID_STORED_DAYS`); check that `/transactions/get` reads
+    the older months on demand for a look-back.
 - Update mode: the same request with `access_token` and **without** `products`. Confirm Plaid
   refuses `products` in update mode, and that Link's `onSuccess` in update mode gives a public
   token we may ignore (the access token stays the same).
