@@ -1,0 +1,93 @@
+# Staging to production, directly: plan
+
+Status: proposed, waiting on the owner (Jammil asked, 2026-12-04). Nothing here is built.
+
+**Today**
+- Send-up and pull-down move a file. One side exports it, the other downloads it by a 15-minute link or takes an upload.
+- That costs:
+  - an extra step each way;
+  - a 522 that sometimes hits a Worker fetching the link;
+  - a version mismatch when one side's file has a field the other doesn't know yet (2026-12-03).
+
+**Change**
+- Staging talks to production directly, and the file never leaves Cloudflare.
+- What lands, and every check on it, stays the same:
+  - drafts only;
+  - approvals never looser than production's;
+  - handoff and needs checks;
+  - HIPAA clients refused;
+  - the publish gate, so a live agent needs a test run;
+  - audit rows on both sides.
+
+## How it connects
+
+**Production exposes nothing new to the internet.**
+- Production's API Worker gets a second entrypoint class, `EnvLink`, with three methods:
+  - `clients(operatorEmail)`
+  - `import(operatorEmail, file, clientId)`
+  - `export(operatorEmail, agentId)`
+- An entrypoint like this can only be called through a service binding. That's how `apps/api` already reaches the code and browser services (`CODES`, `BROWSER`).
+
+**Only staging holds the binding.**
+- Staging's `wrangler.jsonc` binds `PRODUCTION` to `mezonas` with entrypoint `EnvLink`. Both Workers are on the same Cloudflare account, as those services are.
+- Production holds no binding to staging, so production never calls out.
+- The binding also removes the 522: no public fetch.
+
+**A shared key as well.**
+- `ENV_LINK_KEY` is a GitHub secret copied to both Workers by `scripts/worker-secrets.sh`.
+- Every call carries it. Production compares it in constant time and refuses on a mismatch.
+- To rotate it, change the GitHub secret and deploy both.
+- If it's unset on either side, the link is off.
+- This is the key you asked for. The binding already keeps strangers out; the key means a staging Worker deployed without it can't write to production.
+
+**Who production thinks you are.**
+- Staging passes the signed-in operator's email. Production looks it up among its own operators.
+- It acts as that operator only for clients they serve there, and it records them as the author and in the audit row.
+- If the email isn't an operator on production, the call is refused.
+
+## What you see
+
+**On staging's agent page**
+- Send up gets two choices:
+  - "Send to production", picking a production client from a list production returns;
+  - "Download the file", as today.
+- Sending answers the same way the Bring in screen does on production: the drafts, conflicts and refusals.
+- You publish in production's back office, as today. The publish stays a production step that a person takes there.
+
+**On staging's stand-in client**
+- "Pull from production" takes a production agent's id, or picks from that client's agents.
+- It runs the same pull as today, without the link.
+
+**On MCP**
+- `agent_send` (staging only): export and import in one call.
+- `agent_pull`: takes `agent` (a production agent id) as well as `url` and `file`.
+
+## Not changed
+- File download and upload stay, for a fallback or another account.
+- Production's back office has no "send" or "pull" of its own.
+
+## Build (7 items)
+
+1. **`EnvLink` entrypoint in `apps/api`.** It's exported beside the default handler, and its three methods reuse the existing import, export and client-list code. The key check and the operator lookup come first. Tests: wrong key refused; unknown or non-serving operator refused; import lands drafts; export returns the file.
+2. **`ENV_LINK_KEY`.** It goes in `worker-secrets.sh`, `docs/operations.md` and the security notes. With no key the link is off.
+3. **Staging's `PRODUCTION` service binding** in `wrangler.jsonc`. It's staging only, with nothing in local and production.
+   - DECISION: local development has no link. It uses files.
+4. **Staging API routes:**
+   - `POST /api/ops/agents/:id/send` (export, then `PRODUCTION.import`);
+   - `GET /api/ops/production/clients`;
+   - `POST /api/ops/agents/pull` taking `productionAgentId` (`PRODUCTION.export`, then the existing pull).
+   
+   All three are audited.
+5. **Screens:** "Send to production" with a client picker in the Send up sheet, and "Pull from production" on the stand-in.
+6. **MCP:** `agent_send`, and `agent_pull` with `agent`.
+7. **Tests and docs:** route tests with a fake binding; `docs/environments-plan.md` and `docs/operations.md` say the link is the default.
+
+Items 2 and 3 are config and CI changes, so they get their own PR (CLAUDE.md). The rest is a second PR.
+
+## Before it works
+- You add `ENV_LINK_KEY` as a GitHub secret. I'll generate the value and give you the command; it never goes into chat or a file.
+- One production deploy carrying item 1, then staging's.
+
+## For later
+- **Production asking staging for a newer version.** Not built: production never calls out, which keeps it simpler to reason about.
+- **A per-operator key instead of one shared key.** This would matter once operators outside the owner's team use staging.
