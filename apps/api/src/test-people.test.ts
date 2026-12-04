@@ -833,6 +833,14 @@ describe.skipIf(!h)("test people in any client's test run", () => {
     expect(j(res.json).error.message).toContain("stranger@elsewhere.co");
   });
 
+  it("asks for the tick when a known email comes with a stranger's phone", async () => {
+    const res = await testRun("mail-robin", {
+      testPeople: [{ name: "Robin", email: ROBIN, phone: "+15550109999" }],
+    });
+    expect(res.status).toBe(422);
+    expect(j(res.json).error.code).toBe("external_test_person");
+  });
+
   it("talks with a test person as addressed in a Contact step, marked as the test's", async () => {
     const res = await testRun("ask", {
       payload: { contactId: dana },

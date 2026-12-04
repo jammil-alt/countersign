@@ -295,6 +295,11 @@ describe("a test run's test people (owner, 2026-12-04)", () => {
   it("refuses a one-off tester with no address", () => {
     expect(TestPersonPick.safeParse({ name: "Me" }).success).toBe(false);
     expect(TestPersonPick.safeParse({ email: "me@realmail.co" }).success).toBe(true);
-    expect(TestPersonPick.safeParse({ personId: "c-1", confirmExternal: true }).success).toBe(true);
+    expect(
+      TestPersonPick.safeParse({
+        personId: "0190a0b0-0000-7000-8000-000000000001",
+        confirmExternal: true,
+      }).success,
+    ).toBe(true);
   });
 });

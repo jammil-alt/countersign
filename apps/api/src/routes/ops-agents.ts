@@ -63,7 +63,7 @@ import {
   type RunRequest,
   requestRun,
 } from "@countersign/workflows";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { liveOnPublish } from "../build/live";
 import { assertSameFlow, flowLockedAway, flowLockOn } from "../flow-lock";
@@ -224,26 +224,33 @@ async function pickTestPeople(
     } else {
       const email = pick.email?.toLowerCase() ?? null;
       const phone = pick.phone ?? null;
-      const [c] = await ctx.tx
-        .select({ relationship: contact.relationship, email: contact.email })
-        .from(contact)
-        .where(
-          and(
-            eq(contact.tenantId, tenantId),
-            email && phone
-              ? or(eq(contact.email, email), eq(contact.phone, phone))
-              : email
-                ? eq(contact.email, email)
-                : eq(contact.phone, phone as string),
-          ),
-        )
-        .limit(1);
+      // Each address is judged alone: a tester is ours only if every address they carry is.
+      const byEmail = email
+        ? (
+            await ctx.tx
+              .select({ relationship: contact.relationship, email: contact.email })
+              .from(contact)
+              .where(and(eq(contact.tenantId, tenantId), eq(contact.email, email)))
+              .limit(1)
+          )[0]
+        : undefined;
+      const byPhone = phone
+        ? (
+            await ctx.tx
+              .select({ relationship: contact.relationship, email: contact.email })
+              .from(contact)
+              .where(and(eq(contact.tenantId, tenantId), eq(contact.phone, phone)))
+              .limit(1)
+          )[0]
+        : undefined;
+      const emailExternal = email !== null && (byEmail ? externalOf(byEmail) : !members.has(email));
+      const phoneExternal = phone !== null && (byPhone ? externalOf(byPhone) : true);
       person = {
         personId: null,
         name: (pick.name ?? email ?? phone ?? "Tester").slice(0, 200),
         email,
         phone,
-        external: c ? externalOf(c) : !(email && members.has(email)),
+        external: emailExternal || phoneExternal,
         consent,
       };
     }

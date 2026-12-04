@@ -85,7 +85,7 @@ export const ACTION_BUSY = "this change was started and may have been made";
  */
 function toTestPeople(
   deps: RuntimeDeps,
-  action: Pick<ExternalActionRecord, "tool" | "input">,
+  action: Pick<ExternalActionRecord, "tool" | "input" | "editedInput">,
   reach: TestReach | undefined,
 ): boolean {
   if (!reach) return false;
@@ -93,7 +93,8 @@ function toTestPeople(
   // (`call.place`, channel `voice`). Each send tool names one recipient (`to`); a `to` that isn't
   // one address (a list) reads as none, so the send is held whole.
   const spec = deps.tools.get(action.tool)?.spec;
-  const to = spec ? recipientOf(spec, action.input) : null;
+  // The input that would be written: a person's edit, if there is one.
+  const to = spec ? recipientOf(spec, action.editedInput ?? action.input) : null;
   return onlyTestRecipients(reach, to ? [to] : []);
 }
 

@@ -204,7 +204,7 @@ export type TestPeople = z.infer<typeof TestPeople>;
  */
 // DECISION: the tick is per person, so one tick never covers someone else picked with them.
 export const TestPersonPick = z.union([
-  z.strictObject({ personId: z.string().min(1).max(100), confirmExternal: z.boolean().optional() }),
+  z.strictObject({ personId: z.uuid(), confirmExternal: z.boolean().optional() }),
   z
     .strictObject({
       name: z.string().trim().min(1).max(200).optional(),
