@@ -87,6 +87,8 @@ export type SeedOutcome = "removed" | "voided" | "left";
 export interface SeedMade {
   kind: string;
   id: string;
+  /** Set on cleanup: the record's reference, for a driver to check before it removes anything. */
+  reference?: string;
 }
 
 /**
