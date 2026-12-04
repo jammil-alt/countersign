@@ -278,6 +278,10 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       format: AGENT_COPY_FORMAT,
       source: { environment },
       exportedBy: session.user.id,
+      // The commit this Worker runs, when deploy.yml set one: the import compares it with its own.
+      ...(deployedSha(services.env.DEPLOYED_SHA)
+        ? { sourceCommit: deployedSha(services.env.DEPLOYED_SHA) }
+        : {}),
       agents: agentEntries,
       skills: [...skills.values()],
       browserScripts: [...scripts.values()],

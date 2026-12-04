@@ -53,6 +53,7 @@ import {
   storedSkill,
   v5Workflow,
 } from "./api.test-helper";
+import { deployFirstRefusal } from "./routes/ops-agent-import";
 
 /** What the fake export link serves. */
 const served: { body: string } = { body: "" };
@@ -222,6 +223,25 @@ const handoff = (id: string, agentSlug: string, step: string) => ({
   name: id,
   to: { agent: agentSlug, step },
   input: {},
+});
+
+describe("deploy first message", () => {
+  const X = "abc1234def5678";
+  const Y = "def5678abc1234";
+  it("names both commits and links the comparison when they differ", () => {
+    const r = deployFirstRefusal(Y, X);
+    expect(r?.code).toBe("deploy_first");
+    expect(r?.message).toContain("runs abc1234");
+    expect(r?.message).toContain("came from def5678");
+    expect(r?.message).toContain("compare/abc1234...def5678");
+  });
+  it("says nothing when the commits are equal", () => {
+    expect(deployFirstRefusal(X, X)).toBeNull();
+  });
+  it("says nothing when either commit is unknown", () => {
+    expect(deployFirstRefusal(undefined, X)).toBeNull();
+    expect(deployFirstRefusal(Y, null)).toBeNull();
+  });
 });
 
 describe.skipIf(!h)("agent import (send up)", () => {
