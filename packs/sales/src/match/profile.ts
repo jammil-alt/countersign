@@ -34,6 +34,7 @@ import {
   type KeyRow,
   keyRowsByIds,
   meaningCandidates,
+  refreshRecordKeys,
   textCandidates,
 } from "../store";
 import { kindOf, rowKeys } from "./match";
@@ -177,7 +178,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The CRM records' store for one call. */
 export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
   const rows = new Map<string, KeyRow>();
-  const read = <T>(work: (tx: Tx) => Promise<T>) => withTenant(ctx.db, ctx.tenantId, work);
+  // DECISION (2026-12-05): the keys are brought up to date once, before the store's first read, as
+  // `sales.match_records` did. The sync keeps them (`SALES_SYNCED`), but only while the Sales area
+  // is on: records synced before it was switched on had none, and no match found them.
+  let fresh: Promise<unknown> | null = null;
+  const read = async <T>(work: (tx: Tx) => Promise<T>) => {
+    fresh ??= withTenant(ctx.db, ctx.tenantId, (tx) => refreshRecordKeys(tx, ctx.tenantId));
+    await fresh;
+    return withTenant(ctx.db, ctx.tenantId, work);
+  };
   const modulesOf = (item: Readonly<Record<string, unknown>>) => {
     const m = text(item.module);
     return m ? CRM_MODULES.filter((x) => x.toLowerCase() === m.toLowerCase()) : [...CRM_MODULES];
@@ -331,4 +340,6 @@ export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
 export const CRM_RECORDS_MATCHER: ProfileMatcher<CrmMatchContext> = {
   profile: CRM_RECORDS_PROFILE,
   store: crmRecordsStore,
+  // The run catches Zoho's sync up first, as for the area's tools (`ZOHO_FEED`).
+  feed: ZOHO_CONNECTOR,
 };

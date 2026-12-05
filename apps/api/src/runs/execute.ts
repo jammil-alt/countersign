@@ -923,6 +923,7 @@ export async function executeRun(
       transport: runtime.transport ?? null,
       runtime,
       info,
+      catchUp: feedCatchUp(deps),
     }),
     ...handoffStart(params),
     // v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow and finish the run on

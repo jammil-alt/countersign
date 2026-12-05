@@ -99,6 +99,7 @@ export function matchResultFields(profile: Pick<MatchProfile, "record" | "input"
       of: [
         { name: "item", type: "group", required: true, of: profile.input },
         { name: "matched", type: "record", record: profile.record, required: false },
+        { name: "matchedName", type: "text", required: false, about: "the matched record's name" },
         { name: "how", type: "text", required: false, about: MATCHED_BY.join(", ") },
         { name: "confidence", type: "number", required: false, about: "0 to 100" },
         { name: "isNew", type: "yes_no", required: true },
