@@ -22,8 +22,9 @@ export const sopRoutes = {
     auth: "session",
     roles: CLIENT,
     summary:
-      "An agent's SOP as the client reads it: its process, who takes part, its controls, systems and data, made from how it is set up now, with its revision and their history",
+      "An agent's SOP as the client reads it: its process, who takes part, its controls, systems and data, made from how it is set up now, with its revision and their history; `version=sandbox`: the version the sandbox tests (its draft when it has one), without its history",
     params: IdParams,
+    query: z.object({ version: z.enum(["sandbox"]).optional() }),
     response: SopView,
   }),
   // S2 (docs/sop-plan.md §6 "Across agents"): the portal's Procedures page. One row per agent the

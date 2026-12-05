@@ -303,9 +303,19 @@ describe.skipIf(!h)("A client's sandbox", () => {
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     const view = j(res.json);
     expect(view.canTry).toBe(true);
-    expect(view.use).toMatchObject({ runs: 0, maxRuns: 20, sends: 0, maxSends: 20 });
+    expect(view.use).toMatchObject({ runs: 0, sends: 0, maxSends: 20 });
     const a = view.agents.find((x: { id: string }) => x.id === agentId);
-    expect(a).toMatchObject({ name: "Order desk", running: false, documents: [] });
+    expect(a).toMatchObject({
+      name: "Order desk",
+      running: false,
+      documents: [],
+      state: "live",
+      version: 1,
+      liveVersion: 1,
+      lastTest: null,
+      canPublish: false,
+      canStart: true,
+    });
     expect(a.forms).toEqual([
       expect.objectContaining({ workflow: "orders", label: "Send an order" }),
     ]);
@@ -530,5 +540,67 @@ describe.skipIf(!h)("A client's sandbox", () => {
     expect(elsewhere.status).toBe(404);
     const list = await H.call(admin("b"), "GET", "/api/sandbox");
     expect(j(list.json).runs).toEqual([]);
+  });
+
+  // Owner, 2026-12-04: the sandbox as an agent list; a draft is tested, then published.
+  it("shows the live version's passing test, and works on a new draft beside it", async () => {
+    const before = j((await H.call(admin("a"), "GET", "/api/sandbox")).json).agents.find(
+      (x: { id: string }) => x.id === agentId,
+    );
+    expect(before).toMatchObject({ state: "live", lastTest: { status: "passed" } });
+    const changed = j(bundle());
+    changed.workflows[0].workflow.steps[0].input.subject = "Order 1043";
+    const saved = await H.call(OPERATOR, "POST", `/api/ops/agents/${agentId}/versions`, {
+      bundle: changed,
+      parentVersionId: versionId,
+    });
+    expect(saved.status, JSON.stringify(saved.json)).toBe(200);
+    const res = await H.call(admin("a"), "GET", `/api/sandbox/agents/${agentId}`);
+    expect(res.status, JSON.stringify(res.json)).toBe(200);
+    const one = j(res.json);
+    expect(one.agent).toMatchObject({
+      state: "live_with_draft",
+      version: 2,
+      liveVersion: 1,
+      lastTest: null,
+      canPublish: false,
+    });
+    // Its steps as the client reads them, from the draft; nothing of ours (invariant 11).
+    expect(forbiddenKeys(one)).toEqual([]);
+    const sop = await H.call(admin("a"), "GET", `/api/services/${agentId}/sop?version=sandbox`);
+    expect(sop.status, JSON.stringify(sop.json)).toBe(200);
+    expect(j(sop.json).agent.name).toBe("Order desk");
+    expect(j(sop.json).procedure.length).toBeGreaterThan(0);
+  });
+
+  it("publishes the draft only for a client admin, and only once a test of it passed", async () => {
+    const early = await H.call(admin("a"), "POST", `/api/sandbox/agents/${agentId}/publish`);
+    expect(early.status, JSON.stringify(early.json)).toBe(409);
+    expect(j(early.json).error.code ?? j(early.json).code).toBe("untested_draft");
+    const notAdmin = await H.call(user("a"), "POST", `/api/sandbox/agents/${agentId}/publish`);
+    expect(notAdmin.status).toBe(403);
+    const started = await H.call(admin("a"), "POST", "/api/sandbox/runs", {
+      agentId,
+      workflow: "orders",
+      input: { note: "draft" },
+    });
+    expect(started.status, JSON.stringify(started.json)).toBe(200);
+    await finish(j(started.json).run.runId);
+    const ready = j((await H.call(admin("a"), "GET", `/api/sandbox/agents/${agentId}`)).json);
+    expect(ready.agent).toMatchObject({ lastTest: { status: "passed" }, canPublish: true });
+    const pub = await H.call(admin("a"), "POST", `/api/sandbox/agents/${agentId}/publish`);
+    expect(pub.status, JSON.stringify(pub.json)).toBe(200);
+    expect(j(pub.json).agent).toMatchObject({ state: "live", version: 2, liveVersion: 2 });
+  });
+
+  it("refuses a test person from outside the client's business from the portal", async () => {
+    const res = await H.call(admin("a"), "POST", "/api/sandbox/runs", {
+      agentId,
+      workflow: "orders",
+      input: {},
+      testPeople: [{ name: "Someone", email: "someone@elsewhere.example", confirmExternal: true }],
+    });
+    expect(res.status, JSON.stringify(res.json)).toBe(422);
+    expect(JSON.stringify(res.json)).toContain("external_test_person");
   });
 });

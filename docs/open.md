@@ -336,6 +336,15 @@ Next:
     notice: their held message just goes at midnight UTC [decision].
   - [ ] Messages held overnight count toward the day they were made, not the day they go [decision].
   - [ ] Send one notice and a RESET on staging; built against the Gmail fake only [check].
+- [ ] **The portal's Sandbox as an agent list** (owner, 2026-12-04; `docs/plan.md` §1.259). Left:
+  - [ ] A failed Sandbox test doesn't call the supervisor yet; it waits on "The supervisor as the
+    first pass on any failure" [code].
+  - [ ] Agents started by a schedule or an event can't be tested from the portal (`canStart`
+    false) [code].
+  - [ ] A client's light settings still apply at once to the live agent, not to the draft [decision].
+  - [ ] An import group (handoffs) publishes from the back office only [code].
+  - [ ] Test-case variations aren't offered in the portal: their labels are English only [code].
+  - [ ] Try it on staging with a client admin in the Sandbox client [check].
 - [ ] **The supervisor as the first pass on any failure** (owner, 2026-12-01): a Contact step
   that stops part-way (R-ee2b35) now goes to the owner's review before the run fails, and a retry
   takes the same conversation up where it stopped. Still failing without a review:
@@ -855,6 +864,10 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Sandbox: made-up inbound messages in a real client** (2026-12-04, Jammil's Sandbox redesign):
+  an email or text made up and fed in, as the lab's personas do, for agents started by a message.
+- **Sandbox: an outside test person from the portal** (2026-12-04): today the operator's tick only
+  (invariant 8); a client-admin tick with a notice if clients ask for it.
 - **A D-U-N-S field named by the client** (2026-12-04, UCC matching): a setting for the Zoho
   field holding it, rather than a fixed list of API names, if a client names it otherwise.
 - **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or

@@ -398,7 +398,10 @@ export async function recentDocuments(tx: Tx, tenantId: string, limit: number) {
   const docs = await tx
     .select()
     .from(document)
-    .where(eq(document.tenantId, tenantId))
+    // A file kept for a test (uploaded or made up for one) isn't one of the client's documents.
+    .where(
+      and(eq(document.tenantId, tenantId), sql`coalesce(${document.meta}->>'via', '') <> 'try'`),
+    )
     .orderBy(desc(document.receivedAt))
     .limit(limit);
   const [latest, matches] = await Promise.all([
@@ -590,8 +593,15 @@ const UPLOAD_LINK_MINUTES = 15;
 const UploadLink = z.object({ t: z.string().uuid(), u: z.string().min(1), x: z.number().int() });
 
 export function documentRoutes(app: Hono<AppEnv>): void {
+  // Owner, 2026-12-04: `for=try` keeps a file for a test in the sandbox quietly, as the back
+  // office's try upload does: no `document.received`, so no live agent starts on it.
   mount(app, routes.portalUploads, async (ctx) =>
-    receiveUploads(ctx, ctx.tenantIds[0] as string, ctx.query.for === "chat"),
+    receiveUploads(
+      ctx,
+      ctx.tenantIds[0] as string,
+      ctx.query.for === "chat",
+      ctx.query.for === "try",
+    ),
   );
 
   // DECISION: the operator uploads documents only to the Sandbox client, which has no client
