@@ -239,7 +239,7 @@ export async function extractInBackground(
   services: Pick<Services, "db" | "env" | "deps">,
   tenantId: string,
   documentIds: readonly string[],
-  options: { claim?: string } = {},
+  options: { claim?: string; test?: boolean } = {},
 ): Promise<void> {
   // A client in HIPAA mode: only a model whose provider has a signed BAA reads its documents.
   const transport = clientExtractionModels(services, { clients: [tenantId], read: services.db });
@@ -268,13 +268,16 @@ export async function extractInBackground(
           documentId,
           collect,
           onArrival: options.claim === undefined ? {} : { claim: options.claim },
+          // A file kept for a test is read as a test run reads: no `document.extracted`, so no
+          // live agent starts on it, and no duplicate check against the client's real ones.
+          ...(options.test ? { testRun: true } : {}),
         },
       );
       // A duplicate (the same invoice again) starts nothing and links to nothing: its original
       // holds the link.
       await withTenant(services.db, tenantId, async (tx) => {
         collectEmitted(tx, collect);
-        if (!read.duplicateOf) await linkToTransaction(tx, tenantId, documentId);
+        if (!read.duplicateOf && !options.test) await linkToTransaction(tx, tenantId, documentId);
       });
     } catch (error) {
       // §1.164: a table file (forwarded or replied with) is kept, never read by a model.
@@ -398,7 +401,10 @@ export async function recentDocuments(tx: Tx, tenantId: string, limit: number) {
   const docs = await tx
     .select()
     .from(document)
-    .where(eq(document.tenantId, tenantId))
+    // A file kept for a test (uploaded or made up for one) isn't one of the client's documents.
+    .where(
+      and(eq(document.tenantId, tenantId), sql`coalesce(${document.meta}->>'via', '') <> 'try'`),
+    )
     .orderBy(desc(document.receivedAt))
     .limit(limit);
   const [latest, matches] = await Promise.all([
@@ -576,7 +582,9 @@ export async function storeUploads(
   if (events.length > 0) {
     defer(() => dispatchEvents({ db: services.db, instances: services.instances }, events));
   }
-  if (extract.length > 0) defer(() => extractInBackground(services, tenantId, extract));
+  if (extract.length > 0) {
+    defer(() => extractInBackground(services, tenantId, extract, forTry ? { test: true } : {}));
+  }
   return { results };
 }
 
@@ -590,8 +598,15 @@ const UPLOAD_LINK_MINUTES = 15;
 const UploadLink = z.object({ t: z.string().uuid(), u: z.string().min(1), x: z.number().int() });
 
 export function documentRoutes(app: Hono<AppEnv>): void {
+  // Owner, 2026-12-04: `for=try` keeps a file for a test in the sandbox quietly, as the back
+  // office's try upload does: no `document.received`, so no live agent starts on it.
   mount(app, routes.portalUploads, async (ctx) =>
-    receiveUploads(ctx, ctx.tenantIds[0] as string, ctx.query.for === "chat"),
+    receiveUploads(
+      ctx,
+      ctx.tenantIds[0] as string,
+      ctx.query.for === "chat",
+      ctx.query.for === "try",
+    ),
   );
 
   // DECISION: the operator uploads documents only to the Sandbox client, which has no client

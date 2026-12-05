@@ -175,7 +175,7 @@ async function testPeopleFor(
 // it), as for email consent (core `ownForEmail`); anyone else, a contractor or a person with no
 // relationship said included, is external. A one-off tester is judged by the client's contact with
 // the same address, else by a login with that email; an address nobody here has is external.
-async function pickTestPeople(
+export async function pickTestPeople(
   ctx: Pick<HandlerCtx<never>, "tx" | "session">,
   tenantId: string,
   picks: readonly TestPersonPick[],
