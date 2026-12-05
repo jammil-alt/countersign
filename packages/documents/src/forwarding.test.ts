@@ -7,7 +7,7 @@ import {
   updateForwarding,
 } from "@countersign/connectors";
 import { connection, document, event } from "@countersign/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { receiveForwardedEmail } from "./forwarding";
 import { INVOICE_DIR } from "./golden.test-helper";
@@ -187,7 +187,14 @@ describe.skipIf(!h)("email forwarding", () => {
         authenticated: true,
         authenticatedAs: "ap@hollismillwork.example",
       },
-    });
+    }); // The proven sender rides on document.received, so a process can answer whoever sent it.
+    const [received] = await harness.as(A, (tx) =>
+      tx
+        .select()
+        .from(event)
+        .where(and(eq(event.type, "document.received"), eq(event.subjectId, doc?.id ?? ""))),
+    );
+    expect(received?.payload).toMatchObject({ from: "ap@hollismillwork.example" });
   });
 
   it("records as authenticated the proven address that is on the list", async () => {
