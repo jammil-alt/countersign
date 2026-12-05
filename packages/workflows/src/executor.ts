@@ -568,9 +568,14 @@ const HOLD_ROUNDS = 3;
  * The most items one for each takes (audit 4.4). Each item's steps are durable steps of the run's
  * one instance, which the engine caps; a longer list fails at the step's start, before any item.
  */
-// DECISION: 200, the audit's figure: a for each of a few steps stays well inside the engine's
-// steps per instance, and a client's batch larger than that is a sign to split the work.
-export const FOR_EACH_MAX_ITEMS = 200;
+// DECISION (2026-12-05, the UCC participation agent: about 600 filings a month): 1,000 items, held
+// to FOR_EACH_STEP_BUDGET too. The audit's 200 refused a month's file of a few steps per item that
+// sits well inside the engine's 10,000 steps per instance (about one durable step per step).
+export const FOR_EACH_MAX_ITEMS = 1000;
+/** The most steps one for each may run: its items times the steps inside it, plus one each. */
+// DECISION: 8,000, under Cloudflare Workflows' 10,000 steps per instance (Workers Paid default),
+// leaving room for the run's other steps.
+export const FOR_EACH_STEP_BUDGET = 8000;
 
 /**
  * The most a step's output may hold, serialized (audit 4.4). It is part of the step's durable
@@ -4485,10 +4490,13 @@ class Executor {
     }
     // Audit 4.4: a list over the cap fails the step at its start, before any item runs. The check
     // is inside the step's first durable call, so a run already past it (in flight) goes on.
+    const inside = processes.stepCount({ steps: step.steps }) + 1;
     const tooMany =
       items.length > FOR_EACH_MAX_ITEMS
         ? `${clientLabel(step)}: ${items.length} items, over the ${FOR_EACH_MAX_ITEMS} one for each may take`
-        : null;
+        : items.length * inside > FOR_EACH_STEP_BUDGET
+          ? `${clientLabel(step)}: ${items.length} items of ${inside} steps, over the ${FOR_EACH_STEP_BUDGET} steps one for each may run`
+          : null;
     const { stepRunId, refused } = await this.runner.do(name, async () => {
       const id = await log.start({
         runId: run.id,
