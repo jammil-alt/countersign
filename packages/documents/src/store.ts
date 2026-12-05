@@ -126,6 +126,7 @@ export async function storeDocument(
         filename: row.filename,
         mimeType: row.mimeType,
         sha256: row.sha256,
+        ...senderOf(row.meta),
       },
     });
     return { document: row, created: true, event: received };
@@ -136,4 +137,14 @@ export async function storeDocument(
     .where(and(eq(document.tenantId, input.tenantId), eq(document.sha256, stored.sha256)));
   if (!existing) throw new Error("document vanished after a conflicting insert");
   return { document: existing, created: false, event: null };
+}
+
+/**
+ * A forwarded email's proven sender, as the document's meta keeps it (`email.authenticatedAs`), for
+ * `document.received`'s `from`; nothing for an upload or an unproven sender.
+ */
+export function senderOf(meta: unknown): { from?: string } {
+  const email = (meta as { email?: { authenticatedAs?: unknown } } | null)?.email;
+  const from = email?.authenticatedAs;
+  return typeof from === "string" && from.length > 0 ? { from } : {};
 }
