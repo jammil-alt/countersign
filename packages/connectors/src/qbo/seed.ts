@@ -254,6 +254,130 @@ const arInvoices: SeedScenario = {
   },
 };
 
+// ── Your own rows ────────────────────────────────────────────────────────────────────────────────
+
+// DECISION: many records of a person's own (the back office pastes a sheet of them) are a scenario
+// whose one parameter is `rows`, an array of plain columns, so the catalog's JSON Schema says how
+// to fill it and the seed routes and MCP tools need nothing new. Each distinct name becomes one new
+// vendor or customer in the set (the reference makes its name unique), and its rows its bills or
+// invoices, so a set never joins records already in the books.
+const Amount = z
+  .string()
+  .trim()
+  .regex(/^\d{1,10}(\.\d{1,2})?$/, "an amount like 768.01")
+  .meta({ title: "Amount" });
+const OptionalDay = (title: string) => z.iso.date().optional().meta({ title });
+const Note = (title: string) => z.string().trim().max(400).optional().meta({ title });
+
+const BillRow = z.object({
+  vendor: z.string().trim().min(1).max(80).meta({ title: "Vendor" }),
+  amount: Amount,
+  description: Note("Description"),
+  invoice: Note("Vendor invoice no."),
+  date: OptionalDay("Bill date"),
+  due: OptionalDay("Due date"),
+});
+const InvoiceRow = z.object({
+  customer: z.string().trim().min(1).max(80).meta({ title: "Customer" }),
+  amount: Amount,
+  description: Note("Description"),
+  date: OptionalDay("Invoice date"),
+  due: OptionalDay("Due date"),
+});
+const rowsOf = <T extends z.ZodType>(row: T) =>
+  z.object({ rows: z.array(row).min(1).max(200).meta({ title: "Rows" }) });
+const BillRows = rowsOf(BillRow);
+const InvoiceRows = rowsOf(InvoiceRow);
+
+/** The people first, one per distinct name in the order met; each row's index into them. */
+function peopleOf(names: readonly string[], kind: "vendor" | "customer") {
+  const order: string[] = [];
+  const at = names.map((n) => {
+    const i = order.indexOf(n);
+    if (i >= 0) return i;
+    order.push(n);
+    return order.length - 1;
+  });
+  const drafts: SeedDraft[] = order.map((n) => ({
+    kind,
+    data: { DisplayName: n, CompanyName: n },
+  }));
+  return { drafts, at };
+}
+
+/** A row's dates: today and 30 days on, unless it gives them. */
+function rowDates(today: string, date?: string, due?: string) {
+  const txn = date ?? today;
+  return { TxnDate: txn, DueDate: due ?? addDays(txn, 30) };
+}
+
+const billRows: SeedScenario = {
+  name: "qbo.bill_rows",
+  title: "Your own bills",
+  description:
+    "Bills you type or paste, one a row: a new vendor for each vendor name, then its bills, each on the company's first expense account.",
+  params: asJson(BillRows),
+  build(params, { today }) {
+    const { rows } = BillRows.parse(params);
+    const people = peopleOf(
+      rows.map((r) => r.vendor),
+      "vendor",
+    );
+    const bills: SeedDraft[] = rows.map((r, i) => ({
+      kind: "bill",
+      data: {
+        VendorRef: { value: `@record:${(people.at[i] ?? 0) + 1}` },
+        ...rowDates(today, r.date, r.due),
+        ...(r.invoice ? { PrivateNote: `Vendor invoice ${r.invoice}` } : {}),
+        Line: [
+          {
+            Amount: Number(dec(r.amount).toFixed(2)),
+            ...(r.description ? { Description: r.description } : {}),
+            DetailType: "AccountBasedExpenseLineDetail",
+            AccountBasedExpenseLineDetail: { AccountRef: { value: "@expense" } },
+          },
+        ],
+      },
+    }));
+    return [...people.drafts, ...bills];
+  },
+};
+
+const invoiceRows: SeedScenario = {
+  name: "qbo.invoice_rows",
+  title: "Your own invoices",
+  description:
+    "Invoices you type or paste, one a row: a new customer for each customer name, then its invoices, each one line on the company's first item.",
+  params: asJson(InvoiceRows),
+  build(params, { today }) {
+    const { rows } = InvoiceRows.parse(params);
+    const people = peopleOf(
+      rows.map((r) => r.customer),
+      "customer",
+    );
+    const invoices: SeedDraft[] = rows.map((r, i) => ({
+      kind: "invoice",
+      data: {
+        CustomerRef: { value: `@record:${(people.at[i] ?? 0) + 1}` },
+        ...rowDates(today, r.date, r.due),
+        Line: [
+          {
+            Amount: Number(dec(r.amount).toFixed(2)),
+            ...(r.description ? { Description: r.description } : {}),
+            DetailType: "SalesItemLineDetail",
+            SalesItemLineDetail: {
+              ItemRef: { value: "@item" },
+              Qty: 1,
+              UnitPrice: Number(dec(r.amount).toFixed(2)),
+            },
+          },
+        ],
+      },
+    }));
+    return [...people.drafts, ...invoices];
+  },
+};
+
 // ── Putting records in, both lanes ──────────────────────────────────────────────────────────────
 
 /** What both lanes call QuickBooks with: the connector's `QboClient`, or the fake's own calls. */
@@ -507,7 +631,7 @@ export function qboVendorSeeder(connector: QboConnector): VendorSeeder {
 /** QuickBooks' driver without Lane A: simulated connections only. */
 export const qboSeedDriver: SeedDriver = {
   connector: "qbo",
-  scenarios: [apBills, arInvoices],
+  scenarios: [apBills, arInvoices, billRows, invoiceRows],
   kinds: QBO_SEED_KINDS,
   mark: qboMark,
   simulator,

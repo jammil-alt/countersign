@@ -147,6 +147,10 @@ const InterviewsScreen = lazy(() => import("./interviews/InterviewsScreen"));
 const OpsClientSandboxScreen = lazy(() =>
   import("./client/ClientSandbox").then((m) => ({ default: m.OpsClientSandboxScreen })),
 );
+// docs/test-data-plan.md: a sandbox client's test data, loaded when opened (staging only).
+const OpsClientTestDataScreen = lazy(() =>
+  import("./client/ClientTestData").then((m) => ({ default: m.OpsClientTestDataScreen })),
+);
 const OpsClientSandboxRunScreen = lazy(() =>
   import("./client/ClientSandbox").then((m) => ({ default: m.OpsClientSandboxRunScreen })),
 );
@@ -320,6 +324,15 @@ export const opsRoutes = (
         element={
           <Suspense fallback={<Loading />}>
             <OpsClientSandboxRunScreen />
+          </Suspense>
+        }
+      />
+      {/* docs/test-data-plan.md: Data's Test data, in a sandbox client on staging */}
+      <Route
+        path="clients/:clientId/test-data"
+        element={
+          <Suspense fallback={<Loading />}>
+            <OpsClientTestDataScreen />
           </Suspense>
         }
       />
