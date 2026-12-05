@@ -7,9 +7,11 @@ import type { RecordKind } from "../match/score";
 import type { CrmKeys } from "../schema";
 import {
   companyDomain,
+  normalizeAddress,
   normalizeCompany,
   normalizeCrmPhone,
   normalizeDeal,
+  normalizeDuns,
   normalizeEmail,
   normalizePerson,
   words,
@@ -26,6 +28,11 @@ export interface RecordFields {
   firstName?: unknown;
   lastName?: unknown;
   deal?: unknown;
+  /** A company's D-U-N-S number. */
+  duns?: unknown;
+  /** The street line of an address (number, street, unit), and its ZIP. */
+  street?: unknown;
+  zip?: unknown;
 }
 
 /** What a connector's mapper reads from one synced record. */
@@ -72,6 +79,10 @@ export function keysOf(fields: RecordFields): CrmKeys {
   if (phone) keys.phone = phone;
   const domain = companyDomain({ website: fields.website, email: fields.email });
   if (domain) keys.domain = domain;
+  const duns = normalizeDuns(fields.duns);
+  if (duns) keys.duns = duns;
+  const address = normalizeAddress(fields.street, fields.zip);
+  if (address) keys.address = address;
   const company = normalizeCompany(fields.company);
   if (company) keys.company = company;
   const name = normalizePerson(fields.name, { first: fields.firstName, last: fields.lastName });

@@ -758,4 +758,65 @@ describe.skipIf(!online)("matching rows to a client's synced CRM records", () =>
       expect(k?.embedding).toBeNull();
     });
   });
+
+  describe("a UCC filing's buyer, by D-U-N-S number and street address", () => {
+    it("finds an account by its D-U-N-S, by its address with the name, never by address alone", async () => {
+      const U = await insertSalesClient(t.db, "Equipment dealer");
+      await U.record("Accounts", "U1", {
+        Account_Name: "Smith & Aguirre Construction Co.",
+        Phone: "(575) 555-0100",
+        Billing_Street: "2475 Lakeside Drive",
+        Billing_City: "Las Cruces",
+        Billing_State: "NM",
+        Billing_Code: "88007",
+        DUNS_Number: "007399199",
+      });
+      await U.record("Accounts", "U2", {
+        Account_Name: "Eberle Materials, Inc.",
+        Billing_Street: "3315 North Victoria Road",
+        Billing_Code: "78537",
+      });
+      await U.record("Accounts", "U3", {
+        Account_Name: "Rio Grande Paving",
+        Billing_Street: "910 Main St",
+        Billing_Code: "79901",
+      });
+      const ucc: KeyMapping = {
+        company: "BUYCOMP1",
+        street: "BUYADR1",
+        zip: "BUYZIP",
+        phone: "BUYPHONE",
+        duns: "BUYDUNS",
+      };
+      const res = await matchRecords(ctx(U), {
+        rows: [
+          // Its D-U-N-S, and a phone the account doesn't have: the account, not ruled out.
+          { BUYCOMP1: "Smith & Aguirre Const Co", BUYDUNS: 7399199, BUYPHONE: 5755272500 },
+          // Its address and its name, short forms and all.
+          { BUYCOMP1: "Eberle Matl Inc", BUYADR1: "3315 N Victoria Rd", BUYZIP: 78537 },
+          // Another company at an account's address: never that account.
+          { BUYCOMP1: "Valley Dirt Works", BUYADR1: "910 Main Street", BUYZIP: "79901" },
+        ],
+        keys: ucc,
+        modules: ["Accounts"],
+      });
+      expect(res.rows[0]).toMatchObject({ decision: "matched", method: "key" });
+      expect(res.rows[0]?.record?.externalId).toBe("U1");
+      expect(res.rows[0]?.candidates[0]).toMatchObject({ key: "duns", vetoed: null });
+      expect(res.rows[1]).toMatchObject({ decision: "matched", method: "key" });
+      expect(res.rows[1]?.record?.externalId).toBe("U2");
+      expect(res.rows[1]?.candidates[0]?.key).toBe("address");
+      expect(res.rows[2]?.record?.externalId).not.toBe("U3");
+      expect(res.rows[2]?.decision).not.toBe("matched");
+      const [k] = await t.db
+        .select()
+        .from(crmRecordKey)
+        .where(and(eq(crmRecordKey.tenantId, U.tenantId), eq(crmRecordKey.externalId, "U1")));
+      expect(k).toMatchObject({
+        duns: "007399199",
+        address: "2475 lakeside dr 88007",
+        companyName: "smith and aguirre construction",
+      });
+    });
+  });
 });

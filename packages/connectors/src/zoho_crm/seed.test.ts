@@ -22,7 +22,7 @@ import {
   simulatedToken,
 } from "../seed";
 import { createZohoCrmConnector, ZOHO_CRM_CONNECTOR_ID, ZOHO_TOOLS } from "./index";
-import { zohoCrmSeedDriver } from "./seed";
+import { DEALER_CUSTOMERS, zohoCrmSeedDriver } from "./seed";
 import type { ZohoSyncPage } from "./sync";
 
 const TENANT = "0192f7a0-0000-7000-8000-0000000000aa";
@@ -381,5 +381,63 @@ describe("zoho_crm seed: the simulated Zoho (Lane B)", () => {
 describe("zoho_crm seed: no vendor lane", () => {
   it("leaves out Lane A, because nothing proves a connection is to Zoho's developer org", () => {
     expect(zohoCrmSeedDriver.vendor).toBeUndefined();
+  });
+});
+
+describe("zoho_crm seed: an equipment dealer's customers (UCC matching)", () => {
+  it("keeps names as written and marks the set in each record's description", () => {
+    const recs = records(build("zoho_crm.equipment_dealer"));
+    for (const r of recs) {
+      expect(hasSeedReference(r.data, r.reference)).toBe(true);
+      expect(String((r.data as { Description: string }).Description)).toContain(r.reference);
+    }
+    const names = recs
+      .filter((r) => r.kind === "Accounts")
+      .map((r) => (r.data as { Account_Name: string }).Account_Name);
+    expect(names).toContain("Smith & Aguirre Construction Co.");
+    expect(names.every((n) => !n.includes("MZ-SEED"))).toBe(true);
+  });
+
+  it("gives each customer only the keys it keeps, leads apart, deals on their accounts", () => {
+    const drafts = build("zoho_crm.equipment_dealer");
+    expect(build("zoho_crm.equipment_dealer")).toEqual(drafts);
+    const accounts = drafts.filter((d) => d.kind === "Accounts").map((d) => d.data);
+    const leads = drafts.filter((d) => d.kind === "Leads");
+    expect(accounts).toHaveLength(DEALER_CUSTOMERS.filter((c) => !c.leadOnly).length);
+    expect(leads).toHaveLength(DEALER_CUSTOMERS.filter((c) => c.leadOnly).length);
+    const eberle = accounts.find((a) => a.Account_Name === "Eberle Materials, Inc.");
+    expect(eberle).toMatchObject({ DUNS_Number: "556259042" });
+    expect(eberle?.Billing_Street).toMatch(/^PO Box \d+$/);
+    const ci = accounts.find((a) => a.Account_Name === "CI Construction Services");
+    expect(ci).toMatchObject({ Billing_Street: "3003 Boyd Drive", Billing_Code: "88220" });
+    expect(ci?.DUNS_Number).toBeUndefined();
+    expect(ci?.Phone).not.toBe("575-885-8838");
+    for (const d of drafts.filter((x) => x.kind === "Deals")) {
+      const data = d.data as { account: number; Stage: string };
+      expect(drafts[data.account - 1]?.kind).toBe("Accounts");
+      expect(["Closed Won", "Closed Lost"]).toContain(data.Stage);
+    }
+  });
+
+  it("reaches the sync with addresses, and the D-U-N-S field once the connection asks for it", async () => {
+    const z = await simulatedZoho();
+    await z.seedIn(records(build("zoho_crm.equipment_dealer", { count: 3 })));
+    const { records: synced } = await syncAll(z);
+    const smith = synced.find(
+      (r) =>
+        (r.payload as { Account_Name?: string }).Account_Name ===
+        "Smith & Aguirre Construction Co.",
+    );
+    expect(smith?.payload).toMatchObject({
+      Billing_Street: "2475 Lakeside Drive",
+      Billing_Code: "88007",
+      Phone: "575-527-2500",
+    });
+    const fields = await z.call("GET", "/settings/fields?module=Accounts");
+    expect(
+      (fields.json.fields as { api_name: string; custom_field: boolean }[]).find(
+        (f) => f.api_name === "DUNS_Number",
+      ),
+    ).toMatchObject({ custom_field: true });
   });
 });

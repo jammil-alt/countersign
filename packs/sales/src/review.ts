@@ -16,16 +16,18 @@ import { type Db, rawRecord, type Tx, withTenant } from "@countersign/db";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
+  normalizeAddress,
   normalizeCompany,
   normalizeCrmPhone,
   normalizeDeal,
+  normalizeDuns,
   normalizeEmail,
   normalizePerson,
   websiteDomain,
 } from "./keys/normalize";
 import { decideRow } from "./match/decide";
 import { MATCH_ROWS_MAX } from "./match/match";
-import { MATCH_THRESHOLD } from "./match/score";
+import { EXACT_KEYS, type ExactKey, MATCH_THRESHOLD } from "./match/score";
 import { SalesRefusal } from "./pack";
 import { type CrmMatchDecision, type CrmMatchMethod, crmMatch, crmRecordKey } from "./schema";
 import { keyRowsByIds, LOOKUP_MAX, type LookupRecord, lookupRecords } from "./store";
@@ -122,6 +124,8 @@ export const FOUND_WORDS = [
   "email",
   "phone",
   "website",
+  "duns",
+  "address",
   "alias",
   "name",
   "meaning",
@@ -138,7 +142,7 @@ interface StoredCandidate {
   values: Record<string, string>;
   score: number;
   foundBy: string[];
-  key: "email" | "phone" | "domain" | null;
+  key: ExactKey | null;
   vetoed: "email" | "phone" | null;
 }
 
@@ -150,7 +154,7 @@ const StoredCandidateSchema = z.object({
   values: z.record(z.string(), z.string()).catch({}),
   score: z.number().catch(0),
   foundBy: z.array(z.string()).catch([]),
-  key: z.enum(["email", "phone", "domain"]).nullable().catch(null),
+  key: z.enum(EXACT_KEYS).nullable().catch(null),
   vetoed: z.enum(["email", "phone"]).nullable().catch(null),
 });
 
@@ -168,6 +172,8 @@ function candidateFound(c: Pick<StoredCandidate, "key" | "foundBy">): FoundWord 
   if (c.key === "email") return "email";
   if (c.key === "phone") return "phone";
   if (c.key === "domain") return "website";
+  if (c.key === "duns") return "duns";
+  if (c.key === "address") return "address";
   if (c.foundBy.includes("alias")) return "alias";
   if (c.foundBy.includes("text")) return "name";
   if (c.foundBy.includes("meaning")) return "meaning";
@@ -229,12 +235,33 @@ const COMPARED: readonly {
     same: (a, b) => (websiteDomain(a) ?? a) === (websiteDomain(b) ?? b),
   },
   {
+    field: "duns",
+    sheet: (s) => s.duns,
+    record: (r) => r.duns,
+    same: (a, b) => (normalizeDuns(a) ?? a) === (normalizeDuns(b) ?? b),
+  },
+  {
+    field: "address",
+    sheet: (s) => [s.street, s.zip].filter(Boolean).join(" ") || undefined,
+    record: (r) => [r.address, r.zip].filter(Boolean).join(" ") || undefined,
+    // The street line and ZIP each side has, read as one key; either unreadable, as written.
+    same: (a, b) => (addressOf(a) ?? a) === (addressOf(b) ?? b),
+  },
+  {
     field: "deal",
     sheet: (s) => s.deal,
     record: (r) => r.deal,
     same: (a, b) => normalizeDeal(a) === normalizeDeal(b),
   },
 ];
+
+/** "2475 Lakeside Dr, Las Cruces, NM 88007": the street line before the first comma, the ZIP last. */
+function addressOf(text: string): string | null {
+  const zip = /(\d{5})(?:-\d{4})?\s*$/.exec(text)?.[1];
+  return zip
+    ? normalizeAddress(text.split(",")[0]?.replace(/\s*\d{5}(?:-\d{4})?\s*$/, ""), zip)
+    : null;
+}
 
 export interface ComparedField {
   field: string;

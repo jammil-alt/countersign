@@ -22,9 +22,38 @@ export type ZohoSyncedModule = (typeof ZOHO_SYNCED_MODULES)[number];
 // UNCHECKED (NOTES.md): the field API names of a standard org; a field an org renamed or removed
 // comes back absent, not as an error.
 export const ZOHO_SYNC_FIELDS: Record<ZohoSyncedModule, readonly string[]> = {
-  Leads: ["First_Name", "Last_Name", "Company", "Email", "Phone", "Lead_Status", "Lead_Source"],
-  Contacts: ["First_Name", "Last_Name", "Email", "Phone", "Account_Name", "Title"],
-  Accounts: ["Account_Name", "Phone", "Website", "Account_Type", "Industry"],
+  Leads: [
+    "First_Name",
+    "Last_Name",
+    "Company",
+    "Email",
+    "Phone",
+    "Lead_Status",
+    "Lead_Source",
+    "Street",
+    "Zip_Code",
+  ],
+  Contacts: [
+    "First_Name",
+    "Last_Name",
+    "Email",
+    "Phone",
+    "Account_Name",
+    "Title",
+    "Mailing_Street",
+    "Mailing_Zip",
+  ],
+  Accounts: [
+    "Account_Name",
+    "Phone",
+    "Website",
+    "Account_Type",
+    "Industry",
+    "Billing_Street",
+    "Billing_City",
+    "Billing_State",
+    "Billing_Code",
+  ],
   Deals: ["Deal_Name", "Stage", "Amount", "Closing_Date", "Account_Name", "Contact_Name"],
 };
 const TIME_FIELDS = ["Owner", "Created_Time", "Modified_Time"] as const;

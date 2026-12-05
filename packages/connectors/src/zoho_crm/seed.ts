@@ -50,6 +50,12 @@ export const ZohoAccountData = z.strictObject({
   Website: Text.optional(),
   Account_Type: Text.optional(),
   Industry: Text.optional(),
+  Billing_Street: Text.optional(),
+  Billing_City: Text.optional(),
+  Billing_State: Text.optional(),
+  Billing_Code: Text.optional(),
+  /** A custom field, as an org that keeps D-U-N-S numbers adds it (packs/sales keys/zoho.ts). */
+  DUNS_Number: Text.optional(),
   Description: z.string().max(32_000).optional(),
 });
 
@@ -60,6 +66,8 @@ export const ZohoContactData = z.strictObject({
   Email: Text.optional(),
   Phone: Text.optional(),
   Title: Text.optional(),
+  Mailing_Street: Text.optional(),
+  Mailing_Zip: Text.optional(),
   Description: z.string().max(32_000).optional(),
   account: Place.optional(),
 });
@@ -73,6 +81,8 @@ export const ZohoLeadData = z.strictObject({
   Phone: Text.optional(),
   Lead_Status: Text.optional(),
   Lead_Source: Text.optional(),
+  Street: Text.optional(),
+  Zip_Code: Text.optional(),
   Description: z.string().max(32_000).optional(),
 });
 
@@ -121,9 +131,14 @@ const schemaOf = (kind: string): z.ZodType<JsonObject> => {
 // so a reference there would not reach an agent reading the synced copy. Searching Zoho by word
 // or by `Account_Name:starts_with` finds it either way. Names then read "Alder Homes MZ-SEED-…",
 // which a person sees at once; matching on a name sees the suffix, as a real duplicate would.
+// A record whose draft sets a Description is marked there instead, its names left as written: a
+// scenario that tests matching on names (the equipment dealer's) sets one, since a suffix on every
+// name would stand between the names an agent compares. Cleanup reads the simulator's copy, which
+// keeps the Description, so the set's records are still found and taken out.
 function mark(draft: SeedDraft, reference: string): JsonObject {
   const data = schemaOf(draft.kind).parse(draft.data) as Record<string, unknown>;
   const tag = (name: string) => ({ [name]: `${String(data[name])} ${reference}` });
+  if (typeof data.Description === "string") return { ...data, ...tag("Description") } as JsonObject;
   switch (draft.kind) {
     case "Accounts":
       return { ...data, ...tag("Account_Name") } as JsonObject;
@@ -289,6 +304,450 @@ const leads: SeedScenario = {
         } satisfies LeadData as JsonObject,
       };
     });
+  },
+};
+
+/**
+ * An equipment dealer's customers (owner, 2026-12-04: the UCC participation agent): each as the
+ * dealer's Zoho has it, with what a UCC filing for it shares. `has` says which keys the account
+ * carries, so a test file of filings can be made for every way a match is found or missed.
+ */
+export interface DealerCustomer {
+  /** As the account is named in Zoho. */
+  name: string;
+  /** As a UCC filing prints the buyer (the lender's short forms). */
+  filed: string;
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+  phone: string;
+  duns: string;
+  exec: { first: string; last: string; title: string };
+  /** The keys the Zoho account holds: what a filing can be matched on. */
+  has: readonly ("duns" | "phone" | "address" | "exec")[];
+  /** Kept as a lead only, never an account. */
+  leadOnly?: boolean;
+  /** The dealer's last deal for it: won (one of its makes), lost (to another make), or none. */
+  deal: "won" | "lost" | "none";
+}
+
+// DECISION: 24 made-up Texas and New Mexico contractors, fixed (not drawn from the random), so a
+// test file of UCC filings can be written against them; each tests one way a filing meets the CRM.
+export const DEALER_CUSTOMERS: readonly DealerCustomer[] = [
+  {
+    name: "Smith & Aguirre Construction Co.",
+    filed: "Smith & Aguirre Const Co",
+    street: "2475 Lakeside Drive",
+    city: "Las Cruces",
+    state: "NM",
+    zip: "88007",
+    phone: "575-527-2500",
+    duns: "007399199",
+    exec: { first: "Greg", last: "Aguirre", title: "President" },
+    has: ["duns", "phone", "address", "exec"],
+    deal: "won",
+  },
+  {
+    name: "Eberle Materials, Inc.",
+    filed: "Eberle Matl Inc",
+    street: "3315 North Victoria Road",
+    city: "Donna",
+    state: "TX",
+    zip: "78537",
+    phone: "956-461-3478",
+    duns: "556259042",
+    exec: { first: "Jason", last: "Eberle", title: "Owner" },
+    has: ["duns"],
+    deal: "lost",
+  },
+  {
+    name: "Williams Brothers Construction",
+    filed: "Williams Bros Const Co",
+    street: "3800 Milam Street",
+    city: "Houston",
+    state: "TX",
+    zip: "77006",
+    phone: "713-522-9821",
+    duns: "004862264",
+    exec: { first: "James", last: "Pitcock", title: "Chairman" },
+    has: ["phone"],
+    deal: "lost",
+  },
+  {
+    name: "CI Construction Services",
+    filed: "C I Const Svc Inc",
+    street: "3003 Boyd Drive",
+    city: "Carlsbad",
+    state: "NM",
+    zip: "88220",
+    phone: "575-885-8838",
+    duns: "131221611",
+    exec: { first: "Ernest", last: "Carlson", title: "Vice President" },
+    has: ["address"],
+    deal: "none",
+  },
+  {
+    name: "Whiz-Q, Inc.",
+    filed: "WHIZ Q Inc",
+    street: "4501 East Loop 820 South",
+    city: "Fort Worth",
+    state: "TX",
+    zip: "76119",
+    phone: "817-429-0822",
+    duns: "064237225",
+    exec: { first: "Michael", last: "Whisenand", title: "President" },
+    has: ["address", "phone"],
+    deal: "won",
+  },
+  {
+    name: "Brazos Valley Excavating LLC",
+    filed: "Brazos Vly Excav LLC",
+    street: "1180 FM 1179",
+    city: "Bryan",
+    state: "TX",
+    zip: "77808",
+    phone: "979-776-4410",
+    duns: "081553207",
+    exec: { first: "Dale", last: "Kowalski", title: "Owner" },
+    has: ["duns", "address"],
+    deal: "lost",
+  },
+  {
+    name: "Hill Country Site Works",
+    filed: "Hill Cntry Site Wks LLC",
+    street: "905 Ranch Road 12",
+    city: "Wimberley",
+    state: "TX",
+    zip: "78676",
+    phone: "512-847-3021",
+    duns: "117420958",
+    exec: { first: "Laura", last: "Benavides", title: "CEO" },
+    has: ["exec"],
+    deal: "none",
+  },
+  {
+    name: "Gulf Coast Utility Contractors",
+    filed: "Gulf Coast Util Contrs Inc",
+    street: "14420 Hempstead Road",
+    city: "Houston",
+    state: "TX",
+    zip: "77040",
+    phone: "713-939-5520",
+    duns: "032118764",
+    exec: { first: "Ray", last: "Thibodeaux", title: "President" },
+    has: ["phone", "exec"],
+    deal: "lost",
+  },
+  {
+    name: "Permian Oilfield Services",
+    filed: "Permian Oilfld Svc LLC",
+    street: "2201 West County Road 120",
+    city: "Midland",
+    state: "TX",
+    zip: "79706",
+    phone: "432-561-8800",
+    duns: "079845312",
+    exec: { first: "Cody", last: "Hendricks", title: "Operations Manager" },
+    has: ["duns", "phone"],
+    deal: "won",
+  },
+  {
+    name: "Lone Star Aggregates",
+    filed: "Lone Star Aggregates Ltd",
+    street: "8800 Interstate 35 North",
+    city: "New Braunfels",
+    state: "TX",
+    zip: "78130",
+    phone: "830-625-1170",
+    duns: "026671043",
+    exec: { first: "Pete", last: "Salinas", title: "General Manager" },
+    has: ["address"],
+    deal: "lost",
+  },
+  {
+    name: "Panhandle Dirt Movers",
+    filed: "Panhandle Dirt Movers Inc",
+    street: "6100 Amarillo Blvd East",
+    city: "Amarillo",
+    state: "TX",
+    zip: "79107",
+    phone: "806-383-2210",
+    duns: "092214567",
+    exec: { first: "Travis", last: "Odom", title: "Owner" },
+    has: ["phone"],
+    deal: "none",
+  },
+  {
+    name: "Rio Grande Paving Co.",
+    filed: "Rio Grande Paving Co",
+    street: "910 Main Street",
+    city: "El Paso",
+    state: "TX",
+    zip: "79901",
+    phone: "915-532-6650",
+    duns: "008834215",
+    exec: { first: "Ana", last: "Morales", title: "Vice President" },
+    has: ["duns", "address", "phone"],
+    deal: "won",
+  },
+  {
+    name: "East Texas Land Clearing",
+    filed: "E Tex Land Clearing",
+    street: "2715 Judson Road",
+    city: "Longview",
+    state: "TX",
+    zip: "75605",
+    phone: "903-758-4421",
+    duns: "114560882",
+    exec: { first: "Bobby", last: "Crane", title: "Owner" },
+    has: ["exec"],
+    deal: "lost",
+  },
+  {
+    name: "Alamo City Demolition",
+    filed: "Alamo City Demo Inc",
+    street: "4220 Roland Avenue",
+    city: "San Antonio",
+    state: "TX",
+    zip: "78222",
+    phone: "210-333-7810",
+    duns: "019926335",
+    exec: { first: "Victor", last: "Garza", title: "President" },
+    has: ["phone", "address"],
+    deal: "none",
+  },
+  {
+    name: "North Texas Pipeline Inc.",
+    filed: "N Texas Pipeline Inc",
+    street: "1650 West Crosby Road",
+    city: "Carrollton",
+    state: "TX",
+    zip: "75006",
+    phone: "972-242-6120",
+    duns: "047712390",
+    exec: { first: "Scott", last: "Brennan", title: "President" },
+    has: ["duns"],
+    deal: "lost",
+  },
+  {
+    name: "Coastal Bend Marine Construction",
+    filed: "Coastal Bend Marine Const",
+    street: "502 Navigation Boulevard",
+    city: "Corpus Christi",
+    state: "TX",
+    zip: "78408",
+    phone: "361-882-0145",
+    duns: "060127784",
+    exec: { first: "Lupe", last: "Treviño", title: "Owner" },
+    has: ["address"],
+    deal: "won",
+  },
+  {
+    name: "Caprock Ag Services",
+    filed: "Caprock Ag Svc",
+    street: "4410 East Slaton Highway",
+    city: "Lubbock",
+    state: "TX",
+    zip: "79404",
+    phone: "806-745-3302",
+    duns: "087365120",
+    exec: { first: "Wes", last: "Holloway", title: "Owner" },
+    has: ["phone"],
+    deal: "lost",
+  },
+  {
+    name: "Round Rock Grading & Paving",
+    filed: "Round Rock Grading & Paving",
+    street: "1201 South Interstate 35",
+    city: "Round Rock",
+    state: "TX",
+    zip: "78664",
+    phone: "512-255-8840",
+    duns: "103348761",
+    exec: { first: "Megan", last: "Ortiz", title: "CFO" },
+    has: ["address", "exec"],
+    deal: "none",
+  },
+  {
+    name: "Big Thicket Timber",
+    filed: "Big Thicket Timber Co",
+    street: "350 Highway 69 North",
+    city: "Lufkin",
+    state: "TX",
+    zip: "75904",
+    phone: "936-634-7720",
+    duns: "070091654",
+    exec: { first: "Earl", last: "Mathis", title: "Owner" },
+    has: ["duns", "phone", "address"],
+    deal: "lost",
+  },
+  {
+    name: "Sandia Earthworks",
+    filed: "Sandia Earthworks LLC",
+    street: "7801 Broadway Boulevard SE",
+    city: "Albuquerque",
+    state: "NM",
+    zip: "87105",
+    phone: "505-877-3390",
+    duns: "121987543",
+    exec: { first: "Rosa", last: "Chavez", title: "President" },
+    has: ["phone"],
+    deal: "won",
+  },
+  // The same name as an account in another city: a filing for it must go to a person.
+  {
+    name: "Smith & Aguirre Construction Co.",
+    filed: "Smith & Aguirre Const Co",
+    street: "88 Pecos Street",
+    city: "Pecos",
+    state: "TX",
+    zip: "79772",
+    phone: "432-445-1200",
+    duns: "145872210",
+    exec: { first: "Luis", last: "Aguirre", title: "Owner" },
+    has: [],
+    deal: "none",
+  },
+  // Leads only: no account, contact or deal.
+  {
+    name: "Mesquite Ridge Ranch",
+    filed: "Mesquite Ridge Ranch",
+    street: "12500 FM 2222",
+    city: "Austin",
+    state: "TX",
+    zip: "78730",
+    phone: "512-266-1180",
+    duns: "151190087",
+    exec: { first: "Tom", last: "Kearney", title: "Owner" },
+    has: ["phone", "address"],
+    leadOnly: true,
+    deal: "none",
+  },
+  {
+    name: "Big Spring Hauling",
+    filed: "Big Spring Hauling Inc",
+    street: "1500 East 3rd Street",
+    city: "Big Spring",
+    state: "TX",
+    zip: "79720",
+    phone: "432-263-4410",
+    duns: "160044321",
+    exec: { first: "Dana", last: "Pruitt", title: "Owner" },
+    has: ["phone"],
+    leadOnly: true,
+    deal: "none",
+  },
+  {
+    name: "Trinity River Concrete",
+    filed: "Trinity Riv Concrete",
+    street: "2930 Singleton Boulevard",
+    city: "Dallas",
+    state: "TX",
+    zip: "75212",
+    phone: "214-631-5590",
+    duns: "171123908",
+    exec: { first: "Andre", last: "Wallace", title: "President" },
+    has: ["address"],
+    leadOnly: true,
+    deal: "none",
+  },
+];
+
+/** The dealer's makes, and the makes it loses to. */
+const DEALER_MAKES = [
+  { make: "Volvo", model: "EC220E", what: "excavator" },
+  { make: "Volvo", model: "L90H", what: "wheel loader" },
+  { make: "Volvo", model: "A30G", what: "articulated hauler" },
+  { make: "Hamm", model: "HD+120i", what: "asphalt roller" },
+] as const;
+const OTHER_MAKES = ["CAT", "Deere", "Komatsu", "Kubota", "Case"] as const;
+
+const equipmentDealer: SeedScenario = {
+  name: "zoho_crm.equipment_dealer",
+  title: "An equipment dealer's customers, executives and deals",
+  description:
+    "Texas and New Mexico contractors as an equipment dealer's Zoho has them: accounts with addresses, phones and D-U-N-S numbers (only some of each), their executives as contacts, a won or lost equipment deal closed 3 to 12 weeks ago, and three companies kept as leads only. Names are as the CRM writes them, for matching UCC filings against.",
+  params: z.object({
+    count: z.number().int().min(1).max(DEALER_CUSTOMERS.length).default(DEALER_CUSTOMERS.length),
+    seed: z.number().int().default(1),
+  }) as unknown as z.ZodType<JsonObject>,
+  build(params, ctx) {
+    const drafts: SeedDraft[] = [];
+    const note = "Seeded for the UCC participation tests.";
+    for (const c of DEALER_CUSTOMERS.slice(0, Number(params.count))) {
+      const keeps = (k: DealerCustomer["has"][number]) => c.has.includes(k);
+      if (c.leadOnly) {
+        drafts.push({
+          kind: "Leads",
+          data: {
+            First_Name: c.exec.first,
+            Last_Name: c.exec.last,
+            Company: c.name,
+            ...(keeps("phone") ? { Phone: c.phone } : {}),
+            ...(keeps("address") ? { Street: c.street, Zip_Code: c.zip } : {}),
+            Lead_Status: pick(ctx.random, LEAD_STATUS),
+            Lead_Source: pick(ctx.random, ["Trade Show", "Referral", "Cold Call"]),
+            Description: note,
+          } satisfies LeadData as JsonObject,
+        });
+        continue;
+      }
+      // A key the account doesn't keep is left out, or, for a phone, another of its numbers.
+      drafts.push({
+        kind: "Accounts",
+        data: {
+          Account_Name: c.name,
+          Phone: keeps("phone")
+            ? c.phone
+            : `${c.phone.slice(0, 8)}${between(ctx.random, 1000, 9999)}`,
+          Account_Type: "Customer",
+          Industry: "Construction",
+          Billing_Street: keeps("address") ? c.street : `PO Box ${between(ctx.random, 100, 9999)}`,
+          Billing_City: c.city,
+          Billing_State: c.state,
+          Billing_Code: c.zip,
+          ...(keeps("duns") ? { DUNS_Number: c.duns } : {}),
+          Description: note,
+        } satisfies AccountData as JsonObject,
+      });
+      const account = drafts.length;
+      drafts.push({
+        kind: "Contacts",
+        data: {
+          First_Name: c.exec.first,
+          // An executive the account doesn't keep is someone else at the company.
+          Last_Name: keeps("exec") ? c.exec.last : pick(ctx.random, LAST),
+          Title: c.exec.title,
+          Phone: c.phone,
+          Description: note,
+          account,
+        } satisfies ContactData as JsonObject,
+      });
+      const contact = drafts.length;
+      if (c.deal === "none") continue;
+      const unit = pick(ctx.random, DEALER_MAKES);
+      const lostTo = pick(ctx.random, OTHER_MAKES);
+      drafts.push({
+        kind: "Deals",
+        data: {
+          Deal_Name: `${c.name} - ${unit.make} ${unit.model} ${unit.what}`,
+          Stage: c.deal === "won" ? "Closed Won" : "Closed Lost",
+          Amount: amountOf(between(ctx.random, 85_000, 420_000), 0),
+          Closing_Date: dayAfter(ctx.today, -between(ctx.random, 21, 84)),
+          Pipeline: "Standard (Standard)",
+          Type: pick(ctx.random, ["New Business", "Existing Business"]),
+          Probability: c.deal === "won" ? 100 : 0,
+          Description:
+            c.deal === "won"
+              ? `${note} Sold a ${unit.make} ${unit.model}.`
+              : `${note} Quoted a ${unit.make} ${unit.model}; lost to ${lostTo}.`,
+          account,
+          contact,
+        } satisfies DealData as JsonObject,
+      });
+    }
+    return drafts;
   },
 };
 
@@ -468,10 +927,16 @@ function criteriaMatcher(criteria: string): (r: Rec) => boolean {
 const hasWord = (r: Rec, word: string) =>
   Object.values(r).some((v) => shown(v).toLowerCase().includes(word.toLowerCase()));
 
+/** The simulated org's own fields, beyond the standard ones the sync reads. */
+const CUSTOM_FIELDS: Partial<Record<ZohoSyncedModule, readonly string[]>> = {
+  Accounts: ["DUNS_Number"],
+};
+
 function fieldList(module: ZohoSyncedModule) {
   const picklist: Record<string, string[]> = { Stage: [...STAGES], Lead_Status: LEAD_STATUS };
+  const custom = CUSTOM_FIELDS[module] ?? [];
   return {
-    fields: ZOHO_SYNC_FIELDS[module].map((api_name) => ({
+    fields: [...ZOHO_SYNC_FIELDS[module], ...custom].map((api_name) => ({
       api_name,
       field_label: api_name.replace(/_/g, " "),
       display_label: api_name.replace(/_/g, " "),
@@ -484,7 +949,7 @@ function fieldList(module: ZohoSyncedModule) {
             : api_name === "Closing_Date"
               ? "date"
               : "text",
-      custom_field: false,
+      custom_field: custom.includes(api_name),
       read_only: false,
       field_read_only: false,
       system_mandatory: api_name === MANDATORY[module],
@@ -781,7 +1246,7 @@ const simulator: Simulator = {
 /** Zoho CRM's seed driver: simulated connections only (see the top of this file for why). */
 export const zohoCrmSeedDriver: SeedDriver = {
   connector: ZOHO_CRM_CONNECTOR_ID,
-  scenarios: [dealsPipeline, leads],
+  scenarios: [dealsPipeline, leads, equipmentDealer],
   kinds: ZOHO_SEED_KINDS,
   mark,
   simulator,
