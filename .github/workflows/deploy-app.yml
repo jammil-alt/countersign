@@ -73,6 +73,9 @@ jobs:
       # §1.243: the security officer, who alone unlocks a lockdown (sign-in emails, comma-separated).
       SECURITY_OFFICER_EMAILS: ${{ secrets.SECURITY_OFFICER_EMAILS }}
       STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+      # The staging to production link (docs/environment-link-plan.md): one shared key, a
+      # repository secret, copied to both Workers; unset, the link is off.
+      ENV_LINK_KEY: ${{ secrets.ENV_LINK_KEY }}
       STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
       # The code service's own Twilio subaccount (plan §1.26), not the clients' messaging account.
       MFA_TWILIO_ACCOUNT_SID: ${{ secrets.MFA_TWILIO_ACCOUNT_SID }}
@@ -336,7 +339,7 @@ jobs:
           if [ -n "${GEMINI_API_KEY:-}" ]; then put GEMINI_API_KEY "$GEMINI_API_KEY"; fi
           for name in TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_VERIFY_API_KEY_SID TWILIO_VERIFY_API_KEY_SECRET \
             ELEVENLABS_API_KEY ELEVENLABS_WEBHOOK_SECRET \
-            RESEND_API_KEY RESEND_WEBHOOK_SECRET STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET \
+            RESEND_API_KEY RESEND_WEBHOOK_SECRET STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET ENV_LINK_KEY \
             ZOHO_CLIENT_ID ZOHO_CLIENT_SECRET PODIO_CLIENT_ID PODIO_CLIENT_SECRET \
             GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET QBO_CLIENT_ID QBO_CLIENT_SECRET QBO_WEBHOOK_VERIFIER \
             OUTLOOK_CLIENT_ID OUTLOOK_CLIENT_SECRET RAMP_CLIENT_ID RAMP_CLIENT_SECRET \
