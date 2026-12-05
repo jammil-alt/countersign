@@ -10,7 +10,7 @@ runs agents for client businesses from a **back office** that reaches into every
 customized (data, settings, drag-and-drop step workflows) and versioned per client, with lineage so template
 updates can be merged in and client improvements promoted back. Agents do the work and update the
 client's tools (QuickBooks Online and Gmail) within each connection's permissions. Each client gets a
-**portal** for reports, runs, approvals, requests and connections (clients sign in to their own tools); clients never edit agents (they may rename an area owner). Use cases
+**portal** for reports, runs, approvals, requests and connections (clients sign in to their own tools); clients never change how an agent is built (they may rename an area owner, adjust its light settings and, as a client admin, publish a draft once a test of it passed, in the portal's Sandbox). Use cases
 are built only from platform parts. The data they share is organised by **business area** (purchasing,
 sales, receivables), each a pack used by many agents through its tools; agents never map to tables
 (ARCHITECTURE §12.0, v0.15). The **Purchasing area** (the Materials pack: master list, cross-vendor
@@ -194,6 +194,10 @@ pnpm format           # Biome (pinned to Plenary Labs' version; it leaves Markdo
     agent, sees only what the portal shows, writes only internal records for the person asking, and
     never loosens a rule. Clients may rename their area owners and talk to them; an owner in chat
     keeps Sloan's rules for its own area (§10.15, v0.19). Contract tests enforce these.
+    In the portal's Sandbox a client admin publishes a draft the operator made, only once a test
+    run of that exact version passed; clients change only light settings (approvers, logins,
+    recipients, wording, schedules, limits), never steps, and never loosen an approval
+    (`docs/plan.md` §1.259).
 12. **Email stays narrow.** Gmail sync stores only messages matching the connection's query (headers,
     snippet, attachments); bodies are fetched on demand; email text reaches models only in tool results.
 13. **Access is explicit and secrets stay apart.** An agent reaches a connection only through its binding,
