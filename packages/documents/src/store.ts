@@ -126,6 +126,7 @@ export async function storeDocument(
         filename: row.filename,
         mimeType: row.mimeType,
         sha256: row.sha256,
+        ...senderOf(row.meta),
       },
     });
     return { document: row, created: true, event: received };
@@ -174,6 +175,7 @@ async function promoteTestCopy(
       filename: doc.filename,
       mimeType: doc.mimeType,
       sha256: doc.sha256,
+      ...senderOf(doc.meta),
     },
   });
   const [read] = await tx
@@ -201,4 +203,14 @@ async function promoteTestCopy(
   }
   // `created: false`: it is read already, so the caller doesn't read it again.
   return { document: doc, created: false, event: received };
+}
+
+/**
+ * A forwarded email's proven sender, as the document's meta keeps it (`email.authenticatedAs`), for
+ * `document.received`'s `from`; nothing for an upload or an unproven sender.
+ */
+export function senderOf(meta: unknown): { from?: string } {
+  const email = (meta as { email?: { authenticatedAs?: unknown } } | null)?.email;
+  const from = email?.authenticatedAs;
+  return typeof from === "string" && from.length > 0 ? { from } : {};
 }
