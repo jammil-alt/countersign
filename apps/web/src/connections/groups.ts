@@ -45,6 +45,7 @@ const GROUP_OF: Record<string, ConnectorGroup> = {
   gcal: "other",
   upload: "files",
   hubspot: "sales",
+  apollo: "sales",
   zoho_crm: "sales",
   podio: "sales",
   linkedin: "sales",
