@@ -612,6 +612,15 @@ Sales matching for UCC filings (Jammil, 2026-12-04; D-U-N-S and address keys, mi
   Contacts, Accounts, Deals, notes and tasks only [code, decision].
 - [ ] Write table makes one sheet per file; the UCC report wants tabs [code].
 
+Lead research agent (Jammil, 2026-12-05; web first, then Apollo):
+- [ ] An Apollo connector (`apollo`): people search (0 credits), company search, people
+  enrichment without phones (1 credit), job postings; later contacts and add to a sequence. The
+  client's own master API key in the vault; a seed driver; named in compliance [code, owner].
+- [ ] Cold outreach: agent email to an outside contact needs recorded consent
+  (`packages/core/src/reach/rules.ts`), so the agent drafts and a person sends; decide whether a
+  lawful basis for B2B email (or sending through the client's Apollo sequence) changes that [decision].
+- [ ] Web research on production (`MARKETING_RESEARCH`), on for staging only [owner].
+
 ### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
 
 Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
