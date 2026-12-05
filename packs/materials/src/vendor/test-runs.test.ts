@@ -129,6 +129,22 @@ describe.skipIf(!online)("Save to records tools in a test run", () => {
     expect(after.length).toBe(before.length);
   });
 
+  it("catalog.create_item says so when the item already exists by its key details (2026-12-03)", async () => {
+    type Out = { created: boolean; note: string; item: { name: string } };
+    const first = (await catalogCreateItem.run({ description: "CHERRY 4/4 FAS" }, live())) as Out;
+    expect(first).toMatchObject({ created: true, note: `Added ${first.item.name} to the catalog` });
+    // Other words, the same key details: that item, and the note never says it was added.
+    const again = (await catalogCreateItem.run(
+      { description: "4/4 cherry FAS lumber" },
+      live(),
+    )) as Out;
+    expect(again.created).toBe(false);
+    expect(again.item.name).toBe(first.item.name);
+    expect(again.note).toBe(
+      `Not added: ${first.item.name} already has the same key details, so this is that item. To keep it separate, the description must state what tells it apart.`,
+    );
+  });
+
   type Made = { item: { category: string; name: string } };
   it("catalog.create_item answers the charge item for a charge's kind, from the fixed list (owner, 2026-12-02)", async () => {
     const made: [string, string][] = [];

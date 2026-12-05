@@ -367,6 +367,17 @@ Next:
     persona inbox (#931) [code].
   - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
     how long a branch holds staging during a scenario test [decision].
+  - [ ] Glue is keyed by kind and type only, so a cross-link PVA and a plain PVA (Gorilla) are one
+    master item; decide whether cross-link (or Type I/II) is its own type (`catalog/parsers.ts`
+    `FINISH_TYPE`; 2026-12-03 edge-case round) [decision].
+  - [ ] A substitute the requester okays ("any wood glue is fine") isn't put in the RFQ, and a
+    vendor's substitute is only words on its offer (`vendorNote`), never priced or in a total
+    (2026-12-03) [agent, decision].
+  - [ ] A vendor email the requester gives ("ask Pecan Grove, hank@...") isn't saved to the
+    directory, so that vendor can't be emailed and the run asks again; decide whether the agent
+    may add the contact and on what consent (2026-12-03, scenario A) [code, decision].
+  - [ ] A vendor the requester named but nobody can be emailed at still gets a drafted RFQ, and
+    its reach-out fails with "settings don't fit (to.role)" instead of saying why [code].
 
 - [ ] **Test data seeding: what is left** [code, check] (`docs/test-data-plan.md`, §9.1; built
   #1019 to #1025). Each simulator checked against its real vendor, Lane A where a vendor sandbox
