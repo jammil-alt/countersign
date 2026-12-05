@@ -855,6 +855,13 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Build every CRM key when the Sales area is switched on** (2026-12-05, #1053): today the
+  first match after it does the work; only matters for a large CRM.
+- **Count a nested for each's inner lists in the step budget** (2026-12-05, #1053): each loop
+  is checked alone today.
+- **One Zoho catch-up per client at a time** (2026-12-05, #1053): a for each's first wave of
+  matches each starts its own catch-up (10 at once took about 7 minutes on a 1,700-record
+  Sandbox); a pass under way could make the others wait or skip.
 - **A D-U-N-S field named by the client** (2026-12-04, UCC matching): a setting for the Zoho
   field holding it, rather than a fixed list of API names, if a client names it otherwise.
 - **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
