@@ -340,4 +340,6 @@ export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
 export const CRM_RECORDS_MATCHER: ProfileMatcher<CrmMatchContext> = {
   profile: CRM_RECORDS_PROFILE,
   store: crmRecordsStore,
+  // The run catches Zoho's sync up first, as for the area's tools (`ZOHO_FEED`).
+  feed: ZOHO_CONNECTOR,
 };

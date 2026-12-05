@@ -473,6 +473,8 @@ export async function matchWithProfile(input: {
 export interface ProfileMatcher<Ctx> {
   profile: MatchProfile;
   store(ctx: Ctx): ProfileStore;
+  /** The connector whose synced records the store reads, brought up to date before a match. */
+  feed?: string;
 }
 
 /** A Match step's run, as the executor asks for it. */
