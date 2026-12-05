@@ -855,6 +855,9 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
+  step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
+  the MCP or agent_edit only; a builder field would let the operator see and change them.
 - **Build every CRM key when the Sales area is switched on** (2026-12-05, #1053): today the
   first match after it does the work; only matters for a large CRM.
 - **Count a nested for each's inner lists in the step budget** (2026-12-05, #1053): each loop
