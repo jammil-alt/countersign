@@ -681,6 +681,9 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
 
 ## 11. Builder, SOP and assurance
 
+- Go-live testing (`docs/agent-testing.md`, 2026-12-02): write the first agent's test pack and
+  run it, then set the bars (90% of should cases, three rounds) from what it shows [check]; a
+  Sandbox data kit per area with its traps, starting with Purchasing [code].
 - G6 `manual.read` for every agent (new fixtures with a key) [code]; G7 governance in the other
   model calls (the owner's review, confer, path choice, chat, the Builder) [code]; G8 a run-level
   pin of the governance versions, with the guardrails as seeded rows [code, migration]; G9 the
