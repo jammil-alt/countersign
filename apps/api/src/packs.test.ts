@@ -45,6 +45,7 @@ import {
   OPERATOR,
   user,
 } from "./api.test-helper";
+import { matchFeed } from "./packs";
 import { PURCHASING_LINES_QUESTION, PURCHASING_TEST_BUNDLE } from "./purchasing.test-helper";
 import { executeRun } from "./runs/execute";
 import type { RunParams } from "./runs/instances";
@@ -593,5 +594,12 @@ describe.skipIf(!h)("packs on the platform", () => {
       .from(tenantPack)
       .where(eq(tenantPack.tenantId, H.C.tenantId));
     expect(rows).toEqual([]);
+  });
+});
+
+describe("a Match profile's feed", () => {
+  it("names Zoho for the CRM records profile, so the run catches its sync up first", () => {
+    expect(matchFeed("crm-records")).toBe("zoho_crm");
+    expect(matchFeed("vendors")).toBeUndefined();
   });
 });

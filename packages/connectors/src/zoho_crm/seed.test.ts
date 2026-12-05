@@ -21,6 +21,13 @@ import {
   simulatedFetch,
   simulatedToken,
 } from "../seed";
+import {
+  BOOK_FILINGS_PER_MONTH,
+  BOOK_MONTHS,
+  BOOK_PARTS,
+  bookOutcome,
+  dealerBook,
+} from "./dealer-book";
 import { createZohoCrmConnector, ZOHO_CRM_CONNECTOR_ID, ZOHO_TOOLS } from "./index";
 import { DEALER_CUSTOMERS, zohoCrmSeedDriver } from "./seed";
 import type { ZohoSyncPage } from "./sync";
@@ -439,5 +446,25 @@ describe("zoho_crm seed: an equipment dealer's customers (UCC matching)", () => 
         (f) => f.api_name === "DUNS_Number",
       ),
     ).toMatchObject({ custom_field: true });
+  });
+});
+
+describe("zoho_crm seed: the dealer book in parts (UCC volume tests)", () => {
+  it("fits each part in a set, the same every time, deals on their own part's accounts", () => {
+    const all = Array.from({ length: BOOK_PARTS }, (_, i) =>
+      build("zoho_crm.equipment_dealer_book", { part: i + 1 }),
+    );
+    expect(build("zoho_crm.equipment_dealer_book", { part: 2 })).toEqual(all[1]);
+    for (const drafts of all) {
+      expect(drafts.length).toBeGreaterThan(0);
+      expect(drafts.length).toBeLessThanOrEqual(500);
+      for (const d of drafts.filter((x) => x.kind === "Deals")) {
+        expect(drafts[(d.data as { account: number }).account - 1]?.kind).toBe("Accounts");
+      }
+    }
+    const book = dealerBook();
+    expect(book.filings).toHaveLength(BOOK_MONTHS.length * BOOK_FILINGS_PER_MONTH);
+    const outcomes = new Set(book.filings.map((f) => bookOutcome(book, f)));
+    expect([...outcomes].sort()).toEqual(["Lost", "Not in Zoho", "Not involved", "Won"]);
   });
 });

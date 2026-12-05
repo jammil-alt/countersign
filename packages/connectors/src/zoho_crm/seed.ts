@@ -33,6 +33,7 @@ import {
   type SimulatedRequest,
   type Simulator,
 } from "../seed";
+import { BOOK_PARTS, bookPart, dealerBook } from "./dealer-book";
 import { ZOHO_CRM_CONNECTOR_ID, ZOHO_SCOPES } from "./index";
 import { ZOHO_SYNC_FIELDS, ZOHO_SYNCED_MODULES, type ZohoSyncedModule } from "./sync";
 
@@ -751,6 +752,96 @@ const equipmentDealer: SeedScenario = {
   },
 };
 
+/**
+ * The dealer book at volume (owner, 2026-12-05): 900 contractors, about 560 as accounts with their
+ * executives and deals, the rest leads or not in Zoho, for three months of UCC filings made from
+ * the same book (`dealerBook`). A set holds at most 500 records, so it is applied in parts.
+ */
+const equipmentDealerBook: SeedScenario = {
+  name: "zoho_crm.equipment_dealer_book",
+  title: "An equipment dealer's customer book, in parts",
+  description: `900 Texas and New Mexico contractors as an equipment dealer's Zoho holds them, in ${BOOK_PARTS} parts of 150 (apply each part): accounts with only some of their D-U-N-S number, phone, address and executive, leads, and won, lost and open deals dated for the UCC filings of September to November 2026 made from the same book.`,
+  params: z.object({
+    part: z.number().int().min(1).max(BOOK_PARTS).default(1),
+    seed: z.number().int().default(1),
+  }) as unknown as z.ZodType<JsonObject>,
+  build(params) {
+    const book = dealerBook(Number(params.seed));
+    const [from, to] = bookPart(Number(params.part));
+    const note = "Seeded for the UCC participation tests (dealer book).";
+    const drafts: SeedDraft[] = [];
+    for (const c of book.customers.slice(from, to)) {
+      const keeps = (k: (typeof c.has)[number]) => c.has.includes(k);
+      if (c.zoho === "none") continue;
+      if (c.zoho === "lead") {
+        drafts.push({
+          kind: "Leads",
+          data: {
+            First_Name: c.exec.first,
+            Last_Name: c.exec.last,
+            Company: c.name,
+            ...(keeps("phone") ? { Phone: c.phone } : {}),
+            ...(keeps("address") ? { Street: c.street, Zip_Code: c.zip } : {}),
+            Lead_Status: "Contacted",
+            Lead_Source: "Trade Show",
+            Description: note,
+          } satisfies LeadData as JsonObject,
+        });
+        continue;
+      }
+      drafts.push({
+        kind: "Accounts",
+        data: {
+          Account_Name: c.name,
+          // A phone the account doesn't keep is another of the company's numbers.
+          Phone: keeps("phone")
+            ? c.phone
+            : `${c.phone.slice(0, 8)}${String(9999 - Number(c.phone.slice(8))).padStart(4, "0")}`,
+          Account_Type: "Customer",
+          Industry: "Construction",
+          Billing_Street: keeps("address") ? c.street : `PO Box ${1000 + c.index}`,
+          Billing_City: c.city,
+          Billing_State: c.state,
+          Billing_Code: c.zip,
+          ...(keeps("duns") ? { DUNS_Number: c.duns } : {}),
+          Description: note,
+        } satisfies AccountData as JsonObject,
+      });
+      const account = drafts.length;
+      drafts.push({
+        kind: "Contacts",
+        data: {
+          First_Name: keeps("exec") ? c.exec.first : "Office",
+          Last_Name: keeps("exec") ? c.exec.last : "Manager",
+          Title: keeps("exec") ? c.exec.title : "Office manager",
+          Phone: c.phone,
+          Description: note,
+          account,
+        } satisfies ContactData as JsonObject,
+      });
+      const contact = drafts.length;
+      for (const d of book.deals.filter((x) => x.customer === c.index)) {
+        drafts.push({
+          kind: "Deals",
+          data: {
+            Deal_Name: `${c.name} - ${d.make === "HAMM" ? "Hamm" : "Volvo"} ${d.model} ${d.what}`,
+            Stage: d.stage,
+            Amount: amountOf(d.amount, 0),
+            Closing_Date: d.closing,
+            Pipeline: "Standard (Standard)",
+            Type: "New Business",
+            Probability: d.stage === "Closed Won" ? 100 : d.stage === "Closed Lost" ? 0 : 20,
+            Description: d.lostTo ? `${note} Lost to ${d.lostTo}.` : note,
+            account,
+            contact,
+          } satisfies DealData as JsonObject,
+        });
+      }
+    }
+    return drafts;
+  },
+};
+
 // ── Lane B: the simulated Zoho ───────────────────────────────────────────────────────────────────
 
 type Rec = Record<string, unknown> & { id: string };
@@ -1246,7 +1337,7 @@ const simulator: Simulator = {
 /** Zoho CRM's seed driver: simulated connections only (see the top of this file for why). */
 export const zohoCrmSeedDriver: SeedDriver = {
   connector: ZOHO_CRM_CONNECTOR_ID,
-  scenarios: [dealsPipeline, leads, equipmentDealer],
+  scenarios: [dealsPipeline, leads, equipmentDealer, equipmentDealerBook],
   kinds: ZOHO_SEED_KINDS,
   mark,
   simulator,

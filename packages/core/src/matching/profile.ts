@@ -130,6 +130,8 @@ export interface ProfileMatchItem {
   item: Record<string, unknown>;
   /** Our record's id, or null. */
   matched: string | null;
+  /** The matched record's name as its store labels it (an account's name), or null. */
+  matchedName: string | null;
   how: MatchedBy | null;
   /** 0 to 100; null when nothing was matched or proposed. */
   confidence: number | null;
@@ -246,6 +248,7 @@ async function matchOne(
       result: {
         ...base,
         matched: r.id,
+        matchedName: r.label,
         how,
         confidence,
         isNew: false,
@@ -268,6 +271,7 @@ async function matchOne(
       result: {
         ...base,
         matched: null,
+        matchedName: null,
         how: null,
         confidence,
         isNew: outcome === "new",
@@ -469,6 +473,8 @@ export async function matchWithProfile(input: {
 export interface ProfileMatcher<Ctx> {
   profile: MatchProfile;
   store(ctx: Ctx): ProfileStore;
+  /** The connector whose synced records the store reads, brought up to date before a match. */
+  feed?: string;
 }
 
 /** A Match step's run, as the executor asks for it. */
