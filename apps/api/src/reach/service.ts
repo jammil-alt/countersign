@@ -1622,8 +1622,11 @@ export async function attemptFrom(
     }
     // v0.19 (ARCHITECTURE §10.15 "Signature"): a message to someone outside the client is signed
     // by the area owner of the agent sending it, with "Powered by mezonas.com" under it.
-    if (channel !== "voice" && who.relationship !== "employee") {
+    // Owner, 2026-12-04 (email rule): one to the client's own employee is signed too, as
+    // "<owner> at Mezonas", the name its email comes from (./email.ts `senderOf`).
+    if (channel !== "voice") {
       text = await signed(deps, {
+        internal: who.relationship === "employee",
         tenantId,
         agentId: row.agentId,
         definition: agentPinned.bundle.definition,
@@ -1854,6 +1857,8 @@ async function signed(
     channel: ReachChannel;
     first: boolean;
     text: string;
+    /** To the client's own employee: "<owner> at Mezonas", without "Powered by". */
+    internal?: boolean;
   },
 ): Promise<string> {
   const owner = await withTenant(deps.db, input.tenantId, async (tx) => {
@@ -1867,6 +1872,7 @@ async function signed(
     );
     return ensureAreaOwner(tx, input.tenantId, area);
   });
+  if (input.internal) return [input.text.trimEnd(), "", `${owner.name} at Mezonas`].join("\n");
   const lines = ownerSignature({
     name: owner.name,
     area: owner.area,

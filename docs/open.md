@@ -867,6 +867,9 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
+  step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
+  the MCP or agent_edit only; a builder field would let the operator see and change them.
 - **Sandbox: made-up inbound messages in a real client** (2026-12-04, Jammil's Sandbox redesign):
   an email or text made up and fed in, as the lab's personas do, for agents started by a message.
 - **Sandbox: an outside test person from the portal** (2026-12-04): today the operator's tick only

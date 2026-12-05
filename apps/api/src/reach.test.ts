@@ -1349,6 +1349,37 @@ describe.skipIf(!h)("reach out through the API", () => {
     });
   });
 
+  // Owner, 2026-12-04 (email rule): to the client's own employee it comes from and is signed
+  // "<owner> at Mezonas", with no "Powered by".
+  it("signs an email to the client's own employee as its owner at Mezonas", async () => {
+    const eli = j(
+      (
+        await H.call(admin("a"), "POST", "/api/contacts", {
+          name: "Eli Park",
+          email: "eli@own-a.example",
+          relationship: "employee",
+        })
+      ).json,
+    ).contact.id;
+    await H.call(admin("a"), "PUT", `/api/people/${agentId}`, {
+      people: { purchaser: { contactIds: [eli] } },
+    });
+    const run = await startRun("PO-4005");
+    let sent: ReturnType<typeof j> = null;
+    const step = new FakeWorkflowStep(async (_name, type) => {
+      if (type.startsWith("inbox-")) return approveItem(type);
+      sent ??= resend.emails.find((e) => (e.to as string[])?.includes("eli@own-a.example"));
+      // Sent: no reply is needed for this check, so the run stops here.
+      throw new Error("stop after the send");
+    });
+    await executeRun(deps(), run, cloudflareStepRunner(step)).catch(() => undefined);
+    expect(sent?.from).toMatch(/^\p{L}+ at Mezonas </u);
+    const lines = signatureOf(sent?.text as string);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\p{L}+ at Mezonas$/u);
+    expect(sent?.text).not.toContain("Powered by");
+  });
+
   // Staging, 2026-11-27: the Sandbox's portal never opened forwarding, so it had no forwarding
   // address and replies to its agents had nowhere to come back to.
   it("makes the forwarding address when the back office sets up email for a client with none", async () => {

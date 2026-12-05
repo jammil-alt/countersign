@@ -552,6 +552,8 @@ export function agentPort(
           : {}),
         // The step as written in the version: fixed inputs are checked against it, not `input`.
         literalInput: step.input,
+        // The step's own values for its tool, as a skill step's (a pack tool's `ctx.settings`).
+        ...(step.settings ? { settings: step.settings } : {}),
         // A test run's write on what an unmade write would have returned (callTool skips its
         // before state; outside a test run it is ignored).
         ...(afterUnwritten && run.mode === "test" ? { afterUnwritten: true } : {}),
