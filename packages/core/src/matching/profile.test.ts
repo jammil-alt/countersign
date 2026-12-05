@@ -195,6 +195,29 @@ describe("the Match engine", () => {
     expect(person.output.items[0]).toMatchObject({ unsure: true });
   });
 
+  it("asks a person when the model is unsure it's none and nothing would be added", async () => {
+    const band = { secondOpinion: { from: 70, by: "ai_then_person" } };
+    const unsure = await run([{ name: "Acme Supplies" }], band, answer(null, 0.6));
+    expect(unsure.output.items[0]).toMatchObject({ matched: null, unsure: true, isNew: false });
+    expect(unsure.output.items[0]?.candidates[0]?.record).toBe("v1");
+    expect(unsure.notes[0]?.rule).toBe("model_none_unsure");
+    // Sure it's none, a step that adds new items, or no person in the second opinion: none.
+    const sure = await run([{ name: "Acme Supplies" }], band, answer(null, 0.95));
+    expect(sure.output.items[0]).toMatchObject({ unsure: false, candidates: [] });
+    const adds = await run(
+      [{ name: "Acme Supplies" }],
+      { ...band, noMatch: "new" },
+      answer(null, 0.6),
+    );
+    expect(adds.output.items[0]).toMatchObject({ isNew: true, unsure: false });
+    const aiOnly = await run(
+      [{ name: "Acme Supplies" }],
+      { secondOpinion: { from: 70, by: "ai" } },
+      answer(null, 0.6),
+    );
+    expect(aiOnly.output.items[0]).toMatchObject({ unsure: false });
+  });
+
   it("follows below the floor, the search floor and no match means", async () => {
     const low = await run([{ name: "Acme Supply Co" }], { belowFloor: "new" }, answer("v1", 0.4));
     expect(low.output.items[0]).toMatchObject({ matched: null, isNew: true });

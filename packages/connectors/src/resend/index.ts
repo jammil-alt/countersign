@@ -419,6 +419,17 @@ export function senderName(
   return `${person} at ${who?.internal || !client ? "Mezonas" : client}`;
 }
 
+/**
+ * The text with the sender ("Mae at Mezonas") on its last line, unless it ends with it already.
+ * DECISION: added as it is sent, like a contact step's signature, so no model writes it.
+ */
+export function signedText(text: string, sender: string | null): string {
+  if (!sender) return text;
+  const body = text.trimEnd();
+  const last = body.split("\n").at(-1)?.trim();
+  return last === sender ? body : `${body}\n\n${sender}`;
+}
+
 /** `assistant@shop.com`, with the display name when there is one. */
 export function fromAddress(
   config: ResendConfig,
@@ -538,14 +549,15 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
-          const from = fromAddress(
-            config,
-            input.fromName?.trim() ||
-              senderName(
+          const sender = input.fromName?.trim()
+            ? null
+            : senderName(
                 await services.senderOf?.({ idempotencyKey: ctx.idempotencyKey, to: input.to }),
-              ) ||
-              undefined,
-          );
+              );
+          const from = fromAddress(config, input.fromName?.trim() || sender || undefined);
+          // Owner, 2026-12-04: a step's own email is signed by who sends it. A contact step's
+          // message carries a reply tag and is signed already (apps/api/src/reach/service.ts).
+          const text = input.replyTag ? input.text : signedText(input.text, sender);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
@@ -563,7 +575,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
                   from: from.header,
                   to: [deliverTo],
                   subject,
-                  text: input.text,
+                  text,
                   ...(replyTo ? { reply_to: replyTo } : {}),
                   headers: { "Message-ID": messageId },
                   // P-3: base64 content with the record's name and type (NOTES.md: `content_type`).
@@ -598,7 +610,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
             contactId: check.contact.id,
             output,
             subject: input.subject,
-            text: input.text,
+            text,
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
             ...redirected.record,

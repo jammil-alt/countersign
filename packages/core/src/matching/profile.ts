@@ -364,7 +364,22 @@ async function matchOne(
     if (pick === null) return shown;
     return [{ record: pick, confidence }, ...shown.filter((c) => c.record !== pick)];
   };
-  if (firstPick === null) return noMatch("model_none", shown);
+  if (firstPick === null) {
+    // A "none" the model is less sure of than the threshold, on a step where nothing is added
+    // for an unmatched item and a person gives the second opinion, goes to that person with the
+    // shortlist: a near name ("Northline Panels" for "Northline Panel Supply") is theirs to call,
+    // never a duplicate set up on the model's guess.
+    const so = settings.secondOpinion;
+    if (
+      settings.noMatch === "not_found" &&
+      so &&
+      so.by !== "ai" &&
+      confidence < settings.confidenceThreshold
+    ) {
+      return left("person", "model_none_unsure", shown);
+    }
+    return noMatch("model_none", shown);
+  }
   const chosen = shortlist.find((c) => c.id === firstPick) as ProfileCandidate;
   if (confidence >= settings.confidenceThreshold) {
     return matched(chosen, "semantic", confidence, "model");
