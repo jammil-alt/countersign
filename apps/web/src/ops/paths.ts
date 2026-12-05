@@ -11,6 +11,8 @@ export const OPS_PATHS = {
   /** docs/plan.md §1.243: a client's sandbox (the Agents tab's second page), and one run. */
   clientSandbox: (id: string) => `/ops/clients/${id}/sandbox`,
   clientSandboxRun: (id: string, runId: string) => `/ops/clients/${id}/sandbox/${runId}`,
+  /** docs/test-data-plan.md: a sandbox client's test data (Data's last page; staging only). */
+  clientTestData: (id: string) => `/ops/clients/${id}/test-data`,
   /** docs/plan.md §1.101: Reggie; `askReggie` starts a conversation about one client. */
   reggie: "/ops/reggie",
   askReggie: (clientId: string) => `/ops/reggie?client=${clientId}`,

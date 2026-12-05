@@ -957,6 +957,10 @@ note), and cleanup removes only records that still carry their set's reference.
   the agent, then `seed_cleanup` (`all` for every set on the client, `disconnect` to also disconnect
   simulated connections no open set uses). `seed_sets` lists what is there. A set made with `keep`
   stays for multi-agent flows until cleaned by name.
+- **The same from the back office:** a sandbox client's Data › Test data
+  (`/ops/clients/<id>/test-data`) connects a simulated tool, adds a ready-made set or your own
+  rows (QuickBooks bills and invoices, typed or pasted from a sheet, up to 200 at once; JSON in the
+  vendor's format for any other kind), lists the sets and cleans them up.
 - **Sets** are rows in `seed_set` (written `applying` before any record, then `applied`), so a
   crash leaves a set that cleanup still finds; cleanup leaves an `applying` set alone for 15
   minutes.

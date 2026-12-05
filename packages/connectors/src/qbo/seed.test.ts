@@ -259,6 +259,54 @@ describe("qbo simulator (lane B)", () => {
     expect(out.invoices.filter((i) => i.dueDate < TODAY)).toHaveLength(2);
   });
 
+  it("puts in your own bills and invoices, many at once, one new vendor or customer per name", async () => {
+    const s = await simulatedConnector();
+    const rows = [
+      { vendor: "Lone Star Lumber", amount: "768.01", description: "Framing lumber" },
+      { vendor: "Lone Star Lumber", amount: "12.5", invoice: "LS-4410", due: "2026-12-01" },
+      { vendor: "Gulf Coast Glass", amount: "1999.99", date: "2026-11-20" },
+    ];
+    const recs = records("qbo.bill_rows", { rows }, "cc01");
+    expect(recs.map((r) => r.kind)).toEqual(["vendor", "vendor", "bill", "bill", "bill"]);
+    expect(recs.every((r) => hasSeedReference(r.data, r.reference))).toBe(true);
+    await s.seed(recs);
+    const out = await s.read<{
+      bills: { docNumber: string; vendor: { name: string }; total: string }[];
+    }>(QBO_TOOLS.billQuery, { lastDays: 365 });
+    const byDoc = new Map(out.bills.map((b) => [b.docNumber, b]));
+    expect(byDoc.get("MZ-SEED-cc01-0003")?.total).toBe("768.0100");
+    expect(byDoc.get("MZ-SEED-cc01-0003")?.vendor.name).toContain("Lone Star Lumber");
+    expect(byDoc.get("MZ-SEED-cc01-0004")?.vendor.name).toBe(
+      byDoc.get("MZ-SEED-cc01-0003")?.vendor.name,
+    );
+    expect(byDoc.get("MZ-SEED-cc01-0004")?.total).toBe("12.5000");
+    expect(byDoc.get("MZ-SEED-cc01-0005")?.total).toBe("1999.9900");
+
+    const inv = records(
+      "qbo.invoice_rows",
+      { rows: [{ customer: "Henderson kitchen", amount: "450.00" }] },
+      "cc02",
+    );
+    await s.seed(inv);
+    const invoices = await s.read<{ invoices: { docNumber: string; total: string }[] }>(
+      QBO_TOOLS.invoiceQuery,
+      { lastDays: 365 },
+    );
+    expect(invoices.invoices.find((i) => i.docNumber === "MZ-SEED-cc02-0002")?.total).toBe(
+      "450.0000",
+    );
+  });
+
+  it("refuse rows without a name, with a bad amount, or more than 200", () => {
+    const p = scenario("qbo.bill_rows").params;
+    expect(p.safeParse({ rows: [{ vendor: "A", amount: "768.01" }] }).success).toBe(true);
+    expect(p.safeParse({ rows: [{ vendor: "", amount: "1" }] }).success).toBe(false);
+    expect(p.safeParse({ rows: [{ vendor: "A", amount: "7,68" }] }).success).toBe(false);
+    expect(p.safeParse({ rows: [] }).success).toBe(false);
+    const many = Array.from({ length: 201 }, () => ({ vendor: "A", amount: "1" }));
+    expect(p.safeParse({ rows: many }).success).toBe(false);
+  });
+
   it("answers a token refresh with the same simulated token, and refuses a real token", async () => {
     const s = await simulatedConnector();
     const sim = driver.simulator;
