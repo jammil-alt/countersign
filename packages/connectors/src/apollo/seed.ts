@@ -254,13 +254,12 @@ const simulator: Simulator = {
   }),
   initial: () => emptyApollo() as unknown as JsonObject,
 
+  // Every Apollo tool reads, so the simulator answers without saving: saving the credit count
+  // made parallel reads (a For each at 10) race on the stored state and answer 409, which real
+  // Apollo never does. The in-memory fake still counts credits for the tests.
   handle(state: JsonObject, req: SimulatedRequest): SimulatedAnswer {
     const a = apolloAnswer(asState(state), req);
-    return {
-      status: a.status,
-      body: a.body,
-      ...(a.state ? { state: a.state as unknown as JsonObject } : {}),
-    };
+    return { status: a.status, body: a.body };
   },
 
   seed(state, records: readonly SeedRecord[]) {

@@ -165,6 +165,18 @@ describe("apollo seed", () => {
     );
     expect((jobs.output as { postings: unknown[] }).postings).toHaveLength(1);
 
+    // Paid reads save nothing, so ten at once (a For each) all answer.
+    const before = c.store.version;
+    const many = await Promise.all(
+      found.people.flatMap((p) =>
+        Array.from({ length: 5 }, () =>
+          runReadTool(c.connector, APOLLO_PERSON_ENRICH_TOOL, { id: p.id }, c.ctx),
+        ),
+      ),
+    );
+    expect(many.every((r) => (r.output as { matched: boolean }).matched)).toBe(true);
+    expect(c.store.version).toBe(before);
+
     const made = seeded.made.map((m, i) => ({ ...m, reference: set[i]?.reference ?? "" }));
     const removed = await c.sim.remove(c.store.state as JsonObject, made);
     expect(removed.outcomes.every((o) => o === "removed")).toBe(true);
