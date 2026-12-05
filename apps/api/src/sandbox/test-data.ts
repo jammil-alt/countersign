@@ -167,7 +167,9 @@ export async function makeSandboxTestData(ctx: Ctx): Promise<SandboxTestData> {
       });
     });
     if (stored.created) {
-      ctx.defer(() => extractInBackground(services, tenantId, [stored.document.id]));
+      ctx.defer(() =>
+        extractInBackground(services, tenantId, [stored.document.id], { test: true }),
+      );
     }
     return { kind: "document", documentId: stored.document.id, filename: stored.document.filename };
   } catch (error) {

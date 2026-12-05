@@ -239,7 +239,7 @@ export async function extractInBackground(
   services: Pick<Services, "db" | "env" | "deps">,
   tenantId: string,
   documentIds: readonly string[],
-  options: { claim?: string } = {},
+  options: { claim?: string; test?: boolean } = {},
 ): Promise<void> {
   // A client in HIPAA mode: only a model whose provider has a signed BAA reads its documents.
   const transport = clientExtractionModels(services, { clients: [tenantId], read: services.db });
@@ -268,13 +268,16 @@ export async function extractInBackground(
           documentId,
           collect,
           onArrival: options.claim === undefined ? {} : { claim: options.claim },
+          // A file kept for a test is read as a test run reads: no `document.extracted`, so no
+          // live agent starts on it, and no duplicate check against the client's real ones.
+          ...(options.test ? { testRun: true } : {}),
         },
       );
       // A duplicate (the same invoice again) starts nothing and links to nothing: its original
       // holds the link.
       await withTenant(services.db, tenantId, async (tx) => {
         collectEmitted(tx, collect);
-        if (!read.duplicateOf) await linkToTransaction(tx, tenantId, documentId);
+        if (!read.duplicateOf && !options.test) await linkToTransaction(tx, tenantId, documentId);
       });
     } catch (error) {
       // §1.164: a table file (forwarded or replied with) is kept, never read by a model.
@@ -579,7 +582,9 @@ export async function storeUploads(
   if (events.length > 0) {
     defer(() => dispatchEvents({ db: services.db, instances: services.instances }, events));
   }
-  if (extract.length > 0) defer(() => extractInBackground(services, tenantId, extract));
+  if (extract.length > 0) {
+    defer(() => extractInBackground(services, tenantId, extract, forTry ? { test: true } : {}));
+  }
   return { results };
 }
 

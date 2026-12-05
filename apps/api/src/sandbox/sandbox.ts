@@ -229,6 +229,16 @@ export async function sandboxVersion(tx: Tx, row: AgentRow) {
   return v && v.tenantId === row.tenantId ? v : null;
 }
 
+/**
+ * A draft the portal may publish: one the operator saved (by hand, in the Builder, or sent from
+ * staging), never an area owner's flow fix (no author) or an unreviewed template merge
+ * (invariants 9 and 11).
+ */
+// DECISION: "the operator made it" is the author type and a person as author.
+export function operatorMade(v: { authorType: string; authorId: string | null }): boolean {
+  return v.authorId !== null && ["operator", "builder", "import"].includes(v.authorType);
+}
+
 /** Where the agent stands, from the version the sandbox works on. */
 export function agentState(row: Pick<AgentRow, "liveVersionId">, v: { id: string }) {
   if (!row.liveVersionId) return "draft" as const;
@@ -335,7 +345,8 @@ export async function sandboxAgentOf(
       liveVersion: live?.version ?? null,
       ...(await supervisorOf(tx, input.platform, row, bundle)),
       lastTest,
-      canPublish: input.admin && state !== "live" && lastTest?.status === "passed",
+      canPublish:
+        input.admin && state !== "live" && lastTest?.status === "passed" && operatorMade(v),
       documents,
       forms,
       running: await sandboxOpen(tx, input.tenantId, row.id),
@@ -596,6 +607,8 @@ export async function sandboxRuns(
     sees: readonly string[] | null;
     side: SandboxSide;
     platform?: Pick<Platform, "tools">;
+    /** Only this agent's runs. */
+    agentId?: string;
   },
 ): Promise<SandboxRunSummary[]> {
   if (input.sees !== null && input.sees.length === 0) return [];
@@ -610,6 +623,7 @@ export async function sandboxRuns(
         IS_SANDBOX,
         eq(agent.testCopy, false),
         ...(input.sees === null ? [] : [inArray(run.agentId, [...input.sees])]),
+        ...(input.agentId ? [eq(run.agentId, input.agentId)] : []),
       ),
     )
     .orderBy(desc(run.createdAt), desc(run.id))

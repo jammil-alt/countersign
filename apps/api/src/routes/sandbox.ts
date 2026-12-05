@@ -23,6 +23,7 @@ import {
   isSandboxClient,
   lastTestOf,
   oneAgent,
+  operatorMade,
   portalSandbox,
   type SandboxDeps,
   type SandboxReader,
@@ -40,7 +41,10 @@ import { handoffRefusals, publishLoops, publishOne } from "./ops-agent-import";
 type Ctx = HandlerCtx<any>;
 
 /** Whether the person may sign in this client: an admin always; a client user unless a viewer. */
-async function canSignHere(ctx: Ctx, tenantId: string): Promise<boolean> {
+async function canSignHere(
+  ctx: Pick<Ctx, "tx" | "role" | "session">,
+  tenantId: string,
+): Promise<boolean> {
   if (ctx.role === "client_admin") return true;
   const [m] = await ctx.tx
     .select({ canSign: membership.canSign })
@@ -127,7 +131,6 @@ async function importChecks(
       409,
       "handoff",
       `${name} works with another agent's draft. Ask your lead to publish them together.`,
-      { refusals },
     );
   }
   await publishLoops(tx, row, v.bundle);
@@ -151,16 +154,25 @@ export function sandboxRoutesFor(app: Hono<AppEnv>): void {
       sees: ctx.agents,
       side: "portal",
       platform: ctx.services.platform,
+      agentId: row.id,
     });
     return {
       agent: one.agent,
-      runs: runs.filter((r) => r.agentId === row.id),
+      runs,
       canTry: person.canSign,
       canPublish: person.admin,
     };
   });
 
-  mountLong(app, routes.portalSandboxTestData, makeSandboxTestData);
+  // Making up data spends the client's assist meter: only someone who may run a test may.
+  mountLong(app, routes.portalSandboxTestData, async (ctx) => {
+    const tenantId = ctx.tenantIds[0] as string;
+    const canSign = await ctx.inTx(({ tx }) => canSignHere({ ...ctx, tx }, tenantId));
+    if (!canSign) {
+      throw new HttpError(403, "cannot_sign", "Only someone who can sign may test an agent here.");
+    }
+    return makeSandboxTestData(ctx);
+  });
 
   // Owner, 2026-12-04: a client admin publishes the draft once a whole test run of that exact
   // draft passed (the fail safe), whatever its stage; a draft sent from staging too.
@@ -180,6 +192,13 @@ export function sandboxRoutesFor(app: Hono<AppEnv>): void {
         409,
         "untested_draft",
         `Run a test of ${one.agent.name} and publish once it passes.`,
+      );
+    }
+    if (!operatorMade(v)) {
+      throw new HttpError(
+        409,
+        "not_ours_to_publish",
+        `Your lead reviews this draft of ${one.agent.name} before it goes live.`,
       );
     }
     if (v.authorType === "import") await importChecks(ctx.tx, row, v, one.agent.name);

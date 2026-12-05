@@ -344,6 +344,9 @@ Next:
   - [ ] A client's light settings still apply at once to the live agent, not to the draft [decision].
   - [ ] An import group (handoffs) publishes from the back office only [code].
   - [ ] Test-case variations aren't offered in the portal: their labels are English only [code].
+  - [ ] A test waiting on an approval shows as Running and keeps the page polling [code].
+  - [ ] A one-off tester's phone isn't turned into E.164 before sending; a typed format fails
+    with a plain 400 [code].
   - [ ] Try it on staging with a client admin in the Sandbox client [check].
 - [ ] **The supervisor as the first pass on any failure** (owner, 2026-12-01): a Contact step
   that stops part-way (R-ee2b35) now goes to the owner's review before the run fails, and a retry

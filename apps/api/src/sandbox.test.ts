@@ -5,6 +5,8 @@
 // and nobody else, once a minute, recorded and counted; a text can't be sent until the client's
 // own number can text; the operator sends only in the Sandbox client; the portal sees only
 // sandbox runs, of the agents the person sees, with nothing of ours in them (invariant 11).
+
+import { createVersion } from "@countersign/agents";
 import {
   type Connector,
   defineConnector,
@@ -15,11 +17,13 @@ import {
 } from "@countersign/connectors";
 import { SANDBOX_SEND_CHANGE } from "@countersign/core";
 import {
+  agent,
   connection,
   connectionChange,
   externalAction,
   meteredUsage,
   tenant,
+  withOperator,
 } from "@countersign/db";
 import { FakeModel } from "@countersign/llm";
 import { and, eq, sql } from "drizzle-orm";
@@ -591,6 +595,44 @@ describe.skipIf(!h)("A client's sandbox", () => {
     const pub = await H.call(admin("a"), "POST", `/api/sandbox/agents/${agentId}/publish`);
     expect(pub.status, JSON.stringify(pub.json)).toBe(200);
     expect(j(pub.json).agent).toMatchObject({ state: "live", version: 2, liveVersion: 2 });
+  });
+
+  it("leaves an area owner's draft fix to the operator, even once a test of it passed", async () => {
+    const live = j((await H.call(admin("a"), "GET", `/api/sandbox/agents/${agentId}`)).json).agent;
+    const changed = j(bundle());
+    changed.workflows[0].workflow.steps[0].input.subject = "Order 1044";
+    await withOperator(H.db, [A()], async (tx) => {
+      const [cur] = await tx
+        .select({ id: agent.liveVersionId })
+        .from(agent)
+        .where(eq(agent.id, agentId));
+      // As oversight/flow-fix.ts saves one: the Builder's, with no person as author.
+      await createVersion(tx, {
+        agentId,
+        bundle: changed,
+        parentVersionId: cur?.id ?? null,
+        authorType: "builder",
+        authorId: null,
+        changeNote: "Draft fix by the owner",
+      });
+    });
+    const started = await H.call(admin("a"), "POST", "/api/sandbox/runs", {
+      agentId,
+      workflow: "orders",
+      input: { note: "fix" },
+    });
+    expect(started.status, JSON.stringify(started.json)).toBe(200);
+    await finish(j(started.json).run.runId);
+    const one = j((await H.call(admin("a"), "GET", `/api/sandbox/agents/${agentId}`)).json).agent;
+    expect(one).toMatchObject({
+      state: "live_with_draft",
+      version: live.version + 1,
+      lastTest: { status: "passed" },
+      canPublish: false,
+    });
+    const pub = await H.call(admin("a"), "POST", `/api/sandbox/agents/${agentId}/publish`);
+    expect(pub.status, JSON.stringify(pub.json)).toBe(409);
+    expect(JSON.stringify(pub.json)).toContain("not_ours_to_publish");
   });
 
   it("refuses a test person from outside the client's business from the portal", async () => {
