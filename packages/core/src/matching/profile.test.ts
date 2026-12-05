@@ -113,7 +113,12 @@ const run = (
 describe("the Match engine", () => {
   it("takes one record on a key, in the step's order, at 100", async () => {
     const r = await run([{ taxId: "22-222", name: "Acme Supply" }], { keys: ["tax_id", "name"] });
-    expect(r.output.items[0]).toMatchObject({ matched: "v2", how: "exact", confidence: 100 });
+    expect(r.output.items[0]).toMatchObject({
+      matched: "v2",
+      matchedName: "Acme Lumber",
+      how: "exact",
+      confidence: 100,
+    });
     expect(r.notes[0]?.rule).toBe("key:tax_id");
     const byName = await run([{ taxId: "22-222", name: "Acme Supply" }], { keys: ["name"] });
     // The name finds Acme Supply, but its tax id differs: never the same.

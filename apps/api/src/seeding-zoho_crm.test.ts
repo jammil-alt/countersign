@@ -98,6 +98,7 @@ describe.skipIf(!h)("test data: Zoho CRM", () => {
       "zoho_crm.deals_pipeline",
       "zoho_crm.leads",
       "zoho_crm.equipment_dealer",
+      "zoho_crm.equipment_dealer_book",
     ]);
     const made = await H.call(OPERATOR, "POST", `${base()}/simulated`, { connector: "zoho_crm" });
     expect(made.status, JSON.stringify(made.json)).toBe(200);
