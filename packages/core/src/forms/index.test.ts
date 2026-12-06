@@ -392,6 +392,19 @@ describe("a filled-in table", () => {
     });
   });
 
+  it("takes its rows from the step's given, so the ask stays the step's own text", () => {
+    const base = {
+      to: { contactId: "0190a0b0-0000-7000-8000-000000000001" },
+      purpose: "Your filings that came out Lost or Not involved",
+      ask: { required: [REASONS] },
+    };
+    const r = formForRequest(FormRequestInput.parse({ ...base, given: { reasons: filings } }));
+    const q = r.ok ? r.form.questions[0] : undefined;
+    expect(q?.type === "rows" && q.given?.length).toBe(37);
+    const wrong = formForRequest(FormRequestInput.parse({ ...base, given: { other: filings } }));
+    expect(wrong.ok).toBe(false);
+  });
+
   it("wants one answer row for each, and its given values back with it", () => {
     const r = request();
     if (!r.ok) throw new Error("no form");

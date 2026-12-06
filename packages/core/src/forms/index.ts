@@ -188,6 +188,12 @@ export const FormRequestInput = z
     ask: FormAsk.default({ required: [], maxExtra: FORM_DEFAULTS.maxExtra, allowFiles: true }),
     /** The form as the agent wrote it (`forms.draft`'s output, or any step's); else the required questions. */
     form: z.unknown().optional(),
+    /**
+     * The rows a filled-in table starts with, by its question's id: an earlier step's records
+     * (a manager's filings). Data, never instructions, so it may come from a template while the
+     * ask stays the step's own text.
+     */
+    given: z.record(QuestionId, z.array(GivenRow).min(1).max(FORM_CAPS.givenRows)).optional(),
     /** How long the person has to answer. */
     due: Duration.default(FORM_DEFAULTS.due),
   })
@@ -373,7 +379,7 @@ export function askProblems(form: FormDefinition, ask: FormAsk): FormProblem[] {
  * step's title. An error names what is wrong; nothing is sent then.
  */
 export function formForRequest(
-  input: Pick<FormRequestInput, "form" | "ask" | "title" | "purpose">,
+  input: Pick<FormRequestInput, "form" | "ask" | "title" | "purpose" | "given">,
 ): { ok: true; form: FormDefinition } | { ok: false; problems: FormProblem[] } {
   let form: FormDefinition;
   if (input.form === undefined || input.form === null) {
@@ -397,8 +403,36 @@ export function formForRequest(
     }
     form = parsed.data;
   }
+  const given = withGiven(form, input.given);
+  if (!given.ok) return given;
+  form = given.form;
   const problems = [...formProblems(form), ...askProblems(form, input.ask)];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, form: trimGiven(form) };
+}
+
+/** A form with the step's given rows put in its tables; an id that names no table is refused. */
+function withGiven(
+  form: FormDefinition,
+  given: FormRequestInput["given"],
+): { ok: true; form: FormDefinition } | { ok: false; problems: FormProblem[] } {
+  if (!given) return { ok: true, form };
+  const tables = new Set(form.questions.filter((q) => q.type === "rows").map((q) => q.id));
+  const unknown = Object.keys(given).filter((id) => !tables.has(id));
+  if (unknown.length > 0) {
+    return {
+      ok: false,
+      problems: unknown.map((id) => ({ question: id, message: "rows given for no such table" })),
+    };
+  }
+  return {
+    ok: true,
+    form: {
+      ...form,
+      questions: form.questions.map((q) =>
+        q.type === "rows" && given[q.id] ? { ...q, given: given[q.id] } : q,
+      ),
+    },
+  };
 }
 
 /** Whether a due date is within the cap. */
