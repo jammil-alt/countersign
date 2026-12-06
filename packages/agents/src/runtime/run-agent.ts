@@ -270,26 +270,6 @@ export { FINISH_RULE } from "./prompt";
 export const FINISH_TOOL = "finish";
 
 /**
- * Think harder (owner, 2026-12-06): with a stronger model named on the step (`model.harder`), the
- * agent may switch to it for the rest of the step, so a cheap model answers lookups and a strong
- * one the questions that need analysis.
- */
-// DECISION: the switch is the model's own call, decided by this description, and it carries the
-// whole step on (everything read so far) rather than handing a summary to another model: nothing
-// is lost in a hand-over, and the client never chooses or sees a model. Once per step.
-export const THINK_HARDER_TOOL = "think_harder";
-const THINK_HARDER_SPEC = {
-  name: THINK_HARDER_TOOL,
-  description:
-    "Hand the rest of this task to a stronger model. Call it, alone, as soon as you see the question needs analysis: why something failed or keeps failing, a pattern, trend or comparison across several runs, weeks or services, weighing causes or options, or drafting a change. Don't call it to look something up, for a status, a how-to, a refusal or a short answer you already have.",
-  input_schema: {
-    type: "object",
-    properties: { why: { type: "string", description: "In a few words, what needs the analysis" } },
-    required: ["why"],
-  },
-} as const;
-
-/**
  * 5.14 (invariant 9): the read that hands the model its task input and its notes, as a tool
  * result. Already made for it at the start of the step; calling it again reads the same.
  */
@@ -979,9 +959,7 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   // v0.13 W2-H: a task skill is the same job in any agent: its own model, no identity, agent
   // instructions or memory (ARCHITECTURE §9.2).
   const isTask = def.mode === "task";
-  let model = resolveModel(definition.model, def, input.model, agentSkillModel);
-  // Think harder: the stronger model the step names, offered until the step switches to it.
-  const harder = input.model?.harder && input.model.harder !== model.id ? input.model.harder : null;
+  const model = resolveModel(definition.model, def, input.model, agentSkillModel);
   // v0.16: a skill that browses runs within its scope; its reads need not be listed.
   const scope = BrowseScope.of(def, { now: deps.now });
   if (scope) for (const t of BrowseScope.tools) allowed.add(t);
@@ -1096,9 +1074,6 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
   });
   if (scope)
     tools.push({ ...NEED_HELP_TOOL_SPEC, input_schema: NEED_HELP_TOOL_SPEC.input_schema as never });
-  if (harder) {
-    tools.push({ ...THINK_HARDER_SPEC, input_schema: THINK_HARDER_SPEC.input_schema as never });
-  }
   // Exceptions: a workflow step that hasn't been answered yet may ask; the instructions kept for
   // its skill, and the answer it runs again with, go beside the input as data (invariant 9).
   const exceptionTagged =
@@ -1408,21 +1383,6 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
         }
         if (use.name === INPUT_TOOL) {
           results.push({ type: "tool_result", tool_use_id: use.id, content: taskData });
-          continue;
-        }
-        if (use.name === THINK_HARDER_TOOL && harder) {
-          const first = model.id !== harder;
-          if (first) {
-            model = { id: harder, maxTokens: model.maxTokens };
-            deps.logger?.info("think harder", { stepId: input.stepId, model: harder });
-          }
-          results.push({
-            type: "tool_result",
-            tool_use_id: use.id,
-            content: first
-              ? "You are now the stronger model, with everything read so far. Read what else you need, then answer."
-              : "You are already the stronger model.",
-          });
           continue;
         }
         // v0.16: a browsing skill asks for help in place of finishing; so does a workflow step

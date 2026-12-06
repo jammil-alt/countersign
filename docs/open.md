@@ -748,10 +748,6 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
 - A cap on any tool result's size in the agent runtime, kept out of #1072 because desktop file
   reads (to 1M characters) and `web.fetch` (to 40K) need their whole result; one that keeps
   those working, for tools like Sloan's that return more than an answer needs [code].
-- Think harder (#1072): a step's model may name a stronger one (`model.harder`) it switches to
-  for questions that need analysis. Left: Sloan's answer step set to Haiku with Sonnet once the
-  account agents' eval (`apps/api/src/evals/account-agents.eval.ts`) says so [owner], the step's
-  settings in the builder to pick it [code], and Reggie's loop, which doesn't offer it yet [code].
 
 ## 13. Performance and code health (`docs/audit-plan.md`)
 

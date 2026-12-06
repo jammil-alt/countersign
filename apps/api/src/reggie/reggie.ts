@@ -194,7 +194,7 @@ function clockText(clock: { now: Date; timeZone: string | null }, client: { name
   return `It is now ${clockLine(clock.now, "UTC")}. Tool results give times in UTC: give a client's times in its own time zone (client_get has it) and say which zone.`;
 }
 
-export function systemPrompt(
+function systemPrompt(
   session: Session,
   client: { id: string; name: string } | null,
   clock: { now: Date; timeZone: string | null },
@@ -225,7 +225,7 @@ export function systemPrompt(
   ].join("\n");
 }
 
-export function modelTools() {
+function modelTools() {
   return REGGIE_TOOLS.map((t) => ({
     name: t.name,
     description:
