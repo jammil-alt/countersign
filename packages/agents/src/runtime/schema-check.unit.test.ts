@@ -179,3 +179,35 @@ describe("a skill's output with a tool call's markup in a field", () => {
     );
   });
 });
+
+describe("a value whose scalars are of another type than the schema names", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      rows: {
+        type: "array",
+        items: { type: "object", properties: { value: { type: "string" } }, required: ["value"] },
+      },
+      total: { type: "number" },
+      count: { type: "integer" },
+    },
+    required: ["rows", "total"],
+  };
+
+  it("fits when nothing is lost: a number as text, a plain decimal's text as a number", () => {
+    expect(checkAgainst(schema, { rows: [{ value: 183388 }], total: "12.50", count: "3" })).toEqual(
+      {
+        ok: true,
+        value: { rows: [{ value: "183388" }], total: 12.5, count: 3 },
+      },
+    );
+  });
+
+  it("still fails when it isn't a plain number, or can't be held exactly", () => {
+    expect(checkAgainst(schema, { rows: [], total: "$12.50" })).toMatchObject({ ok: false });
+    expect(checkAgainst(schema, { rows: [], total: "1234567890123456789" })).toMatchObject({
+      ok: false,
+    });
+    expect(checkAgainst(schema, { rows: [], total: 1, count: "2.5" })).toMatchObject({ ok: false });
+  });
+});

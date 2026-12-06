@@ -234,7 +234,7 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
 
   it("counts an invalid corrected input, or a decision the cause doesn't allow, as no intervention", async () => {
     for (const answer of [
-      { action: "retry_with", input: { note: 5 }, note: "n", sources: [] },
+      { action: "retry_with", input: { note: { x: 5 } }, note: "n", sources: [] },
       { action: "continue", note: "n", sources: [] },
       { action: "retry", note: "n", sources: [], approval: "not_required" },
     ]) {

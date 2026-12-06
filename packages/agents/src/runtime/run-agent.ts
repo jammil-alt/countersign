@@ -86,6 +86,8 @@ import { recordModelCall } from "./model-call";
 import type { PinnedAgent } from "./ports";
 import { stepToolIds, systemParts, systemText, taskTurnText } from "./prompt";
 
+/** The most an answer cut off while calling a tool is asked again with (`max_tokens`). */
+export const MAX_TOKENS_RAISED = 32_000;
 export interface RunAgentInput {
   tenantId: string;
   /** The run's pinned client agent version. */
@@ -1321,6 +1323,10 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     return succeed(out.value);
   };
 
+  // Staging, 2026-12-05 (R-01a248, R-d74303): answers cut off at the default 4096 tokens while
+  // calling finish. DECISION: an answer cut off while calling a tool is asked again once, at four
+  // times the ceiling (at most MAX_TOKENS_RAISED); cut off again, the step fails as before.
+  let maxTokens = model.maxTokens;
   const loop = async (): Promise<AgentResult> => {
     for (;;) {
       const limit = scope?.overLimit();
@@ -1337,7 +1343,7 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
         ({ message: response } = await llm.message(
           {
             model: model.id,
-            max_tokens: model.maxTokens,
+            max_tokens: maxTokens,
             system,
             messages,
             tools,
@@ -1360,8 +1366,13 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
       // ceiling would cut the next answer off too; an answer cut off in its words alone (no
       // call) is asked for its finish as before.
       if (response.stop_reason === "max_tokens" && uses.length > 0) {
+        const raised = Math.min(model.maxTokens * 4, MAX_TOKENS_RAISED);
+        if (maxTokens < raised) {
+          maxTokens = raised;
+          continue;
+        }
         return fail(
-          `the model's answer was cut off at max_tokens (${model.maxTokens}) while calling ${uses
+          `the model's answer was cut off at max_tokens (${maxTokens}) while calling ${uses
             .map((u) => u.name)
             .join(", ")}: nothing it asked for was run; raise the model's max tokens`,
         );
