@@ -585,6 +585,38 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
     expect(item?.title).toBe('Before we go on from "Read the note": Is 100.00 right?');
   });
 
+  // Sentry MEZONAS-API-1G: a correction was stored without its result, and the table's check
+  // refused the row.
+  it("records a corrected result with what it replaced", async () => {
+    const ids = await failedStep(READ_STEP, { note: "Oak board" });
+    const recorded = await store().record(h.A.tenantId, {
+      runId: ids.runId,
+      stepRunId: ids.stepRunId,
+      nodeId: READ_STEP.id,
+      seq: 1,
+      cause: "checkpoint",
+      action: "correct",
+      inputBefore: { total: "10.00" },
+      inputAfter: { total: "12.00" },
+      note: "The total left out the freight.",
+      sources: [],
+      proposal: null,
+      model: "claude-sonnet-5-5",
+      costUsd: "0",
+      tokensIn: 0,
+      tokensOut: 0,
+      agentId,
+      agentVersionId: versionId,
+    });
+    expect(recorded.inputAfter).toEqual({ total: "12.00" });
+    const [row] = await decisions(ids.runId);
+    expect(row).toMatchObject({
+      action: "correct",
+      inputBefore: { total: "10.00" },
+      inputAfter: { total: "12.00" },
+    });
+  });
+
   it("keeps decisions in their client (RLS)", async () => {
     const rows = await h.client(h.B, (tx) => tx.select().from(oversightDecision));
     expect(rows).toEqual([]);
