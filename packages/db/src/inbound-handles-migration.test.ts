@@ -64,6 +64,13 @@ describe.skipIf(!online)("0119: client handles and agent email codes", () => {
     expect((await client("A very long client name indeed")).handle).toBe("a-very-long-client-n");
   });
 
+  it("dedupes clients with the same name added in one statement", async () => {
+    const rows = await sqlc()<{ handle: string }[]>`
+      insert into tenant (name) values ('Twin Shop'), ('Twin Shop'), ('Twin Shop')
+      returning handle`;
+    expect(rows.map((r) => r.handle)).toEqual(["twin-shop", "twin-shop-2", "twin-shop-3"]);
+  });
+
   it("adds -co to a handle that looks like an agent code or is reserved", async () => {
     expect((await client("a1b2c3")).handle).toBe("a1b2c3-co");
     expect((await client("DEADBEEF")).handle).toBe("deadbeef-co");
