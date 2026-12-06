@@ -6421,6 +6421,19 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
 
+### 1.260 Ready for post-quantum crypto: device signatures by key type, and the inventory (owner, 2026-12-06; no migration)
+
+A review of the code for post-quantum readiness (2026-12-06) found one place that couldn't change
+algorithm without new code: a phone's or computer's signature was checked as ECDSA P-256 whatever
+the stored key said.
+
+| Topic | Decision |
+|---|---|
+| Device signatures | `verifySigned` (`apps/api/src/mobile/devices.ts`) picks its verifier from the stored JWK's `kty` and `crv`; a key of any other type is refused. P-256 is the only entry, so nothing a phone or computer does changes. Adding ML-DSA later is a verifier entry, a member of core's `DevicePublicKey`, and the apps making the key; keys are stored as JSON, so no migration |
+| TLS | Stays at a 1.2 minimum with 1.3 on (`docs/security.md` §10). Hybrid post-quantum key exchange (X25519 with ML-KEM) is TLS 1.3 only and Cloudflare negotiates it with any client that offers it, so a 1.3 minimum adds nothing for those clients, and it could refuse webhook senders and older phones that still speak 1.2 |
+| The inventory | `docs/security.md` §4, "Cryptography in use": what each piece uses and whether a quantum computer would break it |
+| Left open | `docs/open.md` §14.7 |
+
 ### 1.259 The portal's Sandbox as an agent list: test, adjust, publish (owner, 2026-12-04; no migration)
 
 The owner (2026-12-04): the client Sandbox "should very much be an agent list for agents that are

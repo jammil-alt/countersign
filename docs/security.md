@@ -195,6 +195,25 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
   without reading it. The list changes only with the code; the operator's tier covers
   every other site.
 
+### Cryptography in use (`docs/plan.md` §1.260)
+
+What each piece uses, and what a large quantum computer would do to it. Asymmetric key exchange and
+signatures are what it breaks; 256-bit symmetric keys and SHA-256 stay sound. Recorded traffic is the
+nearer risk ("harvest now, decrypt later"), so key exchange comes first.
+
+| What | Algorithm | Post-quantum | Where |
+|---|---|---|---|
+| Browsers, the phone and desktop apps to `*.mezonas.com` | TLS 1.3 (1.2 minimum), key exchange by Cloudflare | Hybrid X25519 with ML-KEM when the client offers it; classical otherwise | Cloudflare edge (§10) |
+| The Worker to providers (WorkOS, Anthropic, QuickBooks, Google, Twilio and the rest) | TLS from Cloudflare's outbound stack | Hybrid where the provider supports it | Cloudflare |
+| Hyperdrive to Neon | TLS (Postgres) | Unknown: asked of Neon (`docs/open.md` §14.7) | Hyperdrive |
+| Neon and R2 at rest | AES-256 | Sound | Vendors |
+| Connection secrets | AES-GCM with each client's 256-bit data key, wrapped by `ENCRYPTION_KEY` (256-bit) | Sound | `apps/api` |
+| Second-factor codes | The code service's own 256-bit key | Sound | `apps/mfa` |
+| Sign-ins: WorkOS and other issuers' tokens | JWT, RS256 or ES256 only (`packages/auth/src/bearer.ts`) | Broken by a quantum computer; changes when the issuers move | WorkOS, Google, Microsoft |
+| Phone and desktop signatures (Desk approvals, second factor, desktop jobs) | ECDSA P-256 over SHA-256; key stored as a JWK, verifier picked by key type | Broken by a quantum computer; ML-DSA can be added as a second key type | `apps/api/src/mobile/devices.ts`, `apps/mobile/src/device/signing.ts`, `apps/desktop/src/main/keys.ts` |
+| Webhooks (Twilio, Stripe, QuickBooks, ElevenLabs, Resend) | HMAC-SHA1 or HMAC-SHA256, the provider's choice | Sound (symmetric) | Each connector |
+| Sealed sessions, signed links and OAuth state | AES-GCM or HMAC-SHA256 with 256-bit secrets | Sound | `packages/auth/src/seal.ts`, `apps/api`, `packages/connectors/src/oauth/state.ts` |
+
 ## 5. Where client data may go
 
 - **HIPAA mode, per client.** A client whose records hold health information is put in
