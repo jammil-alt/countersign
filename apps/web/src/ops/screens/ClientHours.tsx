@@ -112,6 +112,11 @@ function SloanReachCard({ clientId }: { clientId: string }) {
                 <span className="text-ink-muted">no number that can text yet</span>
               )}
             </p>
+            {reach.owners.map((o) => (
+              <p key={o.email} data-testid="ops-client-owner-reach-email">
+                {o.name}: {o.email}
+              </p>
+            ))}
             <p className="text-ink-muted">
               Their people only: email from their sign-in address, texts from the number they signed
               up for texts with. Answers go back the same way.

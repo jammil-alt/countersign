@@ -317,7 +317,7 @@ export async function receiveAgentEmail(
     replies: [],
   });
   // Short form: the code names the client and the agent. A handle (`<name>.<handle>@`, an area
-  // owner's own address) isn't answered yet, so it is an unknown address; so is a code no agent has.
+  // owner's own address) is answered before this (account/reach.ts); so a handle here is unknown, as is a code no agent has.
   // DECISION (owner, 2026-12-06): the lookup runs before the client is known, as the long form's
   // client id does; everything after it is inside that client's transaction.
   let tenantId: string;
