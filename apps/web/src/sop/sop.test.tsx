@@ -509,6 +509,26 @@ describe("the portal's Workflow tab (docs/sop-plan.md §6a)", () => {
     expect(await screen.findByTestId("workflow-card")).toHaveTextContent("Cara Lin");
   });
 
+  it("shows the same steps as a list, and a row opens its card", async () => {
+    const user = userEvent.setup();
+    portal(`/agents/${SVC}/flow`);
+    await screen.findByTestId("workflow-chart");
+    await user.click(screen.getByTestId("workflow-shape-list"));
+    const list = await screen.findByTestId("workflow-list");
+    expect(screen.queryByTestId("workflow-chart")).toBeNull();
+    for (const id of ["read", "review", "create"]) {
+      expect(within(list).getByTestId(`workflow-list-${id}`)).toBeInTheDocument();
+    }
+    expect(within(list).getByTestId("workflow-list-create")).toHaveTextContent("Rules");
+    expect(within(list).getByTestId("workflow-list-review")).toHaveTextContent("Cara Lin");
+    await user.click(within(within(list).getByTestId("workflow-list-create")).getByRole("button"));
+    expect(await screen.findByTestId("workflow-card")).toHaveTextContent(
+      "Create the bill in QuickBooks",
+    );
+    await user.click(screen.getByTestId("workflow-shape-chart"));
+    expect(await screen.findByTestId("workflow-chart")).toBeInTheDocument();
+  });
+
   it("draws a Collect reports step as itself, with its reports and who sends them", async () => {
     const TOM = { key: "tom", kind: "person" as const, name: "Tom Guerra" };
     const PRIYA = { key: "priya", kind: "person" as const, name: "Priya Shah" };

@@ -89,6 +89,13 @@ import { keepStepSubjects } from "./subject-log";
 
 const TERMINAL = new Set(["succeeded", "failed", "skipped", "cancelled"]);
 
+/** The thread a step's input names (`threadId`, a uuid), for the tools that post to the run's thread. */
+function threadOf(input: unknown): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const id = (input as { threadId?: unknown }).threadId;
+  return typeof id === "string" && z.uuid().safeParse(id).success ? id : undefined;
+}
+
 /**
  * `step_run` rows for one run. `start` is an upsert on (run_id, node_id): a retried step (or a
  * step's failure record) gets the row its first attempt wrote, never a second one.
@@ -445,6 +452,7 @@ export function agentPort(
       }
       // The step model (§8): a Loop written in the step runs on its own goal and reads, no skill.
       const writtenLoop = request.loop !== undefined && step.skill === LOOP_SKILL;
+      const threadId = threadOf(input);
       const r = await runAgent(deps, {
         tenantId: run.tenantId,
         agentVersionId: run.agentVersionId,
@@ -462,6 +470,9 @@ export function agentPort(
         // Signed record saves: the step's own approval check, not the filled-in default.
         ...(request.ownApproval ? { ownApproval: true } : {}),
         mode: run.mode,
+        // Staging, 2026-12-02 (R-eddf35): a step whose input names a thread (Sloan's account.chat)
+        // posts there by default; without it `threads.post` refused Sloan's finished answer.
+        ...(threadId ? { threadId } : {}),
         language: run.language,
         // Owner, 2026-11-11: rule skills read "today" in the client's time zone.
         ...(run.timeZone ? { timeZone: run.timeZone } : {}),

@@ -10,7 +10,8 @@
     "start": "node scripts/build.mjs && electron .",
     "dist": "node scripts/build.mjs && pnpm dlx electron-builder@26.18.0 --config electron-builder.yml",
     "typecheck": "tsc -p .",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "dist:staging": "node scripts/build.mjs && pnpm dlx electron-builder@26.18.0 --config electron-builder.staging.yml"
   },
   "dependencies": {
     "@countersign/core": "workspace:*",

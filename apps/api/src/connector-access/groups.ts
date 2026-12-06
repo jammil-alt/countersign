@@ -39,6 +39,7 @@ const GROUP_OF: Readonly<Record<string, ConnectorGroup>> = {
   outlook_calendar: "other",
   gcal: "other",
   hubspot: "sales",
+  apollo: "sales",
   zoho_crm: "sales",
   podio: "sales",
   linkedin: "sales",

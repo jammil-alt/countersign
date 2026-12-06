@@ -1518,7 +1518,7 @@ came from the Wave 1 migrations PR.
 | Durable names | `${nodeId}:oversee:${seq}`, `${nodeId}:retry:${seq}`; `seq` from 1 per node. The step's `step_run` row stays one row; `attempts` increments. |
 | Limits | 2 per step, `maxPerRun` per run (default 3), `maxCostUsd` (default $0.25) counted from the decisions' cost. Past a limit the step fails as today. |
 | Ask | An inbox item of the kind a `person` step creates (no new kind), `subject: 'oversight_ask'`, to the step's approver, default the lead (W1-C); resolved through the existing inbox resolution and `waitForEvent`, timeout the step's approval timeout. |
-| Proposals | Operator inbox item `kind: 'review'`, `subject: 'oversight_proposal'`, `payload.fingerprint` = agent, workflow, node and the proposal's normalised summary, so an open one is not proposed twice (as §1.28's findings). |
+| Proposals | Operator inbox item `kind: 'review'`, `subject: 'oversight_proposal'`, `payload.fingerprint` = agent, workflow and node, so a step has one open proposal at a time (as §1.28's findings); not the summary, which the model words anew each time (staging, 2026-12-06: 68 proposals over 38 steps). // DECISION |
 | Client words | Core's `i18n/oversight.ts`, six languages, one line per action ("Tried again", "Corrected {field} and tried again", "Asked {name}", "Stopped"); the portal timeline shows these, never `note`. Contract test: no portal route returns `oversight_decision` fields or model names. |
 | Sloan | `run.failed` gains an optional `diagnosis` (the last decision's note, operator side only). **Built (2026-11-07): Sloan v3** (`supervisor.v3.json`): the `run-failed` workflow is one fork, `run-diagnosed`. When `{{trigger.diagnosis}}` exists, `run-report-diagnosed` reports with the diagnosis as the operator's note and makes no model call. Otherwise v2's `run-triage` and `run-report` run unchanged, with the same ids. The finding cites the run and the failing agent version as before. Nothing else differs from v2. Installed by the seed and by `POST /api/ops/platform-templates/supervisor/install {version: 3}`. Each client's Sloan moves by the usual reviewed update merge, which is clean from v2 (`apps/api/src/sloan-diagnosis.test.ts`). // DECISION: a fork in the template's data, not a code path in `supervisor.triage` (invariant 4). |
 | Table | Migration 0029, with Wave 2's other migrations in one PR (`claude/w2-migrations`; §8.3): `oversight_decision` (ARCHITECTURE §5.6), forced RLS, insert and select only for `cs_runtime`, immutability trigger like `audit_event`. |
@@ -8298,6 +8298,37 @@ for one field added to Draft's registry (§1.168).
 | A new path asks first | "I added a path and… it starts as an issue… make it ask what it is first." The chart's "+ Add a path" opens the decision's panel on the new path's name, selected, with a line under it ("Name this path for what it is, then say when a run takes it."). A decision's path with no condition yet (the validator's `rules_empty`) reads as a question in gold, "When does a run take “<path>”?", with Say when (its field) and Ask the Builder, in the panel, on the chart and in the bar's count; its box in the inspector is gold too. The validator is unchanged: the workflow can't be published until it is said. // DECISION |
 | A new agent's name from its words | "Let's create the name of the template with AI based on the description… make it editable." On the lab's New (Describe it), the Name may be left empty: leaving the words names it from them into the Name field (20 characters of words at least), where it can be changed; Draft the steps and List the steps myself name it on the way when it is still empty. A name someone typed is never replaced, and a failure asks for a typed name. It is Draft's route with a new field, `build.name` (shape `name`: two to five words, 60 characters at most, the work and not the worker, no client's or person's name), from the operator's own description as the notes; no record is read. A client agent sends its `clientId`, so HIPAA mode refuses it as any draft about that client. // DECISION |
 | Checked | `apps/web/src/ops/flow/Chart.test.tsx`, `frame.test.ts`, `status.test.ts`, `StepPanel.test.tsx`, `DescribeScreen.test.tsx`, `apps/web/src/ops/builder/WorkflowBuilder.test.tsx` (a path added from the chart), `packages/core/src/assist/fields.test.ts`, `apps/api/src/assist.test.ts` (a name with no record behind it), and `apps/web/e2e/walkthroughs.mjs`. |
+
+### 1.260 Short inbound email addresses: `mae.a1b2c3@`, `sloan.acme@` (owner, 2026-12-06; no migration; the database part is migration 0119)
+
+The owner found the long addresses (`ucc.sandbox-5kowodqtlvobvdr72oo6fq357q+01a24408-…@`) spammy.
+Built on 0119's `tenant.handle`, `agent.email_code` and their two definer lookups.
+
+| Topic | Decision |
+|---|---|
+| Agent | `<name>.<email code>@<domain>`: `mae.a1b2c3@in.mezonas.com`. The code is the last 6 hex of the agent's id (8 or 32 on a clash). `<name>` is the lower-case name of the area owner over the agent's area (`agent.area`, else the area its live version declares, else General); with no owner for it, the agent's command name. The name is cosmetic: only the code routes, so a renamed owner or any word before the dot still reaches the agent. |
+| A step | `<name>.<code>.<step number>@` (`mae.a1b2c3.1b@`), and `mae.a1b2c3.w2.1b@` in the agent's 2nd or later workflow. The number is the chart's and the SOP's ("5 A1" → `5a1`, "6.2" → `6-2`: lower case, no spaces, a dot written as a dash). Today only Collect steps take mail. |
+| A step whose number moved | Read against the agent's live version. A number that names a collect step the sender has a report open on goes there. Else, when the sender has a report open on exactly one collect step of this agent, the mail goes to that step. Else a number that names a collect step is taken as the long form's `+<step id>` is (its report trigger may start a run). Anything else is dropped as an unknown address. |
+| Sloan | `sloan.<client handle>@` (`sloan.acme@`); a handle the client had before answers too. |
+| Area owner | `<other name>.<client handle>@` is the owner's own address (§1.261). |
+| Old addresses | `<agent>.<label>-<client id>[+<step id>]@` and Sloan's long form are checked exactly as before. A short address has no `+` and a handle is at most 24 characters, so neither form, nor a forwarding, reply or voice-sample address, parses as another. |
+| Shown | The agents' list, the triggers list, the MCP, a collect step's link page and Sloan's reach all show the short form (`agentAddresses`, `sloanAddress`, `shortStepAddress`). |
+| Checked | `packages/core/src/triggers/triggers.test.ts`, `account/reach.test.ts`, `apps/api/src/inbound-address-kinds.test.ts`, `collect-email.test.ts`, `triggers.test.ts`, `sloan-reach.test.ts`, `sandbox-inbound.test.ts`. |
+
+### 1.261 An area owner's own email address: `mae.acme@` (owner, 2026-12-06; no migration)
+
+A client's people email an area owner at `<owner name>.<client handle>@<domain>` and the owner
+answers by email. It is Sloan's email path (§1.150) with the owner as the other side, not a copy.
+
+| Topic | Decision |
+|---|---|
+| Routing | `receiveSloanEmail` takes `sloan.<handle>@` and any other `<name>.<handle>@`: the handle (or one the client had) names the client, then the owner whose name, written as an address writes it (`shortAddressName`), is the name in front. |
+| Conversation | The person's "By email" conversation **with that owner** (an account thread whose subject is the owner, as one started in the portal), found again per person and owner. Sloan's chat runs on it as for a portal message, so the owner keeps its rules for its own area (invariant 11). |
+| Who counts | As Sloan's: a client person (not limited to some agents) whose From domain passed DMARC; anyone else is a stranger (nothing kept, the fixed polite reply naming the owner, a note to the lead). Sloan must be on. Audited as `sloan.email_received`, its target naming the owner. The same message sent to Sloan and an owner is two messages (the duplicate check includes the address written to). |
+| Answer | `deliverSloanAnswer` sees the thread is an owner's: sent as the owner (`Mae via Mezonas`), `Re:` subject, Reply-To the owner's address, signed with its name and role. |
+| Old names | A rename updates `area_owner.name` in place: no version, no audit row, so no history to read without a migration. // DECISION: a name no owner has, a renamed owner's old one included, goes to the person's conversation with Sloan (who can point them on) instead of being dropped. A handle no client has is dropped. |
+| Shown | Sloan's reach (portal Sloan page and the client's page in the back office) lists each owner's address. |
+| Checked | `apps/api/src/sloan-reach.test.ts` ("an area owner's own address"), `triggers.test.ts`. |
 
 ## 2. Package layering
 

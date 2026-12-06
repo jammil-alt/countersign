@@ -2484,6 +2484,11 @@ export const es: Messages = {
   "workflow.viewOnly": "Solo lectura", // fluent review
   "workflow.revision": "Revisión {number}", // fluent review
   "workflow.hint": "Señale un paso para ver qué hace; haga clic para ver su ficha.", // fluent review
+  "workflow.shape.chart": "Diagrama", // fluent review
+  "workflow.shape.list": "Lista", // fluent review
+  "workflow.shape": "Ver como", // fluent review
+  "workflow.list.step": "Paso", // fluent review
+  "workflow.list.how": "Cómo decide", // fluent review
   "workflow.which": "Qué flujo", // fluent review
   "workflow.askChange": "Pedir un cambio", // fluent review
   "workflow.changeLine": "Flujo de trabajo de {agent}", // fluent review

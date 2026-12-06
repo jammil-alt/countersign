@@ -156,6 +156,13 @@ export const tenant = pgTable(
     /** e.g. `connectors_offered`, `approvals.external_actions`. */
     settings: json("settings").notNull().default({}),
     workosOrganizationId: text("workos_organization_id").unique(),
+    /**
+     * Migration 0119 (owner, 2026-12-06): the client's email handle, 1 to 24 of a-z, 0-9 and
+     * dashes, in the short inbound address `<name>.<handle>@`. Filled by a trigger from the name
+     * when an insert gives none (`DEFAULT null` says so: the column is never null once stored);
+     * every handle a client has had stays in `client_handle` and answers `client_by_handle()`.
+     */
+    handle: text("handle").notNull().unique().default(sql`null`),
     createdAt: createdAt(),
     /**
      * When the operator retired the client (offboarding, docs/plan.md §1.35): nobody signs in to it,
@@ -171,6 +178,10 @@ export const tenant = pgTable(
     lock: json<TenantLock>("lock"),
   },
   (t) => [
+    check(
+      "tenant_handle_check",
+      sql`${t.handle} ~ '^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$' and ${t.handle} !~ '^([0-9a-f]{6}|[0-9a-f]{8})$' and ${t.handle} not in ('r', 'sloan')`,
+    ),
     check("tenant_lock_check", sql`(${t.lockedAt} is null) = (${t.lock} is null)`),
     check("tenant_lock_object_check", sql`${t.lock} is null or jsonb_typeof(${t.lock}) = 'object'`),
   ],
@@ -1163,6 +1174,13 @@ export const agent = pgTable(
     /** Null = the client's setting. */
     approver: text("approver").$type<(typeof AGENT_APPROVERS)[number]>(),
     runStatus: text("run_status").$type<(typeof AGENT_RUN_STATUSES)[number]>(),
+    /**
+     * Migration 0119 (owner, 2026-12-06): the code in the agent's short inbound address,
+     * `<owner>.<code>@`: the last 6 hex characters of its id, 8 if another agent has them, else all
+     * 32. Filled by a trigger for client agents; null for templates. Found with
+     * `agent_by_email_code()` before the client is known.
+     */
+    emailCode: text("email_code").unique(),
     /**
      * A template's test copy in the Sandbox client: what a template test run runs (docs/plan.md
      * §1.5). Never activated, never routed; one per template and client.
@@ -7235,6 +7253,8 @@ export const TENANT_TABLES = [
   "item_summary",
   // docs/test-data-plan.md (0115): test data on staging.
   "seed_set",
+  // 0119: every email handle a client has had.
+  "client_handle",
 ] as const;
 export type TenantTable = (typeof TENANT_TABLES)[number];
 
@@ -7289,6 +7309,17 @@ export interface SeedItem {
   /** Set by cleanup: `removed`, `voided`, or `left` (the vendor refused; see the set's notes). */
   outcome?: "removed" | "voided" | "left";
 }
+
+/**
+ * Migration 0119 (owner, 2026-12-06): every email handle a client has ever had (`tenant.handle` is
+ * the current one). A renamed client keeps its old handles for good and no other client can take
+ * one. Filled by a trigger on `tenant`; rows are never updated or deleted at runtime.
+ */
+export const clientHandle = pgTable("client_handle", {
+  handle: text("handle").primaryKey(),
+  tenantId: tenantId(),
+  createdAt: createdAt(),
+});
 
 /**
  * One apply of test data into a sandbox client's connection (docs/test-data-plan.md §4): the

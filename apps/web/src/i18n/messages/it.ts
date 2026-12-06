@@ -2504,6 +2504,11 @@ export const it: Messages = {
   "workflow.viewOnly": "Sola lettura", // fluent review
   "workflow.revision": "Revisione {number}", // fluent review
   "workflow.hint": "Punta un passaggio per vedere cosa fa; fai clic per la sua scheda.", // fluent review
+  "workflow.shape.chart": "Diagramma", // fluent review
+  "workflow.shape.list": "Elenco", // fluent review
+  "workflow.shape": "Mostra come", // fluent review
+  "workflow.list.step": "Passo", // fluent review
+  "workflow.list.how": "Come decide", // fluent review
   "workflow.which": "Quale flusso", // fluent review
   "workflow.askChange": "Chiedi una modifica", // fluent review
   "workflow.changeLine": "Flusso di lavoro di {agent}", // fluent review

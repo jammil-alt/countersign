@@ -8,7 +8,7 @@
 import { homedir, hostname } from "node:os";
 import { join, normalize, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { MOBILE_APP_SCHEME } from "@countersign/core";
+import { appSchemeForOrigin } from "@countersign/core";
 import {
   app,
   BrowserWindow,
@@ -37,6 +37,12 @@ const ORIGIN =
   process.env.MEZONAS_API_URL || process.env.MEZONAS_BUILD_API_URL || "https://app.mezonas.com";
 /** Local `wrangler dev` only: sign in with the dev adapter as this email. Ignored when packaged. */
 const DEV_USER = app.isPackaged ? undefined : process.env.MEZONAS_DEV_USER;
+/**
+ * The sign-in link's scheme: `mezonas://` for production's API, `mezonas-staging://` for any
+ * other, so a staging build ("Mezonas Staging", electron-builder.staging.yml) and the production
+ * app can be installed side by side (Jammil, 2026-12-06).
+ */
+const SCHEME = appSchemeForOrigin(ORIGIN);
 
 /**
  * The window's own files are served on `app://mezonas/`, a private scheme, not `file://`: module
@@ -57,15 +63,15 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
 
-// Sign-in comes back as mezonas://signed-in?code=…
+// Sign-in comes back as mezonas://signed-in?code=… (mezonas-staging:// for a staging build)
 if (process.defaultApp && process.argv[1]) {
-  app.setAsDefaultProtocolClient(MOBILE_APP_SCHEME, process.execPath, [process.argv[1]]);
+  app.setAsDefaultProtocolClient(SCHEME, process.execPath, [process.argv[1]]);
 } else {
-  app.setAsDefaultProtocolClient(MOBILE_APP_SCHEME);
+  app.setAsDefaultProtocolClient(SCHEME);
 }
 
 function takeUrl(url: string | undefined): void {
-  if (url?.startsWith(`${MOBILE_APP_SCHEME}://`)) {
+  if (url?.startsWith(`${SCHEME}://`)) {
     void controller?.handleUrl(url);
     showWindow();
   }
@@ -77,7 +83,7 @@ app.on("open-url", (event, url) => {
   takeUrl(url);
 });
 app.on("second-instance", (_event, argv) => {
-  takeUrl(argv.find((a) => a.startsWith(`${MOBILE_APP_SCHEME}://`)));
+  takeUrl(argv.find((a) => a.startsWith(`${SCHEME}://`)));
   showWindow();
 });
 
@@ -245,7 +251,7 @@ app.whenReady().then(async () => {
   const atLogin =
     process.argv.includes("--hidden") || app.getLoginItemSettings().wasOpenedAtLogin === true;
   if (!atLogin) showWindow();
-  takeUrl(process.argv.find((a) => a.startsWith(`${MOBILE_APP_SCHEME}://`)));
+  takeUrl(process.argv.find((a) => a.startsWith(`${SCHEME}://`)));
 
   if (app.isPackaged) {
     // Signed updates from the feed in electron-builder.yml; checked now and every 6 hours.

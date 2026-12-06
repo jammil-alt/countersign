@@ -115,6 +115,9 @@ async function proposalItem(
   return row.id;
 }
 
+/** The actions whose row carries an input (or result) before and after. */
+const CARRIES_INPUT: ReadonlySet<string> = new Set(["retry_with", "correct"]);
+
 export function dbOversightStore(db: Db): OversightStore & ChoiceStore {
   return {
     // M61 (ARCHITECTURE v0.17 §10.14): the agent's choices, kept beside its reviews (0048).
@@ -359,8 +362,11 @@ export function dbOversightStore(db: Db): OversightStore & ChoiceStore {
             seq: d.seq,
             cause: d.cause,
             action: d.action,
-            inputBefore: d.action === "retry_with" ? (d.inputBefore ?? null) : null,
-            inputAfter: d.action === "retry_with" ? d.inputAfter : null,
+            // A `correct` keeps its corrected result and what it replaced, as a `retry_with` keeps
+            // its input: the table's check asks both to (migration 0103; Sentry MEZONAS-API-1G,
+            // where a correction was stored without them and the insert failed).
+            inputBefore: CARRIES_INPUT.has(d.action) ? (d.inputBefore ?? null) : null,
+            inputAfter: CARRIES_INPUT.has(d.action) ? d.inputAfter : null,
             note: d.note,
             proposal: d.proposal,
             inboxItemId: askId ?? stopId ?? proposalId,

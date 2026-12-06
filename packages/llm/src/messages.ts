@@ -205,6 +205,13 @@ export interface MessageCreateParams {
   temperature?: number;
   stop_sequences?: string[];
   metadata?: { user_id?: string | null };
+  /**
+   * Automatic prompt caching: the API caches the prompt up to its last cacheable block, so the
+   * next call of an agent's loop reads what it already sent at the cache's price. A transport
+   * setting: left out of the record/replay hash (./record.ts), and Anthropic's only (the other
+   * providers build their own bodies and cache by themselves).
+   */
+  cache_control?: CacheControlEphemeral;
 }
 
 // ---------------------------------------------------------------------------------------------

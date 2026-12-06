@@ -2670,8 +2670,10 @@ DMARC for the From header's, as the forwarding address's allowed senders. `domai
 strict: a known person outside them is refused. Under every setting the sender's words and files
 stay data (invariant 9); `open` changes who may start the agent, never what it may do.
 
-**The agent's address** (v0.12): `<agent>.<client label>-<client id in base32>@<EMAIL_FORWARDING_DOMAIN>`
-(`<agent>` is its command name, below), received by the Worker's `email()` like forwarding. The
+**The agent's address** (v0.12; short form 2026-12-06, `docs/plan.md` §1.260): `<name>.<email code>@<EMAIL_FORWARDING_DOMAIN>`
+(`<name>` is its area owner's name, else its command name, below, and never routes; the code is the last
+6 hex of the agent's id), received by the Worker's `email()` like forwarding. The long form
+`<agent>.<client label>-<client id in base32>@` is still taken. The
 prototype's `<agent>@<client>.agents.mezonas.com` needs Email Routing per client subdomain and a
 Cloudflare API token to add them, and sits beside the code service's agent domain; it waits for the
 owner (`docs/plan.md` §7). **The agent's command name**: the first word of its identity name, lower

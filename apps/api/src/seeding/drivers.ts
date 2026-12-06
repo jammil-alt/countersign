@@ -3,6 +3,8 @@
 // (S8's test holds every registered connector to one or the other).
 
 import {
+  APOLLO_CONNECTOR_ID,
+  apolloSeedDriver,
   BILLCOM_CONNECTOR_ID,
   BING_WEBMASTER_CONNECTOR_ID,
   bankfeedSeedDriver,
@@ -52,6 +54,7 @@ export const SEED_DRIVERS: readonly SeedDriver[] = [
   outlookCalendarSeedDriver,
   gscSeedDriver,
   bingWebmasterSeedDriver,
+  apolloSeedDriver,
 ];
 
 /**
@@ -103,6 +106,7 @@ export const SIMULATED_CONNECTORS: ReadonlySet<string> = new Set<string>([
   OUTLOOK_CALENDAR_CONNECTOR_ID,
   GSC_CONNECTOR_ID,
   BING_WEBMASTER_CONNECTOR_ID,
+  APOLLO_CONNECTOR_ID,
 ]);
 
 /** The drivers as offered: a simulator kept only where its connector is wired to it. */

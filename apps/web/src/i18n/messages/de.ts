@@ -2546,6 +2546,11 @@ export const de: Messages = {
   "workflow.revision": "Revision {number}", // fluent review
   "workflow.hint":
     "Zeigen Sie auf einen Schritt, um zu sehen, was er tut; klicken Sie für seine Karte.", // fluent review
+  "workflow.shape.chart": "Diagramm", // fluent review
+  "workflow.shape.list": "Liste", // fluent review
+  "workflow.shape": "Anzeigen als", // fluent review
+  "workflow.list.step": "Schritt", // fluent review
+  "workflow.list.how": "Wie er entscheidet", // fluent review
   "workflow.which": "Welcher Ablauf", // fluent review
   "workflow.askChange": "Änderung anfragen", // fluent review
   "workflow.changeLine": "Ablauf von {agent}", // fluent review

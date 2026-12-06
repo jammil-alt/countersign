@@ -15,9 +15,14 @@ import {
   formatMoney,
 } from "../../src/desk/change";
 import {
+  askedFields,
   conversationOf,
   type DeskItem,
+  fieldLabel,
+  fieldsAnswer,
   isChange,
+  isTestItem,
+  missingField,
   needOf,
   quickAnswers,
   signedInput,
@@ -96,6 +101,7 @@ export default function ItemScreen() {
                 need === "answer" ? "Your answer" : need === "code" ? "Your code" : "Waiting on you"
               }
             />
+            {isTestItem(item) ? <Pill tone="neutral" label="Test" /> : null}
             {service ? <Eyebrow>{service}</Eyebrow> : null}
           </View>
           <Text variant="heading" style={{ fontSize: 24, lineHeight: 30 }}>
@@ -103,6 +109,10 @@ export default function ItemScreen() {
           </Text>
           {description ? <Text tone="inkMuted">{description}</Text> : null}
         </View>
+
+        {isTestItem(item) ? (
+          <Note>This is a test run. Nothing is written to your tools.</Note>
+        ) : null}
 
         {/* v0.25 (§10.26): the run's conversation with its owner so far, above this item. */}
         {conversation ? (
@@ -443,13 +453,19 @@ function Question({
   const desk = useDesk();
   const p = usePalette();
   const [answer, setAnswer] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const choices = quickAnswers(item.payload, locale);
   const question = typeof item.payload.question === "string" ? item.payload.question : null;
+  // What a person step asks for (`payload.fields`): a box per field, sent as one object, as the
+  // web's card does. With quick answers, the first field is the button pressed.
+  const fields = askedFields(item.payload);
+  const shown = fields ? (choices ? fields.slice(1) : fields) : [];
+  const incomplete = fields ? missingField(fields, values, choices !== null) : false;
 
-  const send = async (value: string) => {
-    setBusy(value);
+  const send = async (key: string, value: unknown) => {
+    setBusy(key);
     setProblem(null);
     try {
       // Audit 5.2: an answer is signed on the phone too, or not sent.
@@ -483,6 +499,48 @@ function Question({
   return (
     <View style={{ gap: space["2_5"] }}>
       {question ? <Text>{question}</Text> : null}
+      {shown.map((f) => (
+        <View key={f.name} style={{ gap: space["1"] }}>
+          <Text variant="label" style={{ fontSize: 14 }}>
+            {f.required ? fieldLabel(f) : `${fieldLabel(f)} · optional`}
+          </Text>
+          {f.type === "yes_no" ? (
+            <View style={{ flexDirection: "row", gap: space["2"] }}>
+              {(["yes", "no"] as const).map((v) => (
+                <Button
+                  key={v}
+                  kind={values[f.name] === v ? "primary" : "secondary"}
+                  label={v === "yes" ? "Yes" : "No"}
+                  onPress={() => setValues({ ...values, [f.name]: v })}
+                />
+              ))}
+            </View>
+          ) : (
+            <TextInput
+              value={values[f.name] ?? ""}
+              onChangeText={(t) => setValues({ ...values, [f.name]: t })}
+              multiline={f.type === "text"}
+              keyboardType={f.type === "number" || f.type === "money" ? "decimal-pad" : "default"}
+              placeholder={f.type === "date" ? "YYYY-MM-DD" : undefined}
+              placeholderTextColor={p.inkFaint}
+              accessibilityLabel={fieldLabel(f)}
+              style={[
+                textStyle("body"),
+                {
+                  minHeight: f.type === "text" ? 72 : 44,
+                  padding: space["3"],
+                  borderWidth: 1,
+                  borderColor: p.lineStrong,
+                  borderRadius: radius.sm,
+                  color: p.ink,
+                  backgroundColor: p.surface,
+                  textAlignVertical: "top",
+                },
+              ]}
+            />
+          )}
+        </View>
+      ))}
       {choices ? (
         choices.map((c) => (
           <Button
@@ -490,10 +548,19 @@ function Question({
             kind="secondary"
             label={c.label}
             busy={busy === c.value}
-            disabled={busy !== null}
-            onPress={() => void send(c.value)}
+            disabled={busy !== null || incomplete}
+            onPress={() =>
+              void send(c.value, fields ? fieldsAnswer(fields, values, c.value) : c.value)
+            }
           />
         ))
+      ) : fields ? (
+        <Button
+          label="Send your answer"
+          busy={busy !== null}
+          disabled={incomplete || Object.keys(fieldsAnswer(fields, values)).length === 0}
+          onPress={() => void send("fields", fieldsAnswer(fields, values))}
+        />
       ) : (
         <>
           <TextInput
@@ -521,7 +588,7 @@ function Question({
             label="Send your answer"
             busy={busy !== null}
             disabled={answer.trim().length === 0}
-            onPress={() => void send(answer.trim())}
+            onPress={() => void send("text", answer.trim())}
           />
         </>
       )}

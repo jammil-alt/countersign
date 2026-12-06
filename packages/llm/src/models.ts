@@ -35,8 +35,12 @@ export const DEFAULT_MODELS = {
   // DECISION (owner, 2026-11-17): "getting this right upfront is a much better option". Opus 5.5
   // for the Builder everywhere; the test cases (apps/api/src/evals) judge a change of model.
   builder: MODELS.opus,
-  /** Reggie, the operator's account agent (docs/plan.md §1.101). */
-  reggie: MODELS.sonnet,
+  /**
+   * Reggie, the operator's account agent (docs/plan.md §1.101), in its chat. Haiku (owner,
+   * 2026-12-06): the account agents' eval (apps/api/src/evals) scored it level with Sonnet at a
+   * twentieth of the cost. Its issue reads (`reggie-pass.ts`) stay on the reasoning model.
+   */
+  reggie: MODELS.haiku,
   /** High-volume classification and adjudication (e.g. item matching). */
   classification: MODELS.haiku,
   /** The judge of the Builder's test cases (apps/api/src/evals). */

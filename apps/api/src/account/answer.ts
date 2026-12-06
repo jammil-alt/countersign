@@ -13,6 +13,8 @@ import {
   clientLanguage,
   complianceOf,
   type Locale,
+  ownerAddress,
+  ownerRole,
   type Processor,
   processingRefusal,
   SLOAN_EMAIL_FEATURE,
@@ -23,7 +25,16 @@ import {
   trimTrailingSlashes,
   userLanguage,
 } from "@countersign/core";
-import { appUser, type Db, message, type Tx, tenant, thread, withTenant } from "@countersign/db";
+import {
+  appUser,
+  areaOwner,
+  type Db,
+  message,
+  type Tx,
+  tenant,
+  thread,
+  withTenant,
+} from "@countersign/db";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { auditInTx } from "../audit";
 import { meter } from "../metering";
@@ -140,7 +151,12 @@ async function deliverIn(
   const via = asked ? viaOf(asked) : null;
   if (!asked || !via) return skip(null, "asked_in_the_portal");
   const [client] = await tx
-    .select({ name: tenant.name, settings: tenant.settings, retiredAt: tenant.retiredAt })
+    .select({
+      name: tenant.name,
+      handle: tenant.handle,
+      settings: tenant.settings,
+      retiredAt: tenant.retiredAt,
+    })
     .from(tenant)
     .where(eq(tenant.id, tenantId));
   if (!client || client.retiredAt) return skip(via, "client_retired");
@@ -151,6 +167,13 @@ async function deliverIn(
     .where(eq(appUser.id, t.createdBy));
   const person: SloanPerson | null = u ? await clientPersonByEmail(tx, tenantId, u.email) : null;
   if (!person) return skip(via, "not_a_client_person");
+  // A conversation with an area owner (its own address, owner 2026-12-06) is answered as that owner.
+  const [owner] = t.subjectId
+    ? await tx
+        .select({ name: areaOwner.name, area: areaOwner.area })
+        .from(areaOwner)
+        .where(and(eq(areaOwner.id, t.subjectId), eq(areaOwner.tenantId, tenantId)))
+    : [];
   const settings = (client.settings ?? {}) as Record<string, unknown>;
   const locale: Locale = userLanguage(settings, person.userId) ?? clientLanguage(settings) ?? "en";
   const link = sloanThreadLink(deps.origin, t.id);
@@ -172,11 +195,17 @@ async function deliverIn(
     try {
       const providerId = await deps.mailer.send({
         to: person.email,
-        subject: sloanReplySubject(str(email.subject)),
-        text: `${text}\n\n--\nSloan, ${client.name}'s account agent at Mezonas\n${link}`,
+        subject: sloanReplySubject(str(email.subject), owner?.name),
+        text: `${text}\n\n--\n${
+          owner
+            ? `${owner.name}, ${client.name}'s ${ownerRole(locale, owner.area)} at Mezonas`
+            : `Sloan, ${client.name}'s account agent at Mezonas`
+        }\n${link}`,
         idempotencyKey: `sloan-${answer.id}`,
-        onBehalfOf: "Sloan",
-        replyTo: sloanAddress({ clientName: client.name, tenantId, domain: deps.domain }),
+        onBehalfOf: owner?.name ?? "Sloan",
+        replyTo: owner
+          ? ownerAddress({ name: owner.name, handle: client.handle, domain: deps.domain })
+          : sloanAddress({ handle: client.handle, domain: deps.domain }),
         ...(messageId
           ? { inReplyTo: messageId.startsWith("<") ? messageId : `<${messageId}>` }
           : {}),

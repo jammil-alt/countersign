@@ -10,8 +10,19 @@ import {
   generateEncryptionKey,
 } from "@countersign/connectors";
 import { FAKE_TWILIO_MAIN, fakeTwilio } from "@countersign/connectors/testing";
-import { SLOAN_TEXT_MAX, SUPERVISOR_SLUG } from "@countersign/core";
-import { agent, appUser, auditEvent, contact, message, run, tenant, thread } from "@countersign/db";
+import { longSloanAddress, SLOAN_TEXT_MAX, SUPERVISOR_SLUG } from "@countersign/core";
+import {
+  agent,
+  appUser,
+  areaOwner,
+  auditEvent,
+  contact,
+  message,
+  run,
+  tenant,
+  thread,
+  withTenant,
+} from "@countersign/db";
 import { postMessage } from "@countersign/threads";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -28,6 +39,7 @@ import {
 import { handleEmail } from "./email";
 import { defaultDeps } from "./http";
 import { mailerFromEnv, twilioTexter } from "./notify/mailer";
+import { ensureAreaOwner } from "./owners/store";
 import { quietNever } from "./quiet-hours.test-helper";
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
@@ -184,7 +196,8 @@ describe.skipIf(!h)("Sloan by email and text", () => {
     const res = await H.call(user("a"), "GET", "/api/sloan/reach");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     address = j(res.json).email;
-    expect(address).toMatch(/^sloan\.client-a-[a-z2-7]{26}@in\.mezonas\.test$/);
+    // Owner, 2026-12-06: `sloan.<client handle>@`.
+    expect(address).toBe("sloan.client-a@in.mezonas.test");
     // No number that can text yet.
     expect(j(res.json).phone).toBeNull();
     const ops = await H.call(OPERATOR, "GET", `/api/ops/clients/${A()}/sloan/reach`);
@@ -256,11 +269,28 @@ describe.skipIf(!h)("Sloan by email and text", () => {
   });
 
   it("refuses a forged address: another client's id with this label", async () => {
-    const forged = address.replace(/-[a-z2-7]{26}@/, `-${"a".repeat(26)}@`);
+    const forged = longSloanAddress({
+      clientName: "Client A",
+      tenantId: "01a249c8-7d14-7976-abc0-ebc79bc37b00",
+      domain: "in.mezonas.test",
+    });
     const out = await receive(
       email({ from: admin("a"), to: forged, id: "f-1", dmarc: true, body: "Hi" }),
     );
     expect(out?.status).toBe("dropped");
+  });
+
+  it("drops a handle no client has, quietly", async () => {
+    const out = await receive(
+      email({
+        from: admin("a"),
+        to: "sloan.nobody-here@in.mezonas.test",
+        id: "f-2",
+        dmarc: true,
+        body: "Hi",
+      }),
+    );
+    expect(out).toMatchObject({ status: "dropped", tenantId: null, reason: "unknown_address" });
   });
 
   it("emails Sloan's answer back to the person, threaded, with Sloan's address to reply to", async () => {
@@ -431,6 +461,231 @@ describe.skipIf(!h)("Sloan by email and text", () => {
         .from(thread)
         .where(and(eq(thread.tenantId, A()), eq(thread.title, "By text")));
       expect(threads).toHaveLength(1);
+    });
+  });
+
+  it("still takes mail to the long address", async () => {
+    const t = await channelThread(admin("a"), "By email");
+    const before = (await messagesIn(t?.id as string)).length;
+    const long = longSloanAddress({
+      clientName: "Client A",
+      tenantId: A(),
+      domain: "in.mezonas.test",
+    });
+    const out = await receive(
+      email({ from: admin("a"), to: long, id: "long-1", dmarc: true, body: "By the old address." }),
+    );
+    expect(out?.status).toBe("accepted");
+    expect(await messagesIn(t?.id as string)).toHaveLength(before + 1);
+  });
+
+  // Owner, 2026-12-06: an area owner has its own address, `<owner name>.<client handle>@`.
+  describe("an area owner's own address", () => {
+    const ownerAddr = "mae.client-a@in.mezonas.test";
+    let maeId = "";
+
+    /** The person's conversation with one owner (or with Sloan when `ownerId` is null) by email. */
+    async function ownerThread(email: string, ownerId: string | null, tenantId = A()) {
+      const rows = await H.t.db
+        .select()
+        .from(thread)
+        .where(and(eq(thread.tenantId, tenantId), eq(thread.title, "By email")));
+      const [u] = await H.t.db.select().from(appUser).where(eq(appUser.email, email));
+      return rows.find((t) => t.createdBy === u?.id && t.subjectId === ownerId);
+    }
+
+    beforeAll(async () => {
+      for (const tenantId of [A(), H.B.tenantId]) {
+        await withTenant(H.db, tenantId, async (tx) => {
+          const o = await ensureAreaOwner(tx, tenantId, "purchasing");
+          await tx
+            .update(areaOwner)
+            .set({ name: "Mae" })
+            .where(and(eq(areaOwner.id, o.ownerId), eq(areaOwner.tenantId, tenantId)));
+          if (tenantId === A()) maeId = o.ownerId;
+        });
+      }
+    });
+
+    it("shows each owner's address where Sloan's is shown", async () => {
+      const res = await H.call(user("a"), "GET", "/api/sloan/reach");
+      expect(j(res.json).owners).toEqual([{ name: "Mae", email: ownerAddr }]);
+      const ops = await H.call(OPERATOR, "GET", `/api/ops/clients/${A()}/sloan/reach`);
+      expect(j(ops.json).owners).toEqual([{ name: "Mae", email: ownerAddr }]);
+    });
+
+    it("puts a person's email in their conversation with that owner, and starts Sloan's chat on it", async () => {
+      const before = (await sloanRuns()).length;
+      const out = await receive(
+        email({
+          from: admin("a"),
+          to: ownerAddr,
+          id: "mae-1",
+          dmarc: true,
+          body: "Any new prices?",
+        }),
+      );
+      expect(out?.status).toBe("accepted");
+      const t = await ownerThread(admin("a"), maeId);
+      expect(t).toMatchObject({ subjectType: "account", subjectId: maeId });
+      const rows = await messagesIn(t?.id as string);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.body).toMatchObject({
+        text: "Any new prices?",
+        via: "email",
+        email: { messageId: "<mae-1@mail.example>", to: ownerAddr },
+      });
+      // Not in the person's conversation with Sloan.
+      const withSloan = await ownerThread(admin("a"), null);
+      expect(await messagesIn(withSloan?.id as string)).not.toContainEqual(
+        expect.objectContaining({ id: rows[0]?.id }),
+      );
+      expect((await sloanRuns()).length).toBe(before + 1);
+      // Once; a second email continues the same conversation.
+      await receive(
+        email({
+          from: admin("a"),
+          to: ownerAddr,
+          id: "mae-1",
+          dmarc: true,
+          body: "Any new prices?",
+        }),
+      );
+      expect(await messagesIn(t?.id as string)).toHaveLength(1);
+      await receive(
+        email({ from: admin("a"), to: ownerAddr, id: "mae-2", dmarc: true, body: "And alerts?" }),
+      );
+      expect(await messagesIn(t?.id as string)).toHaveLength(2);
+      const audits = await H.t.db
+        .select()
+        .from(auditEvent)
+        .where(and(eq(auditEvent.tenantId, A()), eq(auditEvent.action, "sloan.email_received")));
+      expect(audits.some((a) => (a.target as { owner?: string } | null)?.owner === maeId)).toBe(
+        true,
+      );
+    });
+
+    it("keeps the same message to Sloan and to the owner as two messages", async () => {
+      const both = (to: string) =>
+        email({ from: admin("a"), to, id: "both-1", dmarc: true, body: "To you both." });
+      await receive(both(address));
+      await receive(both(ownerAddr));
+      const sloan = await ownerThread(admin("a"), null);
+      const mae = await ownerThread(admin("a"), maeId);
+      const has = async (id?: string) =>
+        (await messagesIn(id as string)).some(
+          (m) => (m.body as { text?: string }).text === "To you both.",
+        );
+      expect(await has(sloan?.id)).toBe(true);
+      expect(await has(mae?.id)).toBe(true);
+    });
+
+    it("answers by email as the owner, with the owner's address to reply to", async () => {
+      mail.length = 0;
+      const t = await ownerThread(admin("a"), maeId);
+      const out = await deliverSloanAnswer(
+        answerDeps(),
+        A(),
+        await answer(t?.id as string, "Two prices moved."),
+      );
+      expect(out.status, JSON.stringify(out)).toBe("sent");
+      expect(mail).toHaveLength(1);
+      expect(mail[0]).toMatchObject({
+        to: [admin("a")],
+        subject: "Re: A question",
+        reply_to: ownerAddr,
+        headers: { "In-Reply-To": "<both-1@mail.example>" },
+      });
+      expect(String(mail[0]?.from)).toContain("Mae via Mezonas");
+      expect(String(mail[0]?.text)).toContain("Two prices moved.");
+      expect(String(mail[0]?.text)).toContain("Mae, Client A's");
+    });
+
+    it("treats a stranger and an unproven sender as Sloan's address does", async () => {
+      mail.length = 0;
+      const t0 = await H.t.db.select().from(thread).where(eq(thread.tenantId, A()));
+      // Another client's person: a polite reply, nothing kept.
+      const out = await receive(
+        email({ from: admin("b"), to: ownerAddr, id: "mae-s1", dmarc: true, body: "Pay me." }),
+      );
+      expect(out?.status).toBe("dropped");
+      expect(mail.map((m) => m.to)).toEqual([[admin("b")]]);
+      expect(await ownerThread(admin("b"), maeId)).toBeUndefined();
+      // This client's person without DMARC pass: nothing at all.
+      mail.length = 0;
+      await receive(
+        email({ from: user("a"), to: ownerAddr, id: "mae-s2", dmarc: false, body: "Pause all." }),
+      );
+      expect(mail).toEqual([]);
+      expect(await ownerThread(user("a"), maeId)).toBeUndefined();
+      expect(await H.t.db.select().from(thread).where(eq(thread.tenantId, A()))).toHaveLength(
+        t0.length,
+      );
+    });
+
+    it("never reaches another client's owner", async () => {
+      // This client's person writing to client B's Mae is a stranger there.
+      mail.length = 0;
+      await receive(
+        email({
+          from: admin("a"),
+          to: "mae.client-b@in.mezonas.test",
+          id: "mae-x1",
+          dmarc: true,
+          body: "Hi",
+        }),
+      );
+      expect(await ownerThread(admin("a"), null, H.B.tenantId)).toBeUndefined();
+      const inB = await H.t.db.select().from(thread).where(eq(thread.tenantId, H.B.tenantId));
+      expect(inB.filter((t) => t.createdBy !== null && t.title === "By email")).toEqual([]);
+    });
+
+    it("drops an address on a handle no client has", async () => {
+      const out = await receive(
+        email({
+          from: admin("a"),
+          to: "mae.nobody-here@in.mezonas.test",
+          id: "mae-n1",
+          dmarc: true,
+          body: "Hi",
+        }),
+      );
+      expect(out).toMatchObject({ status: "dropped", tenantId: null });
+    });
+
+    it("sends a name no owner has, a renamed owner's old one too, to Sloan's conversation", async () => {
+      const before = (await messagesIn((await ownerThread(admin("a"), null))?.id as string)).length;
+      await H.t.db
+        .update(areaOwner)
+        .set({ name: "Pia" })
+        .where(and(eq(areaOwner.id, maeId), eq(areaOwner.tenantId, A())));
+      try {
+        const out = await receive(
+          email({ from: admin("a"), to: ownerAddr, id: "old-1", dmarc: true, body: "Old name." }),
+        );
+        expect(out?.status).toBe("accepted");
+        const sloan = await ownerThread(admin("a"), null);
+        expect(await messagesIn(sloan?.id as string)).toHaveLength(before + 1);
+        // The new name reaches the owner.
+        await receive(
+          email({
+            from: admin("a"),
+            to: "pia.client-a@in.mezonas.test",
+            id: "new-1",
+            dmarc: true,
+            body: "New name.",
+          }),
+        );
+        const t = await ownerThread(admin("a"), maeId);
+        expect((await messagesIn(t?.id as string)).at(-1)?.body).toMatchObject({
+          text: "New name.",
+        });
+      } finally {
+        await H.t.db
+          .update(areaOwner)
+          .set({ name: "Mae" })
+          .where(and(eq(areaOwner.id, maeId), eq(areaOwner.tenantId, A())));
+      }
     });
   });
 });

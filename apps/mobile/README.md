@@ -59,7 +59,7 @@ EXPO_PUBLIC_FIXTURES=1 npx expo start --web
 
 | Name | Where | What |
 |---|---|---|
-| `EXPO_PUBLIC_API_ORIGIN` | `eas.json` per profile, or the shell | The Mezonas API. Default `https://staging.mezonas.com`; production builds use `https://app.mezonas.com`. |
+| `EXPO_PUBLIC_API_ORIGIN` | `eas.json` per profile, or the shell | The Mezonas API. Default `https://staging.mezonas.com`; production builds use `https://app.mezonas.com`. It also picks the app: production's API makes "Mezonas" (`com.mezonas.app`, `mezonas://`), any other makes "Mezonas Staging" (`com.mezonas.app.staging`, `mezonas-staging://`), so both install on one phone. The staging API hands sign-in back to `mezonas-staging://`. |
 | `EAS_PROJECT_ID` | the shell / EAS environment | The EAS project (`eas init` makes it). Push tokens need it; without it setup skips notifications. |
 | `EAS_OWNER` | the shell / EAS environment | The Expo account or organization that owns the project. |
 | `EXPO_PUBLIC_FIXTURES` | the shell | `1` runs on fixtures (`src/api/fixtures.ts`), never a real API. |
@@ -104,7 +104,8 @@ developer site; a new number takes up to about a week to reach Apple.
    Organization accounts are not held to the closed test (12 testers for 14 days) that new
    personal accounts are.
 2. Create the app "Mezonas", package `com.mezonas.app`.
-3. Push: a Firebase project for Mezonas, add the Android app `com.mezonas.app`, download
+3. Push: a Firebase project for Mezonas, add the Android apps `com.mezonas.app` and
+   `com.mezonas.app.staging`, download
    `google-services.json` and store it as the EAS file variable `GOOGLE_SERVICES_JSON`; then a
    service-account key for Firebase Cloud Messaging (V1), uploaded with `npx eas credentials`
    (Android, push notifications).

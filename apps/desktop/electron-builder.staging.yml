@@ -1,0 +1,19 @@
+# The staging app, "Mezonas Staging" (Jammil, 2026-12-06): the production app's packaging with its
+# own app id, name and sign-in scheme, so a tester's computer holds both. Build it with
+# `MEZONAS_API_URL=https://staging.mezonas.com pnpm --filter @countersign/desktop dist:staging`:
+# the app's scheme follows its API (core's appSchemeForOrigin), and so must this file's.
+extends: ./electron-builder.yml
+appId: com.mezonas.desktop.staging
+productName: Mezonas Staging
+protocols:
+  - name: Mezonas Staging sign-in
+    schemes: [mezonas-staging]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  shortcutName: Mezonas Staging
+publish:
+  - provider: generic
+    url: https://downloads.mezonas.com/desktop/${channel}
+    channel: staging

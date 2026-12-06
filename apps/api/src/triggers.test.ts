@@ -408,7 +408,9 @@ describe.skipIf(!h)("triggers, six kinds", () => {
       );
       const list = await H.call(OPERATOR, "GET", `/api/ops/agents/${remy}/triggers`);
       address = j(list.json).address;
-      expect(address).toMatch(/^remy\.client-a-[a-z2-7]{26}@in\.mezonas\.test$/);
+      // Owner, 2026-12-06: `<name>.<email code>@`, the code the last 6 hex of the agent's id.
+      expect(address).toMatch(/^remy\.[0-9a-f]{6}@in\.mezonas\.test$/);
+      expect(address).toBe(`remy.${remy.replace(/-/g, "").slice(-6)}@in.mezonas.test`);
     });
 
     it("starts from a cardholder's email to the agent's address, once, with the text as data", async () => {
@@ -562,6 +564,34 @@ describe.skipIf(!h)("triggers, six kinds", () => {
       expect(sent).toEqual([]);
     });
 
+    it("still takes mail to the long address, and to the short one under any name", async () => {
+      const before = runsOf(remy).length;
+      const send = (to: string, id: string) =>
+        receive(email({ from: "cara@cards.example", to, id, dmarc: true, body: "Lunch, $7." }));
+      const long = agentAddress({
+        commandName: "remy",
+        clientName: "Client A",
+        tenantId: H.A.tenantId,
+        domain: DOMAIN,
+      });
+      expect((await send(long, "long-1"))?.status).toBe("accepted");
+      expect((await send(address.replace(/^remy\./, "mae."), "short-1"))?.status).toBe("accepted");
+      expect(runsOf(remy)).toHaveLength(before + 2);
+      // A code no agent has: dropped quietly.
+      expect(await send(address.replace(/\.[0-9a-f]{6}@/, ".ffffff@"), "none-code")).toMatchObject({
+        status: "dropped",
+        tenantId: null,
+        reason: "unknown_address",
+      });
+      // A client handle where a code goes is an area owner's address (apps/api/src/sloan-reach.test.ts);
+      // from someone who is not the client's person it starts no run.
+      expect(await send(`mae.client-a@${DOMAIN}`, "none-handle")).toMatchObject({
+        status: "dropped",
+        reason: "unknown_address",
+      });
+      expect(runsOf(remy)).toHaveLength(before + 2);
+    });
+
     it("drops a forged address for another client", async () => {
       const forged = agentAddress({
         commandName: "remy",
@@ -575,7 +605,12 @@ describe.skipIf(!h)("triggers, six kinds", () => {
       );
       expect(out?.status).toBe("dropped");
       expect(runsOf(remy)).toHaveLength(before);
-      const relabeled = address.replace("remy.client-a-", "remy.client-b-");
+      const relabeled = agentAddress({
+        commandName: "remy",
+        clientName: "Client B",
+        tenantId: H.A.tenantId,
+        domain: DOMAIN,
+      });
       expect(
         (
           await receive(
