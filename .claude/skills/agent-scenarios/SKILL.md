@@ -27,7 +27,13 @@ Work in the **Sandbox** client only. Never answer, approve or message anything i
 
 ## Scenarios
 
-Agree the scenarios with the user first: 3 to 6, each one line saying who starts it, what
+**Testing for go-live** follows `docs/agent-testing.md`: the scenarios are the cases in the agent's
+test pack that need people, files or channels, each with its feature, exception code, must or
+should, and an expected outcome a person wrote before the run. Run the goldens first, keep the
+held-back cases out of the rounds, rerun the whole pack after each fix, and report against its
+go-live bar (§6).
+
+Otherwise, agree the scenarios with the user first: 3 to 6, each one line saying who starts it, what
 happens, and what should come out. Cover the plain case, a missing or wrong input, a person who
 says no or doesn't answer, and anything with a file. Then for each:
 
@@ -78,6 +84,8 @@ One table per run of scenarios, then what changed:
 
 | Scenario | Result | Where it went wrong | Fixed by | Tries |
 |---|---|---|---|---|
+
+For a go-live round, use the report in `docs/agent-testing.md` §7 instead (feature, must, fault).
 
 For the channel test, one row per step and direction: sent, delivered, received, parsed, file
 intact, and the time each took. Then the draft's changes (step and setting), what is still open,
