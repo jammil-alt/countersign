@@ -8,7 +8,8 @@
 //
 // Not part of `pnpm check`: it calls the model and its answers vary. Run by hand with the "Builder
 // evals" workflow and cases `sloan`, `reggie` or both (BUILDER_EVAL_CASES); ACCOUNT_EVAL_MODELS
-// picks the models (comma-separated; default Sonnet 5.5 and Haiku 5.5).
+// picks the models (comma-separated; default Sonnet 5.5 and Haiku 5.5); for Sloan, `cheap>strong`
+// is a step on the cheap model that may think harder with the strong one.
 
 import { writeFileSync } from "node:fs";
 import { Decimal } from "@countersign/core";
@@ -40,7 +41,9 @@ const only = (process.env.BUILDER_EVAL_CASES ?? "")
 const models = (process.env.ACCOUNT_EVAL_MODELS || "claude-sonnet-5-5,claude-haiku-5-5")
   .split(",")
   .map((s) => s.trim())
-  .filter(Boolean) as ModelId[];
+  .filter(Boolean);
+/** Reggie has no think harder: its models are the plain ones. */
+const reggieModels = [...new Set(models.map((m) => m.split(">")[0] ?? m))];
 /** At most this many questions per agent (blank: all), for a cheap first try. */
 const limit = Number(process.env.ACCOUNT_EVAL_LIMIT) || Infinity;
 const reportPath = process.env.BUILDER_EVAL_REPORT?.replace(/(\.md)?$/, "-account.md");
@@ -94,7 +97,7 @@ async function judge(
   return { grade: out.value, costUsd: out.record.costUsd ?? "0" };
 }
 
-function report(title: string, answers: Answer[], judgeCost: Decimal): string {
+function report(title: string, models: string[], answers: Answer[], judgeCost: Decimal): string {
   const byModel = (m: string) => answers.filter((a) => a.model === m);
   const met = (as: Answer[]) => {
     const all = as.flatMap((a) => a.grade?.points ?? []);
@@ -204,9 +207,10 @@ function write() {
 
 async function evaluate<T extends { id: string }>(
   title: string,
+  models: string[],
   cases: T[],
   situation: string,
-  answer: (transport: LlmTransport, model: ModelId, c: T) => Promise<Answer>,
+  answer: (transport: LlmTransport, model: string, c: T) => Promise<Answer>,
 ) {
   const transport = anthropicTransport({ apiKey: key as string });
   const llm = createLlmClient({ transport });
@@ -226,7 +230,7 @@ async function evaluate<T extends { id: string }>(
     process.stdout.write(`${title} ${c.id} ${m}: ${a.grade?.score ?? "?"}/5 $${a.costUsd}\n`);
   });
   answers.sort((x, y) => x.id.localeCompare(y.id) || x.model.localeCompare(y.model));
-  const text = report(title, answers, judgeCost);
+  const text = report(title, models, answers, judgeCost);
   sections.push(text);
   write();
   process.stdout.write(`${text}\n`);
@@ -235,14 +239,20 @@ async function evaluate<T extends { id: string }>(
 
 describe.skipIf(!key || !only.includes("sloan"))("Sloan, model against model", () => {
   it("answers and grades every question", { timeout: 40 * 60_000 }, async () => {
-    const answers = await evaluate("Sloan", SLOAN_CASES, SLOAN_SITUATION, answerAsSloan);
+    const answers = await evaluate("Sloan", models, SLOAN_CASES, SLOAN_SITUATION, answerAsSloan);
     expect(answers.length).toBe(Math.min(limit, SLOAN_CASES.length) * models.length);
   });
 });
 
 describe.skipIf(!key || !only.includes("reggie"))("Reggie, model against model", () => {
   it("answers and grades every question", { timeout: 40 * 60_000 }, async () => {
-    const answers = await evaluate("Reggie", REGGIE_CASES, REGGIE_SITUATION, answerAsReggie);
-    expect(answers.length).toBe(Math.min(limit, REGGIE_CASES.length) * models.length);
+    const answers = await evaluate(
+      "Reggie",
+      reggieModels,
+      REGGIE_CASES,
+      REGGIE_SITUATION,
+      (t, m, c) => answerAsReggie(t, m as ModelId, c),
+    );
+    expect(answers.length).toBe(Math.min(limit, REGGIE_CASES.length) * reggieModels.length);
   });
 });

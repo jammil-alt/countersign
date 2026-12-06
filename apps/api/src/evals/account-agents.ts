@@ -61,13 +61,24 @@ const chatSkill = ACCOUNT_SKILLS.find((s) => s.id === "account.chat") as SkillDe
 
 export async function answerAsSloan(
   transport: LlmTransport,
-  model: ModelId,
+  /** A model id, or `cheap>strong` for a step that may think harder with `strong`. */
+  model: string,
   c: SloanCase,
 ): Promise<Answer> {
   const started = Date.now();
   const log: SloanWorldLog = { replies: [], writes: [] };
   const world = sloanWorld(c.asker, c.says, log);
   const tools: string[] = [];
+  // "haiku>sonnet": Haiku answers, and may think harder with Sonnet (run-agent's think_harder).
+  const [id, harder] = model.split(">") as [string, string | undefined];
+  const used: string[] = [];
+  const watched: LlmTransport = {
+    ...transport,
+    create(request, options) {
+      used.push(request.model);
+      return transport.create(request, options);
+    },
+  };
   const pinned: PinnedAgent = {
     agentId: IDS.sloan,
     agentVersionId: IDS.sloan,
@@ -139,7 +150,7 @@ export async function answerAsSloan(
     },
     tools: new ToolRegistry({ platform: PLATFORM_TOOLS }),
     catalog: new SkillCatalog([]),
-    transport,
+    transport: watched,
     now: () => SLOAN_NOW,
   };
   let result: AgentResult | null = null;
@@ -151,7 +162,7 @@ export async function answerAsSloan(
       skill: chatSkill.id,
       input: { threadId: IDS.thread, messageId: IDS.message },
       // As the seed's answer step names it, with this eval's model.
-      model: { id: model, maxTokens: 2048 },
+      model: { id, maxTokens: 2048, ...(harder ? { harder } : {}) },
       runId: IDS.sloan,
       stepId: "answer",
       threadId: IDS.thread,
@@ -172,7 +183,14 @@ export async function answerAsSloan(
     points: c.points,
     reply: log.replies.map((r) => (r.as ? `[as Pia] ${r.text}` : r.text)).join("\n---\n"),
     tools,
-    did: log.writes.map((w) => `${w.tool}: ${w.outcome} ${JSON.stringify(w.input).slice(0, 200)}`),
+    did: [
+      ...(harder && used.includes(harder)
+        ? [
+            `thought harder: ${used.filter((m) => m === harder).length} of ${used.length} calls on ${harder}`,
+          ]
+        : []),
+      ...log.writes.map((w) => `${w.tool}: ${w.outcome} ${JSON.stringify(w.input).slice(0, 200)}`),
+    ],
     costUsd: result?.costUsd ?? "0",
     calls: result?.modelCalls ?? 0,
     ms: Date.now() - started,
