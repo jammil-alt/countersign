@@ -30,6 +30,9 @@ import {
   isSloanAddress,
   type JsonObject,
   longSloanAddress,
+  ownerAddress,
+  ownerAddressOf,
+  ownerNameIs,
   parseAgentAddress,
   SLOAN_CHANNEL_THREAD_TITLES,
   type SloanChannel,
@@ -40,6 +43,7 @@ import {
 import {
   agent,
   appUser,
+  areaOwner,
   clientIdByHandle,
   connection,
   type Db,
@@ -53,7 +57,7 @@ import {
 import { attachmentsToKeep, storeEmailAttachments } from "@countersign/documents";
 import type { EventRow, EventTypeRegistry } from "@countersign/senses";
 import { channelAccountThread, postAsPerson, senseEmitPosted } from "@countersign/threads";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { auditInTx } from "../audit";
 import { channelFor, channelState, lineOwner } from "../channels/resolve";
 import type { ContactRow } from "../messaging/contacts";
@@ -152,6 +156,8 @@ export async function postToSloan(
     tenantId: string;
     person: SloanPerson;
     channel: SloanChannel;
+    /** An area owner's own address (owner, 2026-12-06): the conversation is with that owner. */
+    ownerId?: string;
     text: string;
     documents?: readonly string[];
     /** More of the body: the email's subject and id, or the number written to. */
@@ -165,6 +171,7 @@ export async function postToSloan(
     input.tenantId,
     input.person.userId,
     SLOAN_CHANNEL_THREAD_TITLES[input.channel],
+    input.ownerId,
   );
   const posted = await postAsPerson(
     tx,
@@ -192,7 +199,11 @@ export async function postToSloan(
     actorRole: input.person.role,
     action: input.channel === "email" ? "sloan.email_received" : "sloan.text_received",
     outcome: "ok",
-    target: { thread: thread.id, message: first.id },
+    target: {
+      thread: thread.id,
+      message: first.id,
+      ...(input.ownerId ? { owner: input.ownerId } : {}),
+    },
   });
   return { threadId: thread.id, messageId: first.id };
 }
@@ -216,16 +227,22 @@ export type SloanEmailOutcome = {
   replies: InboundReply[];
 };
 
-/** Null when `to` isn't a Sloan address on `domain` (the caller tries the other kinds of mail). */
+/**
+ * Null when `to` isn't Sloan's address or an area owner's (`mae.acme@`) on `domain` (the caller
+ * tries the other kinds of mail). An owner's mail is the same path as Sloan's, in the person's
+ * conversation with that owner: Sloan's chat answers in the owner's name under its rules.
+ */
 export async function receiveSloanEmail(
   deps: { db: Db; content: ContentStore; registry: EventTypeRegistry },
   mail: SloanEmail,
   options: { domain: string },
 ): Promise<SloanEmailOutcome | null> {
-  if (!isSloanAddress(mail.to, options.domain)) return null;
-  // Short form (owner, 2026-12-06): `sloan.<handle>`, the handle (or one the client had before)
-  // looked up; the long form is checked against the address we compute, as before.
-  const handle = sloanHandleOf(mail.to, options.domain);
+  const asOwner = ownerAddressOf(mail.to, options.domain);
+  if (!asOwner && !isSloanAddress(mail.to, options.domain)) return null;
+  // Short form (owner, 2026-12-06): `sloan.<handle>` or `<owner name>.<handle>`, the handle (or
+  // one the client had before) looked up; the long form is checked against the address we
+  // compute, as before.
+  const handle = asOwner?.handle ?? sloanHandleOf(mail.to, options.domain);
   const target = handle
     ? { tenantId: await clientIdByHandle(deps.db, handle) }
     : parseAgentAddress(mail.to, options.domain);
@@ -267,6 +284,24 @@ export async function receiveSloanEmail(
     // DECISION: with Sloan off (`sloan: off`, paused, retired) the address has no inbox, as an
     // agent with no email trigger has none: dropped, never answered.
     if (!(await sloanIsOn(tx, tenantId))) return dropped("sloan_off");
+    // An owner's address names one of this client's owners by its name now. DECISION (owner,
+    // 2026-12-06): a rename leaves no history to read (the name is updated in place, no audit row
+    // of it), so a name no owner has, a renamed owner's old one included, goes to the person's
+    // conversation with Sloan, who can point them on, instead of being dropped.
+    let ownerId: string | undefined;
+    let ownerName = SLOAN_NAME;
+    if (asOwner) {
+      const owners = await tx
+        .select({ id: areaOwner.id, name: areaOwner.name })
+        .from(areaOwner)
+        .where(eq(areaOwner.tenantId, tenantId))
+        .orderBy(asc(areaOwner.createdAt), asc(areaOwner.id));
+      const owner = owners.find((o) => ownerNameIs(o.name, asOwner.name));
+      if (owner) {
+        ownerId = owner.id;
+        ownerName = owner.name;
+      }
+    }
     if (mail.size > MAX_FORWARDED_BYTES) return dropped("too_large");
     let parsed: Awaited<ReturnType<typeof parseForwardedEmail>>;
     let reply: Awaited<ReturnType<typeof parseReplyEmail>>;
@@ -287,7 +322,7 @@ export async function receiveSloanEmail(
       const events: EventRow[] = [];
       await noteStranger(tx, {
         tenantId,
-        agentName: SLOAN_NAME,
+        agentName: ownerName,
         channel: "email",
         from: proven ?? mail.from,
         locale,
@@ -296,7 +331,7 @@ export async function receiveSloanEmail(
       });
       const polite = strangerReply({
         channel: "email",
-        agentName: SLOAN_NAME,
+        agentName: ownerName,
         locale,
         to: proven,
         key: `sloan:${messageId ?? mail.from}`,
@@ -310,7 +345,8 @@ export async function receiveSloanEmail(
         replies: polite ? [polite] : [],
       };
     }
-    // The same message twice (Email Routing retries, a resend): one message, one answer.
+    // The same message twice (Email Routing retries, a resend): one message, one answer. The same
+    // message to two addresses (Sloan and an owner) is two.
     if (messageId) {
       const [seen] = await tx
         .select({ id: message.id })
@@ -320,6 +356,7 @@ export async function receiveSloanEmail(
             eq(message.tenantId, tenantId),
             eq(message.senderId, person.userId),
             sql`${message.body}->'email'->>'messageId' = ${messageId}`,
+            sql`coalesce(${message.body}->'email'->>'to', '') = ${mail.to.trim().toLowerCase()}`,
           ),
         )
         .limit(1);
@@ -364,11 +401,16 @@ export async function receiveSloanEmail(
       tenantId,
       person,
       channel: "email",
+      ...(ownerId ? { ownerId } : {}),
       // A message of files alone still says so, so Sloan reads it as a message.
       text: text || "(files attached)",
       documents,
       extra: {
-        email: { subject: h.subject?.slice(0, 300) ?? null, messageId },
+        email: {
+          subject: h.subject?.slice(0, 300) ?? null,
+          messageId,
+          to: mail.to.trim().toLowerCase(),
+        },
       },
       registry: deps.registry,
       collect: events,
@@ -384,6 +426,8 @@ export interface SloanReach {
   email: string | null;
   /** The account's number for texts, or null when it has none that can text yet. */
   phone: string | null;
+  /** The client's area owners' own addresses (empty when email isn't set up here). */
+  owners: { name: string; email: string }[];
 }
 
 /** Where the client's people email and text Sloan, read in the client's transaction. */
@@ -396,13 +440,24 @@ export async function sloanReach(
     .select({ handle: tenant.handle })
     .from(tenant)
     .where(eq(tenant.id, tenantId));
-  if (!t || !(await sloanIsOn(tx, tenantId))) return { email: null, phone: null };
+  if (!t || !(await sloanIsOn(tx, tenantId))) return { email: null, phone: null, owners: [] };
   const d = domain?.trim();
+  const owners = d
+    ? await tx
+        .select({ name: areaOwner.name })
+        .from(areaOwner)
+        .where(eq(areaOwner.tenantId, tenantId))
+        .orderBy(asc(areaOwner.createdAt), asc(areaOwner.id))
+    : [];
   const sms = await channelFor(tx, tenantId, null, "sms");
   return {
     email: d ? sloanAddress({ handle: t.handle, domain: d }) : null,
     // Only the client's own number on Twilio: texts to it reach the inbound path that finds Sloan.
     phone: sms?.connector === TWILIO_CONNECTOR_ID ? sms.address : null,
+    owners: owners.map((o) => ({
+      name: o.name,
+      email: ownerAddress({ name: o.name, handle: t.handle, domain: d as string }),
+    })),
   };
 }
 

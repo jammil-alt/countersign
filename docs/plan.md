@@ -8310,10 +8310,25 @@ Built on 0119's `tenant.handle`, `agent.email_code` and their two definer lookup
 | A step | `<name>.<code>.<step number>@` (`mae.a1b2c3.1b@`), and `mae.a1b2c3.w2.1b@` in the agent's 2nd or later workflow. The number is the chart's and the SOP's ("5 A1" → `5a1`, "6.2" → `6-2`: lower case, no spaces, a dot written as a dash). Today only Collect steps take mail. |
 | A step whose number moved | Read against the agent's live version. A number that names a collect step the sender has a report open on goes there. Else, when the sender has a report open on exactly one collect step of this agent, the mail goes to that step. Else a number that names a collect step is taken as the long form's `+<step id>` is (its report trigger may start a run). Anything else is dropped as an unknown address. |
 | Sloan | `sloan.<client handle>@` (`sloan.acme@`); a handle the client had before answers too. |
-| Area owner | `<other name>.<client handle>@` is read and dropped as an unknown address for now; the owner's own address is the next PR. |
+| Area owner | `<other name>.<client handle>@` is the owner's own address (§1.261). |
 | Old addresses | `<agent>.<label>-<client id>[+<step id>]@` and Sloan's long form are checked exactly as before. A short address has no `+` and a handle is at most 24 characters, so neither form, nor a forwarding, reply or voice-sample address, parses as another. |
 | Shown | The agents' list, the triggers list, the MCP, a collect step's link page and Sloan's reach all show the short form (`agentAddresses`, `sloanAddress`, `shortStepAddress`). |
 | Checked | `packages/core/src/triggers/triggers.test.ts`, `account/reach.test.ts`, `apps/api/src/inbound-address-kinds.test.ts`, `collect-email.test.ts`, `triggers.test.ts`, `sloan-reach.test.ts`, `sandbox-inbound.test.ts`. |
+
+### 1.261 An area owner's own email address: `mae.acme@` (owner, 2026-12-06; no migration)
+
+A client's people email an area owner at `<owner name>.<client handle>@<domain>` and the owner
+answers by email. It is Sloan's email path (§1.150) with the owner as the other side, not a copy.
+
+| Topic | Decision |
+|---|---|
+| Routing | `receiveSloanEmail` takes `sloan.<handle>@` and any other `<name>.<handle>@`: the handle (or one the client had) names the client, then the owner whose name, written as an address writes it (`shortAddressName`), is the name in front. |
+| Conversation | The person's "By email" conversation **with that owner** (an account thread whose subject is the owner, as one started in the portal), found again per person and owner. Sloan's chat runs on it as for a portal message, so the owner keeps its rules for its own area (invariant 11). |
+| Who counts | As Sloan's: a client person (not limited to some agents) whose From domain passed DMARC; anyone else is a stranger (nothing kept, the fixed polite reply naming the owner, a note to the lead). Sloan must be on. Audited as `sloan.email_received`, its target naming the owner. The same message sent to Sloan and an owner is two messages (the duplicate check includes the address written to). |
+| Answer | `deliverSloanAnswer` sees the thread is an owner's: sent as the owner (`Mae via Mezonas`), `Re:` subject, Reply-To the owner's address, signed with its name and role. |
+| Old names | A rename updates `area_owner.name` in place: no version, no audit row, so no history to read without a migration. // DECISION: a name no owner has, a renamed owner's old one included, goes to the person's conversation with Sloan (who can point them on) instead of being dropped. A handle no client has is dropped. |
+| Shown | Sloan's reach (portal Sloan page and the client's page in the back office) lists each owner's address. |
+| Checked | `apps/api/src/sloan-reach.test.ts` ("an area owner's own address"), `triggers.test.ts`. |
 
 ## 2. Package layering
 

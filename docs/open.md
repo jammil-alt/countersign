@@ -83,8 +83,6 @@ Now:
 
 Next:
 
-- [ ] **Area owner's own address `<name>.<client handle>@`** [code] (`docs/plan.md` §1.260): short
-  addresses read it today and drop it as unknown; the next PR answers it.
 - [ ] **Short addresses: the address name ignores a pack's or an action's area** [code]
   (`docs/plan.md` §1.260): `agentAddresses` uses the agent's row and its live version's declared
   area only, so an agent whose area comes from a pack can show its name over General's owner. Cosmetic.
