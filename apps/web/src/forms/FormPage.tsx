@@ -406,39 +406,45 @@ function GivenTable({
     Array.isArray(value) && value.length === given.length ? (value as Answers[]) : startingRows(q);
   const set = (i: number, key: string, v: unknown) =>
     onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
+  const shown = q.shown ?? [];
+  // DECISION (owner, 2026-12-06: the grid was unreadable on a phone, and cramped in the form's
+  // narrow card on a computer): one card per row, what to read on one line on top and each
+  // answer under it with its label, side by side from `sm` up.
   return (
-    <div className="dt overflow-x-auto" data-testid={testId}>
-      <table>
-        <thead>
-          <tr className="dt-cols">
-            {(q.shown ?? []).map((c) => (
-              <th key={c.id} className={c.money ? "text-right" : undefined}>
-                {c.label}
-              </th>
-            ))}
-            {q.columns.map((c) => (
-              <th key={c.id}>
-                {c.label}
-                {c.required ? " *" : ""}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {given.map((g, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: given rows keep their order.
-            <tr key={i}>
-              {(q.shown ?? []).map((c) => (
-                <td key={c.id} className={c.money ? "text-right tabular-nums" : undefined}>
+    <div className="overflow-hidden rounded-md border border-line" data-testid={testId}>
+      <ol className="divide-y divide-line">
+        {given.map((g, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: given rows keep their order.
+          <li key={i} className="grid gap-3 p-3">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              {shown.map((c, k) => (
+                <span
+                  key={c.id}
+                  className={
+                    c.money
+                      ? "tabular-nums"
+                      : k === 0
+                        ? "w-full font-mono text-xs text-ink-muted"
+                        : k === 1
+                          ? "font-medium text-ink"
+                          : "text-ink-muted"
+                  }
+                >
                   {shownCell(g[c.id], c.money)}
-                </td>
+                </span>
               ))}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               {q.columns.map((c) => {
                 const cell = rows[i]?.[c.id];
                 const id = `${testId}-${i}-${c.id}`;
-                if (c.type === "choice") {
-                  return (
-                    <td key={c.id} className="min-w-40">
+                return (
+                  <div key={c.id} className="flex min-w-0 flex-col gap-1">
+                    <span className="text-xs text-ink-muted">
+                      {c.label}
+                      {c.required ? " *" : ""}
+                    </span>
+                    {c.type === "choice" ? (
                       <Select
                         aria-label={c.label}
                         value={typeof cell === "string" ? cell : ""}
@@ -452,26 +458,23 @@ function GivenTable({
                           </option>
                         ))}
                       </Select>
-                    </td>
-                  );
-                }
-                return (
-                  <td key={c.id} className="min-w-56">
-                    <QuestionInput
-                      q={c as Question}
-                      value={cell}
-                      onChange={(v) => set(i, c.id, v)}
-                      w={w}
-                      token={token}
-                      testId={id}
-                    />
-                  </td>
+                    ) : (
+                      <QuestionInput
+                        q={c as Question}
+                        value={cell}
+                        onChange={(v) => set(i, c.id, v)}
+                        w={w}
+                        token={token}
+                        testId={id}
+                      />
+                    )}
+                  </div>
                 );
               })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
