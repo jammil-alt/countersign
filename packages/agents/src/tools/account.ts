@@ -864,7 +864,9 @@ export const ACCOUNT_SKILLS: readonly SkillDefinition[] = lazyObjects([
     ),
     output: json(
       z.object({
-        replyId: z.string().nullable(),
+        // Staging eval, 2026-12-06: on Haiku a finish with no reply left a question unanswered;
+        // the reply's id is required, so a finish before replying is refused and it replies.
+        replyId: z.string().min(1),
         sources: z.array(z.string()),
       }),
     ),
