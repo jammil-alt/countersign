@@ -1219,7 +1219,6 @@ export async function overseeStep(
               agentId: req.agentId,
               workflowSlug: req.workflowSlug,
               nodeId: req.nodeId,
-              summary: proposal.summary,
             }),
             payload: {
               summary: proposal.summary,
