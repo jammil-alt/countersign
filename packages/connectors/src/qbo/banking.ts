@@ -597,7 +597,9 @@ export function purchaseProblems(
   }
   const payee = raw.EntityRef as { value?: unknown; name?: unknown } | undefined;
   if (want.vendorId && String(payee?.value ?? "") !== want.vendorId) {
-    out.push(`payee is ${String(payee?.name ?? payee?.value ?? "none")}, not vendor ${want.vendorId}`);
+    out.push(
+      `payee is ${String(payee?.name ?? payee?.value ?? "none")}, not vendor ${want.vendorId}`,
+    );
   } else if (
     want.payeeName &&
     payee?.name &&
