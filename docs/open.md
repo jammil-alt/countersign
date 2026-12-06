@@ -834,6 +834,7 @@ next quarterly review, about February 2027 [owner].
 - [ ] Ask WorkOS for its post-quantum roadmap (token signing and TLS) [owner].
 - [ ] Track WorkOS, Plaid, Google and Microsoft moving tokens to post-quantum signatures, and add the algorithm to `bearer.ts`'s allowlist when one does [check].
 - [ ] Check what the phone app (iOS, Android) and the desktop app negotiate with app.mezonas.com; Cloudflare Radar's post-quantum view shows the share [check].
+- [ ] A TLS 1.3 minimum, only if wanted [check]: Cloudflare's analytics (2026-11-29 to 12-06) saw Resend, QuickBooks and Twilio texts on staging over TLS 1.3 only; production had no webhook traffic, and Stripe, Plaid, ElevenLabs, Twilio calls and Zoho none. Two `/api/health` checks on app came over 1.2 (likely the uptime monitor). Re-run the check once those are live.
 - [ ] ML-DSA device keys, once Web Crypto in Workers and the phones' key stores offer it: a verifier entry, a `DevicePublicKey` member, and the apps making the key [code, later].
 
 ## 15. Owner decisions not listed above
