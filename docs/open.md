@@ -80,6 +80,10 @@ Now:
 - [ ] **Desktop app, code and decisions**: removing a phone also ends that person's desktop
   sessions (D7) [code]; a screen listing a client's computers (D9) [code]; the owner's review of
   §1.151's decisions (D1) [decision]. D8 is the next version, not the finish.
+- [ ] **The Sandbox texts under Twelve Thirty-Four's approved campaign** [check] (owner, 2026-12-06):
+  after the deploy, run `opsTwilioShareTexting` on staging's Sandbox from Twelve Thirty-Four's
+  client, then text a test person and reply. The number transfer is unchecked against live Twilio
+  (`transferNumber`); staging and development only.
 
 Next:
 

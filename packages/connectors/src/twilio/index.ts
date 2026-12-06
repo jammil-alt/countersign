@@ -319,6 +319,27 @@ export async function releaseNumber(
 }
 
 /**
+ * Moves a number from one subaccount to another of Mezonas' main account (Twilio's transfer: the
+ * number's `AccountSid` updated with the main account's credentials). Its sid, webhooks and
+ * capabilities stay. Staging's Sandbox uses it to text under another client's approved campaign.
+ */
+export async function transferNumber(
+  fetch: FetchLike,
+  main: TwilioAuth,
+  sid: string,
+  fromAccountSid: string,
+  toAccountSid: string,
+): Promise<void> {
+  await twilioRequest(
+    fetch,
+    main,
+    "POST",
+    `${accountUrl(fromAccountSid)}/IncomingPhoneNumbers/${sid}.json`,
+    { form: { AccountSid: toAccountSid } },
+  );
+}
+
+/**
  * Closes a client's subaccount for good, with the main account (§1.160, a retired client). A
  * closed subaccount can't be reopened; Twilio stops billing it. Its numbers are released first
  * (`releaseNumber`), one by one, so each release is ours to record.
