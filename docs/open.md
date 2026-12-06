@@ -318,6 +318,9 @@ Next:
 - [ ] **Search Console** (S6) [owner]: start now, it collects from the day it is verified.
 - [ ] **The site live**: S1–S4 (§8).
 - [ ] **The Bookkeeper**: K1–K2 [owner], then K4–K8 once its template is rebuilt (§4).
+- [ ] **A QuickBooks attachment we uploaded doesn't count on its record** (2026-12-06, Bookkeeper)
+  [code]: receipts the Bookkeeper attached (e.g. purchase 196) show 0 attachments on the Records
+  page; QuickBooks has them. Find why the synced Attachable isn't linked to its transaction.
 - [ ] **The AI pentest, CHG-9** [decision, then code]: adopt `docs/policies/security-testing.md`,
   decide `docs/pentest-plan.md` §14, then build PT-1–PT-12 (§14.2).
 - [ ] **Plaid attestation** by 2027-04-10 (Plaid's deadline 2027-05-10) [owner] (§14.3).
@@ -914,6 +917,10 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Voice per cell and a spreadsheet layout on the filled-in table** (2026-12-06, #1065): answer
   columns stay ordinary column questions on `QuestionInput`, so both can be added cheaply.
 - **Save a half-filled form as the person goes** (2026-12-06, #1065): today they press Save.
+- **Money in and deposits in the books check** (2026-12-06): `bookkeeping.transactions.check`
+  checks money out only, since deposits and transfers aren't synced from QuickBooks yet.
+- **Add a payee's vendor inside a booking** (2026-12-06): today a new payee is a separate
+  `qbo.vendor.create` step before `qbo.purchase.create`; one approval for both would be quicker.
 - **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
   step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
   the MCP or agent_edit only; a builder field would let the operator see and change them.
