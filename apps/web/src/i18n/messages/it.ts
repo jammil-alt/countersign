@@ -3495,6 +3495,9 @@ export const it: Messages = {
   "channels.accountHelp": "Tutti gli agenti usano questi, a meno che non abbiano i propri.",
   "channels.accountNone":
     "Il tuo account non ha ancora un numero né un indirizzo email. Li configuriamo noi.",
+  "channels.handle": "Identificativo e-mail",
+  "channels.handleHelp":
+    "La parte dei vostri indirizzi dopo il nome. Lo cambiamo noi; i vecchi identificativi continuano a funzionare.",
   "channels.agents": "I tuoi agenti",
   "channels.agentsNone": "Ancora nessun agente.",
   "channels.notSetUp": "Non ancora configurato",

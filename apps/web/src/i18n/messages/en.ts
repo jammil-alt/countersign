@@ -3395,6 +3395,9 @@ export const en = {
   "channels.accountHelp": "Every agent uses these, unless it has its own.",
   "channels.accountNone":
     "Your account has no number or email address yet. We set them up for you.",
+  "channels.handle": "Email handle",
+  "channels.handleHelp":
+    "The part of your addresses after the name. We change it for you; old handles keep working.",
   "channels.agents": "Your agents",
   "channels.agentsNone": "No agents yet.",
   "channels.notSetUp": "Not set up yet",

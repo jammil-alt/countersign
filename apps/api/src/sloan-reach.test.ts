@@ -20,6 +20,7 @@ import {
   message,
   run,
   tenant,
+  tenantChange,
   thread,
   withTenant,
 } from "@countersign/db";
@@ -686,6 +687,77 @@ describe.skipIf(!h)("Sloan by email and text", () => {
           .set({ name: "Mae" })
           .where(and(eq(areaOwner.id, maeId), eq(areaOwner.tenantId, A())));
       }
+    });
+  });
+
+  // Owner, 2026-12-06: only operators change a client's email handle; the database keeps every handle
+  // a client has had and refuses another client's, old ones included.
+  describe("a client's email handle", () => {
+    const A = () => H.A.tenantId;
+    const B = () => H.B.tenantId;
+    const put = (who: string, id: string, handle: string) =>
+      H.call(who, "PUT", `/api/ops/clients/${id}/handle`, { handle });
+
+    it("changes, lower-cased, and answers the new addresses; the detail and the portal show it", async () => {
+      const res = await put(OPERATOR, A(), " Fresh-A ");
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      expect(j(res.json).handle).toBe("fresh-a");
+      expect(j(res.json).email).toBe("sloan.fresh-a@in.mezonas.test");
+      const detail = await H.call(OPERATOR, "GET", `/api/ops/clients/${A()}`);
+      expect(j(detail.json).client.handle).toBe("fresh-a");
+      const portal = await H.call(user("a"), "GET", "/api/sloan/reach");
+      expect(j(portal.json).handle).toBe("fresh-a");
+      const history = await H.t.db
+        .select()
+        .from(tenantChange)
+        .where(eq(tenantChange.tenantId, A()));
+      expect(history.map((r) => r.change)).toContainEqual({
+        setting: "handle",
+        from: "client-a",
+        to: "fresh-a",
+      });
+      const audit = await H.t.db
+        .select()
+        .from(auditEvent)
+        .where(
+          and(
+            eq(auditEvent.action, "PUT /api/ops/clients/:id/handle"),
+            eq(auditEvent.tenantId, A()),
+          ),
+        );
+      expect(audit.length).toBeGreaterThan(0);
+    });
+
+    it("refuses another client's handle, a past one too, with 409", async () => {
+      const now = await put(OPERATOR, B(), "fresh-a");
+      expect(now.status).toBe(409);
+      expect(j(now.json).error?.code ?? j(now.json).code).toBe("handle_taken");
+      // client-a is A's old handle: still A's, so B can't have it.
+      const old = await put(OPERATOR, B(), "client-a");
+      expect(old.status).toBe(409);
+      const b = await H.call(OPERATOR, "GET", `/api/ops/clients/${B()}/sloan/reach`);
+      expect(j(b.json).handle).toBe("client-b");
+    });
+
+    it("lets a client take back one of its own old handles", async () => {
+      const res = await put(OPERATOR, A(), "client-a");
+      expect(res.status, JSON.stringify(res.json)).toBe(200);
+      expect(j(res.json).handle).toBe("client-a");
+    });
+
+    it("refuses a handle the rule refuses, as any bad body (400)", async () => {
+      for (const bad of ["abc123", "sloan", "r", "-x", "x-", "a b", "a".repeat(25), ""]) {
+        const res = await put(OPERATOR, A(), bad);
+        expect(res.status, bad).toBe(400);
+      }
+    });
+
+    it("is the operator's only: a client's people and an operator who doesn't serve it can't", async () => {
+      expect((await put(admin("a"), A(), "mine")).status).toBe(403);
+      expect((await put(user("a"), A(), "mine")).status).toBe(403);
+      expect((await put(OTHER_OPERATOR, A(), "mine")).status).not.toBe(200);
+      const portal = await H.call(user("a"), "GET", "/api/sloan/reach");
+      expect(j(portal.json).handle).toBe("client-a");
     });
   });
 });

@@ -205,4 +205,51 @@ describe("client channels, from the back office", () => {
     expect(pia).toHaveTextContent("EmailIts ownpia@demo.mezonas.emailCopy");
     expect(within(pia).getByRole("link")).toHaveAttribute("href", `/ops/agents/${PIA}`);
   });
+
+  it("shows the email handle with its addresses and changes it", async () => {
+    const puts: unknown[] = [];
+    let handle = "demo";
+    const reach = () => ({
+      handle,
+      email: `sloan.${handle}@in.mezonas.test`,
+      phone: null,
+      owners: [{ name: "Mae", email: `mae.${handle}@in.mezonas.test` }],
+    });
+    setup("channels", {
+      [`GET /api/ops/clients/${DEMO}/channels`]: () => ({
+        clientId: DEMO,
+        bindings: {},
+        account: [],
+        agents: [],
+        options: [],
+      }),
+      [`GET /api/ops/clients/${DEMO}/sloan/reach`]: reach,
+      [`PUT /api/ops/clients/${DEMO}/handle`]: ({ init }) => {
+        const body = JSON.parse(String(init.body));
+        puts.push(body);
+        handle = body.handle;
+        return reach();
+      },
+    });
+    const card = await screen.findByTestId("ops-client-handle");
+    expect(await within(card).findByTestId("ops-client-handle-current")).toHaveTextContent("demo");
+    expect(within(card).getByTestId("ops-client-handle-sloan")).toHaveTextContent(
+      "sloan.demo@in.mezonas.test",
+    );
+    expect(within(card).getByTestId("ops-client-handle-owner")).toHaveTextContent(
+      "mae.demo@in.mezonas.test",
+    );
+    expect(card).toHaveTextContent("Old handles keep working.");
+    expect(within(card).getByTestId("ops-client-handle-save")).toBeDisabled();
+    const input = within(card).getByTestId("ops-client-handle-input");
+    await userEvent.clear(input);
+    await userEvent.type(input, "demo-co");
+    await userEvent.click(within(card).getByTestId("ops-client-handle-save"));
+    await waitFor(() => expect(puts).toEqual([{ handle: "demo-co" }]));
+    await waitFor(() =>
+      expect(within(card).getByTestId("ops-client-handle-sloan")).toHaveTextContent(
+        "sloan.demo-co@",
+      ),
+    );
+  });
 });

@@ -1573,6 +1573,8 @@ export const opsRoutes = {
       client: z.object({
         id: z.string(),
         name: z.string(),
+        /** The email handle in the client's short addresses (owner, 2026-12-06). */
+        handle: z.string().optional(),
         timezone: z.string(),
         settings: z.record(z.string(), z.unknown()),
         createdAt: Timestamp,

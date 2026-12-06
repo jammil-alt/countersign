@@ -3480,6 +3480,9 @@ export const ptBR: Messages = {
   "channels.accountHelp": "Todos os agentes usam estes, a não ser que tenham os seus.",
   "channels.accountNone":
     "Sua conta ainda não tem número nem endereço de e-mail. Nós configuramos para você.",
+  "channels.handle": "Identificador de e-mail",
+  "channels.handleHelp":
+    "A parte dos seus endereços depois do nome. Nós o alteramos para você; os identificadores antigos continuam funcionando.",
   "channels.agents": "Seus agentes",
   "channels.agentsNone": "Nenhum agente ainda.",
   "channels.notSetUp": "Ainda não configurado",

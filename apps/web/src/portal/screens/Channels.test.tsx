@@ -40,7 +40,12 @@ const account = [
   { kind: "voice", connectionId: TWILIO, connector: "twilio", address: null, source: "account" },
 ];
 
-function renderAs(role: "client_admin" | "client_user", locale: string, body: unknown) {
+function renderAs(
+  role: "client_admin" | "client_user",
+  locale: string,
+  body: unknown,
+  reach: unknown = null,
+) {
   const api = fakeApi({
     "GET /api/session": () => ({
       ...CLIENT_SESSION,
@@ -49,6 +54,7 @@ function renderAs(role: "client_admin" | "client_user", locale: string, body: un
     }),
     "GET /api/overview": () => overview,
     "GET /api/settings/channels": () => body,
+    ...(reach ? { "GET /api/sloan/reach": () => reach } : {}),
   });
   render(
     <MemoryRouter initialEntries={["/settings/channels"]}>
@@ -111,6 +117,31 @@ describe("channels in the portal", () => {
     // Read-only: no control changes a channel, and only the read route is called.
     expect(screen.getByTestId("portal-channels").querySelector("select, input")).toBeNull();
     expect(api.calls.filter((c) => c.includes("channels"))).toEqual(["GET /api/settings/channels"]);
+  });
+
+  // Owner, 2026-12-06: the email handle is ours to change; the page only shows it.
+  it("shows the email handle read-only with Sloan's and each owner's address", async () => {
+    renderAs(
+      "client_admin",
+      "en",
+      { account: [], agents: [] },
+      {
+        handle: "demo",
+        email: "sloan.demo@in.mezonas.test",
+        phone: null,
+        owners: [{ name: "Mae", email: "mae.demo@in.mezonas.test" }],
+      },
+    );
+    const card = await screen.findByTestId("portal-channels-handle");
+    expect(card).toHaveTextContent("Email handle");
+    expect(within(card).getByTestId("portal-channels-handle-value")).toHaveTextContent("demo");
+    expect(within(card).getByTestId("portal-channels-handle-sloan")).toHaveTextContent(
+      "sloan.demo@in.mezonas.test",
+    );
+    expect(within(card).getByTestId("portal-channels-handle-owner")).toHaveTextContent(
+      "Mae: mae.demo@in.mezonas.test",
+    );
+    expect(card.querySelector("input, select, button")).toBeNull();
   });
 
   // §1.160: a number of an agent's own, $10 a month, asked for by the client admin as a request.

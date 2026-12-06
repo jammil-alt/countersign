@@ -3540,6 +3540,9 @@ export const de: Messages = {
   "channels.accountHelp": "Alle Agenten nutzen diese, sofern sie keine eigenen haben.",
   "channels.accountNone":
     "Ihr Konto hat noch keine Nummer und keine E-Mail-Adresse. Wir richten sie für Sie ein.",
+  "channels.handle": "E-Mail-Kennung",
+  "channels.handleHelp":
+    "Der Teil Ihrer Adressen nach dem Namen. Wir ändern ihn für Sie; frühere Kennungen funktionieren weiter.",
   "channels.agents": "Ihre Agenten",
   "channels.agentsNone": "Noch keine Agenten.",
   "channels.notSetUp": "Noch nicht eingerichtet",

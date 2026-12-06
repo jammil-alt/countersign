@@ -422,6 +422,7 @@ export async function receiveSloanEmail(
 // ── Where to reach Sloan ────────────────────────────────────────────────────────────────────────
 
 export interface SloanReach {
+  handle: string;
   /** Sloan's address, or null when email isn't set up here (no forwarding domain) or Sloan is off. */
   email: string | null;
   /** The account's number for texts, or null when it has none that can text yet. */
@@ -440,7 +441,8 @@ export async function sloanReach(
     .select({ handle: tenant.handle })
     .from(tenant)
     .where(eq(tenant.id, tenantId));
-  if (!t || !(await sloanIsOn(tx, tenantId))) return { email: null, phone: null, owners: [] };
+  if (!t || !(await sloanIsOn(tx, tenantId)))
+    return { handle: t?.handle ?? "", email: null, phone: null, owners: [] };
   const d = domain?.trim();
   const owners = d
     ? await tx
@@ -451,6 +453,7 @@ export async function sloanReach(
     : [];
   const sms = await channelFor(tx, tenantId, null, "sms");
   return {
+    handle: t.handle,
     email: d ? sloanAddress({ handle: t.handle, domain: d }) : null,
     // Only the client's own number on Twilio: texts to it reach the inbound path that finds Sloan.
     phone: sms?.connector === TWILIO_CONNECTOR_ID ? sms.address : null,
