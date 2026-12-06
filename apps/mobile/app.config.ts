@@ -16,7 +16,7 @@ const FACE_ID = "Mezonas uses Face ID so only you can open your Desk and sign fr
 // A build for production's API is "Mezonas"; any other (staging, a local API) is its own app,
 // "Mezonas Staging", so a tester's phone holds both (Jammil, 2026-12-06). Its scheme is the one
 // the staging API hands sign-in back to (core's appSchemeForOrigin; this file can't import core).
-const PRODUCTION = API_ORIGIN.replace(/\/+$/, "") === "https://app.mezonas.com";
+const PRODUCTION = ["https://app.mezonas.com", "https://app.mezonas.com/"].includes(API_ORIGIN);
 const APP = PRODUCTION
   ? { name: "Mezonas", id: "com.mezonas.app", scheme: "mezonas" }
   : { name: "Mezonas Staging", id: "com.mezonas.app.staging", scheme: "mezonas-staging" };

@@ -41,9 +41,9 @@ export function appSchemeForEnvironment(environment: string | undefined): string
 
 /** The scheme a build for this API origin registers: production's, else staging's. */
 export function appSchemeForOrigin(origin: string): string {
-  return origin.replace(/\/+$/, "") === PRODUCTION_API_ORIGIN
-    ? MOBILE_APP_SCHEME
-    : MOBILE_STAGING_APP_SCHEME;
+  // A trailing slash is allowed; no pattern, so a long run of slashes costs nothing.
+  const bare = origin.endsWith("/") ? origin.slice(0, -1) : origin;
+  return bare === PRODUCTION_API_ORIGIN ? MOBILE_APP_SCHEME : MOBILE_STAGING_APP_SCHEME;
 }
 
 /** Where sign-in hands the session back to an app with this scheme. */
