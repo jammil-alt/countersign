@@ -11,6 +11,7 @@ import { type SopStepLine, type SopView, sopRoutes } from "@countersign/core";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApi } from "../../api/useApi";
+import type { Translate } from "../../i18n/catalog";
 import { useI18n } from "../../i18n/i18n";
 import { Chart } from "../../ops/flow/Chart";
 import { FlowDndContext } from "../../ops/flow/dnd";
@@ -66,6 +67,7 @@ export function WorkflowView({ id, view }: { id: string; view: SopView }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const [asking, setAsking] = useState(false);
+  const [shape, setShape] = useState<"chart" | "list">("chart");
   const line = selected ? (lines.get(selected) ?? null) : null;
 
   if (view.outline.length === 0) {
@@ -82,6 +84,19 @@ export function WorkflowView({ id, view }: { id: string; view: SopView }) {
           {t("workflow.hint")}
         </span>
         <span className="flex-1" />
+        <fieldset className="ds-seg" aria-label={t("workflow.shape")} data-testid="workflow-shape">
+          {(["chart", "list"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={shape === v}
+              onClick={() => setShape(v)}
+              data-testid={`workflow-shape-${v}`}
+            >
+              {t(`workflow.shape.${v}`)}
+            </button>
+          ))}
+        </fieldset>
         {workflows.length > 1 ? (
           <fieldset className="ds-seg flex-wrap" aria-label={t("workflow.which")}>
             {workflows.map((w) => (
@@ -117,35 +132,121 @@ export function WorkflowView({ id, view }: { id: string; view: SopView }) {
         />
       ) : null}
       <div className={cx("sop-wf", line && "sop-wf--open")}>
-        <div className="flow-readonly sop-wf__chart" data-testid="workflow-chart">
-          <FlowDndContext events={NO_EVENTS}>
-            <Chart
-              readOnly
-              process={process}
-              ends={ends}
-              statuses={NO_STATUS}
-              selected={selected}
-              onSelect={setSelected}
-              folded={folded}
-              onFold={(stepId, fold) =>
-                setFolded((f) => {
-                  const next = new Set(f);
-                  if (fold) next.add(stepId);
-                  else next.delete(stepId);
-                  return next;
-                })
-              }
-              label={label}
-              {...NO_EVENTS}
-            />
-          </FlowDndContext>
-        </div>
+        {shape === "list" ? (
+          <StepList view={view} workflow={workflow} selected={selected} onSelect={setSelected} />
+        ) : (
+          <div className="flow-readonly sop-wf__chart" data-testid="workflow-chart">
+            <FlowDndContext events={NO_EVENTS}>
+              <Chart
+                readOnly
+                process={process}
+                ends={ends}
+                statuses={NO_STATUS}
+                selected={selected}
+                onSelect={setSelected}
+                folded={folded}
+                onFold={(stepId, fold) =>
+                  setFolded((f) => {
+                    const next = new Set(f);
+                    if (fold) next.add(stepId);
+                    else next.delete(stepId);
+                    return next;
+                  })
+                }
+                label={label}
+                {...NO_EVENTS}
+              />
+            </FlowDndContext>
+          </div>
+        )}
         {line ? (
           <StepCard id={id} view={view} line={line} onClose={() => setSelected(null)} />
         ) : null}
       </div>
       <p className="text-xs text-ink-muted">{t("workflow.foot")}</p>
     </section>
+  );
+}
+
+/** How a step decides, in words: "Rules", "AI (Claude Sonnet 5.5)", a person's name. */
+function methodWords(line: SopStepLine, t: Translate): string | null {
+  const model = line.model ? ` (${line.model})` : "";
+  switch (line.method) {
+    case "person":
+      return line.who?.name ?? t("workflow.aPerson");
+    case "ai":
+      return `${t("sop.method.ai")}${model}`;
+    case "rules_then_ai":
+      return `${t("sop.method.rulesThen")} ${t("sop.method.ai")}${model}`;
+    case "rules":
+      return t("sop.method.rules");
+    default:
+      return null;
+  }
+}
+
+/**
+ * The same steps as a numbered list (staging feedback, 2026-12-04; Jammil approved "Chart /
+ * List"): each step, what it does, how it decides and who approves it. A row opens its card.
+ */
+function StepList({
+  view,
+  workflow,
+  selected,
+  onSelect,
+}: {
+  view: SopView;
+  workflow: string | null;
+  selected: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const rows = view.procedure.filter(
+    (l): l is SopStepLine => l.line === "step" && l.workflow === workflow,
+  );
+  return (
+    <div className="ds-card overflow-x-auto" data-testid="workflow-list">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="dt-cols">
+            <th className="text-left">#</th>
+            <th className="text-left">{t("workflow.list.step")}</th>
+            <th className="text-left">{t("workflow.list.how")}</th>
+            <th className="text-left">{t("sop.approves")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((l) => {
+            const approvers =
+              l.approval?.level === "ask"
+                ? l.approval.approvers.map((a) => a.party.name).join(", ")
+                : "";
+            return (
+              <tr
+                key={l.id}
+                data-testid={`workflow-list-${l.id}`}
+                aria-selected={selected === l.id}
+                className={cx(selected === l.id && "bg-slate-tint")}
+              >
+                <td className="whitespace-nowrap align-top font-mono text-ink-muted">{l.number}</td>
+                <td className="align-top" style={{ paddingLeft: `${0.75 + l.depth * 1.25}rem` }}>
+                  <button
+                    type="button"
+                    className="ui-link text-left font-medium"
+                    onClick={() => onSelect(l.id)}
+                  >
+                    {l.name}
+                  </button>
+                  <span className="block text-ink-muted">{l.purpose}</span>
+                </td>
+                <td className="align-top text-ink-muted">{methodWords(l, t) ?? "–"}</td>
+                <td className="align-top text-ink-muted">{approvers || "–"}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -164,16 +265,7 @@ function StepCard({
   const { t } = useI18n();
   const [wrong, setWrong] = useState(false);
   const rows: [string, string][] = [];
-  const how =
-    line.method === "person"
-      ? (line.who?.name ?? t("workflow.aPerson"))
-      : line.method === "ai"
-        ? `${t("sop.method.ai")}${line.model ? ` (${line.model})` : ""}`
-        : line.method === "rules_then_ai"
-          ? `${t("sop.method.rulesThen")} ${t("sop.method.ai")}${line.model ? ` (${line.model})` : ""}`
-          : line.method === "rules"
-            ? t("sop.method.rules")
-            : null;
+  const how = methodWords(line, t);
   const doer = line.method === "person" ? null : (line.who?.name ?? view.agent.name);
   if (how) rows.push([t("workflow.card.doneBy"), doer ? `${doer} · ${how}` : how]);
   const approval = line.approval;
