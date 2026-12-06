@@ -107,7 +107,8 @@ export function EmailPanel({ clientId }: { clientId: string }) {
           );
         }}
       >
-        <Field label="The client's domain" hint="Empty: send from ours.">
+        {/* The hint sits below the row, not in the field, so both inputs and the button share one line. */}
+        <Field label="The client's domain">
           <TextInput
             value={domain}
             placeholder={conn?.domain ?? "shop.com"}
@@ -127,6 +128,7 @@ export function EmailPanel({ clientId }: { clientId: string }) {
           {conn ? "Update" : "Set up email"}
         </Button>
       </form>
+      <p className="ds-help mt-1 text-sm">Empty domain: send from ours.</p>
       {conn?.domain && conn.domainStatus !== "verified" ? (
         <div className="mt-3">
           <Button
