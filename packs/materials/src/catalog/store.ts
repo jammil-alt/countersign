@@ -12,7 +12,14 @@ import {
   type MatchDecision,
   type MatchMethod,
 } from "../schema";
-import { canonicalName, keySignature, type ParsedLine, scorePair, statedKeys } from "./keys";
+import {
+  canonicalName,
+  keySignature,
+  type ParsedLine,
+  requiredStated,
+  scorePair,
+  statedKeys,
+} from "./keys";
 import type { Attributes } from "./parsers";
 
 export type CatalogItemRow = typeof catalogItem.$inferSelect;
@@ -273,16 +280,24 @@ export async function findCandidates(
     isNull(catalogItem.mergedIntoId),
     notRetired(),
   ) as SQL;
-  const stated = statedKeys(parsed.category, parsed.attributes);
-  const byKeys =
-    Object.keys(stated).length === 0
+  const containing = async (keys: Record<string, string>) =>
+    Object.keys(keys).length === 0
       ? []
       : await tx
           .select()
           .from(catalogItem)
-          .where(and(live, sql`${catalogItem.attributes} @> ${JSON.stringify(stated)}::jsonb`))
+          .where(and(live, sql`${catalogItem.attributes} @> ${JSON.stringify(keys)}::jsonb`))
           .orderBy(catalogItem.createdAt)
           .limit(options.limit ?? 20);
+  const stated = statedKeys(parsed.category, parsed.attributes);
+  const required = requiredStated(parsed.category, parsed.attributes);
+  // Items with every key the line states, then those with only its required ones (an item that
+  // records fewer optional details than the line, scored by the rules after).
+  const byKeys = await containing(stated);
+  if (Object.keys(required).length < Object.keys(stated).length) {
+    const ids = new Set(byKeys.map((i) => i.id));
+    for (const item of await containing(required)) if (!ids.has(item.id)) byKeys.push(item);
+  }
   const name = canonicalName(parsed.category, parsed.attributes, parsed.normalized);
   const similarity = sql<number>`similarity(${catalogItem.canonicalName}, ${name})`;
   const byName = await tx

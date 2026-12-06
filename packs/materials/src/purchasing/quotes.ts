@@ -408,6 +408,24 @@ export async function createQuotes(
       throw new PurchasingError("not_found", `line ${strays.join(", ")} is not on this request`);
     }
     const vendorIds = [...new Set([...input.vendorIds, ...requested.map((x) => x.vendorId)])];
+    // DECISION: no vendor to ask (none can be emailed) drafts nothing and answers every line
+    // uncovered, so the run goes on to say so instead of failing on an empty list.
+    if (vendorIds.length === 0) {
+      const none = lines.map(({ row, item }) => ({
+        requestLineId: row.id,
+        lineNo: row.lineNo,
+        description: row.description,
+        reason: item ? ("no_vendor_carries" as const) : ("no_catalog_item" as const),
+      }));
+      const thinLines = none.map((l, i) => ({
+        requestLineId: l.requestLineId,
+        lineNo: l.lineNo,
+        description: l.description,
+        catalogItemId: lines[i]?.item?.id ?? null,
+        vendors: 0,
+      }));
+      return { requestId: r.id, quotes: [], uncovered: none, thinLines };
+    }
     const vendors = await tx
       .select({ id: vendor.id, name: vendor.name })
       .from(vendor)
