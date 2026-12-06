@@ -59,7 +59,11 @@ BEGIN
     base := base || '-co';
   END IF;
   candidate := base;
-  WHILE EXISTS (SELECT 1 FROM public.client_handle h WHERE h.handle = candidate) LOOP
+  -- `tenant` as well as `client_handle`: a row-level BEFORE trigger sees the rows an earlier row
+  -- of the same multi-row insert added, but their `client_handle` rows come only from the AFTER
+  -- trigger, at the end of the statement.
+  WHILE EXISTS (SELECT 1 FROM public.client_handle h WHERE h.handle = candidate)
+     OR EXISTS (SELECT 1 FROM public.tenant t WHERE t.handle = candidate) LOOP
     n := n + 1;
     suffix := '-' || n::text;
     candidate := btrim(left(base, 24 - length(suffix)), '-') || suffix;
