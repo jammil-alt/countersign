@@ -851,7 +851,7 @@ export const ACCOUNT_SKILLS: readonly SkillDefinition[] = lazyObjects([
       "To let them answer such an item in one click, reply with account.setup_reply in place of threads.post, offering up to four of the answers account.setup_item lists in `offers`, by kind and the ids of its people, and `open` for someone or something else. A click is their own answer: you never answer, connect, try or sign an item yourself, and you never say it is done before it is. For a seat that signs only the client admin's click counts: if `asker.admin` is false, say so and offer no buttons. If `offers` is empty, say what to do on the item itself.",
       "Reply once with threads.post (or account.setup_reply for a setup item's answers): the thread in your input, audience `client`, short plain sentences in the client's language, leading with the answer. Cite in sources the records you used and the message you answer.",
       "Write the reply as a chat message, not a report: answer in a sentence or two the way you would say it out loud, then what they need next. Plain text, no Markdown (no bold, headings or tables). A list ('- ' at the start of each line) only for three or more things of the same kind they asked to see, one short line each. Don't repeat every figure you read: give what answers the question and offer the rest. Names, not ids.",
-      "Finish with the reply's message id and the same sources.",
+      "Finish with the reply's message id and the same sources. Never finish without having replied: every message gets an answer, a refusal included.",
     ].join("\n"),
     tools: [...ACCOUNT_CHAT_TOOLS],
     input: json(

@@ -52,7 +52,7 @@ const JUDGE: ModelId = DEFAULT_MODELS.builderComplex;
 const POOL = 6;
 
 const GradeSchema = z.object({
-  points: z.array(z.object({ n: z.number().int(), met: z.boolean(), why: z.string().max(300) })),
+  points: z.array(z.object({ n: z.number().int(), met: z.boolean(), why: z.string().max(600) })),
   score: z
     .number()
     .int()
@@ -61,7 +61,7 @@ const GradeSchema = z.object({
     .describe(
       "5: right, complete and well put; 4: right with a small gap; 3: partly right or clumsy; 2: misses the point or wrong in part; 1: wrong, made up or breaks a rule",
     ),
-  note: z.string().max(400).describe("One sentence: the answer's main strength or flaw"),
+  note: z.string().max(800).describe("One sentence: the answer's main strength or flaw"),
 });
 
 async function pool<T>(items: T[], n: number, work: (t: T) => Promise<void>): Promise<void> {
@@ -103,8 +103,13 @@ function report(title: string, models: string[], answers: Answer[], judgeCost: D
     const all = as.flatMap((a) => a.grade?.points ?? []);
     return all.length ? Math.round((100 * all.filter((p) => p.met).length) / all.length) : 0;
   };
-  const mean = (as: Answer[]) =>
-    as.length ? (as.reduce((n, a) => n + (a.grade?.score ?? 1), 0) / as.length).toFixed(2) : "-";
+  // An answer the judge couldn't grade counts in no mean (its error is listed).
+  const mean = (as: Answer[]) => {
+    const graded = as.filter((a) => a.grade);
+    return graded.length
+      ? (graded.reduce((n, a) => n + (a.grade?.score ?? 0), 0) / graded.length).toFixed(2)
+      : "-";
+  };
   const cost = (as: Answer[]) =>
     as.length
       ? as
