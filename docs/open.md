@@ -901,6 +901,8 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **WhatsApp's status in the Messaging page's section list** (2026-12-06, #1078): conversations
+  kept, attachments on or off; the list shows none for it today.
 - **Sloan's chat at `low` effort** (2026-12-06, #1072): its thinking is billed as output, about
   40% of a turn's cost; check it against Sloan's test cases first.
 - **Sloan reads the last ~10 messages and the conversation's summary** (2026-12-06, #1072), not
