@@ -135,25 +135,29 @@ export async function verifyWrite(
     const tokensIn =
       record.usage.inputTokens + record.usage.cacheWriteTokens + record.usage.cacheReadTokens;
     // The check's cost is the step's and the run's, like the owner's review.
-    await deps.ports.log.addUsage(
-      req.tenantId,
-      { runId: req.runId, stepRunId: req.stepRunId },
-      { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
-    );
-    // DECISION (§1.211): recorded as a `check` (the AI's second check of a step, §1.115), so no
-    // migration widens `model_call.action`.
-    await recordModelCall(
-      deps.ports.modelCalls,
-      req.tenantId,
-      {
-        runId: req.runId,
-        stepRunId: req.stepRunId,
-        agentVersionId: req.agent.agentVersionId,
-        action: "check",
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await deps.ports.log.addUsage(
+        req.tenantId,
+        { runId: req.runId, stepRunId: req.stepRunId },
+        { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      // DECISION (§1.211): recorded as a `check` (the AI's second check of a step, §1.115), so no
+      // migration widens `model_call.action`.
+      await recordModelCall(
+        deps.ports.modelCalls,
+        req.tenantId,
+        {
+          runId: req.runId,
+          stepRunId: req.stepRunId,
+          agentVersionId: req.agent.agentVersionId,
+          action: "check",
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
   let answer: VerifyAnswer | null = null;

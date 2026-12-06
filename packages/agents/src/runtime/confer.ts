@@ -117,23 +117,27 @@ export async function conferAi(deps: RuntimeDeps, req: ConferAiInput): Promise<C
     const tokensIn =
       record.usage.inputTokens + record.usage.cacheWriteTokens + record.usage.cacheReadTokens;
     // The check's cost is the step's (and the run's), as the call returns.
-    await deps.ports.log.addUsage(
-      tenantId,
-      { runId: req.run.id, stepRunId: req.stepRunId },
-      { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
-    );
-    await recordModelCall(
-      deps.ports.modelCalls,
-      tenantId,
-      {
-        runId: req.run.id,
-        stepRunId: req.stepRunId,
-        agentVersionId: req.run.agentVersionId,
-        action: "check",
-      },
-      record,
-      exchange,
-    );
+    // The call's own row is written even if the step's usage write fails: it was billed.
+    try {
+      await deps.ports.log.addUsage(
+        tenantId,
+        { runId: req.run.id, stepRunId: req.stepRunId },
+        { costUsd: cost.toFixed(6), tokensIn, tokensOut: record.usage.outputTokens },
+      );
+    } finally {
+      await recordModelCall(
+        deps.ports.modelCalls,
+        tenantId,
+        {
+          runId: req.run.id,
+          stepRunId: req.stepRunId,
+          agentVersionId: req.run.agentVersionId,
+          action: "check",
+        },
+        record,
+        exchange,
+      );
+    }
   };
   const llm = createLlmClient({ transport: deps.transport, onCall });
   let result: LlmCallResult;

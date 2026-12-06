@@ -17,7 +17,6 @@ import {
 } from "@countersign/core";
 import { reggieAction, reggieConversation, reggieMessage, type Tx, tenant } from "@countersign/db";
 import {
-  createLlmClient,
   DEFAULT_MODELS,
   type LlmCallRecord,
   type LlmRequest,
@@ -28,7 +27,7 @@ import { and, asc, desc, eq, exists, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import type { AppContext, AppEnv } from "../http";
 import { HttpError, iso, notFound, toHttpError } from "../http";
-import { tokensMeta } from "../metering";
+import { type MeterDeps, meteredLlm, tokensMeta } from "../metering";
 import {
   type ChangeTool,
   REGGIE_TOOLS,
@@ -279,6 +278,8 @@ export interface TurnScope {
   c: AppContext;
   session: Session;
   transport: LlmTransport;
+  /** Where the turn's calls are recorded when its answer isn't saved (they were paid for). */
+  meter: MeterDeps;
   /** A short operator-scoped transaction (the slow route's `inTx`). */
   inTx<T>(work: (tx: Tx) => Promise<T>): Promise<T>;
   now(): Date;
@@ -326,7 +327,14 @@ export async function runTurn(s: TurnScope, conversationId: string, words: strin
   const lastAnswer = [...earlier].reverse().find((m) => m.role === "reggie")?.createdAt ?? null;
   const note = decisionsSince(actions, lastAnswer);
   const turn: ModelMessage[] = [{ role: "user", content: note ? `${note}\n\n${words}` : words }];
-  const llm = createLlmClient({ transport: s.transport });
+  // Every round's calls are recorded as ours if the turn fails before its answer (which keeps
+  // their cost and tokens) is saved: a later round or a tool that throws loses nothing paid for.
+  const metered = meteredLlm(s.meter, {
+    transport: s.transport,
+    tenantId: row.clientId,
+    source: "reggie",
+  });
+  const llm = metered.llm;
   const model = DEFAULT_MODELS.reggie;
   const tools = modelTools();
   const used: string[] = [];
@@ -426,6 +434,7 @@ export async function runTurn(s: TurnScope, conversationId: string, words: strin
       .set({ updatedAt: s.now() })
       .where(eq(reggieConversation.id, row.id));
   });
+  metered.settled();
 }
 
 function toolCtx(s: Pick<TurnScope, "app" | "c" | "session" | "now">): ReggieToolCtx {
@@ -485,7 +494,7 @@ async function ownAction(tx: Tx, userId: string, id: string): Promise<ActionRow>
   return row;
 }
 
-export interface DecideScope extends Omit<TurnScope, "transport"> {}
+export interface DecideScope extends Omit<TurnScope, "transport" | "meter"> {}
 
 /**
  * Makes a proposed change, once: the proposal is claimed (its decision time set while it is still

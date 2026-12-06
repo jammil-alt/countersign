@@ -398,6 +398,18 @@ Next:
   #1019 to #1025). Each simulator checked against its real vendor, Lane A where a vendor sandbox
   can be proven, a simulated computer for desktop, an on-demand bank feed sync.
 
+- [ ] **Model calls still not fully counted** (usage audit, 2026-12-02; the PR that records the
+  test bench, interviews and failed Reggie turns) [code]:
+  - [ ] Sloan's hand-over reads (`log/account-port.ts` `passToAgent`) record nothing when a read
+    fails or is cut off.
+  - [ ] Translation: a call that loses the race to another job's (`log/translations.ts`, the
+    `onConflictDoNothing`), or whose run write fails, keeps no cost.
+  - [ ] OpenAI, Gemini and xAI keep no usage of a call cut off mid-answer (recorded at $0), and
+    dictation records nothing for a 200 with no text (`transcribe.ts`).
+  - [ ] The Builder's shortlist drops a failed call's record (`builder/shortlist.ts`).
+  - [ ] Run calls, document reads and translations fold the cache into `tokens_in`; splitting it
+    out needs a migration (its own PR). Embeddings in a run show as `unrecorded` with no model.
+
 ## Where things stand
 
 - **Built:** everything through M69 (`docs/plan.md` §4), the work recorded through §1.244 and the
@@ -1011,6 +1023,9 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   their results) and small edits instead of one forced answer that rewrites the draft, since
   building through the MCP has been more accurate with the same model (owner, 2026-11-30; after
   `agent_edit` and `ops_call` work smoothly).
+- **Cheaper Builder turns**: prompt caching on the Builder's system prompt and catalog (and on
+  oversight and Sloan, which also resend large prompts), and medium effort for routine turns; a
+  Builder turn cost about $0.68 on staging, Nov 25 to Dec 2 (2026-12-02, usage review).
 - **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
   month or year can break them again; a clock passed in would make them steady (2026-12-01,
   jammil-alt/countersign#827).

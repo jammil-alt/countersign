@@ -2,7 +2,15 @@
 // as the operator (audited as Reggie's), proposes changes that happen only when confirmed, once,
 // asks a client admin on their Desk and reads the answer back, and never reaches another
 // operator's conversation or a client the operator doesn't serve.
-import { auditEvent, inboxItem, reggieAction, reggieMessage, tenant } from "@countersign/db";
+import {
+  auditEvent,
+  inboxItem,
+  meteredUsage,
+  reggieAction,
+  reggieMessage,
+  tenant,
+  withOperator,
+} from "@countersign/db";
 import { FakeModel, type FakeTurn, type LlmRequest } from "@countersign/llm";
 import { and, eq, like } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -285,6 +293,27 @@ describe.skipIf(!h)("Reggie", () => {
     await ask(OPERATOR, id, "And now?");
     const sent = JSON.stringify(model.requests.at(-1)?.messages);
     expect(sent).not.toContain("tool_use");
+  });
+
+  it("records a failed turn's calls as ours, and a saved answer's only on its message", async () => {
+    const reggieRows = () =>
+      withOperator(H.db, [A()], (tx) =>
+        tx.select().from(meteredUsage).where(eq(meteredUsage.source, "reggie")),
+      );
+    const id = await start(OPERATOR, A());
+    const before = (await reggieRows()).length;
+    // An answered turn keeps its cost on its message: nothing in the ledger.
+    model.push(say("Fine."));
+    expect((await ask(OPERATOR, id, "How is it going?")).status).toBe(200);
+    await H.settle();
+    expect(await reggieRows()).toHaveLength(before);
+    // The first round reads; the second call fails, so no answer is saved: the read was paid for.
+    model.push(use("client_review", { client: A() }));
+    expect((await ask(OPERATOR, id, "How is Client A doing?")).status).toBe(500);
+    await H.settle();
+    const rows = await reggieRows();
+    expect(rows).toHaveLength(before + 1);
+    expect(rows.at(-1)).toMatchObject({ ours: true, tenantId: A(), tokensIn: 100, tokensOut: 20 });
   });
 
   it("lists the operator's conversations, newest first, and none without a message", async () => {

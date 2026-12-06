@@ -6,7 +6,7 @@
 // writes (fixtures/llm, replayed); the Builder's draft is scripted, as in build-draft-now.test.ts.
 import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
 import type { BuildDetail, InterviewPageView, OpsInterviewView } from "@countersign/core";
-import { contact, document, processInterview } from "@countersign/db";
+import { contact, document, meteredUsage, processInterview, withOperator } from "@countersign/db";
 import { FakeModel, type LlmTransport, withRecording } from "@countersign/llm";
 import { fileFixtureStore } from "@countersign/llm/node";
 import { and, eq } from "drizzle-orm";
@@ -219,6 +219,19 @@ describe.skipIf(!h)("the process interview", () => {
     expect(view.outputs?.description).toContain("1. Download last month's bank statement");
     // Six replayed calls, priced, on the back office's view only.
     expect(Number(view.costUsd)).toBeGreaterThan(0);
+    // ...and each in the usage ledger as ours, with its tokens, so the usage report counts it.
+    await H.settle();
+    const rows = await withOperator(H.db, [H.A.tenantId], (tx) =>
+      tx
+        .select()
+        .from(meteredUsage)
+        .where(and(eq(meteredUsage.source, "interviews"), eq(meteredUsage.tenantId, H.A.tenantId))),
+    );
+    expect(rows).toHaveLength(6);
+    expect(rows.every((r) => r.ours && r.measure === "model" && r.tokensIn > 0)).toBe(true);
+    expect(rows.reduce((n, r) => n + Number(r.costUsd), 0)).toBeGreaterThanOrEqual(
+      Number(view.costUsd),
+    );
   });
 
   it("drafts the client's agent from the map, with a reuse check over its steps", async () => {

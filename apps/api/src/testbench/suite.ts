@@ -59,6 +59,7 @@ import {
 } from "@countersign/db";
 import { requestRun, type StepRunner, WaitTimeoutError } from "@countersign/workflows";
 import { and, asc, type Column, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { benchModelCalls, type ModelCost, meterModelCalls } from "../metering";
 import { connectionsToBind } from "../runs/bind-connections";
 import { createRunRow } from "../runs/dispatch";
 import { executeRun, forClient, type RunDeps } from "../runs/execute";
@@ -191,10 +192,12 @@ async function runSkill(deps: RunDeps, params: SuiteParams, c: CaseRow): Promise
   if (!params.skill) return failed("the suite has no skill definition");
   // A client's case is held to the client's HIPAA mode like its runs (docs/plan.md §1.35).
   const transport = (c.tenantId ? forClient(deps, c.tenantId) : deps).transport;
+  const spent: ModelCost[] = [];
   const result = await runSkillCase(
     {
       tools: deps.platform.tools,
       transport,
+      modelCalls: benchModelCalls((call) => void spent.push(call)),
       // Web's switches, as a live run reads them.
       actionSwitches: dbActionSwitches(deps.db),
       ...(deps.now ? { now: deps.now } : {}),
@@ -206,6 +209,17 @@ async function runSkill(deps: RunDeps, params: SuiteParams, c: CaseRow): Promise
       fixtures: Fixtures.parse(c.fixtures),
     },
   );
+  // The bench's calls are ours (never the client's usage). A retried case paid again: its own key.
+  if (spent.length > 0) {
+    await withOperator(deps.db, c.tenantId ? [c.tenantId] : [], (tx) =>
+      meterModelCalls(tx, {
+        tenantId: c.tenantId,
+        source: "testbench",
+        key: `testbench:${params.suiteRunId}:${c.id}:${crypto.randomUUID()}`,
+        calls: spent,
+      }),
+    );
+  }
   const calls = result.toolCalls;
   // Step model §8: a Loop's turns are kept with its result, for the turn-by-turn view.
   const trace = result.turns.length > 0 ? { calls, turns: result.turns } : { calls };
