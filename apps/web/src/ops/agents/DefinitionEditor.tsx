@@ -5,7 +5,9 @@
 import {
   type AgentBundle,
   type AgentData,
+  type ConclusionReview,
   type EmailIntakeMode,
+  HYPER_CARE_RUNS,
   type OversightReview,
   OWNER_REVIEW_CHOICES,
   SKILL_KIND_LABEL,
@@ -270,6 +272,7 @@ export function DefinitionEditor({
       </Card>
 
       <OwnerReviewCard value={form.ownerReview} onChange={(v) => set("ownerReview", v)} />
+      <ConclusionCard value={form.conclusion} onChange={(v) => set("conclusion", v)} />
       <EmailIntakeCard
         mode={form.intakeMode}
         domain={form.intakeDomain}
@@ -430,6 +433,77 @@ function OwnerReviewCard({
                 >
                   {c.cost ? `Cost: ${c.cost}` : "Cost: none."}
                 </span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+    </Card>
+  );
+}
+
+const CONCLUSION_CHOICES: { value: ConclusionReview; label: string; description: string }[] = [
+  {
+    value: "auto",
+    label: `Its first ${HYPER_CARE_RUNS} live runs`,
+    description:
+      "Hyper care: the supervisor reads each run's result until the agent has finished this many live runs, then stops.",
+  },
+  {
+    value: "always",
+    label: "Every run",
+    description: "The supervisor reads every run's result. About $0.05 to $0.40 a run.",
+  },
+  {
+    value: "off",
+    label: "Never",
+    description:
+      "Only the outcome check, in code: where a run failed, and whether its changes landed.",
+  },
+];
+
+/**
+ * Supervisor audit (owner, 2026-12-06): the content review of each run's result. Every run gets
+ * the outcome check whatever this says.
+ */
+function ConclusionCard({
+  value,
+  onChange,
+}: {
+  value: ConclusionReview;
+  onChange(value: ConclusionReview): void;
+}) {
+  return (
+    <Card testId="agent-editor-conclusion">
+      <SectionLabel>Each run's result</SectionLabel>
+      <p className="mb-3 text-sm text-ink-muted">
+        When a run ends, we check where it failed or that its changes landed. The supervisor can
+        also read the result itself and flag one that doesn't make sense.
+      </p>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="sr-only">When the supervisor reads a run's result</legend>
+        {CONCLUSION_CHOICES.map((c) => {
+          const selected = value === c.value;
+          return (
+            <label
+              key={c.value}
+              className={`flex cursor-pointer items-start gap-3 rounded-md border px-4 py-3 ${
+                selected
+                  ? "border-slate bg-slate-tint"
+                  : "border-line bg-surface hover:bg-surface-subtle"
+              }`}
+            >
+              <input
+                type="radio"
+                name="conclusion-review"
+                className="mt-1 size-4 accent-slate"
+                data-testid={`agent-editor-conclusion-${c.value}`}
+                checked={selected}
+                onChange={() => onChange(c.value)}
+              />
+              <span>
+                <span className="block font-medium text-ink">{c.label}</span>
+                <span className="block text-sm text-ink-muted">{c.description}</span>
               </span>
             </label>
           );

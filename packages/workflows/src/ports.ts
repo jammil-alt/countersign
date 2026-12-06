@@ -854,6 +854,37 @@ export interface OversightPort {
 }
 
 /**
+ * Supervisor audit (owner, 2026-12-06): the run's conclusion, as it ends. apps/api checks the
+ * outcome in code on every run (a failure: where and why; a success: that every change it made
+ * to the client's tools landed) and, when it is due (an agent's first live runs, "hyper care"),
+ * has the supervisor read the result itself. Called once, inside a durable step.
+ */
+export interface ConclusionPort {
+  conclude(request: ConclusionRequest): Promise<ConclusionVerdict>;
+}
+
+export interface ConclusionRequest {
+  run: RunInfo;
+  /** How the run ended. */
+  status: "succeeded" | "failed" | "cancelled";
+  reason?: string;
+  /** The step that ended it, and the owner's diagnosis of a failure. */
+  nodeId?: string;
+  diagnosis?: string;
+  /** What the run hands on (its End's output), and every top-level step's output by id. */
+  delivered?: unknown;
+  outputs: Record<string, unknown>;
+}
+
+export interface ConclusionVerdict {
+  /** `passed`: nothing off; `flagged`: something is (a write that didn't land, or the review's no). */
+  verdict: "passed" | "flagged" | "failed";
+  /** Whether the supervisor read the result (the content review), not only code. */
+  reviewed: boolean;
+  note: string;
+}
+
+/**
  * v0.25 (§10.26, build stage 4): starting another of the client's processes for the owner's
  * `call` (apps/api, through the hand-off path: same client, a workflow whose hand-off trigger
  * accepts the run's agent, at most 3 deep, never a process already in the chain), and reading how

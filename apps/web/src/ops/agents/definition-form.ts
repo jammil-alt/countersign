@@ -4,6 +4,7 @@
 import {
   type AgentBundle,
   AgentBundle as AnyAgentBundleSchema,
+  type ConclusionReview,
   DECIMAL_RE,
   EmailIntake,
   type EmailIntakeMode,
@@ -52,6 +53,8 @@ export interface DefinitionForm {
   memory: boolean;
   /** Wave 6: what the agent's owner reviews (`definition.oversight.review`); none set reads `off`. */
   ownerReview: OversightReview;
+  /** Supervisor audit (2026-12-06): the content review of each run's result. */
+  conclusion: ConclusionReview;
   /** Email intake (owner, 2026-11-28): who may start the agent by emailing its own address. */
   intakeMode: EmailIntakeMode;
   /** For `domain`: the one domain, as typed. */
@@ -117,6 +120,7 @@ export function formFromBundle(bundle: Pick<AgentBundle, "definition">): Definit
     maxCostUsd: d.budgets.maxCostUsd,
     memory: d.memory.enabled,
     ownerReview: d.oversight?.review ?? "off",
+    conclusion: d.oversight?.conclusion ?? "auto",
     intakeMode: d.emailIntake?.mode ?? "people",
     intakeDomain: d.emailIntake?.mode === "domain" ? d.emailIntake.domain : "",
     intakeSenders: d.emailIntake?.mode === "list" ? d.emailIntake.senders.join("\n") : "",
@@ -135,6 +139,21 @@ export function oversightWith(
 ): AgentBundle["definition"]["oversight"] {
   if (review === (current?.review ?? "off")) return current;
   return current ? { ...current, review } : OversightSettings.parse({ review });
+}
+
+/**
+ * The oversight with the content review as the form has it: `auto` (hyper care, the default) is
+ * left out, so an agent that never set it hashes as before.
+ */
+export function conclusionWith(
+  current: AgentBundle["definition"]["oversight"],
+  conclusion: ConclusionReview,
+): AgentBundle["definition"]["oversight"] {
+  if (conclusion === (current?.conclusion ?? "auto")) return current;
+  // None saved: the runs' own default (failures reviewed), with this content review.
+  if (!current) return OversightSettings.parse({ ...NEW_AGENT_OVERSIGHT, conclusion });
+  const { conclusion: _was, ...rest } = current;
+  return conclusion === "auto" ? rest : { ...rest, conclusion };
 }
 
 const POSITIVE_INT = /^[1-9]\d*$/;
@@ -266,7 +285,10 @@ export function applyForm<B extends AgentBundle>(
     mission: form.mission.trim(),
   };
   if (d.identity.avatar !== undefined) identity.avatar = d.identity.avatar;
-  const oversight = oversightWith(d.oversight, form.ownerReview);
+  const oversight = conclusionWith(
+    oversightWith(d.oversight, form.ownerReview),
+    form.conclusion,
+  );
   const emailIntake = emailIntakeOf(form);
   const { oversight: _was, emailIntake: _intakeWas, ...kept } = d;
   // B5: the client-adjustable marks as the form has them (kept as stored when it has none).

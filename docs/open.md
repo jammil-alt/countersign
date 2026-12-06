@@ -16,10 +16,6 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
-- [ ] **The supervisor before a write, as a step check** [build]. "Supervisor" beside confer in a
-  step's checks, off by default (`docs/plan.md` §1.261).
-- [ ] **The supervisor's conclusion review** [build]. An outcome check on every run and a content
-  review on each agent's first 100 live runs (`docs/plan.md` §1.261).
 - [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
   so setting up a client's email (a domain and its own sending key) is refused (Sentry
   MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
@@ -902,6 +898,17 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **The outcome check reads each change back from the client's tool** (2026-12-06, #1091): today
+  "landed" is our action row's `done`; a read-back (the bill in QuickBooks with its amount) would
+  catch a provider that answered yes and kept nothing.
+- **The content review asks the agent's human owner, and holds a flagged result for them**
+  (2026-12-06, #1091): today a flagged result is an item for us only.
+- **A `retry_with` that patches fields** (2026-12-06, #1091): on a large input the supervisor's
+  whole corrected input can hit its own max tokens.
+- **The supervisor may raise a step's max tokens for one run** (2026-12-06, #1091): three staging
+  runs failed at 4,096 and it could only propose a change.
+- **Retry or draft a fix for a failed step it doesn't watch** (2026-12-06, #1091): a fork's or for
+  each's failure is diagnosed only; `fix_flow` there needs the continuation from a non-work step.
 - **Sloan's chat at `low` effort** (2026-12-06, #1072): its thinking is billed as output, about
   40% of a turn's cost; check it against Sloan's test cases first.
 - **Sloan reads the last ~10 messages and the conversation's summary** (2026-12-06, #1072), not

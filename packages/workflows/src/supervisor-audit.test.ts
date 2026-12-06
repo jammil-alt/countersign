@@ -160,3 +160,78 @@ describe("the same step failing on every item of a loop", () => {
     expect(o.requests).toHaveLength(5);
   });
 });
+
+describe("the run's conclusion", () => {
+  const one = () =>
+    proc([{ id: "lookup", kind: "skill", name: "Find it", skill: SKILL.id, input: { q: "x" } }]);
+
+  function conclusionPort(answer: () => Promise<unknown> | unknown) {
+    const asked: unknown[] = [];
+    return {
+      asked,
+      port: {
+        conclude: async (req: unknown) => {
+          asked.push(req);
+          return answer() as never;
+        },
+      },
+    };
+  }
+
+  it("is made once as the run ends, with every step's output, and kept on the result", async () => {
+    const h = new Harness();
+    h.handlers.lookup = () => ({ kind: "done", output: { total: "12.50" } });
+    const c = conclusionPort(() => ({ verdict: "passed", reviewed: true, note: "Adds up." }));
+    const runner = new FakeStepRunner();
+    const result = await executeProcess(
+      runner,
+      h.context({
+        oversight: { port: port().port, settings: settings() },
+        conclusion: c.port,
+      }),
+      one(),
+      {},
+    );
+    expect(result).toMatchObject({ status: "succeeded", conclusion: { verdict: "passed" } });
+    expect(c.asked).toEqual([
+      expect.objectContaining({
+        status: "succeeded",
+        outputs: { lookup: expect.objectContaining({ output: { total: "12.50" } }) },
+      }),
+    ]);
+    expect(runner.names()).toContain("run:conclusion");
+  });
+
+  it("concludes a failed run with where and why, and never changes how it ended", async () => {
+    const h = new Harness();
+    h.handlers.lookup = () => ({ kind: "failed", error: "nothing found" });
+    const c = conclusionPort(() => {
+      throw new Error("the store is down");
+    });
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ oversight: { port: port().port, settings: settings() }, conclusion: c.port }),
+      one(),
+      {},
+    );
+    expect(result).toMatchObject({ status: "failed", nodeId: "lookup" });
+    expect(result.conclusion).toBeUndefined();
+    expect(c.asked[0]).toMatchObject({ status: "failed", nodeId: "lookup" });
+  });
+
+  it("isn't made when the supervisor is off", async () => {
+    const h = new Harness();
+    h.handlers.lookup = () => ({ kind: "done", output: {} });
+    const c = conclusionPort(() => ({ verdict: "passed", reviewed: false, note: "" }));
+    await executeProcess(
+      new FakeStepRunner(),
+      h.context({
+        oversight: { port: port().port, settings: settings({ review: "off" }) },
+        conclusion: c.port,
+      }),
+      one(),
+      {},
+    );
+    expect(c.asked).toHaveLength(0);
+  });
+});

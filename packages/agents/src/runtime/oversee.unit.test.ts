@@ -24,6 +24,7 @@ import { PLATFORM_TOOLS } from "../tools/platform";
 import type { RuntimeDeps } from "./context";
 import {
   CHECKPOINT_PREAMBLE,
+  CONCLUSION_PREAMBLE,
   type DecisionRecord,
   OVERSIGHT_PREAMBLE,
   type OverseeRequest,
@@ -1118,5 +1119,47 @@ describe("the supervisor audit", () => {
     expect(
       await overseeStep(deps(quiet), store().s, request(each, { cause: "checkpoint" })),
     ).toMatchObject({ action: "none" });
+  });
+});
+
+describe("the content review of a run's result", () => {
+  const end = { id: "run:conclusion", kind: "stop", name: "The run's result", status: "succeeded" };
+  const ask = (over: Partial<OverseeRequest> = {}) =>
+    request(end as unknown as OverseeRequest["step"], {
+      nodeId: "run:conclusion",
+      cause: "checkpoint",
+      input: null,
+      error: "",
+      errorKey: "",
+      output: { delivered: { total: "90.00" }, steps: {}, writes: [] },
+      conclusion: true,
+      ...over,
+    });
+
+  it("reads the result in its own words and may only pass it or flag it", async () => {
+    const model = new FakeModel([finish({ action: "continue", note: "Adds up.", sources: [] })]);
+    const { s, records } = store();
+    const verdict = await overseeStep(deps(model), s, ask());
+    expect(verdict).toMatchObject({ action: "continue" });
+    expect(String(model.requests[0]?.system)).toContain(CONCLUSION_PREAMBLE);
+    expect(String(model.requests[0]?.system)).not.toContain("## Already in the client's tool");
+    expect(finishEnum(model.requests[0])).toEqual(["continue", "stop"]);
+    expect(readStep(model.requests[0]).output).toMatchObject({ delivered: { total: "90.00" } });
+    expect(records[0]).toMatchObject({ action: "continue", nodeId: "run:conclusion" });
+  });
+
+  it("opens an item for us when it flags the result", async () => {
+    const model = new FakeModel([
+      finish({
+        action: "stop",
+        note: "The total is 90.00 but the lines add to 9.00.",
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    await overseeStep(deps(model), s, ask());
+    expect(records[0]?.operatorItem?.title).toBe(
+      "Check this run's result: The total is 90.00 but the lines add to 9.00.",
+    );
   });
 });

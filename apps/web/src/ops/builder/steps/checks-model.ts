@@ -61,7 +61,7 @@ export function without<K extends keyof Checks>(c: Checks, key: K): Checks {
 }
 
 export const REVIEW_CHOICES = [
-  { value: "auto", label: "The owner decides" },
-  { value: "always", label: "Always" },
-  { value: "off", label: "Off" },
+  { value: "auto", label: "Follow the agent" },
+  { value: "always", label: "Before the run goes on" },
+  { value: "off", label: "Never" },
 ] as const;

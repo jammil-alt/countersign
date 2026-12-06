@@ -130,8 +130,9 @@ import { pusherFromEnv } from "../notify/push";
 import { reportHandled } from "../observability/report";
 // v0.26 (§10.26, build stage 3): a draft fix to the flow, and the run finished on it
 import { ownerCallables, ownerCallPort, tellOwnerCaller } from "../oversight/call";
-import { finishOnDraft, flowFixPort, tellFlowFixWaiter } from "../oversight/flow-fix";
 // v0.13 W2-I
+import { conclusionPort } from "../oversight/conclusion";
+import { finishOnDraft, flowFixPort, tellFlowFixWaiter } from "../oversight/flow-fix";
 import { choicePort, oversightPort, type RunAreaOwner } from "../oversight/port";
 import { areaOfAgent, ensureAreaOwner } from "../owners/store";
 import type { Platform } from "../platform";
@@ -877,6 +878,9 @@ export async function executeRun(
       settings: loaded.oversight,
       ...(history ? { watch: { history } } : {}),
     },
+    // Supervisor audit (2026-12-06): the run's conclusion as it ends (the outcome check, and
+    // the content review while the agent is in hyper care).
+    conclusion: conclusionPort(runtime, db, info, loaded.oversight, loaded.owner),
     // Wave 6: the owner's check on every attempt at a v4 step, recorded (none for a v3 run).
     ownerChecks: dbOwnerCheckLog(db, info),
     // R4: deadlines on business hours and away dates, as stored.

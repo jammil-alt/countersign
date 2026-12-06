@@ -102,6 +102,9 @@ import {
   type AgentPort,
   type ChoicePort,
   type CollectPort,
+  // v0.13 W2-I
+  type ConclusionPort,
+  type ConclusionVerdict,
   type ConferPort,
   type ContinueOnDraft,
   type ConversationPort,
@@ -120,7 +123,6 @@ import {
   type MatchResult,
   NeedsHelp,
   type NotifyPort,
-  // v0.13 W2-I
   type OversightPort,
   type OversightVerdict,
   type OwnerCallPort,
@@ -191,6 +193,8 @@ export interface ExecutorContext {
   // v0.13 W2-I: run oversight (ARCHITECTURE §10.11; docs/plan.md §1.54).
   /** The run's own agent reviewing failed steps; absent: no step is reviewed, as before. */
   oversight?: ExecutorOversight;
+  /** Supervisor audit (2026-12-06): the run's conclusion as it ends; absent: none. */
+  conclusion?: ConclusionPort;
   // Wave 6 (docs/plan.md §1.86 "Run audit (wave 6)")
   /** Where the owner's check on each attempt at a native v4 step is kept; absent: nowhere. */
   ownerChecks?: OwnerCheckLog;
@@ -307,6 +311,8 @@ export interface RunResult {
   // v0.13 W2-I
   /** A failure the run's agent reviewed: its last decision's note (operator side only). */
   diagnosis?: string;
+  /** Supervisor audit (2026-12-06): the run's conclusion, when one was made. */
+  conclusion?: ConclusionVerdict;
   // The step model (docs/step-model-plan.md §9)
   /**
    * What the End that ended the run passed on (its `pass_on` output), evaluated over the run: what
@@ -798,21 +804,19 @@ export async function executeLoaded(
   // v0.13 M32: checkpoints, from the version's steps and the automations they expand to. Pure over
   // immutable versions, so a replay computes the same set.
   if (ctx.oversight) ex.checkpoints = checkpointsOf(loaded, ctx, expansions);
+  const scope: RunContext = { trigger, steps: {} };
+  let result: RunResult;
   try {
-    await ex.runList(loaded.process.steps, {
-      prefix: "",
-      scope: { trigger, steps: {} },
-      top: true,
-    });
-    return { status: "succeeded", ...(ex.passedOn ? { passedOn: ex.passedOn } : {}) };
+    await ex.runList(loaded.process.steps, { prefix: "", scope, top: true });
+    result = { status: "succeeded", ...(ex.passedOn ? { passedOn: ex.passedOn } : {}) };
   } catch (error) {
-    if (error instanceof RunEnd) {
-      return ex.passedOn && error.result.status === "succeeded"
+    if (!(error instanceof RunEnd)) throw error;
+    result =
+      ex.passedOn && error.result.status === "succeeded"
         ? { ...error.result, passedOn: ex.passedOn }
         : error.result;
-    }
-    throw error;
   }
+  return ex.conclude(result, scope);
 }
 
 /**
@@ -896,6 +900,45 @@ class Executor {
 
   /** The step model: what the End that ended the run passed on (`RunResult.passedOn`). */
   passedOn: { output: unknown; sources: string[] } | undefined;
+
+  /**
+   * Supervisor audit (owner, 2026-12-06): the run's conclusion, once it ended (`ConclusionPort`),
+   * in one durable step so a replay concludes the same way. A flagged success still succeeds,
+   * but what it would hand on to another process is held. A conclusion that can't be made never
+   * changes how the run ended.
+   */
+  // DECISION: a run that is waiting never gets here (it ends later and concludes then); a
+  // cancelled one concludes too, so the operator sees where and why it stopped.
+  async conclude(result: RunResult, scope: RunContext): Promise<RunResult> {
+    const port = this.ctx.conclusion;
+    // The supervisor switched off (or an agent from before it) concludes nothing.
+    const settings = this.ctx.oversight?.settings;
+    if (!port || !settings || settings.review === "off") return result;
+    let verdict: ConclusionVerdict;
+    try {
+      verdict = await this.runner.do(
+        "run:conclusion",
+        () =>
+          port.conclude({
+            run: this.ctx.run,
+            status: result.status,
+            ...(result.reason !== undefined ? { reason: result.reason } : {}),
+            ...(result.nodeId !== undefined ? { nodeId: result.nodeId } : {}),
+            ...(result.diagnosis !== undefined ? { diagnosis: result.diagnosis } : {}),
+            ...(result.passedOn ? { delivered: result.passedOn.output } : {}),
+            outputs: scope.steps as Record<string, unknown>,
+          }),
+        this.ctx.stepConfig,
+      );
+    } catch {
+      return result;
+    }
+    if (verdict.verdict === "flagged" && result.status === "succeeded") {
+      const { passedOn: _held, ...rest } = result;
+      return { ...rest, conclusion: verdict };
+    }
+    return { ...result, conclusion: verdict };
+  }
 
   /** The step model: a merged action's step, resolved, by the concrete step that runs it. */
   readonly mergedCalls = new WeakMap<object, { action: string; connector: string }>();
