@@ -5,7 +5,8 @@
 appId: com.mezonas.desktop
 productName: Mezonas
 copyright: Copyright © Twelve Thirty-Four
-electronVersion: 45.3.3
+# Electron's version comes from package.json's exact devDependency, so the app packaged is the
+# one tested.
 directories:
   output: release
   buildResources: build

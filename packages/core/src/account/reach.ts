@@ -4,9 +4,14 @@
 // thread), so Sloan's chat runs as it does for the portal and the portal shows both sides.
 
 import type { Locale } from "../i18n/locale";
-import { agentAddress, parseAgentAddress } from "../triggers/address";
+import {
+  agentAddress,
+  handleAddress,
+  parseAgentAddress,
+  parseShortAddress,
+} from "../triggers/address";
 
-/** The address name of the account agent: `sloan.<client label>-<client id>@<domain>`. */
+/** The address name of the account agent: `sloan.<client handle>@<domain>` (long form: `sloan.<client label>-<client id>@`). */
 // DECISION: the name is fixed, not the agent's command name: the account agent is the client's
 // Sloan whatever its fork is called, and an area owner or agent renamed "Sloan" never takes it.
 export const SLOAN_ADDRESS_NAME = "sloan";
@@ -26,14 +31,28 @@ export const SLOAN_CHANNEL_THREAD_TITLES: Record<SloanChannel, string> = {
   sms: "By text",
 };
 
-/** Sloan's address for a client, on the forwarding domain. */
-export function sloanAddress(input: { clientName: string; tenantId: string; domain: string }) {
+/** Sloan's address for a client, on the forwarding domain: `sloan.acme@in.mezonas.com` (owner, 2026-12-06). */
+export function sloanAddress(input: { handle: string; domain: string }) {
+  return handleAddress({ name: SLOAN_ADDRESS_NAME, ...input });
+}
+
+/** The long form, still accepted: built only to compare with mail that arrives to it. */
+export function longSloanAddress(input: { clientName: string; tenantId: string; domain: string }) {
   return agentAddress({ commandName: SLOAN_ADDRESS_NAME, ...input });
 }
 
-/** True when `to` is shaped as a Sloan address on `domain` (the caller still checks it exactly). */
+/** The handle a short Sloan address names, or null (the caller looks the handle up). */
+export function sloanHandleOf(to: string, domain: string): string | null {
+  const short = parseShortAddress(to, domain);
+  return short?.kind === "handle" && short.name === SLOAN_ADDRESS_NAME ? short.handle : null;
+}
+
+/** True when `to` is shaped as a Sloan address on `domain`, short or long (the caller still checks it). */
 export function isSloanAddress(to: string, domain: string): boolean {
-  return parseAgentAddress(to, domain)?.commandName === SLOAN_ADDRESS_NAME;
+  return (
+    sloanHandleOf(to, domain) !== null ||
+    parseAgentAddress(to, domain)?.commandName === SLOAN_ADDRESS_NAME
+  );
 }
 
 /** The longest text Sloan sends back: four SMS segments' worth, so a long answer costs little. */

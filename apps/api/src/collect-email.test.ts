@@ -1,9 +1,10 @@
 // Collect reports (owner, 2026-11-24): a report emailed to its step's address, the agent's own
-// with `+<step id>`. A proven owner's attachments go to their open link on that step as an upload
+// with `+<step id>` (the long form, still taken) or its number, `rhea.<code>.1@` (owner, 2026-12-06).
+// A proven owner's attachments go to their open link on that step as an upload
 // would; anyone else, a step that isn't a collect step, or no open link: nothing is taken.
 
 import { ContentStore, MemoryObjectStore } from "@countersign/connectors";
-import { agentStepAddress } from "@countersign/core";
+import { agentAddress, agentStepAddress } from "@countersign/core";
 import { agent, contact, formRequest, run, withTenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -143,7 +144,9 @@ describe("which links belong to a step", () => {
 describe.skipIf(!h)("mail to a collect step's address", () => {
   const H = h as ApiHarness;
   const content = new ContentStore(new MemoryObjectStore());
+  /** The long form of the agent's address (still taken), and the short one the API shows. */
   let agentAddr = "";
+  let shortAddr = "";
   let stepAddr = "";
   let agentId = "";
   let versionId = "";
@@ -173,8 +176,14 @@ describe.skipIf(!h)("mail to a collect step's address", () => {
     expect(pub.status, JSON.stringify(pub.json)).toBe(200);
     await H.t.db.update(agent).set({ runStatus: "active" }).where(eq(agent.id, agentId));
     const list = await H.call(OPERATOR, "GET", `/api/ops/agents/${agentId}/triggers`);
-    agentAddr = j(list.json).address;
-    expect(agentAddr).toContain(DOMAIN);
+    shortAddr = j(list.json).address;
+    expect(shortAddr).toMatch(/^rhea\.[0-9a-f]{6}@in\.mezonas\.test$/);
+    agentAddr = agentAddress({
+      commandName: "rhea",
+      clientName: "Client A",
+      tenantId: H.A.tenantId,
+      domain: DOMAIN,
+    });
     stepAddr = agentStepAddress(agentAddr, "C1");
     expect(stepAddr).toMatch(/\+c1@/);
   });
@@ -352,7 +361,11 @@ describe.skipIf(!h)("mail to a collect step's address", () => {
 
   it("tells the step its address, which owners are shown", async () => {
     const port = collectChecks({ db: H.db, domain: DOMAIN });
-    expect(await port.address?.({ tenantId: H.A.tenantId, agentId, stepId: "C1" })).toBe(stepAddr);
+    // The step's number as the chart shows it: C1 is step 1.
+    expect(await port.address?.({ tenantId: H.A.tenantId, agentId, stepId: "C1" })).toBe(
+      shortAddr.replace("@", ".1@"),
+    );
+    expect(await port.address?.({ tenantId: H.A.tenantId, agentId, stepId: "nope" })).toBeNull();
     const none = collectChecks({ db: H.db });
     expect(await none.address?.({ tenantId: H.A.tenantId, agentId, stepId: "C1" })).toBeNull();
   });
@@ -368,6 +381,82 @@ describe.skipIf(!h)("mail to a collect step's address", () => {
       agentStepAddress(agentAddr, "n1"),
     );
     expect(outcome).toMatchObject({ status: "dropped", reason: "unknown_address" });
+  });
+
+  describe("short addresses (owner, 2026-12-06)", () => {
+    const csv = "Date,Amount\n2026-11-02,10.00\n";
+    const closeLinks = () =>
+      H.t.db
+        .update(formRequest)
+        .set({ status: "cancelled" })
+        .where(and(eq(formRequest.agentId, agentId), eq(formRequest.status, "open")));
+    const sendTo = (to: string, id: string, from = "pat@bank.example") =>
+      receive(mime({ id, from, to, csv }), to, from);
+
+    it("hands the report to the step its number names", async () => {
+      await closeLinks();
+      const id = await openLink();
+      const outcome = await sendTo(shortAddr.replace("@", ".1@"), "s1");
+      expect(outcome).toMatchObject({ status: "accepted", wake: { formRequestId: id } });
+      expect((await link(id))?.status).toBe("submitted");
+    });
+
+    it("takes the name in front as cosmetic: any word reaches the same step", async () => {
+      await closeLinks();
+      const id = await openLink();
+      const outcome = await sendTo(
+        shortAddr.replace("rhea.", "someone.").replace("@", ".1@"),
+        "s2",
+      );
+      expect(outcome).toMatchObject({ status: "accepted", wake: { formRequestId: id } });
+    });
+
+    it("follows the sender's one open report when the number moved or names no collect step", async () => {
+      await closeLinks();
+      const id = await openLink();
+      // Step 2 is a Tell, step 9 doesn't exist, and `w2` is a workflow the agent doesn't have.
+      for (const [n, to] of [
+        ["mv1", shortAddr.replace("@", ".2@")],
+        ["mv2", shortAddr.replace("@", ".9@")],
+        ["mv3", shortAddr.replace("@", ".w2.1@")],
+      ] as const) {
+        const outcome = await sendTo(to, n);
+        expect(outcome, n).toMatchObject({ status: "accepted", wake: { formRequestId: id } });
+        // Put the link back for the next one.
+        await H.t.db
+          .update(formRequest)
+          .set({ status: "open", submittedAt: null })
+          .where(eq(formRequest.id, id));
+      }
+    });
+
+    it("drops it when the number names no collect step and the sender has no open report", async () => {
+      await closeLinks();
+      await openLink();
+      expect(await sendTo(shortAddr.replace("@", ".2@"), "d1", "eve@else.example")).toMatchObject({
+        status: "dropped",
+        reason: "unknown_address",
+      });
+      await closeLinks();
+      expect(await sendTo(shortAddr.replace("@", ".2@"), "d2")).toMatchObject({
+        status: "dropped",
+        reason: "unknown_address",
+      });
+    });
+
+    it("finds the agent by its code alone, and drops a code no agent has", async () => {
+      // The agent has no message trigger, so mail to it (not to a step) has no inbox.
+      expect(await sendTo(shortAddr, "a1")).toMatchObject({
+        status: "dropped",
+        reason: "no_email_trigger",
+        tenantId: H.A.tenantId,
+      });
+      expect(await sendTo(shortAddr.replace(/\.[0-9a-f]{6}@/, ".ffffff.1@"), "a2")).toMatchObject({
+        status: "dropped",
+        reason: "unknown_address",
+        tenantId: null,
+      });
+    });
   });
 });
 
@@ -437,7 +526,17 @@ describe.skipIf(!h)(
         })
         .where(eq(agent.id, agentId));
       const list = await H.call(OPERATOR, "GET", `/api/ops/agents/${agentId}/triggers`);
-      stepAddr = agentStepAddress(j(list.json).address, "C1");
+      // The long form of the address: the short one is tried in the first describe.
+      stepAddr = agentStepAddress(
+        agentAddress({
+          commandName: "rory",
+          clientName: "Client A",
+          tenantId: H.A.tenantId,
+          domain: DOMAIN,
+        }),
+        "C1",
+      );
+      expect(j(list.json).address).toMatch(/^rory\.[0-9a-f]{6}@/);
     });
 
     const receive = (raw: Uint8Array, from: string) =>

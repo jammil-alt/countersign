@@ -16,6 +16,9 @@
 
 // P-3: attachments both ways (docs/plan.md §1.65)
 export * from "./actions";
+// Apollo, read only: people and company search for lead research (Jammil, 2026-12-05).
+export * from "./apollo/index";
+export { apolloSeedDriver } from "./apollo/seed";
 export * from "./attachments";
 // v0.14 W4-C
 export * from "./attempts";

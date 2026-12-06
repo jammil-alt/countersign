@@ -96,6 +96,8 @@ const ICONS: Record<string, IconName> = {
   webhook: "arrow",
   website: "report",
   browser: "sidebar",
+  // No logo file from the owner yet.
+  apollo: "search",
   testkit: "settings",
 };
 

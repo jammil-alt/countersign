@@ -1,8 +1,12 @@
-// Email to an agent's own address (ARCHITECTURE §10.8; docs/plan.md §1.48 "Inbound messages"):
-// `<agent>.<client label>-<client id>@<EMAIL_FORWARDING_DOMAIN>`. The address names the client, so
-// the work happens in that client's transaction only, and the agent is found among that client's
-// agents by its command name; the whole address must be the one we compute for that client, so a
-// forged address (another client's label, an agent it doesn't have) is dropped.
+// Email to an agent's own address (ARCHITECTURE §10.8; docs/plan.md §1.48 "Inbound messages").
+// Short form (owner, 2026-12-06): `<name>.<email code>@<EMAIL_FORWARDING_DOMAIN>`, and for one of
+// its steps `<name>.<code>.<step number>@`. The code is looked up (`agentByEmailCode`), which
+// names the client and the agent; the name in front is for people and never routes.
+// Long form, still accepted: `<agent>.<client label>-<client id>[+<step id>]@`. The address names
+// the client, so the work happens in that client's transaction only, and the agent is found
+// among that client's agents by its command name; the whole address must be the one we compute
+// for that client, so a forged address (another client's label, an agent it doesn't have) is
+// dropped. Both forms then share everything after the agent is found.
 //
 // The sender counts only by a From address whose domain passed DMARC, as Cloudflare's own header
 // says (`readAuthentication`, @countersign/core; an unauthenticated From is anyone). An auto-reply
@@ -30,6 +34,7 @@ import {
   inboundText,
   messageTriggersOn,
   parseAgentAddress,
+  parseShortAddress,
   processes,
   type SenderFacts,
   sameAgentAddress,
@@ -37,6 +42,7 @@ import {
 } from "@countersign/core";
 import {
   agent,
+  agentByEmailCode,
   agentVersion,
   type Db,
   document,
@@ -51,9 +57,11 @@ import type { RunRequest } from "@countersign/workflows";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   collectStepTags,
+  collectTagAtNumber,
   type HandedTo,
   handToOpenLink,
   listeningRun,
+  openCollectTags,
   openLinks,
   ownedItems,
   pickItem,
@@ -297,36 +305,58 @@ export async function receiveAgentEmail(
   message: AgentEmail,
   options: { domain: string; now?: Date },
 ): Promise<AgentEmailOutcome | null> {
-  const target = parseAgentAddress(message.to, options.domain);
-  if (!target) return null;
+  const long = parseAgentAddress(message.to, options.domain);
+  const short = long ? null : parseShortAddress(message.to, options.domain);
+  if (!long && !short) return null;
   const now = options.now ?? new Date();
-  const { tenantId } = target;
-  const dropped = (reason: string, known = true): AgentEmailOutcome => ({
+  const drop = (reason: string, id: string | null): AgentEmailOutcome => ({
     status: "dropped",
-    tenantId: known ? tenantId : null,
+    tenantId: id,
     reason,
     events: [],
     replies: [],
   });
+  // Short form: the code names the client and the agent. A handle (`<name>.<handle>@`, an area
+  // owner's own address) isn't answered yet, so it is an unknown address; so is a code no agent has.
+  // DECISION (owner, 2026-12-06): the lookup runs before the client is known, as the long form's
+  // client id does; everything after it is inside that client's transaction.
+  let tenantId: string;
+  let codeAgentId: string | null = null;
+  if (long) {
+    tenantId = long.tenantId;
+  } else {
+    const found = short?.kind === "agent" ? await agentByEmailCode(deps.db, short.code) : null;
+    if (!found) return drop("unknown_address", null);
+    tenantId = found.tenantId;
+    codeAgentId = found.agentId;
+  }
+  const dropped = (reason: string): AgentEmailOutcome => drop(reason, tenantId);
   return withTenant(deps.db, tenantId, async (tx) => {
     const [client] = await tx
       .select({ name: tenant.name, retiredAt: tenant.retiredAt })
       .from(tenant)
       .where(eq(tenant.id, tenantId));
-    if (!client || client.retiredAt) return dropped("unknown_address", false);
+    if (!client || client.retiredAt) return drop("unknown_address", null);
     const candidates = await commandCandidates(tx, tenantId);
-    const names = agentCommandNames(candidates);
-    const found = candidates.find((c) => names.get(c.agentId) === target.commandName);
-    const expected = found
-      ? agentAddress({
-          commandName: target.commandName,
-          clientName: client.name,
-          tenantId,
-          domain: options.domain,
-        })
-      : null;
-    if (!found || !expected || !sameAgentAddress(expected, message.to)) {
-      return dropped("unknown_address");
+    let found: { agentId: string } | undefined;
+    if (long) {
+      const names = agentCommandNames(candidates);
+      found = candidates.find((c) => names.get(c.agentId) === long.commandName);
+      const expected = found
+        ? agentAddress({
+            commandName: long.commandName,
+            clientName: client.name,
+            tenantId,
+            domain: options.domain,
+          })
+        : null;
+      if (!found || !expected || !sameAgentAddress(expected, message.to)) {
+        return dropped("unknown_address");
+      }
+    } else {
+      // Only a live, active client agent of this client takes mail, as in the long form.
+      found = candidates.find((c) => c.agentId === codeAgentId);
+      if (!found) return dropped("unknown_address");
     }
     const [row] = await tx
       .select({
@@ -345,9 +375,17 @@ export async function receiveAgentEmail(
       .where(and(eq(agent.id, found.agentId), eq(agent.tenantId, tenantId)));
     const bundle = row?.bundle;
     // Collect reports (owner, 2026-11-24): `+<step id>` names one of the agent's collect steps;
-    // mail to it goes to that step, whatever the agent's message triggers.
-    const tag = target.tag;
-    if (tag !== null) {
+    // mail to it goes to that step, whatever the agent's message triggers. A short address names
+    // it by its number in the live version (owner, 2026-12-06); `byNumber` marks that, because
+    // the number may have moved (below).
+    const byNumber = short?.kind === "agent" && short.step !== null;
+    let tag: string | null = long?.tag ?? null;
+    if (byNumber && bundle && short?.kind === "agent" && short.step) {
+      tag = collectTagAtNumber(bundle, { workflow: short.workflow, step: short.step });
+    }
+    if (byNumber) {
+      if (!bundle) return dropped("unknown_address");
+    } else if (tag !== null) {
       if (!bundle || !collectStepTags(bundle).has(tag)) return dropped("unknown_address");
     } else if (!bundle || messageTriggersOn(bundle, "email").length === 0) {
       // DECISION: an agent with no email message trigger has no inbox: mail to it is dropped
@@ -397,12 +435,30 @@ export async function receiveAgentEmail(
     const messageKey = headers.headers.messageId?.slice(0, 300) || (await sha256Hex(message.raw));
     const key = `${found.agentId}:${messageKey}`;
 
-    if (tag !== null) {
+    if (tag !== null || byNumber) {
       // DECISION (owner, 2026-11-24: "not an issue right now… lets allow for the email to come
       // in to the address"): mail to a step is taken from the report owner's address as it
       // claims to be, proven or not; the report's checks decide whether it counts, and the file
       // is marked unproven for whoever reviews the run. Nothing else reads an unproven sender.
       const claimed = sender ?? (from ? await contactByEmail(tx, tenantId, from) : null);
+      if (byNumber) {
+        // DECISION (owner, 2026-12-06): a step's number moves when steps are added before it.
+        // When the number names a collect step the sender has a report open on, it is that step.
+        // Else, when the sender has a report open on exactly one collect step of this agent, the
+        // mail goes there. Else a number that names a collect step is taken as the long form's
+        // `+<step id>` is (its report trigger may start a run); anything else is an unknown address.
+        const open = claimed
+          ? await openCollectTags(tx, {
+              tenantId,
+              agentId: found.agentId,
+              contactId: claimed.id,
+              at: now,
+              tags: collectStepTags(bundle),
+            })
+          : [];
+        if ((tag === null || !open.includes(tag)) && open.length === 1) tag = open[0] as string;
+        if (tag === null) return dropped("unknown_address");
+      }
       return stepEmail(tx, deps, {
         tenantId,
         agentId: found.agentId,
@@ -410,7 +466,7 @@ export async function receiveAgentEmail(
         active: row?.runStatus === "active" && row?.kind === "client",
         bundle,
         people: row?.people ?? {},
-        tag,
+        tag: tag as string,
         sender: claimed,
         from,
         proven,

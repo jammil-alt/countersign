@@ -5,11 +5,12 @@
 // written here.
 
 import { type ContentStore, readTableFile, TableFileError } from "@countersign/connectors";
-import { agentStepAddress, processes, tableFiles } from "@countersign/core";
-import { type Db, document, withTenant } from "@countersign/db";
+import { processes, shortStepAddress, tableFiles } from "@countersign/core";
+import { agent, agentVersion, type Db, document, withTenant } from "@countersign/db";
 import type { CollectPort } from "@countersign/workflows";
 import { and, eq, inArray } from "drizzle-orm";
 import { agentAddresses } from "../triggers/list";
+import { collectStepNumber } from "./email";
 
 export function collectChecks(deps: {
   db: Db;
@@ -18,14 +19,28 @@ export function collectChecks(deps: {
   domain?: string | null | undefined;
 }): CollectPort {
   return {
-    // The step's address: the agent's own with `+<step id>` (core `agentStepAddress`).
+    // The step's address: the agent's own with the step's number, as the chart shows it (core
+    // `shortStepAddress`), in the agent's live version, the one the address is read against.
     async address(req) {
       if (!deps.domain) return null;
-      const addresses = await withTenant(deps.db, req.tenantId, (tx) =>
-        agentAddresses(tx, req.tenantId, deps.domain),
-      );
-      const own = addresses.get(req.agentId);
-      return own ? agentStepAddress(own, req.stepId) : null;
+      const { own, bundle } = await withTenant(deps.db, req.tenantId, async (tx) => ({
+        own: (await agentAddresses(tx, req.tenantId, deps.domain)).get(req.agentId),
+        bundle: (
+          await tx
+            .select({ bundle: agentVersion.bundle })
+            .from(agent)
+            .innerJoin(
+              agentVersion,
+              and(
+                eq(agentVersion.id, agent.liveVersionId),
+                eq(agentVersion.tenantId, agent.tenantId),
+              ),
+            )
+            .where(and(eq(agent.id, req.agentId), eq(agent.tenantId, req.tenantId)))
+        )[0]?.bundle,
+      }));
+      const at = own && bundle ? collectStepNumber(bundle, req.stepId) : null;
+      return own && at ? shortStepAddress(own, at) : null;
     },
     async check(req) {
       const ids = [...new Set(req.documentIds)].slice(0, 20);

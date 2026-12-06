@@ -227,7 +227,7 @@ describe.skipIf(!h)("Sloan on a setup item", () => {
             { kind: "open" },
           ],
         }),
-        use("finish", { replyId: null, sources: [m] }),
+        use("finish", { replyId: "reply", sources: [m] }),
       ],
     );
     expect(posted.about).toMatchObject({ agentId: clerkId, itemId: SEAT, item: "Approves bills" });
@@ -361,7 +361,7 @@ describe.skipIf(!h)("Sloan on a setup item", () => {
           audience: "client",
           sources: [m],
         }),
-        use("finish", { replyId: null, sources: [m] }),
+        use("finish", { replyId: "reply", sources: [m] }),
       ],
     );
     expect(calls.map((c) => [c.tool, c.status])).toEqual([

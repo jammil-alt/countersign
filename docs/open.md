@@ -83,6 +83,11 @@ Now:
 
 Next:
 
+- [ ] **Area owner's own address `<name>.<client handle>@`** [code] (`docs/plan.md` §1.260): short
+  addresses read it today and drop it as unknown; the next PR answers it.
+- [ ] **Short addresses: the address name ignores a pack's or an action's area** [code]
+  (`docs/plan.md` §1.260): `agentAddresses` uses the agent's row and its live version's declared
+  area only, so an agent whose area comes from a pack can show its name over General's owner. Cosmetic.
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`,
   `docs/plan.md` §1.258; built E1 to E6, #973; the first send-up is still to run). Left, from the
@@ -635,6 +640,15 @@ Sales matching for UCC filings (Jammil, 2026-12-04; D-U-N-S and address keys, mi
   Contacts, Accounts, Deals, notes and tasks only [code, decision].
 - [ ] Write table makes one sheet per file; the UCC report wants tabs [code].
 
+Lead research agent (Jammil, 2026-12-05; web first, then Apollo):
+- [ ] An Apollo connector (`apollo`): people search (0 credits), company search, people
+  enrichment without phones (1 credit), job postings; later contacts and add to a sequence. The
+  client's own master API key in the vault; a seed driver; named in compliance [code, owner].
+- [ ] Cold outreach: agent email to an outside contact needs recorded consent
+  (`packages/core/src/reach/rules.ts`), so the agent drafts and a person sends; decide whether a
+  lawful basis for B2B email (or sending through the client's Apollo sequence) changes that [decision].
+- [ ] Web research on production (`MARKETING_RESEARCH`), on for staging only [owner].
+
 ### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
 
 Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
@@ -762,6 +776,11 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
 - A cap on any tool result's size in the agent runtime, kept out of #1072 because desktop file
   reads (to 1M characters) and `web.fetch` (to 40K) need their whole result; one that keeps
   those working, for tools like Sloan's that return more than an answer needs [code].
+- Think harder (2026-12-06): a step's model may name a stronger one (`model.harder`) it switches to
+  for questions that need analysis; Sloan's seed answers on Haiku with Sonnet. Left: the step's
+  settings in the builder to pick it [code], and Reggie's loop, which doesn't offer it [code].
+  Clients' Sloans move to it only once the supervisor template is installed again on staging
+  and production and its update is merged into each client's Sloan [ops].
 
 ## 13. Performance and code health (`docs/audit-plan.md`)
 

@@ -111,3 +111,30 @@ export async function membershipsOfUser(
   await tx.execute(sql`select set_config('app.user_id', '', true)`);
   return rows;
 }
+
+/**
+ * The client a short inbound address names (migration 0119, owner 2026-12-06): `<name>.<handle>@`.
+ * Answers for a handle the client has had before, too. Null when no client ever had it. The one
+ * lookup that runs before the client is known; it answers an id and nothing else.
+ */
+export async function clientIdByHandle(db: Db | Tx, handle: string): Promise<string | null> {
+  const rows = await db.execute<{ id: string | null }>(
+    sql`select client_by_handle(${handle}) as id`,
+  );
+  return [...rows][0]?.id ?? null;
+}
+
+/**
+ * The client and agent an agent's short inbound address names (migration 0119): `<owner>.<code>@`.
+ * Null when no client agent has that code. Answers ids and nothing else.
+ */
+export async function agentByEmailCode(
+  db: Db | Tx,
+  code: string,
+): Promise<{ tenantId: string; agentId: string } | null> {
+  const rows = await db.execute<{ tenant_id: string; id: string }>(
+    sql`select tenant_id, id from agent_by_email_code(${code})`,
+  );
+  const found = [...rows][0];
+  return found ? { tenantId: found.tenant_id, agentId: found.id } : null;
+}
