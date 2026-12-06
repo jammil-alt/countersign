@@ -16,6 +16,7 @@ import {
   FormRequestInput,
   type FormRequestOutcome,
   type FormRequestOutput,
+  firstNameOf,
   fixedInputProblem,
   formEventType,
   formForRequest,
@@ -103,6 +104,7 @@ function messageTemplate(p: {
   dueAt: Date;
   timeZone: string | null;
   link: string;
+  name: string | null;
 }): Record<string, string> {
   const out: Record<string, string> = {};
   for (const locale of LOCALES) {
@@ -465,6 +467,18 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
           expiresAt: new Date(r.dueAt.getTime() + LINK_SLACK_MS),
         });
         const name = client?.name ?? "";
+        // Owner, 2026-12-06 (email rule): greet the person by first name when we know who it is.
+        const to = input.to as { contactId?: string };
+        const [person] = to.contactId
+          ? await withTenant(db, r.tenantId, (tx) =>
+              tx
+                .select({ name: contact.name })
+                .from(contact)
+                .where(
+                  and(eq(contact.id, to.contactId as string), eq(contact.tenantId, r.tenantId)),
+                ),
+            )
+          : [];
         return {
           template: messageTemplate({
             client: name,
@@ -472,6 +486,7 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
             dueAt: r.dueAt,
             timeZone: client?.timezone ?? null,
             link,
+            name: person ? firstNameOf(person.name) : null,
           }),
           subject: FORM_MESSAGE_WORDS.en
             .subject({ client: name, title, due: "", link })
