@@ -49,8 +49,8 @@ MEZONAS_API_URL=https://staging.mezonas.com pnpm --filter @countersign/desktop s
 Against local `wrangler dev`: `MEZONAS_API_URL=http://localhost:8787 MEZONAS_DEV_USER=<a seeded
 client admin's email>` signs in with the dev adapter's header (ignored in a packaged app).
 
-The API's desktop routes aren't built yet (`docs/open.md`): until they are, adding a computer says so,
-and the app waits politely.
+Signing in needs `MOBILE_SIGNIN=on` on that API (`docs/operations.md`); the desktop routes are in
+`apps/api/src/desktop` (`docs/plan.md` §1.204).
 
 ## Settings
 
