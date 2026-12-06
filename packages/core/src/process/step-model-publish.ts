@@ -208,6 +208,43 @@ export function stepModelSkillErrors(
 }
 
 /**
+ * Every action a step or an output uses is one there is: a tool, or an action merged across
+ * connectors (`email.send`). The runtime refuses any other ("no tool …") at that step on every
+ * run. Checked at every save and publish where the tools are known.
+ */
+// DECISION (staging, 2026-12-04: "Bank reconciliation" v5 published with a step using
+// `bankfeed.transactions.query`, which isn't a tool): a step another agent runs is that agent's,
+// as in `stepModelSkillErrors`.
+export function stepModelActionErrors(
+  workflow: StepWorkflow,
+  ctx: Pick<ValidationContext, "tools">,
+): StepModelPublishError[] {
+  const tools = ctx.tools;
+  if (!tools) return [];
+  const errors: StepModelPublishError[] = [];
+  const check = (stepId: string, field: string, action: string) => {
+    if (Object.hasOwn(tools, action) || mergedAction(action)) return;
+    errors.push({
+      stepId,
+      field,
+      code: "unknown_tool",
+      message: `there is no action "${action}": pick one from the list`,
+    });
+  };
+  eachStep(workflow.steps, ({ step }) => {
+    if (step.kind === "do" && step.agent === undefined && step.uses?.type === "action") {
+      check(step.id, "uses.action", step.uses.action);
+    }
+  });
+  for (const o of workflow.outputs) {
+    if ((o.kind === "write" || o.kind === "save") && o.action) {
+      check(o.id, "action.action", o.action.action);
+    }
+  }
+  return errors;
+}
+
+/**
  * Input that becomes instructions (a call's purpose, its opening) is written in the step, never
  * filled from a template (invariant 9): a Do step's action is held to its tool's `fixedInputs`,
  * at every save and publish, as a v4 write step's was.

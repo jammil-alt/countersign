@@ -184,6 +184,20 @@ export function dbInboundPort(db: Db): InboundPort {
             sources: [m.id, ...attached],
           };
         }
+        // DECISION (staging, 2026-12-01: test runs started by hand with only an invoice attached
+        // failed at "Read the message"): a test run's payload with files and no words is a
+        // message of those files.
+        if (r.mode === "test" && documents.length > 0) {
+          return {
+            channel: channel as InboundMessageForTool["channel"],
+            from,
+            subject: null,
+            text: "",
+            receivedAt: null,
+            documents,
+            sources: documents,
+          };
+        }
         return null;
       });
     },

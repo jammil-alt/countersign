@@ -27,6 +27,7 @@ import {
 import { stepModelSeatProblems } from "./seats";
 import { type HandoffKnown, stepModelHandoffErrors } from "./step-model-handoff";
 import {
+  stepModelActionErrors,
   stepModelFixedInputErrors,
   stepModelFormErrors,
   stepModelPublishErrors,
@@ -316,6 +317,8 @@ export function validateBundle(
     for (const e of stepModelSkillErrors(w.workflow, bundle.definition)) {
       errors.push({ ...e, workflow: w.slug });
     }
+    // Every action its steps use is one there is (the runtime runs no other).
+    for (const e of stepModelActionErrors(w.workflow, ctx)) errors.push({ ...e, workflow: w.slug });
     // At publish, its writes held to the client's connections.
     for (const e of stepModelPublishErrors(w.workflow, ctx, bundle.definition)) {
       errors.push({ ...e, workflow: w.slug });
