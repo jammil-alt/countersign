@@ -6,7 +6,7 @@
 
 import { dbInboundPort, templateTestCopy } from "@countersign/agents";
 import { generateEncryptionKey } from "@countersign/connectors";
-import { AgentBundle, type AgentBundleInput, uuidv7 } from "@countersign/core";
+import { AgentBundle, type AgentBundleInput, agentAddress, uuidv7 } from "@countersign/core";
 import { agent, contact, membership, rawRecord, run, tenant } from "@countersign/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -177,7 +177,7 @@ describe.skipIf(!h)("Sandbox inbound", () => {
   it("names a Sandbox agent's address, and real mail to the new one starts it", async () => {
     const before = await triggers(remy);
     expect(before).toMatchObject({ sandbox: true, inboundName: null, commandName: "remy" });
-    expect(before.address).toMatch(/^remy\.sandbox-[a-z2-7]{26}@in\.mezonas\.test$/);
+    expect(before.address).toMatch(/^remy\.[0-9a-f]{6}@in\.mezonas\.test$/);
     const res = await name(remy, " AP-Inbox ");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     expect(j(res.json)).toMatchObject({ inboundName: "ap-inbox", commandName: "ap-inbox" });
@@ -188,12 +188,21 @@ describe.skipIf(!h)("Sandbox inbound", () => {
     expect((await mail(address, "named-1"))?.status).toBe("accepted");
     expect(runsOf(remy)).toHaveLength(1);
     expect(runsOf(remy)[0]?.payload).toMatchObject({ channel: "email", contactId: employee });
-    // The old address is no one's now.
-    expect(await mail(before.address, "named-2")).toMatchObject({
+    // The long address of the old name is no one's now.
+    const oldLong = agentAddress({
+      commandName: "remy",
+      clientName: "Sandbox",
+      tenantId: sandbox,
+      domain: DOMAIN,
+    });
+    expect(await mail(oldLong, "named-2")).toMatchObject({
       status: "dropped",
       reason: "unknown_address",
     });
     expect(runsOf(remy)).toHaveLength(1);
+    // The short one still reaches the agent under its old name: the code alone routes (2026-12-06).
+    expect((await mail(before.address, "named-3"))?.status).toBe("accepted");
+    expect(runsOf(remy)).toHaveLength(2);
     // A bad name is refused by the contract.
     expect((await name(remy, "-no-")).status).toBe(400);
   });
@@ -361,7 +370,7 @@ describe.skipIf(!h)("Sandbox inbound", () => {
     const tess = j(on.json).agentId as string;
     const [row] = await H.t.db.select().from(agent).where(eq(agent.id, tess));
     expect(row).toMatchObject({ kind: "client", testCopy: false, runStatus: "active" });
-    expect((await triggers(tess)).address).toMatch(/^tess\.sandbox-/);
+    expect((await triggers(tess)).address).toMatch(/^tess\.[0-9a-f]{6}@/);
     const res = await test({ agentId: tess, channel: "email", fromContactId: employee, text: "x" });
     expect(j(res.json).status).toBe("started");
     // Try it finds it as the template's copy in the Sandbox, on and current.

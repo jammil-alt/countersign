@@ -29,15 +29,18 @@ import {
   inboundText,
   isSloanAddress,
   type JsonObject,
+  longSloanAddress,
   parseAgentAddress,
   SLOAN_CHANNEL_THREAD_TITLES,
   type SloanChannel,
   sameAgentAddress,
   sloanAddress,
+  sloanHandleOf,
 } from "@countersign/core";
 import {
   agent,
   appUser,
+  clientIdByHandle,
   connection,
   type Db,
   membership,
@@ -220,9 +223,25 @@ export async function receiveSloanEmail(
   options: { domain: string },
 ): Promise<SloanEmailOutcome | null> {
   if (!isSloanAddress(mail.to, options.domain)) return null;
-  const target = parseAgentAddress(mail.to, options.domain);
-  if (!target) return null;
-  const { tenantId } = target;
+  // Short form (owner, 2026-12-06): `sloan.<handle>`, the handle (or one the client had before)
+  // looked up; the long form is checked against the address we compute, as before.
+  const handle = sloanHandleOf(mail.to, options.domain);
+  const target = handle
+    ? { tenantId: await clientIdByHandle(deps.db, handle) }
+    : parseAgentAddress(mail.to, options.domain);
+  if (!target?.tenantId) {
+    return handle
+      ? {
+          status: "dropped",
+          tenantId: null,
+          reason: "unknown_address",
+          fresh: [],
+          events: [],
+          replies: [],
+        }
+      : null;
+  }
+  const tenantId = target.tenantId;
   const dropped = (reason: string, known = true): SloanEmailOutcome => ({
     status: "dropped",
     tenantId: known ? tenantId : null,
@@ -237,8 +256,14 @@ export async function receiveSloanEmail(
       .from(tenant)
       .where(eq(tenant.id, tenantId));
     if (!client || client.retiredAt) return dropped("unknown_address", false);
-    const expected = sloanAddress({ clientName: client.name, tenantId, domain: options.domain });
-    if (!sameAgentAddress(expected, mail.to)) return dropped("unknown_address");
+    if (!handle) {
+      const expected = longSloanAddress({
+        clientName: client.name,
+        tenantId,
+        domain: options.domain,
+      });
+      if (!sameAgentAddress(expected, mail.to)) return dropped("unknown_address");
+    }
     // DECISION: with Sloan off (`sloan: off`, paused, retired) the address has no inbox, as an
     // agent with no email trigger has none: dropped, never answered.
     if (!(await sloanIsOn(tx, tenantId))) return dropped("sloan_off");
@@ -367,12 +392,15 @@ export async function sloanReach(
   tenantId: string,
   domain: string | null | undefined,
 ): Promise<SloanReach> {
-  const [t] = await tx.select({ name: tenant.name }).from(tenant).where(eq(tenant.id, tenantId));
+  const [t] = await tx
+    .select({ handle: tenant.handle })
+    .from(tenant)
+    .where(eq(tenant.id, tenantId));
   if (!t || !(await sloanIsOn(tx, tenantId))) return { email: null, phone: null };
   const d = domain?.trim();
   const sms = await channelFor(tx, tenantId, null, "sms");
   return {
-    email: d ? sloanAddress({ clientName: t.name, tenantId, domain: d }) : null,
+    email: d ? sloanAddress({ handle: t.handle, domain: d }) : null,
     // Only the client's own number on Twilio: texts to it reach the inbound path that finds Sloan.
     phone: sms?.connector === TWILIO_CONNECTOR_ID ? sms.address : null,
   };

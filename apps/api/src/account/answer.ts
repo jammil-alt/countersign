@@ -140,7 +140,12 @@ async function deliverIn(
   const via = asked ? viaOf(asked) : null;
   if (!asked || !via) return skip(null, "asked_in_the_portal");
   const [client] = await tx
-    .select({ name: tenant.name, settings: tenant.settings, retiredAt: tenant.retiredAt })
+    .select({
+      name: tenant.name,
+      handle: tenant.handle,
+      settings: tenant.settings,
+      retiredAt: tenant.retiredAt,
+    })
     .from(tenant)
     .where(eq(tenant.id, tenantId));
   if (!client || client.retiredAt) return skip(via, "client_retired");
@@ -176,7 +181,7 @@ async function deliverIn(
         text: `${text}\n\n--\nSloan, ${client.name}'s account agent at Mezonas\n${link}`,
         idempotencyKey: `sloan-${answer.id}`,
         onBehalfOf: "Sloan",
-        replyTo: sloanAddress({ clientName: client.name, tenantId, domain: deps.domain }),
+        replyTo: sloanAddress({ handle: client.handle, domain: deps.domain }),
         ...(messageId
           ? { inReplyTo: messageId.startsWith("<") ? messageId : `<${messageId}>` }
           : {}),

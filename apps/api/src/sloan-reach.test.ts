@@ -10,7 +10,7 @@ import {
   generateEncryptionKey,
 } from "@countersign/connectors";
 import { FAKE_TWILIO_MAIN, fakeTwilio } from "@countersign/connectors/testing";
-import { SLOAN_TEXT_MAX, SUPERVISOR_SLUG } from "@countersign/core";
+import { longSloanAddress, SLOAN_TEXT_MAX, SUPERVISOR_SLUG } from "@countersign/core";
 import { agent, appUser, auditEvent, contact, message, run, tenant, thread } from "@countersign/db";
 import { postMessage } from "@countersign/threads";
 import { and, eq } from "drizzle-orm";
@@ -184,7 +184,8 @@ describe.skipIf(!h)("Sloan by email and text", () => {
     const res = await H.call(user("a"), "GET", "/api/sloan/reach");
     expect(res.status, JSON.stringify(res.json)).toBe(200);
     address = j(res.json).email;
-    expect(address).toMatch(/^sloan\.client-a-[a-z2-7]{26}@in\.mezonas\.test$/);
+    // Owner, 2026-12-06: `sloan.<client handle>@`.
+    expect(address).toBe("sloan.client-a@in.mezonas.test");
     // No number that can text yet.
     expect(j(res.json).phone).toBeNull();
     const ops = await H.call(OPERATOR, "GET", `/api/ops/clients/${A()}/sloan/reach`);
@@ -256,11 +257,28 @@ describe.skipIf(!h)("Sloan by email and text", () => {
   });
 
   it("refuses a forged address: another client's id with this label", async () => {
-    const forged = address.replace(/-[a-z2-7]{26}@/, `-${"a".repeat(26)}@`);
+    const forged = longSloanAddress({
+      clientName: "Client A",
+      tenantId: "01a249c8-7d14-7976-abc0-ebc79bc37b00",
+      domain: "in.mezonas.test",
+    });
     const out = await receive(
       email({ from: admin("a"), to: forged, id: "f-1", dmarc: true, body: "Hi" }),
     );
     expect(out?.status).toBe("dropped");
+  });
+
+  it("drops a handle no client has, quietly", async () => {
+    const out = await receive(
+      email({
+        from: admin("a"),
+        to: "sloan.nobody-here@in.mezonas.test",
+        id: "f-2",
+        dmarc: true,
+        body: "Hi",
+      }),
+    );
+    expect(out).toMatchObject({ status: "dropped", tenantId: null, reason: "unknown_address" });
   });
 
   it("emails Sloan's answer back to the person, threaded, with Sloan's address to reply to", async () => {
@@ -432,5 +450,20 @@ describe.skipIf(!h)("Sloan by email and text", () => {
         .where(and(eq(thread.tenantId, A()), eq(thread.title, "By text")));
       expect(threads).toHaveLength(1);
     });
+  });
+
+  it("still takes mail to the long address", async () => {
+    const t = await channelThread(admin("a"), "By email");
+    const before = (await messagesIn(t?.id as string)).length;
+    const long = longSloanAddress({
+      clientName: "Client A",
+      tenantId: A(),
+      domain: "in.mezonas.test",
+    });
+    const out = await receive(
+      email({ from: admin("a"), to: long, id: "long-1", dmarc: true, body: "By the old address." }),
+    );
+    expect(out?.status).toBe("accepted");
+    expect(await messagesIn(t?.id as string)).toHaveLength(before + 1);
   });
 });

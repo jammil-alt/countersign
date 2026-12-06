@@ -1,10 +1,18 @@
 // Collect reports (owner, 2026-11-24): a report emailed to its step's address, the agent's own
-// address with `+<step id>` (core `agentStepAddress`). The sender's From address must be the
+// address with the step's number, `mae.a1b2c3.1b@` (core `shortStepAddress`), or with `+<step id>` in
+// the long form (core `agentStepAddress`). The sender's From address must be the
 // contact a link of that step is open for, proven by DMARC or not (the file is marked either way); the files go to that link as if they had been
 // uploaded on its page, so the step checks them as it checks any upload, asks again when they
 // don't pass, and stops following up when they do. Mail to a step never starts a run.
 
-import { acceptsFile, type FormDefinition, processes, steps } from "@countersign/core";
+import {
+  acceptsFile,
+  type FormDefinition,
+  processes,
+  stepNumberPart,
+  stepNumbers,
+  steps,
+} from "@countersign/core";
 import { formRequest, run, type Tx } from "@countersign/db";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
@@ -32,6 +40,42 @@ export function collectStepTags(bundle: {
   return out;
 }
 
+/**
+ * Short addresses (owner, 2026-12-06): the collect step an address's number names in the agent's
+ * live version, as its tag (`stepTag`), or null when the number names no collect step. `workflow`
+ * is the workflow's position from 1, the first when the address has none.
+ */
+export function collectTagAtNumber(
+  bundle: { workflows: readonly { enabled: boolean; workflow: unknown }[] },
+  ref: { workflow: number | null; step: string },
+): string | null {
+  const wf = bundle.workflows[(ref.workflow ?? 1) - 1];
+  if (!wf?.enabled) return null;
+  const parsed = steps.Workflow.safeParse(wf.workflow);
+  if (!parsed.success) return null;
+  const at = stepNumbers(parsed.data).find((n) => stepNumberPart(n.number) === ref.step);
+  if (!at) return null;
+  const tag = at.id.toLowerCase();
+  return collectStepTags({ workflows: [wf] }).has(tag) ? tag : null;
+}
+
+/**
+ * The address's number for a collect step: its workflow's position from 1 and its number as the
+ * chart shows it, in the bundle (the live version), or null when the bundle has no such step.
+ */
+export function collectStepNumber(
+  bundle: { workflows: readonly { workflow: unknown }[] },
+  stepId: string,
+): { workflow: number; number: string } | null {
+  for (const [i, wf] of bundle.workflows.entries()) {
+    const parsed = steps.Workflow.safeParse(wf.workflow);
+    if (!parsed.success) continue;
+    const at = stepNumbers(parsed.data).find((n) => n.id === stepId);
+    if (at) return { workflow: i + 1, number: at.number };
+  }
+  return null;
+}
+
 /** Whether a link's node (`<step>:<i>:r<n>:ask`, maybe inside a loop) belongs to the step. */
 export function linkOfStep(nodeId: string, tag: string): boolean {
   const segs = nodeId.toLowerCase().split(":");
@@ -43,6 +87,39 @@ export function linkOfStep(nodeId: string, tag: string): boolean {
     /^\d+$/.test(segs[n - 3] as string) &&
     segs[n - 4] === tag
   );
+}
+
+/**
+ * The collect steps this contact has a report open on for the agent (as tags), for the short
+ * address whose number moved: when it names one, that step takes the mail.
+ */
+export async function openCollectTags(
+  tx: Tx,
+  input: {
+    tenantId: string;
+    agentId: string;
+    contactId: string;
+    at: Date;
+    tags: ReadonlySet<string>;
+  },
+): Promise<string[]> {
+  const rows = await tx
+    .select({ nodeId: formRequest.nodeId, dueAt: formRequest.dueAt })
+    .from(formRequest)
+    .where(
+      and(
+        eq(formRequest.tenantId, input.tenantId),
+        eq(formRequest.agentId, input.agentId),
+        eq(formRequest.contactId, input.contactId),
+        eq(formRequest.status, "open"),
+      ),
+    );
+  const open = new Set<string>();
+  for (const r of rows) {
+    if (r.dueAt.getTime() <= input.at.getTime()) continue;
+    for (const tag of input.tags) if (linkOfStep(r.nodeId, tag)) open.add(tag);
+  }
+  return [...open];
 }
 
 export interface EmailedFile {

@@ -5,15 +5,16 @@
 import {
   type AgentBundle,
   type AgentTriggers,
-  agentAddress,
   agentCommandNames,
   allTriggers,
+  processArea,
   readInboundName,
   scheduleText,
+  shortAgentAddress,
   type TriggerListItem,
   type TriggerOn,
 } from "@countersign/core";
-import { agent, agentVersion, run, type Tx, tenant } from "@countersign/db";
+import { agent, agentVersion, areaOwner, run, type Tx, tenant } from "@countersign/db";
 import { commandCandidates } from "@countersign/threads";
 import { and, desc, eq, sql } from "drizzle-orm";
 
@@ -45,10 +46,14 @@ function guardsOf(on: TriggerOn): Record<string, unknown> {
 }
 
 /**
- * Each client agent's own email address (ARCHITECTURE §10.8), by agent id: its command name (live
- * agents only) at the client on the forwarding domain. Empty without a domain. `names` are the
- * client's command names when the caller has them already.
+ * Each client agent's own email address (ARCHITECTURE §10.8), by agent id (live agents only):
+ * `<name>.<email code>@<domain>` (owner, 2026-12-06), where the name is the one of the owner of
+ * the agent's area at this client, else the agent's command name. Empty without a domain.
+ * `names` are the client's command names when the caller has them already.
  */
+// DECISION: the name is cosmetic (the code alone routes), so the agent's area is the cheap one:
+// the operator's choice on its row, else the area its live version declares, else general; the
+// areas a pack or an action would add (`processArea`'s other inputs) are not worked out here.
 export async function agentAddresses(
   tx: Tx,
   tenantId: string,
@@ -60,13 +65,34 @@ export async function agentAddresses(
   if (!d) return out;
   const commandNames = names ?? agentCommandNames(await commandCandidates(tx, tenantId));
   if (commandNames.size === 0) return out;
-  const [client] = await tx
-    .select({ name: tenant.name })
-    .from(tenant)
-    .where(eq(tenant.id, tenantId));
-  if (!client) return out;
-  for (const [agentId, commandName] of commandNames) {
-    out.set(agentId, agentAddress({ commandName, clientName: client.name, tenantId, domain: d }));
+  const [rows, owners] = await Promise.all([
+    tx
+      .select({
+        id: agent.id,
+        code: agent.emailCode,
+        area: agent.area,
+        bundle: agentVersion.bundle,
+      })
+      .from(agent)
+      .leftJoin(
+        agentVersion,
+        and(eq(agentVersion.id, agent.liveVersionId), eq(agentVersion.tenantId, agent.tenantId)),
+      )
+      .where(eq(agent.tenantId, tenantId)),
+    tx
+      .select({ area: areaOwner.area, name: areaOwner.name })
+      .from(areaOwner)
+      .where(eq(areaOwner.tenantId, tenantId)),
+  ]);
+  const ownerOf = new Map(owners.map((o) => [o.area as string, o.name]));
+  for (const r of rows) {
+    const commandName = commandNames.get(r.id);
+    if (!commandName || !r.code) continue;
+    const area = processArea({ set: r.area, declared: r.bundle?.definition.area });
+    out.set(
+      r.id,
+      shortAgentAddress({ name: ownerOf.get(area) ?? commandName, code: r.code, domain: d }),
+    );
   }
   return out;
 }

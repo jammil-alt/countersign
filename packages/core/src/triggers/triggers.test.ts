@@ -3,7 +3,18 @@ import { Process } from "../process/schema";
 import { processTriggerSchema, validateProcess } from "../process/validate";
 import { Workflow } from "../steps/schema";
 import { schemaAtPath } from "../template/typer";
-import { agentAddress, agentStepAddress, parseAgentAddress, sameAgentAddress } from "./address";
+import {
+  agentAddress,
+  agentStepAddress,
+  handleAddress,
+  parseAgentAddress,
+  parseShortAddress,
+  sameAgentAddress,
+  shortAddressName,
+  shortAgentAddress,
+  shortStepAddress,
+  stepNumberPart,
+} from "./address";
 import { INBOUND_TEXT_MAX, inboundText } from "./inbound";
 import {
   acceptingTriggers,
@@ -67,6 +78,115 @@ describe("the agent's address", () => {
     expect(sameAgentAddress(step, a)).toBe(true);
     // A tag that couldn't be a step id is no tag.
     expect(parseAgentAddress(a.replace("@", "+x.y@"), DOMAIN)?.tag).toBeNull();
+  });
+});
+
+describe("short addresses (owner, 2026-12-06)", () => {
+  const CODE = "a1b2c3";
+  it("builds and reads an agent's address; the name never routes", () => {
+    const a = shortAgentAddress({ name: "Mae", code: CODE, domain: DOMAIN });
+    expect(a).toBe(`mae.a1b2c3@${DOMAIN}`);
+    expect(parseShortAddress(a, DOMAIN)).toEqual({
+      kind: "agent",
+      name: "mae",
+      code: CODE,
+      workflow: null,
+      step: null,
+    });
+    expect(parseShortAddress(`anything.a1b2c3@${DOMAIN.toUpperCase()}`, DOMAIN)).toMatchObject({
+      code: CODE,
+    });
+    expect(parseShortAddress(`mae.a1b2c3@other.com`, DOMAIN)).toBeNull();
+    expect(shortAgentAddress({ name: "Zoë Ñ", code: "A1B2C3D4", domain: DOMAIN })).toBe(
+      `zoen.a1b2c3d4@${DOMAIN}`,
+    );
+    expect(shortAddressName("???")).toBe("agent");
+    expect(() => shortAgentAddress({ name: "mae", code: "xyz", domain: DOMAIN })).toThrow();
+  });
+
+  it("reads 6, 8 and 32 character codes only", () => {
+    for (const code of ["a1b2c3", "a1b2c3d4", "0123456789abcdef0123456789abcdef"]) {
+      expect(parseShortAddress(`mae.${code}@${DOMAIN}`, DOMAIN)).toMatchObject({ kind: "agent" });
+    }
+    // 7 hex characters is neither a code nor (being hex-only, 7) a long form: a handle.
+    expect(parseShortAddress(`mae.a1b2c3d@${DOMAIN}`, DOMAIN)).toMatchObject({ kind: "handle" });
+  });
+
+  it("writes a step's number without spaces or dots, with the workflow from the second", () => {
+    expect(stepNumberPart("5 A1")).toBe("5a1");
+    expect(stepNumberPart("6.2")).toBe("6-2");
+    expect(stepNumberPart("1B")).toBe("1b");
+    const a = shortAgentAddress({ name: "mae", code: CODE, domain: DOMAIN });
+    expect(shortStepAddress(a, { number: "1B" })).toBe(`mae.a1b2c3.1b@${DOMAIN}`);
+    expect(shortStepAddress(a, { number: "6.2", workflow: 1 })).toBe(`mae.a1b2c3.6-2@${DOMAIN}`);
+    const w2 = shortStepAddress(a, { number: "5 A1", workflow: 2 });
+    expect(w2).toBe(`mae.a1b2c3.w2.5a1@${DOMAIN}`);
+    expect(parseShortAddress(w2, DOMAIN)).toEqual({
+      kind: "agent",
+      name: "mae",
+      code: CODE,
+      workflow: 2,
+      step: "5a1",
+    });
+    expect(
+      shortAgentAddress({
+        name: "mae",
+        code: CODE,
+        domain: DOMAIN,
+        step: { number: "3", workflow: 3 },
+      }),
+    ).toBe(`mae.a1b2c3.w3.3@${DOMAIN}`);
+    // Not a step: a word, a workflow with no step, an empty part.
+    for (const bad of [
+      "mae.a1b2c3.abc",
+      "mae.a1b2c3.w2",
+      "mae.a1b2c3.w0.1",
+      "mae.a1b2c3..1",
+      "mae.a1b2c3.1.2.3",
+    ]) {
+      expect(parseShortAddress(`${bad}@${DOMAIN}`, DOMAIN)).toBeNull();
+    }
+  });
+
+  it("builds and reads a client handle's addresses", () => {
+    const a = handleAddress({ name: "sloan", handle: "acme", domain: DOMAIN });
+    expect(a).toBe(`sloan.acme@${DOMAIN}`);
+    expect(parseShortAddress(a, DOMAIN)).toEqual({ kind: "handle", name: "sloan", handle: "acme" });
+    expect(parseShortAddress(`mae.acme-co@${DOMAIN}`, DOMAIN)).toMatchObject({ handle: "acme-co" });
+    expect(() => handleAddress({ name: "mae", handle: "a1b2c3", domain: DOMAIN })).toThrow();
+    // Over 24 characters is never a handle: no long address is read as one.
+    expect(parseShortAddress(`mae.${"a".repeat(25)}@${DOMAIN}`, DOMAIN)).toBeNull();
+    expect(parseShortAddress(`mae.acme.1b@${DOMAIN}`, DOMAIN)).toBeNull();
+  });
+
+  it("keeps the long form and the short form apart", () => {
+    const long = agentAddress({
+      commandName: "remy",
+      clientName: "Ana's Millwork, Inc.",
+      tenantId: CLIENT,
+      domain: DOMAIN,
+    });
+    expect(parseShortAddress(long, DOMAIN)).toBeNull();
+    expect(parseShortAddress(agentStepAddress(long, "c1"), DOMAIN)).toBeNull();
+    for (const short of [
+      `mae.a1b2c3@${DOMAIN}`,
+      `mae.a1b2c3.1b@${DOMAIN}`,
+      `mae.a1b2c3.w2.6-2@${DOMAIN}`,
+      `sloan.acme@${DOMAIN}`,
+      `sloan.acme-co@${DOMAIN}`,
+    ]) {
+      expect(parseAgentAddress(short, DOMAIN)).toBeNull();
+    }
+  });
+
+  it("keeps the local part under 64 characters", () => {
+    const a = shortAgentAddress({
+      name: "x".repeat(40),
+      code: "0123456789abcdef0123456789abcdef",
+      domain: DOMAIN,
+      step: { number: "12 AA12.3", workflow: 12 },
+    });
+    expect(a.slice(0, a.indexOf("@")).length).toBeLessThan(64);
   });
 });
 
