@@ -18,6 +18,8 @@
 // - only in the client named: an origin in another client, or a client agent with no client
 //   named, is refused; skills made before a later refusal are rolled back
 // - a merged draft publishes only on the live version it was made on, and never alone
+// - over a live agent, only once a whole test run of the imported draft passed here; on the
+//   bench, as before
 // - operator-only: a client admin is refused, an operator who doesn't serve the client sees nothing
 
 import { createQboConnector, type FetchLike, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
@@ -33,7 +35,7 @@ import {
   SkillDefinition,
   uuidv7,
 } from "@countersign/core";
-import { agent, agentVersion, auditEvent, skill, skillVersion, tenant } from "@countersign/db";
+import { agent, agentVersion, auditEvent, run, skill, skillVersion, tenant } from "@countersign/db";
 import { count, eq } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import apInvoiceBooking from "../../../fixtures/agent-copy/ap-invoice-booking.json";
@@ -51,6 +53,7 @@ import {
   storedSkill,
   v5Workflow,
 } from "./api.test-helper";
+import { deployFirstRefusal } from "./routes/ops-agent-import";
 
 /** What the fake export link serves. */
 const served: { body: string } = { body: "" };
@@ -220,6 +223,25 @@ const handoff = (id: string, agentSlug: string, step: string) => ({
   name: id,
   to: { agent: agentSlug, step },
   input: {},
+});
+
+describe("deploy first message", () => {
+  const X = "abc1234def5678";
+  const Y = "def5678abc1234";
+  it("names both commits and links the comparison when they differ", () => {
+    const r = deployFirstRefusal(Y, X);
+    expect(r?.code).toBe("deploy_first");
+    expect(r?.message).toContain("runs abc1234");
+    expect(r?.message).toContain("came from def5678");
+    expect(r?.message).toContain("compare/abc1234...def5678");
+  });
+  it("says nothing when the commits are equal", () => {
+    expect(deployFirstRefusal(X, X)).toBeNull();
+  });
+  it("says nothing when either commit is unknown", () => {
+    expect(deployFirstRefusal(undefined, X)).toBeNull();
+    expect(deployFirstRefusal(Y, null)).toBeNull();
+  });
 });
 
 describe.skipIf(!h)("agent import (send up)", () => {
@@ -696,6 +718,59 @@ describe.skipIf(!h)("agent import (send up)", () => {
     expect(j(res.json).error.code).toBe("reimport");
     const [after] = await H.t.db.select().from(agent).where(eq(agent.id, receiver.agentId));
     expect(after?.liveVersionId).toBe(saved.version.id);
+  });
+
+  it("publishes over a live agent only once a test run of the imported draft passed here", async () => {
+    const [landed] = await landLive([await entry("watched", small("Watched", [update("take")]))]);
+    const id = landed?.agentId as string;
+    /** Imports a draft merged on the agent's live version; returns the draft's id. */
+    const importDraft = async (extra: string) => {
+      const [row] = await H.t.db.select().from(agent).where(eq(agent.id, id));
+      const out = await ok("POST", "/api/ops/agents/import", {
+        file: await fileOf([
+          await entry("watched", small("Watched", [update("take"), update(extra)]), {
+            environment: "production",
+            agentId: id,
+            versionId: row?.liveVersionId as string,
+          }),
+        ]),
+        clientId: H.B.tenantId,
+      });
+      return out.agents[0].version.id as string;
+    };
+    const publishDraft = (versionId: string) =>
+      post("/api/ops/agents/import/publish", { versions: [{ agentId: id, versionId }] });
+    const testRun = (versionId: string, status: "failed" | "succeeded", trigger = {}) =>
+      H.t.db.insert(run).values({
+        tenantId: H.B.tenantId,
+        agentId: id,
+        agentVersionId: versionId,
+        workflowSlug: "main",
+        mode: "test",
+        status,
+        trigger,
+      });
+
+    // Live: refused until a whole test run of that draft passed.
+    await H.t.db.update(agent).set({ stage: "live" }).where(eq(agent.id, id));
+    const draft = await importDraft("more");
+    await testRun(draft, "failed");
+    await testRun(draft, "succeeded", { range: { to: "take" } });
+    const res = await publishDraft(draft);
+    expect(res.status, JSON.stringify(res.json)).toBe(409);
+    expect(j(res.json).error.code).toBe("untested_live_agent");
+    expect(j(res.json).error.message).toContain("Watched");
+    const [still] = await H.t.db.select().from(agent).where(eq(agent.id, id));
+    expect(still?.liveVersionId).toBe(landed?.version.id);
+    await testRun(draft, "succeeded");
+    expect((await publishDraft(draft)).status).toBe(200);
+    const [now] = await H.t.db.select().from(agent).where(eq(agent.id, id));
+    expect(now?.liveVersionId).toBe(draft);
+
+    // On the bench, it publishes as before, with no test run.
+    await H.t.db.update(agent).set({ stage: "bench" }).where(eq(agent.id, id));
+    const benched = await importDraft("again");
+    expect((await publishDraft(benched)).status).toBe(200);
   });
 
   it("merges on the version pulled when it is newer than the last import", async () => {

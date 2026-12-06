@@ -138,11 +138,14 @@ export function connectionContext(
   tenantId: string,
   connection: ConnectionRef,
   agentId?: string | null,
+  // Owner, 2026-12-04: the run, so a send's check lets that test run's own test people through.
+  runId?: string | null,
 ) {
   return {
     tenantId,
     connection,
     ...(agentId ? { agentId } : {}),
+    ...(runId ? { runId } : {}),
     credentials: deps.credentials?.(connection) ?? memoryCredentials(null),
     logger: deps.logger ?? noopLogger,
     now: deps.now ?? (() => new Date()),

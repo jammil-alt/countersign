@@ -13,6 +13,8 @@ import {
   agentVersion,
   appUser,
   connection,
+  contact,
+  document,
   externalAction,
   ledgerAccount,
   RECONCILIATION_MATCH_METHODS,
@@ -81,6 +83,9 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 /** A booking that still stands: at most one per transaction. */
 export const LIVE_BOOKING_STATUSES = ["proposed", "approved", "posted"] as const;
 export const DECIDED_BY = ["match", "rule", "model", "person"] as const;
+/** A receipt kept until its bank or card transaction is found, then booked with it. */
+export const RECEIPT_STATUSES = ["unmatched", "matched", "booked", "dismissed"] as const;
+export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 export type DecidedBy = (typeof DECIDED_BY)[number];
 
 function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
@@ -220,7 +225,15 @@ export const bookingRule = pgTable(
   {
     id: id(),
     tenantId: tenantId(),
-    payeeKey: text("payee_key").notNull(),
+    /** Null: a rule by the bank's category or by words instead of by payee. */
+    payeeKey: text("payee_key"),
+    /** The bank's category for the merchant (the feed's `bank_category`), matched exactly. */
+    bankCategory: text("bank_category"),
+    /** Words that must all be in the bank's description, lower case, space-separated. */
+    words: text("words"),
+    /** Only transactions from this amount up to `maxAmount` (inclusive); null: no bound. */
+    minAmount: money("min_amount"),
+    maxAmount: money("max_amount"),
     direction: text("direction").$type<Direction>().notNull(),
     /** Null: on any linked account. */
     accountLinkId: uuid("account_link_id"),
@@ -228,11 +241,16 @@ export const bookingRule = pgTable(
     vendorId: uuid("vendor_id"),
     /** The class's id in the accounting tool. */
     classRef: text("class_ref"),
+    /** The project (customer or job) in the accounting tool. */
+    customerRef: text("customer_ref"),
     memo: text("memo"),
     source: text("source").$type<RuleSource>().notNull(),
     active: boolean("active").notNull().default(true),
     hits: integer("hits").notNull().default(0),
     createdBy: uuid("created_by").references(() => appUser.id),
+    /** The agent version that made it, for a rule an agent saved from a person's answer. */
+    agentVersionId: uuid("agent_version_id").references(() => agentVersion.id),
+    ext: jsonb("ext").$type<Record<string, unknown>>().notNull().default({}),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -256,6 +274,75 @@ export const bookingRule = pgTable(
     index("booking_rule_payee_idx").on(t.tenantId, t.payeeKey, t.direction),
     check("booking_rule_direction_check", oneOf(t.direction, DIRECTIONS)),
     check("booking_rule_source_check", oneOf(t.source, RULE_SOURCES)),
+    // A rule says what it matches on.
+    check(
+      "booking_rule_matches_check",
+      sql`${t.payeeKey} is not null or ${t.bankCategory} is not null or ${t.words} is not null`,
+    ),
+    check(
+      "booking_rule_amounts_check",
+      sql`(${t.minAmount} is null or ${t.minAmount} >= 0) and (${t.maxAmount} is null or ${t.minAmount} is null or ${t.maxAmount} >= ${t.minAmount})`,
+    ),
+  ],
+);
+
+/**
+ * A receipt someone sent in (by email, text or WhatsApp), read and kept until its bank or card
+ * transaction is found; then it is booked with that transaction and its document attached.
+ */
+export const receipt = pgTable(
+  "receipt",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    documentId: uuid("document_id").notNull(),
+    merchant: text("merchant"),
+    receiptDate: date("receipt_date"),
+    total: money("total").notNull(),
+    currency: text("currency").notNull().default("USD"),
+    /** How it was paid, as printed: a card's brand and last 4, cash. */
+    paidWith: text("paid_with"),
+    /** What it was for, from the sender. */
+    memo: text("memo"),
+    /** The project (customer or job) and class in the accounting tool, when said. */
+    customerRef: text("customer_ref"),
+    classRef: text("class_ref"),
+    /** The person who sent it (a directory contact). */
+    contactId: uuid("contact_id"),
+    status: text("status").$type<ReceiptStatus>().notNull().default("unmatched"),
+    bankTxnId: uuid("bank_txn_id"),
+    agentVersionId: uuid("agent_version_id").references(() => agentVersion.id),
+    ext: jsonb("ext").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("receipt_id_tenant_key").on(t.id, t.tenantId),
+    // One receipt per document: a document sent twice is kept once.
+    unique("receipt_document_key").on(t.tenantId, t.documentId),
+    foreignKey({
+      name: "receipt_document_fk",
+      columns: [t.documentId, t.tenantId],
+      foreignColumns: [document.id, document.tenantId],
+    }),
+    foreignKey({
+      name: "receipt_contact_fk",
+      columns: [t.contactId, t.tenantId],
+      foreignColumns: [contact.id, contact.tenantId],
+    }),
+    foreignKey({
+      name: "receipt_bank_txn_fk",
+      columns: [t.bankTxnId, t.tenantId],
+      foreignColumns: [bankTxn.id, bankTxn.tenantId],
+    }),
+    index("receipt_status_idx").on(t.tenantId, t.status),
+    check("receipt_status_check", oneOf(t.status, RECEIPT_STATUSES)),
+    check("receipt_total_check", sql`${t.total} >= 0`),
+    // Matched or booked names its transaction.
+    check(
+      "receipt_matched_check",
+      sql`${t.status} in ('unmatched', 'dismissed') or ${t.bankTxnId} is not null`,
+    ),
   ],
 );
 

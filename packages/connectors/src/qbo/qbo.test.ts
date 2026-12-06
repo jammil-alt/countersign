@@ -140,7 +140,7 @@ describe("qbo connector: manifest and sign-in", () => {
     const creates = connector.manifest.tools.filter(
       (t) => t.verb === "create" && t.id !== QBO_TOOLS.attachableUpload,
     );
-    expect(creates.length).toBe(14);
+    expect(creates.length).toBe(15);
     for (const t of creates) {
       const handler = connector.tools[t.id];
       expect(handler?.kind === "write" && handler.testOutput, t.id).toBeTruthy();
@@ -200,6 +200,7 @@ describe("qbo connector: manifest and sign-in", () => {
       [QBO_TOOLS.agingReport, "none", "read"],
       [QBO_TOOLS.invoiceAddNote, "external", "update"],
       [QBO_TOOLS.billCreate, "external", "create"],
+      [QBO_TOOLS.vendorCreditCreate, "external", "create"],
       // P-2: QuickBooks ingredients.
       [QBO_TOOLS.accountQuery, "none", "read"],
       [QBO_TOOLS.classQuery, "none", "read"],
@@ -263,6 +264,7 @@ describe("qbo connector: manifest and sign-in", () => {
       // A new bill's (or journal entry's) expected total is its total, not a guard on a record that exists.
       const guards =
         t.id === QBO_TOOLS.billCreate ||
+        t.id === QBO_TOOLS.vendorCreditCreate ||
         t.id === QBO_TOOLS.purchaseOrderCreate ||
         t.id === JOURNAL_TOOLS.create ||
         t.id === QBO_TOOLS.invoiceCreate ||

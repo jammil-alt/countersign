@@ -5,7 +5,7 @@
 
 import { getVersion, parseVersionBundle, publish } from "@countersign/agents";
 import { DEV_USER_HEADER, type WorkOSClient } from "@countersign/auth";
-import type { CodeVerifier } from "@countersign/connectors";
+import type { CodeVerifier, SeedDriver } from "@countersign/connectors";
 import {
   type Connector,
   createHackerNewsConnector,
@@ -185,6 +185,8 @@ export interface HarnessOptions {
   appDbMax?: number;
   /** §1.230: the deployment's packs (default every pack `packs.ts` registers). */
   packs?: readonly RegisteredPack[];
+  /** docs/test-data-plan.md: the seed drivers (none by default). */
+  seedDrivers?: readonly SeedDriver[];
 }
 
 /** null when no database is reachable (the tests then skip). */
@@ -221,6 +223,7 @@ export async function createApiHarness(options: HarnessOptions = {}): Promise<Ap
     connectors: [createUploadConnector(), createTestkitConnector(backend), ...marketing, ...extra],
     ...(options.skills ? { skills: options.skills } : {}),
     ...(options.packs ? { packs: options.packs } : {}),
+    ...(options.seedDrivers ? { seedDrivers: options.seedDrivers } : {}),
   });
   const instances = new MemoryInstances();
   const objects = new MemoryObjectStore();

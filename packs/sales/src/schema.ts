@@ -60,6 +60,10 @@ export interface CrmKeys {
   email?: string;
   phone?: string;
   domain?: string;
+  /** A D-U-N-S number: nine digits. */
+  duns?: string;
+  /** A street address as one key: street number, street name, unit and five-digit ZIP. */
+  address?: string;
   company?: string;
   name?: string;
   deal?: string;
@@ -90,6 +94,10 @@ export const crmRecordKey = pgTable(
     phone: text("phone"),
     /** The website's domain, or the email's when it isn't a free mail service's. */
     domain: text("domain"),
+    /** Nine digits, leading zeros kept. */
+    duns: text("duns"),
+    /** Normalised: "<number> <street words, abbreviated> [unit] <zip5>" (`normalizeAddress`). */
+    address: text("address"),
     /** Normalised: lowercase words, legal suffixes (inc, llc, …) dropped. */
     companyName: text("company_name"),
     /** Normalised: lowercase words, first name first. */
@@ -129,6 +137,8 @@ export const crmRecordKey = pgTable(
       "crm_record_key_phone_check",
       sql`${t.phone} is null or ${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`,
     ),
+    check("crm_record_key_duns_check", sql`${t.duns} is null or ${t.duns} ~ '^[0-9]{9}$'`),
+    check("crm_record_key_address_check", sql`${t.address} is null or length(${t.address}) <= 300`),
     check("crm_record_key_match_text_check", sql`length(${t.matchText}) <= 2000`),
     check("crm_record_key_match_hash_check", hex64(t.matchHash)),
     check(
@@ -141,6 +151,10 @@ export const crmRecordKey = pgTable(
     index("crm_record_key_email_idx").on(t.tenantId, t.email).where(sql`${t.email} is not null`),
     index("crm_record_key_phone_idx").on(t.tenantId, t.phone).where(sql`${t.phone} is not null`),
     index("crm_record_key_domain_idx").on(t.tenantId, t.domain).where(sql`${t.domain} is not null`),
+    index("crm_record_key_duns_idx").on(t.tenantId, t.duns).where(sql`${t.duns} is not null`),
+    index("crm_record_key_address_idx")
+      .on(t.tenantId, t.address)
+      .where(sql`${t.address} is not null`),
     index("crm_record_key_module_idx").on(t.tenantId, t.module),
     // Step 3: candidates by similar text.
     index("crm_record_key_match_text_trgm_idx").using("gin", t.matchText.op("gin_trgm_ops")),

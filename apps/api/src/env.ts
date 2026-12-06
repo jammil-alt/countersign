@@ -3,8 +3,15 @@
 
 import type { BrowserService } from "@countersign/connectors";
 import type { CodesMailbox, CodesService } from "@countersign/core";
+import type { EnvLinkService } from "./env-link/types";
 
 export interface Secrets {
+  /**
+   * The production link's shared key (docs/environment-link-plan.md), the same on staging and
+   * production. Unset on either side, the link is off: production's `EnvLink` refuses every call
+   * and staging's link routes answer 503 `link_off`.
+   */
+  ENV_LINK_KEY?: string;
   WORKOS_API_KEY?: string;
   WORKOS_COOKIE_PASSWORD?: string;
   ANTHROPIC_API_KEY?: string;
@@ -221,6 +228,12 @@ export interface Vars {
    * hand or by the config PR that switches production on, never in wrangler.jsonc by default.
    */
   AGENT_FLOW_LOCK?: string;
+  /**
+   * docs/test-data-plan.md: `on` turns on test data (seed sets and simulated connections) in
+   * sandbox clients. Set in wrangler.jsonc for development and staging only; refused in production
+   * whatever it says.
+   */
+  TEST_DATA?: string;
   // §1.77: our LinkedIn app (Community Management API); unset: LinkedIn is "not available yet".
   LINKEDIN_CLIENT_ID?: string;
   LINKEDIN_CLIENT_SECRET?: string;
@@ -257,6 +270,12 @@ export interface OptionalBindings {
    */
   IMAGES?: ImagesBinding;
   BROWSER?: BrowserService;
+  /**
+   * Staging only: production's API Worker (`mezonas`, entrypoint `EnvLink`), the production link
+   * (docs/environment-link-plan.md, ./env-link). Unset (local, production, or staging before
+   * it is bound), the link is off.
+   */
+  PRODUCTION?: EnvLinkService;
   /** Cloudflare's rate limiting: MCP calls per operator (src/mcp/limits.ts); unset, per isolate. */
   MCP_RATE_LIMIT?: RateLimiterBinding;
   /**

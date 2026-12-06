@@ -20,6 +20,7 @@ describe("isStaleBuildError", () => {
       "Failed to fetch dynamically imported module: https://staging.mezonas.com/assets/WorkflowBuilder-CVK9MJzO.js",
       "error loading dynamically imported module: https://app.mezonas.com/assets/x.js",
       "Importing a module script failed.",
+      "'text/html' is not a valid JavaScript MIME type.",
     ]) {
       expect(isStaleBuildError(new TypeError(message))).toBe(true);
     }

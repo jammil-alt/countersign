@@ -27,7 +27,7 @@ import { resolveAgentAddress, resolveStepAddress } from "./address-tools";
 import { agentHeader, agentRead, ownSettings } from "./agent-read";
 import { CONFIRM_ARG } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
-import { clip, dataResult } from "./output";
+import { clip, dataResult, UNTRUSTED_CLOSE, UNTRUSTED_OPEN } from "./output";
 import type { Tool } from "./protocol";
 import { issueFor, useToken } from "./two-step";
 
@@ -570,6 +570,35 @@ function place(wf: Json, step: Json, where: z.infer<typeof Place> = {}): void {
   top.splice(top.at(-1)?.kind === "end" ? top.length - 1 : top.length, 0, step);
 }
 
+/**
+ * Where a step holds steps but its list is missing: a fork's paths and otherwise, a for each's or a
+ * repeat's steps. Every op walks the workflow, so a step added without them broke the next op with
+ * a TypeError (Sentry MEZONAS-API-1A); it is refused when added instead.
+ */
+function missingList(step: Json, where = String(step.name || step.id)): string | null {
+  const inner = (list: unknown, at: string): string | null => {
+    if (!Array.isArray(list)) return `${at} has no steps list`;
+    for (const s of list) {
+      const missing = isObj(s) ? missingList(s, `${at} > ${String(s.name || s.id)}`) : null;
+      if (missing) return missing;
+    }
+    return null;
+  };
+  if (step.kind === "fork") {
+    if (!Array.isArray(step.paths)) return `${where} has no paths list`;
+    for (const p of step.paths) {
+      const missing = inner(
+        isObj(p) ? p.steps : undefined,
+        `${where}'s path ${String((p as Json)?.id)}`,
+      );
+      if (missing) return missing;
+    }
+    return inner(isObj(step.otherwise) ? step.otherwise.steps : undefined, `${where}'s otherwise`);
+  }
+  if (step.kind === "for_each" || step.kind === "repeat") return inner(step.steps, where);
+  return null;
+}
+
 function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
   const entries = (bundle.workflows ?? []) as Json[];
   if (op.op === "set_agent") {
@@ -636,6 +665,10 @@ function applyOp(bundle: Json, slug: string | undefined, op: EditOp): string {
     }
     case "add": {
       const step: Json = { ...structuredClone(op.step), id: op.step.id ?? crypto.randomUUID() };
+      const missing = missingList(step);
+      if (missing) {
+        throw new HttpError(422, "invalid_request", `${missing}: give it one, even if empty ([])`);
+      }
       if (listOf(wf, String(step.id))) {
         throw new HttpError(409, "duplicate_id", `a step "${String(step.id)}" is there already`);
       }
@@ -792,7 +825,7 @@ const agentExport: Tool<OpsToolCtx> = {
   name: "agent_export",
   title: "Export an agent and its group",
   description:
-    "Writes the send-up file (docs/environments-plan.md §6) for an agent and every agent connected to it by handoffs, and keeps it in storage. The file never passes through here: the answer is its id, hash, a download link good for 15 minutes and a summary of the agents in it (bundles with hashes, origin, the skills and browser scripts they use, what they need). Give the link to agent_import in the other environment. By default each agent is sent at its live version; drafts true sends every agent of the group at its newest version, a draft ahead of live included (each entry's versionId says which). Platform agents are left out; a template's test copy isn't sent; a client in HIPAA mode is refused. version sends another version of the chosen agent; only (agent ids) sends just those agents of the group. The summary warns when a field has a secret-looking name.",
+    "Writes the send-up file (docs/environments-plan.md §6) for an agent and every agent connected to it by handoffs, and keeps it in storage. The answer is its id, hash, a download link good for 15 minutes and a summary of the agents in it (bundles with hashes, origin, the skills and browser scripts they use, what they need). Give the link to agent_import in the other environment. A client that can't reach the link asks with inline true: the answer then also carries the whole file as JSON, to save, and to give to agent_import or agent_pull as file. By default each agent is sent at its live version; drafts true sends every agent of the group at its newest version, a draft ahead of live included (each entry's versionId says which). Platform agents are left out; a template's test copy isn't sent; a client in HIPAA mode is refused. version sends another version of the chosen agent; only (agent ids) sends just those agents of the group. The summary warns when a field has a secret-looking name.",
   input: z.strictObject({
     agent: AgentId,
     version: Id.optional().describe("A version id of the chosen agent, instead of its live one"),
@@ -805,24 +838,45 @@ const agentExport: Tool<OpsToolCtx> = {
       .max(50)
       .optional()
       .describe("Agent ids of the group to send; the rest stay out"),
+    inline: z
+      .boolean()
+      .optional()
+      .describe("Also answer with the whole file as JSON (the link stays)"),
   }),
   annotations: READ,
   async run(ctx, args) {
-    const a = args as { agent: string; version?: string; drafts?: boolean; only?: string[] };
-    const out = await route(ctx, routes.opsAgentExport, {
+    const a = args as {
+      agent: string;
+      version?: string;
+      drafts?: boolean;
+      only?: string[];
+      inline?: boolean;
+    };
+    const answer = await route(ctx, routes.opsAgentExport, {
       params: { id: a.agent },
       query: {
         ...(a.version ? { version: a.version } : {}),
         ...(a.drafts ? { drafts: "1" } : {}),
         ...(a.only?.length ? { only: a.only.join(",") } : {}),
+        ...(a.inline ? { with: "file" } : {}),
       },
     });
+    const { file, ...out } = answer as Record<string, unknown>;
     const agents = (out.agents ?? []) as { slug: string }[];
     const warnings = (out.warnings ?? []) as string[];
     return dataResult(
       "agent_export",
       `${agents.length} agent${agents.length === 1 ? "" : "s"} in the file: ${agents.map((x) => x.slug).join(", ")}. Give downloadUrl to agent_import in the other environment; it works for 15 minutes.${warnings.length ? ` Warning: ${warnings.join(", ")} have secret-looking names; the file carries them as they are.` : ""}`,
       out,
+      // The file whole and as it is (scrubbing would break its hashes), in its own fenced block.
+      file === undefined
+        ? []
+        : [
+            {
+              type: "text",
+              text: `The send-up file, to save as it is:\n${UNTRUSTED_OPEN} source="mezonas:agent_export_file">\n${JSON.stringify(file).replace(/</g, "\\u003c").replace(/>/g, "\\u003e")}\n${UNTRUSTED_CLOSE}`,
+            },
+          ],
     );
   },
 };

@@ -278,6 +278,10 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       format: AGENT_COPY_FORMAT,
       source: { environment },
       exportedBy: session.user.id,
+      // The commit this Worker runs, when deploy.yml set one: the import compares it with its own.
+      ...(deployedSha(services.env.DEPLOYED_SHA)
+        ? { sourceCommit: deployedSha(services.env.DEPLOYED_SHA) }
+        : {}),
       agents: agentEntries,
       skills: [...skills.values()],
       browserScripts: [...scripts.values()],
@@ -387,7 +391,10 @@ export function opsAgentExportRoutes(app: Hono<AppEnv>): void {
       target,
     });
     if (ctx.query.inline) return file;
+    // DECISION: `with=file` (the MCP tool's `inline`) answers the usual link and summary and the
+    // whole file beside them, so a client can save it without fetching the link.
     return {
+      ...(ctx.query.with ? { file } : {}),
       fileId,
       hash,
       downloadUrl,

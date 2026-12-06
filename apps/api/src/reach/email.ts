@@ -14,7 +14,7 @@ import {
   RESEND_CONNECTOR_ID,
   UPLOAD_CONNECTOR_ID,
 } from "@countersign/connectors";
-import { consentBlockFor, ownForEmail, uuidv7 } from "@countersign/core";
+import { consentBlockFor, ownForEmail, TEST_PERSON_CONTACT_ID, uuidv7 } from "@countersign/core";
 import {
   areaOwner,
   areaOwnerVersion,
@@ -35,6 +35,7 @@ import {
   contactThread,
   getContact,
   reachContactFor,
+  runTestPerson,
   type ThreadMessageBody,
 } from "../messaging/contacts";
 import { meter } from "../metering";
@@ -172,16 +173,22 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
         return { person: owner?.name ?? null, client: client?.name ?? "", internal };
       });
     },
-    checkSend({ to }) {
+    checkSend({ to, runId }) {
       return withTenant(db, tenantId, async (tx) => {
         const [c] = await tx
           .select()
           .from(contact)
           .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
-        if (!c) return { ok: false, message: "that address is not one of this client's contacts" };
+        // Owner, 2026-12-04: one of this test run's own test people, for this run only.
+        const tester = await runTestPerson(tx, tenantId, runId, "email", to);
+        if (!c) {
+          return tester
+            ? { ok: true, contact: { id: TEST_PERSON_CONTACT_ID, name: tester.name } }
+            : { ok: false, message: "that address is not one of this client's contacts" };
+        }
         // AS8: the client's own people (employees and users) count as agreeing to email.
         const block = consentBlockFor(await reachContactFor(tx, c), "email");
-        if (block && block in BLOCK_WORDS) {
+        if (block && block in BLOCK_WORDS && !(tester && block === "no_consent")) {
           return { ok: false, message: BLOCK_WORDS[block as keyof typeof BLOCK_WORDS] };
         }
         return { ok: true, contact: { id: c.id, name: c.name } };
@@ -359,6 +366,8 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
             runId: action?.runId ?? null,
           });
         }
+        // A one-off tester has no contact, so no thread: the record above and the run keep it.
+        if (m.contactId === TEST_PERSON_CONTACT_ID) return;
         const c = await getContact(tx, tenantId, m.contactId);
         const threadId = await contactThread(tx, c);
         const body: ThreadMessageBody = {

@@ -25,9 +25,11 @@ import {
   isPlainObject,
   type JsonObject,
   type JsonValue,
+  onlyTestRecipients,
   processes,
   recipientOf,
   releaseOf,
+  type TestReach,
   type ToolSpec,
 } from "@countersign/core";
 import { AgentsError, notFound } from "../errors";
@@ -76,30 +78,31 @@ export const ACTION_BUSY = "this change was started and may have been made";
 // retry after a lost response completes the write instead of stranding it; only once its lease
 // has run out, so two live callers never both send it (audit 3.2).
 /**
- * Owner, 2026-11-27: the one thing a test run may execute: a message to its test person, in a
- * Sandbox test run with people in it (`testPerson`, read from the run's row and its client). Only a
- * send whose recipient is the test person's own address or number; every other write of a test run
- * stays refused (invariant 8).
+ * Owner, 2026-11-27: the one thing a test run may execute: a message to its test people, in a test
+ * run with people in it (`testReach`, read from the run's row and its client: any client since
+ * 2026-12-04). Only an email, text, WhatsApp message or call whose every recipient is a test
+ * person; every other write of a test run stays refused (invariant 8).
  */
-function toTestPerson(
+function toTestPeople(
   deps: RuntimeDeps,
-  action: Pick<ExternalActionRecord, "tool" | "input">,
-  person: { email: string | null; phone: string | null } | undefined,
+  action: Pick<ExternalActionRecord, "tool" | "input" | "editedInput">,
+  reach: TestReach | undefined,
 ): boolean {
-  if (!person) return false;
-  // A send is a tool that names its recipient (`spec.recipient`): email, a text, WhatsApp, a call.
-  // Each send tool names one recipient (`to`), so that one is every recipient of the send.
+  if (!reach) return false;
+  // A send is a tool that names its recipient (`spec.recipient`): email, a text, WhatsApp, a call
+  // (`call.place`, channel `voice`). Each send tool names one recipient (`to`); a `to` that isn't
+  // one address (a list) reads as none, so the send is held whole.
   const spec = deps.tools.get(action.tool)?.spec;
-  const to = spec ? recipientOf(spec, action.input) : null;
-  if (!to) return false;
-  const own = to.channel === "email" ? person.email?.toLowerCase() : person.phone;
-  return !!own && to.to === own;
+  // The input that would be written: a person's edit, if there is one.
+  const to = spec ? recipientOf(spec, action.editedInput ?? action.input) : null;
+  return onlyTestRecipients(reach, to ? [to] : []);
 }
 
 /**
- * AS8 (docs/agent-setup-plan.md §8): whether a test run's send goes only to the run's test person,
- * read now from the run's row and its client (`store.run`'s `testPerson`). Only such a send of a
- * test run goes out, and without a person's click; every other write of a test run is held.
+ * AS8 (docs/agent-setup-plan.md §8; every client and calls, owner 2026-12-04): whether a test run's
+ * send goes only to the run's test people, read now from the run's row and its client
+ * (`store.run`'s `testReach`). Only such a send of a test run goes out, and without a person's
+ * click; every other write of a test run is held.
  */
 export async function sendsToTestPerson(
   deps: RuntimeDeps,
@@ -108,7 +111,7 @@ export async function sendsToTestPerson(
   action: Pick<ExternalActionRecord, "tool" | "input">,
 ): Promise<boolean> {
   const run = await deps.ports.store.run(tenantId, runId);
-  return run?.mode === "test" && toTestPerson(deps, action, run.testPerson);
+  return run?.mode === "test" && toTestPeople(deps, action, run.testReach);
 }
 
 export async function executeAction(
@@ -128,7 +131,7 @@ export async function executeAction(
   if (!found) throw notFound(`external action ${input.actionId}`);
   if (found.runId) {
     const run = await store.run(input.tenantId, found.runId);
-    if (run?.mode === "test" && !toTestPerson(deps, found, run.testPerson)) {
+    if (run?.mode === "test" && !toTestPeople(deps, found, run.testReach)) {
       throw new AgentsError("test_run", "test runs never execute external actions");
     }
   }
@@ -287,7 +290,7 @@ export async function executeAction(
       action.tool,
       action.editedInput ?? action.input,
       {
-        ...connectionContext(deps, input.tenantId, conn, writer?.agentId),
+        ...connectionContext(deps, input.tenantId, conn, writer?.agentId, action.runId),
         idempotencyKey: action.idempotencyKey,
         // v0.14 W4-D: what the approver saw, for tools that refuse a change made since.
         proposedBefore: action.before,
@@ -482,7 +485,7 @@ export async function checkEditedInput(
       own.connector,
       tool.spec.id,
       edited,
-      connectionContext(deps, tenantId, conn, owner.agentId),
+      connectionContext(deps, tenantId, conn, owner.agentId, action.runId),
     );
     return { ok: true, input: captured.input as JsonObject, before: captured.before };
   } catch (error) {

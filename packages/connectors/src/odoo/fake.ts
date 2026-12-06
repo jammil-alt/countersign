@@ -29,7 +29,7 @@ export const FAKE_ODOO = {
   emptyReceipt: 83,
 } as const;
 
-type Row = Record<string, unknown> & { id: number };
+export type Row = Record<string, unknown> & { id: number };
 type Fields = Record<string, { type: string; string: string; relation?: string }>;
 
 const f = (type: string, relation?: string) => ({
@@ -252,6 +252,16 @@ export interface FakeOdoo {
   touch(model: string, id: number, values: Record<string, unknown>): void;
   /** The API key is revoked in Odoo. */
   revokeKey(): void;
+  /** Makes a record as Odoo's `create` does (lines included); its id. */
+  insert(model: string, vals: Record<string, unknown>): number;
+  /** What a simulated connection keeps between calls (docs/test-data-plan.md). */
+  snapshot(): FakeOdooState;
+  restore(state: FakeOdooState): void;
+}
+
+export interface FakeOdooState {
+  nextId: number;
+  db: Record<string, Row[]>;
 }
 
 const WRITE_METHODS = new Set([
@@ -264,7 +274,12 @@ const WRITE_METHODS = new Set([
   "message_post",
 ]);
 
-export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
+export function fakeOdoo(opts: { now?: () => Date; simulated?: boolean } = {}): FakeOdoo {
+  // `simulated` (docs/test-data-plan.md, Lane B): the fake answers for a simulated connection on
+  // staging. It starts without the client's data (only the model list activities need), and takes
+  // any address, database, login and API key: the key is the simulated token, which the simulated
+  // fetch has already checked.
+  const simulated = opts.simulated === true;
   let now = opts.now?.() ?? new Date("2026-11-10T15:00:00.000Z");
   let lose = false;
   let failStatus: number | null = null;
@@ -471,6 +486,10 @@ export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
     [306, "stock.picking"],
   ] as const) {
     seed("ir.model", { id, model, name: model });
+  }
+
+  if (simulated) {
+    for (const model of [...db.keys()]) if (model !== "ir.model") db.delete(model);
   }
 
   // ── Domains ──
@@ -817,7 +836,12 @@ export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
       return respond(s, s >= 300 && s < 400 ? undefined : { error: "busy" });
     }
     const u = parseUrl(url);
-    if (!u || u.origin !== FAKE_ODOO.url || u.pathname !== "/jsonrpc" || init.method !== "POST") {
+    if (
+      !u ||
+      (!simulated && u.origin !== FAKE_ODOO.url) ||
+      u.pathname !== "/jsonrpc" ||
+      init.method !== "POST"
+    ) {
       return respond(404, undefined);
     }
     const id = body.id ?? null;
@@ -840,13 +864,13 @@ export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
       });
     if (p.service === "common" && p.method === "authenticate") {
       const [database, login, key] = args as [string, string, string];
-      if (database !== FAKE_ODOO.database) {
+      if (!simulated && database !== FAKE_ODOO.database) {
         return fail(
           new RpcError("psycopg2.OperationalError", `database "${database}" does not exist`),
         );
       }
       return ok(
-        login === FAKE_ODOO.login && key === FAKE_ODOO.apiKey && !keyRevoked
+        simulated || (login === FAKE_ODOO.login && key === FAKE_ODOO.apiKey && !keyRevoked)
           ? FAKE_ODOO.uid
           : false,
       );
@@ -864,10 +888,11 @@ export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
       Record<string, unknown> | undefined,
     ];
     if (
-      database !== FAKE_ODOO.database ||
-      uid !== FAKE_ODOO.uid ||
-      key !== FAKE_ODOO.apiKey ||
-      keyRevoked
+      !simulated &&
+      (database !== FAKE_ODOO.database ||
+        uid !== FAKE_ODOO.uid ||
+        key !== FAKE_ODOO.apiKey ||
+        keyRevoked)
     ) {
       return fail(new RpcError("odoo.exceptions.AccessDenied", "Access Denied"));
     }
@@ -917,6 +942,17 @@ export function fakeOdoo(opts: { now?: () => Date } = {}): FakeOdoo {
     },
     revokeKey: () => {
       keyRevoked = true;
+    },
+    insert: (model, vals) => create(model, vals),
+    snapshot: () => ({
+      nextId,
+      db: JSON.parse(JSON.stringify(Object.fromEntries(db))) as Record<string, Row[]>,
+    }),
+    restore(state) {
+      const copy = JSON.parse(JSON.stringify(state)) as FakeOdooState;
+      nextId = copy.nextId;
+      db.clear();
+      for (const [model, rows] of Object.entries(copy.db)) db.set(model, rows);
     },
   };
 }

@@ -66,7 +66,7 @@ import {
   uuidv7,
   withBaseSwaps,
 } from "@countersign/core";
-import { agent, agentVersion, skill, skillVersion, type Tx, tenant } from "@countersign/db";
+import { agent, agentVersion, run, skill, skillVersion, type Tx, tenant } from "@countersign/db";
 import { knownModelIds, PREVIOUS_PRICES } from "@countersign/llm";
 import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
@@ -83,6 +83,7 @@ import {
   mountLong,
   notFound,
 } from "../http";
+import { deployedSha } from "../ready";
 import { assertLoopTestsPass, isLoopSkill } from "../testbench/gate";
 import { versionSummary } from "./mappers";
 import { labels } from "./ops-lineage";
@@ -136,6 +137,25 @@ export const refuse = (
     { refusals: named },
   );
 };
+
+/**
+ * The one extra refusal when the file came from another commit than this Worker runs: the missing
+ * pieces are likely code the other side has and this one doesn't yet.
+ * DECISION: no GitHub call; the compare link lists the PRs between the two commits (deploy lanes
+ * plan §1). Both commits must be known and differ; otherwise there is nothing to add.
+ */
+export function deployFirstRefusal(
+  fileCommit: string | undefined,
+  hereCommit: string | null,
+): ImportRefusal | null {
+  if (!fileCommit || !hereCommit || fileCommit === hereCommit) return null;
+  const x = hereCommit.slice(0, 7);
+  const y = fileCommit.slice(0, 7);
+  return {
+    code: "deploy_first",
+    message: `This environment runs ${x}, the file came from ${y}. Deploy this environment first, then bring the agent in again. What changed between them: https://github.com/jammil-alt/countersign/compare/${x}...${y}`,
+  };
+}
 
 /** The import's handler context, inside the one transaction its writes happen in. */
 type Ctx = LongHandlerCtx<typeof routes.opsAgentImport> & { tx: Tx };
@@ -750,7 +770,12 @@ async function importFile(ctx: Ctx, raw: unknown) {
       ...p.entry,
       bundle: ownStepSkillsFirst(p.entry.bundle, p.entry.agentId, p.entry.templateId),
     };
-  refusals.push(...checkNeeds(needsOf(ctx, file), environmentHas(ctx)));
+  const needsRefusals = checkNeeds(needsOf(ctx, file), environmentHas(ctx));
+  refusals.push(...needsRefusals);
+  if (needsRefusals.length > 0) {
+    const deploy = deployFirstRefusal(file.sourceCommit, deployedSha(services.env.DEPLOYED_SHA));
+    if (deploy) refusals.push(deploy);
+  }
   if (refusals.length > 0) throw refuse(refusals, file.agents);
 
   // Skills first: the bundles are renumbered with this environment's versions.
@@ -1033,10 +1058,46 @@ export async function publishLoops(tx: Tx, row: AgentRow, bundle: AgentBundle): 
 }
 
 /**
+ * Deploy lanes §3: an import's draft of an agent at the live stage publishes only once a test run
+ * of that draft passed here. Bench, trial and sign-off agents publish as before: the bench writes
+ * nothing, and trial and sign-off have every write signed.
+ */
+// DECISION: the signal is a `run` of this agent at this draft version, mode `test`, status
+// `succeeded`, in the agent's client, and not a run of a range of steps: what Try it and the
+// agent page's test run record. Runs are this environment's rows, and a run of the draft can only
+// start after the import made it, so "here, after the import" needs nothing more. A client
+// agent's test set isn't run here (`opsRunTests` refuses an agent's cases), so there is no suite
+// run of it to read.
+async function assertTriedHere(tx: Tx, row: AgentRow, v: AgentVersionRow): Promise<void> {
+  if (row.stage !== "live" || row.tenantId === null) return;
+  const [passed] = await tx
+    .select({ id: run.id })
+    .from(run)
+    .where(
+      and(
+        eq(run.tenantId, row.tenantId),
+        eq(run.agentId, row.id),
+        eq(run.agentVersionId, v.id),
+        eq(run.mode, "test"),
+        eq(run.status, "succeeded"),
+        sql`${run.trigger} -> 'range' is null`,
+      ),
+    )
+    .limit(1);
+  if (passed) return;
+  throw new HttpError(
+    409,
+    "untested_live_agent",
+    `${row.name} is live here: try v${v.version}, the imported draft, here first, and publish it once a test run of it passes`,
+    { agentId: row.id, versionId: v.id },
+  );
+}
+
+/**
  * Handoffs both ways (§4), for each client the drafts belong to: the drafts against that client's
  * agents as they are live now, which may have changed since the import.
  */
-async function handoffRefusals(
+export async function handoffRefusals(
   tx: Tx,
   pending: readonly { row: AgentRow; v: AgentVersionRow }[],
 ): Promise<CopyRefusal[]> {
@@ -1092,6 +1153,7 @@ async function publishGroup(ctx: PublishCtx) {
         `${row.name} has had another version go live since v${v.version} was imported: import it again`,
       );
     }
+    await assertTriedHere(tx, row, v);
     pending.push({ row, v });
   }
   const refusals = await handoffRefusals(tx, pending);

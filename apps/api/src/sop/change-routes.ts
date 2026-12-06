@@ -1,17 +1,18 @@
 // The routes that change what an agent's SOP says (docs/sop-plan.md §6), and which agents each
 // changes. `mount()` records their revisions after the handler, in the request's transaction (a long
 // route, `mountLong`, in a short one of its own once it returns), with
-// the signed-in person as who made the change (http.ts `withSopRevisions`). Changes made away from a
-// session route (a stage moved by the hourly pass, a connection's health) are caught by the read's
-// and the hourly check's safety net instead.
+// the signed-in person as who made the change (http.ts `withSopRevisions`). A stage the hourly pass
+// moves records its own (lifecycle/cron.ts); other changes made away from a session route (a
+// connection's health) are caught by the read's and the hourly check's safety net instead.
 //
 // DECISION: a declarative list keyed by "METHOD path", as ASSIGNED_USER_ROUTES is, rather than a
 // call in each handler: one place says which changes make a revision, the writers need no platform
 // registry, and a test checks each entry names a real route. Including too many agents is harmless:
 // an agent whose SOP didn't change gets no revision (its fingerprint is the same).
 
-import { agent, areaOwner, connection, type Tx } from "@countersign/db";
-import { eq } from "drizzle-orm";
+import { GO_LIVE_SUBJECT } from "@countersign/core";
+import { agent, areaOwner, connection, inboxItem, type Tx } from "@countersign/db";
+import { and, eq } from "drizzle-orm";
 import { agentsUsingConnection, clientAgentIds, type SopRevisionSource } from "./revisions";
 
 export interface SopChangeCtx {
@@ -144,7 +145,24 @@ export const SOP_CHANGE_ROUTES: Readonly<Record<string, SopChangeRoute>> = {
   "POST /api/services/:id/adjustable/:settingId": { source: "adjust", scope: portalAgent("id") },
   "POST /api/setup/:id/items/:itemId": { source: "adjust", scope: portalAgent("id") },
   "POST /api/ops/agents/:id/setup/:itemId": { source: "adjust", scope: oneAgent() },
+  // Sentry MEZONAS-API-F: Activate starts the trial, and the client admin's go-live answer moves
+  // the stage (to live, or back to trial); both changed the SOP's stage with no revision.
+  "POST /api/ops/agents/:id/activate": { source: "stage", scope: oneAgent() },
+  "POST /api/inbox/:id/resolve": { source: "stage", scope: goLiveAgent },
+  "POST /api/ops/inbox/:id/resolve": { source: "stage", scope: goLiveAgent },
 };
+
+/** The agent a go-live item `:id` asks about; null for any other item (most answers). */
+async function goLiveAgent(ctx: SopChangeCtx): Promise<Scope> {
+  const id = ctx.params.id;
+  if (!id) return null;
+  const [row] = await ctx.tx
+    .select({ tenantId: inboxItem.tenantId, subjectId: inboxItem.subjectId })
+    .from(inboxItem)
+    .where(and(eq(inboxItem.id, id), eq(inboxItem.subjectType, GO_LIVE_SUBJECT)));
+  if (!row?.subjectId || !ctx.tenantIds.includes(row.tenantId)) return null;
+  return { tenantId: row.tenantId, agentIds: [row.subjectId] };
+}
 
 /** The agents bound to the connection `:id`, in its client, when the operator serves it. */
 async function opsConnection(ctx: SopChangeCtx): Promise<Scope> {

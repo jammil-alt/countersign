@@ -2,7 +2,7 @@
 // the request and an expiry, nothing else; the request's own row says whether it still takes
 // answers. Signed like the texting sign-up link, under its own label, so no other link opens it.
 
-import { FormLinkToken, formPagePath } from "@countersign/core";
+import { FORM_SHORT_CODE_ALPHABET, FormLinkToken, formPagePath } from "@countersign/core";
 import type { Bindings } from "../env";
 import { HttpError } from "../http";
 import { isProductionEnv } from "../platform";
@@ -10,6 +10,9 @@ import { isProductionEnv } from "../platform";
 export type FormLinkEnv = Pick<Bindings, "ENCRYPTION_KEY" | "ENVIRONMENT">;
 
 /** Where links point and what signs them: the app's origin and the Worker's key. */
+/** How long after its due date a link still opens the page (to see it's closed, say). */
+export const FORM_LINK_SLACK_MS = 24 * 3600_000;
+
 export interface FormLinks {
   origin: string;
   env: FormLinkEnv;
@@ -107,4 +110,17 @@ export async function formLinkUrl(
     e: Math.floor(ref.expiresAt.getTime() / 1000),
   });
   return `${links.origin}${formPagePath(token)}`;
+}
+
+/** A new short link code (core `FORM_SHORT_CODE`): 10 characters, 5 random bits each. */
+export function newFormShortCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  let out = "";
+  for (const b of bytes) out += FORM_SHORT_CODE_ALPHABET[b & 31];
+  return out;
+}
+
+/** The full address of a request's page by its short code. */
+export function formShortUrl(links: Pick<FormLinks, "origin">, code: string): string {
+  return `${links.origin}${formPagePath(code)}`;
 }

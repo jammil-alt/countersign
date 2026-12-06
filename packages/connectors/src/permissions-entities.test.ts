@@ -93,6 +93,7 @@ describe("manifests", () => {
       "customer",
       "payment",
       "attachment",
+      "vendor_credit",
       // P-2
       "account",
       "class",

@@ -9,6 +9,8 @@ export type FoundBy =
   | "email"
   | "phone"
   | "website"
+  | "duns"
+  | "address"
   | "alias"
   | "name"
   | "meaning"
@@ -91,6 +93,8 @@ export const FOUND_LABEL: Record<FoundBy, PlainKey> = {
   email: "sales.review.found.email",
   phone: "sales.review.found.phone",
   website: "sales.review.found.website",
+  duns: "sales.review.found.duns",
+  address: "sales.review.found.address",
   alias: "sales.review.found.alias",
   name: "sales.review.found.name",
   meaning: "sales.review.found.meaning",
@@ -104,5 +108,7 @@ export const FIELD_LABEL: Record<string, PlainKey> = {
   email: "sales.review.field.email",
   phone: "sales.review.field.phone",
   website: "sales.review.field.website",
+  duns: "sales.review.field.duns",
+  address: "sales.review.field.address",
   deal: "sales.review.field.deal",
 };

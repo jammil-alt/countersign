@@ -52,6 +52,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { auditInTx } from "../audit";
+import { overLink, productionLink } from "../env-link/link";
 import { environmentOf } from "../environment";
 import { type AppEnv, type HandlerCtx, HttpError, mountLong } from "../http";
 import { createContact } from "../messaging/contacts";
@@ -188,7 +189,7 @@ async function unsentChanges(ctx: Ctx, a: AgentRow) {
     }));
 }
 
-async function pull(ctx: Ctx, file: AgentCopyFile) {
+async function pull(ctx: Ctx, file: AgentCopyFile, productionAgentId?: string) {
   const { tx, services, session, body } = ctx;
   const source = file.source.environment;
   // DECISION: a pull takes production's agents; staging's only on a Worker that isn't production,
@@ -587,6 +588,8 @@ async function pull(ctx: Ctx, file: AgentCopyFile) {
     outcome: "ok",
     target: {
       source,
+      // Pulled over the production link, not from a file.
+      ...(productionAgentId ? { link: "production", productionAgent: productionAgentId } : {}),
       client: (client as NonNullable<typeof client>).id,
       standIn: tenantId,
       created: String(created),
@@ -629,6 +632,12 @@ async function pull(ctx: Ctx, file: AgentCopyFile) {
   };
 }
 
+/** Production's export of one of its client agents, over the production link. */
+async function linkedExport(env: Ctx["services"]["env"], operatorEmail: string, agentId: string) {
+  const { link, key } = productionLink(env);
+  return overLink(() => link.export({ key, operatorEmail, agentId }));
+}
+
 export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
   // The link is fetched and the file read before any transaction opens (a slow link must not
   // hold the request's one connection); the writes then run in one short transaction.
@@ -640,11 +649,32 @@ export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
         "Agents are pulled down to staging; production is where they are built from.",
       );
     }
-    const read = await readCopyFile(await fetchFile(ctx.services, ctx.body.url));
+    const { file: given, url, productionAgentId } = ctx.body;
+    const sources = [given, url, productionAgentId].filter((x) => x !== undefined).length;
+    if (sources !== 1) {
+      throw new HttpError(
+        422,
+        "invalid_body",
+        "send the file, the url to fetch it from, or a production agent's id (one of them)",
+      );
+    }
+    // The production link (docs/environment-link-plan.md): production's own export of that
+    // agent, as this operator there; it changes nothing in production but its audit rows.
+    const raw =
+      productionAgentId !== undefined
+        ? await linkedExport(ctx.services.env, ctx.session.user.email, productionAgentId)
+        : url !== undefined
+          ? await fetchFile(ctx.services, url)
+          : given;
+    const read = await readCopyFile(raw);
     if (!read.file) throw refuse(read.refusals);
     const file = read.file;
     return ctx.inTx((scoped) =>
-      pull({ ...ctx, tx: scoped.tx, tenantIds: scoped.tenantIds } as unknown as Ctx, file),
+      pull(
+        { ...ctx, tx: scoped.tx, tenantIds: scoped.tenantIds } as unknown as Ctx,
+        file,
+        productionAgentId,
+      ),
     );
   });
 }

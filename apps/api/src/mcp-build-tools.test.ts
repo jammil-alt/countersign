@@ -4,8 +4,8 @@
 // confirm, a first publish and a loosening change included (owner, 2026-11-30); the back office's
 // other routes through ops_routes and ops_call.
 
-import { TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { readCopyFile } from "@countersign/core";
+import { generateEncryptionKey, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
+import { readCopyFile, uuidv7 } from "@countersign/core";
 import {
   agentVersion,
   appUser,
@@ -32,6 +32,9 @@ import {
   v5Workflow,
 } from "./api.test-helper";
 import { type DraftJobAnswer, draftJobRequest, MemoryDraftJobs } from "./build/draft-job";
+import type { Bindings } from "./env";
+import { callEnvLink } from "./env-link/link";
+import type { EnvLinkService } from "./env-link/types";
 import { memoryRateLimiter } from "./mcp/limits";
 import type { McpDeps } from "./mcp/routes";
 
@@ -339,6 +342,10 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     expect(names.filter((n) => /client_test|qa|go_live|activate|release|rollback/.test(n))).toEqual(
       [],
     );
+    // Owner, 2026-12-04: build_try takes the run's test people, each with its own tick.
+    const tryIt = tools.find((t) => t.name === "build_try");
+    expect(JSON.stringify(tryIt?.inputSchema)).toContain("testPeople");
+    expect(JSON.stringify(tryIt?.inputSchema)).toContain("confirmExternal");
     // Owner (2026-11-27): a build moves only to its draft here; from there it is published.
     const move = tools.find((t) => t.name === "build_move");
     expect(JSON.stringify(move?.inputSchema)).not.toContain("client_test");
@@ -388,6 +395,13 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       files: [{ filename: "x.pdf", contentBase64: "not base64!" }],
     });
     expect(bad.isError).toBe(true);
+    // Sentry MEZONAS-API-15: base64's characters at a length atob refuses are a 400, not a 500.
+    const short = await tool("sandbox_upload", {
+      client: H.B.tenantId,
+      files: [{ filename: "x.pdf", contentBase64: `${pdf}A` }],
+    });
+    expect(short.isError).toBe(true);
+    expect(short.text).toContain("base64 cut short");
 
     // Owner, 2026-12-02: a file too large for base64 in a call goes to a link, as it is.
     const link = (await ok("sandbox_upload_link", { client: H.B.tenantId })).data() as {
@@ -474,6 +488,12 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     r = await ok("agent_publish", { agent: b.draft.agentId });
     expect(r.text).toContain("first publish");
     expect(r.data().from).toBeNull();
+
+    // Owner, 2026-12-04: a try with test people is a test run of the draft: it needs the workflow
+    // and the trigger's payload.
+    expect(
+      await tool("build_try", { id, testPeople: [{ email: "me@realmail.co" }] }),
+    ).toMatchObject({ isError: true });
 
     // Stopping takes two calls.
     r = await ok("build_stop", { id, reason: "Testing the MCP" });
@@ -820,6 +840,26 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
       ops: [{ op: "move", step: "s_b", at: { after: "nope" } }],
     });
     expect(r.text).toContain("not_found");
+    // Sentry MEZONAS-API-1A: a fork added without its paths' steps is refused, and the op after it
+    // never meets it (it threw a TypeError walking the workflow).
+    r = await tool("agent_edit", {
+      agent: id,
+      ops: [
+        {
+          op: "add",
+          step: {
+            id: "s_f",
+            kind: "fork",
+            name: "Which way",
+            paths: [{ id: "p1", name: "One", when: {} }],
+            otherwise: { steps: [] },
+          },
+        },
+        { op: "add", step: { ...second, id: "s_c" } },
+      ],
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("path p1 has no steps list");
     r = await ok("agent_edit", { agent: id, ops: [{ op: "remove", step: "s_b" }] });
     r = await ok("agent_steps", { agent: id });
     expect(r.data().workflows[0].steps).toHaveLength(2);
@@ -1132,6 +1172,108 @@ describe.skipIf(!h)("MCP builds and step settings", () => {
     const read = await readCopyFile(JSON.parse(text));
     expect(read.refusals).toEqual([]);
     expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
+  });
+
+  // The send-up file through the tools without a link: inline gives it, file takes it.
+  describe("send-up file without a link", () => {
+    let file: Record<string, unknown>;
+
+    it("agent_export with inline answers the whole file beside the link", async () => {
+      const r = await ok("agent_export", { agent: clientAgent, inline: true });
+      const block = /source="mezonas:agent_export_file">\n([\s\S]*?)\n<\/untrusted-data>/.exec(
+        r.text,
+      );
+      expect(block?.[1]).toBeTruthy();
+      file = JSON.parse(block?.[1] as string);
+      const read = await readCopyFile(file);
+      expect(read.refusals).toEqual([]);
+      expect(read.file?.agents[0]?.agentId).toBe(clientAgent);
+      // The link stays, and the summary has no file in it.
+      expect(r.text).toContain("/api/files/");
+      expect(r.text).not.toContain('"file":');
+      // Without inline, the answer has no file.
+      const plain = await ok("agent_export", { agent: clientAgent });
+      expect(plain.text).not.toContain("agent_export_file");
+    });
+
+    it("agent_import with file lands drafts", async () => {
+      // As if it came from another environment: an agent that isn't here yet.
+      const sent = JSON.parse(JSON.stringify(file));
+      sent.agents[0].agentId = uuidv7();
+      sent.agents[0].slug = "sent-up-clerk";
+      const r = await ok("agent_import", { file: sent, client: H.A.tenantId });
+      expect(r.text).toContain("Imported as drafts");
+      expect(r.data().agents).toMatchObject([{ slug: "sent-up-clerk", landed: "new" }]);
+    });
+
+    it("refuses url and file together, or neither, for agent_import and agent_pull", async () => {
+      const url = "https://staging.mezonas.test/api/files/x";
+      for (const [name, words] of [
+        ["agent_import", "exactly one of url and file"],
+        ["agent_pull", "exactly one of url, file and agent"],
+      ] as const) {
+        const both = await tool(name, { url, file });
+        expect(both.isError, name).toBe(true);
+        expect(both.text).toContain(words);
+        const neither = await tool(name, {});
+        expect(neither.isError, name).toBe(true);
+        expect(neither.text).toContain(words);
+      }
+      const all = await tool("agent_pull", { agent: clientAgent, url });
+      expect(all.isError).toBe(true);
+      expect(all.text).toContain("exactly one of url, file and agent");
+    });
+  });
+
+  // docs/environment-link-plan.md: agent_send, and agent_pull by a production agent's id, over the
+  // production link. Production is this app called as production (what EnvLink runs).
+  describe("over the production link", () => {
+    const KEY = "link-key-".repeat(5);
+    const env = () => H.env as Partial<Bindings>;
+    const production = () => {
+      const { PRODUCTION: _none, ...rest } = H.env;
+      return {
+        ...rest,
+        ENVIRONMENT: "production",
+        ENV_LINK_KEY: KEY,
+        ENCRYPTION_KEY: generateEncryptionKey(),
+      } as Bindings;
+    };
+    const fake: EnvLinkService = {
+      clients: (a) => callEnvLink(H.app, production(), undefined, "clients", a),
+      import: (a) => callEnvLink(H.app, production(), undefined, "import", a),
+      export: (a) => callEnvLink(H.app, production(), undefined, "export", a),
+    };
+
+    it("answers link_off where it isn't set up", async () => {
+      for (const [name, args] of [
+        ["agent_send", { agent: clientAgent, client: H.B.tenantId }],
+        ["agent_pull", { agent: clientAgent }],
+      ] as const) {
+        const r = await tool(name, args);
+        expect(r.isError, name).toBe(true);
+        expect(r.text).toContain("link_off");
+      }
+    });
+
+    it("sends an agent to a production client as drafts, and pulls one by its id", async () => {
+      env().PRODUCTION = fake;
+      env().ENV_LINK_KEY = KEY;
+      try {
+        const sent = await ok("agent_send", { agent: clientAgent, client: H.B.tenantId });
+        expect(sent.text).toContain("Imported as drafts in production");
+        expect(sent.data().clientId).toBe(H.B.tenantId);
+        expect(sent.data().agents[0]).toMatchObject({ landed: "new" });
+        expect(sent.data().publish.versions).toHaveLength(1);
+
+        const pulled = await ok("agent_pull", { agent: clientAgent });
+        expect(pulled.data().client.name).toBe("Client A, from production");
+        expect(pulled.data().agents.length).toBeGreaterThan(0);
+      } finally {
+        delete env().PRODUCTION;
+        delete env().ENV_LINK_KEY;
+      }
+    });
   });
 
   // docs/environments-plan.md §2: with the flow lock on, the MCP's calls reach the same refusals.

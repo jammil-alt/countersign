@@ -158,6 +158,8 @@ export async function importBillPrices(
     bills: 0,
     recorded: 0,
     alreadyRecorded: 0,
+    // Staging, 2026-12-04: the charge lines recorded, so a person sees what a re-run picked up.
+    charges: 0,
     matched: 0,
     newItemLineCount: 0,
     skipped: 0,

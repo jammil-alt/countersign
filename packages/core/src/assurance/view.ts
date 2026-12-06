@@ -39,6 +39,18 @@ export type Architecture = z.infer<typeof Architecture>;
 /** "not_checked": no stored result yet (a new agent, or an attack check before A3). */
 export const VIEW_RESULTS = ["verified", "in_review", "not_checked", "not_applicable"] as const;
 
+/** One change behind a runs check: what it was, in which run, when, and who approved it first. */
+export const AssuranceChange = z.object({
+  id: z.string(),
+  runId: z.string(),
+  label: z.string(),
+  at: z.string().nullable(),
+  /** The person who approved it first; null when it ran on its own. */
+  approvedBy: z.string().nullable(),
+  asked: z.boolean(),
+});
+export type AssuranceChange = z.infer<typeof AssuranceChange>;
+
 export const AssuranceCheckRow = z.object({
   id: z.string(),
   number: z.string(),
@@ -54,6 +66,11 @@ export const AssuranceCheckRow = z.object({
   /** In review since. */
   since: z.string().nullable(),
   checkedAt: z.string().nullable(),
+  /**
+   * The changes a check over the period's changes looked at (approval before a change, each change
+   * made once), so the row opens a list of them (owner, 2026-12-04). Absent on other checks.
+   */
+  changes: z.array(AssuranceChange).optional(),
   /** The back office only: counts and record ids, and the issue it opened. */
   evidence: z.record(z.string(), z.unknown()).optional(),
   issueId: z.string().nullable().optional(),

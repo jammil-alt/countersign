@@ -18,11 +18,14 @@ client connects a real bank, and fix the connector, the fake and this file toget
 
 - `/link/token/create` with `products: ["transactions"]`, `country_codes: ["US"]`, `language`
   (`en` or `es`), `user.client_user_id` (a SHA-256-derived hex string, no email), `webhook`,
-  `redirect_uri` and `transactions.days_requested: 90`. Check:
+  `redirect_uri` and `transactions.days_requested: 730`. Check:
   - which Link languages Plaid supports for US institutions (we send only `en` and `es`);
   - that `redirect_uri` must be registered in the dashboard and must be `https` (except localhost
     in sandbox), and that a link token without it still works for non-OAuth banks;
-  - that `days_requested` is accepted at 90 and how it affects billing.
+  - that `days_requested` is accepted at 730 (Plaid's documented maximum), how long the first
+    sync then takes, and whether it changes billing. It can't be raised on an item already linked.
+    We store only the last 90 days (`PLAID_STORED_DAYS`); check that `/transactions/get` reads
+    the older months on demand for a look-back.
 - Update mode: the same request with `access_token` and **without** `products`. Confirm Plaid
   refuses `products` in update mode, and that Link's `onSuccess` in update mode gives a public
   token we may ignore (the access token stays the same).
@@ -73,6 +76,13 @@ client connects a real bank, and fix the connector, the fake and this file toget
 - `/transactions/get` (the query tool) takes `start_date`, `end_date` and
   `options.count` (≤ 500), `options.offset`, `options.account_ids`, and answers
   `total_transactions`. It may answer `PRODUCT_NOT_READY` right after connecting.
+
+- Test data (`seed.ts`, docs/test-data-plan.md): `/sandbox/transactions/create` is **unchecked
+  live**. We send `access_token` and `transactions: [{date_transacted, date_posted, amount,
+  description, iso_currency_code}]` one at a time, and expect `{request_id}`, on an item made with
+  the `user_transactions_dynamic` sandbox user. Check: that endpoint and field names, which account
+  gets the transaction, that the sandbox can't make a pending one, how soon `/transactions/sync`
+  shows it, and that nothing deletes it (cleanup leaves these). The fake answers the same shape.
 
 ## Webhooks
 

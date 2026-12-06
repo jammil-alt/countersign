@@ -14,6 +14,7 @@ import { OwnerThread } from "../oversight/thread";
 import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
+import { MayReach, TEST_PEOPLE_MAX, TestPersonPick } from "../reach/made-up";
 import { ROLES, Role } from "../roles";
 import { JsonSchema, Slug } from "../schemas/common";
 import { ConnectorAuth } from "../schemas/connector";
@@ -133,6 +134,8 @@ import {
 import { sampleCompanyRoutes } from "./sample-company";
 import { sandboxRoutes } from "./sandbox";
 import { secondFactorRoutes } from "./second-factor";
+// docs/test-data-plan.md: test data on staging
+import { seedingRoutes } from "./seeding";
 // The skill model (owner, 2026-11-10)
 import {
   SkillKindSchema,
@@ -451,6 +454,12 @@ export const OpsRun = z.object({
   errorStep: z.string().nullable().optional(),
   /** What the run is about, for its title: see RunSubject. */
   subject: RunSubject.optional(),
+  /**
+   * Who the message that started the run came from (the contact's name), for a run started by a
+   * message or handed on from one; null when no person is known. Absent where a route doesn't
+   * read it (staging feedback, 2026-12-04: runs titled by their trigger).
+   */
+  from: z.string().nullable().optional(),
   /**
    * How long the run has waited on people in all, in ms: its inbox items' spans joined (an open
    * one counts to now). "Took" is start to finish less this. Absent where a route doesn't read it.
@@ -946,7 +955,11 @@ export const SandboxUploadJsonBody = z.strictObject({
           .string()
           .min(1)
           .max(Math.ceil((8 * 1024 * 1024 * 4) / 3) + 4)
-          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only"),
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only")
+          // Sentry MEZONAS-API-15: the characters alone let through a length atob refuses (a 500).
+          .refine((b) => (b.endsWith("=") ? b.length % 4 === 0 : b.length % 4 !== 1), {
+            message: "base64 cut short: its length does not fit",
+          }),
       }),
     )
     .min(1)
@@ -1876,6 +1889,8 @@ export const opsRoutes = {
       drafts: z.enum(["1"]).optional(),
       /** 1: answer with the whole file (the web's download button) instead of a link to it. */
       inline: z.enum(["1"]).optional(),
+      /** file: the link and summary as usual, and the whole file in the answer's `file` (the MCP tool). */
+      with: z.enum(["file"]).optional(),
     }),
     response: z.record(z.string(), z.unknown()),
   }),
@@ -2035,7 +2050,14 @@ export const opsRoutes = {
       "Pull a production export into that client's stand-in client on staging (made on the first pull), published there",
     body: z.strictObject({
       /** The export's download link (production's `agent_export` answer). */
-      url: z.url().max(4000),
+      url: z.url().max(4000).optional(),
+      /** Or the file itself, as the export gave it (exactly one of `url` and `file`). */
+      file: z.unknown().optional(),
+      /**
+       * Or a production agent's id, fetched over the production link where it is set up
+       * (docs/environment-link-plan.md). Exactly one of `url`, `file` and `productionAgentId`.
+       */
+      productionAgentId: ApiId.optional(),
       /** Replace the stand-in's copies although they have changes made since the last pull. */
       force: z.boolean().optional(),
     }),
@@ -2071,6 +2093,37 @@ export const opsRoutes = {
       /** What to do next, in words (connect a kind, then pull again). */
       notes: z.array(z.string()),
     }),
+  }),
+  // The production link (docs/environment-link-plan.md): staging reaches production's `EnvLink`
+  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (409
+  // `link_off`) where the binding or ENV_LINK_KEY is missing, and on production itself.
+  opsProductionClients: defineRoute({
+    method: "GET",
+    path: "/api/ops/production/clients",
+    auth: "session",
+    roles: OPS,
+    summary: "The production clients this operator serves there, over the production link",
+    response: z.object({ clients: z.array(z.object({ id: ApiId, name: z.string() })) }),
+  }),
+  opsAgentSend: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/send",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Send a client agent and its handoff group to a production client over the production link, landed there as drafts as Bring in lands them",
+    params: IdParams,
+    body: z.strictObject({
+      /** The production client the agents land in. */
+      clientId: ApiId,
+      /** Every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.boolean().optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier send answered. */
+      // DECISION: the send takes the import's choices too, so conflicts are settled in the same
+      // sheet rather than by falling back to the file.
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
   }),
   opsAgentImportPublish: defineRoute({
     method: "POST",
@@ -2331,9 +2384,21 @@ export const opsRoutes = {
        * (default): messages are composed and not sent, and approvals read as given.
        */
       people: z.enum(["ask_me", "skip"]).optional(),
+      /**
+       * Owner, 2026-12-04: the run's test people, in any client: people from the client's list or
+       * one-off testers for this run. Its emails, texts and calls go out only to them; anyone else
+       * is held. An external person needs their own `confirmExternal: true` (422 without it).
+       */
+      testPeople: z.array(TestPersonPick).max(TEST_PEOPLE_MAX).optional(),
     }),
     // For a template, the run belongs to its test copy: agentId and versionId name that copy.
-    response: z.object({ runId: z.string(), agentId: z.string(), versionId: z.string() }),
+    response: z.object({
+      runId: z.string(),
+      agentId: z.string(),
+      versionId: z.string(),
+      /** Owner, 2026-12-04: who the run may reach (absent: nobody, it sends nothing). */
+      mayReach: MayReach.optional(),
+    }),
   }),
   opsClientEvents: defineRoute({
     method: "GET",
@@ -2541,6 +2606,8 @@ export const opsRoutes = {
       handedOffFrom: RunHandoffView.optional(),
       // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
       owner: RunOwnerView.nullable().optional(),
+      /** Owner, 2026-12-04: a test run's test people, who it may reach; absent: it sends nothing. */
+      mayReach: MayReach.optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.
@@ -2972,8 +3039,8 @@ export const portalRoutes = {
     auth: "session",
     roles: CLIENT,
     summary:
-      "Upload files (multipart, field `files`): PDFs and images become documents, a CSV of purchases becomes transactions; `for=chat` keeps PDFs and images quiet for a message (§1.110)",
-    query: z.object({ for: z.enum(["chat"]).optional() }),
+      "Upload files (multipart, field `files`): PDFs and images become documents, a CSV of purchases becomes transactions; `for=chat` keeps PDFs and images quiet for a message (§1.110), `for=try` for a test in the sandbox",
+    query: z.object({ for: z.enum(["chat", "try"]).optional() }),
     response: z.object({ results: z.array(UploadResult) }),
   }),
   portalDocuments: defineRoute({
@@ -3150,6 +3217,8 @@ export const routes = {
   ...sandboxRoutes,
   // Owner, 2026-11-27: the Sandbox's sample company
   ...sampleCompanyRoutes,
+  // docs/test-data-plan.md: test data on staging
+  ...seedingRoutes,
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   ...notifyRoutes,
   // §1.116: the phone app
