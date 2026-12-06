@@ -144,6 +144,13 @@ export const TwilioConfig = z.looseObject({
   calling: CallingRegistration.optional(),
   /** The last try at closing that Twilio refused, so the hourly pass tries again. */
   closeError: z.object({ at: z.string(), message: z.string() }).optional(),
+  /**
+   * Staging's Sandbox texting under another client's subaccount and campaign
+   * (`opsTwilioShareTexting`): that client, and the subaccount the Sandbox had before.
+   */
+  sharedTexting: z
+    .object({ fromClient: z.string(), previousSubaccountSid: z.string(), at: z.string() })
+    .optional(),
 });
 export type TwilioConfig = z.infer<typeof TwilioConfig>;
 
@@ -316,6 +323,27 @@ export async function releaseNumber(
     "DELETE",
     `${accountUrl(accountSid)}/IncomingPhoneNumbers/${sid}.json`,
   );
+}
+
+/** Whether a number is in an account, asked with the main account (404: it isn't). */
+export async function numberIn(
+  fetch: FetchLike,
+  main: TwilioAuth,
+  sid: string,
+  accountSid: string,
+): Promise<boolean> {
+  try {
+    await twilioRequest(
+      fetch,
+      main,
+      "GET",
+      `${accountUrl(accountSid)}/IncomingPhoneNumbers/${sid}.json`,
+    );
+    return true;
+  } catch (error) {
+    if (isTwilioNotFound(error)) return false;
+    throw error;
+  }
 }
 
 /**
@@ -1149,8 +1177,15 @@ export function createTwilioConnector(options: TwilioConnectorOptions = {}): Con
               .parse(await twilioRequest(doFetch(), auth, "GET", url, { query }));
             for (const m of body.messages) seen.set(m.sid, toMessageRecord(m));
           }
+          // A Sandbox texting under another client's subaccount reads only its own numbers'
+          // messages, never that client's.
+          const shared = readTwilioConfig(ctx.connection.config);
+          const own = shared?.sharedTexting
+            ? new Set(shared.numbers.map((n) => n.phoneNumber))
+            : null;
           const messages = [...seen.values()]
             .filter((m) => !input.channel || m.channel === input.channel)
+            .filter((m) => !own || own.has(m.from) || own.has(m.to))
             .sort((a, b) => (b.sentAt ?? "").localeCompare(a.sentAt ?? ""))
             .slice(0, input.limit);
           // v0.14 capture

@@ -348,6 +348,11 @@ export function fakeTwilio(opts: { now?: () => Date } = {}) {
       return json(201, n);
     }
     const release = rest.match(/^\/IncomingPhoneNumbers\/(PN[0-9a-f]{32})\.json$/);
+    if (release?.[1] && method === "GET") {
+      const n = numbers.get(release[1]);
+      if (!n || n.account_sid !== account) return json(404, { code: 20404, message: "not found" });
+      return json(200, n);
+    }
     if (release?.[1] && method === "POST") {
       const n = numbers.get(release[1]);
       if (!n || n.account_sid !== account) return json(404, { code: 20404, message: "not found" });

@@ -8,6 +8,7 @@ import { connection, connectionChange, membership, tenant, withTenant } from "@c
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApiHarness, OPERATOR } from "./api.test-helper";
+import { closeRetiredTwilio } from "./messaging/close";
 
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests.
 type J = any;
@@ -31,6 +32,7 @@ describe.skipIf(!h)("the Sandbox texting under another client's campaign", () =>
   let sourceToken = "";
   let service = "";
   let sandboxNumber = "";
+  let secondNumber = "";
   const ops = (id: string, path = "") => `/api/ops/clients/${id}/messaging${path}`;
   const share = (body: unknown) => H.call(OPERATOR, "POST", ops(sandbox, "/share-texting"), body);
 
@@ -102,6 +104,13 @@ describe.skipIf(!h)("the Sandbox texting under another client's campaign", () =>
     });
     expect(sb.status, JSON.stringify(sb.json)).toBe(200);
     sandboxNumber = (sb.json as J).setup.twilio.numbers[0].sid;
+    const sb2 = await H.call(OPERATOR, "POST", ops(sandbox, "/numbers"), {
+      phoneNumber: "+17375550103",
+    });
+    expect(sb2.status, JSON.stringify(sb2.json)).toBe(200);
+    secondNumber = (sb2.json as J).setup.twilio.numbers.find(
+      (n: J) => n.phoneNumber === "+17375550103",
+    ).sid;
   });
 
   it("refuses a client that isn't the Sandbox", async () => {
@@ -117,8 +126,19 @@ describe.skipIf(!h)("the Sandbox texting under another client's campaign", () =>
     expect(r.status).toBe(409);
   });
 
-  it("moves the Sandbox's number into the source's campaign and texts from there", async () => {
+  it("refuses while a Sandbox number is a WhatsApp sender", async () => {
+    const path = ops(sandbox, `/numbers/${secondNumber}/whatsapp`);
+    expect((await H.call(OPERATOR, "PUT", path, { enabled: true })).status).toBe(200);
+    const r = await share({ fromClient: H.A.tenantId, reason: "go-live tests" });
+    expect(r.status).toBe(409);
+    expect((await H.call(OPERATOR, "PUT", path, { enabled: false })).status).toBe(200);
+  });
+
+  it("moves the Sandbox's numbers into the source's campaign and texts from there", async () => {
     const before = await stored(sandbox);
+    // An earlier try that stopped part way had moved one number already.
+    const moved = twilio.numbers.get(secondNumber);
+    if (moved) moved.account_sid = sourceSub;
     const r = await share({ fromClient: H.A.tenantId, reason: "go-live tests" });
     expect(r.status, JSON.stringify(r.json)).toBe(200);
     const setup = (r.json as J).setup.twilio;
@@ -127,17 +147,16 @@ describe.skipIf(!h)("the Sandbox texting under another client's campaign", () =>
     expect(setup.a2p.messagingServiceSid).toBe(service);
 
     // Twilio: the number is in the source's subaccount and its service, webhooks unchanged.
-    const n = twilio.numbers.get(sandboxNumber);
-    expect(n?.account_sid).toBe(sourceSub);
+    expect(twilio.numbers.get(sandboxNumber)?.account_sid).toBe(sourceSub);
+    expect(twilio.numbers.get(secondNumber)?.account_sid).toBe(sourceSub);
     const inService = await twilio.fetch(
       `${TWILIO_MESSAGING_API}/Services/${service}/PhoneNumbers`,
       {
         headers: { authorization: basic(sourceSub, sourceToken) },
       },
     );
-    expect(JSON.parse(await inService.text()).phone_numbers.map((p: J) => p.sid)).toContain(
-      sandboxNumber,
-    );
+    const sids = JSON.parse(await inService.text()).phone_numbers.map((p: J) => p.sid);
+    expect(sids).toEqual(expect.arrayContaining([sandboxNumber, secondNumber]));
 
     // Ours: the Sandbox's connection keeps its own webhooks, now with the source's subaccount.
     const after = await stored(sandbox);
@@ -157,5 +176,14 @@ describe.skipIf(!h)("the Sandbox texting under another client's campaign", () =>
   it("is done once", async () => {
     const r = await share({ fromClient: H.A.tenantId, reason: "again" });
     expect(r.status).toBe(409);
+  });
+
+  it("closes nothing at Twilio when the Sandbox is retired", async () => {
+    // The Sandbox can't be retired from the back office; the hourly pass is guarded anyway.
+    await H.t.db.update(tenant).set({ retiredAt: new Date() }).where(eq(tenant.id, sandbox));
+    const done = await closeRetiredTwilio(H.t.db, { env: H.env, fetch: twilio.fetch }, new Date());
+    expect(done).toEqual([{ tenantId: sandbox, released: 0, closed: true }]);
+    expect(twilio.accounts.get(sourceSub)?.status ?? "active").toBe("active");
+    expect(twilio.numbers.get(sandboxNumber)?.account_sid).toBe(sourceSub);
   });
 });

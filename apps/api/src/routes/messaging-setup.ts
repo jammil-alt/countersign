@@ -13,6 +13,7 @@ import {
   fetchA2pStatus,
   fetchSubaccount,
   globalFetch,
+  numberIn,
   readTwilioConfig,
   readVoiceConfig,
   releaseNumber,
@@ -556,20 +557,29 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
       throw new HttpError(409, "already_shared", "the Sandbox already texts under that client");
     }
     const fetch = fetchFor(services);
+    if (target.config.numbers.some((n) => n.whatsapp)) {
+      // A WhatsApp sender belongs to the account it was registered in.
+      throw new HttpError(409, "whatsapp_sender", "a Sandbox number is a WhatsApp sender");
+    }
     const moving = target.config.numbers.filter((n) => n.capabilities.sms);
-    if (!moving.length)
+    if (!moving.length) {
       throw new HttpError(409, "no_numbers", "the Sandbox has no number to text from");
+    }
     const inService = new Set(await twilio(() => serviceNumbers(fetch, source.auth, service)));
     for (const n of moving) {
-      await twilio(() =>
-        transferNumber(
-          fetch,
-          main,
-          n.sid,
-          target.config.subaccountSid,
-          source.config.subaccountSid,
-        ),
-      );
+      // A try that stopped part way left some numbers moved already: those are skipped.
+      const moved = await twilio(() => numberIn(fetch, main, n.sid, source.config.subaccountSid));
+      if (!moved) {
+        await twilio(() =>
+          transferNumber(
+            fetch,
+            main,
+            n.sid,
+            target.config.subaccountSid,
+            source.config.subaccountSid,
+          ),
+        );
+      }
       if (!inService.has(n.sid)) {
         await twilio(() => addServiceNumber(fetch, source.auth, service, n.sid));
       }
@@ -582,8 +592,10 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
       status: "approved",
       checkedAt: source.config.a2p.checkedAt,
     });
-    const config = {
-      ...target.config,
+    // Calling (SHAKEN/STIR, CNAM) was set up in the old subaccount: it is dropped, to set up again.
+    const { calling: _calling, ...kept } = target.config;
+    const config: TwilioConfig = {
+      ...kept,
       subaccountSid: source.config.subaccountSid,
       a2p,
       sharedTexting: {
