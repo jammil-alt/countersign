@@ -24,6 +24,7 @@ const CONNECTORS = [
   "billcom",
   "podio",
   "odoo",
+  "apollo",
   // §1.114
   "onedrive",
   "excel",
