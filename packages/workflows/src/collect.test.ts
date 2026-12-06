@@ -569,3 +569,53 @@ describe("started by a report (the report trigger)", () => {
     expect(asks).toHaveLength(2);
   });
 });
+
+describe("a report answered in a table", () => {
+  it("sends the given rows with the table, and hands the answers on as the report's rows", async () => {
+    const h = new Harness({ ...RUN, mode: "live" });
+    const asks: SkillStepRequest[] = [];
+    const answered = [{ uccid: "3910", value: "183388", reason: "price", note: "Lost on price" }];
+    h.handlers.ask = (req) => {
+      asks.push(req as SkillStepRequest);
+      return {
+        kind: "done",
+        output: {
+          outcome: "submitted",
+          formRequestId: null,
+          answers: { report: answered },
+          extra: null,
+          documents: [],
+          contact: null,
+          channel: "email",
+          submittedAt: null,
+          reason: null,
+          sources: [],
+        },
+      };
+    };
+    const table = {
+      rows: "{{trigger.filings}}",
+      shown: [{ id: "uccid", label: "UCCID" }],
+      columns: [{ id: "note", label: "Note", type: "text", required: false }],
+    };
+    const { port, calls } = checks();
+    const result = await executeProcess(
+      new FakeStepRunner(),
+      h.context({ collect: port }),
+      proc([collect({ items: [report("bank", { name: "Reasons", frequency: "once", table })] })]),
+      { filings: [{ uccid: "3910", value: "183388" }] },
+    );
+    expect(result.status).toBe("succeeded");
+    expect(asks[0]?.input).toMatchObject({
+      purpose: expect.stringMatching(/^Please fill in the Reasons\. Answer each row/),
+      ask: { required: [{ id: "report", type: "rows", shown: table.shown }] },
+      given: { report: [{ uccid: "3910", value: "183388" }] },
+    });
+    // Nothing to check in a file: the form checked every row.
+    expect(calls).toEqual([]);
+    expect(h.row("c1")?.output).toMatchObject({
+      complete: true,
+      reports: { bank: { status: "received", rows: answered, rowCount: 1 } },
+    });
+  });
+});

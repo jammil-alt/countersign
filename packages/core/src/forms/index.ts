@@ -114,7 +114,7 @@ export const ColumnQuestion = z.union([
 export type ColumnQuestion = z.infer<typeof ColumnQuestion>;
 
 /** A column the person reads but doesn't answer: shown from each given row (money as dollars). */
-const ShownColumn = z.strictObject({
+export const ShownColumn = z.strictObject({
   id: QuestionId,
   label: Label,
   money: z.boolean().optional(),

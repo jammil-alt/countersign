@@ -12,6 +12,7 @@
 import { z } from "zod";
 import { isTableType } from "../documents/tables";
 import { Duration, parseDuration } from "../duration";
+import { ColumnQuestion, FORM_CAPS, ShownColumn } from "../forms";
 import { type JsonSchema, NodeId } from "../schemas/common";
 import { type TableColumn, TableColumns, TableFieldName } from "../schemas/table";
 
@@ -61,6 +62,18 @@ export const CollectDates = z.strictObject({ field: TableFieldName });
 /** A sample the report was described from: its name only, never its contents (invariant 11). */
 export const CollectSample = z.strictObject({ filename: z.string().trim().min(1).max(255) });
 
+/**
+ * A report answered in a table on the link's page instead of sent as a file (owner, 2026-12-06):
+ * one row per record the step gives (`rows`, a template such as `{{item.items}}`), its `shown`
+ * columns to read and its `columns` to answer. What comes back is the report's rows.
+ */
+export const CollectTable = z.strictObject({
+  rows: z.string().trim().min(1).max(500),
+  shown: z.array(ShownColumn).max(FORM_CAPS.columns).default([]),
+  columns: z.array(ColumnQuestion).min(1).max(FORM_CAPS.columns),
+});
+export type CollectTable = z.infer<typeof CollectTable>;
+
 /** One report the step waits for. */
 export const CollectItem = z.strictObject({
   id: NodeId,
@@ -81,6 +94,8 @@ export const CollectItem = z.strictObject({
   /** A spreadsheet must have at least this many rows. */
   minRows: z.number().int().min(1).max(100_000).optional(),
   sample: CollectSample.optional(),
+  /** Answered in a filled-in table on the link's page; no file is asked for. */
+  table: CollectTable.optional(),
   /** When it is due, counted from when the step starts (the trigger: month end, say). */
   due: Duration,
   hours: z.enum(COLLECT_HOURS).default("business"),
@@ -392,7 +407,7 @@ export const COLLECT_FILE_QUESTION = "report";
 const PURPOSE_MAX = 500;
 
 export function requestPurpose(p: {
-  item: Pick<CollectItem, "name" | "describe" | "formats" | "columns">;
+  item: Pick<CollectItem, "name" | "describe" | "formats" | "columns" | "table">;
   period: ReportPeriod | null;
   send: number;
   problems?: readonly string[];
@@ -406,6 +421,11 @@ export function requestPurpose(p: {
       : p.send > 1
         ? `A reminder: we still need ${what}.`
         : `Please send us ${what}.`;
+  if (p.item.table) {
+    const ask = p.send > 1 ? `A reminder: we still need ${what}.` : `Please fill in ${what}.`;
+    const describe = p.item.describe ? ` ${p.item.describe}` : "";
+    return `${ask} Answer each row in the table on the page.${describe}`.slice(0, PURPOSE_MAX);
+  }
   const format = ` Send ${formatWords(p.item.formats)}`;
   const required = (p.item.columns ?? []).filter((c) => c.required);
   const cols =
