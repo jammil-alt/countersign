@@ -937,7 +937,9 @@ class Executor {
       const { passedOn: _held, ...rest } = result;
       return { ...rest, conclusion: verdict };
     }
-    return { ...result, conclusion: verdict };
+    // DECISION: a conclusion that changes nothing about how the run ended stays off its result;
+    // it is kept as the run's decision (and, for a failure, its diagnosis is already there).
+    return result;
   }
 
   /** The step model: a merged action's step, resolved, by the concrete step that runs it. */

@@ -81,6 +81,7 @@ async function factsOf(db: Db, run: RunInfo): Promise<RunFacts> {
 export function outcomeOf(
   req: Pick<ConclusionRequest, "status" | "reason" | "nodeId" | "diagnosis">,
   writes: RunFacts["writes"],
+  test = false,
 ): ConclusionVerdict {
   if (req.status !== "succeeded") {
     const where = req.nodeId ? ` at ${req.nodeId}` : "";
@@ -93,6 +94,18 @@ export function outcomeOf(
         0,
         4000,
       ),
+    };
+  }
+  // A test run never writes (invariant 8): its changes stay proposed, as they should.
+  if (test) {
+    const proposed = writes.filter((w) => w.status === "proposed").length;
+    return {
+      verdict: "passed",
+      reviewed: false,
+      note:
+        proposed > 0
+          ? `The test run succeeded; it would have made ${proposed} change${proposed === 1 ? "" : "s"} to the client's tools.`
+          : "The test run succeeded with no changes to the client's tools.",
     };
   }
   const missed = writes.filter((w) => (NOT_LANDED as readonly string[]).includes(w.status));
@@ -126,7 +139,7 @@ export function conclusionPort(
   return {
     async conclude(req) {
       const facts = await factsOf(db, run);
-      const outcome = outcomeOf(req, facts.writes);
+      const outcome = outcomeOf(req, facts.writes, run.mode !== "live");
       // A run with no step row has nothing to keep its conclusion on (it failed before any ran).
       const at = facts.lastStepRunId;
       if (!at) return outcome;
@@ -151,8 +164,13 @@ export function conclusionPort(
         agentId: run.agentId,
         agentVersionId: run.agentVersionId,
       };
-      // The content review: only on a result that passed the outcome check.
-      if (outcome.verdict === "passed" && conclusionReviewDue(settings, facts.liveRunsBefore)) {
+      // The content review: only on a live run's result that passed the outcome check.
+      // DECISION: a test run is never content-reviewed: hyper care is about live runs.
+      if (
+        outcome.verdict === "passed" &&
+        run.mode === "live" &&
+        conclusionReviewDue(settings, facts.liveRunsBefore)
+      ) {
         const verdict = await overseeStep(runtime, store, {
           ...(owner
             ? {
@@ -205,10 +223,14 @@ export function conclusionPort(
         // No usable decision: the outcome check stands, unrecorded twice.
         return outcome;
       }
+      // DECISION: only a flagged outcome is kept as a decision (with its item for us). A pass or
+      // a failure says nothing the run doesn't already show, and would fill the oversight list
+      // with a row for every run.
+      if (outcome.verdict !== "flagged") return outcome;
       await store.record(run.tenantId, {
         ...base,
-        cause: req.status === "succeeded" ? "checkpoint" : "failed",
-        action: outcome.verdict === "passed" ? "continue" : "stop",
+        cause: "checkpoint",
+        action: "stop",
         inputBefore: null,
         inputAfter: null,
         note: outcome.note,
@@ -219,19 +241,15 @@ export function conclusionPort(
         costUsd: "0",
         tokensIn: 0,
         tokensOut: 0,
-        ...(outcome.verdict === "flagged"
-          ? {
-              operatorItem: {
-                title: `Check this run's result: ${outcome.note}`.slice(0, 200),
-                payload: {
-                  runId: run.id,
-                  nodeId: CONCLUSION_NODE,
-                  conclusion: true,
-                  ...(run.mode === "test" ? { testRun: true } : {}),
-                },
-              },
-            }
-          : {}),
+        operatorItem: {
+          title: `Check this run's result: ${outcome.note}`.slice(0, 200),
+          payload: {
+            runId: run.id,
+            nodeId: CONCLUSION_NODE,
+            conclusion: true,
+            ...(run.mode === "test" ? { testRun: true } : {}),
+          },
+        },
       });
       return outcome;
     },

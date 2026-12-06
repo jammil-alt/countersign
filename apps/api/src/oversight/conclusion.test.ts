@@ -32,6 +32,12 @@ describe("the outcome check", () => {
     );
   });
 
+  it("passes a test run whose changes stay proposed, since a test run never writes", () => {
+    const o = outcomeOf({ status: "succeeded" }, [write("proposed")], true);
+    expect(o).toMatchObject({ verdict: "passed" });
+    expect(o.note).toContain("would have made 1 change");
+  });
+
   it("says where and why a run failed, with the supervisor's diagnosis", () => {
     expect(
       outcomeOf(

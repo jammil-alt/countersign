@@ -178,7 +178,7 @@ describe("the run's conclusion", () => {
     };
   }
 
-  it("is made once as the run ends, with every step's output, and kept on the result", async () => {
+  it("is made once as the run ends, with every step's output; a pass leaves the result as it was", async () => {
     const h = new Harness();
     h.handlers.lookup = () => ({ kind: "done", output: { total: "12.50" } });
     const c = conclusionPort(() => ({ verdict: "passed", reviewed: true, note: "Adds up." }));
@@ -192,7 +192,7 @@ describe("the run's conclusion", () => {
       one(),
       {},
     );
-    expect(result).toMatchObject({ status: "succeeded", conclusion: { verdict: "passed" } });
+    expect(result).toEqual({ status: "succeeded" });
     expect(c.asked).toEqual([
       expect.objectContaining({
         status: "succeeded",
