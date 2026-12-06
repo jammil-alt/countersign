@@ -81,6 +81,7 @@ import { reportHandled } from "../observability/report";
 import { connectionCredentials } from "../secrets";
 import { followCalling } from "./calling";
 import { markTwilioCredentialsLost, openTwilioCredentials } from "./lost-credentials";
+import { followWhatsAppSenders } from "./whatsapp-senders";
 
 type ConnectionRow = typeof connection.$inferSelect;
 type Secrets = Pick<Bindings, "ENCRYPTION_KEY" | "ENCRYPTION_KEY_PREVIOUS">;
@@ -965,6 +966,12 @@ export async function rollupFees(tx: Tx, tenantId: string, now: Date): Promise<v
 }
 
 /** The hourly pass: every client whose registration Twilio has, one withTenant each. */
+/** Whether the hourly pass has anything to follow for this client: texting, calling or WhatsApp. */
+const followed = (config: TwilioConfig): boolean =>
+  FOLLOWED.includes(registrationOf(config).stage) ||
+  Boolean(config.calling) ||
+  config.numbers.length > 0;
+
 export async function a2pCronTick(
   db: Db,
   deps: { env: Bindings; fetch: FetchLike; events?: EventTypeRegistry },
@@ -981,7 +988,7 @@ export async function a2pCronTick(
         const row = await twilioConnectionOf(tx, client.id);
         const config = row ? readTwilioConfig(row.config) : null;
         if (!row || !config || row.status !== "connected") return null;
-        if (!FOLLOWED.includes(registrationOf(config).stage) && !config.calling) return null;
+        if (!followed(config)) return null;
         return { row, result: await openTwilioCredentials(tx, deps, row, config) };
       });
       if (!opened) continue;
@@ -1002,7 +1009,8 @@ export async function a2pCronTick(
         if (!row || !config || row.status !== "connected") return;
         const texting = FOLLOWED.includes(registrationOf(config).stage);
         const calling = Boolean(config.calling);
-        if (!texting && !calling) return;
+        const whatsapp = config.numbers.length > 0;
+        if (!texting && !calling && !whatsapp) return;
         if (texting) {
           await pollRegistration(tx, deps.env, { row, config, auth, fetch: deps.fetch, now: at });
         }
@@ -1019,6 +1027,29 @@ export async function a2pCronTick(
               actorId: null,
               now: at,
             });
+          }
+        }
+        // §1.262: the WhatsApp senders, last, one list call; Twilio's refusal doesn't undo the rest.
+        if (whatsapp) {
+          const [fresh] = await tx.select().from(connection).where(eq(connection.id, row.id));
+          const now = fresh ? readTwilioConfig(fresh.config) : null;
+          if (fresh && now && now.numbers.length > 0) {
+            try {
+              await followWhatsAppSenders(tx, {
+                row: fresh,
+                config: now,
+                auth,
+                fetch: deps.fetch,
+                actorId: null,
+                now: at,
+              });
+            } catch (error) {
+              if (!(error instanceof TwilioError)) throw error;
+              reportHandled(`WhatsApp senders pass for client ${client.id} failed`, error, {
+                job: "whatsapp",
+                client: client.id,
+              });
+            }
           }
         }
         passes++;

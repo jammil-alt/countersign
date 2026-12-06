@@ -12,8 +12,9 @@ import type {
   EmailSetup,
   MessagingSetup,
   QuietHours,
+  TwilioNumber,
 } from "@countersign/core";
-import { formatAmount, numberFor } from "@countersign/core";
+import { formatAmount, numberFor, whatsappStatusOf } from "@countersign/core";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { isApiError } from "../../api/client";
@@ -350,6 +351,58 @@ function TwilioSetup({
 
 type Act = (call: () => Promise<{ setup: MessagingSetup }>) => Promise<void>;
 
+/** Twilio's sender statuses in plain words (§1.262). */
+const SENDER_WORDS: Record<string, string> = {
+  CREATING: "Twilio is creating the sender",
+  PENDING_VERIFICATION: "waiting for the phone number to be verified",
+  VERIFYING: "Meta is verifying the sender",
+  TWILIO_REVIEW: "Twilio is reviewing the sender",
+  DRAFT: "the sign-up isn't finished in Twilio",
+  STUBBED: "the sign-up isn't finished in Twilio",
+  OFFLINE: "Twilio shows the sender offline",
+  GONE: "Twilio no longer lists the sender",
+};
+
+/** A number's WhatsApp, in plain words: on, being set up, or off with Twilio's reasons. */
+function WhatsAppStatus({ n }: { n: TwilioNumber }) {
+  const state = whatsappStatusOf(n);
+  const s = n.whatsappSender;
+  const reasons = (s?.reasons ?? []).map((r) => r.message).filter((m) => m !== "");
+  const nameRejected = /reject|declin|denied/i.test(s?.displayNameStatus ?? "");
+  const detail = [
+    state === "setting_up" || state === "off" ? (SENDER_WORDS[s?.status ?? ""] ?? null) : null,
+    ...(state === "off" || state === "setting_up" ? reasons : []),
+    nameRejected ? "Meta turned down the display name" : null,
+    state === "on" && s?.quality ? `quality ${s.quality.toLowerCase()}` : null,
+    state === "on" && s?.limit ? `limit ${s.limit.toLowerCase()}` : null,
+  ].filter((x): x is string => x !== null);
+  return (
+    <>
+      {state === "on" ? (
+        <Badge tone="positive" testId={`ops-number-${n.phoneNumber}-whatsapp`}>
+          WhatsApp on
+        </Badge>
+      ) : state === "setting_up" ? (
+        <Badge tone="warning" testId={`ops-number-${n.phoneNumber}-whatsapp`}>
+          WhatsApp being set up
+        </Badge>
+      ) : state === "off" ? (
+        <Badge tone="risk" testId={`ops-number-${n.phoneNumber}-whatsapp`}>
+          WhatsApp off
+        </Badge>
+      ) : null}
+      {detail.length > 0 ? (
+        <span
+          className="text-sm text-ink-muted"
+          data-testid={`ops-number-${n.phoneNumber}-whatsapp-detail`}
+        >
+          {detail.join("; ")}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 function Numbers({
   clientId,
   setup,
@@ -405,6 +458,25 @@ function Numbers({
       {numbers.length === 0 ? (
         <p className="mb-4 text-ink-muted">No numbers yet. Find one below.</p>
       ) : (
+        <div className="mb-3 flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void act(() =>
+                api.call(apiRoutes.opsTwilioWhatsAppCheck, { params: { id: clientId } }),
+              )
+            }
+            data-testid="ops-whatsapp-check"
+          >
+            Check WhatsApp
+          </Button>
+          <span className="text-sm text-ink-muted">
+            Reads the client's WhatsApp senders from Twilio. We also check every hour.
+          </span>
+        </div>
+      )}
+      {numbers.length === 0 ? null : (
         <ul className="mb-4 flex flex-col gap-2">
           {numbers.map((n) => (
             <li
@@ -414,7 +486,7 @@ function Numbers({
             >
               <span className="figures text-ink">{n.phoneNumber}</span>
               <span className="flex flex-wrap items-center gap-2">
-                {n.whatsapp ? <Badge tone="positive">WhatsApp sender</Badge> : null}
+                <WhatsAppStatus n={n} />
                 {spare(n) ? (
                   <Badge tone="warning" testId={`ops-number-${n.phoneNumber}-spare`}>
                     Spare

@@ -49,6 +49,7 @@ import {
   unassignBeforeRelease,
 } from "../messaging/calling";
 import { messagingSettingsOf } from "../messaging/contacts";
+import { followWhatsAppSenders } from "../messaging/whatsapp-senders";
 import { cipherFor, connectionCredentials } from "../secrets";
 import { takeCalls } from "./calls-setup";
 import { newConnectionMatrix } from "./ops-connectors";
@@ -561,6 +562,24 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
       actorId: ctx.session.user.id,
       now: new Date(),
     });
+    return setupOf(ctx.c, ctx.tx, ctx.services.env, tenantId);
+  });
+
+  // §1.262: the operator asks Twilio now for the client's WhatsApp senders (the hourly pass does too).
+  mount(app, routes.opsTwilioWhatsAppCheck, async (ctx) => {
+    const tenantId = ctx.params.id;
+    ensureClient(ctx, tenantId);
+    const { row, config, auth } = await connected(ctx.tx, ctx.services.env, tenantId);
+    await twilio(() =>
+      followWhatsAppSenders(ctx.tx, {
+        row,
+        config,
+        auth,
+        fetch: fetchFor(ctx.services),
+        actorId: ctx.session.user.id,
+        now: new Date(),
+      }),
+    );
     return setupOf(ctx.c, ctx.tx, ctx.services.env, tenantId);
   });
 

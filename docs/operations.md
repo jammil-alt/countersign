@@ -1451,6 +1451,39 @@ from its chart of accounts, a person deciding what isn't sure, and every write s
    QuickBooks write as an approval. The chart, its notes and
    the rules are the back office's.
 
+### WhatsApp sender for a client (`docs/plan.md` §1.262)
+
+A client's WhatsApp messages go from one of its Twilio numbers once that number is a registered
+WhatsApp sender. We register it by hand in Twilio's console; Mezonas then reads the status and turns
+WhatsApp on by itself.
+
+**What the client must have ready**
+- A Facebook login that is an admin of the business's Meta Business Portfolio.
+- A display name that matches their brand, within Meta's naming rules.
+- About an hour: the sign-up is one sitting of about 60 minutes and doesn't save progress.
+- Meta business verification is recommended: an unverified business starts with lower messaging limits.
+
+**Our steps**
+1. The client has a Twilio number in Messaging (Setup → Numbers), and its texting is set up.
+2. In Twilio's console, switch to the client's subaccount, then Messaging → Senders → WhatsApp
+   senders → Self Sign-up. The client signs in to Meta; pick the client's Twilio number. Twilio
+   verifies its own SMS numbers' code by itself.
+3. In Mezonas, Messaging → Numbers → "Check WhatsApp". It also runs every hour. Each number shows
+   its WhatsApp state, and the operator and the client admin get a Desk item when it changes.
+4. If the number never shows a state (Twilio may not list a sender made by Self Sign-up in its
+   Senders API: unchecked), use "Registered for WhatsApp" on the number, as before, and tell the owner.
+
+**What each status means**
+- **WhatsApp on** (Twilio says ONLINE): the number sends WhatsApp. Quality and limit show beside it.
+- **WhatsApp being set up** (CREATING, PENDING_VERIFICATION, VERIFYING, TWILIO_REVIEW, DRAFT):
+  Twilio and Meta are still at it. OFFLINE just after sign-up is normal for a few minutes, and
+  raises nothing.
+- **WhatsApp off**: the sender was online and Twilio now says OFFLINE, or no longer lists it. We
+  switch WhatsApp off for the number, since sends would fail, and it comes back by itself when
+  Twilio says ONLINE. Twilio's reasons show beside it.
+- **Display name turned down**: Meta didn't approve the name; agree a new one with the client and send
+  it again in Twilio's console.
+
 ### Mezonas, our own client (the Marketing area, `docs/plan.md` §1.72)
 
 Mezonas is served as its own first client, so the Marketing pack measures `mezonas.com` exactly

@@ -8330,6 +8330,24 @@ answers by email. It is Sloan's email path (§1.150) with the owner as the other
 | Shown | Sloan's reach (portal Sloan page and the client's page in the back office) lists each owner's address. |
 | Checked | `apps/api/src/sloan-reach.test.ts` ("an area owner's own address"), `triggers.test.ts`. |
 
+### 1.262 WhatsApp sender setup, phase 1: read and follow Twilio's status (owner, 2026-12-06; no migration)
+
+The operator still registers the sender by hand in Twilio's console (Self Sign-up with the client's
+Meta business). Mezonas now reads the subaccount's senders from the Senders API v2, keeps each
+number's status, and turns `whatsapp` on and off with it, as US texting (§1.70) and calls (§1.160) are
+tracked. Facts and what is unchecked: connectors' `twilio/NOTES.md`, "WhatsApp senders (Senders API v2)".
+
+| Topic | Decision |
+|---|---|
+| Read | `listWhatsAppSenders` (connectors `twilio/senders.ts`): one list call, `Channel=whatsapp`, first page of 50. Senders are matched to the config's numbers by E.164. // DECISION: no fetch by sid and no paging. |
+| Kept | Optional `whatsappSender` on each `numbers[]` entry of the twilio connection's config: sid, status (Twilio's own word), display name and its status, quality, limit, reasons, `wasOnline`, `checkedAt`, `notified`. Optional, so no migration. |
+| Switch | ONLINE and ONLINE:UPDATING turn `whatsapp` on. A sender that was online and is now not online, or is gone from the list, turns it off (sends would fail). // DECISION: a sender never online (OFFLINE just after sign-up is normal) changes nothing and raises nothing; a number never found in the list keeps its hand-set switch, since console sign-ups may not appear in it. The manual switch stays. |
+| People | Inbox items as texting's `tell()`: subject type `whatsapp_sender`, subject the connection, one each for the operator and the client admin, closing the number's older open ones, once per state per number: "WhatsApp is ready on", "WhatsApp is off on" (with Twilio's reasons in plain words) and "Meta turned down the WhatsApp display name for". No SID in a title or payload. |
+| When | The hourly pass (`a2pCronTick`) after texting and calling, in the same `withTenant`, for each connected client with a number; a Twilio refusal is reported and doesn't undo the rest. The operator's "Check WhatsApp" (`POST /api/ops/clients/:id/messaging/whatsapp/check`) runs it now. A `connection_change` (`whatsapp_sender`, by system or operator, number and status, never a secret) is written only when a status or the switch moved. |
+| Screens | Back office: each number's WhatsApp in plain words (on, being set up, off with reasons) and "Check WhatsApp". // DECISION: no portal screen: the client's texting registration view lists no numbers, and the client admin is told by the inbox item. |
+| Checked | `apps/api/src/whatsapp-senders.test.ts`, `packages/connectors/src/twilio/senders.test.ts`, `Messaging.test.tsx`. Against a fake only: the real Senders API is unchecked. |
+| Later | Client self-serve sign-up (Meta Embedded Signup through Twilio's Tech Provider program, then Senders API create in the client's subaccount): `docs/open.md` §17. |
+
 ## 2. Package layering
 
 Arrows point to allowed dependencies. Each package's `package.json` lists only these, and

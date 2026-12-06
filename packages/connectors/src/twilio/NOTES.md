@@ -117,7 +117,7 @@ host for SMS (we assume the same as WhatsApp's).
 | Campaign status: `GET https://messaging.twilio.com/v1/Services/{MG}/Compliance/Usa2p` → `compliance[].campaign_status` (`PENDING`, `IN_PROGRESS`, `FAILED`, `VERIFIED`; the troubleshooting guide adds a rare `SUSPENDED`) | **Checked** 2026-11-08 ([Usa2p resource](https://www.twilio.com/docs/messaging/api/usapptoperson-resource), [troubleshooting campaigns](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc/troubleshooting-a2p-brands/troubleshooting-and-rectifying-a2p-campaigns-1)) |
 | Brands are registered in the subaccount (ISV model) and read with its credentials | **Checked**: "If the BrandRegistration belongs to a subaccount, use that subaccount's credentials, not the parent account's" ([BrandRegistrations resource](https://www.twilio.com/docs/messaging/api/brand-registration-resource)); a subaccount per customer with its own Messaging Service is Twilio's preferred ISV architecture #1 ([ISV onboarding overview](https://www.twilio.com/docs/messaging/compliance/a2p-10dlc/onboarding-isv)) |
 | Fees | See "A2P 10DLC by API (P-8)" below |
-| WhatsApp sender registration (self sign-up with the client's Meta business) happens in Twilio's console. The operator then marks the number as the client's WhatsApp sender here | UNCHECKED whether a Senders API could read its status. Not automated |
+| WhatsApp sender registration (self sign-up with the client's Meta business) happens in Twilio's console. The operator then marks the number as the client's WhatsApp sender here | Read by the Senders API v2 (§1.262, below): status, display name, quality and limit follow it, and the switch turns on and off with it. UNCHECKED whether a sender made by console Self Sign-up appears in that list, so the operator's manual switch stays as the fallback |
 
 ## A2P 10DLC by API (P-8, docs/plan.md §1.70)
 
@@ -204,6 +204,31 @@ Before the first client:
 6. Delete the mock campaign (`DELETE …/Usa2p/QE2c6890da8086d771620e9b13fadeba0b`); the brand expires by
    itself.
 7. Write what differed back into this file and the fake (`fake.ts`).
+
+## WhatsApp senders (Senders API v2) (§1.262)
+
+Read by `senders.ts` (`listWhatsAppSenders`) with the client's subaccount credentials, from Twilio's
+docs (2026-12) only: https://www.twilio.com/docs/whatsapp/api/senders and
+https://www.twilio.com/docs/whatsapp/isv/register-senders. Twilio's site wasn't reachable when this was
+written, so nothing here was run against Twilio. We only read; the operator registers the sender in
+Twilio's console.
+
+| Fact | State |
+|---|---|
+| Base `https://messaging.twilio.com/v2/Channels/Senders`, Basic auth with the client subaccount's SID and token | From docs |
+| List: `GET /v2/Channels/Senders?Channel=whatsapp&PageSize=50` (`Channel` is required) | From docs |
+| The list's key is `senders` (`data` is accepted too); `meta` carries the paging and is not followed (one page of 50) | UNCHECKED |
+| Fetch one: `GET /v2/Channels/Senders/{XE...}`, sid `^XE[0-9a-fA-F]{32}$` (not called; the list is enough) | From docs |
+| Fields read: `sid`, `status`, `sender_id` (`whatsapp:+E164`), `profile.name`, `pending_display_name`, `pending_display_name_status`, `properties.quality_rating`, `properties.messaging_limit`, `offline_reasons[]` (`code`, `message`, `more_info`). Parsed leniently; an unknown status stays a string; an entry that doesn't parse is skipped | From docs |
+| Status values: `CREATING`, `ONLINE`, `OFFLINE`, `PENDING_VERIFICATION`, `VERIFYING`, `ONLINE:UPDATING`, `TWILIO_REVIEW`, `DRAFT`, `STUBBED`. `ONLINE` and `ONLINE:UPDATING` count as online | From docs |
+| OFFLINE just after registration is normal for a few minutes, so going from never-online to OFFLINE raises nothing; only online to OFFLINE, or a sender that is gone, turns WhatsApp off and tells people | From docs; our reading |
+| The words for a rejected display name (`pending_display_name_status`) | UNCHECKED: any of "reject", "declin", "denied" reads as rejected |
+| Whether a sender made by console Self Sign-up appears in this list | UNCHECKED. A number never found there keeps its hand-set switch |
+| Senders API v1 is retired (2026-09-01); only v2 is used | From docs |
+
+Checklist (by hand, against a real subaccount, before relying on it): register one sender by Self
+Sign-up; press "Check WhatsApp"; confirm the number shows up with its status, and fix the list key and
+the rejected-name words here if they differ.
 
 ## What is not built
 

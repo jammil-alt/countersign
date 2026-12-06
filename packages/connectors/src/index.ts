@@ -119,6 +119,7 @@ export * from "./tenant-keys";
 export * from "./testkit/index";
 export * from "./twilio/calling";
 export * from "./twilio/index";
+export * from "./twilio/senders";
 // §1.100: people's sign-in codes through Twilio Verify.
 export * from "./twilio/verify";
 export * from "./upload/index";

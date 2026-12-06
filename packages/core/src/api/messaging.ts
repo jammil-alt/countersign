@@ -254,6 +254,28 @@ const OpsMessageList = z.object({ items: z.array(OpsContactMessage) });
 
 // ── Twilio setup ─────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * docs/plan.md §1.262: what Twilio's Senders API says about a number's WhatsApp sender, kept on
+ * the number. Absent for a number whose sender was marked by hand and never found in the list.
+ */
+export const WhatsAppSenderState = z.object({
+  /** XE… (the back office only). */
+  sid: z.string(),
+  /** Twilio's own word (ONLINE, OFFLINE, PENDING_VERIFICATION...): unknown ones are kept. */
+  status: z.string(),
+  displayName: z.string().nullable(),
+  displayNameStatus: z.string().nullable().optional(),
+  quality: z.string().nullable().optional(),
+  limit: z.string().nullable().optional(),
+  reasons: z.array(z.object({ code: z.string().nullable(), message: z.string() })).default([]),
+  /** True once Twilio has said online: an OFFLINE before that is normal and raises nothing. */
+  wasOnline: z.boolean().optional(),
+  checkedAt: z.string(),
+  /** The state the people were last told about (ready, off, name_rejected). */
+  notified: z.string().optional(),
+});
+export type WhatsAppSenderState = z.infer<typeof WhatsAppSenderState>;
+
 export const TwilioNumber = z.object({
   sid: z.string(),
   phoneNumber: E164,
@@ -261,6 +283,8 @@ export const TwilioNumber = z.object({
   capabilities: z.object({ sms: z.boolean(), mms: z.boolean(), voice: z.boolean() }),
   /** Registered as the client's WhatsApp sender (Twilio's self sign-up, done by the operator). */
   whatsapp: z.boolean(),
+  /** §1.262: the sender's status as Twilio's Senders API gave it (optional: older configs). */
+  whatsappSender: WhatsAppSenderState.optional(),
   purchasedAt: z.string(),
   /**
    * docs/plan.md §1.160: the client agent whose own line this number is (it sends and answers
@@ -270,6 +294,19 @@ export const TwilioNumber = z.object({
   agentId: Id.nullable().optional(),
 });
 export type TwilioNumber = z.infer<typeof TwilioNumber>;
+
+/**
+ * How a number's WhatsApp reads on a screen: on; being set up (a sender Twilio and Meta are still
+ * at); off (it was on and Twilio took it offline, or the sender is gone); or none.
+ */
+export function whatsappStatusOf(
+  n: Pick<TwilioNumber, "whatsapp" | "whatsappSender">,
+): "on" | "setting_up" | "off" | "none" {
+  if (n.whatsapp) return "on";
+  const s = n.whatsappSender;
+  if (!s) return "none";
+  return s.wasOnline || s.status === "GONE" ? "off" : "setting_up";
+}
 
 /** What a number may carry, as a channel kind asks it. */
 export type NumberUse = "sms" | "whatsapp" | "voice";
@@ -652,6 +689,15 @@ export const messagingRoutes = {
     auth: "session",
     roles: OPS,
     summary: "Ask Twilio for the calls registration's review, and add numbers bought since",
+    params: ClientParams,
+    response: SetupResponse,
+  }),
+  opsTwilioWhatsAppCheck: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/messaging/whatsapp/check",
+    auth: "session",
+    roles: OPS,
+    summary: "Ask Twilio for the client's WhatsApp senders and update each number's status",
     params: ClientParams,
     response: SetupResponse,
   }),

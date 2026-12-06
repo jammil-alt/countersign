@@ -10,6 +10,7 @@ import { fromBase64, fromUtf8 } from "../runtime";
 import { TWILIO_TRUSTHUB_API } from "./a2p";
 import { TWILIO_API, TWILIO_MESSAGING_API, twilioSignature } from "./api";
 import { fakeA2p } from "./fake-a2p";
+import { TWILIO_SENDERS_API } from "./senders";
 
 export interface FakeTwilioRequest {
   url: string;
@@ -155,6 +156,8 @@ export function fakeTwilio(opts: { now?: () => Date } = {}) {
   const campaigns = new Map<string, string>();
   // P-8: Trust Hub, brands, Messaging Services and campaigns by API (docs/plan.md §1.70).
   const a2p = fakeA2p(next);
+  // §1.262: WhatsApp senders (Senders API v2), by sid.
+  const senders = new Map<string, { account: string; body: Record<string, unknown> }>();
   const requests: FakeTwilioRequest[] = [];
   const forSale = ["+15125550101", "+15125550102", "+17375550103"];
 
@@ -235,6 +238,24 @@ export function fakeTwilio(opts: { now?: () => Date } = {}) {
             p.split("=").map((s) => decodeURIComponent(s.replace(/\+/g, " "))) as [string, string],
         ),
     );
+
+    // §1.262: the Senders API v2 (a list for a channel, and one sender).
+    if (url.startsWith(TWILIO_SENDERS_API)) {
+      const one = u.pathname.match(/\/Senders\/(XE[0-9a-fA-F]{32})$/);
+      if (method !== "GET") return json(405, { code: 20004, message: "method not allowed" });
+      const mine = [...senders.values()].filter((x) => x.account === caller).map((x) => x.body);
+      if (one) {
+        const found = mine.find((b) => b.sid === one[1]);
+        return found ? json(200, found) : json(404, { code: 20404, message: "not found" });
+      }
+      if (query.Channel !== "whatsapp") {
+        return json(400, { code: 20001, message: "Channel is required" });
+      }
+      return json(200, {
+        senders: mine,
+        meta: { page: 0, page_size: 50, key: "senders", url: url },
+      });
+    }
 
     // P-8: Trust Hub and the A2P resources answer first; anything else falls through.
     if (url.startsWith(TWILIO_TRUSTHUB_API)) {
@@ -582,6 +603,42 @@ export function fakeTwilio(opts: { now?: () => Date } = {}) {
     },
     // P-8: the A2P resources by API (docs/plan.md §1.70).
     a2p,
+    /**
+     * §1.262: a WhatsApp sender in `account` for `phoneNumber`; a second call with the same number
+     * changes it (status, reasons, display name status). Returns its XE… sid.
+     */
+    setWhatsAppSender(input: {
+      account: string;
+      phoneNumber: string;
+      status: string;
+      name?: string;
+      pendingDisplayNameStatus?: string;
+      reasons?: { code: string; message: string }[];
+    }): string {
+      const id = `whatsapp:${input.phoneNumber}`;
+      const have = [...senders.values()].find(
+        (x) => x.account === input.account && x.body.sender_id === id,
+      );
+      const sid = (have?.body.sid as string | undefined) ?? `XE${hex32(next())}`;
+      senders.set(sid, {
+        account: input.account,
+        body: {
+          sid,
+          status: input.status,
+          sender_id: id,
+          profile: { name: input.name ?? "Acme" },
+          pending_display_name: input.pendingDisplayNameStatus ? "New Acme" : null,
+          pending_display_name_status: input.pendingDisplayNameStatus ?? null,
+          properties: { quality_rating: "GREEN", messaging_limit: "TIER_1K" },
+          offline_reasons: input.reasons ?? [],
+        },
+      });
+      return sid;
+    },
+    /** §1.262: the sender is gone from the list. */
+    removeWhatsAppSender(sid: string) {
+      senders.delete(sid);
+    },
     /** A brand's status, with Twilio's reasons when it failed. */
     setBrandResult(sid: string, status: string, errors: unknown[] = []) {
       brands.set(sid, status);
