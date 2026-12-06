@@ -759,6 +759,9 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
   dead-grant codes from a live call [check].
 - The process interview (§1.217): sending the link from Mezonas, filing answers into an intake,
   six languages, the reuse check's judge on interviews [code].
+- A cap on any tool result's size in the agent runtime, kept out of #1072 because desktop file
+  reads (to 1M characters) and `web.fetch` (to 40K) need their whole result; one that keeps
+  those working, for tools like Sloan's that return more than an answer needs [code].
 
 ## 13. Performance and code health (`docs/audit-plan.md`)
 
@@ -881,6 +884,12 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Sloan's chat at `low` effort** (2026-12-06, #1072): its thinking is billed as output, about
+  40% of a turn's cost; check it against Sloan's test cases first.
+- **Sloan reads the last ~10 messages and the conversation's summary** (2026-12-06, #1072), not
+  50 messages each turn.
+- **A monthly cap for Sloan per client, with a plain "paused until next month" reply**
+  (2026-12-06, #1072): Sloan sets no `maxMonthlyCostUsd`; at a cap today it only files a review.
 - **Rate-limit the form page's routes per address** (2026-12-06, #1068): a short link's code is
   50 random bits, so guessing is hopeless, but a limit would make someone trying cheaper to notice.
 - **Voice per cell and a spreadsheet layout on the filled-in table** (2026-12-06, #1065): answer

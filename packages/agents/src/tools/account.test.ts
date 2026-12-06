@@ -151,6 +151,64 @@ describe("the account tools", () => {
     await expect(tool.run({}, { ...ctx, account: undefined })).rejects.toThrow(/not available/);
   });
 
+  // Staging, 2026-12-02 (R-eddf35): three runs' full step data, resent with every later call,
+  // ran Sloan over its cap. The timeline comes without it; one step's data when asked for.
+  it("read a run's timeline without its steps' data, unless one step is asked for", async () => {
+    const step = (number: string) => ({
+      id: `step-${number}`,
+      number,
+      label: `Step ${number}`,
+      status: "succeeded",
+      summary: "Done",
+      sources: [],
+      startedAt: null,
+      finishedAt: null,
+      input: { documentId: "d" },
+      output: { lines: Array.from({ length: 40 }, () => "x".repeat(200)) },
+    });
+    const view = {
+      run: { id: "44444444-4444-4444-8444-444444444444" },
+      steps: [step("1"), step("2 A1")],
+      approvals: [],
+      actions: [
+        {
+          id: "a1",
+          tool: "qbo.bill.create",
+          description: "Create the bill",
+          status: "executed",
+          executedAt: null,
+          before: { big: "x".repeat(2000) },
+          input: { big: "x".repeat(2000) },
+        },
+      ],
+    };
+    const port = { run: async () => view } as unknown as AccountPort;
+    const tool = ACCOUNT_TOOLS.find((t) => t.spec.id === "account.run");
+    if (!tool) throw new Error("no account.run");
+    const ctx = {
+      tenantId: "t",
+      agentId: "a",
+      agentVersionId: "v",
+      runId: "r",
+      stepRunId: "s",
+      stepId: "answer",
+      mode: "live",
+      platform: {} as PlatformStore,
+      account: port,
+    } as ToolInvocation;
+    const brief = (await tool.run(tool.input.parse({ runId: view.run.id }), ctx)) as typeof view;
+    expect(brief.steps.map((s) => s.label)).toEqual(["Step 1", "Step 2 A1"]);
+    expect(brief.steps.some((s) => s.input !== undefined || s.output !== undefined)).toBe(false);
+    expect(brief.actions[0]?.before).toBeUndefined();
+    expect(brief.actions[0]?.description).toBe("Create the bill");
+    const one = (await tool.run(
+      tool.input.parse({ runId: view.run.id, step: "2 A1" }),
+      ctx,
+    )) as typeof view;
+    expect(one.steps[0]?.output).toBeUndefined();
+    expect(one.steps[1]?.output).toEqual(view.steps[1]?.output);
+  });
+
   // S2.2 (overnight fixes): 22 change cards resent with every model call cost one question more
   // than Sloan's cap. The list is brief; one item's detail is account.explain_wait's.
   it("list what waits briefly: no change card, payload or lines", async () => {
