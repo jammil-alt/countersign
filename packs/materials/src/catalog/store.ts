@@ -68,7 +68,20 @@ export async function loadLine(
   return { ...line, abbreviations: typeof abbreviations === "object" ? abbreviations : {} };
 }
 
-/** The item an id names now: itself, or the item it was merged into (followed to the end). */
+/**
+ * A master item a person retired (owner, 2026-12-02): marked in `ext.retired`, never deleted. It is
+ * out of search, matching and reports; its price history stays, not shown.
+ */
+export const isRetired = (row: { ext: unknown }) =>
+  Boolean((row.ext as { retired?: unknown } | null)?.retired);
+
+/** A filter for live master items that leaves the retired ones out (next to `merged_into_id`). */
+export const notRetired = () => sql`not (coalesce(${catalogItem.ext}, '{}'::jsonb) ? 'retired')`;
+
+/**
+ * The item an id names now: itself, or the item it was merged into (followed to the end); null
+ * when that item was retired.
+ */
 export async function liveItem(
   tx: Tx,
   tenantId: string,
@@ -82,7 +95,7 @@ export async function liveItem(
       .where(and(eq(catalogItem.id, current), eq(catalogItem.tenantId, tenantId)))
       .limit(1);
     if (!row) return null;
-    if (!row.mergedIntoId) return row;
+    if (!row.mergedIntoId) return isRetired(row) ? null : row;
     current = row.mergedIntoId;
   }
   return null;
@@ -258,6 +271,7 @@ export async function findCandidates(
     eq(catalogItem.tenantId, tenantId),
     eq(catalogItem.category, parsed.category),
     isNull(catalogItem.mergedIntoId),
+    notRetired(),
   ) as SQL;
   const stated = statedKeys(parsed.category, parsed.attributes);
   const byKeys =
@@ -329,6 +343,8 @@ export async function createItem(
         eq(catalogItem.tenantId, tenantId),
         eq(catalogItem.keySignature, signature ?? ""),
         isNull(catalogItem.mergedIntoId),
+        notRetired(),
+        notRetired(),
       ),
     )
     .limit(1);
@@ -447,7 +463,11 @@ export interface SearchInput {
 
 /** Live catalog items, closest names first when there is a query. */
 export async function searchCatalog(tx: Tx, tenantId: string, input: SearchInput) {
-  const filters = [eq(catalogItem.tenantId, tenantId), isNull(catalogItem.mergedIntoId)];
+  const filters = [
+    eq(catalogItem.tenantId, tenantId),
+    isNull(catalogItem.mergedIntoId),
+    notRetired(),
+  ];
   if (input.category) filters.push(eq(catalogItem.category, input.category));
   const limit = Math.min(Math.max(input.limit ?? 20, 1), 100);
   if (!input.query?.trim()) {

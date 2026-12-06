@@ -1,0 +1,136 @@
+{
+  "agentId": "01a231e6-6d63-7bd7-87ec-54d05f1851d3",
+  "slug": "nightly-bill-catch-up-2",
+  "name": "Nightly bill catch-up",
+  "versionId": "01a23518-620a-7b82-a26d-1af04d7b1272",
+  "version": 7,
+  "bundleHash": "1cb72d4025e2e4d514b41ccf080e9d59d06eccad57ad848b7e89e41935e43c08",
+  "bundle": {
+    "people": [],
+    "workflows": [
+      {
+        "name": "Catch up on the night's bills",
+        "slug": "catch-up-bills",
+        "enabled": true,
+        "workflow": {
+          "steps": [
+            {
+              "id": "f5bbfe0a-4846-42e4-816a-b82f33ccb741",
+              "kind": "do",
+              "name": "List the bills not yet recorded",
+              "uses": { "type": "action", "action": "materials.backfill-from-bills" },
+              "input": {
+                "from": "2026-11-02",
+                "limit": 500,
+                "listOnly": true,
+                "newMasterItems": "list"
+              },
+              "doneBy": "rules",
+              "purpose": "Lists the synced bills with a line not recorded yet, each with its vendor and attached invoices. It records nothing.",
+              "translation": {
+                "fields": [
+                  {
+                    "from": { "input": "from" },
+                    "name": "from",
+                    "schema": { "type": "string", "format": "date" }
+                  },
+                  {
+                    "from": { "today": true },
+                    "name": "to",
+                    "schema": { "type": "string", "format": "date" }
+                  },
+                  {
+                    "from": { "input": "limit" },
+                    "name": "limit",
+                    "schema": { "type": "integer" }
+                  },
+                  {
+                    "from": { "input": "listOnly" },
+                    "name": "listOnly",
+                    "schema": { "type": "boolean" }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "each-bill",
+              "kind": "for_each",
+              "name": "Hand each bill to the analyst",
+              "over": "{{steps.f5bbfe0a-4846-42e4-816a-b82f33ccb741.output.unrecordedBills}}",
+              "steps": [
+                {
+                  "id": "to-analyst",
+                  "to": { "step": "take-request", "agent": "invoice-price-review" },
+                  "kind": "handoff",
+                  "name": "Hand the bill to the item pricing analyst",
+                  "input": {
+                    "vendorId": "{{item.vendorId}}",
+                    "documentId": "{{item.documentIds.0}}",
+                    "transactionId": "{{item.transactionId}}"
+                  },
+                  "purpose": "Hands the bill, its vendor and its attached invoice (when it has one) to the analyst, which records its items and prices. We don't wait."
+                }
+              ],
+              "purpose": "Hands every bill not yet recorded to the Item pricing analyst, one run per bill.",
+              "concurrency": 1
+            },
+            {
+              "id": "bac601c5-8714-4901-86af-2ff0800f20d1",
+              "kind": "end",
+              "name": "Report the night's catch-up",
+              "status": "succeeded",
+              "outputs": ["out-handed"],
+              "purpose": "Tells the client's admin how many bills went to the analyst."
+            }
+          ],
+          "outputs": [
+            {
+              "id": "out-handed",
+              "kind": "report",
+              "name": "Bills handed to the analyst",
+              "about": "The night's bills not yet recorded, handed to the Item pricing analyst",
+              "fields": [],
+              "report": {
+                "to": ["client_admin"],
+                "channel": "inbox",
+                "message": "Tonight's catch-up handed {{steps.each-bill.output.count}} bill(s) not yet recorded to the item pricing analyst.",
+                "sources": ["{{steps.f5bbfe0a-4846-42e4-816a-b82f33ccb741.output.sources}}"]
+              }
+            }
+          ],
+          "triggers": [
+            {
+              "id": "df46cc49-5ab5-4b2a-8365-086b76bffd0e",
+              "on": { "cron": "0 2 * * *", "type": "schedule" }
+            },
+            {
+              "id": "trg-run-now",
+              "on": { "type": "manual", "input": { "type": "object", "properties": {} } }
+            }
+          ],
+          "schemaVersion": 5
+        }
+      }
+    ],
+    "definition": {
+      "area": "purchasing",
+      "kind": "functional",
+      "model": { "id": "claude-sonnet-4-5", "maxTokens": 4096 },
+      "memory": { "enabled": false },
+      "skills": [],
+      "budgets": { "maxSteps": 12, "maxCostUsd": "0.50" },
+      "identity": {
+        "name": "Nightly catch-up",
+        "role": "Finds the accounting system's bills not yet recorded every night and hands each to the item pricing analyst",
+        "mission": "Every bill line is recorded once against its master item, so the price history is complete; nothing is matched by wording."
+      },
+      "oversight": { "review": "checkpoints", "maxPerRun": 3, "maxCostUsd": "0.25" },
+      "canCommand": [],
+      "extraTools": ["materials.backfill-from-bills"],
+      "permissions": { "mode": "suggest_only" },
+      "instructions": "Every night, list the bills in the accounting system with lines not yet recorded, each with the invoices attached to it, and hand each bill to the item pricing analyst without waiting. Record nothing and add no items yourself.",
+      "schemaVersion": 2
+    },
+    "schemaVersion": 1
+  }
+}

@@ -4,7 +4,7 @@
 
 import { createLlmClient, FakeModel, type LlmRequest } from "@countersign/llm";
 import { describe, expect, it } from "vitest";
-import { parseLine } from "./keys";
+import { keySignature, parseLine } from "./keys";
 import { adjudicate, modelParse } from "./model";
 
 /** How many times `tag` closes in `text`. */
@@ -67,5 +67,42 @@ describe("materials matching prompts", () => {
     expect(closes(sent, "candidates")).toBe(1);
     // The candidate is still JSON the model can read back, with its id.
     expect(sent).toContain('"id":"item-1"');
+  });
+});
+
+// AP tests, 2026-12-02 (run 59e124e8): "Wiping stain, Espresso" was answered as the Early American
+// item, the model's reading having left the colour out. A stain's colour is now its own key.
+describe("modelParse of a finish", () => {
+  it("asks for a stain's colour, so two colours of one line stay two items", async () => {
+    const reading = (product: string) => ({
+      toolUse: {
+        name: "record_attributes",
+        input: {
+          category: "finishes",
+          attributes: [
+            { name: "kind", value: "stain" },
+            { name: "type", value: "wiping" },
+            { name: "brand", value: "keystone" },
+            { name: "colour", value: product },
+          ],
+        },
+      },
+    });
+    const model = new FakeModel([reading("early american"), reading("espresso")]);
+    const llm = createLlmClient({ transport: model });
+    const a = await modelParse(llm, {
+      raw: "Wiping stain, Early American, 1 gal (Keystone)",
+      normalized: "WIPING STAIN EARLY AMERICAN 1GALLON KEYSTONE",
+    });
+    const b = await modelParse(llm, {
+      raw: "Wiping stain, Espresso, 1 gal (Keystone)",
+      normalized: "WIPING STAIN ESPRESSO 1GALLON KEYSTONE",
+    });
+    const system = JSON.stringify(model.requests[0]?.system ?? "");
+    expect(system).toContain("colour or shade");
+    expect(a.attributes.colour).toBe("early_american");
+    expect(b.attributes.colour).toBe("espresso");
+    expect(a.complete && b.complete).toBe(true);
+    expect(keySignature(a.category, a.attributes)).not.toBe(keySignature(b.category, b.attributes));
   });
 });

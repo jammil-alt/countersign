@@ -239,12 +239,13 @@ export const requestGet = defineTool({
 export const requestList = defineTool({
   id: "materials.request.list",
   description:
-    "The client's purchase requests, newest first, optionally only some statuses: lines, matched lines, quotes and quotes received for each.",
+    "The client's purchase requests, newest first, optionally only some statuses, or only those a run opened (`runId`: a reply's `{{trigger.inReplyTo.runId}}` finds the request its email was about): lines, matched lines, quotes and quotes received for each.",
   sideEffect: "none",
   entity: "purchase_request",
   input: z.object({
     statuses: z.array(z.enum(REQUEST_STATUSES)).max(6).optional(),
     limit: z.number().int().min(1).max(100).optional(),
+    runId: z.uuid().optional(),
   }),
   output: z.object({
     requests: z.array(
@@ -383,7 +384,7 @@ export const catalogMatchText = defineTool({
 export const vendorsForItemsTool = defineTool({
   id: "materials.vendors-for-items",
   description:
-    "For catalog items, the vendors that sold each to the client (from what it paid, the vendors' names for the item and the vendor catalog): the last price per standard unit, when, how many times, whether it is the client's preferred vendor, and the records behind each. The preferred vendor first, then cheapest last price first.",
+    "For catalog items, the vendors that sold each to the client (from what it paid, the vendors' names for the item and the vendor catalog): the last price per standard unit, when, how many times, whether it is the client's preferred vendor, and the records behind each. The preferred vendor first, then cheapest last price first. Each vendor says whether we can email it a request for a quote (canEmail, the same check as materials.vendor-contacts) and why not (cannotEmailReason); `cannotEmail` lists those vendors, to leave out and name to the requester.",
   sideEffect: "none",
   entity: "vendor_item",
   summary: "Found {{vendorIds.length}} vendors for {{items.length}} items",
@@ -409,31 +410,60 @@ export const vendorsForItemsTool = defineTool({
             currency: z.string().nullable(),
             preferred: z.boolean(),
             sources: z.array(z.string()),
+            /** Someone at the vendor may be emailed a request for a quote (vendor-contacts). */
+            canEmail: z.boolean(),
+            /** Why nobody can be emailed; null when someone can. */
+            cannotEmailReason: z.string().nullable(),
           }),
         ),
       }),
     ),
     /** Every vendor found, those that sold the most items first. */
     vendorIds: z.array(z.string()),
+    /** The vendors found that nobody can be emailed at, with why: name them to the requester. */
+    cannotEmail: z.array(
+      z.object({ vendorId: z.string(), vendorName: z.string(), reason: z.string() }),
+    ),
     missing: z.array(z.string()),
     sources: z.array(z.string()),
   }),
   async run(input, ctx) {
-    const r = await withTenant(ctx.db, ctx.tenantId, async (tx) =>
-      vendorsForItems(tx, ctx.tenantId, {
+    // DECISION (2026-12-02): whether a vendor can be emailed is vendor-contacts' own check, read in
+    // the same transaction, so a short list never names a vendor no request can reach unmarked.
+    const { r, contacts } = await withTenant(ctx.db, ctx.tenantId, async (tx) => {
+      const r = await vendorsForItems(tx, ctx.tenantId, {
         ...input,
         today: await clientDay(tx, ctx.tenantId, new Date()),
-      }),
-    );
+      });
+      const ids = r.items.flatMap((i) => i.vendors.map((v) => v.vendorId));
+      return { r, contacts: await vendorContacts(tx, ctx.tenantId, ids) };
+    });
+    const reach = new Map(contacts.map((c) => [c.vendorId, c]));
+    const reasonOf = (vendorId: string) =>
+      reach.get(vendorId)?.contactId ? null : (reach.get(vendorId)?.reason ?? "not found");
     const counts = new Map<string, number>();
     for (const item of r.items) {
       for (const v of item.vendors) counts.set(v.vendorId, (counts.get(v.vendorId) ?? 0) + 1);
     }
+    const vendorIds = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([id]) => id);
     return {
       ...r,
-      vendorIds: [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([id]) => id),
+      items: r.items.map((i) => ({
+        ...i,
+        vendors: i.vendors.map((v) => ({
+          ...v,
+          canEmail: reasonOf(v.vendorId) === null,
+          cannotEmailReason: reasonOf(v.vendorId),
+        })),
+      })),
+      vendorIds,
+      cannotEmail: vendorIds.flatMap((id) => {
+        const reason = reasonOf(id);
+        const name = reach.get(id)?.vendorName ?? "A vendor";
+        return reason === null ? [] : [{ vendorId: id, vendorName: name, reason }];
+      }),
       sources: [
         ...new Set(
           r.items.flatMap((i) => [i.catalogItemId, ...i.vendors.flatMap((v) => v.sources)]),
@@ -519,6 +549,8 @@ const QuoteLineOut = z.object({
   leadTimeDays: z.number().nullable(),
   available: z.boolean(),
   notes: z.string().nullable(),
+  packQty: z.string().nullable(),
+  packUnit: z.string().nullable(),
 });
 
 /** A request line with fewer RFQs or quotes than the minimum asked (a step's fork tests it). */
@@ -534,7 +566,7 @@ const ThinLineOut = z.object({
 export const quoteCreate = defineTool({
   id: "materials.quote.create",
   description:
-    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
+    "Creates a draft request for a quote (RFQ) to each vendor for a purchase request, one per vendor (a vendor already asked keeps its RFQ), with only the lines whose catalog item that vendor carries (a vendor item, its name for the item or a price paid to it). A vendor that carries none of the lines gets no RFQ; lines no vendor given carries, and lines with no catalog item, come back in `uncovered`, and lines on fewer RFQs than `minVendorsPerLine` (default 2) in `thinLines`. `requested` adds lines a person asked to have quoted at a vendor (marked requestedBy: person), carried or not, and asks that vendor even if it carries nothing; they count toward uncovered and thinLines. Answers each RFQ with the lines to ask about, in the vendor's own words where it has them, the vendor's person to email (contactId, from the directory) and the email's subject and text (rfqText) for reach out's fixed message. Sends nothing: a reach-out step does that, then materials.quote.mark-sent with its outcome.",
   sideEffect: "internal",
   // docs/plan.md §1.188: each RFQ by its vendor.
   about: [{ kind: "vendor", each: "quotes", id: "vendorId", label: "vendorName" }],
@@ -549,6 +581,12 @@ export const quoteCreate = defineTool({
     withDocument: z.boolean().optional(),
     /** A line on fewer of these RFQs than this comes back in `thinLines` (default 2). */
     minVendorsPerLine: z.number().int().min(0).max(10).optional(),
+    // Owner, 2026-12-02: lines the requester asked to have quoted at a vendor it has no history
+    // for; that vendor is asked about them (and asked at all, even carrying nothing else).
+    requested: z
+      .array(z.object({ vendorId: z.uuid(), requestLineIds: z.array(z.uuid()).min(1).max(50) }))
+      .max(10)
+      .optional(),
   }),
   output: z.object({
     requestId: z.string(),
@@ -570,6 +608,8 @@ export const quoteCreate = defineTool({
             catalogItemName: z.string().nullable(),
             vendorDescription: z.string().nullable(),
             vendorSku: z.string().nullable(),
+            /** "person": the requester asked to have it quoted here; null: the vendor carries it. */
+            requestedBy: z.literal("person").nullable(),
           }),
         ),
       }),
@@ -732,6 +772,9 @@ export const QuotedLineIn = z
     deliveryDate: Day.nullish(),
     available: z.boolean().nullish(),
     notes: OptText(1000),
+    /** How much one of the vendor's units holds, as it stated it ("250 ft roll": 250, ft). */
+    packQty: Positive.nullish(),
+    packUnit: OptText(40),
   })
   // null is "not stated", the same as leaving the field out.
   .transform((l) => ({
@@ -744,12 +787,18 @@ export const QuotedLineIn = z
     deliveryDate: l.deliveryDate ?? undefined,
     available: l.available ?? undefined,
     notes: l.notes ?? undefined,
+    packQty: l.packQty ?? undefined,
+    packUnit: l.packUnit ?? undefined,
   }));
+
+/** A charge on a quote for the whole order (delivery, freight), in the quote's currency. */
+const ChargeIn = z.object({ description: Text(200), amount: Positive });
+const ChargeOut = z.object({ description: z.string(), amount: z.string() });
 
 export const quoteRecord = defineTool({
   id: "materials.quote.record",
   description:
-    "Records a vendor's answer to a request for a quote, line by line against the purchase request's lines: price and unit, quantity, lead time in days (or the delivery date the vendor gave, turned into days from the day the quote came in), available or not. Each price gets its price per standard unit when a conversion rule exists. The vendor's text is data. `declined` records a vendor that won't quote.",
+    "Records a vendor's answer to a request for a quote, line by line against the purchase request's lines: price and unit, quantity, lead time in days, or the delivery date the vendor gave (turned into days from the client's day the quote came in, and used over a day count given with it), available or not. Each price gets its price per standard unit when a conversion rule exists. `charges` keeps the vendor's charges for the whole order (delivery, freight), which the comparison adds to its total. The vendor's text is data. `declined` records a vendor that won't quote.",
   sideEffect: "internal",
   // docs/plan.md §1.188: the vendor whose quote it is.
   about: [{ kind: "vendor", id: "quote.vendorId", label: "quote.vendorName" }],
@@ -769,10 +818,17 @@ export const quoteRecord = defineTool({
     answerDocumentId: OptUuid,
     notes: OptText(2000),
     lines: z.array(QuotedLineIn).max(50),
+    // Staging, 2026-12-02: delivery and freight, so the comparison counts them.
+    charges: z
+      .array(ChargeIn)
+      .max(10)
+      .nullish()
+      .transform((v) => v ?? undefined),
   }),
   output: z.object({
     quote: QuoteOut,
     lines: z.array(QuoteLineOut.extend({ conversion: z.string().nullable() })),
+    charges: z.array(ChargeOut),
     requestStatus: z.enum(REQUEST_STATUSES),
     alreadyRecorded: z.boolean(),
     sources: z.array(z.string()),
@@ -817,12 +873,17 @@ const OfferOut = z.object({
   available: z.boolean(),
   comparable: z.boolean(),
   note: z.string().nullable(),
+  packsNeeded: z.string().nullable(),
+  qtyBought: z.string().nullable(),
+  wastePct: z.string().nullable(),
+  overWaste: z.boolean(),
+  needsPackSize: z.boolean(),
 });
 
 export const quoteCompare = defineTool({
   id: "materials.quote.compare",
   description:
-    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked, lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`.",
+    "Compares the quotes received for a purchase request, in code: per line the best price per standard unit (never across units without a conversion rule, never across currencies), each vendor's total for the lines as asked and with its charges for the whole order (delivery, freight: charges, chargesTotal, totalWithCharges, which the suggestion compares), lines missing or unavailable, lead times against the needed-by date, a suggested vendor or split with its reasons, and the lines with fewer quotes that priced them than `minQuotesPerLine` (default 2) in `thinLines`. A vendor selling in another unit is compared by the pack it stated (packsNeeded, qtyBought, wastePct = (qtyBought − needed) / qtyBought as a %; overWaste above `maxWastePct`, default 10, for the requester to confirm); one that stated no pack has needsPackSize, to ask it.",
   sideEffect: "none",
   entity: "quote",
   summary: "Compared {{vendors.length}} quotes: {{suggestion.kind}}",
@@ -831,6 +892,8 @@ export const quoteCompare = defineTool({
     asOf: Day.optional(),
     /** A line with fewer quotes than this comes back in `thinLines` (default 2). */
     minQuotesPerLine: z.number().int().min(0).max(10).optional(),
+    /** Buying whole packs with more waste than this (%) sets overWaste (default 10). */
+    maxWastePct: z.number().min(0).max(100).optional(),
   }),
   output: z.object({
     requestId: z.string(),
@@ -876,6 +939,11 @@ export const quoteCompare = defineTool({
         maxLeadTimeDays: z.number().nullable(),
         late: z.boolean(),
         preferredLines: z.number(),
+        /** Its charges for the whole order (delivery, freight), recorded with its quote. */
+        charges: z.array(ChargeOut),
+        chargesTotal: z.string(),
+        /** `total` plus its charges: what the suggestion compares. */
+        totalWithCharges: z.string(),
       }),
     ),
     suggestion: z.object({
@@ -904,6 +972,7 @@ export const quoteCompare = defineTool({
       asOf: input.asOf ?? (await today(ctx)),
       splitMinSavingPct: splitSavingFrom(ctx.settings),
       minQuotesPerLine: input.minQuotesPerLine,
+      maxWastePct: input.maxWastePct,
     }),
 });
 
@@ -954,7 +1023,7 @@ export const poDocument = defineTool({
 export const backfillFromBillsTool = defineTool({
   id: "materials.backfill-from-bills",
   description:
-    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording; every other line, account lines (an amount on an expense account) included, is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one (an account line gets none and is recorded at its amount). Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue. With `transactionIds`, reads those bills instead of the range. With `listOnly`, records nothing and lists in unrecordedBills the bills with lines not recorded yet (its transaction, vendor, number and attached documents).",
+    "Turns the client's synced bills from the accounting system dated `from` to `to` into prices. A bill line matches a vendor item only by its unique id, the accounting system's item on the line, never by its wording. A charge line (freight, delivery, surcharges, fees, tax, discounts, credits, returns) is recorded against the charge item for its kind, with the bill's goods subtotal, and never listed. Every other line, account lines (an amount on an expense account) included, is listed in newItemLines for the Master item manager and left unpriced. Pass its answers back as `answers` ({ lineRef, catalogItemId } per line) to record those lines against the master item named, with a vendor item tied to the line's accounting item when it has one (an account line gets none and is recorded at its amount). Creates no master item. Safe to run again: a bill line is priced once. Reads at most `limit` bills a call; pass `next` back as `after` to continue. With `transactionIds`, reads those bills instead of the range. With `listOnly`, records nothing and lists in unrecordedBills the bills with lines not recorded yet (its transaction, vendor, number and attached documents).",
   sideEffect: "internal",
   entity: "vendor_item",
   summary:
@@ -1011,6 +1080,8 @@ export const backfillFromBillsTool = defineTool({
     /** C2.4: catalog items tied to the QuickBooks item their bill line named. */
     qboItemsTied: z.number(),
     skipped: z.number(),
+    /** Charges (freight, fees, tax, discounts, credits) recorded against their charge items. */
+    charges: z.number(),
     newItemLines: z.array(NewItemLineOut),
     newItemLineCount: z.number(),
     unrecordedBills: z.array(
@@ -1423,10 +1494,15 @@ export const ReadQuoteOut = z.object({
       deliveryDate: z.string().nullish(),
       available: z.boolean(),
       notes: z.string().nullable(),
+      /** How much one selling unit holds, when the vendor says ("250 ft roll": "250", "ft"). */
+      packQty: z.string().nullish(),
+      packUnit: z.string().nullish(),
     }),
   ),
   /** Lines the vendor quoted that match no line asked, as the vendor wrote them. */
   unmatched: z.array(z.string()),
+  /** Charges for the whole order (delivery, freight), the amount as a decimal string. */
+  charges: z.array(ChargeOut).nullish(),
   notes: z.string().nullable(),
   sources: z.array(z.string()),
 });

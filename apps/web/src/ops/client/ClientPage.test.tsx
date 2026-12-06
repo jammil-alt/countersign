@@ -521,32 +521,48 @@ describe("the client page's tabs and addresses", () => {
 
 describe("the clients list", () => {
   it("totals the clients and opens each one's page", async () => {
+    const RETIRED = "00000000-0000-4000-8000-00000000a003";
     const api = fakeApi({
       "GET /api/session": () => OPERATOR_SESSION,
-      "GET /api/ops/clients": () => ({
-        clients: [
-          {
-            id: CLIENT,
-            name: "Harbor Millwork",
-            timezone: "America/Chicago",
-            createdAt: "2026-03-01T00:00:00.000Z",
-            agents: 3,
-            openInbox: 2,
-            needsUs: 1,
-            waitingRuns: 1,
-            runs24h: { total: 6, failed: 2 },
-          },
-          {
-            id: "00000000-0000-4000-8000-00000000a002",
-            name: "Sandbox",
-            timezone: "UTC",
-            createdAt: "2026-01-01T00:00:00.000Z",
-            agents: 1,
-            openInbox: 0,
-            sandbox: true,
-          },
-        ],
-      }),
+      "GET /api/ops/clients": ({ url }) =>
+        url.searchParams.get("retired") === "only"
+          ? {
+              clients: [
+                {
+                  id: RETIRED,
+                  name: "Old Mill",
+                  timezone: "UTC",
+                  createdAt: "2026-01-01T00:00:00.000Z",
+                  agents: 0,
+                  openInbox: 0,
+                  retiredAt: "2026-11-20T15:00:00.000Z",
+                },
+              ],
+            }
+          : {
+              clients: [
+                {
+                  id: CLIENT,
+                  name: "Harbor Millwork",
+                  timezone: "America/Chicago",
+                  createdAt: "2026-03-01T00:00:00.000Z",
+                  agents: 3,
+                  openInbox: 2,
+                  needsUs: 1,
+                  waitingRuns: 1,
+                  runs24h: { total: 6, failed: 2 },
+                },
+                {
+                  id: "00000000-0000-4000-8000-00000000a002",
+                  name: "Sandbox",
+                  timezone: "UTC",
+                  createdAt: "2026-01-01T00:00:00.000Z",
+                  agents: 1,
+                  openInbox: 0,
+                  sandbox: true,
+                },
+              ],
+            },
     });
     renderAt("/ops/clients", api);
     const page = await screen.findByTestId("ops-clients-page", {}, { timeout: 10_000 });
@@ -587,6 +603,13 @@ describe("the clients list", () => {
     );
     expect(within(table).getByText("Sandbox", { selector: "span" })).toBeInTheDocument();
     expect(within(page).getByTestId("ops-new-client")).toHaveAttribute("href", "/ops/clients/new");
+    // Retired clients are not counted or shown above; they are listed apart, each opening its page.
+    const retired = await within(page).findByTestId("ops-clients-retired");
+    expect(within(retired).getByRole("link", { name: "Old Mill" })).toHaveAttribute(
+      "href",
+      `/ops/clients/${RETIRED}`,
+    );
+    expect(within(page).queryByTestId(`ops-client-card-${RETIRED}`)).toBeNull();
   });
 });
 

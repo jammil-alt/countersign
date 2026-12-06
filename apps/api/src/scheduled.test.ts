@@ -33,6 +33,21 @@ describe("the scheduled handler", () => {
     expect(CRON_MONITOR_CONFIG.schedule.value).toBe("* * * * *");
   });
 
+  it("tells the monitor the schedule the cron runs on", async () => {
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => waits.push(p) };
+    scheduled(
+      { scheduledTime: Date.UTC(2026, 10, 6, 12, 23), cron: "23 * * * *" } as ScheduledController,
+      {} as never,
+      ctx as never,
+    );
+    await Promise.all(waits);
+    expect(withMonitor).toHaveBeenLastCalledWith(CRON_MONITOR, expect.any(Function), {
+      ...CRON_MONITOR_CONFIG,
+      schedule: { type: "crontab", value: "23 * * * *" },
+    });
+  });
+
   it("reports a failed tick and still fails the invocation", async () => {
     runCron.mockRejectedValueOnce(new Error("database unreachable"));
     const waits: Promise<unknown>[] = [];

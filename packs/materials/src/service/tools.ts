@@ -5,12 +5,15 @@
 // Reads only; writes nothing.
 
 import { findVendor } from "@countersign/connectors";
+import { dec } from "@countersign/core";
 import { withTenant } from "@countersign/db";
 import { z } from "zod";
 import { agreedPrices, vendorContracts } from "../contracts/store";
 import { contractOn } from "../pricing/contract";
 import { defineTool, type PackTool } from "../tools";
 import { checkServiceInvoice, type ServiceCheck } from "./audit";
+import { dollars } from "./billing";
+import { earlierWorkOrders, reviewedBefore } from "./history";
 import { ServiceCheckOut, ServiceInvoiceReading } from "./reading";
 
 const usd = (v: string, cur: string) =>
@@ -88,12 +91,50 @@ export function vendorNotes(r: ServiceCheck): { subject: string; body: string } 
   return { subject: subject.slice(0, 200), body: body.slice(0, 20_000) };
 }
 
+/**
+ * Owner, 2026-12-03: the summary for whoever emailed the invoice in: the invoice total, each issue
+ * with its amount, and the amount approved, ending that the invoice went on to billing. Plain text
+ * (agents never send HTML), laid out to read in any mail app.
+ */
+export function submitterNotes(r: ServiceCheck): { subject: string; body: string } {
+  const cur = r.invoice.currency;
+  const money = (v: string) => (cur === "USD" ? dollars(dec(v)) : `${cur} ${dec(v).toFixed(2)}`);
+  const issues = [...r.findings, ...r.tickets.flatMap((k) => k.findings)].filter(
+    (f) => f.severity === "warning",
+  );
+  const subject = `Invoice ${r.invoice.invoiceNumber} reviewed: ${money(r.invoice.allowed)} approved of ${money(r.invoice.billed)}`;
+  const body = [
+    `Invoice ${r.invoice.invoiceNumber} from ${r.invoice.vendorName}`,
+    `Invoice date: ${r.invoice.invoiceDate}. Work orders: ${r.counts.tickets}.`,
+    "",
+    `Invoice total:    ${money(r.invoice.billed)}`,
+    `Not approved:     ${money(r.invoice.overbilled)}`,
+    `Approved amount:  ${money(r.invoice.allowed)}`,
+    ...(dec(r.invoice.held).greaterThan(0)
+      ? [`  of which ${money(r.invoice.held)} is held until a PO number is given`]
+      : []),
+    "",
+    ...(issues.length === 0
+      ? ["Issues found: none."]
+      : [
+          `Issues found (${issues.length}):`,
+          ...issues.map(
+            (f, i) =>
+              `${i + 1}. ${f.title}${dec(f.dollars).greaterThan(0) ? ` (${money(f.dollars)})` : ""}`,
+          ),
+        ]),
+    "",
+    "The invoice has been sent to the Billing agent with the correct amounts.",
+  ].join("\n");
+  return { subject: subject.slice(0, 200), body: body.slice(0, 9_000) };
+}
+
 /** Checks a service invoice's work orders against the vendor's contract. */
 export const serviceInvoiceCheck = defineTool({
   id: "materials.service-invoice.check",
   entity: "contract",
   description:
-    "Checks a field-service invoice, read as its work orders, against the vendor's contract in effect on the invoice's date: labor at the agreed rate with the time multipliers each arrival earns (capped) for the hours its times allow, flat rates by equipment class, trips by zone and response, per-order fees, response premiums only when the window was met, prevailing wage only in its states, parts handling, and the per-order limit without a PO. Answers the whole invoice: each work order's facts, lines with what the contract allows, findings and corrected amount, with notes for accounts payable. Writes nothing.",
+    "Checks a field-service invoice, read as its work orders, against the vendor's contract in effect on the invoice's date: labor at the agreed rate with the time multipliers each arrival earns (capped) for the hours its times allow, flat rates by equipment class, trips by zone and response, per-order fees, response premiums only when the window was met, prevailing wage only in its states, parts handling, and the per-order limit without a PO; against the vendor's earlier invoices, a work order billed before and a repair replacing the same part on the same ATM inside the warranty are disputed at $0, and an invoice checked before is named (reviewedBefore). Answers the whole invoice: each work order's facts, lines with what the contract allows, findings and corrected amount, with notes for accounts payable. Writes nothing.",
   sideEffect: "none",
   summary: "{{counts.findings}} findings on {{counts.tickets}} work orders",
   input: z.object({
@@ -113,6 +154,11 @@ export const serviceInvoiceCheck = defineTool({
     /** What to send back to the vendor: the portions and each issue to correct. */
     vendorSubject: z.string(),
     vendorBody: z.string(),
+    /** The summary for whoever emailed the invoice: total, issues, approved amount. */
+    submitterSubject: z.string(),
+    submitterBody: z.string(),
+    /** When this vendor's invoice of the same number was checked before (sent again); else null. */
+    reviewedBefore: z.object({ at: z.string(), runId: z.string().nullable() }).nullable(),
     sources: z.array(z.string()),
   }),
   run: (input, ctx) =>
@@ -130,30 +176,48 @@ export const serviceInvoiceCheck = defineTool({
         throw new Error(`"${contract.name}" has no service schedule to check work orders against`);
       }
       const prices = await agreedPrices(tx, ctx.tenantId, [contract.id]);
-      const check = checkServiceInvoice(input.reading, {
-        id: contract.id,
-        name: contract.name,
-        currency: contract.currency,
-        netDays: contract.netDays,
-        terms: contract.serviceTerms,
-        rateRules: contract.rateRules,
-        multiplierCap: contract.multiplierCap,
-        prices: prices.map((p) => ({
-          vendorItemId: p.vendorItemId,
-          name: p.name,
-          sku: p.sku,
-          price: p.price,
-        })),
-      });
+      const number = input.reading.invoiceNumber;
+      const earlier = await earlierWorkOrders(
+        tx,
+        ctx.tenantId,
+        vendorId,
+        number,
+        input.reading.invoiceDate ?? null,
+      );
+      const before = await reviewedBefore(tx, ctx.tenantId, vendorId, number, ctx.runId ?? null);
+      const check = checkServiceInvoice(
+        input.reading,
+        {
+          id: contract.id,
+          name: contract.name,
+          currency: contract.currency,
+          netDays: contract.netDays,
+          terms: contract.serviceTerms,
+          rateRules: contract.rateRules,
+          multiplierCap: contract.multiplierCap,
+          prices: prices.map((p) => ({
+            vendorItemId: p.vendorItemId,
+            name: p.name,
+            sku: p.sku,
+            price: p.price,
+          })),
+        },
+        earlier,
+        typeof ctx.settings?.model_aliases === "string" ? ctx.settings.model_aliases : "",
+      );
       return {
         vendorId,
         check,
+        reviewedBefore: before,
         ...serviceNotes(check),
         accepted: check.invoice.allowed,
         rejected: check.invoice.overbilled,
         held: check.invoice.held,
         ...(({ subject, body }) => ({ vendorSubject: subject, vendorBody: body }))(
           vendorNotes(check),
+        ),
+        ...(({ subject, body }) => ({ submitterSubject: subject, submitterBody: body }))(
+          submitterNotes(check),
         ),
         sources: [
           ...new Set([

@@ -61,6 +61,7 @@ import { readTextLimited } from "./body";
 import type { BrowserDeps } from "./browser/services";
 import type { Bindings } from "./env";
 import type { ExportJobs } from "./exports/instances";
+import { flowLockedAway, flowLockedRoute, flowLockOn } from "./flow-lock";
 import { noteLockedClients } from "./lockdown/inbound";
 import { isSecurityOfficer, provedRecently } from "./lockdown/officer";
 import type { McpDeps } from "./mcp/routes";
@@ -834,6 +835,15 @@ function mountWith<R extends RouteSpec>(
   // §1.122: every route, the MCP server's calls included, reads the request's agent scope first.
   handler = withAgentScope(spec, handler, mode) as typeof handler;
   handler = withSopRevisions(spec, handler as never, mode) as typeof handler;
+  // docs/environments-plan.md §2: with AGENT_FLOW_LOCK=on, the Builder, builds and the like are off
+  // (the MCP server's calls reach this handler too). Outermost: it refuses before anything runs.
+  if (flowLockedRoute(spec)) {
+    const run = handler as (ctx: { services: { env: Bindings } }) => Promise<unknown>;
+    handler = (async (ctx: { services: { env: Bindings } }) => {
+      if (flowLockOn(ctx.services.env)) throw flowLockedAway();
+      return run(ctx);
+    }) as unknown as typeof handler;
+  }
   let handlers = mounted.get(app);
   if (!handlers) {
     handlers = new Map();
@@ -1186,9 +1196,10 @@ export async function invokeRoute<R extends RouteSpec>(
   raw: RouteInput = {},
   /**
    * Which front door called it, for the audit row: the MCP server, Reggie (§1.101), a build
-   * (§1.108), a deal's set-up (§1.124.2), or a to-do done from Your call (§1.124.3).
+   * (§1.108), a deal's set-up (§1.124.2), a to-do done from Your call (§1.124.3), or the
+   * production link (docs/environment-link-plan.md).
    */
-  via: "mcp" | "reggie" | "build" | "deal" | "todo" = "mcp",
+  via: "mcp" | "reggie" | "build" | "deal" | "todo" | "link" = "mcp",
 ): Promise<z.output<R["response"]>> {
   const handler = mounted.get(app)?.get(spec);
   const longHandler = handler ? undefined : mountedLong.get(app)?.get(spec);

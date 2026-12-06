@@ -47,7 +47,7 @@ import {
 // DECISION: five categories, one per parser (ARCHITECTURE §12.3), plus `other`. Mouldings and
 // edgebanding share a category and tell themselves apart by the key attribute `kind`, as do
 // finishes and adhesives.
-export const CATEGORIES = [
+export const GOODS_CATEGORIES = [
   "sheet_goods",
   "hardwood",
   "mouldings",
@@ -55,6 +55,16 @@ export const CATEGORIES = [
   "finishes",
   "other",
 ] as const;
+export type GoodsCategory = (typeof GOODS_CATEGORIES)[number];
+
+/**
+ * Every category a catalog item may have: the goods above, plus `charges` (owner, 2026-12-02:
+ * freight, surcharges, fees, tax, discounts and credits as master items from a fixed list, never
+ * price-compared like goods) and `supplies` (abrasives, tape, gloves). Migration 0113.
+ */
+// DECISION: the model reads a line into a goods category only (GOODS_CATEGORIES): a charge item is
+// made only from the fixed charge list (catalog/charges.ts), never by the model reading a line.
+export const CATEGORIES = [...GOODS_CATEGORIES, "charges", "supplies"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** The unit a category's prices are compared in (invariant 7: never across different units). */
@@ -340,6 +350,95 @@ export const vendorContract = pgTable(
   ],
 );
 
+/**
+ * A work order a field-service vendor billed (owner, 2026-12-02): one row per vendor, invoice and
+ * work order, written when Invoice review checks the invoice and marked when Billing bills it to
+ * the client's customer. It is how a later invoice's work order is known as billed before (a
+ * duplicate), a repeat repair on the same ATM inside the warranty, an invoice sent again, or a work
+ * order already billed to the customer. Migration 0112.
+ */
+export const serviceWorkOrder = pgTable(
+  "service_work_order",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    vendorId: uuid("vendor_id").notNull(),
+    /** The invoice as printed ("RTS-240871"), and its key: letters and digits, upper case. */
+    invoiceNumber: text("invoice_number").notNull(),
+    invoiceKey: text("invoice_key").notNull(),
+    invoiceDate: date("invoice_date"),
+    /** The invoice's document, when it came as one. */
+    documentId: uuid("document_id"),
+    /** The work order as printed ("RTS-WO-771610"), and its key. */
+    workOrder: text("work_order").notNull(),
+    workOrderKey: text("work_order_key").notNull(),
+    /** pm, repair, cancelled or other, as the reading gives it. */
+    kind: text("kind").notNull(),
+    serviceDate: date("service_date"),
+    /** The ATM as the invoice names it: its serial (key: letters and digits), else site and model. */
+    serialKey: text("serial_key"),
+    site: jsonb("site").$type<Record<string, unknown>>().notNull().default({}),
+    model: text("model"),
+    /** The parts it replaced, by part number (key: letters and digits): a repeat replaces the same. */
+    parts: jsonb("parts").$type<string[]>().notNull().default([]),
+    /** What the vendor billed, what the contract allows, and what is payable now. */
+    billed: decimal("billed").notNull(),
+    allowed: decimal("allowed").notNull(),
+    payable: decimal("payable").notNull(),
+    currency: text("currency").notNull().default("USD"),
+    /** The run and agent version that checked it (invariant 10). */
+    runId: uuid("run_id"),
+    agentVersionId: uuid("agent_version_id").references(() => agentVersion.id),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Billed to the client's customer: who, for which asset, how much, in which file, when. */
+    billedClient: text("billed_client"),
+    billedAsset: text("billed_asset"),
+    billedAmount: decimal("billed_amount"),
+    billedDocumentId: uuid("billed_document_id"),
+    billedRunId: uuid("billed_run_id"),
+    billedAt: timestamp("billed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("service_work_order_id_tenant_key").on(t.id, t.tenantId),
+    // DECISION: one row per vendor, invoice and work order, so checking an invoice again updates
+    // its rows; the same work order on another invoice is another row, which is how it is found.
+    unique("service_work_order_key").on(t.tenantId, t.vendorId, t.invoiceKey, t.workOrderKey),
+    foreignKey({
+      name: "service_work_order_vendor_fk",
+      columns: [t.vendorId, t.tenantId],
+      foreignColumns: [vendor.id, vendor.tenantId],
+    }),
+    foreignKey({
+      name: "service_work_order_document_fk",
+      columns: [t.documentId, t.tenantId],
+      foreignColumns: [document.id, document.tenantId],
+    }),
+    foreignKey({
+      name: "service_work_order_billed_document_fk",
+      columns: [t.billedDocumentId, t.tenantId],
+      foreignColumns: [document.id, document.tenantId],
+    }),
+    foreignKey({
+      name: "service_work_order_run_fk",
+      columns: [t.runId, t.tenantId],
+      foreignColumns: [run.id, run.tenantId],
+    }),
+    foreignKey({
+      name: "service_work_order_billed_run_fk",
+      columns: [t.billedRunId, t.tenantId],
+      foreignColumns: [run.id, run.tenantId],
+    }),
+    check(
+      "service_work_order_billed_check",
+      sql`(${t.billedAt} is null) = (${t.billedAmount} is null) and (${t.billedAmount} is null or ${t.billedAmount} >= 0) and jsonb_typeof(${t.site}) = 'object' and jsonb_typeof(${t.parts}) = 'array'`,
+    ),
+    index("service_work_order_work_order_idx").on(t.tenantId, t.vendorId, t.workOrderKey),
+    index("service_work_order_serial_idx").on(t.tenantId, t.vendorId, t.serialKey),
+  ],
+);
+
 // §1.88 (migration 0047): the vendor catalog. Where a price came from, as `last_price_source`.
 export const VENDOR_PRICE_SOURCES = ["invoice", "quote", "qbo_bill", "import", "person"] as const;
 export type VendorPriceSource = (typeof VENDOR_PRICE_SOURCES)[number];
@@ -582,8 +681,18 @@ export const priceObservation = pgTable(
     rawLineId: text("raw_line_id"),
     // §1.88 (0047): which vendor product the price was for; null as for item_alias.
     vendorItemId: uuid("vendor_item_id"),
+    // Migration 0113 (owner, 2026-12-02): a charge (freight, a fee, tax, a discount) is recorded
+    // against its charge item with its bill's goods subtotal (the lines before freight,
+    // surcharges and tax) and its share of it, in percent; both null for goods, and the share
+    // null when the subtotal is zero or unknown.
+    goodsSubtotal: decimal("goods_subtotal"),
+    subtotalPct: decimal("subtotal_pct"),
+    // A charge printed in a reading's totals (freight, a surcharge, tax) has no document line:
+    // this keys it (`<extraction id>:freight`), so recording it again adds nothing.
+    chargeRef: text("charge_ref"),
   },
   (t) => [
+    unique("price_observation_charge_ref_key").on(t.tenantId, t.chargeRef),
     foreignKey({
       name: "price_observation_vendor_item_fk",
       columns: [t.vendorItemId, t.tenantId],
@@ -874,6 +983,10 @@ export const quoteLine = pgTable(
     available: boolean("available").notNull().default(true),
     notes: text("notes"),
     createdAt: createdAt(),
+    // 0111: how much one of the vendor's selling units holds, as the vendor stated it ("250 ft
+    // roll" is 250 linear_foot); null when the vendor didn't say. Used only for this quote.
+    packQty: decimal("pack_qty"),
+    packUnit: text("pack_unit").$type<StandardUom>(),
   },
   (t) => [
     unique("quote_line_id_tenant_key").on(t.id, t.tenantId),
@@ -901,6 +1014,11 @@ export const quoteLine = pgTable(
     check("quote_line_qty_check", sql`${t.qty} is null or ${t.qty} > 0`),
     check("quote_line_price_check", sql`${t.unitPrice} is null or ${t.unitPrice} >= 0`),
     check("quote_line_lead_time_check", sql`${t.leadTimeDays} is null or ${t.leadTimeDays} >= 0`),
+    // 0111
+    check(
+      "quote_line_pack_check",
+      sql`(${t.packQty} is null) = (${t.packUnit} is null) and (${t.packQty} is null or ${t.packQty} > 0) and (${t.packUnit} is null or ${oneOf(t.packUnit, STANDARD_UOMS)})`,
+    ),
   ],
 );
 
@@ -919,4 +1037,6 @@ export const MATERIALS_TABLES = [
   "vendor_item",
   // §1.104 (0051)
   "vendor_contract",
+  // §1.257 (0112)
+  "service_work_order",
 ] as const;

@@ -21,7 +21,7 @@ import {
   purchaseCreateTool,
   transferCreateTool,
 } from "./banking";
-import { billCreateTool } from "./bill-create";
+import { billCreateTool, vendorCreditCreateTool } from "./bill-create";
 import {
   attachDisplay,
   updateLinesDisplay,
@@ -824,6 +824,7 @@ export function qboTools(clientFor: ClientFor): ToolDefinition[] {
     // v0.12 W1-F: accounts receivable reads, the invoice note, and create bill.
     ...qboArTools(clientFor),
     billCreateTool(clientFor),
+    vendorCreditCreateTool(clientFor),
     // P-2: QuickBooks ingredients (docs/plan.md §1.64).
     ...qboIngredientTools(clientFor),
     // B-4 (docs/plan.md §1.79): bank and card transactions booked.

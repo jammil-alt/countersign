@@ -71,7 +71,13 @@ export type BrowserSiteOffer = z.infer<typeof BrowserSiteOffer>;
 
 /** What the Access page shows of a browser login beside the usual vault item. */
 export const BrowserVaultInfo = z.object({
-  site: z.object({ slug: z.string(), name: z.string(), tier: BrowserTier }),
+  site: z.object({
+    slug: z.string(),
+    name: z.string(),
+    tier: BrowserTier,
+    /** A site the client added: its logo as fetched from it (`data:` URL); else null. */
+    logo: z.string().nullable().optional(),
+  }),
   /** The site's tier made stricter by the client. */
   effectiveTier: BrowserTier,
   siteVersion: z.number().int().nullable(),

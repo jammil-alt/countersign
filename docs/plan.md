@@ -4968,7 +4968,7 @@ HAL), Sloan, and anything starting with S.
 Open for the owner:
 1. **The name pool** above: keep, cut or add.
 
-### 1.118 Templates from staging to production (owner, 2026-11-16; plan, not built)
+### 1.118 Templates from staging to production (owner, 2026-11-16; replaced by §1.258, never built)
 
 "If we build an agent in staging and get it to work, we should be able to promote it to prod." Then:
 "it would only be the templates, not the actual agent, no data etc, just the tested set up." Staging
@@ -5394,7 +5394,7 @@ Bill 145 would land on company A's row.
 | Summaries last | Conversation summaries ran inside each client's turn of the every-minute tick, so a slow model held back every later client's schedules and approvals. They now run last, within 30 s, each call 15 s with no retries, started only if it fits whole; the starting client turns with the minute (`apps/api/src/account/summaries.ts`). Each attempt writes an `audit_event` row (`account.summary`, ids only), which records that a person's conversation went to a model vendor; a failed or empty one is tried again after an hour, not every minute, its row the marker (no new column). // DECISION |
 | Summaries are ours | Sloan's cost, free to the client (ARCHITECTURE §10.15): no run, model call or usage row. A failing `billingTick` no longer skips the later passes. // DECISION |
 | Notifications claimed | The outbox claims rows in a short `FOR UPDATE SKIP LOCKED` transaction, the claim held in `reason` (`sending:<ms>:…`) since the status check has no `sending` value, then sends each outside it and settles it alone while it still holds the claim. An expired claim: an email is sent again under its key; a text or push is marked `send_unconfirmed` and reported, never sent again. Someone who left the client is told nothing more (`apps/api/src/notify/outbox.ts`). // DECISION |
-| Step sizes | Workflows keep a step's result under 1 MiB. A skill or action step whose output is over 900 KiB fails on its own row with its size; every other durable step has a backstop at 960 KiB (`apps/api/src/runs/step-runner.ts`). A `for_each` takes at most 200 items and fails before the first when given more; runs already past the check go on (`packages/workflows/src/executor.ts`). // DECISION |
+| Step sizes | Workflows keep a step's result under 1 MiB. A skill or action step whose output is over 900 KiB fails on its own row with its size; every other durable step has a backstop at 960 KiB (`apps/api/src/runs/step-runner.ts`). A `for_each` takes at most 1,000 items, and at most 8,000 steps (its items times the steps inside it, plus one each; 2026-12-05, was 200 items), and fails before the first when given more; runs already past the check go on (`packages/workflows/src/executor.ts`). // DECISION |
 | Events while paused | They were marked dispatched and never replayed. Resuming now says how many would have started the agent, and the operator may run them from the go-live panel through the past-event path (deterministic run ids, so a second click starts nothing). Never started on resume by themselves: whoever paused may not want them (`apps/api/src/lifecycle/runs.ts`). // DECISION |
 | Set-aside events | An `events_set_aside` health finding, and an operator-only, audited **Give them back** (at most 100 a call) instead of hand-run SQL (§1.112, `apps/api/src/routes/ops-events.ts`, `docs/operations.md` §5). // DECISION |
 
@@ -6421,6 +6421,68 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
 
+### 1.259 The portal's Sandbox as an agent list: test, adjust, publish (owner, 2026-12-04; no migration)
+
+The owner (2026-12-04): the client Sandbox "should very much be an agent list for agents that are
+published within the client and not yet published where they can test and make minor modifications
+to the agent before publishing". Design: https://claude.ai/artifact/ViV3WDrYPTqcwujVHNJS55.
+
+| Topic | Decision |
+|---|---|
+| The list | Every agent of the client the person sees: drafts (incl. ones sent up from staging), live, and live with a draft beside it; filters by where it stands and by supervisor (the area owner). |
+| What the Sandbox runs | The newest version if it is a draft newer than live, else live (`sandboxVersion`). // DECISION |
+| What clients change | Light settings only, through the existing settings and approvals pages: approvers, logins, feedback, wording, recipients and test people, schedules, limits, stricter approvals. Steps and looser approvals stay the operator's. |
+| Publishing | Operators and client admins. Refused (409 `untested_draft`) unless a test run of that exact version succeeded (mode `test`, not a range). An import draft keeps the import checks (reimport, handoffs, Loops). |
+| Passing | The happy path: the run finished cleanly. No person marks it. |
+| Test data | The same as the lab: a recent document, an upload (kept out of Recent), a form, or made-up data from the lab's model calls; a made-up document is stored quietly in the client's own store. |
+| Test people | The client's people or a one-off tester; an outside person stays the operator's (invariant 8). |
+| Daily limit | Dropped. |
+| The agent profile | `/sandbox/agents/:id`: the steps chart read from `GET /api/services/:id/sop?version=sandbox` (clickable, as the portal's workflow view), the test panel, recent runs, links to its settings. |
+
+### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; built E1 to E6)
+
+The plan is `docs/environments-plan.md`; it replaces §1.118. The owner (2026-12-02): we "need a
+smooth process where we can build, test multiple times and then deploy... we also need the ability
+to fix code for agents that get modified in prod, so it really should be 1, not 2 processes."
+
+| Topic | Decision |
+|---|---|
+| Where agents are made | Staging: the flow and any code. Production runs them, and every setting can be changed there in real time (owner, 2026-12-03). |
+| The line | The flow: steps added, removed or moved, what a step is or uses, where a handoff points, workflows and triggers added or removed, new templates, shared skills, Loops, the Builder. Production locks it where `AGENT_FLOW_LOCK=on`. // DECISION |
+| Moving agents | One copy tool, both ways, always as drafts: pull down to change or debug, send up when tested. Code goes up only by release. On demand, no standing mirror. |
+| Handoffs | A pull brings every agent of the client connected by handoffs; a send-up sends only what changed, checks downstream and upstream, and publishes the group together. |
+| On staging | A stand-in client per production client (a Sandbox client): its own connections, personas for the roles, scheduled triggers off. Definitions only, never client data; clients in HIPAA mode refused. |
+| In production | A three-way merge into the agent that's there (base: the version pulled); approvals never looser than production's live version. |
+| Streams | E1 to E7, send-up first (`docs/environments-plan.md` §7), as short PRs to `main`, not a long-lived branch (§8). |
+
+What each stream built (DECISIONs in the code):
+
+| Stream | Decision |
+|---|---|
+| E1, #989 | Migration 0114, additive: an agent's `origin`, the `import` version author type and the `agent` test target kind. |
+| E2, #991 | `packages/core/src/agent-copy`: the file schema and reader, the handoff group walk, needs, the checks (needs, downstream, upstream, approvals never looser) and the import merge with skill renaming. |
+| E3a, #997 | `POST /api/ops/agents/import` lands a file (or Mezonas link) as drafts: merged into the counterpart found by origin, or new. It refuses on the file, recomputed needs, the shared validator, handoffs both ways and HIPAA; conflicts come back for the merge. `POST /api/ops/agents/import/publish` publishes one import's drafts together, only by the importer. A shared skill is never changed by a client agent's import; a Loop must have a passed test run. The link allow-list is Mezonas origins, 10 s, 8 MB. |
+| E3b, #996 | `GET /api/ops/agents/:id/export` writes the chosen agent's whole group at live versions (`drafts=1` for newest), read back with `readCopyFile` before it is answered; one audit row names every agent, version and hash. A template's test copy and platform agents are not sent. |
+| E3c, #998 | Send up on the agent page and Bring in agents at `/ops/agents/import`, over the two routes. |
+| E4, #999 | `POST /api/ops/agents/pull` lands a production export in the stand-in "<client>, from production" (a Sandbox client, found among the operator's clients), swaps connections, people, channels, intake and approver ids, and turns scheduled triggers off (`off` flag, flow kept). Swaps are rule-based and not recorded; send-up takes the base's value for them. |
+| E5, #990 | `AGENT_FLOW_LOCK=on`: one classifier in core (`flowChanges`), enforced at version save and by route, shown in the web through the session's `flowLock`. A skill's pinned version is not flow; who does a Do step, a Loop's reads, an End's outputs and a fork path's order are. The template update merge is not held to the line; a promotion is. |
+| E6, #988 | "Make a test case from this run": `POST /api/ops/runs/:id/test-case` writes a made-up lookalike on the agent's template, `source: "run"`. The no-leak check is conservative (a 3+ digit run or longer copied text refuses). |
+
+### 1.257 Work orders kept: double billing caught (owner, 2026-12-02; migration 0112)
+
+The owner's six test invoices against their answer key (Redline ×3, Cobalt ×3; "are we keeping record of what has already been processed?"). Owner's calls: a repeat across invoices is disputed at $0, an invoice sent again stops, the six are rerun oldest first.
+
+| Topic | Decision |
+|---|---|
+| The record | `service_work_order` (Materials pack, Purchasing area; 0112): one row per vendor, invoice and work order (keys: letters and digits, upper case), with its ATM (serial key, else site and model), service date, kind, the part numbers it replaced, billed / allowed / payable, the run and agent version that checked it; once billed to a customer, the customer, asset, amount, CSV document, run and time. Saving an invoice again updates its rows. Forced RLS; no DELETE. // DECISION |
+| Saving | `materials.service-work-orders.record` (Save to records, after Check a service invoice) and `materials.service-work-orders.mark-billed` (after Billing writes its CSV). A test run rolls both back. // DECISION |
+| Billed before | The check reads the vendor's other invoices' work orders: the same work order number again is `billed_before`, disputed at $0 naming the invoice. // DECISION |
+| Warranty repeat | A repair replacing the same part number on the same ATM (same serial, else street, ZIP and model) within the contract's warranty days of an earlier one, on this invoice or an earlier one, is `warranty_repeat`, disputed at $0 (the key: RP-THM-80, EPP-V6, PM-PICK-01 replaced again). A repair replacing other parts isn't one; the note for a person (`possible_repeat`) is gone. // DECISION |
+| Sent again | The check answers `reviewedBefore` when the vendor's invoice of that number was checked before by another run; Invoice review stops there. // DECISION |
+| Billed once | Bill work orders, given the vendor, leaves a work order already billed to a customer to a person: "already billed to C-100 on <date>, from invoice <n>". // DECISION |
+| Cobalt's layout (#951) | Its invoices print the serial and city only. The class comes from the flat-rate line when no model names one; an area fee read as a trip is checked as the fee; a serial with two neighbouring characters swapped matches when one row fits; a city-only site is no address; work after an asset's lease end goes to a person. // DECISION |
+| Twins asked (owner, 2026-12-02) | Same store, same model, no serial or tag on the invoice: never billed on a guess, even when both ATMs would bill alike. Bill work orders holds them back (`twins`, each with a question naming the ATMs it could be by asset ID and serial); the rest is billed and written at once. Billing then asks the vendor's contact by email (a Contact step, its first message approved), and the client admin when the vendor hasn't answered in two business days; Bill work orders, given the answers, bills each twin on the one ATM its answer names (by asset ID or serial, in the line naming the work order) in a second CSV, and leaves one the answer didn't settle to a person. // DECISION |
+
 ### 1.256 Billing work orders: assets matched from a sheet, priced by class (owner, 2026-12-02; no migration)
 
 The pieces for the owner's two agents (Invoice review, Billing), built before the agents: "make sure the pieces exist and work together." The Billing agent matches each work order's asset to the client's asset list in a Google Sheet, prices it by whether the asset is leased or owned, and writes a CSV by customer.
@@ -6432,7 +6494,7 @@ The pieces for the owner's two agents (Invoice review, Billing), built before th
 | Bill work orders by asset class | `materials.bill-work-orders` (deterministic; beside the check until a billing area exists): each matched work order and its asset row → a Parts line (parts and handling) and a Service line (everything else). Cost is the contract-allowed amount (the corrected amount). Owner's prices, as settings: owned, cost + 35% + $100; leased PM covered ($0 + $100); leased repair cost + 35% + $100; the $100 service fee on every work order, on its Service line. Lines sorted by customer, date and work order, with each customer's total. // DECISION |
 | Write table writes JSON | `format: json`: the rows as they are, nested fields and all (the checked invoice's work orders, as a file the Billing agent can be emailed). Match to a table and Bill work orders read a nested field Read table gave as JSON text as its value. // DECISION |
 | Write table sorts | A `sort` parameter (fields, comma between, `desc` for largest first; numbers as numbers, missing last, stable). Reshape still doesn't sort (owner, 2026-11-11). // DECISION |
-| Billing by plan (owner, 2026-12-02) | The owner's asset register (1,500 ATMs) gives each a maintenance plan with its terms: Full-Service Lease covers all but damage beyond normal wear, Plus and Essential cover PM, None covers nothing; the rest is cost + $100 + 35%. Bill work orders reads the plan column (`plans`: name = all, pm or none), damage named on the work order is never covered, covered work is $0 with no fee (`fee_on_covered` to charge it); a list without plans keeps leased or owned and the fee on every work order. An ATM removed (status, or a removal date on or before the work) or a plan not listed is an exception for a person. Two of a model at one site (no serial or tag on the invoice) are billed when every candidate bills alike, naming them all; else a person picks. On the Redline invoice: 64 of 76 billed for 32 customers (35 covered), 12 to a person. // DECISION |
+| Billing by plan (owner, 2026-12-02) | The owner's asset register (1,500 ATMs) gives each a maintenance plan with its terms: Full-Service Lease covers all but damage beyond normal wear, Plus and Essential cover PM, None covers nothing; the rest is cost + $100 + 35%. Bill work orders reads the plan column (`plans`: name = all, pm or none), damage named on the work order is never covered, covered work is $0 with no fee (`fee_on_covered` to charge it); a list without plans keeps leased or owned and the fee on every work order. An ATM removed (status, or a removal date on or before the work) or a plan not listed is an exception for a person. Two of a model at one site (no serial or tag on the invoice) were billed when every candidate billed alike, naming them all; since §1.257 (Twins asked) the vendor is asked which. On the Redline invoice: 64 of 76 billed for 32 customers (35 covered), 12 to a person. // DECISION |
 | For the vendor | Check a service invoice also answers `accepted`, `rejected` and `held` and `vendorSubject`/`vendorBody`: each disputed amount by work order with the contract's reason. |
 | The reading | Work orders gain `manufacturer` and `serial` when printed. |
 | Loading a contract | The back office's `contract-save` pack action (operator, audited): a contract as Read a vendor contract gives it (or typed), saved; an item no master item is known for is added as an `other` item by its name and unit, then saved again. Only a person's save adds master items; an agent's still lists unplaced rows for the Master item manager. Loads the owner's test contracts into the Sandbox. // DECISION |

@@ -826,7 +826,7 @@ describe.skipIf(!h)("connectors through the API", () => {
         picklist: ["North", "South", "West"],
       });
       expect(leads.standard).toContain("Email");
-      expect(leads.room).toBe(40);
+      expect(leads.room).toBe(38);
       // Kept beside the cursor: a second read within the day asks Zoho nothing.
       const calls = zoho.apiCalls().length;
       expect((await H.call(OPERATOR, "GET", fieldsPath)).status).toBe(200);

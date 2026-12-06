@@ -22,7 +22,7 @@ function summaryOf(on: TriggerOn): string {
     case "event":
       return on.filter?.rules.length ? `When ${on.event}, if its rules match` : `When ${on.event}`;
     case "schedule":
-      return `${scheduleText(on)}${on.skipHolidays ? ", skips holidays" : ""}`;
+      return `${scheduleText(on)}${on.skipHolidays ? ", skips holidays" : ""}${on.off ? ", switched off" : ""}`;
     case "manual":
       return on.client?.canRun ? "Started by hand; the client may run it" : "Started by hand";
     case "command":

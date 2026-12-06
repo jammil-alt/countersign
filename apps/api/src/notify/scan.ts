@@ -5,6 +5,7 @@
 
 import {
   dedupeKeys,
+  ITEMS_WAITING_EMAIL_EVERY_MS,
   ITEMS_WAITING_EVERY_MS,
   LEAD_UNREAD_MS,
   type NotificationChannel,
@@ -27,6 +28,7 @@ import { notificationsOf } from "../routes/onboarding";
 import { issueUpdateCandidates } from "../work/notify-issue";
 import { type Candidate, candidatesFor } from "./outbox";
 import { leadUserId, memberPerson, type NotifyPerson, type TenantRow, wantsPush } from "./people";
+import { tidyInbox } from "./tidy";
 
 /** The lead thread's `subject_type` (ARCHITECTURE §11.2). */
 export const LEAD_SUBJECT = "lead";
@@ -58,6 +60,7 @@ export async function itemsWaitingCandidates(
       subjectType: inboxItem.subjectType,
       runId: inboxItem.runId,
       payload: inboxItem.payload,
+      agentId: inboxItem.agentId,
     })
     .from(inboxItem)
     .where(
@@ -70,6 +73,15 @@ export async function itemsWaitingCandidates(
     );
   if (items.length === 0) return [];
   const followUps = await followUpIds(tx, t.id, items);
+  // Owner, 2026-12-02: the email says what waits, by kind and by agent (its service name).
+  const agentIds = [...new Set(items.flatMap((i) => (i.agentId ? [i.agentId] : [])))];
+  const agentRows = agentIds.length
+    ? await tx
+        .select({ id: agent.id, name: agent.name, serviceName: agent.serviceName })
+        .from(agent)
+        .where(and(eq(agent.tenantId, t.id), inArray(agent.id, agentIds)))
+    : [];
+  const agentName = new Map(agentRows.map((a) => [a.id, a.serviceName ?? a.name]));
   const out: Candidate[] = [];
   for (const p of people) {
     const mine = items.filter(
@@ -80,10 +92,14 @@ export async function itemsWaitingCandidates(
     if (mine.length === 0) continue;
     // v0.25 (§10.26): the follow-ups among them, so the notification names them as such.
     const follow = mine.filter((i) => followUps.has(i.id)).length;
-    const counts = { items: mine.length, ...(follow > 0 ? { followUps: follow } : {}) };
+    const counts = {
+      items: mine.length,
+      ...(follow > 0 ? { followUps: follow } : {}),
+      ...waitingCounts(mine, agentName),
+    };
     const path = notificationPath("items_waiting");
-    // Email and texts: at most once an hour (ARCHITECTURE §11.3).
-    if (await due(tx, t.id, p.userId, ["email", "sms"], mine, now, ITEMS_WAITING_EVERY_MS)) {
+    // Email and texts: at most once a day (owner, 2026-12-02; was hourly, ARCHITECTURE §11.3).
+    if (await due(tx, t.id, p.userId, ["email", "sms"], mine, now, ITEMS_WAITING_EMAIL_EVERY_MS)) {
       out.push(
         ...candidatesFor(
           p,
@@ -117,6 +133,34 @@ export async function itemsWaitingCandidates(
     }
   }
   return out;
+}
+
+/** What a kind of item asks of the person: to approve, to answer, or to check. */
+// DECISION: approvals and proposed changes are "to approve"; requests (a question a run asks) are
+// "to answer"; everything else (reviews, findings, suggestions) is "to check".
+export function waitingKind(kind: string): "approve" | "answer" | "check" {
+  if (kind === "approval" || kind === "external_action") return "approve";
+  if (kind === "request") return "answer";
+  return "check";
+}
+
+/** The items' counts by what they ask, and by agent (most first, at most ten). */
+export function waitingCounts(
+  items: readonly { kind: string; agentId: string | null }[],
+  agentName: ReadonlyMap<string, string>,
+): { approve: number; answer: number; check: number; agents?: { name: string; items: number }[] } {
+  const by = { approve: 0, answer: 0, check: 0 };
+  const perAgent = new Map<string, number>();
+  for (const i of items) {
+    by[waitingKind(i.kind)] += 1;
+    const name = i.agentId ? agentName.get(i.agentId) : undefined;
+    if (name) perAgent.set(name, (perAgent.get(name) ?? 0) + 1);
+  }
+  const agents = [...perAgent]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 10)
+    .map(([name, n]) => ({ name: name.slice(0, 120), items: n }));
+  return { ...by, ...(agents.length > 0 ? { agents } : {}) };
 }
 
 /**
@@ -415,6 +459,8 @@ export async function scanCandidates(
   people: NotifyPerson[],
   now: Date,
 ): Promise<Candidate[]> {
+  // Owner, 2026-12-02: the Inbox closes what nobody can act on any more before it is counted.
+  await tidyInbox(tx, t.id);
   return [
     ...(await itemsWaitingCandidates(tx, t, people, now)),
     ...(await connectionErrorCandidates(tx, t, people, now)),

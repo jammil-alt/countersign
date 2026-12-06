@@ -458,6 +458,7 @@ describe.skipIf(!online)("QuickBooks pieces of the buyer (database)", () => {
     expect(first).toMatchObject({
       bills: 3,
       recorded: 3,
+      charges: 0,
       matched: 3,
       newItemLineCount: 0,
       more: false,

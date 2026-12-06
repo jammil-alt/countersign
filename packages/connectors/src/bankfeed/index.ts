@@ -59,9 +59,21 @@ export const PLAID_API_VERSION = "2020-09-14";
 export const PLAID_PRODUCTS: readonly string[] = ["transactions"];
 const MONEY_MOVEMENT_PRODUCTS = new Set(["auth", "transfer", "payment_initiation", "signal"]);
 
-// DECISION: 90 days of history at connection (Plaid's default, stated so it can't drift); the
-// first sync stores it and announces none of it.
-export const PLAID_DAYS_REQUESTED = 90;
+// DECISION: 730 days of history at connection (Plaid's maximum; its default is 90), so a
+// reconciliation can look back past 6 months (owner, 2026-12-04). Plaid fixes it when the item is
+// made, so a bank linked with less keeps less. The first sync stores it and announces none of it.
+export const PLAID_DAYS_REQUESTED = 730;
+
+// DECISION: we store only the last 90 days of it (owner, 2026-12-04: "by default keep the 90 days,
+// only go back when there are issues"). Older months stay at Plaid and are read on demand with
+// `bankfeed.transactions.query` when a reconciliation looks back (`bookkeeping.reconcile`'s
+// bank feed side takes them as `transactions`), never stored.
+export const PLAID_STORED_DAYS = 90;
+
+/** The first day a sync at `at` stores: `PLAID_STORED_DAYS` before it (UTC). */
+export function bankfeedStoredFrom(at: Date): string {
+  return new Date(at.getTime() - PLAID_STORED_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
 
 /** PLAID_ENV, read leniently: anything but `production` is the sandbox. */
 export function plaidEnvironment(raw: string | null | undefined): PlaidEnvironment {

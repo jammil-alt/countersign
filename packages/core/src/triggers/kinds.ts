@@ -42,13 +42,26 @@ export const InboundMessagePayload = z.strictObject({
   rawRecordId: Id,
   documents: z.array(Id).max(20),
   receivedAt: z.string(),
+  /**
+   * Staging, 2026-12-02: the run whose plain email this message answers (proven to be from the
+   * contact it went to), so a workflow tells a reply from a new request. Absent: none.
+   */
+  inReplyTo: z.strictObject({ runId: Id }).nullish(),
+  /**
+   * Staging, 2026-12-03: the agent's email intake (open, a domain or a list) took it, in place of
+   * its triggers' People filters, so the router doesn't hold it to them again. Absent: the filters.
+   */
+  admittedByIntake: z.boolean().optional(),
 });
 export type InboundMessagePayload = z.infer<typeof InboundMessagePayload>;
 
 /** Most handoffs one chain makes (ARCHITECTURE §10.8). */
 export const MAX_HANDOFF_DEPTH = 3;
-/** The evaluated `handoff.output`, as JSON, at most 16 KB (docs/plan.md §1.48). */
-export const HANDOFF_OUTPUT_MAX_BYTES = 16 * 1024;
+/** The evaluated `handoff.output`, as JSON, at most 256 KB (docs/plan.md §1.48). */
+// DECISION (AP tests, 2026-12-02): 16 KB dropped the Master item manager's 36 KB answer for 34
+// lines; 256 KB holds a few hundred lines and stays well under a Workflows event's and step
+// result's 1 MB. Above it, a waiting run is told so (`handoffReply`), never handed nothing.
+export const HANDOFF_OUTPUT_MAX_BYTES = 256 * 1024;
 export const HANDOFF_SOURCES_MAX = 100;
 
 /** `run.succeeded`: a live run finished well, with what its workflow passes on. */
@@ -112,6 +125,13 @@ export const MESSAGE_PAYLOAD: JsonSchema = OBJ(
     threadId: NULLABLE_ID,
     messageId: NULLABLE_ID,
     documents: IDS,
+    /** A reply to an agent's plain email: the run that sent it; null for a new message. */
+    inReplyTo: {
+      type: ["object", "null"],
+      properties: { runId: { type: "string" } },
+      required: ["runId"],
+      additionalProperties: false,
+    },
   },
   ["channel", "contactId", "userId", "rawRecordId", "threadId", "messageId", "documents"],
 );
@@ -146,6 +166,10 @@ export interface MessageRunPayload {
   threadId: string | null;
   messageId: string | null;
   documents: string[];
+  /** A reply to an agent's plain email: the run that sent it; null for a new message. */
+  inReplyTo: { runId: string } | null;
+  /** The agent's email intake took it, in place of the People filters. */
+  admittedByIntake?: boolean;
 }
 
 /** A handoff trigger's run payload. */

@@ -1,8 +1,9 @@
 // A run's title from what it is about (the API's `subject`, core RunSubject), in the reader's
 // language: "Northline Panel Supply · Invoice 20418", "QuickBooks bill 20418 · Northline Panel
 // Supply". Shared by the run lists, search and the run pages of both surfaces.
-import { pickLocalized, type RunSubject } from "@countersign/core";
+import { isPlainObject, pickLocalized, type RunSubject, runStartedBy } from "@countersign/core";
 import { EN, type I18n } from "../i18n/i18n";
+import { shortTime } from "./format";
 import { eventLabel } from "./labels";
 
 /**
@@ -79,4 +80,59 @@ export function opsRunShortTitle(
   }
   if (subject?.kind === "record" && subject.number) return subject.number;
   return opsRunTitle(subject, fallback);
+}
+
+const CHANNEL_WORDS: Record<string, string> = {
+  email: "Email",
+  sms: "Text",
+  whatsapp: "WhatsApp",
+  voice: "Call",
+  command: "Command",
+};
+
+/** What started a run, in a few words: "Email", "Scheduled", "Handoff", "When an invoice …". */
+function triggerWords(trigger: Record<string, unknown>): string {
+  const by = runStartedBy(trigger);
+  switch (by) {
+    case "message": {
+      const channel = typeof trigger.channel === "string" ? trigger.channel : "";
+      return CHANNEL_WORDS[channel] ?? "Message";
+    }
+    case "schedule":
+      return "Scheduled";
+    case "handoff":
+      return "Handoff";
+    case "manual":
+      return "By hand";
+    case "person":
+      return "By a person at the client";
+    case "webhook":
+      return "Webhook";
+    case "event":
+      return typeof trigger.eventType === "string"
+        ? `When ${eventLabel(trigger.eventType)}`
+        : "Event";
+    default:
+      return "Run";
+  }
+}
+
+/**
+ * The back office's runs table names a run by its trigger (owner, 2026-12-04: "Email: Matt
+ * McCabe <time and date>" or "Scheduled <time and date>"): what started it, who it came from
+ * where a person is known, and when it started.
+ */
+export function opsRunTrigger(
+  r: {
+    trigger: unknown;
+    from?: string | null | undefined;
+    startedAt: string | null;
+    createdAt: string;
+  },
+  now: Date = new Date(),
+): string {
+  const trigger = isPlainObject(r.trigger) ? r.trigger : {};
+  const words = triggerWords(trigger);
+  const head = r.from ? `${words}: ${r.from}` : words;
+  return `${head} · ${shortTime(r.startedAt ?? r.createdAt, now)}`;
 }

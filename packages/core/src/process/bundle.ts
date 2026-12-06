@@ -31,6 +31,7 @@ import {
   stepModelFormErrors,
   stepModelPublishErrors,
   stepModelScheduleErrors,
+  stepModelSkillErrors,
 } from "./step-model-publish";
 import { stepModelRefErrors } from "./step-model-refs";
 import type { ProcessValidationCode, ProcessValidationContext } from "./validate";
@@ -311,6 +312,10 @@ export function validateBundle(
     // Input that becomes instructions is written in the step, not filled from a template.
     for (const e of stepModelFixedInputErrors(w.workflow, ctx))
       errors.push({ ...e, workflow: w.slug });
+    // Every skill its steps use is one the agent lists (the runtime runs no other).
+    for (const e of stepModelSkillErrors(w.workflow, bundle.definition)) {
+      errors.push({ ...e, workflow: w.slug });
+    }
     // At publish, its writes held to the client's connections.
     for (const e of stepModelPublishErrors(w.workflow, ctx, bundle.definition)) {
       errors.push({ ...e, workflow: w.slug });

@@ -338,3 +338,110 @@ describe("answers", () => {
     );
   });
 });
+
+// Owner, 2026-12-06: a table that comes filled in, answered row by row in the browser.
+describe("a filled-in table", () => {
+  const REASONS = {
+    id: "reasons",
+    label: "Your filings",
+    type: "rows",
+    required: true,
+    shown: [
+      { id: "uccid", label: "Filing" },
+      { id: "value", label: "Value", money: true },
+    ],
+    columns: [
+      {
+        id: "reason",
+        label: "Reason",
+        type: "choice",
+        required: true,
+        options: [
+          { id: "price", label: "Price" },
+          { id: "other", label: "Other" },
+        ],
+      },
+      { id: "note", label: "Note", type: "text" },
+    ],
+  } as const;
+  const filings = Array.from({ length: 37 }, (_, i) => ({
+    uccid: `391${i}`,
+    value: "183388",
+    reason: i === 0 ? "price" : undefined,
+    company: "Sandia Const LLC",
+    history: { won: 1 },
+  }));
+  const request = () =>
+    formForRequest(
+      FormRequestInput.parse({
+        to: { contactId: "0190a0b0-0000-7000-8000-000000000001" },
+        purpose: "Your filings that came out Lost or Not involved",
+        ask: { required: [{ ...REASONS, given: filings }] },
+      }),
+    );
+
+  it("takes more rows than a typed table, kept to the columns it shows or answers", () => {
+    const r = request();
+    expect(r.ok).toBe(true);
+    const q = r.ok ? r.form.questions[0] : undefined;
+    expect(q?.type === "rows" && q.given?.length).toBe(37);
+    expect(q?.type === "rows" && q.given?.[0]).toEqual({
+      uccid: "3910",
+      value: "183388",
+      reason: "price",
+    });
+  });
+
+  it("takes its rows from the step's given, so the ask stays the step's own text", () => {
+    const base = {
+      to: { contactId: "0190a0b0-0000-7000-8000-000000000001" },
+      purpose: "Your filings that came out Lost or Not involved",
+      ask: { required: [REASONS] },
+    };
+    const r = formForRequest(FormRequestInput.parse({ ...base, given: { reasons: filings } }));
+    const q = r.ok ? r.form.questions[0] : undefined;
+    expect(q?.type === "rows" && q.given?.length).toBe(37);
+    const wrong = formForRequest(FormRequestInput.parse({ ...base, given: { other: filings } }));
+    expect(wrong.ok).toBe(false);
+  });
+
+  it("wants one answer row for each, and its given values back with it", () => {
+    const r = request();
+    if (!r.ok) throw new Error("no form");
+    const f = r.form;
+    const rows = filings.map((_, i) => ({
+      reason: "price",
+      ...(i === 1 ? { note: " Lost on price " } : {}),
+    }));
+    expect(answerProblems(f, { reasons: rows }, { final: true })).toEqual([]);
+    expect(answerProblems(f, { reasons: rows.slice(1) }, { final: true })[0]?.message).toMatch(
+      /each of the 37/,
+    );
+    const missing = rows.map((row, i) => (i === 2 ? {} : row));
+    expect(answerProblems(f, { reasons: missing }, { final: true })[0]?.question).toBe(
+      "reasons.2.reason",
+    );
+    // Its shown values may come back (a page reloaded); a made-up column may not.
+    const echoed = rows.map((row) => ({ ...row, uccid: "x" }));
+    expect(answerProblems(f, { reasons: echoed }, { final: true })).toEqual([]);
+    expect(
+      answerProblems(
+        f,
+        { reasons: rows.map((row) => ({ ...row, company: "x" })) },
+        { final: true },
+      )[0]?.message,
+    ).toBe("no such column");
+    const kept = cleanAnswers(f, { reasons: echoed }).reasons as Record<string, unknown>[];
+    expect(kept[1]).toEqual({
+      uccid: "3911",
+      value: "183388",
+      reason: "price",
+      note: "Lost on price",
+    });
+  });
+
+  it("refuses columns to read without rows", () => {
+    const f = FormDefinition.parse({ title: "x", questions: [REASONS] });
+    expect(formProblems(f)[0]?.message).toMatch(/need the rows/);
+  });
+});

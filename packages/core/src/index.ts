@@ -11,6 +11,16 @@ export * from "./account/guard";
 export * from "./account/reach";
 export * from "./account/views";
 export * from "./account/words";
+// Environments (docs/environments-plan.md): copying agents between staging and production,
+// what may change in production, and where a copied agent came from.
+export * from "./agent-copy/checks";
+export * from "./agent-copy/file";
+export * from "./agent-copy/flow";
+export * from "./agent-copy/group";
+export * from "./agent-copy/merge";
+export * from "./agent-copy/needs";
+export * from "./agent-copy/origin";
+export * from "./agent-copy/standin";
 export * from "./api/a2p";
 export * from "./api/access";
 export * from "./api/account";
@@ -147,6 +157,8 @@ export * from "./api/sandbox";
 // v0.12 W2-F
 export * from "./api/search";
 export * from "./api/second-factor";
+// docs/test-data-plan.md: test data on staging
+export * from "./api/seeding";
 export * from "./api/selftest";
 // docs/builder-plan.md §6 (B4): the setup checklist
 export * from "./api/setup";
@@ -424,6 +436,7 @@ export * as tableFiles from "./tables";
 export * from "./template/template";
 export * from "./template/typer";
 export * from "./testbench/case";
+export * from "./testbench/lookalike";
 export * from "./testbench/loop-tests";
 export * from "./testbench/match";
 export * from "./testbench/suite";

@@ -5,6 +5,7 @@
 
 import { STEP_PURPOSE_MAX } from "@countersign/core";
 import { useId } from "react";
+import { useFlowLock } from "../../../session/session";
 import { TextArea } from "../../../ui/forms";
 import { SmallInput } from "../fields";
 import { ChecksSection } from "./ChecksSection";
@@ -95,6 +96,8 @@ function Box({
 export function DoForm(props: StepFormProps<DoStep>) {
   const { step, env, onChange } = props;
   const purposeField = useId();
+  // Production holds the line: who does a step, what it uses and Save as skill are staging's.
+  const locked = useFlowLock();
   const at = (box: string) => props.issues.filter((i) => BOX[i.code] === box);
   const top = props.issues.filter((i) => BOX[i.code] === undefined);
   const suggestFor = (label: string, field?: string) => (
@@ -174,6 +177,7 @@ export function DoForm(props: StepFormProps<DoStep>) {
                 className="sr-only"
                 name={`doneby-${step.id}`}
                 checked={doneBy === c.value}
+                disabled={locked}
                 onChange={() => onChange(chooseDoneBy(step, c.value))}
               />
               {c.label}
@@ -189,12 +193,14 @@ export function DoForm(props: StepFormProps<DoStep>) {
 
       {hasUses ? (
         <Box title="Uses" suggest={suggestFor("Uses", "uses")} issues={at("uses")}>
-          <UsesPicker
-            doneBy={doneBy}
-            step={step}
-            ctx={env.uses}
-            onPick={(next) => onChange(chooseUses(step, next, env.uses))}
-          />
+          <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
+            <UsesPicker
+              doneBy={doneBy}
+              step={step}
+              ctx={env.uses}
+              onPick={(next) => onChange(chooseUses(step, next, env.uses))}
+            />
+          </fieldset>
           {kind ? <p className="text-xs text-ink-muted">{KIND_WORDS[kind]}</p> : null}
           {uses?.type === "match" ? <MatchSection {...props} /> : null}
         </Box>
@@ -225,11 +231,13 @@ export function DoForm(props: StepFormProps<DoStep>) {
             issues={at("instructions")}
           >
             {own === "rules" ? <RulesInstructions {...props} /> : <AiInstructions {...props} />}
-            <SaveAsSkill
-              step={step}
-              env={env}
-              onChange={(next) => next.kind === "do" && onChange(next)}
-            />
+            {locked ? null : (
+              <SaveAsSkill
+                step={step}
+                env={env}
+                onChange={(next) => next.kind === "do" && onChange(next)}
+              />
+            )}
           </Box>
         ) : null
       ) : null}

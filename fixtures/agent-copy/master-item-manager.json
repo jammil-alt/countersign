@@ -1,0 +1,991 @@
+{
+  "agentId": "01a22ff9-2c27-7b35-bc81-9892b0a9d2e9",
+  "slug": "master-item-manager",
+  "name": "Master item manager",
+  "versionId": "01a2396d-ff3b-7118-8819-16415e49a9ce",
+  "version": 20,
+  "bundleHash": "0c4534b5ea7daf64696b2d70847b201c6165e81f9584fc60ebb421be257ac2c1",
+  "bundle": {
+    "people": [],
+    "workflows": [
+      {
+        "name": "Find or add master items",
+        "slug": "find-or-add-master-items",
+        "enabled": true,
+        "workflow": {
+          "steps": [
+            {
+              "id": "read-message",
+              "kind": "do",
+              "name": "Read the request",
+              "uses": {
+                "type": "action",
+                "action": "inbound.get"
+              },
+              "input": {},
+              "doneBy": "rules",
+              "purpose": "Reads the email from the client's team asking to add or find an item."
+            },
+            {
+              "ai": {
+                "text": "The email (subject and text) asks us to add or find one or more materials in the client's master item list. List each item asked for, one entry per item, with its description exactly as the person wrote it (with its size, grade, finish and other details), and the vendor, SKU, unit and pack size when the email gives them. Number the entries in lineRef as 1, 2, 3 in the order written. Never invent a detail the email doesn't give. Give a one-sentence summary of the request."
+              },
+              "id": "read-request",
+              "kind": "do",
+              "name": "List the items asked for",
+              "input": {
+                "text": "{{steps.read-message.output.text}}",
+                "subject": "{{steps.read-message.output.subject}}"
+              },
+              "doneBy": "ai",
+              "output": [
+                {
+                  "of": [
+                    {
+                      "name": "lineRef",
+                      "type": "text",
+                      "about": "What the caller names the line by",
+                      "required": false
+                    },
+                    {
+                      "name": "description",
+                      "type": "text",
+                      "about": "The item as written",
+                      "required": true
+                    },
+                    {
+                      "name": "vendorId",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "vendorName",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "sku",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "unit",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "pack",
+                      "type": "text",
+                      "required": false
+                    }
+                  ],
+                  "name": "items",
+                  "type": "list",
+                  "required": true
+                },
+                {
+                  "name": "summary",
+                  "type": "text",
+                  "required": true
+                }
+              ],
+              "purpose": "Turns the email into a list of items, each as the person wrote it."
+            },
+            {
+              "id": "match-lines",
+              "kind": "do",
+              "name": "Match each line to a master item",
+              "uses": {
+                "type": "match",
+                "match": {
+                  "to": "master-items",
+                  "type": "semantic",
+                  "noMatch": "new",
+                  "shortlist": {
+                    "model": 20,
+                    "person": 5
+                  },
+                  "belowFloor": "person",
+                  "secondOpinion": {
+                    "by": "ai_then_person",
+                    "from": 1
+                  },
+                  "confidenceThreshold": 100
+                }
+              },
+              "input": {
+                "items": "{{steps.read-request.output.items}}"
+              },
+              "doneBy": "rules",
+              "purpose": "Finds each line in the master list by meaning. A second model checks every pick, and a person decides when the two disagree."
+            },
+            {
+              "id": "each-line",
+              "kind": "for_each",
+              "name": "Settle each line",
+              "over": "{{steps.match-lines.output.items}}",
+              "steps": [
+                {
+                  "id": "matched-or-new",
+                  "kind": "fork",
+                  "name": "Matched or new?",
+                  "paths": [
+                    {
+                      "id": "p-matched",
+                      "name": "Matched",
+                      "when": {
+                        "match": "all",
+                        "rules": [
+                          {
+                            "op": "exists",
+                            "field": "{{item.matched}}"
+                          }
+                        ]
+                      },
+                      "steps": [
+                        {
+                          "id": "get-matched",
+                          "kind": "do",
+                          "name": "Get the matched master item",
+                          "uses": {
+                            "type": "action",
+                            "action": "records.master_item.get"
+                          },
+                          "input": {
+                            "id": "{{item.matched}}"
+                          },
+                          "doneBy": "rules",
+                          "purpose": "Reads the master item the line matched."
+                        }
+                      ]
+                    },
+                    {
+                      "id": "p-new",
+                      "name": "New",
+                      "when": {
+                        "match": "all",
+                        "rules": [
+                          {
+                            "op": "=",
+                            "field": "{{item.isNew}}",
+                            "value": true
+                          }
+                        ]
+                      },
+                      "steps": [
+                        {
+                          "id": "look-dup",
+                          "kind": "do",
+                          "name": "Look for a duplicate",
+                          "uses": {
+                            "type": "action",
+                            "action": "materials.catalog.search"
+                          },
+                          "input": {
+                            "limit": 20,
+                            "query": "{{item.item.description}}"
+                          },
+                          "doneBy": "rules",
+                          "purpose": "Searches the master list by name for anything this line could already be."
+                        },
+                        {
+                          "ai": {
+                            "text": "Another model found no master item for this line (line) and called it new. Check that. candidates are the master items whose names come closest; you may search the catalog for more.\n\nA charge on a bill is never a material or a part: freight, delivery, shipping, fuel or other surcharges, fees (small order, pallet or crating, cutting or handling, restocking), tax, discounts, rebates, credits and returns. For such a line, set isNew to yes, leave catalogItemId and catalogItemName out, and give chargeKind: the one kind that fits it from this list: local_delivery (the vendor's own truck), carrier_shipment (freight, LTL, an out-of-town shipment), parcel (UPS, FedEx, a courier), fuel_surcharge, small_order_fee, pallet_fee, cutting_handling_fee, restocking_fee, sales_tax, early_pay_discount, promotional_discount (also volume discounts and rebates), credit_return, or other_charge when none fits. The master list files it under that charge; never give a charge a name of its own. A line that says it is free, included or no charge is still a charge: give its kind. Rentals, labor and installation are services, not charges: leave chargeKind out for them.\n\nFor a material, a candidate is the same item only if every key attribute the line states (size, thickness, species or material, grade, finish, length, profile) is the same; a different pack size or vendor wording doesn't make it different, and the same size written another way (18mm for 3/4in nominal, 1525mm for 60in) may be the same.\n\nHardware is one of two kinds. Where the maker matters (hinges, drawer slides, plates, locks, catches, dampers, brackets, legs, waste containers, anything by Rev-A-Shelf, structural or rated fasteners such as Simpson, GRK or Spax, and any pull or knob with a model number), a candidate is the same item only if its brand and model are the same. Commodity hardware (screws, shelf pins, dowels, cam locks, and pulls or knobs with no model number) is the same item whoever makes it when every attribute that tells two apart is the same: for a screw its gauge, length, head, drive and finish (#8 is not #10); for a shelf pin its diameter, style and finish; for a pull or knob its kind, size and finish. Every finish and glue (lacquer, sealer, thinner, stain, paint, glue) is a commodity too: the same item whoever makes it when its kind, type, sheen and colour are the same (a stain's colour decides: Espresso is not Early American); its container size is a pack, not a difference.\n\nFor a service (rentals, labor, installation), a candidate is the same item when it is the same kind of service, whatever the wording, quantity, duration, date or job: \"Equipment rental, 1 day\" and \"Equipment rental 3 days\" are one item.\n\nSet isNew to yes only if you are sure none of the candidates is the same item. If one is, or might be, set isNew to no, give its id as catalogItemId and its name, exactly as the candidates or the catalog give it, as catalogItemName, and say in reason why it is or might be the same: a person then decides with both opinions in front of them. In reason, name the item by its name, never by its id. Always answer; never ask for help. Give your reason in one or two sentences.\n\nAlso give cleanDescription: the line as a master item's description, vendor-neutral, always starting with what the item is. Keep every key attribute of a material (size, thickness, species or material, grade, finish, length, profile). For hardware where the maker matters, write what it is, then its size, type and finish, then the brand and model in parentheses: \"Shelf pin, 5mm, nickel (Hafele 28204712)\", never \"Hafele 28204712 nickel\". For commodity hardware and finishes, write what it is and the attributes that tell it apart, with no brand: \"Screw, #8 x 1-1/4in, square drive, pan head, zinc\"; \"Lacquer, pre-catalyzed, satin\"; \"Stain, wiping, Espresso\". Leave out quantities, durations, dates, job or invoice references, vendor SKUs and pack counts. For a charge, name the charge in a few words (\"Delivery\", \"Fuel surcharge\"). Also give unit: when the line is billed per day, hour, month or load (in its unit, or in its words, such as \"per load\" or \"daily rate\"), that unit as DAY, HR, MO or LOAD; otherwise the line's own unit as given; leave it out when the line has none.",
+                            "model": {
+                              "id": "claude-opus-5-5",
+                              "maxTokens": 2048
+                            }
+                          },
+                          "id": "second-look",
+                          "kind": "do",
+                          "name": "Second opinion: is it new?",
+                          "input": {
+                            "line": "{{item.item}}",
+                            "candidates": "{{steps.look-dup.output.items}}"
+                          },
+                          "doneBy": "ai",
+                          "output": [
+                            {
+                              "name": "isNew",
+                              "type": "yes_no",
+                              "required": true
+                            },
+                            {
+                              "name": "catalogItemId",
+                              "type": "text",
+                              "required": false
+                            },
+                            {
+                              "name": "catalogItemName",
+                              "type": "text",
+                              "about": "The name of the master item in catalogItemId",
+                              "required": false
+                            },
+                            {
+                              "name": "reason",
+                              "type": "text",
+                              "required": true
+                            },
+                            {
+                              "name": "cleanDescription",
+                              "type": "text",
+                              "about": "The line as a vendor-neutral master item description",
+                              "required": true
+                            },
+                            {
+                              "name": "unit",
+                              "type": "text",
+                              "about": "The unit the line is billed in: DAY, HR, MO or LOAD for a rate, else the line's own",
+                              "required": false
+                            },
+                            {
+                              "name": "chargeKind",
+                              "type": "text",
+                              "about": "Only for a charge: its kind from the fixed list in the instructions (local_delivery, carrier_shipment, other_charge...)",
+                              "required": false
+                            }
+                          ],
+                          "purpose": "A different model checks that no master item already is this line."
+                        },
+                        {
+                          "id": "agree",
+                          "kind": "fork",
+                          "name": "Do the two agree?",
+                          "paths": [
+                            {
+                              "id": "p-disagree",
+                              "name": "Second opinion says we have it",
+                              "when": {
+                                "match": "all",
+                                "rules": [
+                                  {
+                                    "op": "=",
+                                    "field": "{{steps.second-look.output.isNew}}",
+                                    "value": false
+                                  }
+                                ]
+                              },
+                              "steps": [
+                                {
+                                  "id": "ask-person",
+                                  "kind": "do",
+                                  "name": "Ask which it is",
+                                  "input": {},
+                                  "doneBy": "person",
+                                  "output": [
+                                    {
+                                      "name": "choice",
+                                      "type": "text",
+                                      "required": true
+                                    },
+                                    {
+                                      "name": "catalogItemId",
+                                      "type": "text",
+                                      "about": "The master item's id, when we have it",
+                                      "required": false
+                                    }
+                                  ],
+                                  "person": {
+                                    "who": "client_admin",
+                                    "mode": "ask",
+                                    "show": {
+                                      "sku": "{{item.item.sku}}",
+                                      "line": "{{item.item.description}}",
+                                      "unit": "{{item.item.unit}}",
+                                      "vendor": "{{item.item.vendorName}}",
+                                      "closest": "{{steps.look-dup.output.items}}",
+                                      "firstOpinion": "New: no master item fits",
+                                      "secondReason": "{{steps.second-look.output.reason}}",
+                                      "secondOpinion": "We have it: {{steps.second-look.output.catalogItemName}} ({{steps.second-look.output.catalogItemId}})"
+                                    },
+                                    "channel": "inbox",
+                                    "choices": [
+                                      {
+                                        "label": "It's new: add it",
+                                        "value": "new"
+                                      },
+                                      {
+                                        "label": "We have it",
+                                        "value": "existing"
+                                      }
+                                    ],
+                                    "deadline": {
+                                      "after": "2 days",
+                                      "hours": "business",
+                                      "ifNoAnswer": "stop"
+                                    },
+                                    "onReject": "stop",
+                                    "question": "Is this a new item, or one already in the master list? The first model found none that fits; the second thinks it is one we have."
+                                  },
+                                  "purpose": "A person decides when the two models disagree, seeing both opinions and the closest items."
+                                }
+                              ]
+                            }
+                          ],
+                          "purpose": "Asks a person only when the second model thinks we already have the item.",
+                          "otherwise": {
+                            "id": "p-agree",
+                            "steps": []
+                          }
+                        },
+                        {
+                          "id": "add-or-not",
+                          "kind": "fork",
+                          "name": "Add it?",
+                          "paths": [
+                            {
+                              "id": "p-add",
+                              "name": "Add it",
+                              "when": {
+                                "match": "any",
+                                "rules": [
+                                  {
+                                    "op": "=",
+                                    "field": "{{steps.second-look.output.isNew}}",
+                                    "value": true
+                                  },
+                                  {
+                                    "op": "=",
+                                    "field": "{{steps.agree.output.choice}}",
+                                    "value": "new"
+                                  }
+                                ]
+                              },
+                              "steps": [
+                                {
+                                  "id": "create-item",
+                                  "kind": "do",
+                                  "name": "Add the master item",
+                                  "uses": {
+                                    "type": "action",
+                                    "action": "materials.catalog.create_item"
+                                  },
+                                  "input": {
+                                    "unit": "{{steps.second-look.output.unit}}",
+                                    "chargeKind": "{{steps.second-look.output.chargeKind}}",
+                                    "description": "{{steps.second-look.output.cleanDescription}}"
+                                  },
+                                  "doneBy": "rules",
+                                  "review": "off",
+                                  "onError": "continue",
+                                  "purpose": "Adds it to the master list. An item with the same key attributes is answered instead, and a description missing what its category needs is refused."
+                                },
+                                {
+                                  "id": "added-check",
+                                  "kind": "fork",
+                                  "name": "Was it added?",
+                                  "paths": [
+                                    {
+                                      "id": "p-added",
+                                      "name": "Added",
+                                      "when": {
+                                        "match": "all",
+                                        "rules": [
+                                          {
+                                            "op": "exists",
+                                            "field": "{{steps.create-item.output.item.id}}"
+                                          }
+                                        ]
+                                      },
+                                      "steps": [
+                                        {
+                                          "id": "confirm-item",
+                                          "kind": "do",
+                                          "name": "Keep the item added",
+                                          "input": {
+                                            "item": "{{steps.create-item.output.item}}",
+                                            "created": "{{steps.create-item.output.created}}"
+                                          },
+                                          "rules": {
+                                            "rows": [
+                                              {
+                                                "id": "copy",
+                                                "name": "Copy the added item",
+                                                "when": {
+                                                  "match": "all",
+                                                  "rules": []
+                                                },
+                                                "compute": {
+                                                  "item": {
+                                                    "input": "item"
+                                                  },
+                                                  "created": {
+                                                    "input": "created"
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          },
+                                          "doneBy": "rules",
+                                          "output": [
+                                            {
+                                              "of": [
+                                                {
+                                                  "name": "id",
+                                                  "type": "text",
+                                                  "required": true
+                                                },
+                                                {
+                                                  "name": "name",
+                                                  "type": "text",
+                                                  "required": false
+                                                },
+                                                {
+                                                  "name": "category",
+                                                  "type": "text",
+                                                  "required": false
+                                                },
+                                                {
+                                                  "name": "standardUom",
+                                                  "type": "text",
+                                                  "required": false
+                                                }
+                                              ],
+                                              "name": "item",
+                                              "type": "group",
+                                              "required": true
+                                            },
+                                            {
+                                              "name": "created",
+                                              "type": "yes_no",
+                                              "required": false
+                                            }
+                                          ],
+                                          "purpose": "Passes on the item create-item just added (or the one it answered), without calling the master list again."
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "purpose": "Goes on with the item added, or asks a person for the full description when the master list refused it.",
+                                  "otherwise": {
+                                    "id": "p-refused",
+                                    "steps": [
+                                      {
+                                        "id": "ask-detail",
+                                        "kind": "do",
+                                        "name": "Ask for the full description",
+                                        "input": {},
+                                        "doneBy": "person",
+                                        "output": [
+                                          {
+                                            "name": "description",
+                                            "type": "text",
+                                            "about": "The item's full description",
+                                            "required": true
+                                          }
+                                        ],
+                                        "person": {
+                                          "who": "client_admin",
+                                          "mode": "ask",
+                                          "show": {
+                                            "sku": "{{item.item.sku}}",
+                                            "line": "{{item.item.description}}",
+                                            "unit": "{{item.item.unit}}",
+                                            "vendor": "{{item.item.vendorName}}",
+                                            "triedAs": "{{steps.second-look.output.cleanDescription}}"
+                                          },
+                                          "channel": "inbox",
+                                          "deadline": {
+                                            "after": "2 days",
+                                            "hours": "business",
+                                            "ifNoAnswer": "stop"
+                                          },
+                                          "onReject": "stop",
+                                          "question": "We couldn't add this item to the master list: its description is missing something its category needs. Write its full description: what it is first, then for hardware its size, finish, brand and model (\"Shelf pin, 5mm, nickel (Hafele 28204712)\"), or for a material its species or material, thickness and size, and grade."
+                                        },
+                                        "purpose": "A person gives what the description was missing."
+                                      },
+                                      {
+                                        "id": "create-detailed",
+                                        "kind": "do",
+                                        "name": "Add it as described",
+                                        "uses": {
+                                          "type": "action",
+                                          "action": "materials.catalog.create_item"
+                                        },
+                                        "input": {
+                                          "unit": "{{steps.second-look.output.unit}}",
+                                          "description": "{{steps.ask-detail.output.description}}"
+                                        },
+                                        "doneBy": "rules",
+                                        "purpose": "Adds the item from the person's description, or answers the one we have with the same key attributes."
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "purpose": "Adds the item when both models, or the person, say it is new.",
+                          "otherwise": {
+                            "id": "p-keep",
+                            "steps": [
+                              {
+                                "id": "get-picked",
+                                "kind": "do",
+                                "name": "Get the master item the person named",
+                                "uses": {
+                                  "type": "action",
+                                  "action": "records.master_item.get"
+                                },
+                                "input": {
+                                  "id": "{{steps.agree.output.catalogItemId}}"
+                                },
+                                "doneBy": "rules",
+                                "purpose": "Reads the master item the person said the line is."
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "purpose": "Takes the matched master item, or checks a new line before adding it.",
+                  "otherwise": {
+                    "id": "p-open",
+                    "steps": []
+                  }
+                },
+                {
+                  "id": "line-answer",
+                  "kind": "do",
+                  "name": "Note the line's master item",
+                  "input": {
+                    "id": "{{steps.matched-or-new.output.id}}",
+                    "item": "{{steps.matched-or-new.output.item}}",
+                    "name": "{{steps.matched-or-new.output.name}}",
+                    "created": "{{steps.matched-or-new.output.created}}",
+                    "lineRef": "{{item.item.lineRef}}",
+                    "category": "{{steps.matched-or-new.output.category}}",
+                    "pathName": "{{steps.matched-or-new.output.pathName}}",
+                    "standardUom": "{{steps.matched-or-new.output.standardUom}}",
+                    "catalogItemId": "{{steps.matched-or-new.output.id}}{{steps.matched-or-new.output.item.id}}"
+                  },
+                  "rules": {
+                    "rows": [
+                      {
+                        "id": "copy",
+                        "name": "Copy the line's answer",
+                        "when": {
+                          "match": "all",
+                          "rules": []
+                        },
+                        "compute": {
+                          "id": {
+                            "input": "id"
+                          },
+                          "item": {
+                            "input": "item"
+                          },
+                          "name": {
+                            "input": "name"
+                          },
+                          "created": {
+                            "input": "created"
+                          },
+                          "lineRef": {
+                            "input": "lineRef"
+                          },
+                          "category": {
+                            "input": "category"
+                          },
+                          "pathName": {
+                            "input": "pathName"
+                          },
+                          "standardUom": {
+                            "input": "standardUom"
+                          },
+                          "catalogItemId": {
+                            "input": "catalogItemId"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "doneBy": "rules",
+                  "output": [
+                    {
+                      "name": "lineRef",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "catalogItemId",
+                      "type": "text",
+                      "about": "The line's master item; empty when it got none",
+                      "required": false
+                    },
+                    {
+                      "name": "pathName",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "category",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "standardUom",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "of": [
+                        {
+                          "name": "id",
+                          "type": "text",
+                          "required": false
+                        },
+                        {
+                          "name": "name",
+                          "type": "text",
+                          "required": false
+                        }
+                      ],
+                      "name": "item",
+                      "type": "group",
+                      "required": false
+                    },
+                    {
+                      "name": "created",
+                      "type": "yes_no",
+                      "required": false
+                    }
+                  ],
+                  "purpose": "Puts the caller's line ref next to the line's master item, keeping what the line found."
+                }
+              ],
+              "onError": "continue",
+              "purpose": "Gets each line's master item: the one matched, or a new one once a second model agrees it is new.",
+              "concurrency": 1
+            },
+            {
+              "id": "asked-by-email",
+              "kind": "fork",
+              "name": "Asked by email?",
+              "paths": [
+                {
+                  "id": "p-email",
+                  "name": "Asked by email",
+                  "when": {
+                    "match": "all",
+                    "rules": [
+                      {
+                        "op": "exists",
+                        "field": "{{steps.read-message.output.from.contactId}}"
+                      }
+                    ]
+                  },
+                  "steps": [
+                    {
+                      "id": "requester",
+                      "kind": "do",
+                      "name": "Look up who asked",
+                      "uses": {
+                        "type": "action",
+                        "action": "directory.get"
+                      },
+                      "input": {
+                        "id": "{{steps.read-message.output.from.contactId}}",
+                        "type": "person"
+                      },
+                      "doneBy": "rules",
+                      "purpose": "Reads the email address of the person who asked."
+                    },
+                    {
+                      "ai": {
+                        "text": "Write a short email to the person who asked (request is what they asked for) about each item they asked about (asked, in the same order as answers). When answers[i].created is yes, we just added it to the master list: give answers[i].item.name. When answers[i] has a name or an item but created isn't yes, we already had it: give its name. When answers[i] has neither, or its catalogItemId is empty, it is still open with the client's admin: say so. Plain words, no greeting beyond their first name, ask for nothing: they needn't reply. Give a subject line too."
+                      },
+                      "id": "write-reply",
+                      "kind": "do",
+                      "name": "Write the reply",
+                      "input": {
+                        "asked": "{{steps.read-request.output.items}}",
+                        "answers": "{{steps.each-line.output.items}}",
+                        "request": "{{steps.read-request.output.summary}}"
+                      },
+                      "doneBy": "ai",
+                      "output": [
+                        {
+                          "name": "subject",
+                          "type": "text",
+                          "required": true
+                        },
+                        {
+                          "name": "body",
+                          "type": "text",
+                          "required": true
+                        }
+                      ],
+                      "purpose": "Writes the reply: each item's master item, in plain words."
+                    },
+                    {
+                      "id": "tell-asker",
+                      "kind": "do",
+                      "name": "Email the person who asked",
+                      "uses": {
+                        "type": "action",
+                        "action": "email.send"
+                      },
+                      "input": {
+                        "to": "{{steps.requester.output.person.email}}",
+                        "body": "{{steps.write-reply.output.body}}",
+                        "subject": "{{steps.write-reply.output.subject}}"
+                      },
+                      "checks": {
+                        "approval": {
+                          "mode": "in_turn",
+                          "onReject": "stop",
+                          "required": "required",
+                          "ifNoAnswer": "stop"
+                        }
+                      },
+                      "doneBy": "rules",
+                      "onError": "continue",
+                      "purpose": "Emails the person who asked each item's master item, once a person approves it."
+                    }
+                  ]
+                }
+              ],
+              "purpose": "Replies to the person when an email from the client's team started the run; a hand-off gets its answer from the End.",
+              "otherwise": {
+                "id": "p-handoff",
+                "steps": []
+              }
+            },
+            {
+              "id": "end",
+              "kind": "end",
+              "name": "Answer with each line's master item",
+              "status": "succeeded",
+              "outputs": ["out-lines", "out-open"],
+              "purpose": "Answers the caller with each line's master item, and tells the admin about lines left open."
+            }
+          ],
+          "outputs": [
+            {
+              "id": "out-lines",
+              "kind": "pass_on",
+              "name": "Master item for each line",
+              "about": "answers[i] is the i-th line handed in.",
+              "fields": [
+                {
+                  "of": [
+                    {
+                      "name": "lineRef",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "catalogItemId",
+                      "type": "text",
+                      "required": false
+                    }
+                  ],
+                  "name": "answers",
+                  "type": "list",
+                  "required": true
+                },
+                {
+                  "of": [
+                    {
+                      "name": "pathName",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "id",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "name",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "category",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "standardUom",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "created",
+                      "type": "yes_no",
+                      "required": false
+                    }
+                  ],
+                  "name": "lines",
+                  "type": "list",
+                  "required": true
+                },
+                {
+                  "of": [
+                    {
+                      "name": "matched",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "how",
+                      "type": "text",
+                      "required": false
+                    },
+                    {
+                      "name": "isNew",
+                      "type": "yes_no",
+                      "required": false
+                    },
+                    {
+                      "name": "unsure",
+                      "type": "yes_no",
+                      "required": false
+                    }
+                  ],
+                  "name": "matches",
+                  "type": "list",
+                  "required": true
+                }
+              ],
+              "passOn": {
+                "output": {
+                  "lines": "{{steps.each-line.output.items}}",
+                  "answers": "{{steps.each-line.output.items}}",
+                  "matches": "{{steps.match-lines.output.items}}"
+                },
+                "sources": "{{steps.match-lines.output.sources}}"
+              }
+            },
+            {
+              "id": "out-open",
+              "kind": "report",
+              "name": "Lines left for a person",
+              "when": {
+                "match": "all",
+                "rules": [
+                  {
+                    "op": ">",
+                    "field": "{{steps.each-line.output.failed}}",
+                    "value": 0
+                  }
+                ]
+              },
+              "fields": [],
+              "report": {
+                "to": ["client_admin"],
+                "channel": "inbox",
+                "message": "{{steps.each-line.output.failed}} lines got no master item. The lines and what was found: {{steps.match-lines.output.items}}"
+              }
+            }
+          ],
+          "triggers": [
+            {
+              "id": "t-email",
+              "on": {
+                "from": {
+                  "relationships": ["employee"]
+                },
+                "type": "message",
+                "channels": ["email"]
+              }
+            }
+          ],
+          "schemaVersion": 5
+        }
+      }
+    ],
+    "definition": {
+      "area": "purchasing",
+      "data": {
+        "sets": [],
+        "grants": [
+          {
+            "read": true,
+            "create": false,
+            "update": false,
+            "recordType": "master_item"
+          }
+        ]
+      },
+      "kind": "functional",
+      "model": {
+        "id": "claude-sonnet-5-5",
+        "maxTokens": 4096
+      },
+      "memory": {
+        "enabled": true
+      },
+      "skills": [
+        {
+          "skill": "custom:step-01a22fe5-8aaa-7753-8d50-4094fcd7e302-read-request@1",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22fe5-8aaa-7753-8d50-4094fcd7e302-second-look@3",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22fe5-8aaa-7753-8d50-4094fcd7e302-line-answer@1",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22ff9-2c27-7b35-bc81-9892b0a9d2e9-read-request@1",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22ff9-2c27-7b35-bc81-9892b0a9d2e9-second-look@4",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22ff9-2c27-7b35-bc81-9892b0a9d2e9-confirm-item@1",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22ff9-2c27-7b35-bc81-9892b0a9d2e9-line-answer@1",
+          "settings": {}
+        },
+        {
+          "skill": "custom:step-01a22ff9-2c27-7b35-bc81-9892b0a9d2e9-write-reply@1",
+          "settings": {}
+        }
+      ],
+      "budgets": {
+        "maxSteps": 100,
+        "maxCostUsd": "3.00"
+      },
+      "identity": {
+        "name": "Master item manager",
+        "role": "Keeps the client's master item list clean",
+        "mission": "Every line handed to us, or item a person asks for, gets its master item: the one we have, found by meaning and checked by a second model, or a new one only when both models (or a person) agree it is new."
+      },
+      "canCommand": [],
+      "extraTools": [
+        "inbound.get",
+        "materials.catalog.search",
+        "materials.catalog.create_item",
+        "records.master_item.get"
+      ],
+      "permissions": {
+        "mode": "suggest_only"
+      },
+      "instructions": "Only this agent adds master items. Match wherever you can. A second model checks every decision; a person decides when the two disagree. Never add an item a candidate already is.",
+      "schemaVersion": 2
+    },
+    "schemaVersion": 1
+  }
+}

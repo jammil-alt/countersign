@@ -82,6 +82,10 @@ export async function emitInboundMessage(
     rawRecordId: string;
     documents: string[];
     now: Date;
+    /** A reply to the agent's plain email: the run that sent it. */
+    inReplyTo?: { runId: string } | undefined;
+    /** The agent's email intake took it, in place of the People filters. */
+    admittedByIntake?: boolean;
   },
 ): Promise<EventRow | null> {
   const payload: InboundMessagePayload = {
@@ -92,6 +96,8 @@ export async function emitInboundMessage(
     rawRecordId: input.rawRecordId,
     documents: input.documents,
     receivedAt: input.now.toISOString(),
+    ...(input.inReplyTo ? { inReplyTo: input.inReplyTo } : {}),
+    ...(input.admittedByIntake ? { admittedByIntake: true } : {}),
   };
   return emit(
     tx,

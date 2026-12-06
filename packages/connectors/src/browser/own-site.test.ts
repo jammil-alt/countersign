@@ -8,7 +8,9 @@ import type { BrowserControl, BrowserTab } from "./driver";
 import { findLoginForm } from "./sign-in";
 
 /** A site of a few pages: what each address has, and its links. */
-function siteTab(pages: Record<string, { has: string[]; controls?: BrowserControl[] }>) {
+function siteTab(
+  pages: Record<string, { has: string[]; controls?: BrowserControl[]; text?: string }>,
+) {
   let at = "";
   const visited: string[] = [];
   const tab = {
@@ -20,6 +22,7 @@ function siteTab(pages: Record<string, { has: string[]; controls?: BrowserContro
     },
     has: async (s: string) => pages[at]?.has.includes(s) ?? false,
     controls: async () => pages[at]?.controls ?? [],
+    readText: async () => pages[at]?.text ?? "",
     click: async (s: string) => {
       const link = pages[at]?.controls?.find((c) => c.selector === s);
       if (!link) throw new Error("no such element");
@@ -88,10 +91,21 @@ describe("finding a site's sign-in form", () => {
 
   it("says why when there is no form, or the username comes on a page of its own", async () => {
     const none = siteTab({ "https://www.airline.test/": { has: [] } });
+    // A page with nothing on it, or one that says access is denied: turned away.
     expect(await findLoginForm(none.tab, "https://www.airline.test/")).toEqual({
       ok: false,
-      reason:
-        "https://www.airline.test/ showed us nothing to click; the site may not let automated browsers in",
+      turnedAway: true,
+      reason: "www.airline.test turned our browser away",
+    });
+    const denied = siteTab({
+      "https://www.airline.test/": {
+        has: [],
+        controls: [{ selector: "a#ref", kind: "link", label: "Reference #18.2f" }],
+        text: "Access Denied. You don't have permission to access this server.",
+      },
+    });
+    expect(await findLoginForm(denied.tab, "https://www.airline.test/")).toMatchObject({
+      turnedAway: true,
     });
     const noLink = siteTab({
       "https://www.airline.test/": {

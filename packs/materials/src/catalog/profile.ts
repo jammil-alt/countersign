@@ -25,10 +25,17 @@ import { savedUnlessTest } from "../tools";
 import { lineEmbeddingText } from "../vendor/pipeline";
 import type { MatchContext } from "../vendor/profiles";
 import { similarMasterItems } from "../vendor/store";
-import { type ParsedLine, parseNormalized, RULE_CONFIDENCE, scorePair } from "./keys";
+import { type ParsedLine, parseWithVendorSku, RULE_CONFIDENCE, scorePair } from "./keys";
 import { descriptionHash, normalize } from "./normalize";
 import type { Attributes } from "./parsers";
-import { type CatalogItemRow, findAlias, findCandidates, learnAlias, liveItem } from "./store";
+import {
+  type CatalogItemRow,
+  findAlias,
+  findCandidates,
+  learnAlias,
+  liveItem,
+  notRetired,
+} from "./store";
 
 export const MASTER_ITEMS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse({
   id: "master-items",
@@ -125,7 +132,7 @@ export function masterItemsStore(ctx: MatchContext): ProfileStore {
   const reading = async (tx: Tx, item: Readonly<Record<string, unknown>>): Promise<Reading> => {
     const description = text(item.description) ?? "";
     const vendorId = vendorOf(item);
-    const k = `${vendorId ?? ""}\u0000${description}`;
+    const k = `${vendorId ?? ""}\u0000${text(item.sku) ?? text(item.vendorSku) ?? ""}\u0000${description}`;
     const seen = readings.get(k);
     if (seen) return seen;
     const normalized = normalize(description, {
@@ -134,7 +141,7 @@ export function masterItemsStore(ctx: MatchContext): ProfileStore {
     const r = {
       normalized,
       hash: await descriptionHash(normalized),
-      parsed: parseNormalized(normalized),
+      parsed: parseWithVendorSku(normalized, text(item.sku) ?? text(item.vendorSku)),
     };
     readings.set(k, r);
     return r;
@@ -228,6 +235,7 @@ export function masterItemsStore(ctx: MatchContext): ProfileStore {
             and(
               eq(catalogItem.tenantId, ctx.tenantId),
               isNull(catalogItem.mergedIntoId),
+              notRetired(),
               sql`${sim} > ${NAME_FLOOR}`,
             ),
           )

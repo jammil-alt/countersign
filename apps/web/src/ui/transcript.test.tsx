@@ -40,4 +40,28 @@ describe("Transcript", () => {
       within(action as HTMLElement).getByText("We took the conversation over").className,
     ).toContain("text-copper-ink");
   });
+
+  // Owner, 2026-12-02: a reply's files open on their document's page.
+  it("shows a reply's files as chips that open their documents", () => {
+    render(
+      <Transcript
+        testId="t"
+        fileHref={(id) => `/ops/clients/c1/documents/${id}`}
+        lines={[
+          {
+            key: "in-1",
+            direction: "in",
+            who: "Sam",
+            text: "Our quote is attached.",
+            files: [{ id: "d1", name: "quote.pdf", contentType: "" }],
+          },
+        ]}
+      />,
+    );
+    const files = screen.getByTestId("t-in-1-files");
+    expect(within(files).getByRole("link", { name: "quote.pdf" })).toHaveAttribute(
+      "href",
+      "/ops/clients/c1/documents/d1",
+    );
+  });
 });

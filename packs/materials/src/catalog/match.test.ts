@@ -12,9 +12,16 @@ import { catalogItem, itemAlias, itemMatch, priceObservation } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { parseLine } from "./keys";
 import { decideLine, MatchError, matchLine } from "./match";
-import { mergeItems } from "./merge";
+import { mergeItems, rekeyItems, renameItem, retireItem } from "./merge";
 import { descriptionHash, normalize } from "./normalize";
-import { createItem, identifyingSku, learnAlias, taughtCode } from "./store";
+import {
+  createItem,
+  identifyingSku,
+  learnAlias,
+  liveItem,
+  searchCatalog,
+  taughtCode,
+} from "./store";
 
 const online = await databaseAvailable();
 
@@ -661,5 +668,203 @@ describe.skipIf(!online)("matching lines (database)", () => {
         userId: A.userId,
       }),
     ).rejects.toMatchObject({ code: "different_uom" });
+  });
+
+  // AP tests, 2026-12-02 (run 3db2e93d): a waste container was made the master item "Base".
+  it("renames a master item: its keys read again, refusing missing keys, a twin, or a new unit once priced", async () => {
+    const [base] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: A.tenantId,
+        category: "mouldings",
+        canonicalName: "Base",
+        attributes: { kind: "moulding", profile: "base" },
+        standardUom: "linear_foot",
+      })
+      .returning();
+    const id = base?.id as string;
+    const rename = (description: string, catalogItemId = id) =>
+      renameItem(db, { tenantId: A.tenantId, userId: A.userId, catalogItemId, description });
+    // A description without what its category needs (a hardware model).
+    await expect(rename("Waste container, white")).rejects.toMatchObject({ code: "bad_input" });
+    const done = await rename("Pull-out waste container, double 35 qt (Rev-A-Shelf 4WCTM-18DM2)");
+    expect(done.item).toMatchObject({
+      id,
+      category: "hardware",
+      standardUom: "each",
+      attributes: { brand: "rev_a_shelf", kind: "waste_container", model: "4wctm18dm2" },
+    });
+    expect(done.was).toMatchObject({ name: "Base", category: "mouldings" });
+    const [row] = await t.db.select().from(catalogItem).where(eq(catalogItem.id, id));
+    expect(row?.ext).toMatchObject({ renamed: { by: A.userId, was: { name: "Base" } } });
+    // Keys another live item has: merge instead.
+    const hinge = await t.db.transaction((tx) =>
+      createItem(tx, A.tenantId, parseLine("BLUM 71B3550 CLIP TOP HINGE"), { userId: A.userId }),
+    );
+    await expect(rename("Blum hinge 71B3550")).rejects.toMatchObject({ code: "conflict" });
+    expect(hinge.item.id).not.toBe(id);
+    // An item with prices keeps its unit; another client's item isn't found.
+    const [priced] = await t.db
+      .select({ id: priceObservation.catalogItemId })
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, A.tenantId))
+      .limit(1);
+    await expect(rename("Blum hinge 71B9999", priced?.id as string)).rejects.toMatchObject({
+      code: "different_uom",
+    });
+    await expect(
+      renameItem(db, {
+        tenantId: B.tenantId,
+        userId: B.userId,
+        catalogItemId: id,
+        description: "Blum hinge 71B9999",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  // Owner, 2026-12-02: the Sandbox's "Promotional discount" and "Sales tax" are retired, and its
+  // one stain item for two colours becomes two (a stain is its colour; no brand is needed).
+  it("retires a master item, out of search and matching, and splits a stain keyed the old way", async () => {
+    const [discount] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: A.tenantId,
+        category: "other",
+        canonicalName: "Promotional discount",
+        standardUom: "each",
+      })
+      .returning();
+    const id = discount?.id as string;
+    const retire = (catalogItemId = id) =>
+      retireItem(db, {
+        tenantId: A.tenantId,
+        userId: A.userId,
+        catalogItemId,
+        reason: "a discount",
+      });
+    const done = await retire();
+    expect(done.retired).toMatchObject({ by: A.userId, reason: "a discount" });
+    const found = await t.db.transaction(async (tx) => ({
+      live: await liveItem(tx, A.tenantId, id),
+      search: await searchCatalog(tx, A.tenantId, { query: "Promotional discount" }),
+    }));
+    expect(found.live).toBeNull();
+    expect(found.search.map((r) => r.id)).not.toContain(id);
+    await expect(retire()).rejects.toMatchObject({ code: "conflict" });
+    await expect(
+      retireItem(db, { tenantId: B.tenantId, userId: B.userId, catalogItemId: id }),
+    ).rejects.toMatchObject({ code: "not_found" });
+
+    const [stain] = await t.db
+      .insert(catalogItem)
+      .values({
+        tenantId: A.tenantId,
+        category: "finishes",
+        canonicalName: "Keystone wiping stain",
+        attributes: { kind: "finish", brand: "keystone", product: "wiping stain" },
+        standardUom: "gallon",
+      })
+      .returning();
+    const espresso = await renameItem(db, {
+      tenantId: A.tenantId,
+      userId: A.userId,
+      catalogItemId: stain?.id as string,
+      description: "Wiping stain, Espresso",
+    });
+    expect(espresso.item.attributes).toMatchObject({ kind: "stain", colour: "espresso" });
+    const early = await t.db.transaction((tx) =>
+      createItem(tx, A.tenantId, parseLine("Wiping stain, Early American"), { userId: A.userId }),
+    );
+    expect(early.created).toBe(true);
+    expect(early.item.id).not.toBe(stain?.id);
+  });
+
+  // Owner, 2026-12-02: items keyed before commodities are keyed again from their vendors' wording,
+  // a dry run first; twins are listed to merge and charges to retire, never changed here.
+  it("keys a client's old hardware and finishes again: dry run, then applied", async () => {
+    const K = await insertShop(t.db, "Millwork K");
+    const vendorId = await K.vendor("Pecan Grove Supply");
+    const old = async (
+      category: "hardware" | "finishes" | "other",
+      name: string,
+      attributes: Record<string, string>,
+      wording: string | null,
+      standardUom: "each" | "gallon" = "each",
+    ) => {
+      const [row] = await t.db
+        .insert(catalogItem)
+        .values({
+          tenantId: K.tenantId,
+          category,
+          canonicalName: name,
+          attributes,
+          standardUom,
+          keySignature: category === "other" ? null : `${category}|old=${name}`,
+        })
+        .returning();
+      if (wording) {
+        await t.db.insert(itemAlias).values({
+          tenantId: K.tenantId,
+          vendorId,
+          catalogItemId: row?.id as string,
+          normalizedDescription: wording,
+          descriptionHash: await descriptionHash(wording),
+          source: "auto",
+        });
+      }
+      return row?.id as string;
+    };
+    const glue = await old(
+      "finishes",
+      "Titebond 2 premium adhesive",
+      { kind: "adhesive", brand: "titebond", product: "2 premium" },
+      "TITEBOND II PREMIUM WOOD GLUE 1GAL",
+      "gallon",
+    );
+    const glue2 = await old(
+      "finishes",
+      "Titebond 2 premium wood glue",
+      { kind: "adhesive", brand: "titebond", product: "2 premium wood" },
+      null,
+      "gallon",
+    );
+    const screw = await old(
+      "hardware",
+      "Screw 8X114 zinc",
+      { kind: "screw", model: "8x114", finish: "zinc" },
+      "#8X1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+    );
+    const hinge = await old(
+      "hardware",
+      "Blum hinge 71B3550",
+      { brand: "blum", kind: "hinge", model: "71b3550" },
+      null,
+    );
+    const freight = await old("other", "Freight delivery", {}, null);
+
+    const dry = await rekeyItems(db, { tenantId: K.tenantId, userId: K.userId });
+    expect(dry.applied).toBe(false);
+    expect(dry.changed.map((c) => c.id)).toEqual([glue, screw]);
+    expect(dry.mergePairs).toMatchObject([{ fromId: glue2, intoId: glue }]);
+    expect(dry.charges).toMatchObject([{ id: freight, word: "carrier_shipment" }]);
+    const [still] = await t.db.select().from(catalogItem).where(eq(catalogItem.id, screw));
+    expect(still?.keySignature).toBe("hardware|old=Screw 8X114 zinc");
+
+    const done = await rekeyItems(db, { tenantId: K.tenantId, userId: K.userId, apply: true });
+    expect(done.changed).toHaveLength(2);
+    const rows = await t.db.select().from(catalogItem).where(eq(catalogItem.tenantId, K.tenantId));
+    const by = (id: string) => rows.find((r) => r.id === id);
+    expect(by(screw)?.attributes).toMatchObject({
+      class: "commodity",
+      gauge: "8",
+      length: "1-1/4in",
+    });
+    expect(by(screw)?.keySignature).toContain("gauge=8");
+    expect(by(screw)?.ext).toMatchObject({ rekeyed: { was: { attributes: { model: "8x114" } } } });
+    expect(by(glue)?.attributes).toMatchObject({ kind: "glue", type: "type_2" });
+    expect(by(hinge)?.keySignature).toBe("hardware|old=Blum hinge 71B3550");
+    // Run again: nothing left to change.
+    const again = await rekeyItems(db, { tenantId: K.tenantId, userId: K.userId });
+    expect(again.changed).toEqual([]);
   });
 });

@@ -61,6 +61,11 @@ export const ConverseLimits = z.strictObject({
   waitPerReply: Duration.default(CONVERSE_DEFAULTS.waitPerReply),
   /** How long the whole conversation may take. */
   deadline: Duration.default(CONVERSE_DEFAULTS.deadline),
+  /**
+   * When to remind them, as times after the first message is sent: at each, if they haven't
+   * replied, one short reminder (a message, counted in `maxMessages`).
+   */
+  remind: z.array(Duration).max(5).optional(),
   /** What its model calls may cost, in USD. */
   maxCostUsd: DecimalString.default(CONVERSE_DEFAULTS.maxCostUsd),
 });
@@ -402,6 +407,8 @@ export const ConverseViewMessage = z.object({
     .optional(),
   // P-7: a reply's translation into the working language (docs/plan.md §1.69).
   translation: OpsTranslationView.optional(),
+  /** Theirs: the documents their reply came with (a quote's PDF), ids (owner, 2026-12-02). */
+  documents: z.array(z.string()).optional(),
 });
 
 /** The back office's view of a conversation step (`GET /api/ops/runs/:id`). */

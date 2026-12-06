@@ -16,6 +16,15 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
+- [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
+  so setting up a client's email (a domain and its own sending key) is refused (Sentry
+  MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
+  `RESEND_API_KEY`, and redeploy; production needs the same kind of key.
+- [ ] **Why production's second step fails to set up** [check]. Since 2026-11-26 every try at
+  `POST /api/auth/second-factor/setup` on app.mezonas.com answered 502 `code_service_failed`
+  (Sentry MEZONAS-WEB-B). Production's build (`269a3b70`) hides the cause; `main` reports Twilio's
+  status and code (or the exception) to Sentry, so the next production deploy shows it. Likely the
+  production Twilio Verify keys (`TWILIO_VERIFY_API_KEY_SID`, `_SECRET`) or the codes subaccount.
 - [ ] **Every key in production** [owner]. GitHub → Settings → Environments → `production`, then
   Actions → Deploy → production to copy them into the Worker (`docs/operations.md`, "Worker
   secrets"). Which are already there can't be seen from a session; check the list against it.
@@ -75,9 +84,56 @@ Now:
 Next:
 
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
+- [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`,
+  `docs/plan.md` §1.258; built E1 to E6, #973; the first send-up is still to run). Left, from the
+  PRs that built it:
+  - [ ] The owner's D1 to D5 [decision].
+  - [ ] Turn `AGENT_FLOW_LOCK=on` in production in its own config PR; first finish or stop open
+    production builds, and walk `wrangler dev` with the flag and a 15-minute staging window (`agent_edit`
+    refused, `agent_step_update` allowed) [code, check] (#990).
+  - [ ] Production's MCP instructions still advertise Builder tools; platform seeds and pack template
+    installs are code and are not held by the flag [code] (#990).
+  - [ ] Send up: a client agent whose shared skill was edited on staging is refused
+    (`shared_skill_differs`); the skill goes up through its template first, which is stricter than
+    the plan's §6 [decision] (#997).
+  - [ ] Send up: a new Loop can't publish in production until its test set exists there; carry a
+    Loop's made-up cases in the file [code] (#997, #998).
+  - [ ] Send up: a new client agent lands unbound; its connections, channels and grants are set by
+    hand before the group publish; bind a connector where the client has exactly one usable
+    connection [code] (#997).
+  - [ ] Send up: an explicit send-up id grouping an import's drafts, instead of the caller listing
+    them for the group publish [code] (#997).
+  - [ ] What doesn't travel yet: automations (an agent using one is refused), report template
+    assets (R2), browser scripts with a templated site or name or no published version
+    [code] (#991, #996).
+  - [ ] Export with `only` leaves the rest of the group out of the file, so the importer can't check
+    against it [code] (#996). A "live only" notice for a draft-only agent exported without `drafts`
+    [code] (#996).
+  - [ ] Browser script `{text}` and examples, and `emailIntake.senders` and `permissions.approver` ids,
+    can leave in a file; the pull swaps them on staging, the export doesn't strip them [code]
+    (#996, #999).
+  - [ ] Import by link: a Worker fetching an export's `downloadUrl` gets 522 (staging test,
+    2026-12-03, `/mnt/project-files/environments/staging-sendup-test-2026-12-03.md`); pass the
+    file inline until the link path works (same-zone fetch, or a service binding) [code] (#997).
+  - [ ] Import refusals: no `clientId` answers `import_refused` instead of `client_required`;
+    `agent_publish`'s preview of an import draft shows no refusal until the publish itself [code]
+    (#997).
+  - [ ] Pull: the stand-in is not logged in Sales (not made through `opsCreateClient`) [decision];
+    browser scripts for a site with no stand-in browser login are named but not landed; a
+    schedule's `off` flag is lost if its trigger is edited in the stand-in; no slow-link test of
+    the fetch timeout; pulling a template group, or a version other than live [code] (#999).
+  - [ ] Bring in agents shows "Here" and "The file", not the source environment's name; show the
+    workflow chart for a landed draft as the template update merge does [code] (#998).
+  - [ ] Test case from a run: a document trigger's lookalike has no document file (needs a made-up
+    Sandbox document); cross-value consistency is asked for in the prompt, not checked [code]
+    (#988).
+  - [ ] Check on staging: a Worker fetching its own origin for an import `url` (not tried); a
+    send-up and a pull end to end between the two environments [check] (#997, #987).
+  - [ ] `clampApprovals` takes a "does this step write" function so a staging approval added to a
+    read step isn't dropped [code] (#991).
 - [ ] **The pack templates rebuilt in v5** [code]: every pack ships none since #707 (§2).
-- [ ] **AP agents** [code]: four Purchasing templates (AP invoice booking, Vendor manager, Master
-  item manager, Nightly bill catch-up), Hand off and wait, and the master-list guard
+- [ ] **AP agents** [code]: five Purchasing templates (AP intake, Nightly catch-up, Item pricing
+  analyst, Master item manager, Vendor manager), Hand off and wait, and the master-list guard
   (`docs/ap-agents-plan.md`). Built and on staging; what's left:
   - Day, hour, month and load units: a fluent review of their words (#855).
   - Five-agent rebuild on staging (2026-12-01 evening, `docs/ap-agents-plan.md` §0): 4 of 5 scenarios
@@ -91,8 +147,6 @@ Next:
     the Master item manager; a pack unit (BX) on an item stocked in "each" has no conversion rule.
   - Nightly catch-up: paused in the Sandbox with a 19-bill backlog until the owner sets how far back
     it reads [decision].
-  - Agents' record names don't follow `identity.name` ("AP invoice booking" shows "AP intake");
-    `opsTestRun` hides validation errors.
   - DQ-006, rest: a confidence per field, the document's kind, reading once per document and field
     set, and a tax id kept out of logs and summaries (needs a decision on how a step marks a field
     secret) (#841).
@@ -115,18 +169,32 @@ Next:
   - Vendor manager: started by a hand-off, the vendor goes to QuickBooks without its email.
   - Vendor manager: the person-decision title lists every possible reason, not the actual one.
   - Vendor manager: check the W-9 entity type on a real W-9 (an LLC read as C Corporation on a test PDF).
+  - Staging test round 3, 2026-12-02 (fixes #932–#938, #940). Left:
+    - House-brand hardware with no model number (Keystone bar pulls, cam locks) is refused by
+      create_item: let the vendor and its SKU stand in for brand and model [decision].
+    - AP intake's fixes (net credits, the "Already booked" check, a cleaner summary) are on the
+      Sandbox copy only (v18–v20): publish them to the template [decision].
+    - Master item manager's "Ask which it is" without the second opinion's raw id: drafts (template
+      v29, Sandbox v16), not published.
+    - A stain's colour kept in its item (#935) is checked with a fake model only: confirm on the next
+      real run.
+    - Contact steps (#923): one that waits its turn behind another conversation should count its
+      deadline from when it first waits.
+    - An area owner's ask should go to a person, not back to whoever sent the file (#927).
+    - The Item pricing analyst ends "succeeded" with lines still waiting on a person (`needsPerson`).
+    - `sandbox_upload` once answered "internal: something went wrong" for a 25 KB JPEG; not reproduced.
 - [ ] **Contract at vendor onboarding** [code]: the Vendor manager on staging asks for the contract
   (optional) with the W-9 and COI, then Read a vendor contract and Save to records with approval;
   waits on #890 (migration 0110) and #891 reaching staging (`docs/plan.md` §1.253).
 - [ ] **Rate rules on flat invoices** [code]: an invoice not read by work order still takes its
   conditions from each line's wording; a premium billed as its own line is checked only on work-order
   invoices (`docs/plan.md` §1.254, §1.255).
-- [ ] **The Invoice review and Billing agents** [check]: built in the Sandbox on staging (2026-12-02;
-  Billing live v4 on the owner's asset register, priced by its maintenance plans; Invoice review
-  draft v2), Redline's and Cobalt's contracts loaded. Left: connect Google Sheets in the Sandbox,
-  pick the "Mock Asset Registrar" sheet and bind the connection to Billing [owner, then us]; tag the
-  vendor contacts who email invoices `ap-invoices` and the staff who email work orders `billing`;
-  try both on the test invoice, then publish Invoice review (`docs/plan.md` §1.256).
+- [ ] **The Invoice review and Billing agents** [check]: live in the Sandbox on staging (2026-12-02;
+  Invoice review v4 in its trial, Billing v9), run end to end on the owner's six test invoices and
+  compared with the answer key. Left: rerun the six after the Cobalt and billing fixes and compare
+  again; link Redline's and Cobalt's vendors to an organization with an email contact in the
+  Sandbox's directory, so the issues reach the vendor [owner]; Billing's notice names no invoice
+  number (`{{trigger.invoiceNumber}}` in its end) (`docs/plan.md` §1.256).
 - [ ] **ATMs a vendor's invoice can't tell apart** [decision]: with no serial or asset tag on the
   invoice, a site's same-model ATMs that bill differently go to a person; ask the vendor for the tag
   or serial, or decide a default (§1.256).
@@ -268,6 +336,18 @@ Next:
     notice: their held message just goes at midnight UTC [decision].
   - [ ] Messages held overnight count toward the day they were made, not the day they go [decision].
   - [ ] Send one notice and a RESET on staging; built against the Gmail fake only [check].
+- [ ] **The portal's Sandbox as an agent list** (owner, 2026-12-04; `docs/plan.md` §1.259). Left:
+  - [ ] A failed Sandbox test doesn't call the supervisor yet; it waits on "The supervisor as the
+    first pass on any failure" [code].
+  - [ ] Agents started by a schedule or an event can't be tested from the portal (`canStart`
+    false) [code].
+  - [ ] A client's light settings still apply at once to the live agent, not to the draft [decision].
+  - [ ] An import group (handoffs) publishes from the back office only [code].
+  - [ ] Test-case variations aren't offered in the portal: their labels are English only [code].
+  - [ ] A test waiting on an approval shows as Running and keeps the page polling [code].
+  - [ ] A one-off tester's phone isn't turned into E.164 before sending; a typed format fails
+    with a plain 400 [code].
+  - [ ] Try it on staging with a client admin in the Sandbox client [check].
 - [ ] **The supervisor as the first pass on any failure** (owner, 2026-12-01): a Contact step
   that stops part-way (R-ee2b35) now goes to the owner's review before the run fails, and a retry
   takes the same conversation up where it stopped. Still failing without a review:
@@ -285,18 +365,24 @@ Next:
   (`docs/plan.md` §1.254); RT2–RT8 to build, in order [code]. Whether Browser Run is covered for
   a HIPAA client, before RT5 [check].
 
-- [ ] **Material quotes agent: wire the coverage and the requester's answers** (scenarios,
-  2026-12-01, #862): add forks on `materials.quote.create`'s `uncovered`/`thinLines` and
-  `materials.quote.compare`'s `thinLines`, pass `neededBy`/`fulfillment`/`deliverTo` to
-  `materials.request.update-lines`, and tell the recommendation never to pick a vendor that misses
-  the needed-by date when one that meets it quoted (draft v23); then rerun the three scenarios
-  [agent].
-- [ ] **A request line with no catalog item gets no RFQ** (#862): it comes back in `uncovered`;
-  decide whether a person can send a line to a vendor they name [decision].
-- [ ] **Edgebanding in rolls vs linear feet isn't compared** (scenarios, 2026-12-01): needs a
-  conversion rule per vendor item (a 250 ft roll) under invariant 7 [decision].
-- [ ] **A requester's reply to the quote recommendation goes nowhere**: the email has no reply
-  address [decision].
+- [ ] **Material quotes agent, what's left after the staging scenarios** (2026-12-02, #910, #931;
+  the agent is v33 in the Sandbox):
+  - [ ] Delivery charges show in the recommendation but not in the web compare table
+    (`apps/web/src/packs/materials/CompareTable.tsx`); decide whether the purchase order carries
+    the chosen vendor's charge [code, decision].
+  - [ ] "Later file wins" for a revised quote has no recorded-model test (fixture) [code].
+  - [ ] A request with no address ("at the shop") makes the RFQ ask the vendor for one; use the
+    client's shop address or ask the requester first [agent].
+  - [ ] Ridgeway Hardware and Bluebonnet in the Sandbox have no directory contact, so they are
+    never asked [owner].
+  - [ ] In the channel test, files a real persona texts show in the run but not on the reply in the
+    persona inbox (#931) [code].
+  - [ ] Staging is replaced by any `main` deploy or another branch's quick deploy mid-test; agree
+    how long a branch holds staging during a scenario test [decision].
+
+- [ ] **Test data seeding: what is left** [code, check] (`docs/test-data-plan.md`, §9.1; built
+  #1019 to #1025). Each simulator checked against its real vendor, Lane A where a vendor sandbox
+  can be proven, a simulated computer for desktop, an on-demand bank feed sync.
 
 ## Where things stand
 
@@ -311,8 +397,10 @@ Next:
   `bb05507a` (#711), which isn't on staging: its deploys failed (§2).
 - **Agents:** the platform's (the Builder, Sloan, the Coordinator, the Document clerk, the Bill
   clerk) are seeded in v5. **No pack ships a template** until each is rebuilt in v5.
-- **Templates to production** (`docs/plan.md` §1.118): planned, not built. Only a template's
-  tested set-up moves from staging to production, never client agents or their data.
+- **Agents across staging and production** (`docs/environments-plan.md`, `docs/plan.md` §1.258):
+  built E1 to E6, in review E7 (docs); how to use it: `docs/operations.md`, "Agents between staging and
+  production". Agents are built on staging and run in production; one copy tool moves them both
+  ways as drafts. It replaces §1.118.
 
 ## 1. Production, sign-in and deploys
 
@@ -523,6 +611,50 @@ owner's account and keys, then one pass of "To verify" against the real service.
 Also open: new connections are bound with the agent's grants, not narrowed to what it needs
 (`docs/connectors-plan.md` §5.5) [decision]. Not planned until the owner picks one: Zoho Books,
 Inventory and Expense; SharePoint.
+
+Sales matching for UCC filings (Jammil, 2026-12-04; D-U-N-S and address keys, migration 0117):
+- [ ] Zoho connections synced before addresses were read keep their records' addresses empty until
+  each record next changes in Zoho; a full re-read fills them (the sync reads again only for a
+  change of the connection's own fields) [code].
+- [ ] A client's D-U-N-S field is found only under the API names `DUNS`, `DUNS_Number`,
+  `Duns_Number` or `D_U_N_S_Number` (`packs/sales/src/keys/zoho.ts`); check ROMCO's [check].
+- [ ] The UCC agent's manager review is a worksheet uploaded on a form: a form question can't list
+  given rows to answer, and holds at most 40 questions [code].
+- [ ] Answers can't be written to a custom Zoho module (a UCC module): the connector reaches Leads,
+  Contacts, Accounts, Deals, notes and tasks only [code, decision].
+- [ ] Write table makes one sheet per file; the UCC report wants tabs [code].
+
+### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
+
+Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
+
+- [ ] QuickBooks Lane A unchecked against Intuit's sandbox (reference in `DocNumber`, vendor
+  names, delete and inactive) [check].
+- [ ] Plaid's `/sandbox/transactions/create` unchecked live; Lane A needs the driver built with
+  Plaid's keys in `platform.ts`; the catalog shows a vendor lane for real bank feeds though it
+  refuses until then [code, check].
+- [ ] A simulated bank feed needs `PLAID_CLIENT_ID` and `PLAID_SECRET` on staging to sync, and
+  waits for the hourly sync (:26): no on-demand bank feed sync (`opsConnectionSync` is QuickBooks
+  only) [code].
+- [ ] Simulated QuickBooks customers show a zero balance though they have open invoices [code].
+- [ ] Simulated vendors' state in R2 is never purged; the client purge touches only the database
+  [code].
+- [ ] Any QuickBooks or Plaid call whose text contains `mzsim` is refused on staging (fail
+  closed); matching only the auth slot would be tighter [code].
+- [ ] Check the simulators against the real vendors: Zoho CRM (a Developer org; Lane A once a
+  `developer.zohoapis.*` api_domain is seen), Podio, HubSpot (Lane A if the token names a test
+  portal), Ramp (Lane A needs its demo environment), BILL (Lane A against a sandbox organization),
+  Odoo (a client-confirmed test database), Search Console (token signature not verified), Bing
+  (error shape for an unseen site); the file, sheet and calendar simulators inherit their fakes'
+  `NOTES.md` [check].
+- [ ] The simulated fetch passes text bodies only: a file upload to a simulated Drive or OneDrive
+  stores no bytes, so seeded files are small text invoices, not `fixtures/invoices` PDFs [code].
+- [ ] Desktop needs a simulated computer (takes the job queue, answers from a virtual folder)
+  before it can be seeded [code].
+- [ ] Zoho activities, Odoo notes and activities, HubSpot notes and tasks get seed kinds when
+  their connectors gain reads (D5) [code].
+- [ ] Search figures a nightly sync already stored stay after cleanup (raw records are history)
+  [decision].
 
 ## 10. Back office: onboarding, setup, forms, the Dev queue, area owners
 
@@ -738,6 +870,58 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Rate-limit the form page's routes per address** (2026-12-06, #1068): a short link's code is
+  50 random bits, so guessing is hopeless, but a limit would make someone trying cheaper to notice.
+- **Voice per cell and a spreadsheet layout on the filled-in table** (2026-12-06, #1065): answer
+  columns stay ordinary column questions on `QuestionInput`, so both can be added cheaply.
+- **Save a half-filled form as the person goes** (2026-12-06, #1065): today they press Save.
+- **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
+  step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
+  the MCP or agent_edit only; a builder field would let the operator see and change them.
+- **Sandbox: made-up inbound messages in a real client** (2026-12-04, Jammil's Sandbox redesign):
+  an email or text made up and fed in, as the lab's personas do, for agents started by a message.
+- **Sandbox: an outside test person from the portal** (2026-12-04): today the operator's tick only
+  (invariant 8); a client-admin tick with a notice if clients ask for it.
+- **Build every CRM key when the Sales area is switched on** (2026-12-05, #1053): today the
+  first match after it does the work; only matters for a large CRM.
+- **Count a nested for each's inner lists in the step budget** (2026-12-05, #1053): each loop
+  is checked alone today.
+- **One Zoho catch-up per client at a time** (2026-12-05, #1053): a for each's first wave of
+  matches each starts its own catch-up (10 at once took about 7 minutes on a 1,700-record
+  Sandbox); a pass under way could make the others wait or skip.
+- **A D-U-N-S field named by the client** (2026-12-04, UCC matching): a setting for the Zoho
+  field holding it, rather than a fixed list of API names, if a client names it otherwise.
+- **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
+  transfer back from a vendor arrives in the bank feed; the Bookkeeper could book it as a deposit
+  from that vendor and apply it to the open vendor credit, so A/P stays right.
+- **Copy every production agent to staging before each release** (2026-12-03, #973): run their
+  scenarios there to catch a code change that breaks a live agent; worth it once many are live.
+- **Offer templates in a handoff set to clients as one update** (2026-12-03, #973): today a client
+  could take one half of a changed handoff pair.
+- **Clear stale stand-in clients on staging** (2026-12-03, #973): pulled copies are scratch.
+- **Check warranty repeats in both directions by service date** (2026-12-03, batch 2 tests): an
+  older visit that arrives after the newer one is billed isn't caught today; service dates on
+  both would let the late one flag the newer.
+- **Flag a service date outside the invoice's period** (2026-12-03, batch 2 tests): not in the
+  answer key, but a sign of a work order billed on the wrong invoice.
+- **HTML email for summaries** (2026-12-03, invoice emails): agents send plain text only; a table
+  of bills by customer would read better.
+- **Replies to the invoice emails** (2026-12-03, invoice emails): a reply already finds the email it answers (reply tag, Message-ID) but starts nothing; decide what a reply does (review attached files, hand text to the process owner, or the agent answers) and give every email about one invoice a hidden case id, so a reply to the bills email and one to the summary reach the same case. Owner: nothing happens on replies until decided.
+- **Act on a requester's reply to a quote recommendation** (2026-12-02, #910): today it goes to
+  the client's team; the agent could ask the vendors they name or record the choice.
+- **Send the requester's attachments with the RFQ** (2026-12-02, #910): vendors get the lines
+  typed out, not the drawing or list the requester sent.
+- **Preview a PDF inside a run or the persona inbox** (2026-12-02, #931): saves a click; needs a
+  viewer we don't have.
+- **Deliver an approval at `deliver_after`, not the next cron tick** (2026-12-02, #910): saves up
+  to a minute per signed write.
+- **Lazy route contracts in `apps/api`** (2026-12-02, #910): would cut startup work, which is close
+  to Cloudflare's limit.
+- **Single-use Sandbox upload links** (2026-12-02, #946): the MCP server's upload link works for 15
+  minutes, more than once; one use each would narrow it, though it only writes quiet test files.
+- **Read a very long service invoice in parts** (2026-12-02, #945): Read a service invoice answers in
+  up to 64,000 tokens, about 150 work orders; a longer invoice would need reading by page range and
+  joining the readings.
 - **Bill a PM beyond the plan's frequency** (2026-12-02, #891): Plus covers quarterly and Essential
   semi-annual PM; an extra PM in the period would be billable, but needs the asset's PM history.
 - **Check a contract's lead time against purchase orders** (2026-12-01, contract analysis):
@@ -755,7 +939,6 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   startup exceeded CPU time limit" and passed on retry; near the limit, a deploy may fail for real.
 - **The FP&A pack** (`docs/fpa-plan.md`): the owner said not yet (2026-11-16); its team design
   predates the step model and needs redoing on v5 first.
-- **Templates to production** (§1.118).
 - "Ask an agent" and "Report to an agent" step kinds: dropped.
 - **The Builder drafts AI steps that read a document**: a prompt line telling it an AI step reads
   the document named `documentId`, so it drafts W-9-style reads itself; left out of #841 because it
@@ -763,8 +946,16 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **A client's own website with more than a username and password**: sign-ins that ask for the
   username on a page of its own, or an extra field (a last name), are sent to us today; finding
   those too would let more clients add sites themselves (2026-12-01, own websites PR).
+- **Website logins on the client's own computer**: sites that don't allow agent logins from our
+  browser (airlines, big retailers) often let a normal browser on the client's computer in; the
+  desktop app could drive one there, from the client's own connection (2026-12-02, agent logins PR).
 - **One agent number per client for codes**: each own website with a mobile buys its own codes
   number; one per client would cost less (2026-12-01, own websites PR).
+- **The Inbox closes more on its own**: a directory suggestion once that person or company is in
+  the directory, an invoice totals check once the invoice is booked; today they stay until someone
+  answers (2026-12-02, Inbox tidy PR).
+- **A logo for websites added before 2 Dec**: their cards show initials; fetching it on "Check the
+  login" would brand them too (2026-12-02, website login cards PR).
 - **Watch a browser session live, and hand it to a person**: Browser Run's live view, so the
   client can see the agent's browser and take over for a CAPTCHA or a code; also the way in for
   high-tier sites, whose sign-in by a person is not built (2026-12-01, browser login session).
@@ -784,6 +975,18 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Tests on a fixed clock**: the work statement and token usage tests read the real date, so a new
   month or year can break them again; a clock passed in would make them steady (2026-12-01,
   jammil-alt/countersign#827).
+- **Neon scales to zero**: would save most of the remaining compute cost (about $37 a month at
+  0.25 CU); needs Hyperdrive to stop holding idle connections and the every-minute cron to touch
+  the database only when work is due (2026-12-02, jammil-alt/countersign#873).
+- **Seeding: pull real data from a vendor's sandbox into a set** (2026-12-04, #1022; plan §12):
+  richer sets than made-up ones.
+- **Seeding: a lock or `cleaning` status for concurrent cleanups** (2026-12-04, #1021): two
+  cleanups of one set could both call the vendor, if it ever matters.
+- **Seeding: keep the QuickBooks and Plaid fakes out of production's bundle** (2026-12-04, #1021):
+  the simulators reuse them; a staging-only bundle would leave them out.
+- **Seeding: richer simulators** (2026-12-04, #1022, #1023): HubSpot deal-to-company
+  associations, Odoo stock quantities, new spreadsheets or workbooks, recurring events; BILL
+  payments checked to name a bill in the set.
 
 ## 18. Docs housekeeping
 

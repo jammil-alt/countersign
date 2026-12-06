@@ -6,6 +6,7 @@ import {
   parseTemplate,
   renderSummary,
   renderTemplate,
+  renderText,
   resolvePath,
   resolveTemplate,
   singleRef,
@@ -103,6 +104,8 @@ describe("resolving", () => {
   it("says one of a thing in the singular, and stored amounts with two places", () => {
     expect(renderSummary("Found {{bills.length}} bills", { bills: [1] })).toBe("Found 1 bill");
     expect(renderSummary("Found {{bills.length}} bills", { bills: [1, 2] })).toBe("Found 2 bills");
+    expect(renderSummary("Found {{n}} matches", { n: 1 })).toBe("Found 1 match");
+    expect(renderSummary("{{n}} boxes and addresses", { n: 1 })).toBe("1 box and addresses");
     expect(renderSummary("Looked at {{count}} recent runs", { count: 1 })).toBe(
       "Looked at 1 recent run",
     );
@@ -179,5 +182,40 @@ describe("fixedInputProblem", () => {
   it("finds templates anywhere in a value", () => {
     expect(hasTemplate({ a: ["x", { b: "{{trigger.text}}" }] })).toBe(true);
     expect(hasTemplate(["x", 1, null])).toBe(false);
+  });
+});
+
+describe("renderText", () => {
+  const ctx = {
+    steps: {
+      split: {
+        output: {
+          open: [
+            { lineNo: 2, description: "Hinge, 35mm soft close", qty: 40 },
+            { lineNo: 5, description: "Drawer slide 18in", qty: 12 },
+          ],
+        },
+      },
+      look: { output: { item: { id: "0193abc", name: "Mounting plate, 0mm" }, count: 3 } },
+    },
+  };
+
+  it("reads a list and a record by their names, never as JSON", () => {
+    const text = renderText(
+      "Lines left open: {{steps.split.output.open}}. Closest: {{steps.look.output.item}} ({{steps.look.output.count}}).",
+      ctx,
+    );
+    expect(text).toBe(
+      "Lines left open: Hinge, 35mm soft close; Drawer slide 18in. Closest: Mounting plate, 0mm (3).",
+    );
+    expect(text).not.toContain("{");
+  });
+
+  it("labels a record with no name by its fields and leaves its ids out", () => {
+    expect(
+      renderText("{{x}}", { x: { catalogItemId: "0193abc", unitPrice: "4.10", uom: "EA" } }),
+    ).toBe("Unit price: 4.10, Uom: EA");
+    expect(renderText("{{x}}", { x: ["a", "b"] })).toBe("a, b");
+    expect(renderText("[{{missing}}]", {})).toBe("[]");
   });
 });

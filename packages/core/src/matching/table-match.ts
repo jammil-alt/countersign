@@ -30,7 +30,7 @@ export interface TableMatched<I> {
   row: TableRow;
   /** The row's place in the table, 1 for its first row of data. */
   rowNo: number;
-  by: "serial" | "address_model" | "address_model_tag";
+  by: "serial" | "serial_transposed" | "address_model" | "address_model_tag";
 }
 
 export interface TableUnmatched<I> {
@@ -107,8 +107,9 @@ function modelKey(v: unknown, aliases: readonly (readonly string[])[]): string {
 function itemAddress(raw: unknown): string | AddressParts | null {
   const v = jsonText(raw);
   if (typeof v === "string") return v.trim() ? v : null;
+  // A site with a city but no street (an invoice that prints only the city) is no address.
   if (v && typeof v === "object" && typeof (v as AddressParts).street === "string") {
-    return v as AddressParts;
+    return (v as AddressParts).street.trim() ? (v as AddressParts) : null;
   }
   return null;
 }
@@ -158,6 +159,17 @@ export function matchTable<I>(
           reason: `${hits.length} rows have serial ${serial}`,
           candidates: few(hits),
         });
+        continue;
+      }
+    }
+    // 1b. A serial with two neighbouring characters swapped (DN21B030742 for DN21B300742), when
+    // exactly one row's is.
+    // DECISION (owner's answer key, 2026-12-02): a transposition is a typing slip the key matches;
+    // anything looser (a wrong or missing character) is left to the address, then to a person.
+    if (serial) {
+      const near = prepared.filter((r) => r.serial && transposed(serial, r.serial));
+      if (near.length === 1 && near[0]) {
+        out.matched.push({ item, row: near[0].row, rowNo: near[0].rowNo, by: "serial_transposed" });
         continue;
       }
     }
@@ -219,6 +231,15 @@ export function matchTable<I>(
     });
   }
   return out;
+}
+
+/** Whether b is a with exactly one pair of neighbouring characters swapped. */
+export function transposed(a: string, b: string): boolean {
+  if (a.length !== b.length || a === b) return false;
+  const diff: number[] = [];
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i);
+  const [i, j] = diff;
+  return diff.length === 2 && i !== undefined && j === i + 1 && a[i] === b[j] && a[j] === b[i];
 }
 
 /** "SS84=SelfServ 84; DN250V=DN Series 250V" as alias groups. */

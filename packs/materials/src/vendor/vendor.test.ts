@@ -7,13 +7,17 @@ import { dec } from "@countersign/core";
 import { type Db, vendor, withTenant } from "@countersign/db";
 import { createTestDatabase, databaseAvailable, type TestDatabase } from "@countersign/db/testing";
 import { createLlmClient } from "@countersign/llm";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseLine } from "../catalog/keys";
 import { mergeItems } from "../catalog/merge";
 import { descriptionHash, normalize } from "../catalog/normalize";
 import { openLines } from "../catalog/split";
+import { chargesSummary } from "../pricing/charges";
+import { checkPrices } from "../pricing/check";
+import { compareVendors, priceHistory } from "../pricing/history";
 import { loadPricedDocument, priceLines } from "../pricing/record";
+import { priceSettingsFrom } from "../pricing/rules";
 import { standardPrice } from "../purchasing/quotes";
 import {
   backfillFromBillsTool,
@@ -37,6 +41,7 @@ import {
   priceForVendorItem,
   recordLastPrice,
   recordLeadTime,
+  setPack,
   updateVendorItem,
   vendorItemForUnit,
 } from "./store";
@@ -469,6 +474,44 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     expect(cleared.ext).not.toHaveProperty("unitWord");
   });
 
+  // AP tests, 2026-12-02: Ridgeway RH-SP5N, sold per box, had no conversion, so no price per each.
+  it("sets a vendor item's unit and pack: its lines convert and its last price gets a price per each", async () => {
+    const screws = await item(A, "#8 X 1-1/4 WOOD SCREW");
+    const [vi] = await t.db
+      .insert(vendorItem)
+      .values({
+        tenantId: A.tenantId,
+        vendorId: cedar,
+        catalogItemId: screws,
+        sku: "RH-SP5N",
+        name: "SCREW PAN HD #8",
+        lastPrice: "42.5000",
+        lastPriceOn: "2026-12-01",
+        lastPriceSource: "invoice",
+      })
+      .returning();
+    const id = vi?.id ?? "";
+    const set = (perUnit: string, tenantId = A.tenantId) =>
+      withTenant(t.db, tenantId, (tx) =>
+        setPack(tx, tenantId, id, { unit: "BX", perUnit }, { userId: A.userId }),
+      );
+    await expect(set("0")).rejects.toMatchObject({ code: "bad_input" });
+    await expect(set("a box")).rejects.toMatchObject({ code: "bad_input" });
+    await expect(set("50", B.tenantId)).rejects.toMatchObject({ code: "not_found" });
+    const done = await set("50");
+    expect(done).toMatchObject({ stdPerVendorUom: "50.0000", packSize: "50 per pack" });
+    expect(dec(done.lastPriceStd ?? "0").toString()).toBe("0.85");
+    expect(done.ext).toMatchObject({
+      unitWord: "box",
+      packSet: { userId: A.userId, perUnit: "50" },
+    });
+    // A box line now converts by it.
+    const found = await withTenant(t.db, A.tenantId, (tx) =>
+      vendorItemForUnit(tx, A.tenantId, { vendorId: cedar, catalogItemId: screws, unitRaw: "BX" }),
+    );
+    expect(found?.id).toBe(id);
+  });
+
   it("refuses a code that can't be a SKU when a vendor item is saved, rather than dropping it", async () => {
     const save = () =>
       vendorItemUpsert.run(
@@ -805,9 +848,10 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     };
   };
 
-  it("registers a credit line without a price, leaving the last price as it was", async () => {
+  it("records a credit line as a credit, never as goods: the last price as it was", async () => {
     // Staging, 2026-12-02: "Adjustment per RMA 2207" at -15.00 set last_price to -15 and the
-    // whole call failed (vendor_item_last_price_check).
+    // whole call failed (vendor_item_last_price_check). Owner, 2026-12-02: a credit is kept as
+    // the "Credit or return" charge, never priced as goods.
     const shop = await insertShop(t.db, "Millwork Q");
     const cedarQ = await shop.vendor("Cedar Ridge Supply");
     const text = "3/4 BB/BB BALTIC BIRCH 5X5";
@@ -829,7 +873,7 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
     const credit = await shop.invoiceDoc(
       cedarQ,
       [{ description: text, qty: "1", uom: "SHT", unitPrice: "-15.00" }],
-      { date: "2026-11-03" },
+      { date: "2026-11-03", subtotal: "-15" },
     );
     const r = await registerLines(t.db, {
       tenantId: shop.tenantId,
@@ -839,8 +883,16 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       lines: [decided(1, text, { decision: "matched", catalogItemId: plywood })],
       testRun: false,
     });
-    expect(r.lines[0]).toMatchObject({ vendorItemId: sheet?.id, observationId: null });
-    expect(r.lines[0]?.priceSkipped).toMatch(/^credit line/);
+    expect(r.lines).toEqual([]);
+    expect(r.charges).toMatchObject([
+      {
+        lineNo: 1,
+        kind: "credit_return",
+        amount: "-15.0000",
+        goodsSubtotal: null,
+        subtotalPct: null,
+      },
+    ]);
     const [after] = await t.db
       .select()
       .from(vendorItem)
@@ -850,7 +902,174 @@ describe.skipIf(!online)("the vendor catalog's tools", () => {
       .select()
       .from(priceObservation)
       .where(eq(priceObservation.tenantId, shop.tenantId));
-    expect(prices).toEqual([]);
+    expect(prices.map((p) => [p.catalogItemId === plywood, p.unitPriceStd])).toEqual([
+      [false, "-15.0000"],
+    ]);
+  });
+
+  it("records charges against their charge items with the goods subtotal and their share, once", async () => {
+    // Owner, 2026-12-02: charges are kept under standard names, by vendor, with the bill's goods
+    // subtotal and the charge as a percentage of it; never priced or checked as goods.
+    const shop = await insertShop(t.db, "Millwork R");
+    const vendorR = await shop.vendor("Cedar Ridge Supply");
+    const goods = "3/4 BB/BB BALTIC BIRCH 5X5";
+    const plywood = await item(shop, goods);
+    const lines = [
+      { description: goods, qty: "4", uom: "SHT", unitPrice: "100.00" },
+      { description: "DEL CHG", qty: "1", uom: "EA", unitPrice: "60.00" },
+      { description: "Fuel surch.", qty: "1", uom: "EA", unitPrice: "8.00" },
+      { description: "Delivery - free", qty: "1", uom: "EA", unitPrice: "0.00" },
+    ];
+    const doc = await shop.invoiceDoc(vendorR, lines, {
+      date: "2026-11-03",
+      subtotal: "468",
+      surcharges: [{ label: "Pallet", amount: "12.00" }],
+      tax: "32.00",
+    });
+    const register = () =>
+      registerLines(t.db, {
+        tenantId: shop.tenantId,
+        agentVersionId: shop.agentVersionId,
+        documentId: doc.documentId,
+        vendorId: vendorR,
+        lines: lines.map((l, i) =>
+          i === 0
+            ? decided(1, goods, { decision: "matched", catalogItemId: plywood })
+            : decided(i + 1, l.description, { decision: "new_item" }),
+        ),
+        testRun: false,
+      });
+    const r = await register();
+    expect(r.lines.map((l) => [l.lineNo, l.catalogItemId === plywood])).toEqual([[1, true]]);
+    expect(r.catalogItemIds).toEqual([]);
+    expect(
+      r.charges.map((c) => [c.label, c.kind, c.amount, c.goodsSubtotal, c.subtotalPct]),
+    ).toEqual([
+      ["DEL CHG", "local_delivery", "60.0000", "400.0000", "15.0000"],
+      ["Fuel surch.", "fuel_surcharge", "8.0000", "400.0000", "2.0000"],
+      ["Pallet", "pallet_fee", "12.0000", "400.0000", "3.0000"],
+      ["Sales tax", "sales_tax", "32.0000", "400.0000", "8.0000"],
+    ]);
+    const items = await t.db
+      .select()
+      .from(catalogItem)
+      .where(and(eq(catalogItem.tenantId, shop.tenantId), eq(catalogItem.category, "charges")));
+    expect(items.map((i) => i.canonicalName).sort()).toEqual([
+      "Fuel surcharge",
+      "Local delivery",
+      "Pallet or crating fee",
+      "Sales tax",
+    ]);
+    const labels = await t.db
+      .select({ name: vendorItem.name })
+      .from(vendorItem)
+      .where(
+        and(
+          eq(vendorItem.tenantId, shop.tenantId),
+          inArray(
+            vendorItem.catalogItemId,
+            items.map((i) => i.id),
+          ),
+        ),
+      );
+    expect(labels.map((l) => l.name).sort()).toEqual([
+      "DEL CHG",
+      "Fuel surch.",
+      "Pallet",
+      "Sales tax",
+    ]);
+    // Again: nothing more is recorded, and the same labels file the same way.
+    const again = await register();
+    expect(again.charges.map((c) => [c.kind, c.observationId])).toEqual([
+      ["local_delivery", null],
+      ["fuel_surcharge", null],
+      ["pallet_fee", null],
+      ["sales_tax", null],
+    ]);
+    const prices = await t.db
+      .select()
+      .from(priceObservation)
+      .where(eq(priceObservation.tenantId, shop.tenantId));
+    expect(prices).toHaveLength(5);
+    // Never priced as goods: Price lines skips them, so no check or alert sees them.
+    const priced = await withTenant(t.db, shop.tenantId, async (tx) =>
+      priceLines(tx, shop.tenantId, await loadPricedDocument(tx, shop.tenantId, doc.documentId)),
+    );
+    expect(priced.drafts.map((d) => d.catalogItemId)).toEqual([plywood]);
+    expect(
+      priced.lines.filter((l) => /a charge/.test(l.skipped ?? "")).map((l) => l.lineNo),
+    ).toEqual([2, 3, 4]);
+    // Nor in price history or a comparison of vendors; read only by the charges summary.
+    const delivery = items.find((i) => i.canonicalName === "Local delivery")?.id as string;
+    await withTenant(t.db, shop.tenantId, async (tx) => {
+      expect(
+        await priceHistory(tx, shop.tenantId, { catalogItemId: delivery, today: "2026-11-30" }),
+      ).toEqual([]);
+      expect(
+        await compareVendors(tx, shop.tenantId, { catalogItemId: delivery, today: "2026-11-30" }),
+      ).toMatchObject({ vendors: [], cheapest: null });
+      const summary = await chargesSummary(tx, shop.tenantId, {
+        from: "2026-11-01",
+        to: "2026-11-30",
+      });
+      expect(
+        summary.allVendors.map((c) => [c.kind, c.count, c.total, c.averagePct, c.medianPct]),
+      ).toEqual([
+        ["local_delivery", 1, "60.0000", "15.0000", "15.0000"],
+        ["fuel_surcharge", 1, "8.0000", "2.0000", "2.0000"],
+        ["pallet_fee", 1, "12.0000", "3.0000", "3.0000"],
+        ["sales_tax", 1, "32.0000", "8.0000", "8.0000"],
+      ]);
+      expect(summary.byVendor.map((c) => c.vendor)).toEqual(Array(4).fill("Cedar Ridge Supply"));
+    });
+  });
+
+  it("raises no price alert when a delivery charge doubles: a charge is no price (owner, 2026-12-02)", async () => {
+    const shop = await insertShop(t.db, "Millwork S");
+    const vendorS = await shop.vendor("Cedar Ridge Supply");
+    const goods = "3/4 BB/BB BALTIC BIRCH 5X5";
+    const plywood = await item(shop, goods);
+    const invoice = async (date: string, delivery: string) => {
+      const doc = await shop.invoiceDoc(
+        vendorS,
+        [
+          { description: goods, qty: "4", uom: "SHT", unitPrice: "100.00" },
+          { description: "Delivery", qty: "1", uom: "EA", unitPrice: delivery },
+        ],
+        { date, subtotal: String(400 + Number(delivery)) },
+      );
+      await registerLines(t.db, {
+        tenantId: shop.tenantId,
+        agentVersionId: shop.agentVersionId,
+        documentId: doc.documentId,
+        vendorId: vendorS,
+        lines: [
+          decided(1, goods, { decision: "matched", catalogItemId: plywood }),
+          decided(2, "Delivery", { decision: "new_item" }),
+        ],
+        testRun: false,
+      });
+      return doc;
+    };
+    await invoice("2026-11-03", "60.00");
+    const out = await invoice("2026-11-17", "120.00");
+    const r = await checkPrices(
+      t.db,
+      { tenantId: shop.tenantId, agentVersionId: shop.agentVersionId, runId: null, testRun: false },
+      { documentId: out.documentId, settings: priceSettingsFrom({ price_change_pct: 5 }) },
+    );
+    expect(r.alerts.filter((a) => a.kind !== "new_fee")).toEqual([]);
+    const pcts = await t.db
+      .select({ pct: priceObservation.subtotalPct })
+      .from(priceObservation)
+      .where(
+        and(
+          eq(priceObservation.tenantId, shop.tenantId),
+          sql`${priceObservation.ext} ->> 'charge' = 'local_delivery'`,
+        ),
+      )
+      .orderBy(priceObservation.observedOn);
+    expect(pcts.map((p) => p.pct)).toEqual(["15.0000", "30.0000"]);
   });
 
   it("files a case line under the case, never the vendor's box: Register item, prices, last price", async () => {

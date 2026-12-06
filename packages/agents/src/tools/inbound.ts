@@ -28,6 +28,12 @@ export interface InboundPort {
   ): Promise<InboundMessageForTool | null>;
 }
 
+/** "Jammil" from "Jammil Doe"; "there" for no name or an email address (Hi there). */
+export function firstNameOf(name: string | null): string {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  return first && !first.includes("@") ? first.slice(0, 60) : "there";
+}
+
 export const inboundGet = defineInternalTool({
   id: "inbound.get",
   description:
@@ -42,6 +48,8 @@ export const inboundGet = defineInternalTool({
       contactId: z.string().nullable(),
       userId: z.string().nullable(),
       name: z.string().nullable(),
+      /** The first word of their name, to greet them by; "there" when we have no name. */
+      firstName: z.string(),
     }),
     subject: z.string().nullable(),
     text: z.string(),
@@ -53,7 +61,7 @@ export const inboundGet = defineInternalTool({
     if (!ctx.inbound) throw new Error("messages are not available here");
     const message = await ctx.inbound.get(ctx.tenantId, { runId: ctx.runId, agentId: ctx.agentId });
     if (!message) throw new Error("this run wasn't started by a message");
-    return message;
+    return { ...message, from: { ...message.from, firstName: firstNameOf(message.from.name) } };
   },
 });
 

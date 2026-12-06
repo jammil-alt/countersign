@@ -2,6 +2,7 @@
 // only what the client may see (invariant 11: never a bundle, instructions, a prompt, a model or a
 // cost), and on both sides the records and documents a step names, for its Data tab.
 
+import { isUuid } from "../ids";
 import { isPlainObject } from "../json";
 import { FORBIDDEN_PORTAL_FIELD, FORBIDDEN_SECRET_FIELD } from "./contract";
 
@@ -48,7 +49,10 @@ export function clientStepData(value: unknown, depth = 0): unknown {
   return value;
 }
 
-/** The document ids a step's data names (`documentId`, `documentIds`), at any depth, in order. */
+/**
+ * The document ids a step's data names (`documentId`, `documentIds`, and the ids in a `documents`
+ * list, such as a conversation's or an inbound message's files), at any depth, in order.
+ */
 export function stepDocumentIds(...values: unknown[]): string[] {
   const found: string[] = [];
   const add = (v: unknown) => {
@@ -64,7 +68,15 @@ export function stepDocumentIds(...values: unknown[]): string[] {
     for (const [k, x] of Object.entries(v)) {
       if (k === "documentId") add(x);
       else if (k === "documentIds" && Array.isArray(x)) for (const d of x) add(d);
-      else visit(x, depth + 1);
+      else if (k === "documents" && Array.isArray(x)) {
+        // Owner, 2026-12-02: a reply's or a message's files, as ids; a list of objects is read
+        // as any other value (their `documentId`).
+        for (const d of x) {
+          if (typeof d === "string") {
+            if (isUuid(d)) add(d);
+          } else visit(d, depth + 1);
+        }
+      } else visit(x, depth + 1);
     }
   };
   for (const v of values) visit(v, 0);

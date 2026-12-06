@@ -34,6 +34,7 @@ import type { Bindings } from "../env";
 import { type AppContext, type AppDeps, type AppEnv, HttpError, requestState } from "../http";
 import { reportHandled, reportProblem } from "../observability/report";
 import { placeOf } from "../second-factor/phone";
+import { testDataOn } from "../seeding/simulated";
 import { claudeClientInWords, claudeConnectionGate } from "./approval";
 import {
   auditEventSink,
@@ -51,9 +52,11 @@ import { CLIENT_TOOLS, type ClientToolCtx, clientMemberships } from "./client-to
 import { MCP_PATH, type McpConfig, mcpStateOf } from "./config";
 import { CONFIRM_TTL_SEC } from "./confirm";
 import { heldFromConnector, refuseHeld } from "./hipaa";
+import { STAGING_ONLY_TOOLS } from "./import-tools";
 import { type RateLimiter, rateLimiterFor } from "./limits";
 import { LEAVE_OUT_HELD, OPS_TOOLS, type OpsToolCtx, toolError } from "./ops-tools";
 import { handleHttp, type McpServer, RPC, rpcError, type Tool, type ToolResult } from "./protocol";
+import { SEED_TOOL_NAMES } from "./seed-tools";
 
 /** What the MCP server is built from; tests replace them (AppDeps.mcp). */
 export interface McpDeps {
@@ -112,7 +115,7 @@ export function instructions(config: McpConfig): string {
     "Reads: whoami, clients_list, client_get, lookup, feedback_list, feedback_get, runs_list, run_get, inbox_list, connections_list, records_search, code_requests_list, code_request_get, catalog_search, builds_list, build_get, agents_list, agent_steps.",
     "The Dev queue (requests for code, DQ-012): code_request_file, code_request_claim, code_request_note, code_request_rerun_reuse and code_request_attach_pr change only the request and need no confirm. To build one: claim it, read its reuse check and search the code for anything that already does it, make the smallest change, open a PR, then attach it with the catalog part it adds; Mezonas marks it shipped by itself after the deploy.",
     "Builds with the Builder: build_start, then build_say (the conversation; the Builder may take a minute) or build_draft_now, build_proposal to agree or decline what it proposes, build_verdict, build_move (back to the draft), build_tests, build_try and build_try_decide (tests never write), build_item, build_decision and build_update. A build's draft is an agent: agent_steps reads it, agent_edit changes it, agent_publish makes it live.",
-    "Agents: agents_list; agent_steps reads every step's settings (a step is named by its id, unique in its workflow; an agent by its id); agent_step_update changes one step's settings and agent_edit changes anything else (add, remove or move steps, workflows and their triggers, the agent's own settings such as its mode), each as a new draft version while the live one keeps running; agent_publish publishes the draft, a first publish included. Answers say what a change loosens (an approval turned off, the agent let act).",
+    "Agents: agents_list; agent_steps reads every step's settings (a step is named by its id, unique in its workflow; an agent by its id); agent_step_update changes one step's settings and agent_edit changes anything else (add, remove or move steps, workflows and their triggers, the agent's own settings such as its mode), each as a new draft version while the live one keeps running; agent_publish publishes the draft, a first publish included. Answers say what a change loosens (an approval turned off, the agent let act). agent_export writes the send-up file for an agent and its handoff group; agent_import lands agents sent up from the other environment (its export's link) as drafts; ops_call opsAgentImportPublish publishes them together; agent_pull (staging) takes a production export, or a production agent by id over the production link, into that client's stand-in client, published there; agent_send (staging) sends an agent over the production link to a production client as drafts.",
     "Everything else in making an agent and putting it in a client (a template or client agent from scratch, a fork, tests, stages, trial, go-live, grants, channels, people, area, the set-up list, template updates and promotions, skills, connections): ops_routes finds the back office's route and its input, ops_call calls it as you.",
     "Finding a step: a step's address is A-<agent code>/<step number> (the code is the agent id's last 6 hex characters, which also says the client, the number as the chart shows it, read as what is live there); a step in a run is R-<run>/<step number>. lookup takes either and answers where it is, its settings and, for a run, what happened at it; agent_steps, agent_step_update and agent_edit take an address instead of agent and step.",
     "Testing in the Sandbox: its personas are its made-up people (opsPersonas, with who they are). What its agents send them is kept, never sent, and shows in opsPersonaInbox; opsPersonaReply answers as them by email or text, in through Mezonas' own inbound mail and Twilio webhook, so the run waiting on them carries on. With the Sandbox's delivery set to the real persona (an address on our inbound domain and one of its Twilio numbers), messages really go out and the persona's answers really come back, files included: the channel test. Answer a Sandbox approval or person step as the person with opsResolveInbox (the Sandbox only).",
@@ -439,7 +442,13 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
     const ops: McpServer<OpsToolCtx> = {
       info: SERVER_INFO,
       instructions: instructions(config),
-      tools: OPS_TOOLS,
+      // docs/test-data-plan.md §3 (guard 4): the seed tools only where test data is on.
+      // The production link's agent_send is staging's: production has no link of its own.
+      tools: OPS_TOOLS.filter(
+        (t) =>
+          (testDataOn(c.env) || !SEED_TOOL_NAMES.has(t.name)) &&
+          (config.environment !== "production" || !STAGING_ONLY_TOOLS.has(t.name)),
+      ),
       call: (tool, raw) => {
         const jobs = (mcp.draftJobs ?? defaultMcpDeps.draftJobs)?.(c.env) ?? null;
         const ctx: OpsToolCtx = {

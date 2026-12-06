@@ -5,10 +5,10 @@
 // target started); a test run starts nothing.
 
 import { TESTKIT_QUERY_TOOL, TESTKIT_UPDATE_TOOL } from "@countersign/connectors";
-import { bundleHash, handoffReplyEventType } from "@countersign/core";
+import { bundleHash, handoffReplyEventType, RUN_SUCCEEDED_EVENT } from "@countersign/core";
 import { agent, agentVersion, connection, event, run, stepRun } from "@countersign/db";
 import { FakeModel } from "@countersign/llm";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   type ApiHarness,
@@ -21,6 +21,7 @@ import {
   v5Workflow,
 } from "./api.test-helper";
 import { executeRun } from "./runs/execute";
+import { handoffReply } from "./runs/handoff";
 import type { RunParams } from "./runs/instances";
 import { cloudflareStepRunner } from "./runs/step-runner";
 
@@ -452,6 +453,75 @@ describe.skipIf(!h)("hand-off steps in apps/api", () => {
     });
     expect(hand?.summary).toMatch(/^Vendor manager replied \(run R-[0-9a-f]{6}\)$/);
     expect(rows.find((r) => r.nodeId === "after")?.input).toEqual({ nameContains: "v-1" });
+  });
+
+  // AP tests, 2026-12-02 (runs 59e124e8 and 1007bba5): the Master item manager's 36 KB answer
+  // reached the waiting step empty (the limit was 16 KB), and 0 of 34 lines were priced.
+  it("brings back a large answer whole, and fails plainly on one too large to pass on", async () => {
+    const big = "x".repeat(40 * 1024);
+    await clientAgent(
+      "item-manager",
+      "Master item manager",
+      v5Workflow(
+        [
+          read("match", "Match the items", { nameContains: "{{trigger.name}}" }),
+          { id: "end", kind: "end", name: "Reply", outputs: ["out-lines"] },
+        ],
+        {
+          outputs: [
+            // biome-ignore lint/suspicious/noExplicitAny: a whole declared output, as stored.
+            <any>{
+              id: "out-lines",
+              name: "The lines",
+              kind: "pass_on",
+              fields: [{ name: "lines", type: "text", required: true }],
+              passOn: { output: { lines: big } },
+            },
+          ],
+        },
+      ),
+    );
+    const waiting = await version(
+      ids.clerk,
+      210,
+      "AP bill clerk",
+      v5Workflow(
+        [
+          {
+            id: "hand",
+            name: "Ask for the items",
+            kind: "handoff",
+            to: { agent: "item-manager", step: "match" },
+            input: { nameContains: "{{trigger.vendor}}" },
+            wait: { after: "14 days" },
+          },
+        ],
+        { triggers: [MANUAL] },
+      ),
+    );
+    const p = params({ agentVersionId: waiting });
+    let childRunId = "";
+    const step = new FakeWorkflowStep(async () => {
+      const [child] = startedFrom(p.runId);
+      if (!child) throw new Error("nothing was handed off");
+      childRunId = child.runId;
+      await go(child);
+      return {};
+    });
+    expect(await executeRun(deps(), p, cloudflareStepRunner(step))).toEqual(ended());
+    const hand = (await rowsOf(p.runId)).find((r) => r.nodeId === "hand");
+    expect(hand).toMatchObject({ status: "succeeded", output: { lines: big } });
+
+    // One over the limit is flagged on its end, and the waiting run is told so.
+    await H.t.db
+      .update(event)
+      .set({ payload: sql`(${event.payload} - 'output') || '{"outputTooLarge": true}'::jsonb` })
+      .where(and(eq(event.type, RUN_SUCCEEDED_EVENT), eq(event.subjectId, childRunId)));
+    const reply = await handoffReply(H.db, { id: p.runId, tenantId: p.tenantId }, childRunId);
+    expect(reply).toMatchObject({
+      status: "failed",
+      reason: "its answer was over 256 KB, too large to pass on",
+    });
   });
 
   it("a finish landing after the run was cancelled leaves it cancelled, with no event", async () => {

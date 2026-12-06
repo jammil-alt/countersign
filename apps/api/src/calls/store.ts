@@ -31,6 +31,7 @@ import {
   type CallSummary,
   FINAL_CALL_STATUSES,
   type InboundDecision,
+  TEST_PERSON_CONTACT_ID,
 } from "@countersign/core";
 import { agent, contact, message, rawRecord, type Tx, usageDaily } from "@countersign/db";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -197,6 +198,8 @@ export async function threadCallLine(
     agentVersionId: string | null;
   },
 ): Promise<void> {
+  // A one-off tester (owner, 2026-12-04) has no contact, so no thread: the call's record keeps it.
+  if (input.contactId === TEST_PERSON_CONTACT_ID) return;
   const c = await getContact(tx, input.tenantId, input.contactId);
   const threadId = await contactThread(tx, c);
   const body: Omit<ThreadMessageBody, "channel"> & { channel: "voice" } = {

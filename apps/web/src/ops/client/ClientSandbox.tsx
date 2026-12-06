@@ -79,12 +79,7 @@ export function OpsClientSandboxScreen() {
                 You can read every message as it would arrive.
               </Notice>
             )}
-            <StartForm
-              clientId={clientId}
-              used={v.use.runs}
-              max={v.use.maxRuns}
-              onStarted={view.reload}
-            />
+            <StartForm clientId={clientId} used={v.use.runs} onStarted={view.reload} />
             <RunsTable clientId={clientId} runs={v.runs} />
           </div>
         )}
@@ -96,25 +91,22 @@ export function OpsClientSandboxScreen() {
 function StartForm({
   clientId,
   used,
-  max,
   onStarted,
 }: {
   clientId: string;
   used: number;
-  max: number;
   onStarted: () => void;
 }) {
   const { data } = useClientPage();
   const agents = sandboxAgents(data?.agents ?? []);
   const [agentId, setAgentId] = useState<string>("");
   const chosen = agents.find((a) => a.id === agentId) ?? agents[0];
-  const usedUp = used >= max;
   return (
     <Section
       title="Run in the sandbox"
       meta={
         <span data-testid="ops-sandbox-use">
-          {used} of {max} runs today{usedUp ? ". That's all for today." : ""}
+          {used} {used === 1 ? "run" : "runs"} today
         </span>
       }
       testId="ops-sandbox-start"
@@ -143,7 +135,7 @@ function StartForm({
               key={chosen.id}
               clientId={clientId}
               agent={chosen}
-              disabled={usedUp}
+              disabled={false}
               onStarted={onStarted}
             />
           </div>

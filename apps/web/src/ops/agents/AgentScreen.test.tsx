@@ -4,7 +4,7 @@
 // triggers on the Workflow tab and the test bench on Tests (run a suite, read a case's result, add
 // a case).
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -772,8 +772,13 @@ describe("AgentScreen", () => {
       }),
     });
     // The old Triggers address opens the Workflow tab, whose first part is the triggers (O7): the
-    // latest version's, with when each last fired from the list.
-    const row = await screen.findByTestId("trigger-row-t1", {}, { timeout: 10_000 });
+    // latest version's, with when each last fired from the list. Above the chart they start as one
+    // line (staging, 2026-12-02: the list took the chart's room), the list a click away.
+    const folded = await screen.findByTestId("triggers-folded", {}, { timeout: 10_000 });
+    expect(folded).toHaveTextContent("Event");
+    expect(screen.queryByTestId("trigger-row-t1")).toBeNull();
+    fireEvent.click(screen.getByTestId("triggers-fold"));
+    const row = await screen.findByTestId("trigger-row-t1");
     expect(screen.getByTestId("location")).toHaveTextContent(`${BASE}/workflows/new-bill`);
     expect(screen.getByTestId("agent-workflow-top")).toBeInTheDocument();
     expect(row).toHaveTextContent("Event");

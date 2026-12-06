@@ -3,8 +3,9 @@
 // comparison scores candidates, decides rule matches and vetoes the model.
 
 import type { Category, StandardUom } from "../schema";
+import { type ChargeKind, chargeKind, chargeSpec } from "./charges";
 import { type NormalizeOptions, normalize } from "./normalize";
-import { type Attributes, CATEGORY_SPECS, detectCategory } from "./parsers";
+import { type Attributes, CATEGORY_SPECS, detectCategory, keysOf } from "./parsers";
 
 export interface ParsedLine {
   normalized: string;
@@ -27,6 +28,35 @@ export function parseNormalized(normalized: string, category?: Category): Parsed
   return withCompleteness(normalized, cat, attributes, "rules");
 }
 
+/**
+ * Parses a line that came with the vendor's own SKU. A code in the words that is that SKU, on a
+ * hardware line naming no maker, is the vendor's code for the item, not a maker's model: the
+ * words are read without it when they still say what the item is.
+ */
+// DECISION (staging, 2026-12-04, invoice BCS-3107): "Pull BCSPL96 96mm brushed nickel" read as an
+// exact pull with model BCSPL96, so it missed the commodity pull it is. A line that names a maker
+// (Blum 563H5330B) keeps its model.
+export function parseWithVendorSku(
+  normalized: string,
+  vendorSku: string | null | undefined,
+): ParsedLine {
+  const parsed = parseNormalized(normalized);
+  const bare = (vendorSku ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (
+    bare.length === 0 ||
+    parsed.category !== "hardware" ||
+    parsed.attributes.brand ||
+    parsed.attributes.model !== bare.toLowerCase()
+  ) {
+    return parsed;
+  }
+  const words = normalized
+    .split(" ")
+    .filter((t) => t.length > 0 && t.replace(/[^A-Z0-9]/g, "") !== bare);
+  const without = parseNormalized(words.join(" "), "hardware");
+  return without.complete ? without : parsed;
+}
+
 /** Normalizes and parses a vendor's description. */
 export function parseLine(raw: string, options: NormalizeOptions = {}): ParsedLine {
   return parseNormalized(normalize(raw, options));
@@ -39,6 +69,7 @@ export function withCompleteness(
   parsedBy: ParsedLine["parsedBy"],
 ): ParsedLine {
   const spec = CATEGORY_SPECS[category];
+  spec.derive?.(attributes);
   const missing = spec.required(attributes).filter((k) => !attributes[k]);
   return {
     normalized,
@@ -54,7 +85,7 @@ export function withCompleteness(
 /** The key attributes a line states: what a candidate must contain (jsonb `@>`). */
 export function statedKeys(category: Category, attributes: Attributes): Attributes {
   const out: Attributes = {};
-  for (const k of CATEGORY_SPECS[category].keys) {
+  for (const k of keysOf(category, attributes)) {
     const v = attributes[k];
     if (v) out[k] = v;
   }
@@ -68,7 +99,10 @@ export function statedKeys(category: Category, attributes: Attributes): Attribut
 export function keySignature(category: Category, attributes: Attributes): string | null {
   const spec = CATEGORY_SPECS[category];
   if (spec.required(attributes).some((k) => !attributes[k])) return null;
-  return [category, ...spec.keys.map((k) => `${k}=${attributes[k] ?? "?"}`)].join("|");
+  return [
+    category,
+    ...keysOf(category, attributes).map((k) => `${k}=${attributes[k] ?? "?"}`),
+  ].join("|");
 }
 
 export interface KeyComparison {
@@ -82,6 +116,26 @@ export interface KeyComparison {
   /** Required key attributes either side lacks. */
   missingRequired: string[];
 }
+
+/**
+ * A model number as it compares: case, spaces, underscores and hyphens aside, so one product
+ * keyed by two parser versions (`strongbolt2`, `strong_bolt_2`) is the same model.
+ */
+// DECISION (AP tests, 2026-12-02): only the model is compared this way; other keys are words a
+// parser already writes one way (a species, a finish), where `_` can matter.
+const modelKey = (v: string) => v.toLowerCase().replace(/[\s_-]/g, "");
+
+/**
+ * A size as it compares: spaces, underscores and an inch mark aside, so `1/4x6`, `1/4x6in` and
+ * `1/4_x_6` are one size. A hyphen stays (`5-1/2` is five and a half).
+ */
+// DECISION (AP tests, 2026-12-02, run 84da942e): items keyed by an earlier parser or by the model
+// wrote sizes so; the never-the-same rule ruled out the very item the line was.
+const sizeKey = (v: string) =>
+  v
+    .toLowerCase()
+    .replace(/[\s_]/g, "")
+    .replace(/(\d)(?:in|inch|inches|")(?=x|$)/g, "$1");
 
 export function compareKeys(
   a: { category: Category; attributes: Attributes },
@@ -104,10 +158,20 @@ export function compareKeys(
     oneSided: [],
     missingRequired: [],
   };
+  // Both sides' keys: a commodity and an exact item differ on `class` (a veto); an item keyed
+  // before classes existed states none, so it compares on its own keys as it always did.
+  const keys = new Set([...keysOf(a.category, a.attributes), ...keysOf(b.category, b.attributes)]);
   for (const k of spec.keys) {
+    if (!keys.has(k)) continue;
     const x = a.attributes[k];
     const y = b.attributes[k];
-    if (x && y) (x === y ? out.equal : out.differ).push(k);
+    const same =
+      x && y && k === "model"
+        ? modelKey(x) === modelKey(y)
+        : x && y && (k === "size" || k === "length" || k === "diameter")
+          ? sizeKey(x) === sizeKey(y)
+          : x === y;
+    if (x && y) (same ? out.equal : out.differ).push(k);
     else if (x || y) out.oneSided.push(k);
   }
   const required = new Set([...spec.required(a.attributes), ...spec.required(b.attributes)]);
@@ -170,3 +234,19 @@ export function canonicalName(
   }
   return name;
 }
+
+/**
+ * Whether a line is a charge, not goods we compare (owner, 2026-12-02): freight, delivery,
+ * shipping, fuel and other surcharges, fees, handling, pallets, tax, discounts, rebates, credits,
+ * returns and restocking. Such a line is never goods: it is recorded against the charge item for
+ * its kind (../pricing/charges.ts `recordCharge`), never compared like goods.
+ */
+// DECISION: read from the line's words (and, for a bill, its QuickBooks item and account names)
+// by the charge rules, which also say its kind: one set of words finds and files a charge.
+export function notComparable(...texts: readonly (string | null | undefined)[]): ChargeKind | null {
+  return chargeKind(...texts);
+}
+
+/** Why such a line is left out, for an answer or an error. */
+export const notComparableReason = (kind: ChargeKind) =>
+  `a charge (${chargeSpec(kind).name.toLowerCase()}), not goods we compare: recorded against its charge item, never as goods`;

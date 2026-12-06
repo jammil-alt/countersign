@@ -25,6 +25,8 @@ import {
   routes,
   SandboxUploadJsonBody,
   SettleWay,
+  TEST_PEOPLE_MAX,
+  TestPersonPick,
   TryRecordKind,
   UpdateBuild,
 } from "@countersign/core";
@@ -510,7 +512,7 @@ const buildTry: Tool<OpsToolCtx> = {
   name: "build_try",
   title: "Try the draft",
   description:
-    "Try the draft once on a real example, as a test (never writes): give exactly one of document (a Sandbox document's id), record (a Sandbox record: kind transaction or receivable, and its id), input (a skill's input or a template's trigger payload) or again (a try's case id, run again on the latest version). workflow picks a template's workflow by slug. Keep or discard it with build_try_decide.",
+    "Try the draft once on a real example, as a test (never writes): give exactly one of document (a Sandbox document's id), record (a Sandbox record: kind transaction or receivable, and its id), input (a skill's input or a template's trigger payload) or again (a try's case id, run again on the latest version). workflow picks a template's workflow by slug. Keep or discard it with build_try_decide. With testPeople (workflow and input then required), the try is a test run of the draft with people in it, in any client: each entry is { personId } (one of the client's people) or { name, email, phone } (a one-off tester for this run only), with confirmExternal: true for someone outside the client's team and ours (refused without it, naming them). Its emails, texts and calls go to those people only; anyone else is held. The answer says who it may reach (mayReach); run_get shows it too.",
   input: z.strictObject({
     id: BuildId,
     document: Id.optional(),
@@ -518,6 +520,7 @@ const buildTry: Tool<OpsToolCtx> = {
     input: z.unknown().optional(),
     again: Id.optional(),
     workflow: z.string().trim().min(1).max(100).optional(),
+    testPeople: z.array(TestPersonPick).min(1).max(TEST_PEOPLE_MAX).optional(),
   }),
   annotations: WRITE,
   async run(ctx, args) {
@@ -528,8 +531,35 @@ const buildTry: Tool<OpsToolCtx> = {
       input?: unknown;
       again?: string;
       workflow?: string;
+      testPeople?: TestPersonPick[];
     };
     ctx.audit.target = { build: a.id };
+    // Owner, 2026-12-04: a try with test people runs as a test run of the build's draft (the
+    // test-run route, as Try it starts one), not as a bench case: a case can't wait on people.
+    // DECISION: it takes the trigger payload as input and the workflow by slug; a document or a
+    // record is given in that payload.
+    if (a.testPeople) {
+      if (!a.workflow || a.input === undefined || a.document || a.record || a.again) {
+        throw new HttpError(
+          422,
+          "invalid_request",
+          "with testPeople, give workflow and input (the trigger's payload), and no document, record or again",
+        );
+      }
+      const d = await route(ctx, routes.opsBuild, { params: { id: a.id } });
+      if (!d.draft?.agentId || !d.draft.versionId) {
+        throw new HttpError(409, "no_draft", "there is no draft yet");
+      }
+      const r = await route(ctx, routes.opsTestRun, {
+        params: { id: d.draft.agentId, vid: d.draft.versionId },
+        body: { workflow: a.workflow, payload: a.input, testPeople: a.testPeople },
+      });
+      return dataResult(
+        "build_try",
+        `Started test run ${r.runId} with ${r.mayReach?.people.length ?? 0} test ${(r.mayReach?.people.length ?? 0) === 1 ? "person" : "people"}; read it with run_get.`,
+        r,
+      );
+    }
     const d = await route(ctx, routes.opsBuildTry, {
       params: { id: a.id },
       body: {
@@ -567,6 +597,27 @@ const sandboxUpload: Tool<OpsToolCtx> = {
     return dataResult(
       "sandbox_upload",
       `Stored ${stored} of ${d.results.length} file${d.results.length === 1 ? "" : "s"} in the Sandbox.`,
+      d,
+    );
+  },
+};
+
+// Owner, 2026-12-02: a test file too large to send as base64 in a call (a 20-page invoice) goes
+// to a link instead, as it is: from a terminal, `curl -F files=@invoice.pdf <url>`.
+const sandboxUploadLink: Tool<OpsToolCtx> = {
+  name: "sandbox_upload_link",
+  title: "Get a link to upload test files to the Sandbox",
+  description:
+    "A link, good for 15 minutes, that stores files posted to it in the Sandbox client as sandbox_upload does (quietly, as you), with their bytes as they are rather than base64 in a call: post them as multipart/form-data, field `files` (curl -F files=@invoice.pdf <url>). The answer to the post gives each file's document id. client is the Sandbox's id (clients_list). Any other client is refused.",
+  input: z.strictObject({ client: Id }),
+  annotations: WRITE,
+  async run(ctx, args) {
+    const a = args as { client: string };
+    ctx.audit.target = { client: a.client };
+    const d = await route(ctx, routes.opsSandboxUploadLink, { params: { id: a.client } });
+    return dataResult(
+      "sandbox_upload_link",
+      `Post files to the link until ${d.expiresAt}: curl -F files=@<file> '${d.url}'`,
       d,
     );
   },
@@ -727,6 +778,7 @@ export const BUILD_TOOLS: readonly Tool<OpsToolCtx>[] = [
   buildTests,
   buildTry,
   sandboxUpload,
+  sandboxUploadLink,
   buildTryDecide,
   buildItem,
   buildDecision,

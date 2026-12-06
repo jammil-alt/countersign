@@ -31,6 +31,8 @@ export interface TableRecordStoreOptions {
   columns: Readonly<Record<string, AnyPgColumn>>;
   /** Rows that aren't records of the type (a merged master item): left out everywhere. */
   where?: SQL;
+  /** Where the record type allows Create: the column that keeps the agent version that made it. */
+  agentVersionId?: AnyPgColumn;
 }
 
 /**
@@ -103,6 +105,38 @@ export function tableRecordStore(o: TableRecordStoreOptions): RecordStore<Tx> {
         .limit(limit + 1);
       return { rows: rows.slice(0, limit).map(toRecord), truncated: rows.length > limit };
     },
+    ...(o.type.operations.create
+      ? {
+          async create(tx, tenantId, input) {
+            const values: Record<string, unknown> = {
+              [o.tenantId.name]: tenantId,
+              [o.ext.name]: JSON.stringify({ [CUSTOM_EXT_KEY]: input.custom }),
+            };
+            for (const [name, value] of Object.entries(input.values)) {
+              const column = o.columns[name];
+              if (!column || !o.type.writable.includes(name)) {
+                throw new Error(`${name} can't be set on a new ${o.type.name.toLowerCase()}`);
+              }
+              values[column.name] = value;
+            }
+            if (o.agentVersionId) values[o.agentVersionId.name] = input.agentVersionId;
+            const cols = Object.keys(values);
+            const inserted = await tx.execute<{ id: string }>(
+              sql`insert into ${o.table} (${sql.join(
+                cols.map((c) => sql.identifier(c)),
+                sql`, `,
+              )}) values (${sql.join(
+                cols.map((c) => (c === o.ext.name ? sql`${values[c]}::jsonb` : sql`${values[c]}`)),
+                sql`, `,
+              )}) returning ${o.id} as id`,
+            );
+            const [row] = [...inserted];
+            const [after] = row ? await get(tx, tenantId, [row.id]) : [];
+            if (!after) throw new Error(`the new ${o.type.name.toLowerCase()} wasn't kept`);
+            return after;
+          },
+        }
+      : {}),
     ...(o.type.operations.update
       ? {
           async update(tx, tenantId, id, input) {

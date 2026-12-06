@@ -1,7 +1,7 @@
 // Parser tables (docs/plan.md §4 M8): the spellings vendors use, each read to one value.
 
 import { describe, expect, it } from "vitest";
-import { compareKeys, keySignature, parseLine, scorePair } from "./keys";
+import { compareKeys, keySignature, parseLine, parseWithVendorSku, scorePair } from "./keys";
 import { descriptionHash, normalize } from "./normalize";
 import { findSheetSize, findThickness, nominalThickness } from "./units";
 
@@ -167,6 +167,128 @@ describe("hardwood", () => {
 });
 
 describe("hardware", () => {
+  // AP tests, 2026-12-02: a hinge mounting plate became a hinge and a locking device a slide.
+  it.each([
+    ["Hinge mounting plate, 0mm (Blum 173H7100)", "plate"],
+    ["Blum Clip Top hinge mounting plate 0mm (Blum 173H7100)", "plate"],
+    ["Slide locking device (Hettich 9079000)", "lock"],
+    ["Accuride locking device for slide (Accuride 3832LD)", "lock"],
+    // The create_item inputs from staging (run 59e124e8), word for word.
+    ["Hinge mounting plate, clip, 0mm (Blum 173L6100)", "plate"],
+    ["Drawer slide locking device, right (Blum TANDEM locking device)", "lock"],
+    ["Locking device, right, for Tandem slide (Blum T51.1901R)", "lock"],
+    ["Screw anchor, 3/8 x 4 (Simpson Titen HD)", "anchor"],
+    ["BLUM 71B3550 CLIP TOP HINGE 110 DEG", "hinge"],
+    ["BLUM TANDEM 563H5330B 21IN SLIDE", "slide"],
+  ])("reads %s as a %s", (raw, kind) => {
+    expect(parseLine(raw).attributes.kind).toBe(kind);
+  });
+
+  // AP tests, 2026-12-02 (Master item manager run 3db2e93d): "for 18in base cabinet" made a
+  // waste container the master item "Base" (a moulding, by the linear foot).
+  it.each([
+    "Pull-out waste container, double 35 qt, bottom mount, for 18in base cabinet, white (Rev-A-Shelf 4WCTM-18DM2)",
+    "Rev-A-Shelf 4WCTM-18DM2 double 35 qt pull-out waste container, white, bottom mount, for 18in base cabinet",
+  ])("reads a base cabinet as what it fits: %s", (raw) => {
+    const parsed = parseLine(raw);
+    expect(parsed.category).toBe("hardware");
+    expect(parsed.attributes).toMatchObject({
+      brand: "rev_a_shelf",
+      kind: "waste_container",
+      model: "4wctm18dm2",
+    });
+    expect(parsed.standardUom).toBe("each");
+  });
+
+  it("still reads base moulding as a moulding", () => {
+    expect(parseLine("3-1/4 PRIMED MDF BASE 16FT").category).toBe("mouldings");
+  });
+
+  // Staging, 2026-12-02 (Master item manager run f6831524): the invoice line and the manager's
+  // "Kind, size (Brand Model)" form of it must parse to the same keys, or Register vetoes the match.
+  it.each([
+    [
+      "Simpson SDS25600 structural screw 1/4 x 6",
+      "Structural screw, 1/4 x 6in (Simpson SDS25600)",
+      { brand: "simpson", model: "sds25600", size: "1/4x6" },
+    ],
+    [
+      "Simpson screw SDS25212 1/4x2-1/2in",
+      "Structural screw, 1/4 x 2-1/2 (Simpson SDS25212)",
+      { brand: "simpson", model: "sds25212", size: "1/4x2-1/2" },
+    ],
+    [
+      "Titen HD 1/4 x 5-1/2 masonry screw",
+      "Masonry screw, 1/4 x 5-1/2in (Simpson Titen HD)",
+      { brand: "simpson", model: "titen_hd", size: "1/4x5-1/2" },
+    ],
+    [
+      "Titen HD 3/8 x 4 heavy duty screw anchor",
+      "Screw anchor, 3/8 x 4 (Simpson Titen HD)",
+      { brand: "simpson", model: "titen_hd", size: "3/8x4" },
+    ],
+    [
+      "Simpson Strong-Bolt 2 wedge anchor 3/8 x 5",
+      "Wedge anchor, 3/8 x 5 (Simpson Strong-Bolt 2)",
+      { brand: "simpson", model: "strong_bolt_2", size: "3/8x5" },
+    ],
+    [
+      "Simpson Strong-Bolt 2 wedge anchor 1/2 x 4-1/4",
+      "Wedge anchor, 1/2 x 4-1/4 (Simpson Strong-Bolt 2)",
+      { brand: "simpson", model: "strong_bolt_2", size: "1/2x4-1/4" },
+    ],
+  ])("%s and %s are one item", (invoice, manager, expected) => {
+    const a = parseLine(invoice);
+    const b = parseLine(manager);
+    expect(a.category).toBe("hardware");
+    expect(a.attributes).toMatchObject(expected);
+    expect(b.attributes).toMatchObject(expected);
+    expect(keySignature(b.category, b.attributes)).toBe(keySignature(a.category, a.attributes));
+  });
+
+  // AP tests, 2026-12-02 (Bastrop BBS-7702 line 4): item bcc9, keyed before #914 as model
+  // `strongbolt2`, was vetoed against the same product read now as `strong_bolt_2`.
+  it("compares a model the same across parser versions", () => {
+    const keyed = {
+      category: "hardware" as const,
+      attributes: { brand: "simpson", model: "strongbolt2", size: "3/8x5" },
+    };
+    const read = parseLine("Simpson Strong-Bolt 2 wedge anchor 3/8 x 5");
+    expect(read.attributes.model).toBe("strong_bolt_2");
+    expect(compareKeys(read, keyed).differ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "Strong-Bolt 2" } })
+        .differ,
+    ).toEqual([]);
+    expect(
+      compareKeys(read, { ...keyed, attributes: { ...keyed.attributes, model: "stb23850" } })
+        .differ,
+    ).toEqual(["model"]);
+  });
+
+  // AP tests, 2026-12-02 (run 84da942e): the very items these lines were, keyed as `3/8_x_5` and
+  // `1/4x6in`, were ruled out by size and the lines went in as new.
+  it("compares a size the same however it was written", () => {
+    const item = (size: string, model: string) => ({
+      category: "hardware" as const,
+      attributes: { brand: "simpson", model, size },
+    });
+    const anchor = parseLine("Simpson Strong-Bolt 2 wedge anchor 3/8 x 5");
+    const screw = parseLine("Simpson SDS25600 structural screw 1/4 x 6");
+    expect(compareKeys(anchor, item("3/8_x_5", "strongbolt2")).differ).toEqual([]);
+    expect(compareKeys(screw, item("1/4x6in", "sds25600")).differ).toEqual([]);
+    expect(compareKeys(screw, item('1/4" x 6"', "sds25600")).differ).toEqual([]);
+    // A different size is still a different item, and 5-1/2 is not 51/2.
+    expect(compareKeys(screw, item("1/4x8in", "sds25600")).differ).toEqual(["size"]);
+    expect(compareKeys(item("1/4x5-1/2", "x"), item("1/4x51/2", "x")).differ).toEqual(["size"]);
+  });
+
+  it("keeps a part number over the product line's name", () => {
+    expect(
+      parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
+    ).toMatchObject({ brand: "simpson", model: "thd25512h", size: "1/4x5-1/2" });
+  });
+
   // Staging, 2026-12-02: the Master item manager writes "what it is, size (Brand Model)"; the size
   // was taken for the model and the brand and model were lost ("Screw 14X6").
   it("reads a size written width by length as the size when the line names a model", () => {
@@ -175,6 +297,7 @@ describe("hardware", () => {
       kind: "screw",
       model: "sds25600",
       size: "1/4x6",
+      class: "exact",
     });
     expect(
       parseLine("Screw anchor, 1/4 x 5-1/2 (Simpson Titen HD THD25512H)").attributes,
@@ -183,7 +306,11 @@ describe("hardware", () => {
     expect(bolt.category).toBe("hardware");
     expect(bolt.attributes).toMatchObject({ kind: "anchor", model: "stb23850", size: "3/8x5" });
     // With no other model, the size stays the model, as items already keyed on it read.
-    expect(parseLine("1/4 X 6 SDS SCREW").attributes).toEqual({ kind: "screw", model: "14x6" });
+    expect(parseLine("1/4 X 6 SDS SCREW").attributes).toEqual({
+      kind: "screw",
+      model: "14x6",
+      class: "exact",
+    });
   });
 
   it.each([
@@ -239,16 +366,16 @@ describe("finishes and adhesives (basic)", () => {
   it.each([
     [
       "TITEBOND II PREMIUM WOOD GLUE 1 GAL",
-      { kind: "adhesive", brand: "titebond", product: "2 premium", container: "1 gallon" },
+      { kind: "glue", type: "type_2", brand: "titebond", container: "1 gallon" },
     ],
-    ["Titebond 2 Premium Wood Glue - Gallon", { brand: "titebond", product: "2 premium" }],
+    ["Titebond 2 Premium Wood Glue - Gallon", { kind: "glue", type: "type_2", brand: "titebond" }],
     [
       "ML CAMPBELL MAGNAMAX 35 SHEEN 5 GAL",
       { brand: "ml_campbell", product: "magnamax", sheen: "35_sheen", container: "5 gallon" },
     ],
     [
       "SHERWIN WILLIAMS KEM AQUA SATIN LACQUER QT",
-      { brand: "sherwin_williams", sheen: "satin", kind: "finish" },
+      { brand: "sherwin_williams", sheen: "satin", kind: "lacquer" },
     ],
   ])("%s", (raw, expected) => {
     const parsed = parseLine(raw);
@@ -296,5 +423,151 @@ describe("key attributes", () => {
     expect(p.category).toBe("other");
     expect(p.complete).toBe(false);
     expect(scorePair(p, p).confidence).toBeLessThan(0.9);
+  });
+});
+
+// Owner, 2026-12-02: kinds that can be swapped between makers are keyed by what makes two the
+// same; kinds where one maker's product differs from another's stay keyed by maker and model.
+describe("commodity and brand-matters kinds", () => {
+  const sig = (raw: string) => {
+    const p = parseLine(raw);
+    return keySignature(p.category, p.attributes);
+  };
+
+  it.each([
+    [
+      "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC BX/100",
+      { class: "commodity", kind: "screw", gauge: "8", length: "1-1/4in", head: "pan" },
+    ],
+    ["#10 FLAT HEAD PHILLIPS SCREW 2IN", { gauge: "10", length: "2in", drive: "phillips" }],
+    ["5MM SHELF PIN NICKEL", { class: "commodity", kind: "shelf_pin", diameter: "5mm" }],
+    ["SPOON SHELF SUPPORT 1/4 BRASS", { kind: "shelf_pin", diameter: "1/4in", style: "spoon" }],
+    ["3/8 X 2 FLUTED DOWEL PINS", { kind: "dowel", diameter: "3/8in", length: "2in" }],
+    ["15MM CAM LOCK ZINC", { kind: "cam_lock", diameter: "15mm", finish: "zinc" }],
+    ["BAR PULL 128MM MATTE BLACK", { class: "commodity", kind: "pull", size: "128mm" }],
+  ])("%s is a commodity", (raw, expected) => {
+    const p = parseLine(raw);
+    expect(p.category).toBe("hardware");
+    expect(p.attributes).toMatchObject(expected);
+    expect(p.complete).toBe(true);
+  });
+
+  it.each([
+    ["BLUM 71B3550 CLIP TOP HINGE", "hinge"],
+    ["SIMPSON SDS25600 STRUCTURAL SCREW 1/4 X 6", "screw"],
+    ["GRK RSS 5/16 X 4 STRUCTURAL SCREW", "screw"],
+    ["REV-A-SHELF 4WCTM-18DM2 WASTE CONTAINER", "waste_container"],
+    ["AMEROCK BP53010SN PULL 3IN SATIN NICKEL", "pull"],
+  ])("%s keeps its maker's model as its key", (raw, kind) => {
+    const p = parseLine(raw);
+    expect(p.attributes).toMatchObject({ class: "exact", kind });
+    expect(keySignature(p.category, p.attributes)).toContain("model=");
+  });
+
+  it("keys a commodity without its brand, which it keeps", () => {
+    const kreg = parseLine("KREG #8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC");
+    expect(kreg.attributes.brand).toBe("kreg");
+    expect(sig("KREG #8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC")).toBe(
+      sig('Screw, pan head, sq drive, #8 x 1-1/4", zinc, 100/box'),
+    );
+    expect(sig("#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC")).not.toContain("brand");
+  });
+
+  it("never matches a commodity with a brand-matters item", () => {
+    const score = scorePair(
+      parseLine("#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC"),
+      parseLine("SIMPSON SDS25600 STRUCTURAL SCREW 1/4 X 6"),
+    );
+    expect(score.confidence).toBe(0);
+  });
+
+  it.each([
+    ["LACQUER PRE-CATALYZED 35 SHEEN 5 GALLON", { kind: "lacquer", type: "pre_catalyzed" }],
+    ["CONVERSION VARNISH 20 SHEEN", { kind: "varnish", type: "conversion" }],
+    ["VINYL SANDING SEALER 5 GAL", { kind: "sealer", type: "vinyl" }],
+    ["LACQUER THINNER 5 GAL", { kind: "thinner", type: "lacquer" }],
+    ["MINWAX WIPING STAIN EARLY AMERICAN 1 QUART", { kind: "stain", colour: "early_american" }],
+    ["TITEBOND III ULTIMATE WOOD GLUE GALLON", { kind: "glue", type: "type_1" }],
+  ])("%s is keyed as a commodity finish", (raw, expected) => {
+    const p = parseLine(raw);
+    expect(p.category).toBe("finishes");
+    expect(p.attributes).toMatchObject(expected);
+    expect(p.complete).toBe(true);
+    expect(keySignature(p.category, p.attributes)).not.toContain("brand");
+  });
+
+  // QuickBooks names drop the fraction's slash: `8X114` is #8 x 1-1/4in (#965).
+  it.each([
+    ["Screw 8X114", "1-1/4in"],
+    ["Screw 8X112", "1-1/2in"],
+    ["Screw 8X134", "1-3/4in"],
+    ["Screw 8X58", "5/8in"],
+    ["Screw 8X34", "3/4in"],
+    ["Screw 8X12", "1/2in"],
+    ["Screw 8X516", "5/16in"],
+    ["Screw 8X2", "2in"],
+    ["Screw 8X3", "3in"],
+    ["Screw 8X150", undefined],
+    ["Screw 8X85", "85in"],
+    ["Screw #8X1-1/4", "1-1/4in"],
+    ["Screw 8X1-1/4", "1-1/4in"],
+  ])("%s has length %s", (raw, length) => {
+    const p = parseLine(raw);
+    expect(p.attributes).toMatchObject({ kind: "screw", gauge: "8" });
+    expect(p.attributes.length).toBe(length);
+  });
+
+  it("a metric screw size is left as it was", () => {
+    expect(parseLine("Screw 7X50MM").attributes).toMatchObject({ kind: "screw", model: "7x50mm" });
+    expect(parseLine("Screw 7X50MM").attributes.length).toBeUndefined();
+  });
+
+  it("a stain's colour is key; its container is a pack", () => {
+    expect(sig("MINWAX WIPING STAIN ESPRESSO 1 QUART")).toBe(sig("WIPING STAIN ESPRESSO 1 GALLON"));
+    expect(sig("WIPING STAIN ESPRESSO 1 GALLON")).not.toBe(
+      sig("WIPING STAIN EARLY AMERICAN 1 GALLON"),
+    );
+    expect(parseLine("WIPING STAIN 1 GALLON").missing).toContain("colour");
+  });
+
+  // A brand we don't list, first and followed by the product, is not the colour (#965).
+  it.each([
+    ["Keystone WIPING_STAIN finish", undefined],
+    ["Keystone wiping stain Espresso", "espresso"],
+    ["Minwax stain Early American", "early_american"],
+  ])("%s has colour %s", (raw, colour) => {
+    const p = parseLine(raw);
+    expect(p.attributes.kind).toBe("stain");
+    expect(p.attributes.colour).toBe(colour);
+    if (!colour) expect(p.missing).toContain("colour");
+  });
+
+  it("a finish with no type compares by its maker and product until one is stated", () => {
+    expect(
+      scorePair(parseLine("3M 90 SPRAY ADHESIVE"), parseLine("3M 77 SPRAY ADHESIVE")).confidence,
+    ).toBe(0);
+  });
+});
+
+// Staging, 2026-12-04 (invoice BCS-3107): the vendor's own code on an unbranded pull is no model.
+describe("parseWithVendorSku", () => {
+  const read = (raw: string, sku: string | null) => parseWithVendorSku(normalize(raw), sku);
+  it("reads an unbranded pull without the vendor's code", () => {
+    expect(read("Pull BCSPL96 96mm brushed nickel", "BCS-PL96").attributes).toMatchObject({
+      class: "commodity",
+      kind: "pull",
+      size: "96mm",
+      finish: "brushed_nickel",
+    });
+    expect(read("Pull BCSPL96 96mm brushed nickel", null).attributes.class).toBe("exact");
+  });
+  it("keeps a maker's model, and a code that isn't the vendor's", () => {
+    expect(read("Blum Tandem slide 563H5330B 21in", "563H5330B").attributes).toMatchObject({
+      brand: "blum",
+      model: "563h5330b",
+    });
+    expect(read("Pull AMBP53005 96mm brushed nickel", "BCSPL96").attributes.model).toBe(
+      "ambp53005",
+    );
   });
 });

@@ -150,6 +150,7 @@ describe.skipIf(!online)("migrations on an empty database", () => {
         "purchase_request_line",
         "quote_line",
         "quote_request",
+        "receipt",
         // M43 (0037): the Marketing pack's measured sites and what their visitors did.
         "site",
         "site_bot_daily",
@@ -183,6 +184,8 @@ describe.skipIf(!online)("migrations on an empty database", () => {
         "vendor_item",
         // §1.104 (0051): vendor contracts.
         "vendor_contract",
+        // §1.257 (0112): field-service work orders, checked and billed.
+        "service_work_order",
         // §1.164 (0072): the Sales area's record keys, match decisions and aliases.
         "crm_alias",
         "crm_match",
@@ -298,6 +301,8 @@ describe.skipIf(!online)("migrations on an empty database", () => {
       "vendor_item",
       // §1.104 (0051): a contract ends by its date, never deleted.
       "vendor_contract",
+      // §1.257 (0112): a work order is checked, then marked billed, never deleted.
+      "service_work_order",
       // §1.121 (0058): a form request is answered, expired or cancelled, never deleted.
       "form_request",
       // §1.217 (0087): an interview is finished or closed, never deleted.
@@ -340,6 +345,7 @@ describe.skipIf(!online)("migrations on an empty database", () => {
       "price_observation",
       "vendor_item",
       "vendor_contract",
+      "service_work_order",
     ]) {
       expect(await can(table, "SELECT"), `${table} SELECT`).toBe(true);
       expect(await can(table, "INSERT"), `${table} INSERT`).toBe(true);

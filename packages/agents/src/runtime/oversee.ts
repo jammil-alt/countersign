@@ -27,6 +27,7 @@ import {
   // P-4
   CHANNEL_TOOLS,
   CONVERSE_SKILL,
+  cannotPassByRetrying,
   changedFields,
   Decimal,
   type Duration,
@@ -722,6 +723,13 @@ export async function overseeStep(
     writes(deps, step, def) || !described.outputSchema
       ? (narrowed ?? oversightDefaults(req.cause)).filter((a) => a !== "correct")
       : narrowed;
+  // AP tests, 2026-12-02: a failure running again can't get past (a file the model refused) is
+  // never tried again, as it is or with another input: the owner asks, stops or fixes the cause.
+  if (req.cause === "failed" && cannotPassByRetrying(req.error)) {
+    decides = (decides ?? oversightDefaults(req.cause)).filter(
+      (a) => a !== "retry" && a !== "retry_with",
+    );
+  }
 
   const agent: PinnedAgent = await deps.ports.store.loadAgentVersion(tenantId, req.agentVersionId);
   const { definition } = agent.bundle;

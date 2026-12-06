@@ -54,6 +54,10 @@ describe.skipIf(!h)("Home and conversation history", () => {
     const purchasing = body.owners.find((o: { area: string }) => o.area === "purchasing");
     expect(purchasing).toMatchObject({ health: "working", runs: 0, corrected: 0, last: null });
     expect(purchasing.processes).toBeGreaterThan(0);
+    // Owner, 2026-12-02: the agents it watches, by the name the client knows, for its card.
+    expect(purchasing.agents).toHaveLength(purchasing.processes);
+    expect(purchasing.agents.map((a: { name: string }) => a.name)).toContain("Home clerk");
+    for (const a of purchasing.agents) expect(Object.keys(a).sort()).toEqual(["id", "name"]);
     expect(body.ideas.map((i: { area: string }) => i.area)).not.toContain("purchasing");
     expect(body.ideas.length).toBeGreaterThan(0);
     const text = JSON.stringify(body.owners);

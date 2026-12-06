@@ -31,7 +31,8 @@ export function scheduled(
     withMonitor(
       CRON_MONITOR,
       () => runCron(env, new Date(controller.scheduledTime)),
-      CRON_MONITOR_CONFIG,
+      // The monitor expects check-ins on the schedule this cron actually has (wrangler.jsonc).
+      { ...CRON_MONITOR_CONFIG, schedule: { type: "crontab", value: controller.cron } },
     ).catch((error: unknown) => {
       captureException(error, { tags: { kind: "cron" } });
       throw error;

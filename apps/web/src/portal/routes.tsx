@@ -85,6 +85,9 @@ const BooksHealthScreen = lazy(() =>
 const PortalSandboxScreen = lazy(() =>
   import("./screens/Sandbox").then((m) => ({ default: m.PortalSandboxScreen })),
 );
+const PortalSandboxAgentScreen = lazy(() =>
+  import("./screens/Sandbox").then((m) => ({ default: m.PortalSandboxAgentScreen })),
+);
 const PortalSandboxRunScreen = lazy(() =>
   import("./screens/Sandbox").then((m) => ({ default: m.PortalSandboxRunScreen })),
 );
@@ -114,6 +117,15 @@ export const portalRoutes = (
       element={
         <OnDemand>
           <PortalSandboxScreen />
+        </OnDemand>
+      }
+    />
+    {/* Owner, 2026-12-04: one agent in the sandbox */}
+    <Route
+      path="sandbox/agents/:id"
+      element={
+        <OnDemand>
+          <PortalSandboxAgentScreen />
         </OnDemand>
       }
     />

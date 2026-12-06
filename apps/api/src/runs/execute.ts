@@ -117,6 +117,7 @@ import { conversePort } from "../converse/service";
 import { dbDesktopServices } from "../desktop/services";
 import type { Bindings } from "../env";
 import { feedCatchUp } from "../feeds";
+import { flowLockOn } from "../flow-lock";
 // §1.121: forms, "Request info"
 import type { FormLinks } from "../forms/link";
 import { formsPort } from "../forms/service";
@@ -193,6 +194,11 @@ export interface RunDeps {
   // §1.150
   /** EMAIL_FORWARDING_DOMAIN: Sloan's address, for its answers by email; absent: none by email. */
   forwardingDomain?: string | null;
+  /**
+   * AGENT_FLOW_LOCK=on (docs/environments-plan.md §2): an area owner drafts no fix to a flow, since
+   * production's flow changes on staging only; it hands the run over as it does without the port.
+   */
+  flowLock?: boolean;
 }
 
 /**
@@ -314,6 +320,7 @@ export function runDepsFromEnv(
     forms: { origin: originOf(env), env },
     // §1.150: Sloan's answers by email name its address to reply to.
     forwardingDomain: env.EMAIL_FORWARDING_DOMAIN?.trim() || null,
+    ...(flowLockOn(env) ? { flowLock: true } : {}),
   };
 }
 
@@ -916,11 +923,14 @@ export async function executeRun(
       transport: runtime.transport ?? null,
       runtime,
       info,
+      catchUp: feedCatchUp(deps),
     }),
     ...handoffStart(params),
     // v0.26 (§10.26, build stage 3): the owner may draft a fix to the flow and finish the run on
     // it; never from a draft's own test run, nor from a run already going on on a draft.
-    ...(readFlowFixTest(params.trigger) || readContinuation(params.trigger)?.reason === "draft"
+    ...(deps.flowLock ||
+    readFlowFixTest(params.trigger) ||
+    readContinuation(params.trigger)?.reason === "draft"
       ? {}
       : {
           flowFix: flowFixPort(
@@ -1009,7 +1019,8 @@ async function pinOwner(
 
 /**
  * `run.succeeded`'s payload: what the End that ended the run passed on (a `pass_on` output, at most
- * 16 KB, else left out), and the depth: the run's own handoff depth + 1.
+ * `HANDOFF_OUTPUT_MAX_BYTES`, else left out and flagged), and the depth: the run's own handoff
+ * depth + 1.
  */
 async function runSucceededPayload(
   tx: Tx,
@@ -1026,7 +1037,7 @@ async function runSucceededPayload(
   let outputTooLarge = false;
   let sources: string[] = [];
   if (passedOn) {
-    // DECISION (step model): at most 16 KB (else left out, flagged) and only record ids among the
+    // DECISION (step model): at most HANDOFF_OUTPUT_MAX_BYTES (else left out, flagged) and only record ids among the
     // sources, at most `HANDOFF_SOURCES_MAX`.
     output = passedOn.output ?? null;
     if (

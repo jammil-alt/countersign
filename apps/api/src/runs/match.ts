@@ -18,7 +18,8 @@ import type { LlmClient, LlmTransport } from "@countersign/llm";
 import type { PackToolContext } from "@countersign/pack-materials";
 import { packToolContext } from "@countersign/pack-materials";
 import type { MatchPort, RunInfo } from "@countersign/workflows";
-import { matchPort } from "../packs";
+import { reportHandled } from "../observability/report";
+import { type FeedCatchUp, matchFeed, matchPort } from "../packs";
 
 /** A model that chooses among a shortlist, its usage on the Match step's row. */
 function chooser(llm: LlmClient, model: ModelChoice, label: string): ProfileChooser {
@@ -68,6 +69,8 @@ export function runMatchPort(deps: {
   transport: LlmTransport | null;
   runtime: RuntimeDeps;
   info: RunInfo;
+  /** A profile that reads a connector's sync catches it up first (feeds.ts), as a tool does. */
+  catchUp?: FeedCatchUp | null;
 }): MatchPort {
   const { db, transport, runtime, info } = deps;
   const engine = matchPort();
@@ -100,6 +103,17 @@ export function runMatchPort(deps: {
       const profile = engine.profile(match.to);
       if (!profile) return { kind: "failed", error: `nothing can be matched to "${match.to}"` };
       const ctx = context(nodeId, stepRunId);
+      // 2026-12-05 (UCC volume test): a Match read a day-old copy of the client's Zoho until the
+      // daily poll. A failed catch-up never fails the step: it matches what we hold.
+      const feed = matchFeed(match.to);
+      if (feed && deps.catchUp) {
+        await deps.catchUp(info.tenantId, feed).catch((error: unknown) =>
+          reportHandled(`${feed} catch-up before a match failed`, error, {
+            job: "feed_catch_up",
+            client: info.tenantId,
+          }),
+        );
+      }
       const items = matchItems(input);
       const pinned = await runtime.ports.store.loadAgentVersion(info.tenantId, info.agentVersionId);
       const model = pinned.bundle.definition.model;

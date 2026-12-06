@@ -17,6 +17,7 @@ import {
   inboxItem,
   membership,
   run,
+  sopRevision,
   tenant,
   withTenant,
 } from "@countersign/db";
@@ -213,7 +214,7 @@ describe.skipIf(!h)("go-live stages and client controls", () => {
     if (t.getTime() <= Date.now()) t.setTime(t.getTime() + 3_600_000);
     return t;
   };
-  const hourly = () => lifecycleTick(H.db, nextTick(USAGE_SWEEP_MINUTE));
+  const hourly = () => lifecycleTick(H.db, H.platform, nextTick(USAGE_SWEEP_MINUTE));
 
   it("a new client agent starts on the bench; Activate starts its trial", async () => {
     const { id } = await ready("trial-agent");
@@ -316,13 +317,22 @@ describe.skipIf(!h)("go-live stages and client controls", () => {
     expect((await goLive(id)).stage).toBe("trial");
     // Not on a minute other than the usage sweep's.
     await liveRuns(id, versionId, 1);
-    await lifecycleTick(H.db, nextTick((USAGE_SWEEP_MINUTE + 1) % 60));
+    await lifecycleTick(H.db, H.platform, nextTick((USAGE_SWEEP_MINUTE + 1) % 60));
     expect((await goLive(id)).stage).toBe("trial");
     // Days met (0) and runs met (3): signoff, and the client admin is asked on the Desk.
     await hourly();
     const g = await goLive(id);
     expect(g.stage).toBe("signoff");
     expect(g.signoff).toMatchObject({ status: "open", summary: { runs: 3, succeeded: 3 } });
+    // Sentry MEZONAS-API-F: the move is a revision of the agent's SOP, recorded with it, so the
+    // hourly SOP check finds nothing missed. Activate recorded the trial's.
+    const sops = await H.t.db
+      .select({ source: sopRevision.source })
+      .from(sopRevision)
+      .where(eq(sopRevision.agentId, id))
+      .orderBy(desc(sopRevision.createdAt));
+    expect(sops[0]?.source).toBe("stage");
+    expect(sops.length).toBeGreaterThanOrEqual(2);
 
     const inbox = await ok(admin("a"), "GET", "/api/inbox");
     const item = inbox.items.find((i: Json) => i.id === g.signoff.inboxItemId);
@@ -498,9 +508,9 @@ describe.skipIf(!h)("go-live stages and client controls", () => {
       reason: "Back in an hour",
       until: until.toISOString(),
     });
-    await lifecycleTick(H.db, new Date(until.getTime() - 60_000));
+    await lifecycleTick(H.db, H.platform, new Date(until.getTime() - 60_000));
     expect((await row(one.id)).runStatus).toBe("paused");
-    await lifecycleTick(H.db, new Date(until.getTime() + 60_000));
+    await lifecycleTick(H.db, H.platform, new Date(until.getTime() + 60_000));
     expect(await row(one.id)).toMatchObject({ runStatus: "active", pause: null });
     // Another client's admin can't touch it.
     const other = await H.call(admin("b"), "POST", `/api/services/${one.id}/pause`, {

@@ -12,6 +12,8 @@ export { app } from "./app";
 export { BuildDraftWorkflow } from "./build/draft-workflow";
 // v0.14 capture: WhatsApp attachments
 export { CaptureWorkflow } from "./conversations/workflow";
+// The production link: staging's PRODUCTION service binding reaches this entrypoint
+export { EnvLink } from "./env-link/entrypoint";
 export { ExportWorkflow } from "./exports/workflow";
 export { QboSyncWorkflow } from "./qbo/workflow";
 export { RunWorkflow } from "./runs/workflow";

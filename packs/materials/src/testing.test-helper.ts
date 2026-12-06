@@ -107,6 +107,9 @@ export interface InvoiceOptions {
   date?: string;
   freight?: string;
   surcharges?: { label: string; amount: string }[];
+  /** The printed subtotal ("100" when not given) and tax ("0"). */
+  subtotal?: string;
+  tax?: string;
   /** §1.104: more of the reading's header (invoice number, due date, payment terms). */
   header?: Record<string, unknown>;
   /** §1.104: no purchase behind it yet (an invoice from email, no accounting tool). */
@@ -212,7 +215,8 @@ export async function insertShop(db: Db, name: string): Promise<ShopFixture> {
           ...(options.currency ? { currency: options.currency } : {}),
           freight: options.freight ?? "0",
           surcharges: options.surcharges ?? [],
-          subtotal: "100",
+          subtotal: options.subtotal ?? "100",
+          ...(options.tax ? { tax: options.tax } : {}),
           total: "100",
           linesSum: "100",
           totalsMatch: true,

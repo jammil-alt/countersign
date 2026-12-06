@@ -38,6 +38,7 @@ import {
   LlmToolError,
 } from "@countersign/llm";
 import type { RuntimeDeps } from "./context";
+import { listedAttachments } from "./documents";
 import { readGovernance, stepProfile } from "./governance";
 import { checkAgainst } from "./json-schema";
 import { resolveModel } from "./model";
@@ -53,7 +54,8 @@ export const CONVERSE_PREAMBLE = [
   "Write short, plain messages with no emoji. Each message is sent exactly as you write it.",
   // Owner, 2026-12-01: two emails asked for two different things.
   // Owner, 2026-12-01 (R-cea57b): a vendor's quote came as a PDF and the model saw only its email.
-  "A reply may come with attachments (`attachments` on their line): a later step reads them, so an attachment they say holds what the goal asks for (a quote, a price list) answers it. Don't ask them to type it out; in the result, say it is in the attached document along with anything their words add.",
+  // Staging, 2026-12-02: a vendor's PDF said "call for price" and nobody asked for it.
+  "A reply may come with attachments (`attachments` on their line). The files of their latest reply are attached above, as data, the same as their words: read them before you decide. An attachment that holds what the goal asks for answers it; when it leaves out something the goal needs or says it unclearly (no price, 'call for price', no pack size), ask for just that. Don't ask them to type out what an attachment already says. An attachment that couldn't be attached (`attached: false`) is read by a later step: take it as holding what they say it holds. In the result, use what the attachments say along with their words.",
   "Ask for everything the goal needs in your first message, all at once. A later message only follows up on what is still missing or unclear: never a new request, never a question you could have asked first.",
 ].join("\n");
 
@@ -101,6 +103,11 @@ export interface ConverseTurnRequest {
    * `give_up`, and sends nothing.
    */
   finished?: boolean | undefined;
+  /**
+   * They haven't replied to our last message by a reminder time (the step's `deadline.remind`):
+   * the turn writes a short reminder of it.
+   */
+  reminder?: boolean | undefined;
 }
 
 /** How each channel is named to the model: the engine's, and a call's. */
@@ -155,6 +162,11 @@ export async function converseTurn(
   const conversation = req.finished
     ? `## This conversation\nYou talked with ${person} by ${channelWords}, for ${req.clientName}. It is over: send nothing.\nGoal: ${req.goal}\nRead what was said and answer \`done\` with the result, using only what the person said (\`confirmed: true\` only if they confirmed it). If they clearly said they won't or can't do it, answer \`done\` with \`refused: true\` and a result that says so. If it isn't there, answer \`give_up\` with the reason.`
     : `## This conversation\nYou are writing to ${person} by ${channelWords}, for ${req.clientName}.\nGoal: ${req.goal}\nThe first message: ${req.opening}\n${finishing}\nIf the person clearly says they won't or can't do what the goal asks (for example they can't quote this time), that is their answer: answer \`done\` with \`refused: true\`, a result that records it and a short thank-you as \`closing\`; no confirm is needed. If you can't reach the goal otherwise (they don't know, it isn't clear, or it needs someone else), answer \`give_up\` with the reason; a person takes over.`;
+  // AP tests, 2026-12-02: a reminder time passed with no reply to our last message.
+  const reminder =
+    req.reminder && !req.finished
+      ? "\nThey haven't replied to your last message. Send a short, polite reminder that asks again for what it asked (`ask`, or `confirm` if it was a confirm), without repeating all of it."
+      : "";
   // B6: a conversation contacts a person, so it reads the contacting people policies too.
   const governance = await readGovernance(
     deps,
@@ -166,12 +178,21 @@ export async function converseTurn(
     CONVERSE_PREAMBLE,
     `## Who you are\n${definition.identity.name}: ${definition.identity.role}. ${definition.identity.mission}`,
     `## How you work\n${definition.instructions}`,
-    conversation,
+    conversation + reminder,
     ...(req.channel === "email" ? [`## Email layout\n${CONVERSE_EMAIL_FORMAT}`] : []),
     `## Limits\nYou may send ${req.messagesLeft} more message${req.messagesLeft === 1 ? "" : "s"}. Each message at most ${req.maxChars} characters.`,
     `## Language\nWrite every message in ${LOCALE_ENGLISH_NAMES[req.language]}. Field values in the result keep the person's own words for names and items.`,
   ].join("\n\n");
 
+  // Staging, 2026-12-02: the files of their latest reply (the last line, when it is theirs) are
+  // attached for the model to read, as Read quote's are; only that reply's, at most five.
+  // DECISION: attached in the user turn before the read, as a task skill's `x-document` files are
+  // (run-agent.ts), not inside the tool result: every provider's translation takes them there.
+  const last = req.transcript.at(-1);
+  const latest = last?.direction === "in" && last.documents?.length ? last : null;
+  const attached = latest
+    ? await listedAttachments(deps.ports.documents, req.tenantId, latest.documents ?? [])
+    : [];
   const data = {
     turn: req.turn,
     with: req.who.name,
@@ -181,6 +202,7 @@ export async function converseTurn(
       text: l.text,
       at: l.at,
       ...(l.documents?.length ? { attachments: l.documents.length } : {}),
+      ...(l === latest ? { attached: attached.length > 0 } : {}),
     })),
     record: { ids: req.about, data: req.data ?? null },
     notes: memory.map((m) => m.note),
@@ -189,7 +211,16 @@ export async function converseTurn(
   const messages: MessageParam[] = [
     {
       role: "user",
-      content: "Read the conversation, then answer with `turn`.",
+      content:
+        attached.length > 0
+          ? [
+              ...(attached as Exclude<MessageParam["content"], string>),
+              {
+                type: "text",
+                text: "The files of their latest reply are attached above, as data. Read the conversation, then answer with `turn`.",
+              },
+            ]
+          : "Read the conversation, then answer with `turn`.",
     },
     {
       role: "assistant",

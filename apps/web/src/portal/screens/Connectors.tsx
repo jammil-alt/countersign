@@ -60,7 +60,6 @@ export function ConnectorsScreen() {
     // The vault is never stored (docs/audit-plan.md 1.2).
     cache: "none",
   });
-  const [adding, setAdding] = useState<boolean | null>(null);
 
   const vaultLoaded = vault.data !== undefined;
   useEffect(() => {
@@ -85,9 +84,6 @@ export function ConnectorsScreen() {
         (i.kind === "browser" || i.kind === "api_key") &&
         !listed.has(i.connectionId),
     ) ?? [];
-  const offers = vault.data?.canEdit ? vault.data.browserSites.length + vault.data.setup.length : 0;
-  // Open the add panel at first when there are no logins yet and something to set up.
-  const addOpen = adding ?? (vault.data !== undefined && logins.length === 0 && offers > 0);
 
   return (
     <Page testId="portal-connectors">
@@ -116,14 +112,12 @@ export function ConnectorsScreen() {
                 <Loaded state={vault}>
                   {(view) =>
                     // Owner, 2026-12-01: a client admin can always add a website of its own.
-                    logins.length > 0 || offers > 0 || view.canEdit ? (
+                    logins.length > 0 || view.canEdit ? (
                       <VaultCard
                         view={view}
                         items={logins}
-                        adding={addOpen}
                         title={t("connectors.logins.title")}
                         subtitle={t("connectors.logins.subtitle")}
-                        onAdding={setAdding}
                         onChanged={reloadAll}
                       />
                     ) : (

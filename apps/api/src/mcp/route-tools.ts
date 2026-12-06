@@ -70,6 +70,14 @@ const DRAFT_ONLY: ReadonlySet<Name> = new Set<Name>([
   "opsCreateSkill",
   "opsCloneSkill",
   "opsSaveSkillVersion",
+  // It lands drafts only; publishing them (opsAgentImportPublish) takes the confirm.
+  "opsAgentImport",
+  // The same import, on production over the link: drafts there, published by a person there.
+  "opsAgentSend",
+  // DECISION: no confirm: a pull writes only into the scratch stand-in client it makes and
+  // reuses (a Sandbox client, never a real client's agents, connections or data), and replaces
+  // only copies that came from a pull; edits made there since are refused until `force`.
+  "opsAgentPull",
 ]);
 
 /**
@@ -307,10 +315,30 @@ const opsCall: Tool<OpsToolCtx> = {
     return dataResult(
       "ops_call",
       `${spec.method} ${spec.path}: done.`,
-      clip(name === "opsInbox" ? await withFingerprints(out) : out, 60_000),
+      clip(name === "opsInbox" ? await withFingerprints(out) : fileAsText(out), 60_000),
     );
   },
 };
+
+/**
+ * A route that answers a file (`{ filename, contentType, bytes }`) as something a reader can
+ * read: JSON parsed, any other text as text. Staging, 2026-12-02: opsRunExport came back as a
+ * map of byte numbers. Any other answer is returned as it is.
+ */
+export function fileAsText(out: unknown): unknown {
+  if (typeof out !== "object" || out === null) return out;
+  const f = out as { filename?: unknown; contentType?: unknown; bytes?: unknown };
+  if (!(f.bytes instanceof Uint8Array) || typeof f.contentType !== "string") return out;
+  const text = new TextDecoder().decode(f.bytes);
+  if (f.contentType.startsWith("application/json")) {
+    try {
+      return { filename: f.filename, contentType: f.contentType, content: JSON.parse(text) };
+    } catch {
+      // Not JSON after all: shown as text below.
+    }
+  }
+  return { filename: f.filename, contentType: f.contentType, text };
+}
 
 /**
  * opsInbox's items, each with the fingerprint opsResolveInbox takes for it (`mcpFingerprint`), so

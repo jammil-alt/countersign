@@ -712,7 +712,7 @@ export const fr: Messages = {
     "Ce compte est le nôtre et nous autorisons Mezonas à s'y connecter pour nous. C'est à nous de vérifier que les conditions du site le permettent : Mezonas ne le vérifie pas.",
   "vault.browser.personPhone": "Votre numéro de mobile",
   "vault.browser.personPhoneHint":
-    "Le numéro auquel le site envoie son code de connexion, avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
+    "Le numéro auquel le site envoie son code de connexion, dix chiffres pour un numéro des États-Unis ou du Canada, sinon avec l'indicatif du pays (+33 …). Nous vous écrirons alors depuis le numéro de notre agent pour vous demander le code : répondez avec.",
   "vault.own.title": "Ajouter un site web",
   "vault.own.hint":
     "Tout site web où vos agents doivent se connecter avec votre propre identifiant. Indiquez n'importe quelle page, comme l'accueil : nous trouvons la page de connexion.",
@@ -727,6 +727,8 @@ export const fr: Messages = {
     "Connexion pour vérifier… (si le site vous envoie un code, répondez à notre message)",
   "vault.own.checked":
     "Ajouté et vérifié : nous nous sommes connectés puis déconnectés. Vos agents peuvent l'utiliser.",
+  "vault.own.refused":
+    "{site} n'autorise pas les connexions d'agents : nos agents ne peuvent donc pas s'y connecter. Beaucoup de sites envoient par e-mail ce que vous iriez consulter, comme les réservations, relevés et factures : un agent peut souvent travailler à partir de ces messages.",
   "vault.own.add": "Ajouter le site",
   "vault.own.finding": "Recherche de la page de connexion…",
   "vault.own.failed": "Nous n'avons pas pu le configurer : {reason}.",
@@ -2213,6 +2215,14 @@ export const fr: Messages = {
   "home.owner.health.paused": "En pause",
   "home.owner.week": "Exécutions cette semaine : {runs}. Corrigées et relancées : {corrected}.",
   "home.owner.ask": "Demander à {name}",
+  "home.owner.supervises": { one: "Supervise {count} agent", other: "Supervise {count} agents" },
+  "home.owner.lastRun": "Dernière exécution",
+  "home.owner.status": "État",
+  "home.owner.daysAgo": "il y a {count} j",
+  "home.owner.weeksAgo": "il y a {count} sem.",
+  "home.owner.settings": "Réglages de {name}",
+  "home.owner.name": "Nom",
+  "home.owner.noRuns": "Aucune exécution",
   "home.owner.covers.purchasing": "Achats · fournisseurs, devis, prix et factures",
   "home.owner.covers.sales": "Ventes · devis, relances et votre CRM",
   "home.owner.covers.receivables": "Encaissements · factures en retard et dates promises",
@@ -2331,6 +2341,15 @@ export const fr: Messages = {
   "assurance.inReviewSince":
     "En examen depuis le {date}. Nous l'examinons ; vous n'avez rien à faire sauf si nous vous le demandons.", // fluent review
   "assurance.openIssue": "Ouvrir le ticket", // fluent review
+  "assurance.changes.open": "Voir les {count} modifications", // fluent review
+  "assurance.changes.title": "Modifications de la période", // fluent review
+  "assurance.changes.lede":
+    "Chaque modification examinée par ce contrôle, la plus récente d'abord. Ouvrez-en une pour voir son exécution.", // fluent review
+  "assurance.changes.approvedBy": "Approuvée d'abord par {name}", // fluent review
+  "assurance.changes.own": "Faite seule, comme autorisé", // fluent review
+  "assurance.changes.unsigned": "Faite sans l'approbation demandée", // fluent review
+  "assurance.showControls": "Afficher les contrôles", // fluent review
+  "assurance.hideControls": "Masquer les contrôles", // fluent review
   "assurance.soc2Note":
     "Les références SOC 2 nomment les Trust Services Criteria auxquels répond chaque contrôle, selon notre propre correspondance. Elles ne signifient pas que nous sommes certifiés : un auditeur confirme la correspondance, et nous n'avons pas encore de rapport SOC 2.", // fluent review
   "assurance.coverage.title": "Chaque contrôle, pris en compte", // fluent review
@@ -2865,6 +2884,30 @@ export const fr: Messages = {
   "materials.category.hardware": "Quincaillerie",
   "materials.category.finishes": "Finitions et colles",
   "materials.category.other": "Autres",
+  "materials.category.charges": "Frais",
+  "materials.category.supplies": "Fournitures",
+  "materials.charges.table": "Frais, 90 derniers jours",
+  "materials.charges.note":
+    "En part de la marchandise de chaque facture. Jamais comparés comme des prix.",
+  "materials.charges.col.charge": "Frais",
+  "materials.charges.col.count": "Fois",
+  "materials.charges.col.total": "Total",
+  "materials.charges.col.average": "Moyenne",
+  "materials.charges.col.averagePct": "Part moyenne",
+  "materials.charges.col.medianPct": "Part médiane",
+  "materials.charge.local_delivery": "Livraison locale",
+  "materials.charge.carrier_shipment": "Transporteur ou expédition hors zone",
+  "materials.charge.parcel": "Colis",
+  "materials.charge.fuel_surcharge": "Surcharge carburant",
+  "materials.charge.small_order_fee": "Frais de petite commande",
+  "materials.charge.pallet_fee": "Frais de palette ou d'emballage",
+  "materials.charge.cutting_handling_fee": "Frais de coupe ou de manutention",
+  "materials.charge.restocking_fee": "Frais de remise en stock",
+  "materials.charge.sales_tax": "Taxe de vente",
+  "materials.charge.early_pay_discount": "Escompte pour paiement anticipé",
+  "materials.charge.promotional_discount": "Remise promotionnelle ou sur volume",
+  "materials.charge.credit_return": "Avoir ou retour",
+  "materials.charge.other_charge": "Autres frais",
   "materials.catalog.empty":
     "Votre catalogue est vide. Les articles apparaissent ici à mesure que nous associons vos lignes de facture.",
   "materials.catalog.items": "Articles",
@@ -2988,6 +3031,8 @@ export const fr: Messages = {
   "sales.review.found.email": "Même e-mail",
   "sales.review.found.phone": "Même téléphone",
   "sales.review.found.website": "Même site web",
+  "sales.review.found.duns": "Même numéro D-U-N-S",
+  "sales.review.found.address": "Même adresse",
   "sales.review.found.alias": "Un nom que vous avez confirmé avant",
   "sales.review.found.name": "Nom proche",
   "sales.review.found.meaning": "Sens proche",
@@ -3002,6 +3047,8 @@ export const fr: Messages = {
   "sales.review.field.email": "E-mail",
   "sales.review.field.phone": "Téléphone",
   "sales.review.field.website": "Site web",
+  "sales.review.field.duns": "D-U-N-S",
+  "sales.review.field.address": "Adresse",
   "sales.review.field.deal": "Affaire",
   "sales.review.differs": "Différent",
   "sales.review.noValues": "Cette ligne n'a aucune des valeurs que nous comparons.",
@@ -4401,6 +4448,77 @@ export const fr: Messages = {
   "sandbox.record.after": "Deviendrait",
   "sandbox.record.empty": "(vide)",
   "sandbox.send.button": "Me l'envoyer",
+  "sandbox.list.title": "Vos agents",
+  "sandbox.list.intro":
+    "Testez un agent, modifiez ce qui vous revient, puis publiez-le. Un test n'écrit jamais dans vos outils et n'envoie qu'aux personnes de test que vous choisissez.",
+  "sandbox.filter.show": "Afficher",
+  "sandbox.filter.all": "Tous {count}",
+  "sandbox.filter.waiting": "À publier {count}",
+  "sandbox.filter.live": "Actifs {count}",
+  "sandbox.filter.supervisor": "Superviseur",
+  "sandbox.filter.allSupervisors": "Tous les superviseurs",
+  "sandbox.filter.none": "Aucun agent ne correspond.",
+  "sandbox.col.agent": "Agent",
+  "sandbox.col.supervisor": "Superviseur",
+  "sandbox.col.stands": "Où il en est",
+  "sandbox.col.lastTest": "Dernier test",
+  "sandbox.col.action": "Action",
+  "sandbox.state.draft": "Brouillon",
+  "sandbox.state.live": "Actif",
+  "sandbox.state.waiting": "Changements en attente",
+  "sandbox.state.new": "Pas encore publié",
+  "sandbox.state.version": "Version {number}",
+  "sandbox.test.none": "Pas testé",
+  "sandbox.test.noneOf": "Version {number}",
+  "sandbox.test.passed": "Réussi",
+  "sandbox.test.failed": "Pas terminé",
+  "sandbox.test.running": "En cours",
+  "sandbox.action.fix": "Corriger",
+  "sandbox.action.test": "Tester",
+  "sandbox.action.open": "Ouvrir",
+  "sandbox.action.publish": "Publier",
+  "sandbox.noSupervisor": "Pas encore de superviseur",
+  "sandbox.publish.who": "Vos administrateurs et votre responsable Mezonas peuvent publier.",
+  "sandbox.agent.publish": "Publier la version {number}",
+  "sandbox.agent.supervisedBy": "Supervisé par {name}",
+  "sandbox.agent.liveKeeps": "La version active continue de tourner jusqu'à ce que vous publiiez.",
+  "sandbox.agent.draftWrites": "Pas encore publié. Testez-le ici, puis publiez-le.",
+  "sandbox.agent.isLive": "Actif. Testez-le ici quand vous voulez.",
+  "sandbox.agent.publishNeedsTest": "Publiez une fois qu'un test de cette version a réussi.",
+  "sandbox.agent.steps": "Étapes",
+  "sandbox.agent.test": "Lancer un test",
+  "sandbox.agent.runTest": "Lancer le test",
+  "sandbox.agent.tests": "Tests",
+  "sandbox.agent.settings": "Vos réglages",
+  "sandbox.agent.settingsHint":
+    "Changez qui approuve, qui il contacte et les réglages que votre responsable vous a ouverts. Pour le reste, demandez sur une étape.",
+  "sandbox.agent.agentSettings": "Réglages de l'agent",
+  "sandbox.agent.approvers": "Approbateurs",
+  "sandbox.agent.cantStart":
+    "Cet agent démarre selon un horaire ou depuis un autre outil, il ne peut donc pas être lancé ici. Demandez à votre responsable de le tester.",
+  "sandbox.data.title": "Données de test",
+  "sandbox.data.recent": "Un document récent",
+  "sandbox.data.upload": "Importer un fichier",
+  "sandbox.data.form": "Remplir le formulaire",
+  "sandbox.data.makeUp": "Inventer des données",
+  "sandbox.data.notes": "À quoi les données doivent ressembler (facultatif)",
+  "sandbox.data.making": "Création…",
+  "sandbox.data.madeDocument": "{name} inventé. Nous le lisons. Lancez le test dans un instant.",
+  "sandbox.data.madeForm":
+    "Nous avons rempli le formulaire avec des données inventées. Vérifiez-le, puis lancez le test.",
+  "sandbox.data.uploaded": "{name} importé.",
+  "sandbox.data.uploadHint":
+    "Un PDF ou une image. Gardé pour les tests seulement, aucun agent ne démarre dessus.",
+  "sandbox.data.refused": "Ce fichier ne convient pas. Utilisez un PDF ou une image.",
+  "sandbox.people.title": "Personnes de test",
+  "sandbox.people.hint":
+    "E-mails, SMS et appels ne vont qu'aux personnes choisies ici. Les autres sont retenus et affichés.",
+  "sandbox.people.pick": "Choisir dans vos contacts",
+  "sandbox.people.name": "Nom",
+  "sandbox.people.address": "E-mail ou téléphone",
+  "sandbox.people.add": "Ajouter",
+  "sandbox.people.none": "Personne pour l'instant. Les messages sont retenus et affichés.",
+  "sandbox.people.remove": "Retirer {name}",
   "sandbox.send.toEmail": "Depuis votre propre boîte mail à {to}, et à personne d'autre.",
   "sandbox.send.toSms": "Depuis votre propre numéro à {to}, et à personne d'autre.",
   "sandbox.sent.by": "Envoyé à {name}, {when} ({to}).",

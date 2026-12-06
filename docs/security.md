@@ -254,6 +254,23 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
   address limit refuses doesn't count toward its site (`apps/api/src/routes/pack-inbound.ts`).
 - **Writes to clients' tools** need approval by default, run once each, and record their before
   state (invariant 8). Delete is off.
+- **Test runs never write** to a client's tools. The one exception (AS8, extended by the owner on
+  2026-12-04 to every client, on staging and production, calls included): a test run's email,
+  text, WhatsApp message or call goes out, with nobody's click, only when code finds as it is sent
+  that every recipient is one of the run's test people (`executeAction` in
+  `packages/agents/src/runtime/actions.ts`, core `onlyTestRecipients`); a mixed list is held
+  whole, and any other recipient is held and shown. The test people are set in Try it or through
+  MCP (`testPeople` on the test-run route): people from the client's list, or one-off testers kept
+  on that run's record only. Someone outside the client's team and ours is added only with their
+  own tick (`confirmExternal`); the API refuses the pick without it (422). In the Sandbox, its
+  personas (made-up addresses, which its sealed delivery keeps or sends to its delivery address)
+  and the operator standing in ("Ask me") count as test people too. The connectors' own checks
+  (a contact of the client, consent, opt-out, quiet hours) still hold for every send, with one
+  narrow exception: in a test run only, one of that run's own test people passes the contact and
+  consent check, the operator who added them being the consent, recorded on the run with each
+  person (`runTestPerson` in `apps/api/src/messaging/contacts.ts`, read from the run's row at
+  send time). Any other run, a live run, or no run gets the check as before; an opt-out still
+  stops them.
 - **Webhooks** from Twilio, Stripe, QuickBooks and ElevenLabs are signature-checked.
 - **Bodies with no session** (webhooks, the beacon, the token-link pages and the sign-in steps)
   are read with a cap: a declared length over the route's limit is refused unread, and a body with

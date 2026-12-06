@@ -38,4 +38,15 @@ describe("stepDocumentIds", () => {
     ).toEqual(["d1", "d2", "d3"]);
     expect(stepDocumentIds(null, "x", [])).toEqual([]);
   });
+
+  it("finds the ids in a documents list (a reply's files), and only ids", () => {
+    const a = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+    const b = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
+    expect(
+      stepDocumentIds(
+        { result: { documents: [a] }, transcript: [{ direction: "in", documents: [a, b] }] },
+        { documents: ["{{trigger.documents}}", { documentId: "d4" }] },
+      ),
+    ).toEqual([a, b, "d4"]);
+  });
 });

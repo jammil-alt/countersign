@@ -5,7 +5,7 @@
 // expire tokens or throttle. Shapes follow what we know of QBO (NOTES.md lists what is unchecked),
 // so a mistake there is a mistake here too.
 
-import { dec } from "@countersign/core";
+import { dec, type JsonObject } from "@countersign/core";
 import companyInfo from "../../../../fixtures/qbo/company-info.json";
 import faultStale from "../../../../fixtures/qbo/fault-stale.json";
 import faultThrottle from "../../../../fixtures/qbo/fault-throttle.json";
@@ -29,7 +29,7 @@ import tokenInvalid from "../../../../fixtures/qbo/token-invalid-grant.json";
 import tokenRefresh from "../../../../fixtures/qbo/token-refresh.json";
 import type { HttpResponseLike } from "../http";
 import { formDecode, parseUrl } from "../http";
-import { fromBase64, fromUtf8, utf8 } from "../runtime";
+import { fromBase64, fromUtf8, toBase64, utf8 } from "../runtime";
 import {
   QBO_API_BASE,
   QBO_REVOKE_URL,
@@ -240,6 +240,15 @@ export interface FakeQboOptions {
    * Without it each change gets its own millisecond.
    */
   wholeSeconds?: boolean;
+  /**
+   * As a simulated QuickBooks (./seed.ts): no fixture records (the company's info, payment
+   * methods and the few accounts and the item a bill or an invoice needs stay), any bearer token
+   * works, and Intuit's token and revoke endpoints answer any simulated token without app keys.
+   * Without it nothing here changes.
+   */
+  simulated?: boolean;
+  /** A `snapshot()` to start from, instead of the fixtures or an empty company. */
+  state?: JsonObject;
 }
 
 /** One sandbox company and Intuit's OAuth endpoints, from fixtures. */
@@ -272,20 +281,22 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
   function seed(entity: string, rows: unknown[]) {
     for (const r of rows) table(entity).set(String((r as Entity).Id), clone(r) as Entity);
   }
-  seed("Bill", bills.QueryResponse.Bill);
-  seed("Purchase", purchases.QueryResponse.Purchase);
-  seed("VendorCredit", credits.QueryResponse.VendorCredit);
-  seed("Vendor", vendors.QueryResponse.Vendor);
-  seed("Item", items.QueryResponse.Item);
-  seed("Attachable", attachables.QueryResponse.Attachable);
-  seed("Customer", customers.QueryResponse.Customer);
-  seed("Invoice", invoices.QueryResponse.Invoice);
-  seed("Payment", payments.QueryResponse.Payment);
-  seed("Account", accounts.QueryResponse.Account);
-  // P-2
-  seed("Class", classes.QueryResponse.Class);
-  seed("PurchaseOrder", purchaseOrders.QueryResponse.PurchaseOrder);
-  seed("Term", terms.QueryResponse.Term);
+  if (!opts.simulated) {
+    seed("Bill", bills.QueryResponse.Bill);
+    seed("Purchase", purchases.QueryResponse.Purchase);
+    seed("VendorCredit", credits.QueryResponse.VendorCredit);
+    seed("Vendor", vendors.QueryResponse.Vendor);
+    seed("Item", items.QueryResponse.Item);
+    seed("Attachable", attachables.QueryResponse.Attachable);
+    seed("Customer", customers.QueryResponse.Customer);
+    seed("Invoice", invoices.QueryResponse.Invoice);
+    seed("Payment", payments.QueryResponse.Payment);
+    seed("Account", accounts.QueryResponse.Account);
+    // P-2
+    seed("Class", classes.QueryResponse.Class);
+    seed("PurchaseOrder", purchaseOrders.QueryResponse.PurchaseOrder);
+    seed("Term", terms.QueryResponse.Term);
+  }
   // The payment methods an Intuit sandbox company starts with (owner, 2026-11-29: payments).
   seed(
     "PaymentMethod",
@@ -303,7 +314,49 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
   let nextBankId = 600;
   // The ledger's set-up: new accounts, classes and locations.
   let nextLedgerId = 500;
-  files.set("5000000000000401", utf8("%PDF-1.4\n% Cascade Hardwoods invoice 77812\n%%EOF\n"));
+  if (opts.simulated) {
+    // A new company's own: a bank, the payable and receivable, an expense, an income and an item.
+    seed(
+      "Account",
+      [
+        {
+          Id: "33",
+          SyncToken: "0",
+          Name: "Accounts Payable (A/P)",
+          AccountType: "Accounts Payable",
+        },
+        {
+          Id: "34",
+          SyncToken: "0",
+          Name: "Accounts Receivable (A/R)",
+          AccountType: "Accounts Receivable",
+        },
+        { Id: "35", SyncToken: "0", Name: "Checking", AccountType: "Bank" },
+        { Id: "84", SyncToken: "0", Name: "Shop Supplies", AccountType: "Expense" },
+        { Id: "79", SyncToken: "0", Name: "Sales of Product Income", AccountType: "Income" },
+      ].map((a) => ({
+        ...a,
+        Active: true,
+        FullyQualifiedName: a.Name,
+        domain: "QBO",
+        sparse: false,
+      })),
+    );
+    seed("Item", [
+      {
+        Id: "1",
+        SyncToken: "0",
+        Name: "Services",
+        Type: "Service",
+        Active: true,
+        IncomeAccountRef: { value: "79", name: "Sales of Product Income" },
+        domain: "QBO",
+        sparse: false,
+      },
+    ]);
+  } else {
+    files.set("5000000000000401", utf8("%PDF-1.4\n% Cascade Hardwoods invoice 77812\n%%EOF\n"));
+  }
 
   const stamp = () => {
     if (opts.wholeSeconds) {
@@ -317,6 +370,49 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     lastModified = t;
     return t;
   };
+  /** Everything that changes, as JSON: the records, the deleted list, the counters, the files. */
+  function snapshot(): JsonObject {
+    return {
+      records: Object.fromEntries(
+        [...store].map(([entity, rows]) => [entity, [...rows.values()].map(clone)]),
+      ),
+      deleted: clone(deleted),
+      files: Object.fromEntries([...files].map(([id, bytes]) => [id, toBase64(bytes)])),
+      counters: {
+        nextId,
+        nextBillId,
+        nextVendorId,
+        nextPoId,
+        nextBankId,
+        nextLedgerId,
+        nextSalesId,
+      },
+      lastModified,
+    } as unknown as JsonObject;
+  }
+  function restore(state: JsonObject) {
+    const s = state as unknown as {
+      records: Record<string, Entity[]>;
+      deleted: typeof deleted;
+      files: Record<string, string>;
+      counters: Record<string, number>;
+      lastModified: string;
+    };
+    store.clear();
+    for (const [entity, rows] of Object.entries(s.records)) seed(entity, rows);
+    deleted.splice(0, deleted.length, ...s.deleted);
+    files.clear();
+    for (const [id, b64] of Object.entries(s.files)) files.set(id, fromBase64(b64));
+    const c = s.counters as Record<string, number>;
+    nextId = c.nextId ?? nextId;
+    nextBillId = c.nextBillId ?? nextBillId;
+    nextVendorId = c.nextVendorId ?? nextVendorId;
+    nextPoId = c.nextPoId ?? nextPoId;
+    nextBankId = c.nextBankId ?? nextBankId;
+    nextLedgerId = c.nextLedgerId ?? nextLedgerId;
+    nextSalesId = c.nextSalesId ?? nextSalesId;
+    lastModified = s.lastModified;
+  }
   /** Attachment files whose download fails (500), and how many more times. */
   const failing = new Map<string, number>();
 
@@ -456,7 +552,11 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
 
   // v0.12 W1-F: a new bill (POST /bill without an Id): lines checked like an update's, the total
   // and balance computed, the vendor named, a new id and SyncToken 0.
-  function createBill(body: Entity & { VendorRef?: { value?: string } }): HttpResponseLike {
+  // A new vendor credit (POST /vendorcredit) is made the same way (owner, 2026-12-04).
+  function createBill(
+    body: Entity & { VendorRef?: { value?: string } },
+    entity: "Bill" | "VendorCredit" = "Bill",
+  ): HttpResponseLike {
     const vendor = table("Vendor").get(String(body.VendorRef?.value ?? ""));
     if (!vendor) {
       return response(400, {
@@ -491,8 +591,8 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     };
     row.TotalAmt = Number(linesTotal(row));
     row.Balance = row.TotalAmt;
-    touch("Bill", row, true);
-    return response(200, { Bill: clone(row), time: now().toISOString() });
+    touch(entity, row, true);
+    return response(200, { [entity]: clone(row), time: now().toISOString() });
   }
 
   // ── P-2: QuickBooks ingredients (docs/plan.md §1.64) ─────────────────────────────────────────
@@ -893,6 +993,23 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     return response(200, { Payment: clone(row), time: now().toISOString() });
   }
 
+  /** POST /<entity>?operation=delete with the record's Id and SyncToken: as QuickBooks answers. */
+  function deleteEntity(entity: string, body: Entity): HttpResponseLike {
+    const current = table(entity).get(String(body.Id));
+    if (!current) {
+      return response(400, {
+        Fault: { Error: [{ Message: "Object Not Found", code: "610" }], type: "ValidationFault" },
+      });
+    }
+    if (String(body.SyncToken) !== String(current.SyncToken)) return response(400, faultStale);
+    table(entity).delete(current.Id);
+    deleted.push({ entity, id: current.Id, at: stamp() });
+    return response(200, {
+      [entity]: { status: "Deleted", domain: "QBO", Id: current.Id },
+      time: now().toISOString(),
+    });
+  }
+
   /** POST /<entity> without an Id: the entities the fake can create. */
   function create(first: string, body: Entity): HttpResponseLike | null {
     if (first === "customer") return createCustomer(body);
@@ -907,6 +1024,7 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     if (first === "transfer") return createTransfer(body);
     if (first === "journalentry") return createJournalEntry(body);
     if (first === "bill") return createBill(body);
+    if (first === "vendorcredit") return createBill(body, "VendorCredit");
     if (first === "vendor") return createVendor(body);
     if (first === "purchaseorder") return createPurchaseOrder(body);
     return null;
@@ -1239,8 +1357,18 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     });
     try {
       if (rawUrl === QBO_TOKEN_URL) {
-        if (!basicOk(headers)) return response(401, { error: "invalid_client" });
         const form = formDecode(typeof init.body === "string" ? init.body : "");
+        // A simulated token's refresh: the same token again, valid for a long time.
+        if (opts.simulated && form.grant_type === "refresh_token" && form.refresh_token) {
+          return response(200, {
+            access_token: form.refresh_token,
+            refresh_token: form.refresh_token,
+            token_type: "bearer",
+            expires_in: 3600,
+            x_refresh_token_expires_in: 8_726_400,
+          });
+        }
+        if (!basicOk(headers)) return response(401, { error: "invalid_client" });
         if (form.grant_type === "authorization_code") {
           if (!form.code || !codes.has(form.code) || !form.redirect_uri) {
             return response(400, tokenInvalid);
@@ -1271,6 +1399,7 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
         return response(400, { error: "unsupported_grant_type" });
       }
       if (rawUrl === QBO_REVOKE_URL) {
+        if (opts.simulated) return response(200, "");
         if (!basicOk(headers)) return response(401, { error: "invalid_client" });
         const { token } = JSON.parse(typeof init.body === "string" ? init.body : "{}") as {
           token?: string;
@@ -1303,7 +1432,9 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
       const base = `${QBO_API_BASE.sandbox}/v3/company/`;
       if (!url || !rawUrl.startsWith(base)) return response(404, "unknown host");
       const token = (headers.authorization ?? "").replace(/^Bearer /, "");
-      if (!validAccess.has(token)) return response(401, faultUnauthorized);
+      if (opts.simulated ? !token : !validAccess.has(token)) {
+        return response(401, faultUnauthorized);
+      }
       if (throttle > 0) {
         throttle -= 1;
         return response(429, faultThrottle, { "retry-after": "1" });
@@ -1340,6 +1471,16 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
           : response(400, { Fault: { Error: [{ Message: "Object Not Found", code: "610" }] } });
       } else if (method === "POST" && first === "upload") {
         res = upload(headers["content-type"] ?? "", init.body as Uint8Array);
+      } else if (
+        method === "POST" &&
+        ENTITY_PATHS[first] &&
+        !second &&
+        query.operation === "delete"
+      ) {
+        res = deleteEntity(
+          ENTITY_PATHS[first] as string,
+          JSON.parse(init.body as string) as Entity,
+        );
       } else if (method === "POST" && ENTITY_PATHS[first] && !second) {
         const body = JSON.parse(init.body as string) as Entity;
         res =
@@ -1368,9 +1509,12 @@ export function fakeQbo(opts: FakeQboOptions = {}) {
     }
   };
 
+  if (opts.state) restore(opts.state);
+
   return {
     fetch: doFetch,
     requests,
+    snapshot,
     /** Calls to the company API (not OAuth), optionally by method and path segment. */
     apiCalls(method?: string, segment?: string) {
       return requests.filter(

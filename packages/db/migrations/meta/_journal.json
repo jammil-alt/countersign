@@ -673,6 +673,62 @@
       "when": 1796169923026,
       "tag": "0110_contract_terms",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1796184471830,
+      "tag": "0111_quote_line_pack",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1796243178188,
+      "tag": "0112_service_work_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796255230978,
+      "tag": "0113_charges_supplies",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1796320385179,
+      "tag": "0114_agent_origin",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1796354966169,
+      "tag": "0115_seed_sets",
+      "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796404815906,
+      "tag": "0116_receipt_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1796424288035,
+      "tag": "0117_sales_match_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1796521859649,
+      "tag": "0118_form_short_code",
+      "breakpoints": true
     }
   ]
 }

@@ -17,7 +17,12 @@ import {
   EMAIL_SEND_TOOL,
   EmailBlockedError,
   type EmailServices,
+  fromAddress,
+  ResendConfig,
   redirectedReply,
+  senderName,
+  sendReplyTag,
+  signedText,
   taggedReplyTo,
 } from "./index";
 
@@ -248,5 +253,93 @@ describe("a Sandbox redirect's reply tag (owner, 2026-11-29)", () => {
       replyTag: "ownTag1",
       record: { deliveredTo: "me@realmail.co" },
     });
+  });
+});
+
+// Staging, 2026-12-02: a send kept in the Sandbox (no delivery address) got no reply tag, so the
+// persona's reply came back untagged and was dropped. It gets a plain send's own, as addressed.
+describe("a plain send's own reply tag", () => {
+  const services = {
+    plainReplyTag: async (key: string) => `own-${key}`,
+  } as unknown as EmailServices;
+  const tagOf = (delivery: Parameters<typeof redirectedReply>[1], stepTag?: string) =>
+    sendReplyTag(services, redirectedReply(stepTag, delivery), delivery, "k1");
+  it("goes with a send as addressed and with a kept one, and their records keep it", async () => {
+    const own = { replyTag: "own-k1", record: { replyTag: "own-k1" } };
+    expect(await tagOf(null)).toEqual(own);
+    expect(await tagOf({ keep: true })).toEqual(own);
+  });
+  it("leaves a redirect's tag and a reach-out's own as they are", async () => {
+    expect(await tagOf({ to: "me@realmail.co", replyTag: "redir" })).toEqual({
+      replyTag: "redir",
+      record: { deliveredTo: "me@realmail.co", replyTag: "redir" },
+    });
+    expect(await tagOf({ keep: true }, "ownTag1")).toEqual({ replyTag: "ownTag1", record: {} });
+  });
+});
+
+describe("the sender's name (owner, 2026-12-03)", () => {
+  const config = ResendConfig.parse({ sendingDomain: "mail.mezonas.com", fromName: "Sandbox" });
+  it("is the step's name for this email when given, else the connection's; the address stays", () => {
+    expect(fromAddress(config, "Mae at Mezonas").header).toBe(
+      "Mae at Mezonas <assistant@mail.mezonas.com>",
+    );
+    expect(fromAddress(config).header).toBe("Sandbox <assistant@mail.mezonas.com>");
+    expect(fromAddress(config, ' "Mae" <x>\r\n').header).toBe("Mae x <assistant@mail.mezonas.com>");
+  });
+});
+
+describe("the sender's name by recipient (owner, 2026-12-03)", () => {
+  it("is the owner at Mezonas to the client's own people, at the client to anyone outside", () => {
+    expect(senderName({ person: "Mae", client: "Acme Bank", internal: true })).toBe(
+      "Mae at Mezonas",
+    );
+    expect(senderName({ person: "Mae", client: "Acme Bank", internal: false })).toBe(
+      "Mae at Acme Bank",
+    );
+    expect(senderName({ person: "Mae", client: "", internal: false })).toBe("Mae at Mezonas");
+    expect(senderName({ person: null, client: "Acme Bank", internal: false })).toBeNull();
+    expect(senderName(null)).toBeNull();
+  });
+});
+
+describe("a step's own email is signed (owner, 2026-12-04)", () => {
+  it("ends with who sends it, once", () => {
+    expect(signedText("Hi Wes,\n\nIt's on the list.\n\nThanks,", "Mae at Mezonas")).toBe(
+      "Hi Wes,\n\nIt's on the list.\n\nThanks,\n\nMae at Mezonas",
+    );
+    expect(signedText("Thanks,\nMae at Mezonas\n", "Mae at Mezonas")).toBe(
+      "Thanks,\nMae at Mezonas",
+    );
+    expect(signedText("Thanks,", null)).toBe("Thanks,");
+  });
+
+  it("signs a plain send by its sender, never a contact step's tagged one", async () => {
+    const resend = fakeResend();
+    const key = await createSendingKey(resend.fetch, FAKE_RESEND_MAIN.apiKey, {
+      name: "client",
+      domainId: null,
+    });
+    const connector = createResendConnector({ fetch: resend.fetch });
+    const { s, recorded } = services(true);
+    s.senderOf = async () => ({ person: "Mae", client: "Shop", internal: true });
+    const ctx = {
+      tenantId: CONN.tenantId,
+      connection: CONN,
+      credentials: memoryCredentials({ apiKey: key }),
+      logger: noopLogger,
+      now: () => new Date("2026-11-04T15:00:00.000Z"),
+      services: { email: s },
+    };
+    const plain = { to: "pat@shop.example", subject: "Added", text: "Hi Pat,\n\nDone.\n\nThanks," };
+    await executeWrite(connector, EMAIL_SEND_TOOL, plain, { ...ctx, idempotencyKey: "run:a:0" });
+    expect(resend.emails[0]).toMatchObject({
+      from: "Mae at Mezonas <orders@mail.mezonas.test>",
+      text: "Hi Pat,\n\nDone.\n\nThanks,\n\nMae at Mezonas",
+    });
+    expect(recorded[0]).toMatchObject({ text: "Hi Pat,\n\nDone.\n\nThanks,\n\nMae at Mezonas" });
+    const tagged = { ...plain, replyTag: "0192f7a0000070008000000000000001" };
+    await executeWrite(connector, EMAIL_SEND_TOOL, tagged, { ...ctx, idempotencyKey: "run:b:0" });
+    expect(resend.emails[1]).toMatchObject({ text: plain.text });
   });
 });

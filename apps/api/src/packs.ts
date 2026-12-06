@@ -339,6 +339,15 @@ export function matchPort(): MatchPort<PackToolContext> {
   return port;
 }
 
+/** The connector whose synced records a match profile reads (its matcher's `feed`), if any. */
+export function matchFeed(profile: string): string | undefined {
+  for (const p of DEPLOYMENT_PACKS) {
+    const m = p.matchers?.find((x) => x.profile.id === profile);
+    if (m) return m.feed;
+  }
+  return undefined;
+}
+
 /**
  * The model transport a pack tool's call gets: the run's, only for a tool that declares
  * `usesModel`; null for every other (its `llm` is null). The skill model's "hidden AI" is never

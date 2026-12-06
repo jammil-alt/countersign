@@ -185,6 +185,7 @@ function TestBench({
         const latestRun = data.runs[0] ?? null;
         return (
           <div className="flex flex-col gap-6">
+            {agent.kind === "client" ? <RunCases agentId={agent.id} /> : null}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
               <Card
                 flush
@@ -661,6 +662,26 @@ function TestRunsCard({
           ))}
         </ul>
       ) : null}
+    </Card>
+  );
+}
+
+/** E6: the cases made from this client agent's runs; they go with it when it is pulled to staging. */
+function RunCases({ agentId }: { agentId: string }) {
+  const cases = useApi(apiRoutes.opsTests, { query: { target: `agent:${agentId}` } });
+  const list = (cases.data?.cases ?? []).filter((c) => !c.archivedAt);
+  if (list.length === 0) return null;
+  return (
+    <Card title="Cases from runs" testId="agent-run-cases">
+      <p className="text-sm text-ink-muted">
+        Made from this agent's runs, with made-up names and numbers. They go with it when it is
+        pulled to staging.
+      </p>
+      <ul className="mt-2 flex flex-col gap-1 text-sm text-ink">
+        {list.map((c) => (
+          <li key={c.id}>{c.name}</li>
+        ))}
+      </ul>
     </Card>
   );
 }

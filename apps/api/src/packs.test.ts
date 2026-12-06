@@ -45,6 +45,7 @@ import {
   OPERATOR,
   user,
 } from "./api.test-helper";
+import { matchFeed } from "./packs";
 import { PURCHASING_LINES_QUESTION, PURCHASING_TEST_BUNDLE } from "./purchasing.test-helper";
 import { executeRun } from "./runs/execute";
 import type { RunParams } from "./runs/instances";
@@ -549,6 +550,31 @@ describe.skipIf(!h)("packs on the platform", () => {
     const oak = await insert("4/4 RED OAK FAS");
     const refused = await H.call(OPERATOR, "POST", path, { fromId: oak, intoId: bb?.id });
     expect(refused.status).toBe(422);
+    // AP tests, 2026-12-02: renaming a master item reads its keys again; a twin's keys are a 422.
+    const rename = `/api/ops/clients/${H.A.tenantId}/packs/materials/actions/rename-item`;
+    const renamed = await H.call(OPERATOR, "POST", rename, {
+      catalogItemId: oak,
+      description: "4/4 WHITE OAK FAS",
+    });
+    expect(renamed.status, JSON.stringify(renamed.json)).toBe(200);
+    expect((renamed.json as J).result).toMatchObject({
+      item: { id: oak, attributes: { species: "white_oak" } },
+    });
+    const twin = await H.call(OPERATOR, "POST", rename, {
+      catalogItemId: oak,
+      description: "BALTIC BIRCH PLYWOOD 3/4 BB/BB",
+    });
+    expect(twin.status, JSON.stringify(twin.json)).toBe(422);
+    // Owner, 2026-12-02: a master item that shouldn't be one is retired, never deleted.
+    const retire = `/api/ops/clients/${H.A.tenantId}/packs/materials/actions/retire-item`;
+    const retired = await H.call(OPERATOR, "POST", retire, {
+      catalogItemId: oak,
+      reason: "not an item",
+    });
+    expect(retired.status, JSON.stringify(retired.json)).toBe(200);
+    const [gone] = await H.t.db.select().from(catalogItem).where(eq(catalogItem.id, oak));
+    expect(gone).toMatchObject({ keySignature: null, ext: { retired: { reason: "not an item" } } });
+    expect((await H.call(OPERATOR, "POST", retire, { catalogItemId: oak })).status).toBe(422);
     expect((await H.call(OPERATOR, "POST", path, { fromId: "nope" })).status).toBe(400);
     expect(
       (
@@ -568,5 +594,12 @@ describe.skipIf(!h)("packs on the platform", () => {
       .from(tenantPack)
       .where(eq(tenantPack.tenantId, H.C.tenantId));
     expect(rows).toEqual([]);
+  });
+});
+
+describe("a Match profile's feed", () => {
+  it("names Zoho for the CRM records profile, so the run catches its sync up first", () => {
+    expect(matchFeed("crm-records")).toBe("zoho_crm");
+    expect(matchFeed("vendors")).toBeUndefined();
   });
 });

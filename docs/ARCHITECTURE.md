@@ -2545,8 +2545,16 @@ messages go. It is kept on the run's trigger (`trigger.testPeople`, with the ope
   person's decision on a card of its own in their Your call (never an external action's card); person
   steps and a conversation's hand-overs go to them too. A no takes the reject path. A yes is **still
   not written**: the step records what it would have written, as any test run's write.
-- Test runs never write to a client's tools, but for the test sends above, and a client agent's test
-  run in a real client never sends, with or without the flag (invariant 8).
+- Test runs never write to a client's tools, but for the test sends above (invariant 8).
+- **Test people in any client (owner, 2026-12-04).** AS8 holds for every client's test run, on
+  staging and production, calls included: Try it's setup (and `testPeople` on the test-run route,
+  `build_try` through MCP) names the run's test people, from the client's list, as a new contact,
+  or as one-off testers kept on the run's trigger only. Its emails, texts and calls go out unsigned
+  only when every recipient is one of them, checked as each is sent; a Contact step naming anyone
+  else is held (in the Sandbox, it goes to the stand-in when "Ask me" is on, and its personas
+  count as test people). Someone outside the client's team and ours needs their own
+  `confirmExternal` tick, or the run is refused with their names. The run's page and `opsRun`
+  show who it may reach (`mayReach`). Without test people, a test run sends nothing, as before.
 
 ### 10.5 The workflow builder, run view and merge view (back office)
 

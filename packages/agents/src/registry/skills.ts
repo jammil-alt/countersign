@@ -458,8 +458,11 @@ export async function resolveCustomSkill(
   return null;
 }
 
-/** Where a custom skill's slug is looked up for a client (or among shared skills, for none). */
-function candidatesFor(
+/**
+ * Where a custom skill's slug is looked up for a client (or among shared skills, for none), in the
+ * order a run looks: the client's own, the client's copy of the shared one, the shared one.
+ */
+export function candidatesFor(
   tenantId: string | null,
   slug: string,
 ): [string | null, string, SkillSource][] {

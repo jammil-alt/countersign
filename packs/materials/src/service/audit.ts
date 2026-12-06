@@ -12,7 +12,7 @@
 // Pure: no database, no model. Deterministic first: nothing is guessed. A fact the work order
 // doesn't state (no times, a model in no class) is said, never assumed.
 
-import { type Decimal, dec, usFederalHolidays } from "@countersign/core";
+import { addressKey, aliasGroups, type Decimal, dec, usFederalHolidays } from "@countersign/core";
 import { readTerms } from "../pricing/contract";
 import type { RateRule, ServiceTerms } from "../schema";
 import type { ServiceInvoiceReading, ServiceLine, ServiceTicket } from "./reading";
@@ -64,6 +64,8 @@ export const SERVICE_FINDINGS = [
   "area_fee",
   "serial_missing",
   "duplicate_ticket",
+  "billed_before",
+  "warranty_repeat",
 ] as const;
 export type ServiceFindingCode = (typeof SERVICE_FINDINGS)[number];
 
@@ -186,6 +188,32 @@ function classOf(t: ServiceTerms, model: string) {
   return t.classes.find((c) => c.models.some((x) => compact(x) === m)) ?? null;
 }
 
+// DECISION (owner's test invoices, 2026-12-02): an invoice that prints no model (Cobalt's prints
+// the serial and city only) still names the class on its flat-rate line ("Preventive maintenance
+// flat rate - Retail class"): that class, when the model names none.
+function classNamedIn(t: ServiceTerms, lines: readonly ServiceLine[]) {
+  const said = lines
+    .filter((l) => l.charge === "flat")
+    .map((l) => ` ${norm(l.description)} `)
+    .join(" ");
+  if (!said.trim()) return null;
+  const named = t.classes.filter((c) => said.includes(` ${norm(c.name)} class `));
+  return named.length === 1 ? (named[0] ?? null) : null;
+}
+
+// DECISION (same): an area fee ("Extended service area fee") is a fee, whatever the reading called
+// it; read as a trip, it was a "second trip charge".
+function areaFeesAsFees(t: ServiceTerms, w: ServiceTicket): ServiceTicket {
+  const areas = t.areaFees ?? [];
+  if (areas.length === 0) return w;
+  const names = (l: ServiceLine) =>
+    areas.some((a) => ` ${norm(l.description)} `.includes(` ${norm(a.item)} `));
+  return {
+    ...w,
+    lines: w.lines.map((l) => (l.charge === "trip" && names(l) ? { ...l, charge: "fee" } : l)),
+  };
+}
+
 // DECISION: a site's zone is the zone listing its state and city; a city no zone lists is in the
 // contract's default zone ("Sites in cities not listed are Zone 2").
 function zoneOf(t: ServiceTerms, state: string, city: string) {
@@ -245,13 +273,15 @@ function laborFactor(c: ServiceContract, laborId: string | null, facts: Facts, w
 export function checkServiceInvoice(
   reading: ServiceInvoiceReading,
   c: ServiceContract,
+  earlier: readonly EarlierWorkOrder[] = [],
+  /** Model names that are the same model ("DN200 = DN Series 200; SS84 = SelfServ 84"). */
+  modelAliases = "",
 ): ServiceCheck {
   const t = c.terms;
   const cur = c.currency;
   const labor = priceOf(c, t.laborItem);
   const tickets: CheckedTicket[] = [];
   for (const w of reading.tickets) tickets.push(checkTicket(w, c, labor, cur));
-  repeats(tickets, t);
   // A work order billed twice: the second time isn't payable.
   const seen = new Set<string>();
   for (const k of tickets) {
@@ -273,6 +303,7 @@ export function checkServiceInvoice(
     k.payable = "0.00";
     k.lines = k.lines.map((l) => ({ ...l, allowed: "0.00" }));
   }
+  againstEarlier(tickets, earlier, t, cur, aliasGroups(modelAliases));
   const invoiceFindings: ServiceFinding[] = [];
   const billedLines = tickets.reduce((s, k) => s.plus(k.billed), ZERO);
   if (!billedLines.equals(dec(reading.total))) {
@@ -324,12 +355,13 @@ export function checkServiceInvoice(
 }
 
 function checkTicket(
-  w: ServiceTicket,
+  read: ServiceTicket,
   c: ServiceContract,
   labor: ServicePrice | null,
   cur: string,
 ): CheckedTicket {
   const t = c.terms;
+  const w = areaFeesAsFees(t, read);
   const findings: ServiceFinding[] = [];
   const add = (
     code: ServiceFindingCode,
@@ -383,7 +415,7 @@ function checkTicket(
     );
   }
   const zone = zoneOf(t, w.site.state, w.site.city);
-  const cls = classOf(t, w.model);
+  const cls = classOf(t, w.model) ?? classNamedIn(t, w.lines);
   const factor = laborFactor(c, labor?.vendorItemId ?? null, facts, "");
   const cancelled = w.kind === "cancelled";
 
@@ -796,39 +828,160 @@ function describeTime(f: Facts): string {
   return parts.length ? parts.join(", ") : "in standard hours";
 }
 
+/** A work order the vendor billed on an earlier invoice (the record, `./history.ts`). */
+export interface EarlierWorkOrder {
+  workOrder: string;
+  invoiceNumber: string;
+  serviceDate: string | null;
+  kind: string;
+  serial: string | null;
+  site: {
+    street?: string | null;
+    city?: string | null;
+    state?: string | null;
+    zip?: string | null;
+  };
+  model: string | null;
+  /** The part numbers it replaced, as keys (`partKeys`). */
+  parts: string[];
+}
+
+// DECISION (owner's test invoices, 2026-12-02): the same ATM is the same serial when the work
+// orders print serials, else the same street, ZIP and model; a work order with neither is never
+// compared (Cobalt's print no street or model: every one looked like the same ATM).
+export function atmKeyOf(
+  k: {
+    serial?: string | null | undefined;
+    site: {
+      street?: string | null | undefined;
+      city?: string | null | undefined;
+      state?: string | null | undefined;
+      zip?: string | null | undefined;
+    };
+    model?: string | null | undefined;
+  },
+  aliases: readonly (readonly string[])[] = [],
+): string | null {
+  const serial = compact(k.serial);
+  if (serial) return `serial|${serial}`;
+  // DECISION (owner's answer key, 2026-12-02): the site as Billing's matching keys it (USPS
+  // abbreviations: "S Mill Rd" is "South Mill Road"), and the model by the agent's alias groups
+  // ("DN200" is "DN Series 200").
+  const street = norm(k.site.street);
+  const m = compact(k.model);
+  if (!street || !m) return null;
+  const a = addressKey({
+    street: k.site.street ?? "",
+    city: k.site.city ?? null,
+    state: k.site.state ?? null,
+    zip: k.site.zip ?? null,
+  });
+  const group = aliases.find((g) => g.some((x) => compact(x) === m));
+  const model = group ? compact(group[0]) : m;
+  return `site|${a.number ?? ""}|${a.street}|${a.zip ?? norm(k.site.city)}|${model}`;
+}
+
+/** The part numbers a work order replaced, as keys. */
+export function partKeys(k: {
+  lines: readonly { charge: string; partNumber?: string | null | undefined }[];
+}) {
+  return [
+    ...new Set(
+      k.lines.filter((l) => l.charge === "part" && l.partNumber).map((l) => compact(l.partNumber)),
+    ),
+  ].filter(Boolean);
+}
+
 /**
- * A repair at the same site and model within the warranty's days of an earlier repair on this
- * invoice: noted for a person, who knows whether it is the same module (§9: no charge if so).
+ * Against the vendor's earlier work orders, this invoice's own included (owner, 2026-12-02): a work
+ * order billed on an earlier invoice is not payable again, and a repair replacing the same part on
+ * the same ATM within the warranty's days of an earlier one is corrected at no charge. Both are
+ * disputed at $0, naming the earlier work order.
  */
-// DECISION: a note, not a deduction: whether the same module failed is a person's judgement.
-function repeats(tickets: CheckedTicket[], t: ServiceTerms) {
+// DECISION (owner's answer key): a repeat is the same part replaced (RP-THM-80, then RP-THM-80
+// again), not any repair on the ATM: paper replenished after a printer head isn't one.
+function againstEarlier(
+  tickets: CheckedTicket[],
+  earlier: readonly EarlierWorkOrder[],
+  t: ServiceTerms,
+  cur: string,
+  aliases: readonly (readonly string[])[],
+) {
+  const zero = (k: CheckedTicket, code: ServiceFindingCode, title: string, detail: string) => {
+    if (dec(k.allowed).isZero()) return;
+    k.findings.push({
+      code,
+      severity: "warning",
+      ticket: k.number,
+      line: null,
+      title,
+      detail,
+      dollars: k.allowed,
+    });
+    k.allowed = "0.00";
+    k.payable = "0.00";
+    k.lines = k.lines.map((l) => ({ ...l, allowed: "0.00" }));
+  };
+  const billedOn = new Map(earlier.map((e) => [compact(e.workOrder), e]));
+  for (const k of tickets) {
+    const e = billedOn.get(compact(k.number));
+    if (e) {
+      zero(
+        k,
+        "billed_before",
+        `${k.number} was billed before, on invoice ${e.invoiceNumber}`,
+        "A work order is billed once.",
+      );
+    }
+  }
   if (!t.warrantyDays) return;
-  const repairs = tickets
-    .filter((k) => k.kind === "repair" && k.serviceDate)
-    .sort((a, b) => (a.serviceDate ?? "").localeCompare(b.serviceDate ?? ""));
-  for (const [i, k] of repairs.entries()) {
-    const key = `${norm(k.site.street)}|${k.site.zip ?? ""}|${compact(k.model)}`;
+  const days = t.warrantyDays;
+  // Every repair with its ATM and parts: the earlier invoices', then this one's.
+  const repairs = [
+    ...earlier
+      .filter((e) => e.kind === "repair" && e.serviceDate)
+      .map((e) => ({
+        number: e.workOrder,
+        invoice: e.invoiceNumber,
+        date: e.serviceDate as string,
+        atm: atmKeyOf(e, aliases),
+        parts: e.parts,
+      })),
+    ...tickets
+      .filter((k) => k.kind === "repair" && k.serviceDate)
+      .map((k) => ({
+        number: k.number,
+        invoice: null,
+        date: k.serviceDate as string,
+        atm: atmKeyOf(k, aliases),
+        parts: partKeys(k),
+      })),
+  ];
+  for (const k of tickets) {
+    if (k.kind !== "repair" || !k.serviceDate) continue;
+    const atm = atmKeyOf(k, aliases);
+    const parts = partKeys(k);
+    if (atm === null || parts.length === 0) continue;
     const before = repairs
-      .slice(0, i)
-      .reverse()
-      .find(
+      .filter(
         (p) =>
           p.number !== k.number &&
-          `${norm(p.site.street)}|${p.site.zip ?? ""}|${compact(p.model)}` === key &&
-          daysBetween(p.serviceDate as string, k.serviceDate as string) <=
-            (t.warrantyDays as number),
-      );
-    if (before) {
-      k.findings.push({
-        code: "possible_repeat",
-        severity: "info",
-        ticket: k.number,
-        line: null,
-        title: `${k.number} repairs the same ATM as ${before.number} ${daysBetween(before.serviceDate as string, k.serviceDate as string)} days earlier`,
-        detail: `"${before.description}", then "${k.description}". A repeat failure of the same module within ${t.warrantyDays} days is corrected at no charge.`,
-        dollars: "0.00",
-      });
-    }
+          p.atm === atm &&
+          p.date <= (k.serviceDate as string) &&
+          daysBetween(p.date, k.serviceDate as string) <= days &&
+          p.parts.some((x) => parts.includes(x)),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!before) continue;
+    const part = k.lines.find(
+      (l) => l.charge === "part" && before.parts.includes(compact(l.partNumber)),
+    );
+    zero(
+      k,
+      "warranty_repeat",
+      `${k.number} replaces ${part?.partNumber ?? "the same part"} on the same ATM as ${before.number}${before.invoice ? ` (invoice ${before.invoice})` : ""}, ${daysBetween(before.date, k.serviceDate)} days earlier`,
+      `A repeat failure of the same part within ${days} days is corrected at no charge (${usd(k.billed, cur)} billed).`,
+    );
   }
 }
 

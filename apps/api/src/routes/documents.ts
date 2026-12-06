@@ -33,6 +33,7 @@ import {
   run,
   stepRun,
   type Tx,
+  tenant,
   toolCall,
   transaction,
   withTenant,
@@ -44,14 +45,19 @@ import {
   extractDocument,
   getDocument,
   linkToTransaction,
+  MAX_DOCUMENT_BYTES,
   storeDocument,
 } from "@countersign/documents";
 import { createLlmClient, type LlmCallRecord } from "@countersign/llm";
 import { collectEmitted, EmittedEvents, type EventRow, emit } from "@countersign/senses";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Hono } from "hono";
+import { z } from "zod";
 import { ensureSeesDocument } from "../assigned";
+import { auditAlone } from "../audit";
+import { readableLimited } from "../body";
 import { clientExtractionModels } from "../compliance/models";
+import { signLink, verifyLink } from "../forms/link";
 import {
   type AppContext,
   type AppEnv,
@@ -59,6 +65,7 @@ import {
   type HandlerCtx,
   HttpError,
   mount,
+  mountPublic,
   notFound,
   type Services,
 } from "../http";
@@ -67,7 +74,7 @@ import { reportHandled } from "../observability/report";
 import { withForwardingAddress } from "../reach/forwarding";
 import { dispatchAfterCommit, dispatchEvents } from "../runs/dispatch";
 import { signerFor, verifyFileToken } from "../storage";
-import { sandboxClient } from "./ops-clients";
+import { isSandbox, sandboxClient } from "./ops-clients";
 
 /** At most this many files in one upload request. */
 export const MAX_UPLOAD_FILES = 20;
@@ -232,7 +239,7 @@ export async function extractInBackground(
   services: Pick<Services, "db" | "env" | "deps">,
   tenantId: string,
   documentIds: readonly string[],
-  options: { claim?: string } = {},
+  options: { claim?: string; test?: boolean } = {},
 ): Promise<void> {
   // A client in HIPAA mode: only a model whose provider has a signed BAA reads its documents.
   const transport = clientExtractionModels(services, { clients: [tenantId], read: services.db });
@@ -261,13 +268,16 @@ export async function extractInBackground(
           documentId,
           collect,
           onArrival: options.claim === undefined ? {} : { claim: options.claim },
+          // A file kept for a test is read as a test run reads: no `document.extracted`, so no
+          // live agent starts on it, and no duplicate check against the client's real ones.
+          ...(options.test ? { testRun: true } : {}),
         },
       );
       // A duplicate (the same invoice again) starts nothing and links to nothing: its original
       // holds the link.
       await withTenant(services.db, tenantId, async (tx) => {
         collectEmitted(tx, collect);
-        if (!read.duplicateOf) await linkToTransaction(tx, tenantId, documentId);
+        if (!read.duplicateOf && !options.test) await linkToTransaction(tx, tenantId, documentId);
       });
     } catch (error) {
       // §1.164: a table file (forwarded or replied with) is kept, never read by a model.
@@ -391,7 +401,10 @@ export async function recentDocuments(tx: Tx, tenantId: string, limit: number) {
   const docs = await tx
     .select()
     .from(document)
-    .where(eq(document.tenantId, tenantId))
+    // A file kept for a test (uploaded or made up for one) isn't one of the client's documents.
+    .where(
+      and(eq(document.tenantId, tenantId), sql`coalesce(${document.meta}->>'via', '') <> 'try'`),
+    )
     .orderBy(desc(document.receivedAt))
     .limit(limit);
   const [latest, matches] = await Promise.all([
@@ -448,7 +461,9 @@ export interface UploadFile {
  * a multipart form from the app, or base64 in a JSON body (the MCP server's Sandbox upload).
  */
 export async function storeUploads(
-  ctx: Pick<HandlerCtx<typeof routes.portalUploads>, "tx" | "session" | "services" | "defer">,
+  ctx: Pick<HandlerCtx<typeof routes.portalUploads>, "tx" | "services" | "defer"> & {
+    session: { user: { id: string } };
+  },
   tenantId: string,
   files: readonly UploadFile[],
   forChat = false,
@@ -567,13 +582,31 @@ export async function storeUploads(
   if (events.length > 0) {
     defer(() => dispatchEvents({ db: services.db, instances: services.instances }, events));
   }
-  if (extract.length > 0) defer(() => extractInBackground(services, tenantId, extract));
+  if (extract.length > 0) {
+    defer(() => extractInBackground(services, tenantId, extract, forTry ? { test: true } : {}));
+  }
   return { results };
 }
 
+// Owner, 2026-12-02: the MCP server's sandbox_upload_link. The link names the Sandbox and the
+// operator who asked for it, and expires; the signature is the authority, under its own label so
+// no other link opens it.
+// DECISION: 15 minutes, and usable more than once in that time (one test may need several files):
+// the link writes only quiet test files into the Sandbox, which holds no client's data.
+const UPLOAD_LINK_LABEL = "mezonas-sandbox-upload";
+const UPLOAD_LINK_MINUTES = 15;
+const UploadLink = z.object({ t: z.string().uuid(), u: z.string().min(1), x: z.number().int() });
+
 export function documentRoutes(app: Hono<AppEnv>): void {
+  // Owner, 2026-12-04: `for=try` keeps a file for a test in the sandbox quietly, as the back
+  // office's try upload does: no `document.received`, so no live agent starts on it.
   mount(app, routes.portalUploads, async (ctx) =>
-    receiveUploads(ctx, ctx.tenantIds[0] as string, ctx.query.for === "chat"),
+    receiveUploads(
+      ctx,
+      ctx.tenantIds[0] as string,
+      ctx.query.for === "chat",
+      ctx.query.for === "try",
+    ),
   );
 
   // DECISION: the operator uploads documents only to the Sandbox client, which has no client
@@ -606,6 +639,84 @@ export function documentRoutes(app: Hono<AppEnv>): void {
     return narrowToTenant(ctx.tx, t.id, (tx) =>
       storeUploads({ ...ctx, tx }, t.id, files, false, true),
     );
+  });
+
+  mount(app, routes.opsSandboxUploadLink, async (ctx) => {
+    const t = await sandboxClient(
+      ctx,
+      ctx.params.id,
+      "only the Sandbox client's documents are uploaded from the back office",
+    );
+    const expires = Date.now() + UPLOAD_LINK_MINUTES * 60_000;
+    const token = await signLink(ctx.services.env, UPLOAD_LINK_LABEL, {
+      t: t.id,
+      u: ctx.session.user.id,
+      x: expires,
+    });
+    const origin = (ctx.services.env.APP_ORIGIN?.trim() || new URL(ctx.c.req.url).origin).replace(
+      /\/+$/,
+      "",
+    );
+    return {
+      url: `${origin}${routes.sandboxLinkUpload.path.replace(":token", token)}`,
+      expiresAt: new Date(expires).toISOString(),
+    };
+  });
+
+  mountPublic(app, routes.sandboxLinkUpload, async ({ c, services }) => {
+    const gone = () => new HttpError(404, "not_found", "This link has expired or doesn't exist.");
+    const link = await verifyLink(
+      services.env,
+      UPLOAD_LINK_LABEL,
+      c.req.param("token") ?? "",
+      UploadLink,
+    );
+    if (!link || link.x < Date.now()) throw gone();
+    // The files' own limit, and room for the multipart framing around them.
+    const tooLarge = () => new HttpError(413, "too_large", "Those files are too large.");
+    const limited = readableLimited(c.req.raw, MAX_UPLOAD_FILES * MAX_DOCUMENT_BYTES + 64 * 1024);
+    if (!limited) throw tooLarge();
+    let form: FormData;
+    try {
+      form = await new Response(limited.body, {
+        headers: { "content-type": c.req.header("content-type") ?? "" },
+      }).formData();
+    } catch {
+      if (limited.over()) throw tooLarge();
+      throw new HttpError(400, "invalid_request", "send the files as multipart/form-data");
+    }
+    const files: UploadFile[] = [];
+    for (const f of form.getAll("files")) {
+      if (typeof f === "string") continue;
+      files.push({ name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) });
+    }
+    const deferred = c.get("req").deferred;
+    const answer = await withTenant(services.db, link.t, async (tx) => {
+      const [t] = await tx.select().from(tenant).where(eq(tenant.id, link.t));
+      if (!t || !isSandbox(t.settings)) throw gone();
+      return storeUploads(
+        { tx, services, defer: (task) => deferred.push(task), session: { user: { id: link.u } } },
+        link.t,
+        files,
+        false,
+        true,
+      );
+    });
+    // Invariant 14: client data changed on a person's behalf outside `mount`.
+    await auditAlone(services.db, c, {
+      tenantId: link.t,
+      actorKind: "user",
+      actorUserId: link.u,
+      actorRole: "operator",
+      action: "POST /api/sandbox-uploads/:token",
+      outcome: "ok",
+      httpStatus: 200,
+      target: {
+        client: link.t,
+        documents: answer.results.flatMap((r) => (r.document ? [r.document.id] : [])).join(","),
+      },
+    });
+    return answer;
   });
 
   mount(app, routes.portalDocuments, async ({ tx, tenantIds, query }) => ({

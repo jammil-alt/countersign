@@ -18,7 +18,7 @@ import {
 import { lineArithmetic, vendorForDocument } from "@countersign/documents";
 import { emit } from "@countersign/senses";
 import { and, asc, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { parseLine } from "../catalog/keys";
+import { notComparable, parseLine } from "../catalog/keys";
 import { identifyingSku, latestMatch, liveItem } from "../catalog/store";
 import { materialsEventRegistry } from "../events";
 import { priceObservation } from "../schema";
@@ -51,7 +51,39 @@ import { convertLine, readUom } from "./uom";
  */
 // DECISION (2026-12-01): filtered in the price queries, as superseded readings are.
 export function unitPriced(): SQL {
-  return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb)`;
+  // Owner, 2026-12-02: nor a charge (freight, a fee, tax, a discount): a delivery doubling for an
+  // out-of-town order is no price increase. Charges are read by `chargesSummary` alone.
+  return sql`not (${priceObservation.ext} @> '{"amountOnly": true}'::jsonb or ${priceObservation.ext} ? 'charge')`;
+}
+
+/**
+ * Whether an earlier reading of this line's document already priced the same line (its number)
+ * the same: the same master item at the same price. Staging, 2026-12-02: document 01a2301d was
+ * priced three times, once a reading; a reading that only repeats the price records nothing.
+ */
+// DECISION: a reading that corrects a misread price is still recorded (readers take the latest
+// reading, `fromLatestReading`); only a repeat of the same price is skipped.
+export async function pricedInEarlierReading(
+  tx: Tx,
+  tenantId: string,
+  docLineId: string,
+  price: { catalogItemId: string; unitPriceStd: string },
+): Promise<boolean> {
+  const rows = await tx.execute(sql`
+    select 1
+    from ${docLine} as cur
+    join ${docExtraction} as cur_read on cur_read.id = cur.extraction_id
+    join ${docExtraction} as prev_read
+      on prev_read.tenant_id = cur_read.tenant_id
+     and prev_read.document_id = cur_read.document_id
+     and prev_read.id <> cur_read.id
+    join ${docLine} as prev on prev.extraction_id = prev_read.id and prev.line_no = cur.line_no
+    join ${priceObservation} as po on po.doc_line_id = prev.id and po.tenant_id = prev.tenant_id
+    where cur.id = ${docLineId} and cur.tenant_id = ${tenantId}
+      and po.catalog_item_id = ${price.catalogItemId}
+      and po.unit_price_std = ${price.unitPriceStd}::numeric
+    limit 1`);
+  return [...rows].length > 0;
 }
 
 export function fromLatestReading(): SQL {
@@ -268,6 +300,15 @@ export async function priceLines(
       m?.catalogItemId && m.decision !== "unsure"
         ? await liveItem(tx, tenantId, m.catalogItemId)
         : null;
+    // Owner, 2026-12-02: a charge is never priced as goods (no price, no check, no alert); Register
+    // records it against its charge item (`recordCharge`).
+    if (item?.category === "charges" || notComparable(l.rawDescription)) {
+      out.push({
+        ...base,
+        skipped: "a charge: recorded against its charge item, not priced as goods",
+      });
+      continue;
+    }
     if (!item) {
       out.push({ ...base, skipped: "not matched to a catalog item yet" });
       continue;
@@ -405,6 +446,9 @@ export async function recordPrices(
     const { drafts, lines } = await priceLines(tx, ctx.tenantId, doc);
     if (!ctx.testRun && drafts.length > 0) {
       for (const d of drafts) {
+        if (d.docLineId && (await pricedInEarlierReading(tx, ctx.tenantId, d.docLineId, d))) {
+          continue;
+        }
         const [prev] = await tx
           .select()
           .from(priceObservation)

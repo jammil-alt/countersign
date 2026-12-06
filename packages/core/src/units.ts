@@ -54,6 +54,9 @@ const ALIASES: Record<string, string> = {
   foot: "ft",
   feet: "ft",
   lf: "ft",
+  linft: "ft",
+  linearfoot: "ft",
+  linearfeet: "ft",
   yard: "yd",
   yards: "yd",
   mile: "mi",
@@ -92,6 +95,10 @@ const ALIASES: Record<string, string> = {
   doz: "dozen",
   bf: "board_foot",
   fbm: "board_foot",
+  bdft: "board_foot",
+  bdfeet: "board_foot",
+  boardfoot: "board_foot",
+  boardfeet: "board_foot",
   mbf: "thousand_board_feet",
 };
 

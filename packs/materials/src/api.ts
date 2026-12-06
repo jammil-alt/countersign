@@ -7,7 +7,7 @@ import { type Db, type Tx, vendor, withTenant } from "@countersign/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { decideLine } from "./catalog/match";
-import { mergeItems } from "./catalog/merge";
+import { mergeItems, rekeyItems, renameItem, retireItem } from "./catalog/merge";
 import { contractTerms, saveContractAddingItems, vendorContracts } from "./contracts/store";
 import { ContractSaveInput } from "./contracts/tools";
 import { contractOn } from "./pricing/contract";
@@ -23,11 +23,20 @@ import {
   VENDOR_CHOICE_REVIEW,
   vendorChoiceView,
 } from "./purchasing/reviews";
-import { catalogCsv, catalogReport, priceWatch, priceWatchCsv, reviewLines } from "./reports";
+import {
+  catalogCsv,
+  catalogReport,
+  chargesCsv,
+  chargesReport,
+  priceWatch,
+  priceWatchCsv,
+  reviewLines,
+} from "./reports";
 import { vendorItem } from "./schema";
 import {
   discontinue,
   readTolerance,
+  setPack,
   setPreferred,
   setTolerance,
   VendorItemError,
@@ -52,8 +61,19 @@ export interface PackReportHandler {
 export const MATERIALS_REPORTS: Readonly<Record<string, PackReportHandler>> = {
   prices: {
     title: "Price watch",
-    json: async (tx, tenantId, today) => ({ ...(await priceWatch(tx, tenantId, { today })) }),
+    // Owner, 2026-12-02: the last 90 days' charges across vendors, beside the prices (never
+    // among them: charges are not compared like goods).
+    json: async (tx, tenantId, today) => ({
+      ...(await priceWatch(tx, tenantId, { today })),
+      charges: (await chargesReport(tx, tenantId, today)).allVendors,
+    }),
     csv: async (tx, tenantId, today) => priceWatchCsv(await priceWatch(tx, tenantId, { today })),
+  },
+  // Owner, 2026-12-02: charges by vendor and kind, and across vendors, over the last 90 days.
+  charges: {
+    title: "Charges",
+    json: async (tx, tenantId, today) => ({ ...(await chargesReport(tx, tenantId, today)) }),
+    csv: async (tx, tenantId, today) => chargesCsv(await chargesReport(tx, tenantId, today)),
   },
   catalog: {
     title: "Catalog",
@@ -138,6 +158,8 @@ export async function importBillPrices(
     bills: 0,
     recorded: 0,
     alreadyRecorded: 0,
+    // Staging, 2026-12-04: the charge lines recorded, so a person sees what a re-run picked up.
+    charges: 0,
     matched: 0,
     newItemLineCount: 0,
     skipped: 0,
@@ -182,6 +204,39 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
       };
     },
   },
+  // AP tests, 2026-12-02: a master item read wrongly ("Base", a moulding, for a waste container)
+  // is renamed by a person: its keys are read again from the new description (renameItem).
+  "rename-item": {
+    input: z.strictObject({
+      catalogItemId: z.uuid(),
+      description: z.string().trim().min(1).max(500),
+    }),
+    async run(db, ctx) {
+      const input = ctx.input as { catalogItemId: string; description: string };
+      return renameItem(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
+  // Owner, 2026-12-02: a master item that shouldn't be one (a discount, tax, freight) is retired,
+  // never deleted: out of search, matching and reports, its price history kept (retireItem).
+  "retire-item": {
+    input: z.strictObject({
+      catalogItemId: z.uuid(),
+      reason: z.string().trim().min(1).max(500).optional(),
+    }),
+    async run(db, ctx) {
+      const input = ctx.input as { catalogItemId: string; reason?: string };
+      return retireItem(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
+  // Owner, 2026-12-02: the client's hardware and finishes keyed again the way the parsers read
+  // them now (commodities by what makes two the same); a dry run unless `apply` (rekeyItems).
+  "rekey-items": {
+    input: z.strictObject({ apply: z.boolean().optional() }),
+    async run(db, ctx) {
+      const input = ctx.input as { apply?: boolean };
+      return rekeyItems(db, { tenantId: ctx.tenantId, userId: ctx.userId, ...input });
+    },
+  },
   // §1.88: the vendor catalog's back-office changes: the client's first choice for a master
   // item, and an item the vendor no longer sells. A person's, so the audit row names them.
   "vendor-item-preferred": {
@@ -211,6 +266,31 @@ export const MATERIALS_ACTIONS: Readonly<Record<string, PackActionHandler>> = {
             ),
           ),
         })),
+      ),
+  },
+  // AP tests, 2026-12-02: a vendor item's unit and pack (Ridgeway RH-SP5N sold per box of 50),
+  // set by a person so its prices convert and are recorded (setPack).
+  "vendor-item-pack": {
+    input: z.strictObject({
+      vendorItemId: z.uuid(),
+      unit: z.string().trim().min(1).max(40),
+      perUnit: z.string().trim().min(1).max(20),
+      packSize: z.string().trim().max(100).nullish(),
+    }),
+    run: (db, ctx) =>
+      vendorRefusal(() =>
+        withTenant(db, ctx.tenantId, async (tx) => {
+          const input = ctx.input as {
+            vendorItemId: string;
+            unit: string;
+            perUnit: string;
+            packSize?: string | null;
+          };
+          const item = await setPack(tx, ctx.tenantId, input.vendorItemId, input, {
+            userId: ctx.userId,
+          });
+          return { item: vendorItemView(item) };
+        }),
       ),
   },
   // §1.104 (owner, 2026-11-15): the client's tolerance on a vendor item's agreed price, set by a

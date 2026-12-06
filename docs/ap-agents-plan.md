@@ -59,9 +59,23 @@ Itemizing a bill into vendor items, master items and prices, account lines inclu
 - **A vendor item matches on its unique id or not at all**: the vendor's SKU, or the QuickBooks
   item when a bill line has one. No near match, no matching on wording. A line with neither goes to
   C and is recorded against its master item with no vendor item.
-- **Every line goes to the master data**, account lines included (freight, fees, services, rent),
-  not only materials, so spend can be analyzed overall (owner, 2026-12-01). Non-material lines
-  fall in the catalog's `other` category, which the model or a person decides.
+- **Charges are master items of their own kind** (owner, 2026-12-02, replacing the same day's
+  "charges never do"). Freight, delivery, shipping, fuel and other surcharges, fees, pallets, tax,
+  discounts, rebates, credits, returns and restocking are filed under the `charges` category, one
+  master item per kind from a fixed list of 13 (`packs/materials/src/catalog/charges.ts`; agents
+  never add one), with the vendor's own label as a vendor item. The rules find and file them
+  before goods matching, so the Master item manager never gets one (`create_item` answers the
+  charge item if it does). Each is recorded with its bill's goods subtotal and its percentage of
+  it (decimal, null with no subtotal), discounts and credits negative, and is never compared like
+  goods (no price check, alert, history or comparison). `materials.charges.summary` and the Price
+  watch's Charges table read them by vendor and kind. Empty charges (zero, free, included) are
+  dropped. Other account lines (services, rent, rentals) fall in the catalog's `other` category,
+  which the model or a person decides.
+- **A master item is exact or a commodity** (owner, 2026-12-02). Kinds where one maker's product
+  differs from another's (hinges, slides, plates, Rev-A-Shelf, engineered fasteners, pulls and
+  knobs with a model) are keyed by maker and model; interchangeable kinds (screws, shelf pins,
+  dowels, cam locks, pulls and knobs with no model, finishes and glues) by the attributes that
+  make two the same, the brand kept but not keyed (`packs/materials/src/catalog/parsers.ts`).
 - **The master list is guarded.** Only C creates master items. C matches wherever it can, checks
   for duplicates before it creates, and has every decision confirmed by a second model, with a
   person deciding when the two disagree. Register lines and Backfill from bills are told to list

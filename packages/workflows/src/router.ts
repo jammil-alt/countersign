@@ -200,6 +200,8 @@ function* triggersOf<T extends TriggerOn["type"]>(
     if (!wf.enabled) continue;
     // v0.12 W2-E: every trigger of the workflow, `moreTriggers` too.
     for (const trigger of triggersOfWorkflow(wf.workflow)) {
+      // DECISION: a schedule switched off (`off`, a pulled agent on staging) starts nothing.
+      if (trigger.on.type === "schedule" && trigger.on.off === true) continue;
       if (trigger.on.type === type) {
         yield {
           slug: wf.slug,
@@ -328,6 +330,8 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       threadId: null,
       messageId: null,
       documents: p.documents ?? [],
+      inReplyTo: p.inReplyTo ?? null,
+      ...(p.admittedByIntake ? { admittedByIntake: true } : {}),
     };
   }
   if (event.type === "thread.message_posted") {
@@ -342,6 +346,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       threadId: p.threadId,
       messageId: p.messageId,
       documents: [],
+      inReplyTo: null,
     };
   }
   if (event.type === "account.request_passed") {
@@ -356,6 +361,7 @@ function messageOf(event: RoutableEvent, agentId: string): MessageRunPayload | n
       messageId: p.messageId,
       // §1.110: the files the person's message carried go with the request.
       documents: Array.isArray(p.documents) ? p.documents : [],
+      inReplyTo: null,
     };
   }
   return null;
@@ -434,8 +440,9 @@ async function routeW2E(
         ? await options.sender({ contactId: message.contactId, userId: message.userId })
         : { kind: "stranger" };
       for (const { slug, triggerId, on } of triggers) {
-        // Only senders the trigger's People filter takes (ARCHITECTURE §10.8).
-        if (!matchesPeople(on.from, sender)) continue;
+        // Only senders the trigger's People filter takes (ARCHITECTURE §10.8), unless the agent's
+        // email intake took the message in their place (it decided when the mail came in).
+        if (!message.admittedByIntake && !matchesPeople(on.from, sender)) continue;
         add({
           ...base,
           runId: await eventRunId({ eventId: event.id, agentId: agent.id, workflowSlug: slug }),

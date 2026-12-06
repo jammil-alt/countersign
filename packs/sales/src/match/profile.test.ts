@@ -98,6 +98,15 @@ describe.skipIf(!online)("the CRM records profile", () => {
     ).toMatchObject({ matched: null });
   });
 
+  it("finds a record synced before its keys were built (the Sales area switched on later)", async () => {
+    await A.record("Accounts", "LATE1", {
+      Account_Name: "Late Key Paving LLC",
+      Phone: "(512) 555-0199",
+    });
+    const r = await one(A, { type: "exact" }, { phone: "512-555-0199", module: "Accounts" });
+    expect(r.matched).toBe(await keyId(A, "LATE1"));
+  });
+
   it("leaves names to the model, which never sees a record with another email", async () => {
     const jane = await keyId(A, "L01");
     let shown: string[] = [];

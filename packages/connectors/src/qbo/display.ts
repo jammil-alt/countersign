@@ -355,6 +355,22 @@ export const billCreateDisplay: ToolDisplay = {
   ],
 };
 
+/** A new vendor credit (a vendor's credit memo): read like a new bill, with no due date. */
+export const vendorCreditCreateDisplay: ToolDisplay = {
+  ...billCreateDisplay,
+  name: T.vendorCredit,
+  description: {
+    en: "Create this vendor credit in QuickBooks. It lowers what you owe this vendor. Nothing else changes.",
+    es: "Crea este crédito de proveedor en QuickBooks. Reduce lo que debes a este proveedor. Nada más cambia.",
+    fr: "Crée cet avoir fournisseur dans QuickBooks. Il réduit ce que vous devez à ce fournisseur. Rien d'autre ne change.",
+    "pt-BR":
+      "Cria este crédito de fornecedor no QuickBooks. Ele reduz o que você deve a este fornecedor. Nada mais muda.",
+    it: "Crea questa nota di credito fornitore in QuickBooks. Riduce quanto devi a questo fornitore. Nient'altro cambia.",
+    de: "Legt diese Lieferantengutschrift in QuickBooks an. Sie senkt, was Sie diesem Lieferanten schulden. Sonst ändert sich nichts.",
+  },
+  fields: billCreateDisplay.fields.filter((f) => f.after !== "input.dueDate"),
+};
+
 // ── P-2: QuickBooks ingredients (docs/plan.md §1.64) ───────────────────────────────────────────
 
 const P2 = {

@@ -33,6 +33,7 @@ import {
   UPLOAD_CONNECTOR_ID,
 } from "@countersign/connectors";
 import {
+  isUuid,
   readSandboxDelivery,
   routes,
   sandboxAddressKey,
@@ -43,7 +44,9 @@ import {
   connection,
   contact,
   type Db,
+  document,
   externalAction,
+  message,
   rawRecord,
   run,
   type Tx,
@@ -86,8 +89,11 @@ export interface PersonaMessage {
   subject: string | null;
   text: string;
   attachments: PersonaAttachment[];
-  /** kept: in the Sandbox, never sent; real: arrived at the real persona; sent: went out. */
-  via: "kept" | "real" | "sent";
+  /**
+   * kept: in the Sandbox, never sent; real: arrived at the real persona; sent: went out; reply:
+   * the person's own answer, as Mezonas took it in (owner, 2026-12-02).
+   */
+  via: "kept" | "real" | "sent" | "reply";
   runId: string | null;
   agentId: string | null;
 }
@@ -114,10 +120,137 @@ function attachmentsOf(v: unknown): PersonaAttachment[] {
 
 /**
  * The Sandbox's persona inbox, newest first: every email and text it sent to a person outside it
- * (kept, or redirected to the real persona), and what reached the real persona. With a contact,
- * only what was for them.
+ * (kept, or redirected to the real persona), what reached the real persona, and (owner,
+ * 2026-12-02) the people's own answers as Mezonas took them in, each with its files. With a
+ * contact, only what was for them or from them.
  */
 export async function personaInbox(
+  tx: Tx,
+  tenantId: string,
+  opts: { contactId?: string; limit: number },
+): Promise<PersonaMessage[]> {
+  const [sent, replies] = await Promise.all([
+    sentToPersonas(tx, tenantId, opts),
+    repliesOf(tx, tenantId, opts),
+  ]);
+  return [...sent, ...replies]
+    .sort((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
+    .slice(0, opts.limit);
+}
+
+/**
+ * The people's answers, from their threads (every way in writes one: a reach-out's reply, the
+ * reply to a redirected send, a text): the words, the channel, the run it answered and the
+ * documents it came with, this client's only.
+ */
+async function repliesOf(
+  tx: Tx,
+  tenantId: string,
+  opts: { contactId?: string; limit: number },
+): Promise<PersonaMessage[]> {
+  const rows = await tx
+    .select({
+      id: message.id,
+      at: message.createdAt,
+      senderId: message.senderId,
+      body: message.body,
+      sources: message.sources,
+    })
+    .from(message)
+    .where(
+      and(
+        eq(message.tenantId, tenantId),
+        eq(message.senderType, "contact"),
+        sql`${message.body}->>'direction' = 'in'`,
+        sql`${message.body}->>'channel' in ('email', 'sms', 'whatsapp')`,
+        ...(opts.contactId ? [eq(message.senderId, opts.contactId)] : []),
+      ),
+    )
+    .orderBy(desc(message.createdAt), desc(message.id))
+    .limit(opts.limit * 2);
+  type Line = (typeof rows)[number] & { runId: string | null };
+  // A text answering a reach-out has two lines (as it came, and as the answer): one each.
+  const byRecord = new Map<string, Line>();
+  const kept: Line[] = [];
+  for (const r of rows) {
+    const b = r.body as Json;
+    const about = b.reachOut as Json | undefined;
+    const runId = str(about?.runId);
+    // An answer's line also cites what the reach-out rested on: not the person's files.
+    const theirs = new Set(Array.isArray(about?.sources) ? about.sources : []);
+    const sources = r.sources.filter((s) => !theirs.has(s));
+    const key = str(b.rawRecordId);
+    const seen = key ? byRecord.get(key) : undefined;
+    if (seen) {
+      seen.sources = [...new Set([...seen.sources, ...sources])];
+      seen.runId ??= runId;
+      continue;
+    }
+    const row = { ...r, sources, runId };
+    if (key) byRecord.set(key, row);
+    kept.push(row);
+  }
+  const ids = [...new Set(kept.flatMap((r) => r.sources.filter((s) => isUuid(s))))];
+  const docs = ids.length
+    ? await tx
+        .select({
+          id: document.id,
+          filename: document.filename,
+          mimeType: document.mimeType,
+          sizeBytes: document.sizeBytes,
+        })
+        .from(document)
+        .where(and(eq(document.tenantId, tenantId), inArray(document.id, ids)))
+    : [];
+  const senders = [...new Set(kept.map((r) => r.senderId).filter((s): s is string => !!s))];
+  const people = senders.length
+    ? await tx
+        .select()
+        .from(contact)
+        .where(and(eq(contact.tenantId, tenantId), inArray(contact.id, senders)))
+    : [];
+  return kept.slice(0, opts.limit).map((r) => {
+    const b = r.body as Json;
+    const channel = (str(b.channel) ?? "email") as Channel;
+    const who = people.find((p) => p.id === r.senderId);
+    return {
+      id: r.id,
+      at: r.at.toISOString(),
+      channel,
+      contact: who ? { id: who.id, name: who.name } : null,
+      from: who
+        ? channel === "email"
+          ? who.email
+          : channel === "whatsapp"
+            ? (who.whatsapp ?? who.phone)
+            : who.phone
+        : null,
+      to: null,
+      replyTo: null,
+      subject: null,
+      text: str(b.text) ?? "",
+      attachments: r.sources.flatMap((s) => {
+        const d = docs.find((x) => x.id === s);
+        return d
+          ? [
+              {
+                documentId: d.id,
+                filename: d.filename,
+                mimeType: d.mimeType,
+                sizeBytes: d.sizeBytes,
+              },
+            ]
+          : [];
+      }),
+      via: "reply" as const,
+      runId: r.runId,
+      agentId: null,
+    };
+  });
+}
+
+/** What the Sandbox sent its people, and what reached the real persona. */
+async function sentToPersonas(
   tx: Tx,
   tenantId: string,
   opts: { contactId?: string; limit: number },
@@ -270,7 +403,8 @@ async function settingFor(tx: Tx, tenantId: string, input: PersonaReply): Promis
   let answered: PersonaMessage | null = null;
   if (input.answers) {
     const inbox = await personaInbox(tx, tenantId, { limit: 500 });
-    answered = inbox.find((m) => m.id === input.answers) ?? null;
+    // A person's own answer is not one they answer.
+    answered = inbox.find((m) => m.id === input.answers && m.via !== "reply") ?? null;
     if (!answered) throw notFound("inbox message");
   }
   const [row] = await tx

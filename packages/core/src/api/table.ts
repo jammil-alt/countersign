@@ -62,6 +62,11 @@ export const HomeOwner = z.object({
   name: z.string(),
   area: z.enum(OWNER_AREAS),
   processes: z.number().int(),
+  /**
+   * The agents it watches, by the name the client knows (owner, 2026-12-02: Home's owner cards
+   * list them, as the back office's do). Optional so older answers still parse.
+   */
+  agents: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
   /** In a word: waiting on someone at the client, every process paused, or working. */
   health: z.enum(["working", "needs_you", "paused"]),
   /** Its processes' live runs this week, and how many of its decisions tried again. */

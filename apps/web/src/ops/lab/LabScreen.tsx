@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { type AgentSummary, apiRoutes } from "../../api/routes";
 import { useApi } from "../../api/useApi";
+import { useFlowLock } from "../../session/session";
 import { AgentBadge } from "../../ui/badges";
 import { Clamp } from "../../ui/Clamp";
 import { ErrorNotice } from "../../ui/ErrorState";
@@ -214,8 +215,10 @@ function useLabView(): [View, (v: View) => void] {
 
 export function LabScreen() {
   const lab = useApi(apiRoutes.opsLab);
+  // Production holds the line (docs/environments-plan.md §2): no Builder, builds or Loops here.
+  const locked = useFlowLock();
   // The builds in progress: the Drafts tab's board.
-  const builds = useApi(apiRoutes.opsBuilds, { query: { status: "open" } });
+  const builds = useApi(apiRoutes.opsBuilds, locked ? null : { query: { status: "open" } });
   // Each template's role and status; discarded drafts too, so they can be found and restored.
   const templates = useApi(apiRoutes.opsTemplates, { query: { include: "discarded" } });
   const [params, setParams] = useSearchParams();
@@ -255,10 +258,10 @@ export function LabScreen() {
   );
   const discarded = (templates.data?.templates ?? []).filter((t) => t.status === "disabled");
   // §1.173: on a test environment the Drafts can be cleared; what was cleared is the Archive.
-  const clearing = useApi(apiRoutes.opsClearDraftsPreview, tab === "drafts" ? {} : null);
+  const clearing = useApi(apiRoutes.opsClearDraftsPreview, tab === "drafts" && !locked ? {} : null);
   const stopped = useApi(
     apiRoutes.opsBuilds,
-    tab === "drafts" ? { query: { status: "stopped" } } : null,
+    tab === "drafts" && !locked ? { query: { status: "stopped" } } : null,
   );
   const cleared = () => {
     lab.reload();
@@ -281,24 +284,35 @@ export function LabScreen() {
         subtitle="Build an agent for one client, then turn it into a template the next client starts from."
         actions={
           <>
-            {/* §1.212 */}
-            <Link to={NEW_LOOP_PATH} className={buttonClass("ghost")} data-testid="lab-new-loop">
-              New Loop
+            <Link
+              to="/ops/agents/import"
+              className={buttonClass("ghost")}
+              data-testid="lab-bring-in"
+            >
+              Bring in agents
             </Link>
+            {/* §1.212 */}
+            {locked ? null : (
+              <Link to={NEW_LOOP_PATH} className={buttonClass("ghost")} data-testid="lab-new-loop">
+                New Loop
+              </Link>
+            )}
             <Link to="/ops/scorecard" className={buttonClass("ghost")} data-testid="lab-scorecard">
               Scorecard
             </Link>
-            <Button
-              variant="primary"
-              data-testid="lab-new"
-              onClick={() => set(starting ? { new: "" } : { tab: "drafts", new: "template" })}
-            >
-              New
-            </Button>
+            {locked ? null : (
+              <Button
+                variant="primary"
+                data-testid="lab-new"
+                onClick={() => set(starting ? { new: "" } : { tab: "drafts", new: "template" })}
+              >
+                New
+              </Button>
+            )}
           </>
         }
       />
-      {starting ? (
+      {starting && !locked ? (
         <div className="mb-4">
           <NewBuild key={starting} initial={starting} onCancel={() => set({ new: "" })} />
         </div>
@@ -370,7 +384,7 @@ export function LabScreen() {
               {/* FLOW-7 (QA 2026-11-19): a failed read of the builds showed "No drafts", and the
                   operator might start one again. It says the builds couldn't be read. */}
               {buildsFailed ? <ErrorNotice error={builds.error} onRetry={builds.reload} /> : null}
-              {tab === "drafts" ? (
+              {tab === "drafts" && !locked ? (
                 <ClearDrafts preview={clearing.data} onCleared={cleared} />
               ) : null}
               {board.length > 0 ? (
@@ -417,7 +431,7 @@ export function LabScreen() {
                           : "Publish a draft, or promote a client agent's changes into one."
                     }
                     action={
-                      tab === "client"
+                      tab === "client" || locked
                         ? undefined
                         : {
                             label: "New template",
@@ -437,7 +451,9 @@ export function LabScreen() {
               )}
 
               {/* The Archive: what was stopped or discarded stays here, and opens as it was. */}
-              {tab === "drafts" ? <StoppedBuilds builds={stopped.data?.builds ?? []} /> : null}
+              {tab === "drafts" && !locked ? (
+                <StoppedBuilds builds={stopped.data?.builds ?? []} />
+              ) : null}
               {tab === "drafts" && discarded.length > 0 ? (
                 <DiscardedList agents={discarded} />
               ) : null}

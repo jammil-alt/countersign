@@ -1,0 +1,101 @@
+{
+  "description": "Commodity kinds (owner, 2026-12-02): interchangeable between makers, keyed by the attributes that make two the same; a brand is kept for information but is not part of the key. Brand-matters kinds stay keyed by maker and model.",
+  "pairs": [
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC BX/100",
+      "b": "Screw, pan head, sq drive, #8 x 1-1/4\", zinc, 100/box",
+      "label": "same",
+      "note": "same screw, two vendors' wording"
+    },
+    {
+      "a": "KREG #8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "label": "same",
+      "note": "brand is not part of a commodity key"
+    },
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#10 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "label": "different",
+      "note": "#8 vs #10"
+    },
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#8 X 1-1/2 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "label": "different",
+      "note": "1-1/4 vs 1-1/2"
+    },
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#8 X 1-1/4 FLAT HEAD SQUARE DRIVE SCREW ZINC",
+      "label": "different",
+      "note": "pan vs flat head"
+    },
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#8 X 1-1/4 PAN HEAD PHILLIPS SCREW ZINC",
+      "label": "different",
+      "note": "square vs phillips"
+    },
+    {
+      "a": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW ZINC",
+      "b": "#8 X 1-1/4 PAN HEAD SQUARE DRIVE SCREW BLACK",
+      "label": "different",
+      "note": "zinc vs black"
+    },
+    {
+      "a": "SIMPSON SDS25600 STRUCTURAL SCREW 1/4 X 6",
+      "b": "SIMPSON SDWS22600 STRUCTURAL SCREW 1/4 X 6",
+      "label": "different",
+      "note": "engineered fastener: model is the key"
+    },
+    {
+      "a": "5MM SHELF PIN NICKEL BX/100",
+      "b": "SHELF SUPPORT PIN 5MM NICKEL",
+      "label": "same",
+      "note": "shelf pin"
+    },
+    {
+      "a": "5MM SHELF PIN NICKEL",
+      "b": "1/4 SHELF PIN NICKEL",
+      "label": "different",
+      "note": "5mm vs 1/4"
+    },
+    {
+      "a": "LACQUER PRE-CATALYZED 35 SHEEN 5 GALLON",
+      "b": "CHEMCRAFT PRECAT LACQUER 35SH 1 GALLON",
+      "label": "same",
+      "note": "lacquer is a commodity; container is a pack"
+    },
+    {
+      "a": "LACQUER PRE-CATALYZED 35 SHEEN 5 GALLON",
+      "b": "LACQUER PRE-CATALYZED 20 SHEEN 5 GALLON",
+      "label": "different",
+      "note": "35 vs 20 sheen"
+    },
+    {
+      "a": "LACQUER PRE-CATALYZED 35 SHEEN 5 GALLON",
+      "b": "CONVERSION VARNISH 35 SHEEN 5 GALLON",
+      "label": "different",
+      "note": "pre-cat vs conversion"
+    },
+    {
+      "a": "MINWAX WIPING STAIN ESPRESSO 1 QUART",
+      "b": "WIPING STAIN ESPRESSO 1 GALLON",
+      "label": "same",
+      "note": "stain by colour"
+    },
+    {
+      "a": "WIPING STAIN ESPRESSO 1 GALLON",
+      "b": "WIPING STAIN EARLY AMERICAN 1 GALLON",
+      "label": "different",
+      "note": "Espresso vs Early American"
+    },
+    {
+      "a": "BLUM 71B3550 CLIP TOP HINGE",
+      "b": "SALICE C2A6A99 HINGE 110 DEG",
+      "label": "different",
+      "note": "hinges are brand-matters"
+    }
+  ]
+}

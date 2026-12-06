@@ -31,6 +31,7 @@ import {
 import { chooseRecord, MODEL_CANDIDATES, type RecordChoice } from "./model";
 import {
   decideByRules,
+  type ExactKey,
   KEY_FIELDS,
   type KeyField,
   MATCH_THRESHOLD,
@@ -64,6 +65,10 @@ export const KeyMapping = z
     firstName: z.string().min(1).max(200),
     lastName: z.string().min(1).max(200),
     deal: z.string().min(1).max(200),
+    duns: z.string().min(1).max(200),
+    /** An address's street line and ZIP: together they are the address key. */
+    street: z.string().min(1).max(200),
+    zip: z.string().min(1).max(200),
     /**
      * The client's own CRM fields its match text also holds (`tenant.settings.sales.matchFields`):
      * the CRM field's name → the row's field.
@@ -100,7 +105,7 @@ export interface CandidateView {
   score: number;
   foundBy: FoundBy[];
   /** The exact key the score rests on, when one does. */
-  key: "email" | "phone" | "domain" | null;
+  key: ExactKey | null;
   /** A hard rule ruled it out. */
   vetoed: Veto | null;
   textSimilarity: number | null;
@@ -178,6 +183,10 @@ const MATCH_ON_WORDS: Readonly<Record<string, KeyField>> = {
   name: "name",
   person: "name",
   deal: "deal",
+  duns: "duns",
+  "d-u-n-s": "duns",
+  address: "address",
+  street: "address",
 };
 
 /**
@@ -195,7 +204,7 @@ export function matchOnFrom(settings: Readonly<Record<string, unknown>>): KeyFie
     const key = MATCH_ON_WORDS[word];
     if (!key) {
       throw new SalesRefusal(
-        `match_on: "${part.trim()}" isn't something Match to CRM compares; use email, phone, website, company, name or deal`,
+        `match_on: "${part.trim()}" isn't something Match to CRM compares; use email, phone, website, D-U-N-S, address, company, name or deal`,
       );
     }
     out.add(key);
@@ -265,6 +274,9 @@ export function rowKeys(values: Record<string, string>): CrmKeys {
     firstName: values.firstName,
     lastName: values.lastName,
     deal: values.deal,
+    duns: values.duns,
+    street: values.street,
+    zip: values.zip,
   };
   return keysOf(fields);
 }
@@ -547,7 +559,7 @@ export async function matchRecords(
       modules,
       keyed.map((w) => w.hash),
     );
-    const pick = (f: "email" | "phone" | "domain") =>
+    const pick = (f: ExactKey) =>
       fields.includes(f)
         ? [...new Set(keyed.map((w) => w.keys[f]).filter((v): v is string => !!v))]
         : [];
@@ -555,6 +567,8 @@ export async function matchRecords(
       emails: pick("email"),
       phones: pick("phone"),
       domains: pick("domain"),
+      duns: pick("duns"),
+      addresses: pick("address"),
     });
     const texts = await textCandidates(
       tx,
@@ -567,7 +581,9 @@ export async function matchRecords(
         if (
           (fields.includes("email") && w.keys.email && r.keys.email === w.keys.email) ||
           (fields.includes("phone") && w.keys.phone && r.keys.phone === w.keys.phone) ||
-          (fields.includes("domain") && w.keys.domain && r.keys.domain === w.keys.domain)
+          (fields.includes("domain") && w.keys.domain && r.keys.domain === w.keys.domain) ||
+          (fields.includes("duns") && w.keys.duns && r.keys.duns === w.keys.duns) ||
+          (fields.includes("address") && w.keys.address && r.keys.address === w.keys.address)
         ) {
           add(w, r, "key");
         }

@@ -20,7 +20,13 @@ function SecuritySection({ id }: { id: string }) {
   const assurance = useApi(assuranceRoutes.portalAgentAssurance, { params: { id } });
   return (
     <Loaded state={assurance} skeleton={<SkeletonRows rows={6} columns={1} />}>
-      {(view) => <AssuranceBody view={view} audience="client" />}
+      {(view) => (
+        <AssuranceBody
+          view={view}
+          audience="client"
+          runHref={(run) => `${PORTAL_PATHS.runs}/${run}`}
+        />
+      )}
     </Loaded>
   );
 }

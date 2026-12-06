@@ -14,6 +14,7 @@ import { dec, toNumeric } from "@countersign/core";
 import { alert, type Db, withTenant } from "@countersign/db";
 import { and, eq, isNull } from "drizzle-orm";
 import { canonicalName, keySignature, parseLine } from "./catalog/keys";
+import { notRetired } from "./catalog/store";
 import { PACK_ID } from "./ids";
 import { toObservation } from "./pricing/check";
 import { checkObservation, daysBefore, dedupeKey, priceSettingsFrom } from "./pricing/rules";
@@ -90,6 +91,7 @@ export async function seedDemoPrices(
               ? eq(catalogItem.keySignature, signature)
               : eq(catalogItem.canonicalName, description),
             isNull(catalogItem.mergedIntoId),
+            notRetired(),
           ),
         )
         .limit(1);

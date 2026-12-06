@@ -4,10 +4,11 @@
 // the SOP's are, and its labels are in the six languages.
 
 import type { AssuranceView as View } from "@countersign/core";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../i18n/i18n";
 import { Card, cx } from "../ui/primitives";
+import { SideSheet } from "../ui/sheet";
 import { ArchitectureDiagram } from "./ArchitectureDiagram";
 
 type Row = View["checks"][number];
@@ -76,17 +77,68 @@ function evidenceWords(e: Record<string, unknown> | undefined): string {
     .join(" · ");
 }
 
+/**
+ * The changes behind a check over the period's changes (owner, 2026-12-04: "make this clickable
+ * and give the detail of the 8"), in a side sheet: each one, when, and who approved it first.
+ */
+function ChangesSheet({
+  row,
+  runHref,
+  onClose,
+}: {
+  row: Row;
+  runHref: ((runId: string) => string) | undefined;
+  onClose: () => void;
+}) {
+  const { t, fmt } = useI18n();
+  return (
+    <SideSheet
+      title={t("assurance.changes.title")}
+      eyebrow={`${row.number} · ${row.name}`}
+      onClose={onClose}
+      testId={`assurance-changes-${row.id}`}
+    >
+      <p className="mb-3 text-sm text-ink-muted">{t("assurance.changes.lede")}</p>
+      <ul className="divide-y divide-line">
+        {(row.changes ?? []).map((c) => (
+          <li key={c.id} className="py-3" data-testid={`assurance-change-${c.id}`}>
+            {runHref ? (
+              <Link className="ui-link" to={runHref(c.runId)}>
+                {c.label}
+              </Link>
+            ) : (
+              <span>{c.label}</span>
+            )}
+            <span className="block text-xs text-ink-muted">
+              {c.at ? fmt.date(c.at) : "–"} ·{" "}
+              {c.approvedBy
+                ? t("assurance.changes.approvedBy", { name: c.approvedBy })
+                : c.asked
+                  ? t("assurance.changes.unsigned")
+                  : t("assurance.changes.own")}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </SideSheet>
+  );
+}
+
 export function AssuranceBody({
   view,
   audience,
   issueHref,
+  runHref,
 }: {
   view: View;
   audience: "client" | "ops";
   /** The back office: where a check's issue opens. */
   issueHref?: ((issueId: string) => string) | undefined;
+  /** Where a run opens, from the list of changes behind a check. */
+  runHref?: ((runId: string) => string) | undefined;
 }) {
   const { t, fmt } = useI18n();
+  const [open, setOpen] = useState<Row | null>(null);
   const groups = (["checked", "inherited", "not_applicable"] as const).map((state) => ({
     state,
     rows: view.coverage.filter((c) => c.state === state),
@@ -170,6 +222,16 @@ export function AssuranceBody({
               {c.result === "in_review" && audience === "client"
                 ? t("assurance.inReviewSince", { date: c.since ? fmt.date(c.since) : "–" })
                 : c.found}
+              {c.changes && c.changes.length > 0 ? (
+                <button
+                  type="button"
+                  className="ui-link block text-xs"
+                  data-testid={`assurance-changes-open-${c.id}`}
+                  onClick={() => setOpen(c)}
+                >
+                  {t("assurance.changes.open", { count: c.changes.length })}
+                </button>
+              ) : null}
               {audience === "ops" && c.evidence && Object.keys(c.evidence).length > 0 ? (
                 <span className="block font-mono text-xs text-ink-muted">
                   {evidenceWords(c.evidence)}
@@ -187,6 +249,7 @@ export function AssuranceBody({
           </tr>
         ))}
       </Table>
+      {open ? <ChangesSheet row={open} runHref={runHref} onClose={() => setOpen(null)} /> : null}
       <p className="mt-2 max-w-3xl text-xs text-ink-muted">{t("assurance.soc2Note")}</p>
 
       <h3 className="assure-h3">{t("assurance.coverage.title")}</h3>

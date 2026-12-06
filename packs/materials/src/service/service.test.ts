@@ -12,6 +12,8 @@ import { ContractSaveInput, contractGet, contractSave } from "../contracts/tools
 import { catalogItem } from "../schema";
 import { insertShop, type ShopFixture } from "../testing.test-helper";
 import { packToolContext } from "../tools";
+import { billWorkOrdersTool } from "./billing";
+import { markBilledTool, recordWorkOrdersTool } from "./history";
 import { ServiceCheckOut } from "./reading";
 import { serviceInvoiceCheck } from "./tools";
 
@@ -115,6 +117,84 @@ describe.skipIf(!online)("the work-order check (database)", () => {
     );
     expect(out.body).toContain(
       "- RTS-WO-771343 bills $60.87 prevailing wage in TX, which has none ($60.87).",
+    );
+  });
+
+  // Owner, 2026-12-02: the work orders checked are kept; a later invoice billing one again, the
+  // same invoice sent again and a work order already billed to a customer are caught.
+  it("keeps the checked work orders, and catches them billed again", async () => {
+    const reading = fixture("RTS-240871.reading.json");
+    type Out = {
+      vendorId: string;
+      check: {
+        invoice: { allowed: string };
+        tickets: { number: string; findings: { code: string }[] }[];
+      };
+      reviewedBefore: { at: string } | null;
+    };
+    const first = (await serviceInvoiceCheck.run({ reading }, tools())) as Out;
+    expect(first.reviewedBefore).toBeNull();
+    // A test run saves nothing; a live one saves the 76.
+    const asTest = (await recordWorkOrdersTool.run(
+      { vendorId: first.vendorId, check: first.check },
+      tools("test"),
+    )) as { saved: number };
+    expect(asTest.saved).toBe(76);
+    expect((await serviceInvoiceCheck.run({ reading }, tools())) as Out).toMatchObject({
+      reviewedBefore: null,
+    });
+    const saved = (await recordWorkOrdersTool.run(
+      { vendorId: first.vendorId, check: first.check },
+      tools(),
+    )) as { saved: number };
+    expect(saved.saved).toBe(76);
+    // The same invoice again: named as checked before.
+    const again = (await serviceInvoiceCheck.run({ reading }, tools())) as Out;
+    expect(again.reviewedBefore?.at).toBeTruthy();
+    // A later invoice billing RTS-WO-771610 again: $0, billed before.
+    const later = {
+      ...reading,
+      invoiceNumber: "RTS-250001",
+      total: reading.tickets.find((k: { number: string }) => k.number === "RTS-WO-771610").total,
+      tickets: reading.tickets.filter((k: { number: string }) => k.number === "RTS-WO-771610"),
+    };
+    const second = (await serviceInvoiceCheck.run({ reading: later }, tools())) as Out;
+    expect(second.check.tickets[0]?.findings.map((f) => f.code)).toContain("billed_before");
+    expect(second.check.invoice.allowed).toBe("0.00");
+    // An invoice dated before RTS-240871, though checked after it: nothing on it was billed before.
+    const older = { ...later, invoiceNumber: "RTS-230001", invoiceDate: "2026-01-02" };
+    const third = (await serviceInvoiceCheck.run({ reading: older }, tools())) as Out;
+    expect(third.check.tickets[0]?.findings.map((f) => f.code)).not.toContain("billed_before");
+
+    // Billed to the customer once: marked, then left to a person when billed again.
+    const line = {
+      workOrder: "RTS-WO-771610",
+      clientId: "C-100",
+      assetId: "A-1",
+      amount: "520.25",
+    };
+    const marked = (await markBilledTool.run(
+      { vendorId: first.vendorId, invoiceNumber: "RTS-240871", lines: [line] },
+      tools(),
+    )) as { marked: number };
+    expect(marked.marked).toBe(1);
+    const item = reading.tickets.find((k: { number: string }) => k.number === "RTS-WO-771610");
+    const row = {
+      client_id: "C-100",
+      asset_id: "A-1",
+      ownership: "Owned",
+      maintenance_plan: "None",
+    };
+    const bill = (await billWorkOrdersTool.run(
+      {
+        matched: [{ item: { ...item, serviceDate: "2026-10-10" }, row }],
+        vendorId: first.vendorId,
+      },
+      tools(),
+    )) as { lines: unknown[]; exceptions: { workOrder: string; reason: string }[] };
+    expect(bill.lines).toEqual([]);
+    expect(bill.exceptions[0]?.reason).toMatch(
+      /^already billed to C-100 on \d{4}-\d{2}-\d{2}, from invoice RTS-240871$/,
     );
   });
 

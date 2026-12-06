@@ -140,7 +140,7 @@ describe("qbo connector: manifest and sign-in", () => {
     const creates = connector.manifest.tools.filter(
       (t) => t.verb === "create" && t.id !== QBO_TOOLS.attachableUpload,
     );
-    expect(creates.length).toBe(14);
+    expect(creates.length).toBe(15);
     for (const t of creates) {
       const handler = connector.tools[t.id];
       expect(handler?.kind === "write" && handler.testOutput, t.id).toBeTruthy();
@@ -200,6 +200,7 @@ describe("qbo connector: manifest and sign-in", () => {
       [QBO_TOOLS.agingReport, "none", "read"],
       [QBO_TOOLS.invoiceAddNote, "external", "update"],
       [QBO_TOOLS.billCreate, "external", "create"],
+      [QBO_TOOLS.vendorCreditCreate, "external", "create"],
       // P-2: QuickBooks ingredients.
       [QBO_TOOLS.accountQuery, "none", "read"],
       [QBO_TOOLS.classQuery, "none", "read"],
@@ -263,6 +264,7 @@ describe("qbo connector: manifest and sign-in", () => {
       // A new bill's (or journal entry's) expected total is its total, not a guard on a record that exists.
       const guards =
         t.id === QBO_TOOLS.billCreate ||
+        t.id === QBO_TOOLS.vendorCreditCreate ||
         t.id === QBO_TOOLS.purchaseOrderCreate ||
         t.id === JOURNAL_TOOLS.create ||
         t.id === QBO_TOOLS.invoiceCreate ||
@@ -865,6 +867,19 @@ describe("qbo connector: itemizing lines", () => {
     await expect(
       executeWrite(s.connector, QBO_TOOLS.billUpdateLines, itemize, ctx()),
     ).rejects.toThrow(/has tax/);
+    expect(s.qbo.apiCalls("POST")).toHaveLength(0);
+  });
+
+  it("says which line was refused and why", async () => {
+    const s = setup();
+    const { ctx } = await signedIn(s);
+    const bad = {
+      ...itemize,
+      lines: [...itemize.lines, { accountId: "81", description: "Return", amount: "-40.75" }],
+    };
+    await expect(executeWrite(s.connector, QBO_TOOLS.billUpdateLines, bad, ctx())).rejects.toThrow(
+      `${QBO_TOOLS.billUpdateLines}: invalid input: lines.3: a line's amount can't be negative`,
+    );
     expect(s.qbo.apiCalls("POST")).toHaveLength(0);
   });
 

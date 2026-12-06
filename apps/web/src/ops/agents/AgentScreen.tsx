@@ -9,7 +9,7 @@
 // it opens on Workflow. The old Build, Overview, Manual, Security, Report and Runs addresses open
 // their new homes (the full report stays at /report, linked from Runs). `/revise` asks the Builder
 // for a new draft. `?version=N` shows an older version on the bundle tabs.
-import type { AgentBundle } from "@countersign/core";
+import { type AgentBundle, isPlatformAgent } from "@countersign/core";
 import type { ReactNode } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
@@ -65,6 +65,7 @@ import { PricePanel } from "./PricePanel";
 import { type Prefetch, prefetchWorkflowTab, useIntent } from "./prefetch";
 import { ReportTemplatesPart } from "./ReportTemplatesPart";
 import { RunsTab } from "./RunsTab";
+import { SendUp } from "./SendUp";
 import { TestsTab } from "./TestsTab";
 import { detailMessages, errorText, Notice, notifyAgentsChanged, plural, useAction } from "./ui";
 import { VersionsTab } from "./VersionsTab";
@@ -510,6 +511,7 @@ export function AgentScreen({
                 <StepsBuildBar key={latest.id} build={build} />
               ) : null}
               <TriggersPanel
+                folded
                 agent={view}
                 latest={latest}
                 bundle={latestAny}
@@ -935,6 +937,13 @@ function AgentActions({
         : {})}
       testId="agent-request-action"
     />,
+    // The export refuses platform agents: they exist in both environments.
+    !view.testCopy &&
+    !isPlatformAgent(
+      ((detail.live ?? detail.latest)?.bundle as AgentBundle | undefined) ?? null,
+    ) ? (
+      <SendUp key="send-up" agent={view} />
+    ) : null,
     canDiscard(view) ? (
       <DiscardButton key="discard" agent={view} onDiscarded={onDiscarded} />
     ) : null,

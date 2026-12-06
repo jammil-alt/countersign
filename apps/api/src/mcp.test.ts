@@ -507,6 +507,7 @@ describe.skipIf(!h)("MCP server", () => {
         "build_tests",
         "build_try",
         "sandbox_upload",
+        "sandbox_upload_link",
         "build_try_decide",
         "build_item",
         "build_decision",
@@ -516,6 +517,10 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_step_update",
         "agent_edit",
         "agent_publish",
+        "agent_export",
+        "agent_import",
+        "agent_send",
+        "agent_pull",
         "ops_routes",
         "ops_call",
         "lookup",
@@ -539,6 +544,7 @@ describe.skipIf(!h)("MCP server", () => {
         "build_tests",
         "build_try",
         "sandbox_upload",
+        "sandbox_upload_link",
         "build_try_decide",
         "build_item",
         "build_decision",
@@ -546,6 +552,9 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_step_update",
         "agent_edit",
         "agent_publish",
+        "agent_import",
+        "agent_send",
+        "agent_pull",
         "ops_call",
       ]);
       for (const t of tools) {
@@ -555,6 +564,44 @@ describe.skipIf(!h)("MCP server", () => {
       expect(
         Object.keys(tools.find((t) => t.name === "feedback_resolve")?.inputSchema.properties ?? {}),
       ).toEqual(["id", "note", "confirm_token"]);
+    });
+
+    // docs/test-data-plan.md §3, guard 4: the seed tools only where test data is on.
+    it("lists the test data tools only where test data is on, never in production", async () => {
+      const names = async (env: Partial<Bindings>) => {
+        const res = await post(
+          opToken,
+          { jsonrpc: "2.0", id: nextId++, method: "tools/list" },
+          {},
+          env,
+        );
+        return (res.json.result.tools as { name: string }[]).map((t) => t.name);
+      };
+      const seed = ["seed_catalog", "seed_simulated", "seed_apply", "seed_sets", "seed_cleanup"];
+      const on = { TEST_DATA: "on", OAUTH_STATE_SECRET: "state-secret-".repeat(4) };
+      expect(await names(on)).toEqual(expect.arrayContaining(seed));
+      for (const env of [{}, { ...on, ENVIRONMENT: "production" }]) {
+        const listed = await names(env);
+        expect(listed.length).toBeGreaterThan(10);
+        expect(listed.filter((n) => n.startsWith("seed_"))).toEqual([]);
+      }
+    });
+
+    // docs/environment-link-plan.md: agent_send is staging's; production has no link of its own.
+    it("lists agent_send off production only", async () => {
+      const names = async (env: Partial<Bindings>) => {
+        const res = await post(
+          opToken,
+          { jsonrpc: "2.0", id: nextId++, method: "tools/list" },
+          {},
+          env,
+        );
+        return (res.json.result.tools as { name: string }[]).map((t) => t.name);
+      };
+      expect(await names({})).toContain("agent_send");
+      const prod = await names({ ENVIRONMENT: "production" });
+      expect(prod).not.toContain("agent_send");
+      expect(prod).toEqual(expect.arrayContaining(["agent_import", "agent_pull"]));
     });
 
     it("answers JSON-RPC errors: unknown method, unknown tool, bad arguments, bad JSON, batches", async () => {

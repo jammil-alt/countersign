@@ -40,7 +40,7 @@ import { Badge, Button, ErrorNotice, Tag } from "../../ui/primitives";
 import { StatusChip } from "../../ui/status";
 import { AccessGroups } from "../connectors/AccessGroups";
 import { ChangeRequestCard, RowChanges } from "../connectors/ChangeRequest";
-import { startConnect } from "../connectors/connect";
+import { type ConnectTarget, startConnect } from "../connectors/connect";
 import { MezonasMaySection } from "../connectors/MezonasMay";
 import {
   accessSummary,
@@ -156,10 +156,10 @@ function ConnectorBody({
     }
   }
 
-  async function connect() {
+  async function connect(target?: ConnectTarget) {
     setError(null);
     try {
-      await startConnect(api, card.connector, forId);
+      await startConnect(api, card.connector, forId, target);
       onChanged();
     } catch (e) {
       setError(e);
@@ -187,7 +187,7 @@ function ConnectorBody({
             connected={connected}
             mayConnect={mayConnect}
             vault={vault}
-            onConnect={connect}
+            onConnect={() => connect(connected && card.multiple ? { add: true } : undefined)}
             onSaved={onChanged}
           />
         ) : null}
@@ -216,7 +216,7 @@ function ConnectorBody({
             forId={forId}
             onKeep={keep}
             onAllow={allowFor}
-            onReconnect={connect}
+            onReconnect={(id) => connect(card.multiple ? { connection: id } : undefined)}
             onChanged={onChanged}
           />
         ))
@@ -458,7 +458,7 @@ function ConnectionBlock({
   forId: string | null;
   onKeep: (c: ConnectionPageView) => void;
   onAllow: (connectionId: string, agentId: string) => Promise<void>;
-  onReconnect: () => Promise<void>;
+  onReconnect: (connectionId: string) => Promise<void>;
   onChanged: () => void;
 }) {
   const i18n = useI18n();
@@ -503,7 +503,7 @@ function ConnectionBlock({
           connection={c}
           canManage={canManage}
           canSignIn={isAdmin || card.personal}
-          onReconnect={onReconnect}
+          onReconnect={() => onReconnect(c.id)}
           onDisconnect={async () => {
             await api.call(apiRoutes.portalDisconnect, { params: { id: c.id } });
             onChanged();
