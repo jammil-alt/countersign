@@ -308,7 +308,7 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
     expect(kinds).not.toContain("terms_mismatch");
   });
 
-  it("prices a test run's invoice with no purchase yet; a live run needs its purchase", async () => {
+  it("prices a test run's invoice with no purchase yet; a live run checks nothing until it has one", async () => {
     const doc = await matchedInvoice(
       A,
       [{ description: BB, qty: "10", uom: "SHT", unitPrice: "61.00" }],
@@ -319,9 +319,19 @@ describe.skipIf(!online)("vendor contracts (database)", () => {
       settings: priceSettingsFrom({}),
     });
     expect(dry.alerts.find((a) => a.kind === "above_contract")?.dollarImpact).toBe("10.0000");
-    await expect(
-      checkPrices(db, pricing(A), { documentId: doc.documentId, settings: priceSettingsFrom({}) }),
-    ).rejects.toThrow(/isn't linked to a purchase/);
+    expect(
+      await checkPrices(db, pricing(A), {
+        documentId: doc.documentId,
+        settings: priceSettingsFrom({}),
+      }),
+    ).toEqual({
+      documentId: doc.documentId,
+      checked: 0,
+      raised: 0,
+      deduped: 0,
+      alerts: [],
+      sources: [],
+    });
   });
 
   // Owner, 2026-11-15: a tolerance per item, set by the client; every variance noted.

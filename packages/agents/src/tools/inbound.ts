@@ -60,7 +60,13 @@ export const inboundGet = defineInternalTool({
   async run(_input, ctx) {
     if (!ctx.inbound) throw new Error("messages are not available here");
     const message = await ctx.inbound.get(ctx.tenantId, { runId: ctx.runId, agentId: ctx.agentId });
-    if (!message) throw new Error("this run wasn't started by a message");
+    if (!message) {
+      throw new Error(
+        ctx.mode === "test"
+          ? "this test run has no message: start it with the message's words or files"
+          : "this run wasn't started by a message",
+      );
+    }
     return { ...message, from: { ...message.from, firstName: firstNameOf(message.from.name) } };
   },
 });

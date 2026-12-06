@@ -371,10 +371,11 @@ export interface DirectoryPort {
    * Vendors on the client's recent transactions that the directory doesn't have (no organization
    * linked to the vendor or of its name) and that were never suggested before (waiting, accepted
    * or declined), newest first, with the transactions as sources. Absent: no upkeep here.
+   * `maxOpen`: none while that many vendor suggestions wait, and only enough to reach it.
    */
   unlistedVendors?(
     tenantId: string,
-    input: { sinceDays: number; limit: number; now: Date },
+    input: { sinceDays: number; limit: number; now: Date; maxOpen?: number },
   ): Promise<{ vendorId: string; name: string; sources: string[] }[]>;
 }
 

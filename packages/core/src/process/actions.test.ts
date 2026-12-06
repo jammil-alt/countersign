@@ -234,6 +234,22 @@ describe("actionToolInput", () => {
       to: "+15035550100",
       text: "Hi",
     });
+    // The tools' own name for the words, `text`, is read as `body`; both given, it isn't.
+    expect(
+      actionToolInput("send_email", "gmail.send", { to: "a@b.co", subject: "Hi", text: "Hello" }),
+    ).toEqual({ to: "a@b.co", subject: "Hi", text: "Hello" });
+    expect(actionToolInput("send_text", "sms.send", { to: "+15035550100", text: "Hi" })).toEqual({
+      to: "+15035550100",
+      text: "Hi",
+    });
+    expect(() =>
+      actionToolInput("send_email", "gmail.send", {
+        to: "a@b.co",
+        subject: "Hi",
+        body: "Hello",
+        text: "Hello",
+      }),
+    ).toThrow(ActionInputError);
     const vendor = {
       name: "Acme",
       email: "ap@acme.co",

@@ -806,7 +806,11 @@ describe("a v5 End delivers the workflow's outputs", () => {
       outputs: ["o_done"],
     };
     const { result } = await run(h, wf([failed], [DONE]));
-    expect(result).toMatchObject({ status: "failed", reason: "stop", nodeId: "s_end" });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: `stopped at "Give up"`,
+      nodeId: "s_end",
+    });
   });
 });
 

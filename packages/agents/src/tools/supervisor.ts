@@ -288,6 +288,13 @@ function kindForConnection(c: HealthConnection): FindingKind {
 /** How far back the upkeep looks, and the most it suggests a day. */
 export const DIRECTORY_UPKEEP_DAYS = 30;
 export const DIRECTORY_UPKEEP_MAX = 5;
+/**
+ * The most vendor suggestions left waiting at once: none are added while that many are open.
+ */
+// DECISION (staging, 2026-12-06: 59 open "Add … to the directory" items, up to 5 a day per client
+// that nobody answered): the upkeep waits for the client to answer what it already asked, so an
+// unattended client's inbox holds one day's worth, not a month's.
+export const DIRECTORY_UPKEEP_MAX_OPEN = 5;
 
 // DECISION: deterministic (no model): a vendor on a transaction of the last 30 days with no
 // organization linked to it or of its name, never suggested before (a declined one isn't asked
@@ -300,6 +307,7 @@ async function directoryUpkeep(ctx: SupervisorScope, at: Date): Promise<number> 
     sinceDays: DIRECTORY_UPKEEP_DAYS,
     limit: DIRECTORY_UPKEEP_MAX,
     now: at,
+    maxOpen: DIRECTORY_UPKEEP_MAX_OPEN,
   });
   let made = 0;
   for (const v of unlisted) {

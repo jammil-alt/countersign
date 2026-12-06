@@ -10,6 +10,8 @@ import { dbInboundPort, withTestMessage } from "./inbound-port";
 const h = await createHarness();
 const TEST_RUN = "0192f7a0-0000-7000-8000-00000000e001";
 const LIVE_RUN = "0192f7a0-0000-7000-8000-00000000e002";
+const FILES_TEST_RUN = "0192f7a0-0000-7000-8000-00000000e003";
+const FILES_LIVE_RUN = "0192f7a0-0000-7000-8000-00000000e004";
 
 describe.skipIf(!h)("the message a test run's payload carries", () => {
   const H = h as Harness;
@@ -50,9 +52,12 @@ describe.skipIf(!h)("the message a test run's payload carries", () => {
       workflowSlug: "main",
       trigger,
     };
+    const files = { type: "manual", payload: { channel: "email", documents: [doc] } };
     await H.t.db.insert(run).values([
       { ...base, id: TEST_RUN, mode: "test" },
       { ...base, id: LIVE_RUN, mode: "live" },
+      { ...base, id: FILES_TEST_RUN, mode: "test", trigger: files },
+      { ...base, id: FILES_LIVE_RUN, mode: "live", trigger: files },
     ]);
   });
   afterAll(() => H.close());
@@ -75,6 +80,20 @@ describe.skipIf(!h)("the message a test run's payload carries", () => {
     expect(await port.get(H.A.tenantId, { runId: LIVE_RUN, agentId })).toBeNull();
     expect(await port.get(H.A.tenantId, { runId: TEST_RUN, agentId: H.A.tenantId })).toBeNull();
     expect(await port.get(H.B.tenantId, { runId: TEST_RUN, agentId })).toBeNull();
+  });
+
+  it("reads a test run's files alone as a message with no words; a live run's never", async () => {
+    const port = dbInboundPort(H.db);
+    expect(await port.get(H.A.tenantId, { runId: FILES_TEST_RUN, agentId })).toEqual({
+      channel: "email",
+      from: { contactId: null, userId: null, name: null },
+      subject: null,
+      text: "",
+      receivedAt: null,
+      documents: [doc],
+      sources: [doc],
+    });
+    expect(await port.get(H.A.tenantId, { runId: FILES_LIVE_RUN, agentId })).toBeNull();
   });
 
   it("copies a kept email's words into a case's payload, in its own client only", async () => {

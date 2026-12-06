@@ -121,21 +121,40 @@ export function isAccountingAction(action: WriteAction): boolean {
 // ── Inputs (provider-neutral) ────────────────────────────────────────────────────────────────
 
 /** An email to one contact. `cc` is accepted for the shape but no email tool sends it yet. */
-export const SendEmailInput = z.strictObject({
-  to: z.string().trim().min(1).max(320),
-  cc: z.array(z.string().trim().min(1).max(320)).max(10).optional(),
-  subject: z.string().trim().min(1).max(200),
-  /** Plain text. */
-  body: z.string().trim().min(1).max(20_000),
-  attachments: OutboundAttachments.optional(),
-});
+/**
+ * `text` read as `body` when there is no `body`: the email and text tools call it `text`, and
+ * steps were built with it (staging, 2026-12-05: "Send email: Unrecognized key: \"text\"").
+ */
+// DECISION: an alias, not a second field: both given, `text` stays unrecognised.
+const textAsBody = (v: unknown) => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+  const o = v as Record<string, unknown>;
+  if (o.body !== undefined || o.text === undefined) return v;
+  const { text, ...rest } = o;
+  return { ...rest, body: text };
+};
+
+export const SendEmailInput = z.preprocess(
+  textAsBody,
+  z.strictObject({
+    to: z.string().trim().min(1).max(320),
+    cc: z.array(z.string().trim().min(1).max(320)).max(10).optional(),
+    subject: z.string().trim().min(1).max(200),
+    /** Plain text. */
+    body: z.string().trim().min(1).max(20_000),
+    attachments: OutboundAttachments.optional(),
+  }),
+);
 export type SendEmailInput = z.infer<typeof SendEmailInput>;
 
-export const SendTextInput = z.strictObject({
-  /** E.164. */
-  to: z.string().trim().min(1).max(20),
-  body: z.string().trim().min(1).max(1600),
-});
+export const SendTextInput = z.preprocess(
+  textAsBody,
+  z.strictObject({
+    /** E.164. */
+    to: z.string().trim().min(1).max(20),
+    body: z.string().trim().min(1).max(1600),
+  }),
+);
 export type SendTextInput = z.infer<typeof SendTextInput>;
 
 export const BillLineInput = z.strictObject({
