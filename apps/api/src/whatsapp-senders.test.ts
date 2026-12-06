@@ -137,6 +137,22 @@ describe.skipIf(!h)("the WhatsApp sender", () => {
     expect((await setup()).whatsapp).toBe(true);
   });
 
+  it("doesn't overrule an operator who turned WhatsApp off on a working sender", async () => {
+    const n = await setup();
+    const off = await H.call(OPERATOR, "PUT", `${ops}/numbers/${n.sid}/whatsapp`, {
+      enabled: false,
+    });
+    expect(off.status, JSON.stringify(off.json)).toBe(200);
+    await check();
+    const at = new Date(Date.UTC(2026, 11, 6, 14, A2P_CRON_MINUTE));
+    await a2pCronTick(H.t.db, { env: H.env, fetch: twilio.fetch }, at);
+    expect((await setup()).whatsapp).toBe(false);
+    const on = await H.call(OPERATOR, "PUT", `${ops}/numbers/${n.sid}/whatsapp`, {
+      enabled: true,
+    });
+    expect(on.status, JSON.stringify(on.json)).toBe(200);
+  });
+
   it("turns it off when the sender is gone, and the hourly pass does it too", async () => {
     twilio.removeWhatsAppSender(sender);
     const at = new Date(Date.UTC(2026, 11, 6, 15, A2P_CRON_MINUTE));

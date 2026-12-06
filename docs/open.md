@@ -20,6 +20,11 @@ Now:
   so setting up a client's email (a domain and its own sending key) is refused (Sentry
   MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as
   `RESEND_API_KEY`, and redeploy; production needs the same kind of key.
+- [ ] **Twelve Thirty-Four's WhatsApp sender, and the Senders API checked live** [owner, check].
+  Register its Twilio number by console Self Sign-up (`docs/operations.md`, "WhatsApp sender for
+  a client"), press Check WhatsApp, and confirm against the real subaccount what
+  `twilio/NOTES.md` "WhatsApp senders (Senders API v2)" marks UNCHECKED: the list's key, that
+  console sign-ups are listed, the words for a rejected display name (§1.262, built against a fake).
 - [ ] **Why production's second step fails to set up** [check]. Since 2026-11-26 every try at
   `POST /api/auth/second-factor/setup` on app.mezonas.com answered 502 `code_service_failed`
   (Sentry MEZONAS-WEB-B). Production's build (`269a3b70`) hides the cause; `main` reports Twilio's

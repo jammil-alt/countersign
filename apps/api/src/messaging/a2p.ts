@@ -965,13 +965,13 @@ export async function rollupFees(tx: Tx, tenantId: string, now: Date): Promise<v
   await rollupPlatformDaily(tx, { tenantId, day: utcDay(now) });
 }
 
-/** The hourly pass: every client whose registration Twilio has, one withTenant each. */
 /** Whether the hourly pass has anything to follow for this client: texting, calling or WhatsApp. */
 const followed = (config: TwilioConfig): boolean =>
   FOLLOWED.includes(registrationOf(config).stage) ||
   Boolean(config.calling) ||
   config.numbers.length > 0;
 
+/** The hourly pass: every client whose registration Twilio has, one withTenant each. */
 export async function a2pCronTick(
   db: Db,
   deps: { env: Bindings; fetch: FetchLike; events?: EventTypeRegistry },

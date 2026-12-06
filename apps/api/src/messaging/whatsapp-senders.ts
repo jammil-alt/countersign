@@ -151,9 +151,12 @@ export async function followWhatsAppSenders(
     const next = stateFrom(n.whatsappSender, found, at);
     if (!next) return n;
     const online = found ? isSenderOnline(found.status) : false;
-    // On when Twilio says online; off when one that was online isn't (or is gone). A sender
-    // never online (still being set up) leaves the switch as it is.
-    const whatsapp = online ? true : next.wasOnline ? false : n.whatsapp;
+    const wasOnlineLastTime = n.whatsappSender ? isSenderOnline(n.whatsappSender.status) : false;
+    // DECISION: the switch follows Twilio's changes only: on when the sender comes online, off when
+    // it stops being online (or is gone). Between changes it is left as it is, so an operator who
+    // turned WhatsApp off on a working sender isn't overruled by the next hourly pass.
+    const whatsapp =
+      online && !wasOnlineLastTime ? true : !online && wasOnlineLastTime ? false : n.whatsapp;
     const state = toldState(next, online);
     if (state && state !== next.notified) {
       next.notified = state;
