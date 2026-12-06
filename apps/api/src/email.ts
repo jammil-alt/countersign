@@ -20,6 +20,7 @@ import { backOfficeLocals } from "./backoffice/outbound-email";
 import type { Bindings } from "./env";
 import { wakeForm } from "./forms/service";
 import { type AppDeps, defaultDeps, type Services } from "./http";
+import { forwardingDomainFor } from "./mail-route";
 import { reportHandled } from "./observability/report";
 import { forwardingAddress, receiveReachOutReply, wakeAll } from "./reach/replies";
 import { extractInBackground } from "./routes/documents";
@@ -48,7 +49,7 @@ export async function handleEmail(
   waitUntil: (p: Promise<unknown>) => void,
   deps: AppDeps = defaultDeps,
 ): Promise<ForwardingOutcome | null> {
-  const domain = env.EMAIL_FORWARDING_DOMAIN?.trim();
+  const domain = forwardingDomainFor(message.to, env);
   if (!domain) {
     console.warn("email received but EMAIL_FORWARDING_DOMAIN is not set; dropped");
     return null;

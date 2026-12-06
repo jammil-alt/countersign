@@ -15,8 +15,13 @@ export interface InboundEmail {
 // DECISION: mail that names no identity, is too large or fails authentication is dropped without a
 // bounce (as apps/api's forwarding does): a bounce would tell a guesser which addresses exist.
 export async function handleEmail(message: InboundEmail, env: CodesEnv): Promise<string> {
-  const domain = env.AGENT_EMAIL_DOMAIN?.trim();
-  const identityId = domain ? identityFromAddress(message.to, domain) : null;
+  // Owner, 2026-12-06: an address on the old domain (given out before the move) still counts.
+  const identityId =
+    [env.AGENT_EMAIL_DOMAIN, env.AGENT_EMAIL_DOMAIN_OLD]
+      .map((d) => d?.trim())
+      .filter((d): d is string => !!d)
+      .map((d) => identityFromAddress(message.to, d))
+      .find((id) => id !== null) ?? null;
   if (!identityId) {
     logEvent("email.dropped", { reason: "unknown_address" });
     return "unknown_address";

@@ -181,6 +181,12 @@ export interface Vars {
   /** e.g. `in.mezonas.com`: Cloudflare Email Routing sends it to `email()`. Unset: forwarding is off. */
   EMAIL_FORWARDING_DOMAIN?: string;
   /**
+   * Owner, 2026-12-06: a domain this environment used before (staging's `in.staging.mezonas.com`).
+   * Mail still routed here for it is read on that domain, so addresses already given out keep
+   * working; everything new is built on EMAIL_FORWARDING_DOMAIN.
+   */
+  EMAIL_FORWARDING_DOMAIN_OLD?: string;
+  /**
    * §1.124.4: the back office's own addresses on EMAIL_FORWARDING_DOMAIN, comma separated local
    * parts (default `support,hello`): `support@` for clients (issues), `hello@` for leads (deals).
    */
@@ -191,6 +197,8 @@ export interface Vars {
    * to it reaching `email()` is handed to the code service (`CODES.receiveEmail`). Unset: none is.
    */
   AGENT_EMAIL_DOMAIN?: string;
+  /** Owner, 2026-12-06: the code service's earlier mail domain, still handed on (as above). */
+  AGENT_EMAIL_DOMAIN_OLD?: string;
   /** `sandbox` (default) or `production`: which QuickBooks the qbo connector talks to. */
   QBO_ENV?: string;
   /** v0.12 bankfeed: `sandbox` (default) or `production`: which Plaid the bank feed talks to. */

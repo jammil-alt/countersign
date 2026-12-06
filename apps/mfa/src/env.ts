@@ -14,6 +14,8 @@ export interface Vars {
   ENVIRONMENT?: string;
   /** Agent addresses are `agent-<identity id>@AGENT_EMAIL_DOMAIN`. */
   AGENT_EMAIL_DOMAIN?: string;
+  /** Owner, 2026-12-06: an earlier agent mail domain, still read for addresses already given out. */
+  AGENT_EMAIL_DOMAIN_OLD?: string;
   /** The public origin Twilio calls (e.g. https://codes.mezonas.com). */
   MFA_ORIGIN?: string;
   /** Code requests per identity per UTC day (default 20). */

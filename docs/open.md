@@ -245,11 +245,6 @@ Next:
     with Cloudflare Images bound as `IMAGES` in `apps/api/wrangler.jsonc` (staging and
     production), refused until then: turn Images on for the account, then bind it [owner, then
     code].
-  - [ ] Staging's own mail domain, `mezonas-staging.com` (owner buying it, 2026-11-30): once its
-    Email Routing catch-all sends to `mezonas-staging`, switch staging's `EMAIL_FORWARDING_DOMAIN`
-    and `AGENT_EMAIL_DOMAIN` (and `apps/mfa`'s) to `in.` and `agents.` on it, so no staging
-    address needs its own rule (`docs/operations.md`, "A Sandbox agent's address on staging")
-    [owner, then code].
 - [ ] **Agent setup** (`docs/agent-setup-plan.md` §12.1, `docs/plan.md` §1.250): AS1–AS8 merged
   2026-11-30 (#751, #753, #755, #757, #761, #762, #763, #765, #766, #768, #770). What's left:
   - [ ] An invited colleague (AS7) joins as a client user who signs (a reader can't answer an

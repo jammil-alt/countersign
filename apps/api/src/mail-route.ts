@@ -19,10 +19,30 @@ function domainOf(address: string): string {
         .toLowerCase();
 }
 
-/** Mail for the code service, when the recipient is on AGENT_EMAIL_DOMAIN. */
-export function isAgentMail(to: string, env: Pick<Bindings, "AGENT_EMAIL_DOMAIN">): boolean {
-  const agents = env.AGENT_EMAIL_DOMAIN?.trim().toLowerCase();
-  return !!agents && domainOf(to) === agents;
+/** Mail for the code service, when the recipient is on AGENT_EMAIL_DOMAIN (or its old one). */
+export function isAgentMail(
+  to: string,
+  env: Pick<Bindings, "AGENT_EMAIL_DOMAIN" | "AGENT_EMAIL_DOMAIN_OLD">,
+): boolean {
+  const d = domainOf(to);
+  return [env.AGENT_EMAIL_DOMAIN, env.AGENT_EMAIL_DOMAIN_OLD].some(
+    (agents) => !!agents?.trim() && d === agents.trim().toLowerCase(),
+  );
+}
+
+/**
+ * The forwarding domain to read `to` on: the old one when the mail is addressed to it (owner,
+ * 2026-12-06), so an address given out before the move is checked as it was made; else the current.
+ */
+// DECISION: the whole message is read on the domain it was sent to, so every check (the stored
+// forwarding address, an agent's computed address, a reply tag) compares like with like.
+export function forwardingDomainFor(
+  to: string,
+  env: Pick<Bindings, "EMAIL_FORWARDING_DOMAIN" | "EMAIL_FORWARDING_DOMAIN_OLD">,
+): string | undefined {
+  const old = env.EMAIL_FORWARDING_DOMAIN_OLD?.trim();
+  if (old && domainOf(to) === old.toLowerCase()) return old;
+  return env.EMAIL_FORWARDING_DOMAIN?.trim();
 }
 
 // DECISION: mail for the agent domain is never read as forwarding, even when the code service isn't
