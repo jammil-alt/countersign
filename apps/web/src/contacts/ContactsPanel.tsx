@@ -1,6 +1,7 @@
-// A client's contacts and their consent (plan §1.22): the whole panel on the back office's
-// messaging page; in the portal, a person's consent and reach preferences in their detail on
-// Contacts (`ContactConsent`; the client admin edits them). The same rules on both: numbers in international form,
+// A client's contacts and their consent (plan §1.22): a person's consent and reach preferences in
+// their detail on the portal's Contacts (`ContactConsent`; the client admin edits them) and under
+// Manage on a person in the back office's Directory (it was a list of its own on Messaging until
+// staging, 2026-12-06: too many people for one page). The same rules on both: numbers in international form,
 // consent per channel with how it was given, an opt-out that stops every channel. A STOP text is
 // lifted only by the contact texting START, so its opt-out has no "lift" button here. Reach out
 // (plan §1.25) adds email, preferred channels in order, the contact's own timezone and quiet hours,
@@ -9,12 +10,10 @@
 // wrote, call transcripts and email text are untrusted data: shown as text, never translated.
 import {
   CONSENT_SOURCE_MAX,
-  CONTACT_NAME_MAX,
   CONTACT_NOTES_MAX,
   type ConsentChannel,
   type Contact,
   type ContactConsentChangeInput,
-  type ContactCreateInput,
   type ContactPatchInput,
   LOCALE_NAMES,
   LOCALES,
@@ -31,15 +30,7 @@ import { errorText as apiErrorText } from "../i18n/errors";
 import { type I18n, useI18n } from "../i18n/i18n";
 import { Field, Select, TextInput } from "../ui/forms";
 import { PhoneInput, phoneForApi, phoneForField } from "../ui/PhoneInput";
-import {
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  ErrorNotice,
-  Loading,
-  SectionLabel,
-} from "../ui/primitives";
+import { Badge, Button, ErrorNotice, Loading, SectionLabel } from "../ui/primitives";
 // P-7
 import { TranslatedText } from "../ui/translated";
 
@@ -92,22 +83,11 @@ function languageName(code: string, i18n: I18n): string {
   }
 }
 
-/**
- * The routes for one surface, so the rest of the panel doesn't care which it is on. `withList`
- * false: the writes only (one person's detail needs no list).
- */
-function useContactsApi(surface: ContactsSurface, withList = true) {
+/** The writes for one surface, so the rest of the panel doesn't care which it is on. */
+function useContactsApi(surface: ContactsSurface) {
   const api = useApiClient();
   const ops = surface.kind === "ops" ? surface.clientId : null;
-  const opsList = useApi(apiRoutes.opsContacts, ops && withList ? { params: { id: ops } } : null);
-  const portalList = useApi(apiRoutes.portalContacts, !ops && withList ? {} : null);
-  const list = ops ? opsList : portalList;
   return {
-    list,
-    create: (body: ContactCreateInput) =>
-      ops
-        ? api.call(apiRoutes.opsCreateContact, { params: { id: ops }, body })
-        : api.call(apiRoutes.portalCreateContact, { body }),
     consent: (id: string, body: ContactConsentChangeInput) =>
       ops
         ? api.call(apiRoutes.opsContactConsent, { params: { id: ops, contactId: id }, body })
@@ -120,43 +100,7 @@ function useContactsApi(surface: ContactsSurface, withList = true) {
   };
 }
 
-export function ContactsPanel({ surface }: { surface: ContactsSurface }) {
-  const { t } = useI18n();
-  const c = useContactsApi(surface);
-  const { data, error, loading, reload } = c.list;
-  const [open, setOpen] = useState<string | null>(null);
-
-  return (
-    <section data-testid="contacts-panel">
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="order-2 xl:order-1">
-          <SectionLabel>{t("contacts.title")}</SectionLabel>
-          {loading && !data ? <Loading /> : null}
-          {error ? <ErrorNotice error={error} onRetry={reload} /> : null}
-          {data && data.items.length === 0 ? <EmptyState>{t("contacts.empty")}</EmptyState> : null}
-          <ul data-testid="contacts-list" className="flex flex-col gap-3">
-            {data?.items.map((contact) => (
-              <li key={contact.id}>
-                <ContactCard
-                  contact={contact}
-                  api={c}
-                  open={open === contact.id}
-                  onToggle={() => setOpen(open === contact.id ? null : contact.id)}
-                  onChanged={reload}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="order-1 xl:order-2">
-          <AddContact api={c} onAdded={reload} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function ConsentPills({ contact }: { contact: Contact }) {
+export function ConsentPills({ contact }: { contact: Contact }) {
   const { t } = useI18n();
   if (contact.optedOut) {
     return (
@@ -200,6 +144,33 @@ function ConsentPills({ contact }: { contact: Contact }) {
           {pill("email", contact.canEmail)}
         </Badge>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * What a person agreed to, short, for a row in the back office's Directory: each channel they
+ * have an address for, named and tinted when agreed; or that they opted out.
+ */
+export function ReachTags({ contact }: { contact: Contact }) {
+  const { t } = useI18n();
+  if (contact.optedOut) return <Badge>{t("contacts.optedOut")}</Badge>;
+  const tags: [ReachChannel, boolean][] = [];
+  if (contact.phone) tags.push(["sms", !!contact.canMessage.sms]);
+  if (contact.whatsapp) tags.push(["whatsapp", !!contact.canMessage.whatsapp]);
+  if (contact.phone) tags.push(["voice", !!contact.canCall]);
+  if (contact.email) tags.push(["email", !!contact.canEmail]);
+  return (
+    <>
+      {tags.map(([ch, agreed]) => (
+        <Badge
+          key={ch}
+          tone={agreed ? "positive" : "neutral"}
+          testId={`contact-${contact.id}-tag-${ch}`}
+        >
+          {agreed ? `✓ ${t(CHANNEL_KEY[ch])}` : t(CHANNEL_KEY[ch])}
+        </Badge>
+      ))}
     </>
   );
 }
@@ -388,71 +359,6 @@ function ContactDetails({
         {saved ? <span className="text-sm text-ink-muted">{t("contacts.saved")}</span> : null}
       </div>
     </form>
-  );
-}
-
-function ContactCard({
-  contact,
-  api,
-  open,
-  onToggle,
-  onChanged,
-}: {
-  contact: Contact;
-  api: ReturnType<typeof useContactsApi>;
-  open: boolean;
-  onToggle: () => void;
-  onChanged: () => void;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  return (
-    <Card compact testId={`contact-${contact.id}`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-medium text-ink">{contact.name}</div>
-          <div className="mt-0.5 text-sm text-ink-muted figures">
-            {[
-              contact.phone ? phoneForField(contact.phone) : null,
-              contact.whatsapp && contact.whatsapp !== contact.phone
-                ? `WhatsApp ${phoneForField(contact.whatsapp)}`
-                : null,
-              contact.email,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-            {contact.language ? ` · ${languageName(contact.language, i18n)}` : ""}
-          </div>
-          {contact.roles?.length ? (
-            <div className="mt-1 flex flex-wrap gap-1">
-              {contact.roles.map((r) => (
-                <Badge key={r} testId={`contact-${contact.id}-role-${r}`}>
-                  {r}
-                </Badge>
-              ))}
-            </div>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ConsentPills contact={contact} />
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={onToggle}
-            data-testid={`contact-${contact.id}-open`}
-          >
-            {open ? t("contacts.close") : t("contacts.manage")}
-          </Button>
-        </div>
-      </div>
-      {open ? (
-        <div className="mt-4 flex flex-col gap-4 border-t border-line pt-4">
-          <ContactDetails contact={contact} api={api} onChanged={onChanged} />
-          <ConsentForm contact={contact} api={api} onChanged={onChanged} />
-          <ContactMessages api={api} contactId={contact.id} />
-        </div>
-      ) : null}
-    </Card>
   );
 }
 
@@ -673,26 +579,34 @@ function ReachSummary({ contact }: { contact: Contact }) {
 }
 
 /**
- * The portal's Contacts detail: a person's consent per channel and how they like to be reached.
- * The client admin records or withdraws consent and edits the preferences; others read them.
+ * A person's consent per channel and how they like to be reached: in their detail on the portal's
+ * Contacts (the client admin records or withdraws consent and edits the preferences; others read
+ * them), and under Manage on a person in the back office's Directory, with their recent messages.
  */
 export function ContactConsent({
   contact,
   canEdit,
   onChanged,
+  surface = { kind: "portal" },
+  pills = true,
 }: {
   contact: Contact;
   canEdit: boolean;
   onChanged: () => void;
+  surface?: ContactsSurface;
+  /** False where the row above already shows them (the back office's Directory). */
+  pills?: boolean;
 }) {
   const { t } = useI18n();
-  const api = useContactsApi({ kind: "portal" }, false);
+  const api = useContactsApi(surface);
   const [open, setOpen] = useState<"consent" | "reach" | null>(null);
   return (
     <div className="flex flex-col gap-3" data-testid={`contact-${contact.id}-consent`}>
-      <div className="flex flex-wrap gap-1.5">
-        <ConsentPills contact={contact} />
-      </div>
+      {pills ? (
+        <div className="flex flex-wrap gap-1.5">
+          <ConsentPills contact={contact} />
+        </div>
+      ) : null}
       <BusinessLine contact={contact} />
       <ReachSummary contact={contact} />
       {canEdit ? (
@@ -727,6 +641,13 @@ export function ContactConsent({
             </div>
           ) : null}
         </>
+      ) : null}
+      {/* The portal shows a person's messages in its own block; the back office here. */}
+      {api.ops ? (
+        <div className="border-t border-line pt-3">
+          <SectionLabel>{t("peoplePage.recent")}</SectionLabel>
+          <ContactMessages api={api} contactId={contact.id} />
+        </div>
       ) : null}
     </div>
   );
@@ -780,123 +701,5 @@ function ContactMessages({
         );
       })}
     </ol>
-  );
-}
-
-function AddContact({
-  api,
-  onAdded,
-}: {
-  api: ReturnType<typeof useContactsApi>;
-  onAdded: () => void;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [email, setEmail] = useState("");
-  const [agreed, setAgreed] = useState(false);
-  const [source, setSource] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const ready =
-    name.trim() && (phone.trim() || whatsapp.trim() || email.trim()) && (!agreed || source.trim());
-
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setError(null);
-    const channels: ConsentChannel[] = [
-      ...(phone.trim() ? (["sms"] as const) : []),
-      ...(whatsapp.trim() ? (["whatsapp"] as const) : []),
-      ...(email.trim() ? (["email"] as const) : []),
-    ];
-    try {
-      await api.create({
-        name: name.trim(),
-        ...(phone.trim() ? { phone: phoneForApi(phone) } : {}),
-        ...(whatsapp.trim() ? { whatsapp: phoneForApi(whatsapp) } : {}),
-        ...(email.trim() ? { email: email.trim() } : {}),
-        ...(agreed ? { consent: { channels, source: source.trim() } } : {}),
-      });
-      setName("");
-      setPhone("");
-      setWhatsapp("");
-      setEmail("");
-      setAgreed(false);
-      setSource("");
-      onAdded();
-    } catch (err) {
-      setError(problemText(err, "contacts.problem.notAdded", i18n));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Card testId="contact-add">
-      <SectionLabel>{t("contacts.add")}</SectionLabel>
-      <form className="flex flex-col gap-4" onSubmit={(e) => void add(e)}>
-        <Field label={t("contacts.name")}>
-          <TextInput
-            value={name}
-            maxLength={CONTACT_NAME_MAX}
-            onChange={(e) => setName(e.target.value)}
-            data-testid="contact-add-name"
-          />
-        </Field>
-        <Field label={t("contacts.phone")} hint={t("contacts.phoneHint")}>
-          <PhoneInput value={phone} onChange={setPhone} data-testid="contact-add-phone" />
-        </Field>
-        <Field label={t("contacts.whatsapp")} hint={t("contacts.whatsappHint")}>
-          <PhoneInput value={whatsapp} onChange={setWhatsapp} data-testid="contact-add-whatsapp" />
-        </Field>
-        <Field label={t("contacts.email")}>
-          <TextInput
-            value={email}
-            type="email"
-            onChange={(e) => setEmail(e.target.value)}
-            data-testid="contact-add-email"
-          />
-        </Field>
-        <label className="flex items-center gap-2 text-sm text-ink">
-          <input
-            type="checkbox"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
-            data-testid="contact-add-agreed"
-          />
-          {t("contacts.agreedToHear")}
-        </label>
-        {agreed ? (
-          <Field label={t("contacts.howAgreed")}>
-            <TextInput
-              value={source}
-              maxLength={CONSENT_SOURCE_MAX}
-              onChange={(e) => setSource(e.target.value)}
-              data-testid="contact-add-source"
-            />
-          </Field>
-        ) : null}
-        {error ? (
-          <p role="alert" className="ds-error text-sm">
-            {error}
-          </p>
-        ) : null}
-        <div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={busy || !ready}
-            data-testid="contact-add-save"
-          >
-            {t("contacts.addContact")}
-          </Button>
-        </div>
-      </form>
-    </Card>
   );
 }

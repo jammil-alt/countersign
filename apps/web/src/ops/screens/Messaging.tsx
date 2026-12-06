@@ -1,21 +1,24 @@
 // `/ops/clients/:clientId/messaging` (plan §1.22): a client's texts and WhatsApp. The operator makes
 // the client's Twilio subaccount, buys and releases its numbers (they cost money, so only here,
 // never by an agent), marks the WhatsApp sender once Twilio has registered it, records and checks
-// A2P 10DLC registration, sets quiet hours, and keeps the client's contacts.
+// A2P 10DLC registration, and sets quiet hours; calls, email and WhatsApp's conversations follow.
+// A list beside the page names each section and where it stands. The client's contacts and their
+// consent moved to the Directory (staging, 2026-12-06: too many people for this page).
 import type {
   A2pStatus,
   AvailableNumber,
   CallingStatus,
+  CallsSetup,
+  EmailSetup,
   MessagingSetup,
   QuietHours,
 } from "@countersign/core";
 import { formatAmount, numberFor } from "@countersign/core";
-import { type FormEvent, useState } from "react";
-import { useParams } from "react-router-dom";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { isApiError } from "../../api/client";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
-import { ContactsPanel } from "../../contacts/ContactsPanel";
 // v0.14 capture
 import { ConversationsPanel } from "../../conversations/ConversationsPanel";
 import { EN } from "../../i18n/i18n";
@@ -29,7 +32,7 @@ import {
   SectionLabel,
   type Tone,
 } from "../../ui/primitives";
-import { ClientFrame } from "../client/ClientFrame";
+import { ClientFrame, clientPagePath } from "../client/ClientFrame";
 // P-8: US texting registration by API
 import { A2pRegistrationPanel } from "./A2pRegistration";
 import { CallsPanel } from "./Calls";
@@ -47,57 +50,104 @@ function message(error: unknown): string {
   return isApiError(error) ? error.message : "That didn't work. Try again.";
 }
 
+/** Where a section of the page is, for the list beside it. */
+type Place = { id: string; label: string; status?: string | undefined };
+
+function count(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/**
+ * The page's sections in order (staging, 2026-12-06: a long page, hard to find your way in), each
+ * with where it stands in a word or two where we know it. Texts and calls first, then email, then
+ * WhatsApp's conversations; the people themselves are in the Directory.
+ */
+function places(
+  setup: MessagingSetup | undefined,
+  calls: CallsSetup | undefined,
+  email: EmailSetup | undefined,
+): { group: string; items: Place[] }[] {
+  const twilio = setup?.twilio ?? null;
+  const connected = twilio?.status === "connected" && !twilio.closedAt;
+  const texts: Place[] = [
+    {
+      id: "twilio",
+      label: "Twilio",
+      status: !setup
+        ? undefined
+        : !setup.available
+          ? "Not available yet"
+          : twilio?.closedAt
+            ? "Closed"
+            : connected
+              ? "Connected"
+              : "Not set up",
+    },
+  ];
+  if (connected) {
+    texts.push(
+      {
+        id: "numbers",
+        label: "Numbers",
+        status: count(twilio.numbers.length, "number", "numbers"),
+      },
+      { id: "a2p", label: "US texting registration", status: A2P[twilio.a2p.status].label },
+    );
+    if (twilio.calling) {
+      texts.push({
+        id: "caller-id",
+        label: "Caller name",
+        status: twilio.calling.profileReady
+          ? CALLING[twilio.calling.cnam.status].label
+          : "Waiting on registration",
+      });
+    }
+  }
+  texts.push(
+    {
+      id: "quiet-hours",
+      label: "Quiet hours",
+      status: setup ? `${setup.quietHours.start} to ${setup.quietHours.end}` : undefined,
+    },
+    {
+      id: "calls",
+      label: "Calls",
+      status: calls ? (calls.enabled ? "On" : "Off") : undefined,
+    },
+  );
+  return [
+    { group: "Texts and calls", items: texts },
+    {
+      group: "Email",
+      items: [
+        {
+          id: "email",
+          label: "Sending",
+          status: email ? (email.connection?.from ?? "Not set up") : undefined,
+        },
+      ],
+    },
+    { group: "WhatsApp", items: [{ id: "conversations", label: "Conversations" }] },
+  ];
+}
+
 export function OpsMessagingScreen() {
   const { clientId = "" } = useParams();
   const setup = useApi(apiRoutes.opsMessaging, { params: { id: clientId } });
+  // The same answers the Calls and Email panels read (the store asks once), for the list's words.
+  const calls = useApi(apiRoutes.opsCalls, { params: { id: clientId } });
+  const email = useApi(apiRoutes.opsEmail, { params: { id: clientId } });
   const [override, setOverride] = useState<MessagingSetup | null>(null);
-  const data = override ?? setup.data?.setup;
-
-  return (
-    <ClientFrame
-      clientId={clientId}
-      intro="Texts and WhatsApp, calls, email, the client's contacts and the conversations we keep."
-    >
-      {setup.loading && !data ? <Loading /> : null}
-      {setup.error ? <ErrorNotice error={setup.error} onRetry={setup.reload} /> : null}
-      {data ? <TwilioSetup clientId={clientId} setup={data} onChange={setOverride} /> : null}
-      <div className="mt-6">
-        <CallsPanel clientId={clientId} />
-      </div>
-      <div className="mt-6">
-        <EmailPanel clientId={clientId} />
-      </div>
-      <div className="mt-8">
-        <ContactsPanel surface={{ kind: "ops", clientId }} />
-      </div>
-      {/* v0.14 capture: WhatsApp conversations and the client's default (docs/plan.md §1.55). */}
-      <div className="mt-8">
-        <CaptureDefault clientId={clientId} />
-        <ConversationsPanel surface={{ kind: "ops", clientId }} />
-      </div>
-    </ClientFrame>
-  );
-}
-
-function TwilioSetup({
-  clientId,
-  setup,
-  onChange,
-}: {
-  clientId: string;
-  setup: MessagingSetup;
-  onChange: (s: MessagingSetup) => void;
-}) {
-  const api = useApiClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const params = { id: clientId };
+  const data = override ?? setup.data?.setup;
+  const directory = clientPagePath(clientId, "directory");
 
   async function act(call: () => Promise<{ setup: MessagingSetup }>) {
     setBusy(true);
     setError(null);
     try {
-      onChange((await call()).setup);
+      setOverride((await call()).setup);
     } catch (e) {
       setError(message(e));
     } finally {
@@ -105,65 +155,196 @@ function TwilioSetup({
     }
   }
 
+  return (
+    <ClientFrame
+      clientId={clientId}
+      intro="How this client's agents reach people: texts, WhatsApp, calls and email."
+    >
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
+        <PageIndex
+          groups={places(data, calls.data?.setup, email.data?.setup)}
+          directory={directory}
+        />
+        <div className="flex min-w-0 flex-col gap-6">
+          {/* The people and what each agreed to are in the Directory (staging, 2026-12-06: a
+              list of every contact here grew past what one page can hold). */}
+          <p className="text-sm text-ink-muted" data-testid="ops-messaging-people">
+            The people agents reach, and what each agreed to, are in the{" "}
+            <Link to={directory} className="text-slate underline">
+              Directory
+            </Link>
+            .
+          </p>
+          {error ? (
+            <div role="alert" className="ds-banner">
+              {error}
+            </div>
+          ) : null}
+          {setup.loading && !data ? <Loading /> : null}
+          {setup.error ? <ErrorNotice error={setup.error} onRetry={setup.reload} /> : null}
+          {data ? <TwilioSetup clientId={clientId} setup={data} busy={busy} act={act} /> : null}
+          {data ? (
+            <Section id="quiet-hours">
+              <QuietHoursPanel clientId={clientId} setup={data} busy={busy} act={act} />
+            </Section>
+          ) : null}
+          <Section id="calls">
+            <CallsPanel clientId={clientId} />
+          </Section>
+          <Section id="email">
+            <EmailPanel clientId={clientId} />
+          </Section>
+          {/* v0.14 capture: WhatsApp conversations and the client's default (docs/plan.md §1.55). */}
+          <Section id="conversations">
+            <CaptureDefault clientId={clientId} />
+            <ConversationsPanel surface={{ kind: "ops", clientId }} />
+          </Section>
+        </div>
+      </div>
+    </ClientFrame>
+  );
+}
+
+/** A section the list beside the page can scroll to. */
+function Section({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <section id={`messaging-${id}`} className="scroll-mt-6">
+      {children}
+    </section>
+  );
+}
+
+/** The list of the page's sections, beside it on a wide screen, with where each stands. */
+function PageIndex({
+  groups,
+  directory,
+}: {
+  groups: { group: string; items: Place[] }[];
+  directory: string;
+}) {
+  return (
+    <nav
+      aria-label="On this page"
+      className="hidden self-start lg:sticky lg:top-6 lg:block"
+      data-testid="ops-messaging-index"
+    >
+      <ul className="flex flex-col gap-5">
+        {groups.map((g) => (
+          <li key={g.group}>
+            <span className="eyebrow text-ink-muted">{g.group}</span>
+            <ul className="mt-1.5 flex flex-col">
+              {g.items.map((p) => (
+                <li key={p.id}>
+                  <a
+                    href={`#messaging-${p.id}`}
+                    onClick={(e) => {
+                      const el = document.getElementById(`messaging-${p.id}`);
+                      if (!el?.scrollIntoView) return;
+                      e.preventDefault();
+                      el.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                    className="-mx-2 block rounded px-2 py-1.5 hover:bg-surface-subtle"
+                    data-testid={`ops-messaging-index-${p.id}`}
+                  >
+                    <span className="block text-sm text-ink">{p.label}</span>
+                    {p.status ? (
+                      <span className="block text-xs text-ink-muted">{p.status}</span>
+                    ) : null}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+        <li>
+          <span className="eyebrow text-ink-muted">People</span>
+          <Link
+            to={directory}
+            className="-mx-2 mt-1.5 block rounded px-2 py-1.5 text-sm text-ink hover:bg-surface-subtle"
+            data-testid="ops-messaging-index-directory"
+          >
+            Directory
+            <span className="block text-xs text-ink-muted">Contacts and their consent</span>
+          </Link>
+        </li>
+      </ul>
+    </nav>
+  );
+}
+
+function TwilioSetup({
+  clientId,
+  setup,
+  busy,
+  act,
+}: {
+  clientId: string;
+  setup: MessagingSetup;
+  busy: boolean;
+  act: Act;
+}) {
+  const api = useApiClient();
+  const params = { id: clientId };
   const twilio = setup.twilio;
   return (
-    <div className="flex flex-col gap-6" data-testid="ops-messaging-setup">
-      {error ? (
-        <div role="alert" className="ds-banner">
-          {error}
-        </div>
-      ) : null}
-      <Card>
-        <SectionLabel>Twilio</SectionLabel>
-        {!setup.available ? (
-          <p className="text-ink-muted" data-testid="ops-twilio-unavailable">
-            Texts and WhatsApp aren't set up for Mezonas yet. An engineer adds our Twilio key; then
-            you can set up this client's numbers here.
-          </p>
-        ) : twilio?.closedAt || twilio?.closeError ? (
-          // §1.160: a retired client's Twilio is given up hourly: numbers released, closed for good.
-          <p className="text-ink-muted" data-testid="ops-twilio-closed">
-            {twilio.closedAt
-              ? `The client is retired. We released its numbers and closed its subaccount on ${EN.fmt.date(twilio.closedAt)}. It can't be reopened.`
-              : `The client is retired. We're releasing its numbers and closing its subaccount; Twilio refused the last try (${twilio.closeError}), so we try again every hour.`}
-          </p>
-        ) : twilio === null || twilio.status !== "connected" ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-ink-muted">
-              {twilio
-                ? "The client's subaccount is disconnected. Reconnect it to send again."
-                : "No subaccount yet. We make one under Mezonas' account, just for this client."}
+    <>
+      <Section id="twilio">
+        <Card testId="ops-messaging-setup">
+          <SectionLabel>Twilio</SectionLabel>
+          {!setup.available ? (
+            <p className="text-ink-muted" data-testid="ops-twilio-unavailable">
+              Texts and WhatsApp aren't set up for Mezonas yet. An engineer adds our Twilio key;
+              then you can set up this client's numbers here.
             </p>
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => void act(() => api.call(apiRoutes.opsTwilioProvision, { params }))}
-              data-testid="ops-twilio-provision"
-            >
-              {twilio ? "Reconnect the subaccount" : "Set up the subaccount"}
-            </Button>
-          </div>
-        ) : (
-          <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-[180px_minmax(0,1fr)]">
-            <dt className="text-ink-muted">Subaccount</dt>
-            <dd className="reference" data-testid="ops-twilio-subaccount">
-              {twilio.subaccountSid}
-            </dd>
-            <dt className="text-ink-muted">Inbound messages go to</dt>
-            <dd className="reference break-all">{setup.webhooks.messages}</dd>
-          </dl>
-        )}
-      </Card>
-
+          ) : twilio?.closedAt || twilio?.closeError ? (
+            // §1.160: a retired client's Twilio is given up hourly: numbers released, closed for good.
+            <p className="text-ink-muted" data-testid="ops-twilio-closed">
+              {twilio.closedAt
+                ? `The client is retired. We released its numbers and closed its subaccount on ${EN.fmt.date(twilio.closedAt)}. It can't be reopened.`
+                : `The client is retired. We're releasing its numbers and closing its subaccount; Twilio refused the last try (${twilio.closeError}), so we try again every hour.`}
+            </p>
+          ) : twilio === null || twilio.status !== "connected" ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-ink-muted">
+                {twilio
+                  ? "The client's subaccount is disconnected. Reconnect it to send again."
+                  : "No subaccount yet. We make one under Mezonas' account, just for this client."}
+              </p>
+              <Button
+                variant="primary"
+                disabled={busy}
+                onClick={() => void act(() => api.call(apiRoutes.opsTwilioProvision, { params }))}
+                data-testid="ops-twilio-provision"
+              >
+                {twilio ? "Reconnect the subaccount" : "Set up the subaccount"}
+              </Button>
+            </div>
+          ) : (
+            <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-[180px_minmax(0,1fr)]">
+              <dt className="text-ink-muted">Subaccount</dt>
+              <dd className="reference" data-testid="ops-twilio-subaccount">
+                {twilio.subaccountSid}
+              </dd>
+              <dt className="text-ink-muted">Inbound messages go to</dt>
+              <dd className="reference break-all">{setup.webhooks.messages}</dd>
+            </dl>
+          )}
+        </Card>
+      </Section>
       {twilio?.status === "connected" ? (
         <>
-          <Numbers clientId={clientId} setup={setup} busy={busy} act={act} />
-          <A2pPanel clientId={clientId} setup={setup} busy={busy} act={act} />
-          <CallerIdPanel clientId={clientId} setup={setup} busy={busy} act={act} />
+          <Section id="numbers">
+            <Numbers clientId={clientId} setup={setup} busy={busy} act={act} />
+          </Section>
+          <Section id="a2p">
+            <A2pPanel clientId={clientId} setup={setup} busy={busy} act={act} />
+          </Section>
+          <Section id="caller-id">
+            <CallerIdPanel clientId={clientId} setup={setup} busy={busy} act={act} />
+          </Section>
         </>
       ) : null}
-      <QuietHoursPanel clientId={clientId} setup={setup} busy={busy} act={act} />
-    </div>
+    </>
   );
 }
 
@@ -612,8 +793,8 @@ function QuietHoursPanel({
     <Card testId="ops-quiet-hours">
       <SectionLabel>Quiet hours</SectionLabel>
       <p className="mb-4 text-sm text-ink-muted">
-        Nothing is sent between these times, in the client's timezone ({setup.timezone}). A send
-        approved in quiet hours fails and can be sent again after.
+        No texts, WhatsApp messages or calls go out between these times, in the client's timezone (
+        {setup.timezone}). A send approved in quiet hours fails and can be sent again after.
       </p>
       <form
         className="flex flex-wrap items-end gap-3"

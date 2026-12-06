@@ -912,6 +912,8 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
   runs failed at 4,096 and it could only propose a change.
 - **Retry or draft a fix for a failed step it doesn't watch** (2026-12-06, #1091): a fork's or for
   each's failure is diagnosed only; `fix_flow` there needs the continuation from a non-work step.
+- **WhatsApp's status in the Messaging page's section list** (2026-12-06, #1078): conversations
+  kept, attachments on or off; the list shows none for it today.
 - **Sloan's chat at `low` effort** (2026-12-06, #1072): its thinking is billed as output, about
   40% of a turn's cost; check it against Sloan's test cases first.
 - **Sloan reads the last ~10 messages and the conversation's summary** (2026-12-06, #1072), not

@@ -1634,6 +1634,8 @@ export const ptBR: Messages = {
   "directory.filter.relationship": "Relação",
   "directory.filter.kind": "Tipo de organização",
   "directory.filter.any": "Qualquer",
+  "directory.filter.reach": "Aceitou",
+  "directory.field.contact": "Contato",
   "directory.relationship.employee": "Funcionário",
   "directory.relationship.contractor": "Prestador",
   "directory.relationship.customer": "Cliente",

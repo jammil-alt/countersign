@@ -1648,6 +1648,8 @@ export const it: Messages = {
   "directory.filter.relationship": "Rapporto",
   "directory.filter.kind": "Tipo di organizzazione",
   "directory.filter.any": "Qualsiasi",
+  "directory.filter.reach": "Ha accettato",
+  "directory.field.contact": "Contatto",
   "directory.relationship.employee": "Dipendente",
   "directory.relationship.contractor": "Collaboratore esterno",
   "directory.relationship.customer": "Cliente",
