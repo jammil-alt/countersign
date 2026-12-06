@@ -49,7 +49,13 @@ import type {
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { reportHandled } from "../observability/report";
 import { type ReachDeps, type ReachPort, reachOutEventType } from "../reach/service";
-import { type FormLinks, formLinkUrl } from "./link";
+import {
+  FORM_LINK_SLACK_MS,
+  type FormLinks,
+  formLinkUrl,
+  formShortUrl,
+  newFormShortCode,
+} from "./link";
 
 export type FormRequestRow = typeof formRequest.$inferSelect;
 
@@ -84,7 +90,6 @@ const wrap = (id: string, reach?: unknown) => ({
 
 // DECISION: the page keeps working a day past the due date only to cover clocks and time zones;
 // the request itself closes at its due date, when the step goes on without the answers.
-const LINK_SLACK_MS = 24 * 3600_000;
 
 function formatDue(due: Date, locale: Locale, timeZone: string | null): string {
   try {
@@ -361,8 +366,11 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
       const t = now();
       const dueAt = new Date(t.getTime() + parseDuration(input.due));
       const id = await formRequestId({ runId: info.id, nodeId: req.nodeId });
+      // Owner, 2026-12-06: the email names the request by a short code (migration 0118).
+      const shortCode = newFormShortCode();
       const draft = {
         id,
+        shortCode,
         dueAt,
         purpose: input.purpose,
         definition: form,
@@ -425,6 +433,7 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
             status: "sending",
             language,
             dueAt,
+            shortCode,
             sources: input.about,
             log: [{ at: t.toISOString(), kind: "created" }],
           })
@@ -449,6 +458,7 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
       // The message's words, with a link that names the request.
       async function messageFor(r: {
         id: string;
+        shortCode: string | null;
         dueAt: Date;
         purpose: string;
         definition: unknown;
@@ -461,11 +471,14 @@ export function formsPort(deps: FormsDeps, reach: ReachPort): FormsPort {
             .where(eq(tenant.id, r.tenantId)),
         );
         const title = (r.definition as FormDefinition).title;
-        const link = await formLinkUrl(deps.links as FormLinks, {
-          tenantId: r.tenantId,
-          formRequestId: r.id,
-          expiresAt: new Date(r.dueAt.getTime() + LINK_SLACK_MS),
-        });
+        // A request made before short codes keeps its signed link.
+        const link = r.shortCode
+          ? formShortUrl(deps.links as FormLinks, r.shortCode)
+          : await formLinkUrl(deps.links as FormLinks, {
+              tenantId: r.tenantId,
+              formRequestId: r.id,
+              expiresAt: new Date(r.dueAt.getTime() + FORM_LINK_SLACK_MS),
+            });
         const name = client?.name ?? "";
         // Owner, 2026-12-06 (email rule): greet the person by first name when we know who it is.
         const to = input.to as { contactId?: string };

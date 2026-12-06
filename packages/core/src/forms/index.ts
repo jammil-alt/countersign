@@ -705,6 +705,14 @@ export const FormLinkToken = z.object({
 });
 export type FormLinkToken = z.infer<typeof FormLinkToken>;
 
+/**
+ * Owner, 2026-12-06: a form's short link, `/f/<code>`: ten of Crockford's letters and digits,
+ * random (50 bits), kept on the request (migration 0118). It opens the page as the signed token
+ * does, until the request's due date and a day after.
+ */
+export const FORM_SHORT_CODE = /^[0-9A-HJKMNP-TV-Z]{10}$/;
+export const FORM_SHORT_CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
 /** The web app's page for a token. */
 export function formPagePath(token: string): string {
   return `/f/${token}`;
