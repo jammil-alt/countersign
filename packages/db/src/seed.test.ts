@@ -116,7 +116,8 @@ describe("seed files", () => {
     ]);
   });
 
-  it("hold Sloan's chat: one answer on Claude Sonnet 5.5, under its $0.30 cap", async () => {
+  // Owner, 2026-12-06: Haiku answers, and thinks harder with Sonnet when a question needs analysis.
+  it("hold Sloan's chat: one answer on Claude Haiku 5.5 that may think harder with Sonnet 5.5, under its $0.30 cap", async () => {
     const sloan = (await loadSeedTemplates()).find((t) => t.slug === "supervisor");
     expect(sloan?.bundle.definition.identity.name).toBe("Sloan");
     expect(sloan?.bundle.definition.budgets).toEqual({ maxSteps: 8, maxCostUsd: "0.30" });
@@ -130,7 +131,7 @@ describe("seed files", () => {
         kind: "do",
         doneBy: "ai",
         uses: { type: "skill", skill: "account.chat" },
-        ai: { model: { id: "claude-sonnet-5-5", maxTokens: 2048 } },
+        ai: { model: { id: "claude-haiku-5-5", maxTokens: 2048, harder: "claude-sonnet-5-5" } },
       },
       { id: "answered", kind: "end", outputs: ["out-answered"] },
     ]);

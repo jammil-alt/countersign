@@ -95,8 +95,9 @@
             },
             "ai": {
               "model": {
-                "id": "claude-sonnet-5-5",
-                "maxTokens": 2048
+                "id": "claude-haiku-5-5",
+                "maxTokens": 2048,
+                "harder": "claude-sonnet-5-5"
               }
             }
           },

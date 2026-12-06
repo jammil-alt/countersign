@@ -109,7 +109,7 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
   /** Sloan's reply in the thread, then the skill's finish. */
   const reply = (threadId: string, text: string, sources: string[]): FakeTurn[] => [
     use("threads__post", { threadId, text, audience: "client", sources }),
-    use("finish", { replyId: null, sources }),
+    use("finish", { replyId: "reply", sources }),
   ];
 
   beforeAll(async () => {
@@ -268,7 +268,7 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
   it("answers in the conversation asked in when its reply names no thread", async () => {
     const { calls } = await ask(admin("a"), adminThread, "Anything new today?", (m) => [
       use("threads__post", { text: "Nothing new today.", audience: "client", sources: [m] }),
-      use("finish", { replyId: null, sources: [m] }),
+      use("finish", { replyId: "reply", sources: [m] }),
     ]);
     expect(calls.map((c) => [c.tool, c.status])).toEqual([["threads.post", "succeeded"]]);
     expect(j(calls[0]?.output).threadId).toBe(adminThread);
@@ -676,7 +676,7 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
           use("account__pause_agent", { serviceId: workerId, reason: "test" }),
           use("account__services", {}),
           use("account__pass_to_agent", { serviceId: deskId }),
-          use("finish", { replyId: null, sources: [workerId] }),
+          use("finish", { replyId: "reply", sources: [workerId] }),
         ]),
         instances: H.instances,
       },
