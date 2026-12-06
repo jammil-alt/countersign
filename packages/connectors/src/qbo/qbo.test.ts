@@ -177,7 +177,7 @@ describe("qbo connector: manifest and sign-in", () => {
     expect(qbo.requests).toHaveLength(0);
   });
 
-  it("declares fourteen reads and twenty-four approval-gated writes, no delete", () => {
+  it("declares fifteen reads and twenty-four approval-gated writes, no delete", () => {
     const { connector } = setup();
     new ConnectorRegistry([connector]);
     expect(connector.manifest.auth).toBe("oauth2");
@@ -209,6 +209,7 @@ describe("qbo connector: manifest and sign-in", () => {
       [QBO_TOOLS.purchaseOrderQuery, "none", "read"],
       // B-4: bank transactions booked.
       [BANKING_TOOLS.purchaseCreate, "external", "create"],
+      [BANKING_TOOLS.purchaseVerify, "none", "read"],
       [BANKING_TOOLS.depositCreate, "external", "create"],
       [BANKING_TOOLS.transferCreate, "external", "create"],
       // §1.187: a booking already written, found by its mark.

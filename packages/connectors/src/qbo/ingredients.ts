@@ -136,6 +136,13 @@ const VENDOR_PAGES = 20;
 // company with more than 20,000 vendors is refused rather than half checked.
 async function vendorsNamed(client: QboClient, name: string): Promise<QboVendor[]> {
   const want = normalizeVendorName(name);
+  return vendorsWhere(client, (v) => normalizeVendorName(v.name) === want);
+}
+
+async function vendorsWhere(
+  client: QboClient,
+  keep: (v: QboVendor) => boolean,
+): Promise<QboVendor[]> {
   const found: QboVendor[] = [];
   for (let p = 0; p < VENDOR_PAGES; p++) {
     const { rows } = await client.query(
@@ -144,7 +151,7 @@ async function vendorsNamed(client: QboClient, name: string): Promise<QboVendor[
     );
     for (const row of rows) {
       const v = toVendor(row);
-      if (normalizeVendorName(v.name) === want) found.push(v);
+      if (keep(v)) found.push(v);
     }
     if (rows.length < VENDOR_PAGE) return found;
   }
@@ -153,6 +160,32 @@ async function vendorsNamed(client: QboClient, name: string): Promise<QboVendor[
     "TOO_MANY_VENDORS",
     "this company has too many vendors to check for a duplicate",
     false,
+  );
+}
+
+const PAYEE_NOISE = new Set(["the", "inc", "llc", "co", "corp", "corporation", "company", "ltd"]);
+
+/**
+ * A payee's name as a receipt or a bank prints it, reduced to its words: "The Home Depot, Inc." and
+ * "home depot" are the same payee. Empty when nothing is left.
+ */
+// DECISION (2026-12-06): only "the" and a company suffix are dropped; no fuzzy match, so "Ace"
+// never becomes "Grace Landscaping". A payee that doesn't reduce to a vendor's words stays unnamed.
+export function payeeKey(name: string): string {
+  return (name.toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter((w) => !PAYEE_NOISE.has(w))
+    .join(" ");
+}
+
+/** The company's active vendors that are this payee (`payeeKey`), the closest name first. */
+export async function vendorsForPayee(client: QboClient, payee: string): Promise<QboVendor[]> {
+  const want = payeeKey(payee);
+  if (!want) return [];
+  const exact = normalizeVendorName(payee);
+  const found = await vendorsWhere(client, (v) => v.active && payeeKey(v.name) === want);
+  return found.sort(
+    (a, b) =>
+      Number(normalizeVendorName(b.name) === exact) - Number(normalizeVendorName(a.name) === exact),
   );
 }
 
