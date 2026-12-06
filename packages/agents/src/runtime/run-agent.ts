@@ -1317,6 +1317,10 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
             messages,
             tools,
             tool_choice: { type: "auto" },
+            // Staging, 2026-12-02 (R-eddf35): each call of the loop sends again what the calls
+            // before it sent (instructions, tools, every tool result); cached, it is read back at a
+            // twentieth of the price.
+            cache_control: { type: "ephemeral" },
           },
           { label: `${input.stepId}:${def.id}` },
         ));

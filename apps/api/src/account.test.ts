@@ -263,6 +263,17 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
     expect(calls.map((c) => c.status)).toEqual(["failed", "failed", "succeeded"]);
   });
 
+  // Staging, 2026-12-02 (R-eddf35): a reply that names no thread was refused, and the retry ran
+  // the turn over its budget; it goes to the conversation the message came in.
+  it("answers in the conversation asked in when its reply names no thread", async () => {
+    const { calls } = await ask(admin("a"), adminThread, "Anything new today?", (m) => [
+      use("threads__post", { text: "Nothing new today.", audience: "client", sources: [m] }),
+      use("finish", { replyId: null, sources: [m] }),
+    ]);
+    expect(calls.map((c) => [c.tool, c.status])).toEqual([["threads.post", "succeeded"]]);
+    expect(j(calls[0]?.output).threadId).toBe(adminThread);
+  });
+
   it("pauses an agent until Monday for the client admin, as the admin's own pause", async () => {
     const until = nextMonday();
     const { calls } = await ask(
@@ -592,7 +603,7 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
       .where(and(eq(agent.tenantId, H.B.tenantId), eq(agent.kind, "client")))
       .limit(1);
     const { calls } = await ask(admin("a"), adminThread, "Who approves record changes?", (m) => [
-      use("sop__read", { serviceId: workerId }),
+      use("sop__read", { serviceId: workerId, parts: ["procedure"] }),
       use("sop__read", { serviceId: theirs?.id }),
       ...reply(adminThread, "Your admin approves each change (section 5, step 1).", [workerId, m]),
     ]);
@@ -609,6 +620,11 @@ describe.skipIf(!h)("Sloan, the account agent", () => {
     expect(out.sop.agent).toEqual(tab.agent);
     expect(out.sop.code).toBe(tab.code);
     expect(out.sop.procedure).toEqual(tab.procedure);
+    // Only the sections asked for, besides the overview (staging, 2026-12-02: R-eddf35).
+    expect(out.sop.purpose).toBe(tab.purpose);
+    expect(out.sop.data).toBeUndefined();
+    expect(out.more).toContain("data");
+    expect(out.more).not.toContain("procedure");
     expect(out.sop.revision.number).toBe(tab.revision.number);
     expect(JSON.stringify(out)).not.toContain(H.B.tenantId);
     expect(j(calls[1]?.output).error).toMatch(/not found/);
