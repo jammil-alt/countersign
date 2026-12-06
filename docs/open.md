@@ -829,6 +829,13 @@ Sentry warning; it locks nothing.
 Replace the *confirm* dates with checked ones [check]; record work devices (GOV-6) [owner]; the
 next quarterly review, about February 2027 [owner].
 
+### 14.7 Post-quantum readiness (`docs/plan.md` §1.260, `docs/security.md` §4)
+- [ ] Ask Neon whether Hyperdrive to Neon can use hybrid ML-KEM key exchange, and record the answer in the inventory [owner].
+- [ ] Ask WorkOS for its post-quantum roadmap (token signing and TLS) [owner].
+- [ ] Track WorkOS, Plaid, Google and Microsoft moving tokens to post-quantum signatures, and add the algorithm to `bearer.ts`'s allowlist when one does [check].
+- [ ] Check what the phone app (iOS, Android) and the desktop app negotiate with app.mezonas.com; Cloudflare Radar's post-quantum view shows the share [check].
+- [ ] ML-DSA device keys, once Web Crypto in Workers and the phones' key stores offer it: a verifier entry, a `DevicePublicKey` member, and the apps making the key [code, later].
+
 ## 15. Owner decisions not listed above
 
 - **Billing**: the credit allowance per agent; whether allowances pool (built pooled); the

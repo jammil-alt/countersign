@@ -55,7 +55,11 @@ export const PushToken = z
   .max(200)
   .regex(/^Expo(nent)?PushToken\[[A-Za-z0-9\-_]+\]$/, "not an Expo push token");
 
-/** The public half of a phone's signing key: an EC P-256 JWK (no private part). */
+/**
+ * The public half of a phone's or computer's signing key: an EC P-256 JWK (no private part). To add
+ * another algorithm (ML-DSA, docs/plan.md §1.260), make this a union and add its verifier in
+ * `apps/api/src/mobile/devices.ts`; keys are stored as JWK, so no migration is needed.
+ */
 export const DevicePublicKey = z.strictObject({
   kty: z.literal("EC"),
   crv: z.literal("P-256"),

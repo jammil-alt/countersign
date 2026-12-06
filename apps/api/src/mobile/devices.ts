@@ -178,22 +178,42 @@ export const itemFingerprint = (item: {
   payload?: unknown;
 }) => sha256Hex(itemFingerprintText(item));
 
-/** ECDSA P-256 over SHA-256, r‖s: true only when this key signed this text. */
+// DECISION: device signatures are algorithm-agile (docs/plan.md §1.260). A stored key is a JWK, and
+// the verifier is picked by its key type and curve, so a post-quantum key (ML-DSA, a JWK of
+// `kty: "AKP"` once JOSE and Web Crypto settle it) is one more entry here and one more member of
+// core's `DevicePublicKey`. A key of any other type is refused. P-256 is the only one today.
+const VERIFIERS: Record<
+  string,
+  | {
+      importParams: Parameters<typeof crypto.subtle.importKey>[2];
+      verifyParams: Parameters<typeof crypto.subtle.verify>[0];
+    }
+  | undefined
+> = {
+  "EC:P-256": {
+    importParams: { name: "ECDSA", namedCurve: "P-256" },
+    verifyParams: { name: "ECDSA", hash: "SHA-256" },
+  },
+};
+
+/** True only when this key signed this text, by the key's own algorithm (P-256: ECDSA over SHA-256, r‖s). */
 export async function verifySigned(
   publicKey: DevicePublicKey,
   text: string,
   signature: string,
 ): Promise<boolean> {
+  const verifier = VERIFIERS[`${publicKey.kty}:${publicKey.crv}`];
+  if (!verifier) return false;
   try {
     const key = await crypto.subtle.importKey(
       "jwk",
       { ...publicKey, ext: true },
-      { name: "ECDSA", namedCurve: "P-256" },
+      verifier.importParams,
       false,
       ["verify"],
     );
     return await crypto.subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" },
+      verifier.verifyParams,
       key,
       base64UrlBytes(signature),
       utf8(text),
