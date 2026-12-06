@@ -153,7 +153,10 @@
       // website-login tool call), their RPC entry points only. deploy.yml deploys both first.
       "services": [
         { "binding": "CODES", "service": "mezonas-codes-staging", "entrypoint": "Codes" },
-        { "binding": "BROWSER", "service": "mezonas-browser-staging", "entrypoint": "Browsers" }
+        { "binding": "BROWSER", "service": "mezonas-browser-staging", "entrypoint": "Browsers" },
+        // The link to production (docs/environment-link-plan.md): production's EnvLink entry
+        // point, reached only through this binding, staging only. Production deploys EnvLink first.
+        { "binding": "PRODUCTION", "service": "mezonas", "entrypoint": "EnvLink" }
       ],
       "ratelimits": [
         {
