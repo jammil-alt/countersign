@@ -19,6 +19,7 @@ import {
   bankingFindTool,
   depositCreateTool,
   purchaseCreateTool,
+  purchaseVerifyTool,
   transferCreateTool,
 } from "./banking";
 import { billCreateTool, vendorCreditCreateTool } from "./bill-create";
@@ -28,7 +29,7 @@ import {
   updateMemoDisplay,
   updatePurchaseCostDisplay,
 } from "./display";
-import { qboIngredientTools } from "./ingredients";
+import { qboIngredientTools, vendorsForPayee } from "./ingredients";
 import { journalCreateTool } from "./journal";
 import { ledgerWriteTools } from "./ledger-writes";
 import {
@@ -752,15 +753,21 @@ export function qboTools(clientFor: ClientFor): ToolDefinition[] {
     defineReadTool({
       id: QBO_TOOLS.vendorQuery,
       entity: "vendor",
-      description: "Find vendors in QuickBooks by name, or list them.",
+      description:
+        'Find vendors in QuickBooks by name, or list them. With `payee`, only the active vendors that are that payee as a receipt or bank prints it (the same words, without "the" or Inc. and LLC): an empty list means QuickBooks has no vendor for it yet.',
       summary: "Found {{vendors.length}} vendors",
       input: z.object({
         ids: z.array(QboId).min(1).max(30).optional(),
         name: z.string().min(1).max(100).optional(),
+        payee: z.string().trim().max(100).optional(),
         ...Page,
       }),
       output: z.object({ vendors: z.array(QboVendor), more: z.boolean() }),
       async run(input, ctx) {
+        if (input.payee !== undefined) {
+          const found = await vendorsForPayee(await clientFor(ctx), input.payee);
+          return { vendors: found.slice(0, input.limit), more: found.length > input.limit };
+        }
         const conds: string[] = [];
         if (input.ids) conds.push(`Id in (${input.ids.map(qboLiteral).join(", ")})`);
         if (input.name) conds.push(`DisplayName like ${qboLiteral(`%${input.name}%`)}`);
@@ -829,6 +836,8 @@ export function qboTools(clientFor: ClientFor): ToolDefinition[] {
     ...qboIngredientTools(clientFor),
     // B-4 (docs/plan.md §1.79): bank and card transactions booked.
     purchaseCreateTool(clientFor),
+    // owner, 2026-12-06: a booked purchase read back and checked.
+    purchaseVerifyTool(clientFor),
     depositCreateTool(clientFor),
     transferCreateTool(clientFor),
     // docs/plan.md §1.187: a booking already written, found by its mark before writing again.

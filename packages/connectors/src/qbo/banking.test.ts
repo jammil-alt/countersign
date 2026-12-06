@@ -103,6 +103,7 @@ describe("qbo.purchase.create", () => {
     expect(proposed.before).toEqual({
       account: { id: CARD, name: "Amex" },
       names: { accounts: { "84": "Shop Supplies" } },
+      payee: "Northwest Plywood Supply",
     });
     const first = await executeWrite(s.connector, BANKING_TOOLS.purchaseCreate, charge, s.ctx());
     expect(first.output).toMatchObject({ total: "48.1000", alreadyDone: false });
@@ -267,6 +268,99 @@ describe("qbo.purchase.create", () => {
     const stored = s.qbo.get("Purchase", (out.output as { id: string }).id);
     expect(stored).toMatchObject({ DocNumber: "HLH-230917" });
     expect(stored?.Line).toHaveLength(1);
+  });
+});
+
+describe("payees and the read-back (owner, 2026-12-06)", () => {
+  const byName = (payeeName: string, reference: string) => {
+    const { vendorId: _v, ...rest } = charge;
+    return { ...rest, payeeName, reference };
+  };
+
+  it('names the vendor that is the receipt\'s payee, "the" and Inc. aside, and books none when there is none', async () => {
+    const s = await setup();
+    const named = byName("The Northwest Plywood Supply, Inc.", "bt-payee-1");
+    const proposed = await captureBefore(
+      s.connector,
+      BANKING_TOOLS.purchaseCreate,
+      named,
+      s.propose(),
+    );
+    expect(proposed.before).toMatchObject({ payee: "Northwest Plywood Supply" });
+    const out = await executeWrite(s.connector, BANKING_TOOLS.purchaseCreate, named, s.ctx());
+    const id = (out.output as { id: string }).id;
+    expect(s.qbo.get("Purchase", id)).toMatchObject({ EntityRef: { value: "56" } });
+
+    const unknown = { ...byName("Northwest", "bt-payee-2"), txnDate: "2026-11-04" };
+    const out2 = await executeWrite(
+      s.connector,
+      BANKING_TOOLS.purchaseCreate,
+      unknown,
+      s.ctx("k2"),
+    );
+    expect(s.qbo.get("Purchase", (out2.output as { id: string }).id)?.EntityRef).toBeUndefined();
+
+    const query = await runReadTool(
+      s.connector,
+      "qbo.vendor.query",
+      { payee: "the CASCADE hardwoods llc" },
+      s.propose(),
+    );
+    expect((query.output as { vendors: { id: string }[] }).vendors.map((v) => v.id)).toEqual([
+      "57",
+    ]);
+    const none = await runReadTool(
+      s.connector,
+      "qbo.vendor.query",
+      { payee: "Cascade" },
+      s.propose(),
+    );
+    expect((none.output as { vendors: unknown[] }).vendors).toEqual([]);
+  });
+
+  it("reads a booked purchase back: nothing differs, then each difference in words", async () => {
+    const s = await setup();
+    const out = await executeWrite(s.connector, BANKING_TOOLS.purchaseCreate, charge, s.ctx());
+    const id = (out.output as { id: string }).id;
+    const verify = (input: Record<string, unknown>) =>
+      runReadTool(s.connector, BANKING_TOOLS.purchaseVerify, input, s.propose()).then(
+        (r) => r.output as { ok: boolean; problems: string[]; attachments: number },
+      );
+    expect(await verify({ id, expected: charge })).toMatchObject({
+      ok: false,
+      problems: ["no receipt attached"],
+    });
+    s.qbo.attachFile("Purchase", id, {
+      fileName: "r.pdf",
+      bytes: new Uint8Array([1]),
+      contentType: "application/pdf",
+    });
+    expect(await verify({ id, expected: charge })).toEqual({
+      id,
+      ok: true,
+      problems: [],
+      payee: "56",
+      attachments: 1,
+    });
+    const wrong = {
+      ...charge,
+      accountId: CHECKING,
+      txnDate: "2026-11-02",
+      expectedTotal: "50.00",
+      vendorId: "57",
+      lines: [{ accountId: "85", amount: "50.00" }],
+    };
+    expect((await verify({ id, expected: wrong, receipt: false })).problems).toEqual([
+      "total is 48.10, not 50.00",
+      "dated 2026-11-03, not 2026-11-02",
+      "paid from Amex, not account 35",
+      "account 84 has 48.10, not 0.00",
+      "account 85 has 0.00, not 50.00",
+      "payee is 56, not vendor 57",
+    ]);
+    expect((await verify({ id: "99999", expected: charge })).problems).toEqual([
+      "purchase 99999 isn't in QuickBooks",
+    ]);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   type ToolDefinition,
 } from "../connector";
 import { QboApiError, type QboClient, qboLiteral, qboRequestId } from "./api";
+import { payeeKey, vendorsForPayee } from "./ingredients";
 import { LineDetail, shapeLines } from "./line-detail";
 import { QboId, toAccount, wire } from "./records";
 import {
@@ -30,6 +31,7 @@ import {
 
 export const BANKING_TOOLS = {
   purchaseCreate: "qbo.purchase.create",
+  purchaseVerify: "qbo.purchase.verify",
   depositCreate: "qbo.deposit.create",
   transferCreate: "qbo.transfer.create",
 } as const;
@@ -178,6 +180,8 @@ const Created = z.object({
 const Before = z.object({
   account: z.object({ id: z.string(), name: z.string() }),
   names: z.object({ accounts: z.record(z.string(), z.string()) }),
+  /** The payee as booked: the vendor named, or none. */
+  payee: z.string().nullable().optional(),
 });
 
 // ── How each reads on an approval card ───────────────────────────────────────────────────────────
@@ -201,6 +205,14 @@ const L = {
     de: "Positionen",
   },
   total: { en: "Total", es: "Total", fr: "Total", "pt-BR": "Total", it: "Totale", de: "Gesamt" },
+  payee: {
+    en: "Payee",
+    es: "Beneficiario",
+    fr: "Bénéficiaire",
+    "pt-BR": "Favorecido",
+    it: "Beneficiario",
+    de: "Empfänger",
+  },
   memo: { en: "Memo", es: "Nota", fr: "Note", "pt-BR": "Observação", it: "Nota", de: "Notiz" },
   from: { en: "From", es: "Desde", fr: "De", "pt-BR": "De", it: "Da", de: "Von" },
   to: { en: "To", es: "Hacia", fr: "Vers", "pt-BR": "Para", it: "A", de: "An" },
@@ -241,6 +253,7 @@ export const purchaseCreateDisplay: ToolDisplay = {
   names: "before.names",
   fields: [
     { label: L.date, kind: "date", after: "input.txnDate" },
+    { label: L.payee, kind: "text", after: "before.payee" },
     {
       label: L.lines,
       kind: "lines",
@@ -335,6 +348,12 @@ export const PurchaseCreateInput = z
     credit: z.boolean().optional(),
     /** The payee, a vendor of the company, when known. */
     vendorId: QboId.optional(),
+    /**
+     * The payee as the receipt or the bank prints it, when `vendorId` is left out: the company's
+     * vendor that is that payee (`qbo.vendor.query` with `payee`) is named; none, and it is booked
+     * with no payee (a vendor is never added here: that is `qbo.vendor.create`, its own write).
+     */
+    payeeName: z.string().trim().max(100).nullish(),
     txnDate: IsoDate,
     currency: CurrencyCode.optional(),
     expectedTotal: DecimalString,
@@ -367,6 +386,7 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
     if (input.paymentType === "CreditCard" && account.type !== "Credit Card") {
       throw new QboApiError(422, "NOT_A_CARD", `${account.name} isn't a card account`, false);
     }
+    let payee: { id: string; name: string } | null = null;
     if (input.vendorId) {
       const v = await client.read("Vendor", input.vendorId);
       if (!v || (v as { Active?: boolean }).Active === false) {
@@ -377,6 +397,11 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
           false,
         );
       }
+      const name = (v as { DisplayName?: unknown }).DisplayName;
+      payee = { id: input.vendorId, name: typeof name === "string" ? name : input.vendorId };
+    } else if (input.payeeName) {
+      const first = (await vendorsForPayee(client, input.payeeName))[0];
+      if (first) payee = { id: first.id, name: first.name };
     }
     const lineAccounts = [];
     for (const l of input.lines)
@@ -397,7 +422,7 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
       input.reference,
     );
     const done = settleFound(found, input.expectedTotal, "a purchase", "idempotencyKey" in ctx);
-    return { account, lineAccounts, done };
+    return { account, lineAccounts, done, payee };
   };
   return defineWriteTool({
     id: BANKING_TOOLS.purchaseCreate,
@@ -416,15 +441,16 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
     beforeSchema: Before,
     async before(input, ctx) {
       const client = await clientFor(ctx);
-      const { account, lineAccounts } = await check(client, input, ctx);
+      const { account, lineAccounts, payee } = await check(client, input, ctx);
       return {
         account: { id: account.id, name: account.name },
         names: { accounts: Object.fromEntries(lineAccounts.map((a) => [a.id, a.name])) },
+        payee: payee?.name ?? null,
       };
     },
     async run(input, ctx) {
       const client = await clientFor(ctx);
-      const { done } = await check(client, input, ctx);
+      const { done, payee } = await check(client, input, ctx);
       if (done) {
         ctx.logger.info("purchase already booked", { id: done.id });
         return { id: done.id, syncToken: done.syncToken, total: done.total, alreadyDone: true };
@@ -433,7 +459,7 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
         AccountRef: { value: input.accountId },
         PaymentType: input.paymentType,
         ...(input.credit ? { Credit: true } : {}),
-        ...(input.vendorId ? { EntityRef: { value: input.vendorId, type: "Vendor" } } : {}),
+        ...(payee ? { EntityRef: { value: payee.id, type: "Vendor" } } : {}),
         TxnDate: input.txnDate,
         ...(input.docNumber ? { DocNumber: input.docNumber } : {}),
         ...(input.currency ? { CurrencyRef: { value: input.currency } } : {}),
@@ -456,6 +482,140 @@ export function purchaseCreateTool(clientFor: ClientFor): ToolDefinition {
       return { id: String(p.Id), syncToken: String(p.SyncToken ?? "0"), total, alreadyDone: false };
     },
   });
+}
+
+// ── qbo.purchase.verify ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * A booked purchase read back from QuickBooks and held against what was meant to be booked: the
+ * total, date, the account paid from and how, each account's amount, the payee, the booking's mark
+ * and, for a receipt, the file attached (owner, 2026-12-06: "how can we make sure the end data is
+ * correct?"). Read only; what differs is listed in words, for a person.
+ */
+export const PurchaseVerifyInput = z.object({
+  /** The purchase in QuickBooks, from `qbo.purchase.create`'s output. */
+  id: QboId,
+  /** What was booked: the same fields `qbo.purchase.create` was given. */
+  expected: PurchaseCreateInput,
+  /** A receipt was attached to it, so one should be there. */
+  receipt: z.boolean().default(true),
+  /** A payee should be named on it. */
+  payee: z.boolean().default(true),
+});
+
+export function purchaseVerifyTool(clientFor: ClientFor): ToolDefinition {
+  return defineReadTool({
+    id: BANKING_TOOLS.purchaseVerify,
+    entity: "purchase",
+    description:
+      "Read a booked purchase back from QuickBooks and check it against what was booked: total, date, the account paid from and the payment type, each account's amount, the payee, the booking's mark and the receipt attached. `ok` is true when nothing differs; `problems` says, in words, what does.",
+    summary: "Checked purchase {{id}} in QuickBooks: {{problems.length}} problems",
+    input: PurchaseVerifyInput,
+    output: z.object({
+      id: z.string(),
+      ok: z.boolean(),
+      problems: z.array(z.string()),
+      payee: z.string().nullable(),
+      attachments: z.number().int(),
+    }),
+    async run(input, ctx) {
+      const client = await clientFor(ctx);
+      const raw = (await client.read("Purchase", input.id)) as Record<string, unknown> | null;
+      if (!raw) {
+        return {
+          id: input.id,
+          ok: false,
+          problems: [`purchase ${input.id} isn't in QuickBooks`],
+          payee: null,
+          attachments: 0,
+        };
+      }
+      const { rows } = await client.query(
+        `select * from Attachable where AttachableRef.EntityRef.Type = 'Purchase' and AttachableRef.EntityRef.value = ${qboLiteral(input.id)} maxresults 100`,
+        "Attachable",
+      );
+      const problems = purchaseProblems(raw, input, rows.length);
+      const ref = raw.EntityRef as { name?: unknown; value?: unknown } | undefined;
+      return {
+        id: input.id,
+        ok: problems.length === 0,
+        problems,
+        payee: typeof ref?.name === "string" ? ref.name : ref?.value ? String(ref.value) : null,
+        attachments: rows.length,
+      };
+    },
+  });
+}
+
+/** What differs between a purchase in QuickBooks and what was booked, in words. */
+export function purchaseProblems(
+  raw: Record<string, unknown>,
+  input: z.infer<typeof PurchaseVerifyInput>,
+  attachments: number,
+): string[] {
+  const want = input.expected;
+  const out: string[] = [];
+  const money = (v: unknown) => dec(String(v ?? 0));
+  const total = money(raw.TotalAmt);
+  if (!total.equals(dec(want.expectedTotal))) {
+    out.push(`total is ${total.toFixed(2)}, not ${dec(want.expectedTotal).toFixed(2)}`);
+  }
+  if (raw.TxnDate !== want.txnDate) {
+    out.push(`dated ${String(raw.TxnDate ?? "none")}, not ${want.txnDate}`);
+  }
+  const account = raw.AccountRef as { value?: unknown; name?: unknown } | undefined;
+  if (String(account?.value ?? "") !== want.accountId) {
+    out.push(
+      `paid from ${String(account?.name ?? account?.value ?? "no account")}, not account ${want.accountId}`,
+    );
+  }
+  if (raw.PaymentType !== want.paymentType) {
+    out.push(`payment type ${String(raw.PaymentType ?? "none")}, not ${want.paymentType}`);
+  }
+  if ((raw.Credit === true) !== (want.credit === true)) {
+    out.push(want.credit ? "booked as a charge, not a refund" : "booked as a refund, not a charge");
+  }
+  // Each account's amount, as the lines were written (detail applied).
+  const sums = (pairs: [string, unknown][]) => {
+    const m = new Map<string, ReturnType<typeof dec>>();
+    for (const [k, v] of pairs) m.set(k, (m.get(k) ?? dec("0")).plus(money(v)));
+    return m;
+  };
+  const booked = sums(
+    ((raw.Line as Record<string, unknown>[] | undefined) ?? []).flatMap((l) => {
+      const d = l.AccountBasedExpenseLineDetail as { AccountRef?: { value?: unknown } } | undefined;
+      return d ? [[String(d.AccountRef?.value ?? ""), l.Amount] as [string, unknown]] : [];
+    }),
+  );
+  const meant = sums(
+    want.lines.flatMap((l) => (l.accountId ? [[l.accountId, l.amount] as [string, unknown]] : [])),
+  );
+  for (const id of new Set([...booked.keys(), ...meant.keys()])) {
+    const b = booked.get(id) ?? dec("0");
+    const m = meant.get(id) ?? dec("0");
+    if (!b.equals(m)) out.push(`account ${id} has ${b.toFixed(2)}, not ${m.toFixed(2)}`);
+  }
+  const payee = raw.EntityRef as { value?: unknown; name?: unknown } | undefined;
+  if (want.vendorId && String(payee?.value ?? "") !== want.vendorId) {
+    out.push(
+      `payee is ${String(payee?.name ?? payee?.value ?? "none")}, not vendor ${want.vendorId}`,
+    );
+  } else if (
+    want.payeeName &&
+    payee?.name &&
+    payeeKey(String(payee.name)) !== payeeKey(want.payeeName)
+  ) {
+    out.push(`payee is ${String(payee.name)}, not ${want.payeeName}`);
+  } else if (input.payee && !payee?.value) {
+    out.push(
+      `no payee${want.payeeName ? ` (${want.payeeName} isn't a vendor in QuickBooks)` : ""}`,
+    );
+  }
+  if (!String(raw.PrivateNote ?? "").includes(referenceMark(want.reference))) {
+    out.push("the booking's mark is missing from the memo");
+  }
+  if (input.receipt && attachments === 0) out.push("no receipt attached");
+  return out;
 }
 
 // ── qbo.deposit.create ───────────────────────────────────────────────────────────────────────────
