@@ -652,7 +652,8 @@ export async function readOne(
       onCall: (record) => void calls.push(record),
     });
     const out = await llm.callTool({
-      model: DEFAULT_MODELS.reggie,
+      // Weighs an issue against the agent's versions and runs: the reasoning model, not chat's.
+      model: DEFAULT_MODELS.reasoning,
       system: SYSTEM,
       messages: [{ role: "user", content: prompt(g) }],
       tool: {

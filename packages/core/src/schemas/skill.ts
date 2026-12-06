@@ -35,6 +35,11 @@ export const ModelChoice = z
   .object({
     id: z.string().min(1),
     maxTokens: z.number().int().positive().optional(),
+    /**
+     * Think harder (owner, 2026-12-06): a stronger model the step's agent may switch to, once,
+     * for the rest of the step when a question needs analysis (`think_harder`). Absent: none.
+     */
+    harder: z.string().min(1).optional(),
   })
   .meta({ id: "ModelChoice" });
 export type ModelChoice = z.infer<typeof ModelChoice>;

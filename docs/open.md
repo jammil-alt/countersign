@@ -762,6 +762,11 @@ on Library and New client, and why `GET …/skills` hangs on staging [check].
 - A cap on any tool result's size in the agent runtime, kept out of #1072 because desktop file
   reads (to 1M characters) and `web.fetch` (to 40K) need their whole result; one that keeps
   those working, for tools like Sloan's that return more than an answer needs [code].
+- Think harder (2026-12-06): a step's model may name a stronger one (`model.harder`) it switches to
+  for questions that need analysis; Sloan's seed answers on Haiku with Sonnet. Left: the step's
+  settings in the builder to pick it [code], and Reggie's loop, which doesn't offer it [code].
+  Clients' Sloans move to it only once the supervisor template is installed again on staging
+  and production and its update is merged into each client's Sloan [ops].
 
 ## 13. Performance and code health (`docs/audit-plan.md`)
 
