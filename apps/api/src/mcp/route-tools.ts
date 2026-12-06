@@ -238,7 +238,7 @@ const opsCall: Tool<OpsToolCtx> = {
   name: "ops_call",
   title: "Call a back-office route",
   description:
-    "Call one back-office route by name (ops_routes finds it and its input) as you, with params (the path's :names), query and body. A read answers at once. A write that only changes a draft, a check or a test is done at once too, and so is a persona's reply, a Sandbox person or test message, or a Sandbox inbox item answered as the person (inbox items only in the Sandbox); any other write takes two steps: call it without confirm_token to see what it will call and get a token, then again with the same arguments and that token.",
+    "Call one back-office route by name (ops_routes finds it and its input) as you, with params (the path's :names), query and body. A read answers at once. A write that only changes a draft, a check or a test is done at once too, and so is a persona's reply, a Mezonas Lab person or test message, or a Lab inbox item answered as the person (inbox items only in the Lab); any other write takes two steps: call it without confirm_token to see what it will call and get a token, then again with the same arguments and that token.",
   input: z.strictObject({
     route: RouteName,
     params: Values.optional(),
@@ -280,7 +280,7 @@ const opsCall: Tool<OpsToolCtx> = {
       throw new HttpError(
         403,
         "sandbox_only",
-        "an item is answered as the person from here in the Sandbox only; a client's own approval is their click, or yours in the back office",
+        "an item is answered as the person from here in Mezonas Lab only; a client's own approval is their click, or yours in the back office",
       );
     }
     if (needsConfirm(name, spec) && !sandbox) {

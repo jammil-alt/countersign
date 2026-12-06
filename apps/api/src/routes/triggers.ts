@@ -60,7 +60,7 @@ export function senderAddress(raw: string): {
 
 /** 422 `not_sandbox`: what is only for the Sandbox client. */
 const notSandbox = (what: string) =>
-  new HttpError(422, "not_sandbox", `${what} only in the Sandbox`);
+  new HttpError(422, "not_sandbox", `${what} only in Mezonas Lab`);
 
 export function triggerRouteHandlers(app: Hono<AppEnv>): void {
   // Sandbox inbound (2026-11-27): the first part of a Sandbox agent's address.
@@ -100,7 +100,7 @@ export function triggerRouteHandlers(app: Hono<AppEnv>): void {
         .select()
         .from(contact)
         .where(and(eq(contact.tenantId, tenantId), eq(contact.id, body.fromContactId)));
-      if (!from) throw new HttpError(422, "invalid_contact", "not one of the Sandbox's contacts");
+      if (!from) throw new HttpError(422, "invalid_contact", "not one of Mezonas Lab's contacts");
       const documents = [...new Set(body.documentIds ?? [])];
       if (documents.length > 0) {
         const found = await tx
@@ -108,7 +108,7 @@ export function triggerRouteHandlers(app: Hono<AppEnv>): void {
           .from(document)
           .where(and(eq(document.tenantId, tenantId), inArray(document.id, documents)));
         if (found.length !== documents.length) {
-          throw new HttpError(422, "invalid_documents", "not all of these are the Sandbox's files");
+          throw new HttpError(422, "invalid_documents", "not all of these are Mezonas Lab's files");
         }
       }
       if (body.text.trim() === "" && documents.length === 0) {
@@ -185,7 +185,7 @@ export function triggerRouteHandlers(app: Hono<AppEnv>): void {
         notes: "Added in Try it, as who a test message is from.",
       },
       conflict: (email, phone) =>
-        `That email is ${email}'s and that number is ${phone}'s in the Sandbox's directory.`,
+        `That email is ${email}'s and that number is ${phone}'s in Mezonas Lab's directory.`,
       mark: { via: "try" },
     });
     const [c] = await ctx.tx

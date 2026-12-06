@@ -470,7 +470,7 @@ function DeletionDrill({ drill }: { drill: DeletionDrillFact | null }) {
         <p>
           {drill.ok ? <Badge tone="positive">Passed</Badge> : <Badge tone="risk">Failed</Badge>}{" "}
           {drill.ok
-            ? `${day(drill.at)}: a Sandbox client's ${drill.rows} rows in ${drill.tables} tables were purged, and nothing of it was left.`
+            ? `${day(drill.at)}: a Mezonas Lab client's ${drill.rows} rows in ${drill.tables} tables were purged, and nothing of it was left.`
             : `${day(drill.at)}: ${drill.failed ?? "see the audit log"}.`}
         </p>
       ) : (
@@ -481,8 +481,8 @@ function DeletionDrill({ drill }: { drill: DeletionDrillFact | null }) {
         <span className="font-mono text-xs">
           pnpm --filter @countersign/db run db:deletion-drill
         </span>{" "}
-        as cs_owner. It fills a throwaway Sandbox client, retires and purges it the way a leaving
-        client is purged, checks nothing is left, and writes the result to the audit log.
+        as cs_owner. It fills a throwaway Mezonas Lab client, retires and purges it the way a
+        leaving client is purged, checks nothing is left, and writes the result to the audit log.
       </p>
     </Card>
   );

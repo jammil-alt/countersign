@@ -1576,7 +1576,7 @@ export async function attemptFrom(
         });
     // Owner, 2026-11-30: a kept message is recorded by the connector; a call can't be kept.
     if (redirect.kind === "keep" && channel === "voice") {
-      await failed(`the Sandbox doesn't call ${who.name}: set its delivery phone to take calls`);
+      await failed(`Mezonas Lab doesn't call ${who.name}: set its delivery phone to take calls`);
       continue;
     }
     if (

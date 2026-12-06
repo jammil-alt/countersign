@@ -537,10 +537,10 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
     ensureClient(ctx, fromId);
     const environment = services.env.ENVIRONMENT?.trim();
     if (environment !== "staging" && environment !== "development") {
-      throw new HttpError(403, "staging_only", "sharing texting is for staging's Sandbox only");
+      throw new HttpError(403, "staging_only", "sharing texting is for staging's Mezonas Lab only");
     }
     if (!(await isSandboxClient(tx, tenantId))) {
-      throw new HttpError(403, "not_sandbox", "only the Sandbox client can share texting");
+      throw new HttpError(403, "not_sandbox", "only the Mezonas Lab client can share texting");
     }
     if (fromId === tenantId) throw new HttpError(422, "same_client", "pick another client");
     const main = mainAccount(services.env);
@@ -554,16 +554,16 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
       throw new HttpError(409, "a2p_not_approved", "that client's US texting isn't approved");
     }
     if (target.config.subaccountSid === source.config.subaccountSid) {
-      throw new HttpError(409, "already_shared", "the Sandbox already texts under that client");
+      throw new HttpError(409, "already_shared", "Mezonas Lab already texts under that client");
     }
     const fetch = fetchFor(services);
     if (target.config.numbers.some((n) => n.whatsapp)) {
       // A WhatsApp sender belongs to the account it was registered in.
-      throw new HttpError(409, "whatsapp_sender", "a Sandbox number is a WhatsApp sender");
+      throw new HttpError(409, "whatsapp_sender", "a Mezonas Lab number is a WhatsApp sender");
     }
     const moving = target.config.numbers.filter((n) => n.capabilities.sms);
     if (!moving.length) {
-      throw new HttpError(409, "no_numbers", "the Sandbox has no number to text from");
+      throw new HttpError(409, "no_numbers", "Mezonas Lab has no number to text from");
     }
     const inService = new Set(await twilio(() => serviceNumbers(fetch, source.auth, service)));
     for (const n of moving) {

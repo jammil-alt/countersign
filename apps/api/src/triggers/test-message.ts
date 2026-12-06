@@ -92,7 +92,7 @@ export async function receiveTestMessage(
   if (row.testCopy) {
     return refused(
       "test_copy",
-      "this is a template's test copy, which only test-runs: turn the template on in the Sandbox",
+      "this is a template's test copy, which only test-runs: turn the template on in Mezonas Lab",
     );
   }
   const bundle = row.bundle;

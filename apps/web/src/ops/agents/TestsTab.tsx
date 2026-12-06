@@ -624,7 +624,7 @@ function TestRunsCard({
           version's test run for going live stays on the Versions tab. */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
         <p className="text-sm text-ink-muted">
-          Every run from Try it, and every one run live in the Sandbox. Test runs never write.
+          Every run from Try it, and every one run live in Mezonas Lab. Test runs never write.
         </p>
         <Link
           to={tryIt}

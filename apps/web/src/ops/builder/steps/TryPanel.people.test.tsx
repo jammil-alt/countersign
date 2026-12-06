@@ -151,7 +151,7 @@ describe("People in this test", () => {
       "its messages go to you, and it waits for your answers and approvals",
     );
     expect(
-      screen.getByRole("link", { name: "where the Sandbox's Records page says" }),
+      screen.getByRole("link", { name: "where Mezonas Lab's Records page says" }),
     ).toHaveAttribute("href", `/ops/clients/${SANDBOX}/records`);
     await user.click(screen.getByTestId("steps-try-run"));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -185,7 +185,7 @@ describe("People in this test", () => {
     expect(screen.getByTestId("steps-try-people-ask")).toBeDisabled();
     expect(screen.getByTestId("steps-try-people-skip")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("steps-try-people-words")).toHaveTextContent(
-      "Ask me works in the Sandbox only.",
+      "Ask me works in Mezonas Lab only.",
     );
   });
 

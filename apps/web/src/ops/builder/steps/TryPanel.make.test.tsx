@@ -114,7 +114,7 @@ describe("Make up data", () => {
     expect(screen.getByTestId("steps-try-make-up")).toHaveTextContent("Make up a document");
     await user.click(screen.getByTestId("steps-try-make-up"));
     expect(await screen.findByTestId("steps-try-made")).toHaveTextContent(
-      "Made receipt-hartwell-supply-1042.pdf, in the Sandbox.",
+      "Made receipt-hartwell-supply-1042.pdf, in the Lab.",
     );
     expect(screen.getByTestId("steps-try-input")).toHaveValue(
       JSON.stringify({ documentId: "d1", filename: "receipt-hartwell-supply-1042.pdf" }, null, 2),
@@ -201,7 +201,7 @@ describe("Make up data", () => {
       triggerKind: "document",
     });
     expect(screen.queryByTestId("steps-try-make-up")).toBeNull();
-    expect(screen.getByTestId("steps-try-make")).toHaveTextContent("kept in the Sandbox only");
+    expect(screen.getByTestId("steps-try-make")).toHaveTextContent("kept in the Lab only");
   });
 });
 

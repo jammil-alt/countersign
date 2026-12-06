@@ -328,7 +328,7 @@ export function complianceRouteHandlers(app: Hono<AppEnv>): void {
     if (!t) throw notFound("client");
     if (t.retiredAt) throw new HttpError(409, "retired", "this client is already retired");
     if (isSandbox(t.settings as Record<string, unknown>)) {
-      throw new HttpError(409, "sandbox", "the Sandbox client can't be retired");
+      throw new HttpError(409, "sandbox", "The Mezonas Lab client can't be retired");
     }
     if (body.confirmName.toLowerCase() !== t.name.trim().toLowerCase()) {
       throw new HttpError(422, "confirm_name", "type the client's name exactly to retire it");

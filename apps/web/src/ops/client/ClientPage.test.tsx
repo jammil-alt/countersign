@@ -601,7 +601,7 @@ describe("the clients list", () => {
       "href",
       `/ops/runs?clients=${CLIENT}&statuses=waiting&mode=live`,
     );
-    expect(within(table).getByText("Sandbox", { selector: "span" })).toBeInTheDocument();
+    expect(within(table).getByText("Mezonas Lab", { selector: "span" })).toBeInTheDocument();
     expect(within(page).getByTestId("ops-new-client")).toHaveAttribute("href", "/ops/clients/new");
     // Retired clients are not counted or shown above; they are listed apart, each opening its page.
     const retired = await within(page).findByTestId("ops-clients-retired");

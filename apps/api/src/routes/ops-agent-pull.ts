@@ -141,7 +141,7 @@ async function standInFor(ctx: Ctx, file: AgentCopyFile) {
         {
           code: "stand_in_not_sandbox",
           subject: found.id,
-          message: `${found.name} is marked as a stand-in but isn't a Sandbox client: nothing was changed.`,
+          message: `${found.name} is marked as a stand-in but isn't a Mezonas Lab client: nothing was changed.`,
         },
       ]);
     }

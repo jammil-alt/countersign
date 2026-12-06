@@ -1496,7 +1496,7 @@ async function addYou(
         "You, added to the sample company so your own email and texts arrive as an employee's.",
     },
     conflict: (email, phone) =>
-      `Your email is ${email}'s and your phone is ${phone}'s in the Sandbox's directory. Give one of them, or change those contacts first.`,
+      `Your email is ${email}'s and your phone is ${phone}'s in Mezonas Lab's directory. Give one of them, or change those contacts first.`,
     mark: { sample: true },
   });
 }

@@ -260,7 +260,7 @@ export async function sandboxQuickBooks(
       throw new HttpError(
         403,
         "not_sandbox",
-        "the sample company goes into QuickBooks in the Sandbox client only",
+        "the sample company goes into QuickBooks in the Mezonas Lab client only",
       );
     }
     const rows = await tx
@@ -281,7 +281,7 @@ export async function sandboxQuickBooks(
     throw new HttpError(
       409,
       "no_quickbooks",
-      "The Sandbox has no QuickBooks connected: connect an Intuit sandbox company first",
+      "Mezonas Lab has no QuickBooks connected: connect an Intuit sandbox company first",
     );
   }
   const connector = qboConnectorOf(services.platform);
@@ -290,7 +290,7 @@ export async function sandboxQuickBooks(
     throw new HttpError(
       409,
       "not_intuit_sandbox",
-      "The Sandbox's QuickBooks isn't an Intuit sandbox company: the sample company goes into a sandbox company only",
+      "Mezonas Lab's QuickBooks isn't an Intuit sandbox company: the sample company goes into a sandbox company only",
     );
   }
   return row;
@@ -789,7 +789,7 @@ function blockedTools(
     if (!spec || connectionLevel(connector.manifest, spec, row.permissions) === "off") {
       out.set(
         tool,
-        `The Sandbox's QuickBooks connection has ${WORDS[tool] ?? tool} off; allow it on the connection's access first`,
+        `Mezonas Lab's QuickBooks connection has ${WORDS[tool] ?? tool} off; allow it on the connection's access first`,
       );
     }
   }

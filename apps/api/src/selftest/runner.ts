@@ -111,7 +111,7 @@ export async function refuseUnlessSandbox(
   const refused = selftestRefusal(environment);
   if (refused) throw new HttpError(403, "selftest_off", refused);
   if (!(await sandboxTenant(db, tenantId))) {
-    throw new HttpError(403, "not_sandbox", "the self-test runs on the Sandbox client only");
+    throw new HttpError(403, "not_sandbox", "the self-test runs on the Mezonas Lab client only");
   }
 }
 

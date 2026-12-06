@@ -140,7 +140,7 @@ describe("Try it's From", () => {
     expect(within(groups[0] as HTMLElement).getByRole("option")).toHaveTextContent(
       "Erin Employee · erin@sandbox.example",
     );
-    expect(groups[1]).toHaveAttribute("label", "Others in the Sandbox");
+    expect(groups[1]).toHaveAttribute("label", "Others in Mezonas Lab");
     await user.click(screen.getByTestId("steps-try-make-up"));
     expect(await screen.findByTestId("steps-try-made")).toHaveTextContent(
       "Made “Receipts from the site visit” from Erin Employee <erin@sandbox.example>",
@@ -172,7 +172,7 @@ describe("Try it's From", () => {
     await waitFor(() => expect(from).toHaveValue(ERIN));
     await user.selectOptions(from, "other");
     expect(screen.getByTestId("steps-try-make")).toHaveTextContent(
-      "We add them to the Sandbox's people as an employee",
+      "We add them to Mezonas Lab's people as an employee",
     );
     await user.type(screen.getByTestId("steps-try-sender-address"), "555 010 4477");
     await user.click(screen.getByTestId("steps-try-make-up"));
@@ -202,7 +202,7 @@ describe("Run it live in the Sandbox", () => {
     await user.click(await screen.findByTestId("steps-try-make-up"));
     await screen.findByTestId("steps-try-made");
     expect(screen.getByTestId("steps-try-live")).toHaveTextContent(
-      "the version that is on in the Sandbox, not this draft",
+      "the version that is on in the Lab, not this draft",
     );
     const run = screen.getByTestId("steps-try-live-run");
     await waitFor(() => expect(run).toBeEnabled());
@@ -256,7 +256,7 @@ describe("Run it live in the Sandbox", () => {
     });
     await user.click(await screen.findByTestId("steps-try-make-up"));
     const off = await screen.findByTestId("steps-try-live-off");
-    expect(off).toHaveTextContent("This template isn't on in the Sandbox yet.");
+    expect(off).toHaveTextContent("This template isn't on in Mezonas Lab yet.");
     expect(await within(off).findByTestId("lab-turn-on-sandbox")).toBeInTheDocument();
     expect(screen.getByTestId("steps-try-live-run")).toBeDisabled();
   });
@@ -269,7 +269,7 @@ describe("Run it live in the Sandbox", () => {
     });
     await user.click(await screen.findByTestId("steps-try-make-up"));
     const behind = await screen.findByTestId("steps-try-live-behind");
-    expect(behind).toHaveTextContent("The Sandbox runs v1, 2 behind the template's v3.");
+    expect(behind).toHaveTextContent("The Lab runs v1, 2 behind the template's v3.");
     expect(await within(behind).findByTestId("lab-turn-on-sandbox")).toBeInTheDocument();
   });
 

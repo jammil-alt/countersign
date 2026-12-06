@@ -172,7 +172,7 @@ export function FromField({ sender, disabled }: { sender: TrySender; disabled: b
           </optgroup>
         ) : null}
         {sender.others.length > 0 ? (
-          <optgroup label={sender.taken.length > 0 ? "Others in the Sandbox" : "In the Sandbox"}>
+          <optgroup label={sender.taken.length > 0 ? "Others in Mezonas Lab" : "In Mezonas Lab"}>
             {sender.others.map((p) => (
               <option key={p.id} value={p.id}>
                 {personLine(p)}
@@ -195,7 +195,7 @@ export function FromField({ sender, disabled }: { sender: TrySender; disabled: b
             onChange={(e) => sender.setTyped(e.target.value)}
           />
           <span>
-            We add them to the Sandbox's people
+            We add them to Mezonas Lab's people
             {relationship ? ` as ${article(relationship)}` : ""}, so the trigger takes them. A phone
             number sends a text. Left empty, we pick one of the people it takes.
           </span>
@@ -301,28 +301,28 @@ export function LiveRunNotes({ live, templateId }: { live: LiveRun; templateId: 
     <section
       className="flex flex-col gap-2 border border-line p-3"
       data-testid="steps-try-live"
-      aria-label="Run it live in the Sandbox"
+      aria-label="Run it live in Mezonas Lab"
     >
-      <span className="text-sm font-medium text-ink">Run it live in the Sandbox</span>
+      <span className="text-sm font-medium text-ink">Run it live in Mezonas Lab</span>
       <p className="text-xs text-ink-muted">
-        Sends this message in as a received one, to the version that is on in the Sandbox, not this
+        Sends this message in as a received one, to the version that is on in the Lab, not this
         draft. That run is live: it writes and sends, each write waiting for a signature in its
         trial.
       </p>
       {live.template && live.loading ? (
-        <p className="text-xs text-ink-muted">Looking for it in the Sandbox…</p>
+        <p className="text-xs text-ink-muted">Looking for it in Mezonas Lab…</p>
       ) : null}
       {live.usedByError ? <ErrorNotice error={live.usedByError} onRetry={live.reload} /> : null}
       {live.template && !live.loading && !live.usedByError && !copy ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="steps-try-live-off">
-          <p className="text-xs text-ink">This template isn't on in the Sandbox yet.</p>
+          <p className="text-xs text-ink">This template isn't on in Mezonas Lab yet.</p>
           <TurnOnInSandbox templateId={templateId} onStarted={live.reload} />
         </div>
       ) : null}
       {copy && copy.behind > 0 ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="steps-try-live-behind">
           <p className="text-xs text-ink">
-            The Sandbox runs v{copy.baseVersion}, {copy.behind} behind the template's v
+            The Lab runs v{copy.baseVersion}, {copy.behind} behind the template's v
             {live.templateVersion}.
           </p>
           <TurnOnInSandbox templateId={templateId} onStarted={live.reload} />

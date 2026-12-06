@@ -312,7 +312,7 @@ function FrameView({
                   </span>
                 )
               }
-              badge={sandbox ? <Tag>Sandbox</Tag> : null}
+              badge={sandbox ? <Tag>Mezonas Lab</Tag> : null}
               subtitle={
                 data ? (
                   <ClientKpiLine data={data} />

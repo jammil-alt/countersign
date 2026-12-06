@@ -442,7 +442,7 @@ export function TurnOnInSandbox({
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        Turn on in the Sandbox
+        Turn on in Mezonas Lab
       </Button>
       {open ? (
         <TurnOnSheet

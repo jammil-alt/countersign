@@ -512,7 +512,7 @@ const buildTry: Tool<OpsToolCtx> = {
   name: "build_try",
   title: "Try the draft",
   description:
-    "Try the draft once on a real example, as a test (never writes): give exactly one of document (a Sandbox document's id), record (a Sandbox record: kind transaction or receivable, and its id), input (a skill's input or a template's trigger payload) or again (a try's case id, run again on the latest version). workflow picks a template's workflow by slug. Keep or discard it with build_try_decide. With testPeople (workflow and input then required), the try is a test run of the draft with people in it, in any client: each entry is { personId } (one of the client's people) or { name, email, phone } (a one-off tester for this run only), with confirmExternal: true for someone outside the client's team and ours (refused without it, naming them). Its emails, texts and calls go to those people only; anyone else is held. The answer says who it may reach (mayReach); run_get shows it too.",
+    "Try the draft once on a real example, as a test (never writes): give exactly one of document (a Mezonas Lab document's id), record (a Lab record: kind transaction or receivable, and its id), input (a skill's input or a template's trigger payload) or again (a try's case id, run again on the latest version). workflow picks a template's workflow by slug. Keep or discard it with build_try_decide. With testPeople (workflow and input then required), the try is a test run of the draft with people in it, in any client: each entry is { personId } (one of the client's people) or { name, email, phone } (a one-off tester for this run only), with confirmExternal: true for someone outside the client's team and ours (refused without it, naming them). Its emails, texts and calls go to those people only; anyone else is held. The answer says who it may reach (mayReach); run_get shows it too.",
   input: z.strictObject({
     id: BuildId,
     document: Id.optional(),
@@ -578,9 +578,9 @@ const buildTry: Tool<OpsToolCtx> = {
 // trip to the back office's Try it: stored in the Sandbox as a try's upload is, then `build_try`.
 const sandboxUpload: Tool<OpsToolCtx> = {
   name: "sandbox_upload",
-  title: "Upload a test file to the Sandbox",
+  title: "Upload a test file to Mezonas Lab",
   description:
-    "Store up to 5 files (PDFs, images, .csv, .xlsx, .json; at most 8 MB each, as base64) in the Sandbox client as a try's upload: quietly, so no agent starts on them; PDFs and images are read in the background. client is the Sandbox's id (clients_list). Answers each file's document id, to try with build_try's document. Any other client is refused.",
+    "Store up to 5 files (PDFs, images, .csv, .xlsx, .json; at most 8 MB each, as base64) in the Mezonas Lab client as a try's upload: quietly, so no agent starts on them; PDFs and images are read in the background. client is the Mezonas Lab client's id (clients_list). Answers each file's document id, to try with build_try's document. Any other client is refused.",
   input: z.strictObject({
     client: Id,
     files: SandboxUploadJsonBody.shape.files,
@@ -596,7 +596,7 @@ const sandboxUpload: Tool<OpsToolCtx> = {
     const stored = d.results.filter((r) => r.document).length;
     return dataResult(
       "sandbox_upload",
-      `Stored ${stored} of ${d.results.length} file${d.results.length === 1 ? "" : "s"} in the Sandbox.`,
+      `Stored ${stored} of ${d.results.length} file${d.results.length === 1 ? "" : "s"} in Mezonas Lab.`,
       d,
     );
   },
@@ -606,9 +606,9 @@ const sandboxUpload: Tool<OpsToolCtx> = {
 // to a link instead, as it is: from a terminal, `curl -F files=@invoice.pdf <url>`.
 const sandboxUploadLink: Tool<OpsToolCtx> = {
   name: "sandbox_upload_link",
-  title: "Get a link to upload test files to the Sandbox",
+  title: "Get a link to upload test files to Mezonas Lab",
   description:
-    "A link, good for 15 minutes, that stores files posted to it in the Sandbox client as sandbox_upload does (quietly, as you), with their bytes as they are rather than base64 in a call: post them as multipart/form-data, field `files` (curl -F files=@invoice.pdf <url>). The answer to the post gives each file's document id. client is the Sandbox's id (clients_list). Any other client is refused.",
+    "A link, good for 15 minutes, that stores files posted to it in the Mezonas Lab client as sandbox_upload does (quietly, as you), with their bytes as they are rather than base64 in a call: post them as multipart/form-data, field `files` (curl -F files=@invoice.pdf <url>). The answer to the post gives each file's document id. client is the Mezonas Lab client's id (clients_list). Any other client is refused.",
   input: z.strictObject({ client: Id }),
   annotations: WRITE,
   async run(ctx, args) {

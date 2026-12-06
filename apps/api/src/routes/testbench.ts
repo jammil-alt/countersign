@@ -231,7 +231,11 @@ export async function sandboxClient(ctx: Scope): Promise<string> {
         .limit(1)
     : [];
   if (!row) {
-    throw new HttpError(409, "no_sandbox", "a template is test-run in a Sandbox client you serve");
+    throw new HttpError(
+      409,
+      "no_sandbox",
+      "a template is test-run in a Mezonas Lab client you serve",
+    );
   }
   return row.id;
 }

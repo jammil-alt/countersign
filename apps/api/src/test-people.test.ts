@@ -384,7 +384,7 @@ describe.skipIf(!h)("people in a Sandbox test run", () => {
     expect(outside.status).toBe(422);
     expect(j(outside.json).error.code).toBe("not_sandbox");
     expect(j(outside.json).error.message).toContain(
-      "People in a test are asked only in the Sandbox",
+      "People in a test are asked only in Mezonas Lab",
     );
 
     // A text with no phone known for the operator.

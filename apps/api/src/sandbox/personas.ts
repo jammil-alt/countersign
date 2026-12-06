@@ -393,7 +393,7 @@ async function settingFor(tx: Tx, tenantId: string, input: PersonaReply): Promis
   if (!t) throw notFound("client");
   const settings = (t.settings ?? {}) as Json;
   if (settings.sandbox !== true) {
-    throw new HttpError(422, "not_sandbox", "personas answer in the Sandbox client only");
+    throw new HttpError(422, "not_sandbox", "personas answer in the Mezonas Lab client only");
   }
   const [person] = await tx
     .select()
@@ -528,7 +528,7 @@ async function keptText(d: PersonaDeps, s: Setting, input: PersonaReply) {
     );
   }
   if (!s.twilio) {
-    throw new HttpError(409, "no_twilio", "the Sandbox has no Twilio connection to take texts on");
+    throw new HttpError(409, "no_twilio", "Mezonas Lab has no Twilio connection to take texts on");
   }
   const own = input.channel === "whatsapp" ? s.person.whatsapp : s.person.phone;
   if (!own) throw new HttpError(422, "no_number", `${s.person.name} has no number for that`);
@@ -552,7 +552,7 @@ async function keptText(d: PersonaDeps, s: Setting, input: PersonaReply) {
       (await connectionCredentials(tx, d.env, s.twilio?.row as never)).get(),
     ),
   );
-  if (!creds) throw new HttpError(409, "no_twilio", "the Sandbox's Twilio credentials are missing");
+  if (!creds) throw new HttpError(409, "no_twilio", "Mezonas Lab's Twilio credentials are missing");
   const signature = await twilioSignature(creds.authToken, s.twilio.config.webhooks.messages, form);
   const path = routes.twilioInboundMessage.path.replace(":tenantId", s.tenant.id);
   const res = await d.app.request(
@@ -620,14 +620,14 @@ async function realText(d: PersonaDeps, s: Setting, input: PersonaReply) {
   const from = s.answered?.to;
   const to = s.answered?.from;
   if (!from || !to || !s.twilio) {
-    throw new HttpError(409, "no_twilio", "the Sandbox's Twilio connection or numbers are missing");
+    throw new HttpError(409, "no_twilio", "Mezonas Lab's Twilio connection or numbers are missing");
   }
   const creds = twilioCredentialsOf(
     await withTenant(d.db, s.tenant.id, async (tx) =>
       (await connectionCredentials(tx, d.env, s.twilio?.row as never)).get(),
     ),
   );
-  if (!creds) throw new HttpError(409, "no_twilio", "the Sandbox's Twilio credentials are missing");
+  if (!creds) throw new HttpError(409, "no_twilio", "Mezonas Lab's Twilio credentials are missing");
   const prefix = input.channel === "whatsapp" ? "whatsapp:" : "";
   const form: Record<string, string> = {
     From: `${prefix}${from}`,

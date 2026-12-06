@@ -31,7 +31,7 @@ export function OpsOAuthCallbackScreen() {
 
   return (
     <div>
-      <PageHeader title="Connecting" subtitle="Finishing your sign-in to the Sandbox's tool." />
+      <PageHeader title="Connecting" subtitle="Finishing your sign-in to Mezonas Lab's tool." />
       {error ? (
         <div className="flex flex-col gap-3">
           <ErrorNotice error={error} />

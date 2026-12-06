@@ -1080,7 +1080,7 @@ function MayReachLine({ reach }: { reach: NonNullable<RunDetail["mayReach"]> }) 
           .filter(Boolean)
           .join(", ")})`,
     ),
-    ...(reach.personas ? ["the Sandbox's personas"] : []),
+    ...(reach.personas ? ["the Lab's personas"] : []),
   ];
   return (
     <p className="text-sm text-ink" data-testid="ops-run-may-reach">

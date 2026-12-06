@@ -29,7 +29,7 @@ const WRITE = {
   openWorldHint: true,
 } as const;
 
-const Client = z.string().describe("A sandbox client's id, from clients_list");
+const Client = z.string().describe("A Mezonas Lab client's id, from clients_list");
 
 type SetView = { ref: string; scenario: string; status: string; items: unknown[]; lane: string };
 const setLine = (s: SetView) =>
@@ -39,7 +39,7 @@ const seedClient: Tool<OpsToolCtx> = {
   name: "seed_client",
   title: "Test data: a new test client",
   description:
-    "Staging only. Makes a new, empty sandbox client to test in (no agents, no connections), served by you, so seeded data never reaches another client's live agents. Answers its id for seed_simulated and seed_apply; put the agents under test in it.",
+    "Staging only. Makes a new, empty Mezonas Lab client to test in (no agents, no connections), served by you, so seeded data never reaches another client's live agents. Answers its id for seed_simulated and seed_apply; put the agents under test in it.",
   input: z.strictObject({
     name: z.string().trim().min(1).max(120).optional().describe("Defaults to 'Test data <time>'"),
   }),
@@ -55,7 +55,7 @@ const seedCatalog: Tool<OpsToolCtx> = {
   name: "seed_catalog",
   title: "Test data: what can be seeded",
   description:
-    "Staging only. For a sandbox client: each connector's seed scenarios (their parameters as JSON Schema) and record kinds, whether it has a simulated vendor and a vendor-sandbox lane, and the client's connections with the lane each can take (simulated, vendor or none). Use seed_simulated to add a simulated vendor, then seed_apply.",
+    "Staging only. For a Mezonas Lab client: each connector's seed scenarios (their parameters as JSON Schema) and record kinds, whether it has a simulated vendor and a vendor-sandbox lane, and the client's connections with the lane each can take (simulated, vendor or none). Use seed_simulated to add a simulated vendor, then seed_apply.",
   input: z.strictObject({ client: Client }),
   annotations: READ,
   async run(ctx, args) {
@@ -73,7 +73,7 @@ const seedSimulated: Tool<OpsToolCtx> = {
   name: "seed_simulated",
   title: "Test data: connect a simulated vendor",
   description:
-    "Staging only. Connects a simulated vendor (e.g. zoho_crm, qbo, bankfeed) in a sandbox client: a connection with no sign-in whose calls a simulator answers in the vendor's own format, so agents bound to it read and write it through the unchanged connector, as in real life. Answers the new connection's id for seed_apply and for binding agents.",
+    "Staging only. Connects a simulated vendor (e.g. zoho_crm, qbo, bankfeed) in a Mezonas Lab client: a connection with no sign-in whose calls a simulator answers in the vendor's own format, so agents bound to it read and write it through the unchanged connector, as in real life. Answers the new connection's id for seed_apply and for binding agents.",
   input: z.strictObject({
     client: Client,
     connector: z.string().min(1).max(64).describe("The connector's id, from seed_catalog"),
@@ -98,7 +98,7 @@ const seedApply: Tool<OpsToolCtx> = {
   name: "seed_apply",
   title: "Test data: seed a connection",
   description:
-    "Staging only. Seeds a sandbox client's connection with a scenario of its connector (seed_catalog) or with explicit records in the vendor's own format, each marked with its reference MZ-SEED-<ref>-<n> in a field the vendor shows. A simulated connection gets it in its simulator; a real connection only if it is provably the vendor's sandbox (else 409 not_vendor_sandbox). No approval: test data only. The data stays until seed_cleanup, so several agents can work on it in turn; keep true leaves the set out of a clean-up of everything. Then trigger the agent's run and check it with run_get.",
+    "Staging only. Seeds a Mezonas Lab client's connection with a scenario of its connector (seed_catalog) or with explicit records in the vendor's own format, each marked with its reference MZ-SEED-<ref>-<n> in a field the vendor shows. A simulated connection gets it in its simulator; a real connection only if it is provably the vendor's sandbox (else 409 not_vendor_sandbox). No approval: test data only. The data stays until seed_cleanup, so several agents can work on it in turn; keep true leaves the set out of a clean-up of everything. Then trigger the agent's run and check it with run_get.",
   input: z.strictObject({
     client: Client,
     connection: z.string().describe("The connection's id, from seed_catalog or seed_simulated"),
@@ -126,7 +126,7 @@ const seedSets: Tool<OpsToolCtx> = {
   name: "seed_sets",
   title: "Test data: what is seeded",
   description:
-    "Staging only. A sandbox client's seed sets, newest first: each one's reference, scenario, lane, the records it made (kind, vendor id, reference), status (applied, partial, cleaned) and whether it is kept.",
+    "Staging only. A Mezonas Lab client's seed sets, newest first: each one's reference, scenario, lane, the records it made (kind, vendor id, reference), status (applied, partial, cleaned) and whether it is kept.",
   input: z.strictObject({ client: Client }),
   annotations: READ,
   async run(ctx, args) {
@@ -145,7 +145,7 @@ const seedCleanup: Tool<OpsToolCtx> = {
   name: "seed_cleanup",
   title: "Test data: clean up",
   description:
-    "Staging only. Cleans up one seed set (set) or every open set of a sandbox client not marked keep (all true): removes exactly the records each made, newest first, or voids them where the vendor won't delete; with all and disconnect true, also disconnects the simulated connections no open set uses. Nothing else in the vendor is touched, and Mezonas' own history (synced records, runs, the audit log) stays. Twice is a no-op.",
+    "Staging only. Cleans up one seed set (set) or every open set of a Mezonas Lab client not marked keep (all true): removes exactly the records each made, newest first, or voids them where the vendor won't delete; with all and disconnect true, also disconnects the simulated connections no open set uses. Nothing else in the vendor is touched, and Mezonas' own history (synced records, runs, the audit log) stays. Twice is a no-op.",
   input: z.strictObject({
     client: Client,
     set: z.string().optional().describe("One set's id, from seed_sets"),

@@ -38,7 +38,7 @@ export function OpsDocumentsScreen() {
       {data?.sandbox ? (
         <section className="mb-6 max-w-xl" data-testid="ops-sandbox-upload">
           <p className="mb-2 text-sm text-ink-muted">
-            Upload the Sandbox's invoices here, as its people would in the portal. Once read, each
+            Upload Mezonas Lab's invoices here, as its people would in the portal. Once read, each
             one can be picked as a test run's input.
           </p>
           <DropZone
