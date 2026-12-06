@@ -15,6 +15,7 @@
 import {
   AttachmentSummary,
   EMAIL_SENDABLE_TYPES,
+  emailHtml,
   OutboundAttachments,
   redirectedSubject,
 } from "@countersign/core";
@@ -558,6 +559,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           // Owner, 2026-12-04: a step's own email is signed by who sends it. A contact step's
           // message carries a reply tag and is signed already (apps/api/src/reach/service.ts).
           const text = input.replyTag ? input.text : signedText(input.text, sender);
+          const html = emailHtml(text);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
@@ -576,6 +578,9 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
                   to: [deliverTo],
                   subject,
                   text,
+                  // Owner, 2026-12-06: a form's link goes as a button in an HTML part; every
+                  // other email stays text only (core `emailHtml`).
+                  ...(html ? { html } : {}),
                   ...(replyTo ? { reply_to: replyTo } : {}),
                   headers: { "Message-ID": messageId },
                   // P-3: base64 content with the record's name and type (NOTES.md: `content_type`).

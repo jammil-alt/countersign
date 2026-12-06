@@ -10,6 +10,7 @@ import {
   acceptWords,
   answerProblems,
   cleanAnswers,
+  FORM_SHORT_CODE,
   type FormDefinition,
   type FormFile,
   FormFile as FormFileSchema,
@@ -25,7 +26,7 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import { requestOrigin } from "../audit";
 import { readableLimited } from "../body";
-import { verifyFormLink } from "../forms/link";
+import { FORM_LINK_SLACK_MS, verifyFormLink } from "../forms/link";
 import { type FormRequestRow, wakeForm } from "../forms/service";
 import { type AppEnv, HttpError, mountPublic, type Services, waitUntil } from "../http";
 
@@ -44,6 +45,18 @@ async function requestFor(
   services: Services,
   token: string,
 ): Promise<{ tenantId: string; id: string }> {
+  // Owner, 2026-12-06: a short link names only its code; 0118's lookup says whose it is. It opens
+  // until the due date and a day after, as the signed link does.
+  if (FORM_SHORT_CODE.test(token)) {
+    const rows = await services.db.execute<{ tenant_id: string; id: string; due_at: string }>(
+      sql`select tenant_id, id, due_at from form_request_by_code(${token})`,
+    );
+    const found = [...rows][0];
+    if (!found || new Date(found.due_at).getTime() + FORM_LINK_SLACK_MS < Date.now()) {
+      throw gone();
+    }
+    return { tenantId: found.tenant_id, id: found.id };
+  }
   const link = await verifyFormLink(services.env, token);
   if (!link) throw gone();
   return { tenantId: link.t, id: link.r };

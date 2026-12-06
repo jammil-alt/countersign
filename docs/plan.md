@@ -6421,6 +6421,24 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
 
+### 1.259 The portal's Sandbox as an agent list: test, adjust, publish (owner, 2026-12-04; no migration)
+
+The owner (2026-12-04): the client Sandbox "should very much be an agent list for agents that are
+published within the client and not yet published where they can test and make minor modifications
+to the agent before publishing". Design: https://claude.ai/artifact/ViV3WDrYPTqcwujVHNJS55.
+
+| Topic | Decision |
+|---|---|
+| The list | Every agent of the client the person sees: drafts (incl. ones sent up from staging), live, and live with a draft beside it; filters by where it stands and by supervisor (the area owner). |
+| What the Sandbox runs | The newest version if it is a draft newer than live, else live (`sandboxVersion`). // DECISION |
+| What clients change | Light settings only, through the existing settings and approvals pages: approvers, logins, feedback, wording, recipients and test people, schedules, limits, stricter approvals. Steps and looser approvals stay the operator's. |
+| Publishing | Operators and client admins. Refused (409 `untested_draft`) unless a test run of that exact version succeeded (mode `test`, not a range). An import draft keeps the import checks (reimport, handoffs, Loops). |
+| Passing | The happy path: the run finished cleanly. No person marks it. |
+| Test data | The same as the lab: a recent document, an upload (kept out of Recent), a form, or made-up data from the lab's model calls; a made-up document is stored quietly in the client's own store. |
+| Test people | The client's people or a one-off tester; an outside person stays the operator's (invariant 8). |
+| Daily limit | Dropped. |
+| The agent profile | `/sandbox/agents/:id`: the steps chart read from `GET /api/services/:id/sop?version=sandbox` (clickable, as the portal's workflow view), the test panel, recent runs, links to its settings. |
+
 ### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; built E1 to E6)
 
 The plan is `docs/environments-plan.md`; it replaces §1.118. The owner (2026-12-02): we "need a

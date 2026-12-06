@@ -14,6 +14,7 @@ import { agentKpisNow, liveClientView, readerLocale } from "../kpi/view";
 import { tenantRow } from "../notify/people";
 import { reportProblem } from "../observability/report";
 import type { Platform } from "../platform";
+import { sandboxVersion } from "../sandbox/sandbox";
 import { sopInputFor } from "../sop/inputs";
 import { recordSopRevision, sopHistory, sopSettings } from "../sop/revisions";
 import { learnedNotes } from "./manual";
@@ -91,6 +92,21 @@ export function sopRouteHandlers(app: Hono<AppEnv>): void {
         and(eq(agent.id, ctx.params.id), eq(agent.tenantId, tenantId), eq(agent.kind, "client")),
       );
     if (!a || a.testCopy) throw notFound("service");
+    // Owner, 2026-12-04: the sandbox draws the version it tests (its draft when it has one), as
+    // the Autonomy tab reads the version on its page: made by code, without a revision or history.
+    if (ctx.query.version === "sandbox") {
+      const v = await sandboxVersion(ctx.tx, a);
+      if (!v) throw notFound("service");
+      const read = await sopInputFor(ctx.tx, ctx.services.platform, a, {
+        learned: null,
+        measures: [],
+        settings: await sopSettings(ctx.tx, ctx.services.platform, tenantId, a.id),
+        asOf: new Date(),
+        version: v,
+      });
+      if (!read) throw notFound("service");
+      return sopView({ ...read.input, revision: null, previous: null, history: [] });
+    }
     return readSop(ctx.tx, ctx.services.platform, a, {
       userId: ctx.session.user.id,
       admin: ctx.role === "client_admin",

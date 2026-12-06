@@ -40,7 +40,7 @@ export function AgentWorkflow({ id }: { id: string }) {
 }
 
 /** S5.7: the chart and its cards say what code wrote in the reader's language. */
-function LocalWorkflowView({ id, view }: { id: string; view: SopView }) {
+export function LocalWorkflowView({ id, view }: { id: string; view: SopView }) {
   const { t } = useI18n();
   const local = useMemo(() => localSop(view, t), [view, t]);
   return <WorkflowView id={id} view={local} />;

@@ -10,6 +10,8 @@ export interface FormMessageParams {
   /** The due date, already formatted for the reader. */
   due: string;
   link: string;
+  /** The person's first name, when we know who they are: the message greets them by it. */
+  name?: string | null;
 }
 
 export interface FormMessageWords {
@@ -17,36 +19,71 @@ export interface FormMessageWords {
   text(p: FormMessageParams): string;
 }
 
+// Owner, 2026-12-06: the link is a button in the email's HTML part (core `emailHtml`, which
+// turns a last line "<label>: <form link>" into one) and stays a short line in its text part.
+const lines = (greeting: string | null, body: string, button: string, link: string) =>
+  [...(greeting ? [greeting, ""] : []), body, "", `${button}: ${link}`].join("\n");
+
 export const FORM_MESSAGE_WORDS: Record<Locale, FormMessageWords> = {
   en: {
     subject: (p) => `${p.client}: ${p.title}`,
     text: (p) =>
-      `${p.client} needs a few details from you: ${p.title}. Please answer by ${p.due} on this form (no sign-in needed): ${p.link}`,
+      lines(
+        p.name ? `Hi ${p.name},` : null,
+        `${p.client} needs a few details from you: ${p.title}. Please answer by ${p.due}. No sign-in needed.`,
+        "Open the form",
+        p.link,
+      ),
   },
   es: {
     subject: (p) => `${p.client}: ${p.title}`,
     text: (p) =>
-      `${p.client} necesita algunos datos suyos: ${p.title}. Responda antes del ${p.due} en este formulario (sin iniciar sesión): ${p.link}`,
+      lines(
+        p.name ? `Hola, ${p.name}:` : null,
+        `${p.client} necesita algunos datos suyos: ${p.title}. Responda antes del ${p.due}. No hace falta iniciar sesión.`,
+        "Abrir el formulario",
+        p.link,
+      ),
   },
   fr: {
     subject: (p) => `${p.client} : ${p.title}`,
     text: (p) =>
-      `${p.client} a besoin de quelques informations de votre part : ${p.title}. Merci de répondre avant le ${p.due} sur ce formulaire (sans connexion) : ${p.link}`,
+      lines(
+        p.name ? `Bonjour ${p.name},` : null,
+        `${p.client} a besoin de quelques informations de votre part : ${p.title}. Merci de répondre avant le ${p.due}. Aucune connexion n'est nécessaire.`,
+        "Ouvrir le formulaire",
+        p.link,
+      ),
   },
   "pt-BR": {
     subject: (p) => `${p.client}: ${p.title}`,
     text: (p) =>
-      `${p.client} precisa de algumas informações suas: ${p.title}. Responda até ${p.due} neste formulário (sem precisar entrar): ${p.link}`,
+      lines(
+        p.name ? `Olá, ${p.name},` : null,
+        `${p.client} precisa de algumas informações suas: ${p.title}. Responda até ${p.due}. Não precisa entrar.`,
+        "Abrir o formulário",
+        p.link,
+      ),
   },
   it: {
     subject: (p) => `${p.client}: ${p.title}`,
     text: (p) =>
-      `${p.client} ha bisogno di alcune informazioni da lei: ${p.title}. Risponda entro il ${p.due} su questo modulo (senza accesso): ${p.link}`,
+      lines(
+        p.name ? `Buongiorno ${p.name},` : null,
+        `${p.client} ha bisogno di alcune informazioni da lei: ${p.title}. Risponda entro il ${p.due}. Non serve accedere.`,
+        "Apri il modulo",
+        p.link,
+      ),
   },
   de: {
     subject: (p) => `${p.client}: ${p.title}`,
     text: (p) =>
-      `${p.client} braucht ein paar Angaben von Ihnen: ${p.title}. Bitte antworten Sie bis ${p.due} in diesem Formular (ohne Anmeldung): ${p.link}`,
+      lines(
+        p.name ? `Hallo ${p.name},` : null,
+        `${p.client} braucht ein paar Angaben von Ihnen: ${p.title}. Bitte antworten Sie bis ${p.due}. Keine Anmeldung nötig.`,
+        "Formular öffnen",
+        p.link,
+      ),
   },
 };
 

@@ -128,6 +128,14 @@ describe("writeXlsx", () => {
     ]);
   });
 
+  it("sizes each column to its longest header or cell", () => {
+    const sheet = strFromU8(unzipSync(writeXlsx(grid))["xl/worksheets/sheet1.xml"] as Uint8Array);
+    // Vendor: the 22-character formula-looking text, plus 2. Paid: the 8-character floor.
+    expect(sheet).toContain('<col min="1" max="1" width="24" customWidth="1"/>');
+    expect(sheet).toContain('<col min="4" max="4" width="8" customWidth="1"/>');
+    expect(sheet.indexOf("<cols>")).toBeLessThan(sheet.indexOf("<sheetData>"));
+  });
+
   it("makes the same bytes for the same rows", () => {
     expect(writeXlsx(grid)).toEqual(writeXlsx(grid));
   });

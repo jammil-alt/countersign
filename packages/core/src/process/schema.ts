@@ -198,6 +198,8 @@ export const ReadStep = z.object({
   kind: z.literal("read"),
   tool: ToolId,
   input: TemplateObject.default({}),
+  /** The step's own values for its tool (an action Do step's `rules.values`), as a skill's. */
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const SkillStep = z.object({
@@ -235,6 +237,8 @@ export const WriteStep = z
     /** An accounting action's connector, when the agent is bound to more than one. */
     via: z.string().min(1).max(100).optional(),
     input: TemplateObject.default({}),
+    /** The step's own values for its tool (an action Do step's `rules.values`), as a skill's. */
+    settings: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((s, ctx) => {
     if ((s.tool === undefined) === (s.action === undefined)) {
