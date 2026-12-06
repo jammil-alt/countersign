@@ -285,10 +285,7 @@ export function applyForm<B extends AgentBundle>(
     mission: form.mission.trim(),
   };
   if (d.identity.avatar !== undefined) identity.avatar = d.identity.avatar;
-  const oversight = conclusionWith(
-    oversightWith(d.oversight, form.ownerReview),
-    form.conclusion,
-  );
+  const oversight = conclusionWith(oversightWith(d.oversight, form.ownerReview), form.conclusion);
   const emailIntake = emailIntakeOf(form);
   const { oversight: _was, emailIntake: _intakeWas, ...kept } = d;
   // B5: the client-adjustable marks as the form has them (kept as stored when it has none).
