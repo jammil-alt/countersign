@@ -216,8 +216,7 @@ describe("schemas", () => {
   it("checks values against JSON Schema and builds object tool schemas", () => {
     const schema = { type: "object", properties: { n: { type: "integer" } }, required: ["n"] };
     expect(checkAgainst(schema, { n: 2 }).ok).toBe(true);
-    expect(checkAgainst(schema, { n: "2" })).toEqual({ ok: true, value: { n: 2 } });
-    expect(checkAgainst(schema, { n: "two" }).ok).toBe(false);
+    expect(checkAgainst(schema, { n: "2" }).ok).toBe(false);
     expect(checkAgainst({}, "anything").ok).toBe(true);
     expect(objectSchema({ type: "string" })).toMatchObject({ type: "object" });
     expect(toolName("testkit.record.query")).toBe("testkit__record__query");

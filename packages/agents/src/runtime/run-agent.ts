@@ -80,7 +80,7 @@ import {
   exceptionTag,
 } from "./exceptions";
 import { readGovernance, stepProfile } from "./governance";
-import { checkAgainst, objectSchema } from "./json-schema";
+import { checkAgainst, checkOutputAgainst, objectSchema } from "./json-schema";
 import { resolveModel } from "./model";
 import { recordModelCall } from "./model-call";
 import type { PinnedAgent } from "./ports";
@@ -576,7 +576,7 @@ function checkOutput(
   def: SkillDefinition,
   output: unknown,
 ): { ok: true; value: unknown } | { ok: false; message: string } {
-  const r = checkAgainst(def.output, output);
+  const r = checkOutputAgainst(def.output, output);
   if (!r.ok) return r;
   const leak = leakedMarkup(r.value);
   if (leak) return { ok: false, message: leak };
@@ -932,7 +932,7 @@ export async function runAgent(deps: RuntimeDeps, input: RunAgentInput): Promise
     if (o.status === "failed") return fail(o.error);
     if (o.status !== "done") return fail("Reshape data didn't finish");
     const shaped = (o.output as { output?: unknown } | null)?.output;
-    const out = checkAgainst(processes.reshapeOutputSchema(input.reshape), shaped);
+    const out = checkOutputAgainst(processes.reshapeOutputSchema(input.reshape), shaped);
     if (!out.ok) return fail(`invalid output: ${out.message}`);
     const count = Object.keys(out.value as object).length;
     return finish(out.value, `Reshaped into ${count} ${count === 1 ? "field" : "fields"}`);

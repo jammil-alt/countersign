@@ -39,15 +39,21 @@ export function checkAgainst(schema: JsonSchema | undefined, value: unknown): Sc
     return { ok: false, message: `the schema can't be checked: ${compiled.unreadable}` };
   }
   const r = compiled.safeParse(value);
-  if (r.success) return { ok: true, value: r.data };
-  // Staging, 2026-12-05 (R-01a248): a spreadsheet's 183388 where the step said text, a model's
-  // "12" where it said number. DECISION: a value that doesn't fit is read again with its scalars
-  // turned into the type the schema names where nothing is lost (a number into text, a plain
-  // decimal's text into a number); it fits then, or the first error stands.
-  const again = compiled.safeParse(coerceScalars(schema, value));
-  return again.success
-    ? { ok: true, value: again.data }
-    : { ok: false, message: z.prettifyError(r.error) };
+  return r.success ? { ok: true, value: r.data } : { ok: false, message: z.prettifyError(r.error) };
+}
+
+/**
+ * `checkAgainst` for what a step produced (a skill's output, Reshape data's): a value that doesn't
+ * fit is read again with its scalars turned into the type the schema names, where nothing is lost.
+ */
+// Staging, 2026-12-05 (R-01a248): a spreadsheet's 183388 where the step said text, a model's "12"
+// where it said number. DECISION: outputs only; what a person or another step hands in (an API
+// body, a tool's input) is held to its schema as given. It fits then, or the first error stands.
+export function checkOutputAgainst(schema: JsonSchema | undefined, value: unknown): SchemaCheck {
+  const first = checkAgainst(schema, value);
+  if (first.ok || !schema) return first;
+  const again = checkAgainst(schema, coerceScalars(schema, value));
+  return again.ok ? again : first;
 }
 
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;

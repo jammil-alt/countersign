@@ -10,7 +10,7 @@ import { parseOperatorSkill, SkillCatalog } from "../registry/skills";
 import { ToolRegistry } from "../registry/tools";
 import { PLATFORM_TOOLS } from "../tools/platform";
 import type { RuntimeDeps } from "./context";
-import { checkAgainst, schemaProblem } from "./json-schema";
+import { checkAgainst, checkOutputAgainst, schemaProblem } from "./json-schema";
 import type { PinnedAgent, RunLog, RuntimeStore } from "./ports";
 import { leakedMarkup, runAgent } from "./run-agent";
 
@@ -195,19 +195,25 @@ describe("a value whose scalars are of another type than the schema names", () =
   };
 
   it("fits when nothing is lost: a number as text, a plain decimal's text as a number", () => {
-    expect(checkAgainst(schema, { rows: [{ value: 183388 }], total: "12.50", count: "3" })).toEqual(
-      {
-        ok: true,
-        value: { rows: [{ value: "183388" }], total: 12.5, count: 3 },
-      },
-    );
+    expect(
+      checkOutputAgainst(schema, { rows: [{ value: 183388 }], total: "12.50", count: "3" }),
+    ).toEqual({
+      ok: true,
+      value: { rows: [{ value: "183388" }], total: 12.5, count: 3 },
+    });
+  });
+
+  it("is never read again as an input", () => {
+    expect(checkAgainst(schema, { rows: [], total: "12.50" })).toMatchObject({ ok: false });
   });
 
   it("still fails when it isn't a plain number, or can't be held exactly", () => {
-    expect(checkAgainst(schema, { rows: [], total: "$12.50" })).toMatchObject({ ok: false });
-    expect(checkAgainst(schema, { rows: [], total: "1234567890123456789" })).toMatchObject({
+    expect(checkOutputAgainst(schema, { rows: [], total: "$12.50" })).toMatchObject({ ok: false });
+    expect(checkOutputAgainst(schema, { rows: [], total: "1234567890123456789" })).toMatchObject({
       ok: false,
     });
-    expect(checkAgainst(schema, { rows: [], total: 1, count: "2.5" })).toMatchObject({ ok: false });
+    expect(checkOutputAgainst(schema, { rows: [], total: 1, count: "2.5" })).toMatchObject({
+      ok: false,
+    });
   });
 });
