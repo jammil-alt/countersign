@@ -13,17 +13,25 @@ const GOOGLE_SERVICES = process.env.GOOGLE_SERVICES_JSON?.trim() || "";
 
 const FACE_ID = "Mezonas uses Face ID so only you can open your Desk and sign from this phone.";
 
+// A build for production's API is "Mezonas"; any other (staging, a local API) is its own app,
+// "Mezonas Staging", so a tester's phone holds both (Jammil, 2026-12-06). Its scheme is the one
+// the staging API hands sign-in back to (core's appSchemeForOrigin; this file can't import core).
+const PRODUCTION = API_ORIGIN.replace(/\/+$/, "") === "https://app.mezonas.com";
+const APP = PRODUCTION
+  ? { name: "Mezonas", id: "com.mezonas.app", scheme: "mezonas" }
+  : { name: "Mezonas Staging", id: "com.mezonas.app.staging", scheme: "mezonas-staging" };
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: "Mezonas",
+  name: APP.name,
   slug: "mezonas",
-  scheme: "mezonas",
+  scheme: APP.scheme,
   version: "0.1.0",
   orientation: "portrait",
   icon: "../../packages/design-system/assets/Logos/mezonas-app-icon-512.png",
   userInterfaceStyle: "automatic",
   ios: {
-    bundleIdentifier: "com.mezonas.app",
+    bundleIdentifier: APP.id,
     supportsTablet: false,
     infoPlist: {
       NSFaceIDUsageDescription: FACE_ID,
@@ -31,7 +39,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    package: "com.mezonas.app",
+    package: APP.id,
     ...(GOOGLE_SERVICES ? { googleServicesFile: GOOGLE_SERVICES } : {}),
     adaptiveIcon: {
       foregroundImage: "../../packages/design-system/assets/Logos/mezonas-app-icon-512.png",

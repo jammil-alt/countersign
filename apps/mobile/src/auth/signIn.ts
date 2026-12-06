@@ -1,7 +1,8 @@
 // Signing in from the app (docs/plan.md §1.116): the system browser runs the usual WorkOS sign-in,
 // started at /api/mobile/sign-in with this phone's PKCE challenge; it ends at mezonas://signed-in
-// with a handoff code, which only this phone's verifier trades for the session.
-import { MOBILE_SIGNED_IN_URL, routes } from "@countersign/core";
+// (mezonas-staging:// in a build for any other API) with a handoff code, which only this phone's
+// verifier trades for the session.
+import { appSchemeForOrigin, routes, signedInUrl } from "@countersign/core";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import type { ApiClient } from "../api/client";
@@ -14,9 +15,13 @@ export type SignInResult =
 export async function signInWithBrowser(api: ApiClient, origin: string): Promise<SignInResult> {
   const verifier = pkceVerifier((n) => Crypto.getRandomBytes(n));
   const url = `${origin.replace(/\/+$/, "")}/api/mobile/sign-in?challenge=${pkceChallenge(verifier)}`;
-  const result = await WebBrowser.openAuthSessionAsync(url, MOBILE_SIGNED_IN_URL, {
-    preferEphemeralSession: false,
-  });
+  const result = await WebBrowser.openAuthSessionAsync(
+    url,
+    signedInUrl(appSchemeForOrigin(origin)),
+    {
+      preferEphemeralSession: false,
+    },
+  );
   if (result.type !== "success") return { ok: false, reason: "cancelled" };
   const code = handoffCode(result.url);
   if (!code) {
