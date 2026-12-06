@@ -3,7 +3,8 @@
 // own multi-factor is off, a password alone would reach it. So while the step is on, a Claude
 // connection is tied to its AuthKit session (the token's `sid`): its first tool call is answered
 // with a link, and the person approves it from a browser that is signed in past the step. The
-// approval is renewed by each tool call and ends after 2 hours without one (owner, 2026-12-01).
+// approval is renewed by each tool call and ends after 2 hours without one (owner, 2026-12-01;
+// 7 days on staging, owner 2026-12-06, core `sessionLimitsFor`).
 //
 // The link's code is kept only as an HMAC under ENCRYPTION_KEY (as recovery codes are), in
 // `mcp_session_approval` (migration 0042), read and written as the person (withUser).
@@ -13,6 +14,7 @@ import {
   CLAUDE_LINK_MIN,
   type ClaudeConnection,
   MCP_APPROVAL_IDLE_SEC,
+  sessionLimitsFor,
 } from "@countersign/core";
 import {
   auditEvent,
@@ -208,25 +210,30 @@ export async function findConnection(
   return row ?? null;
 }
 
-/** When an approved connection ends if it is used now: 2 hours from now (owner, 2026-12-01). */
-function approvalEnd(now: Date): Date {
-  return new Date(now.getTime() + MCP_APPROVAL_IDLE_SEC * 1000);
+/** How long an approved connection lasts without a call here: 2 hours, 7 days on staging. */
+export const approvalIdleSec = (env: Pick<Bindings, "ENVIRONMENT">): number =>
+  sessionLimitsFor(env.ENVIRONMENT).mcpApprovalIdleSec;
+
+/** When an approved connection ends if it is used now (owner, 2026-12-01). */
+function approvalEnd(now: Date, idleSec: number): Date {
+  return new Date(now.getTime() + idleSec * 1000);
 }
 
 /** How far a call must move an approval's end before it is written (one write per few minutes). */
 const SLIDE_STEP_MS = 5 * 60_000;
 
 /**
- * Approves a waiting connection: it then lasts 2 hours, renewed by each tool call. An approved one
- * is answered as it is.
+ * Approves a waiting connection: it then lasts 2 hours (`approvalIdleSec`), renewed by each tool
+ * call. An approved one is answered as it is.
  */
 export async function approveConnection(
   db: Db,
   row: ApprovalRow,
   now: Date,
+  idleSec: number = MCP_APPROVAL_IDLE_SEC,
 ): Promise<{ row: ApprovalRow; approvedNow: boolean }> {
   if (row.approvedAt) return { row, approvedNow: false };
-  const end = approvalEnd(now);
+  const end = approvalEnd(now, idleSec);
   const [approved] = await withUser(db, row.userId, (tx) =>
     tx
       .update(mcpSessionApproval)
@@ -238,7 +245,11 @@ export async function approveConnection(
 }
 
 export type ClaudeConnectionGate =
-  | { readonly ok: true }
+  | {
+      readonly ok: true;
+      /** When the person approved this connection; absent with the step off. */
+      readonly approvedAt?: Date;
+    }
   | { readonly ok: false; readonly code: string; readonly message: string };
 
 /**
@@ -300,14 +311,14 @@ export async function claudeConnectionGate(input: {
       );
     if (row?.approvedAt && row.expiresAt > now) {
       // Owner, 2026-12-01: each tool call renews it, so a test left running keeps going.
-      const end = approvalEnd(now);
+      const end = approvalEnd(now, approvalIdleSec(input.env));
       if (end.getTime() - row.expiresAt.getTime() >= SLIDE_STEP_MS) {
         await tx
           .update(mcpSessionApproval)
           .set({ expiresAt: end })
           .where(and(eq(mcpSessionApproval.id, row.id), eq(mcpSessionApproval.userId, userId)));
       }
-      return { ok: true } as const;
+      return { ok: true, approvedAt: row.approvedAt } as const;
     }
     // A link still waiting (not approved, not past its 30 minutes, not ended by wrong codes) is
     // given again; otherwise a new one replaces it.
@@ -355,4 +366,30 @@ function refusedWithLink(
     code: "approval_needed",
     message: `approve this Claude connection first: open ${input.approvePage(code)} in the browser where you're signed in to Mezonas and type the code ${confirm} there (the link works for ${CLAUDE_LINK_MIN} minutes), then ask again. Show the person the link and the code`,
   };
+}
+
+/**
+ * Ends this Claude connection's approval now, so its next call is answered with a new link (owner,
+ * 2026-12-06): the production link asks for an approval from the last 12 hours, and a staging
+ * approval lasts 7 days. Only an approved, unexpired row changes.
+ */
+export async function endConnectionApproval(
+  db: Db,
+  userId: string,
+  sessionId: string,
+  now: Date,
+): Promise<void> {
+  await withUser(db, userId, (tx) =>
+    tx
+      .update(mcpSessionApproval)
+      .set({ expiresAt: now })
+      .where(
+        and(
+          eq(mcpSessionApproval.workosSessionId, sessionId),
+          eq(mcpSessionApproval.userId, userId),
+          sql`${mcpSessionApproval.approvedAt} is not null`,
+          sql`${mcpSessionApproval.expiresAt} > ${now}`,
+        ),
+      ),
+  );
 }

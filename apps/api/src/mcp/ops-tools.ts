@@ -51,6 +51,7 @@ import {
   CONFIRM_TTL_SEC,
   checkConfirmToken,
   claimNonce,
+  confirmTtlSec,
   issueConfirmToken,
 } from "./confirm";
 import { DEV_QUEUE_TOOLS } from "./dev-queue-tools";
@@ -371,7 +372,7 @@ const feedbackGet: Tool<OpsToolCtx> = {
 const feedbackResolve: Tool<OpsToolCtx> = {
   name: "feedback_resolve",
   title: "Resolve feedback",
-  description: `Mark feedback resolved, with an optional note (for example a PR link). Two steps: call it without confirm_token to see what it will do and get a token; then call it again with the same id and note and that confirm_token to do it. A token works once, for ${CONFIRM_TTL_SEC / 60} minutes, and only for you.`,
+  description: `Mark feedback resolved, with an optional note (for example a PR link). Two steps: call it without confirm_token to see what it will do and get a token; then call it again with the same id and note and that confirm_token to do it. A token works once, for ${CONFIRM_TTL_SEC / 60} minutes (30 on staging), and only for you.`,
   input: z.strictObject({
     id: Id,
     note: z.string().trim().max(2000).optional(),
@@ -409,6 +410,7 @@ const feedbackResolve: Tool<OpsToolCtx> = {
         tool: feedbackResolve.name,
         args: bound,
         now: ctx.now(),
+        ttlSec: confirmTtlSec(ctx.config),
       });
       ctx.audit.outcome = "preview";
       return dataResult(

@@ -433,10 +433,11 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     );
     expect(ok.status, JSON.stringify(ok.json)).toBe(200);
     expect(ok.json.status).toBe("approved");
-    // Owner, 2026-12-01: 2 hours from approving, renewed by each call.
+    // Owner, 2026-12-01: 2 hours from approving, renewed by each call; 7 days here, on staging
+    // (owner, 2026-12-06; production's 2 hours are pinned in core's session-limits tests).
     const lasts = new Date(ok.json.expiresAt).getTime() - Date.now();
-    expect(lasts).toBeGreaterThan(119 * 60_000);
-    expect(lasts).toBeLessThanOrEqual(2 * 60 * 60_000);
+    expect(lasts).toBeGreaterThan(7 * 24 * 60 * 60_000 - 60_000);
+    expect(lasts).toBeLessThanOrEqual(7 * 24 * 60 * 60_000);
     const [okRow] = await H.t.db
       .select()
       .from(auditEvent)
@@ -610,6 +611,39 @@ describe.skipIf(!h)("the Claude connector's approval link (§1.120)", () => {
     const again = await whoami(bearer);
     expect(again.isError).toBe(true);
     expect(again.code).toBeTruthy();
+  });
+
+  // Owner, 2026-12-06: staging's approval lasts 7 days, but the production link wants one from the
+  // last 12 hours; an older one is ended, so the next call gives a new link.
+  it("asks for a new approval when a call reaches production more than 12 hours after it", async () => {
+    const bearer = await token(WORKOS_IDS.operator, "authkit_link");
+    const link = await whoami(bearer);
+    const ok = await request(
+      operator,
+      "POST",
+      `/api/auth/claude-connections/${link.code}/approve`,
+      { confirm: link.confirm },
+    );
+    expect(ok.json.status).toBe("approved");
+    const send = async () => {
+      const res = await rpc(bearer, "tools/call", {
+        name: "agent_send",
+        arguments: { agent: H.A.tenantId, client: H.B.tenantId },
+      });
+      return (res.json.result.content as { text: string }[]).map((c) => c.text).join("\n");
+    };
+    // Approved just now: past the freshness check (this harness has no link bound).
+    expect(await send()).not.toMatch(/sign_in_again/);
+    expect((await whoami(bearer)).isError).toBe(false);
+
+    await H.t.db
+      .update(mcpSessionApproval)
+      .set({ approvedAt: new Date(Date.now() - 13 * 60 * 60_000) })
+      .where(eq(mcpSessionApproval.workosSessionId, "authkit_link"));
+    expect(await send()).toMatch(/^sign_in_again: .*approved in the last 12 hours/);
+    const again = await whoami(bearer);
+    expect(again.isError).toBe(true);
+    expect(again.link).toBeTruthy();
   });
 
   it("sends a client's person to the portal, and they approve their own", async () => {

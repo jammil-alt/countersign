@@ -34,6 +34,7 @@ import {
   CONFIRM_TTL_SEC,
   checkConfirmToken,
   claimNonce,
+  confirmTtlSec,
   issueConfirmToken,
 } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
@@ -355,7 +356,7 @@ const codeRequestAttachPr: Tool<OpsToolCtx> = {
 const codeRequestSetStatus: Tool<OpsToolCtx> = {
   name: "code_request_set_status",
   title: "Accept or close a Dev queue request",
-  description: `A person's decision on a request: accept it (from triage; refused with the reason while its triage isn't done) or close it with a reason (merged needs merged_into). Shipped is the system's. Two steps: call it without confirm_token to see what it will do and get a token; then call it again with the same arguments and that confirm_token. A token works once, for ${CONFIRM_TTL_SEC / 60} minutes, and only for you. Agents never accept or close a request on their own: only on the person's word.`,
+  description: `A person's decision on a request: accept it (from triage; refused with the reason while its triage isn't done) or close it with a reason (merged needs merged_into). Shipped is the system's. Two steps: call it without confirm_token to see what it will do and get a token; then call it again with the same arguments and that confirm_token. A token works once, for ${CONFIRM_TTL_SEC / 60} minutes (30 on staging), and only for you. Agents never accept or close a request on their own: only on the person's word.`,
   input: z.strictObject({
     id: Ref,
     status: z.enum(["accepted", "closed"]),
@@ -404,6 +405,7 @@ const codeRequestSetStatus: Tool<OpsToolCtx> = {
         tool: codeRequestSetStatus.name,
         args: bound,
         now: ctx.now(),
+        ttlSec: confirmTtlSec(ctx.config),
       });
       ctx.audit.outcome = "preview";
       const what =

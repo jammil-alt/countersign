@@ -1,11 +1,12 @@
 // Whether the person is using the app (docs/plan.md §1.35). The API ends a session after 30 minutes
-// without a request the person made; this marks those requests (SESSION_ACTIVITY_HEADER) and tells
-// the app when to sign out by itself. Input in any tab counts for all of them (localStorage), so a
+// (8 hours on staging) without a request the person made; this marks those requests
+// (SESSION_ACTIVITY_HEADER) and tells the app when to sign out by itself. Input in any tab counts for all of them (localStorage), so a
 // tab left open in the background doesn't sign out someone working in another.
 
-import { SESSION_ACTIVITY_WINDOW_SEC, SESSION_IDLE_SEC } from "@countersign/core";
+import { SESSION_ACTIVITY_WINDOW_SEC, sessionLimitsFor } from "@countersign/core";
 
 const KEY = "cs.lastInput";
+const STAGING_HOST = "staging.mezonas.com";
 // DECISION: the shared time is written at most every 15 seconds; the limits are in minutes.
 const SHARE_EVERY_MS = 15_000;
 const INPUTS = ["keydown", "pointerdown", "wheel", "touchstart"] as const;
@@ -44,9 +45,14 @@ export function recentlyActive(now = Date.now()): boolean {
   return now - lastInput < SESSION_ACTIVITY_WINDOW_SEC * 1000;
 }
 
+/** The idle limit here: 30 minutes, 8 hours on staging (owner, 2026-12-06), as the API's. */
+export function idleLimitMs(hostname = globalThis.location?.hostname ?? ""): number {
+  return sessionLimitsFor(hostname === STAGING_HOST ? "staging" : null).idleSec * 1000;
+}
+
 /** Whether the app should sign out: no input in any tab for the idle limit. */
 export function idleTooLong(now = Date.now()): boolean {
-  return now - lastInputAt() >= SESSION_IDLE_SEC * 1000;
+  return now - lastInputAt() >= idleLimitMs();
 }
 
 /** Counts input on `target` until the returned function is called. */

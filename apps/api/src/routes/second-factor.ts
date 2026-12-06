@@ -31,6 +31,7 @@ import { authDirectory } from "../auth";
 import type { Bindings } from "../env";
 import { type AppContext, type AppEnv, HttpError, mount, mountPublic, notFound } from "../http";
 import {
+  approvalIdleSec,
   approveConnection,
   checkConfirm,
   connectionView,
@@ -686,7 +687,7 @@ export function claudeConnectionRoutes(app: Hono<AppEnv>): void {
         "that isn't the code Claude showed with this link; check it and try again",
       );
     }
-    const approved = await approveConnection(services.db, row, now);
+    const approved = await approveConnection(services.db, row, now, approvalIdleSec(services.env));
     if (approved.approvedNow) {
       await auditAlone(
         services.db,

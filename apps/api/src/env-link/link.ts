@@ -16,8 +16,8 @@
 // DECISION: the link carries client agents only. A template is refused both ways, and an import
 // names its client. File send-up can still carry a template if one is ever needed.
 
-import { buildSession, timingSafeEqual } from "@countersign/auth";
-import { isUuid, routes } from "@countersign/core";
+import { buildSession, type Session, timingSafeEqual } from "@countersign/auth";
+import { isUuid, LINK_FRESH_SEC, routes } from "@countersign/core";
 import { agent, withOperator } from "@countersign/db";
 import { eq } from "drizzle-orm";
 import type { Context, Hono } from "hono";
@@ -284,15 +284,38 @@ async function answer(
 
 // ── Staging's half ──────────────────────────────────────────────────────────────────────────────
 
+/** The refusal of a link call whose sign-in is too old (see `productionLink`). */
+export const LINK_SIGN_IN_AGAIN = "sign_in_again";
+
 /**
  * The production link here, or 409 `link_off`: on production itself, and wherever the PRODUCTION
  * binding or ENV_LINK_KEY is missing (local development has no link: it uses files).
+ *
+ * Owner, 2026-12-06: staging's sign-ins last up to 7 days, so a call that reaches production
+ * also needs the session to have proved who it is in the last LINK_FRESH_SEC (12 hours): its
+ * sign-in or second step in a browser, or its Claude approval (`provedAt`). Otherwise 403
+ * `sign_in_again`. A session with no proof time (the dev sign-in, the tests, a Claude
+ * connection where the second step is off) is not held to it, as `provedRecently` does.
  */
-export function productionLink(env: Bindings): { link: EnvLinkService; key: string } {
+export function productionLink(
+  env: Bindings,
+  session: Pick<Session, "provedAt">,
+  now: Date = new Date(),
+): { link: EnvLinkService; key: string } {
   if (environmentOf(env) === "production") {
     throw new HttpError(409, "link_off", "This is production: agents are sent here from staging.", {
       where: "production",
     });
+  }
+  if (
+    session.provedAt !== undefined &&
+    Math.floor(now.getTime() / 1000) - session.provedAt > LINK_FRESH_SEC
+  ) {
+    throw new HttpError(
+      403,
+      LINK_SIGN_IN_AGAIN,
+      `Reaching production needs a sign-in from the last ${LINK_FRESH_SEC / 3600} hours. Sign out and in again, then try again.`,
+    );
   }
   const key = env.ENV_LINK_KEY?.trim() ?? "";
   if (!env.PRODUCTION || key === "") {

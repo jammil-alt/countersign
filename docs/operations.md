@@ -1161,8 +1161,10 @@ Mezonas' account; never a client's subaccount); we never hold a code or an authe
 signs in through AuthKit alone, never through our step, so while the step is on each Claude
 connection is approved from a browser that passed it (`docs/plan.md` §1.120): Claude's first tool
 call answers with a link (`/ops/connect-claude/…` for an operator, `/connect-claude/…` for a
-client's person), good for 30 minutes; approved, it lasts until that Claude sign-in ends (12 hours
-at most). Set wrongly (the service set, a key missing), the step fails closed: sign-ins wait on it and
+client's person), good for 30 minutes; approved, it lasts while Claude calls at least every 2
+hours (7 days on staging), until that Claude sign-in ends in WorkOS (12 hours; 7 days on staging).
+On staging, a call that reaches production over the link needs an approval from the last 12 hours;
+an older one is ended and Claude's next call gives a new link. Set wrongly (the service set, a key missing), the step fails closed: sign-ins wait on it and
 its routes answer 503.
 
 To turn it on for an environment (staging first):

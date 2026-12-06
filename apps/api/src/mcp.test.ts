@@ -1052,7 +1052,8 @@ describe.skipIf(!h)("MCP server", () => {
       expect(stolen.text).toMatch(/^confirm_mismatch/);
 
       const saved = clock;
-      clock = new Date(saved.getTime() + 6 * 60 * 1000);
+      // Past 30 minutes: this server says staging, whose tokens last 30 (production's 5).
+      clock = new Date(saved.getTime() + 31 * 60 * 1000);
       try {
         const late = await tool(await token(WORKOS.operator), "feedback_resolve", {
           id: ids.feedbackOps,

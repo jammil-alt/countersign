@@ -299,7 +299,7 @@ describe.skipIf(!h)("the production link", () => {
       const { PRODUCTION: _p, ...noBinding } = H.env;
       // Production has no link of its own, whatever it is bound to (its sign-in isn't dev's, so
       // this is checked on the function the routes start with).
-      expect(() => productionLink(productionEnv({ PRODUCTION: fake }))).toThrow(
+      expect(() => productionLink(productionEnv({ PRODUCTION: fake }), {})).toThrow(
         expect.objectContaining({ status: 409, code: "link_off" }),
       );
       for (const env of [
@@ -320,6 +320,18 @@ describe.skipIf(!h)("the production link", () => {
         expect(pull.json.error.code).toBe("link_off");
         expect(calls.length).toBe(before);
       }
+    });
+
+    it("needs a sign-in from the last 12 hours to reach production (owner, 2026-12-06)", () => {
+      const now = new Date("2026-12-06T12:00:00Z");
+      const sec = Math.floor(now.getTime() / 1000);
+      expect(productionLink(H.env, { provedAt: sec - 11 * 3600 }, now).key).toBe(KEY);
+      expect(productionLink(H.env, { provedAt: sec - 12 * 3600 }, now).key).toBe(KEY);
+      expect(() => productionLink(H.env, { provedAt: sec - 12 * 3600 - 1 }, now)).toThrow(
+        expect.objectContaining({ status: 403, code: "sign_in_again" }),
+      );
+      // No proof time (the dev sign-in, a Claude connection with the second step off): not held.
+      expect(productionLink(H.env, {}, now).key).toBe(KEY);
     });
 
     it("lists production's clients for the signed-in operator", async () => {

@@ -19,12 +19,12 @@ import { type AppEnv, auditActor, HttpError, invokeRoute, mountLong, notFound } 
 
 export function opsProductionLinkRoutes(app: Hono<AppEnv>): void {
   mountLong(app, routes.opsProductionClients, async (ctx) => {
-    const { link, key } = productionLink(ctx.services.env);
+    const { link, key } = productionLink(ctx.services.env, ctx.session);
     return overLink(() => link.clients({ key, operatorEmail: ctx.session.user.email }));
   });
 
   mountLong(app, routes.opsAgentSend, async (ctx) => {
-    const { link, key } = productionLink(ctx.services.env);
+    const { link, key } = productionLink(ctx.services.env, ctx.session);
     const { clientId, drafts, resolutions } = ctx.body;
     // Client agents only: a template goes by file, if ever (the link carries none).
     const [row] = await ctx.inTx((scoped) =>

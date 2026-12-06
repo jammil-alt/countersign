@@ -85,6 +85,10 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
 - Sign-in is through **WorkOS AuthKit**. Only invited, verified email addresses get in.
 - **Multi-factor authentication is required** in WorkOS, for email and password sign-ins (§10).
 - **Sessions end after 30 minutes without the person's own activity and 12 hours after sign-in.**
+  On staging, 8 hours and 7 days (owner, 2026-12-06): it holds test clients only, and the
+  production link below keeps its own 12-hour limit (`sessionLimitsFor` in
+  `packages/core/src/security/session-limits.ts` picks by `ENVIRONMENT`; only `staging` gets
+  staging's).
   - Our sealed cookie (`__Host-`, HttpOnly, Secure) records the last activity.
   - Only requests the person made count. The app marks them after a key press, click or touch, so
     background polling never keeps an unattended session alive.
@@ -102,7 +106,13 @@ How to use it: `docs/operations.md` §1.4. The design: `docs/lockdown-plan.md`.
   answers no tool call until the person approves that Claude sign-in from a browser that did pass
   it (§1.120). The approval link's code is kept only as an HMAC, works for 30 minutes and only for
   its own person. The approval is renewed by each tool call and ends after 2 hours without one
-  (owner, 2026-12-01: a test left running keeps going), and with that Claude sign-in.
+  (owner, 2026-12-01: a test left running keeps going; 7 days on staging, owner 2026-12-06), and
+  with that Claude sign-in.
+- **The production link** (staging's send-up and pull by id) needs the session to have proved who
+  it is in the last 12 hours: a browser's sign-in or second step, or a Claude connection's
+  approval. Otherwise it answers `sign_in_again`; for Claude, that ends the approval, so the next
+  call gives a new link. Staging's longer sessions never reach production on an old sign-in.
+- **Two-call writes** in the MCP connector: a confirm token lasts 5 minutes, 30 on staging.
   Approving also takes the 6-digit code Claude shows beside the link, and the page says when
   Claude gave the link. The code is friction against phishing (someone sending a person a link to
   approve for a Claude that isn't theirs), not a cryptographic binding: whoever controls that
@@ -347,7 +357,8 @@ finding each setting.
 | Where | Setting | Value |
 |---|---|---|
 | WorkOS, staging and production | Multi-factor auth (Authentication → Features) | Required for non-SSO sign-ins (was disabled) |
-| WorkOS, staging and production | Session lifetime (Applications → app → Sessions) | 12 hours; 30 minutes inactivity (was 365 days; 2 days); access tokens 5 minutes |
+| WorkOS, production | Session lifetime (Applications → app → Sessions) | 12 hours; 30 minutes inactivity (was 365 days; 2 days); access tokens 5 minutes |
+| WorkOS, staging | Session lifetime (Applications → app → Sessions) | To set by hand (owner, 2026-12-06): 7 days; 7 days inactivity; access tokens 5 minutes. Was 12 hours and 30 minutes, as production. Our cookie still ends browsers at 8 hours idle; WorkOS's setting is what lets a Claude sign-in last 7 days |
 | Cloudflare, `mezonas.com` | Rate limiting rule "API rate limit" | `/api/*` minus webhook paths; 50 per 10 s per IP; block 10 s |
 | Cloudflare, `mezonas.com` | Always Use HTTPS | On |
 | Cloudflare, `mezonas.com` | Minimum TLS version | 1.2 (1.3 enabled) |

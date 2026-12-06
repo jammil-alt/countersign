@@ -31,11 +31,12 @@ import type { Hono } from "hono";
 import { authDirectory } from "../auth";
 import { type DraftJobs, draftJobs } from "../build/draft-job";
 import type { Bindings } from "../env";
+import { LINK_SIGN_IN_AGAIN } from "../env-link/link";
 import { type AppContext, type AppDeps, type AppEnv, HttpError, requestState } from "../http";
 import { reportHandled, reportProblem } from "../observability/report";
 import { placeOf } from "../second-factor/phone";
 import { testDataOn } from "../seeding/simulated";
-import { claudeClientInWords, claudeConnectionGate } from "./approval";
+import { claudeClientInWords, claudeConnectionGate, endConnectionApproval } from "./approval";
 import {
   auditEventSink,
   auditRefusedSignIn,
@@ -50,7 +51,7 @@ import {
 } from "./authorization-server";
 import { CLIENT_TOOLS, type ClientToolCtx, clientMemberships } from "./client-tools";
 import { MCP_PATH, type McpConfig, mcpStateOf } from "./config";
-import { CONFIRM_TTL_SEC } from "./confirm";
+import { confirmTtlSec } from "./confirm";
 import { heldFromConnector, refuseHeld } from "./hipaa";
 import { STAGING_ONLY_TOOLS } from "./import-tools";
 import { type RateLimiter, rateLimiterFor } from "./limits";
@@ -119,7 +120,7 @@ export function instructions(config: McpConfig): string {
     "Everything else in making an agent and putting it in a client (a template or client agent from scratch, a fork, tests, stages, trial, go-live, grants, channels, people, area, the set-up list, template updates and promotions, skills, connections): ops_routes finds the back office's route and its input, ops_call calls it as you.",
     "Finding a step: a step's address is A-<agent code>/<step number> (the code is the agent id's last 6 hex characters, which also says the client, the number as the chart shows it, read as what is live there); a step in a run is R-<run>/<step number>. lookup takes either and answers where it is, its settings and, for a run, what happened at it; agent_steps, agent_step_update and agent_edit take an address instead of agent and step.",
     "Testing in the Sandbox: its personas are its made-up people (opsPersonas, with who they are). What its agents send them is kept, never sent, and shows in opsPersonaInbox; opsPersonaReply answers as them by email or text, in through Mezonas' own inbound mail and Twilio webhook, so the run waiting on them carries on. With the Sandbox's delivery set to the real persona (an address on our inbound domain and one of its Twilio numbers), messages really go out and the persona's answers really come back, files included: the channel test. Answer a Sandbox approval or person step as the person with opsResolveInbox (the Sandbox only).",
-    `Writes take two calls. Call the write tool without confirm_token: nothing changes, and the answer shows what would happen with a confirm_token. Show that to the user and wait for their go-ahead, then call the tool again with the same arguments and the confirm_token. A token works once, for ${CONFIRM_TTL_SEC / 60} minutes, for this operator only. The writes that take two calls are feedback_resolve, code_request_set_status (accept or close a request: a person's decision), build_stop, agent_publish, and every ops_call write that does more than change a draft, a check or a test (ops_routes says which).`,
+    `Writes take two calls. Call the write tool without confirm_token: nothing changes, and the answer shows what would happen with a confirm_token. Show that to the user and wait for their go-ahead, then call the tool again with the same arguments and the confirm_token. A token works once, for ${confirmTtlSec(config) / 60} minutes, for this operator only. The writes that take two calls are feedback_resolve, code_request_set_status (accept or close a request: a person's decision), build_stop, agent_publish, and every ops_call write that does more than change a draft, a check or a test (ops_routes says which).`,
     "A client in HIPAA mode is held out of this connector until Anthropic's BAA for Claude is signed: whoami and clients_list leave it out, a call that names it is refused (hipaa), and so is a call across clients while you serve one.",
     "Every tool call is recorded under the operator's name.",
     UNTRUSTED_NOTE,
@@ -343,6 +344,7 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       return auth.response;
     }
     const { session } = auth;
+    const workosSessionId = auth.sessionId;
     if (!(await mcp.rateLimiter(c.env).allow(session.user.id))) {
       return jsonError(429, RPC.invalidRequest, "too many calls; wait a minute", {
         "retry-after": "60",
@@ -377,7 +379,7 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
       return gate;
     };
     /** Runs a tool, turns a failure into a tool error, and writes the audit line. */
-    async function called<Ctx extends { audit: OpsToolCtx["audit"] }>(
+    async function called<Ctx extends { audit: OpsToolCtx["audit"]; session: Session }>(
       tool: Tool<Ctx>,
       raw: Record<string, unknown>,
       ctx: Ctx,
@@ -393,8 +395,35 @@ export function mcpRoutes(app: Hono<AppEnv>, deps: AppDeps): void {
         if (!allowed.ok) throw new HttpError(403, allowed.code, allowed.message);
         const args = tool.input.parse(raw) as Record<string, unknown>;
         await before?.(args);
-        result = await tool.run(ctx, args);
-      } catch (error) {
+        // Owner, 2026-12-06: the approval is when this connection last proved who it is, which
+        // the production link holds to 12 hours (env-link `productionLink`).
+        result = await tool.run(
+          allowed.approvedAt
+            ? {
+                ...ctx,
+                session: {
+                  ...ctx.session,
+                  provedAt: Math.floor(allowed.approvedAt.getTime() / 1000),
+                },
+              }
+            : ctx,
+          args,
+        );
+      } catch (thrown) {
+        let error = thrown;
+        // An approval too old for the production link: end it, so the next call gives a new link.
+        if (
+          error instanceof HttpError &&
+          error.code === LINK_SIGN_IN_AGAIN &&
+          workosSessionId !== null
+        ) {
+          await endConnectionApproval(services.db, session.user.id, workosSessionId, mcp.now());
+          error = new HttpError(
+            403,
+            LINK_SIGN_IN_AGAIN,
+            "Reaching production needs this Claude connection approved in the last 12 hours. Ask again: the answer will have a link to approve it.",
+          );
+        }
         const failed = toolError(error);
         code = failed.code;
         status = failed.status;

@@ -4,15 +4,19 @@
 // The token is sealed (AES-GCM, packages/auth's seal under its own purpose `mcp-confirm`, keyed
 // from the environment's WORKOS_COOKIE_PASSWORD), so it cannot be read, forged or carried to
 // another environment. It is bound to the operator, the tool and a hash of the arguments, lasts
-// five minutes, and works once: its nonce is claimed in object storage before the write, and the
+// five minutes (30 on staging, owner 2026-12-06), and works once: its nonce is claimed in object storage before the write, and the
 // write itself only changes a row still in the state the preview showed.
 
 import { seal, unseal } from "@countersign/auth";
 import type { ObjectStore } from "@countersign/connectors";
-import { canonicalJson, sha256Hex } from "@countersign/core";
+import { CONFIRM_TTL_SEC, canonicalJson, sessionLimitsFor, sha256Hex } from "@countersign/core";
 import { z } from "zod";
 
-export const CONFIRM_TTL_SEC = 5 * 60;
+export { CONFIRM_TTL_SEC };
+
+/** How long a confirm token lasts in this environment: 5 minutes, 30 on staging. */
+export const confirmTtlSec = (config: { readonly environment: string }): number =>
+  sessionLimitsFor(config.environment).confirmTtlSec;
 export const CONFIRM_ARG = "confirm_token";
 
 const Claims = z.object({
@@ -43,8 +47,10 @@ export async function issueConfirmToken(input: {
   tool: string;
   args: Record<string, unknown>;
   now: Date;
+  /** Default 5 minutes; `confirmTtlSec(config)` for this environment's. */
+  ttlSec?: number;
 }): Promise<{ token: string; expiresAt: Date }> {
-  const exp = Math.floor(input.now.getTime() / 1000) + CONFIRM_TTL_SEC;
+  const exp = Math.floor(input.now.getTime() / 1000) + (input.ttlSec ?? CONFIRM_TTL_SEC);
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const token = await seal(
     { v: 1, u: input.userId, t: input.tool, h: await argsHash(input.args), n: nonce, exp },

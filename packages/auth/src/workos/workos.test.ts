@@ -1,3 +1,4 @@
+import { SESSION_LIMITS, STAGING_SESSION_LIMITS } from "@countersign/core";
 import { describe, expect, it, vi } from "vitest";
 import { type CarriedAccount, MAX_COOKIE_BYTES } from "../account";
 import { readCookie } from "../cookies";
@@ -31,6 +32,7 @@ import {
   STATE_MAX_AGE_SEC,
   safeReturnTo,
   sealSession,
+  sessionEnds,
 } from "./session";
 
 const PASSWORD = "c".repeat(40);
@@ -566,6 +568,53 @@ describe("resolveSession", () => {
       status: "invalid",
       reason: "signed out after 30 minutes without activity",
     });
+  });
+
+  it("lasts longer with staging's limits: 8 hours idle and 7 days (owner, 2026-12-06)", async () => {
+    const payload = newSession(
+      {
+        userId: USER_ID,
+        workosUserId: "wu_1",
+        email: "admin@millwork.test",
+        workosOrganizationId: null,
+        sessionId: "sess_1",
+        refreshToken: "rt_1",
+        secondFactor: "exempt",
+      },
+      T0,
+      STAGING_SESSION_LIMITS,
+    );
+    expect(payload.exp).toBe(T0 + 7 * 24 * 3600);
+    const hourIdle = T0 + 3600;
+    expect(
+      await resolveSession(payload, hourIdle, fakeWorkOS(), false, STAGING_SESSION_LIMITS),
+    ).toMatchObject({ status: "valid" });
+    expect(
+      await resolveSession(payload, T0 + 8 * 3600, fakeWorkOS(), false, STAGING_SESSION_LIMITS),
+    ).toEqual({ status: "invalid", reason: "signed out after 480 minutes without activity" });
+    // The same cookie under production's limits ends at 30 minutes idle and 12 hours.
+    expect(await resolveSession(payload, hourIdle, fakeWorkOS())).toMatchObject({
+      status: "invalid",
+    });
+    expect(sessionEnds(payload)).toBe(T0 + 12 * 3600);
+    expect(sessionEnds(payload, STAGING_SESSION_LIMITS)).toBe(T0 + 7 * 24 * 3600);
+  });
+
+  it("takes staging's limits only where ENVIRONMENT is staging", () => {
+    const env = {
+      WORKOS_CLIENT_ID: "client_1",
+      WORKOS_API_KEY: "sk_1",
+      WORKOS_COOKIE_PASSWORD: PASSWORD,
+      APP_ORIGIN: ORIGIN,
+    };
+    const limitsOf = (ENVIRONMENT?: string) => {
+      const state = workosStateOf({ ...env, ...(ENVIRONMENT ? { ENVIRONMENT } : {}) });
+      if (state.state !== "on") throw new Error(state.state);
+      return state.config.limits;
+    };
+    expect(limitsOf("staging")).toBe(STAGING_SESSION_LIMITS);
+    expect(limitsOf("production")).toBe(SESSION_LIMITS);
+    expect(limitsOf()).toBe(SESSION_LIMITS);
   });
 
   it("moves the last activity only on the person's own requests, at most once a minute", async () => {

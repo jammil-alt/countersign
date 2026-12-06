@@ -633,9 +633,9 @@ async function pull(ctx: Ctx, file: AgentCopyFile, productionAgentId?: string) {
 }
 
 /** Production's export of one of its client agents, over the production link. */
-async function linkedExport(env: Ctx["services"]["env"], operatorEmail: string, agentId: string) {
-  const { link, key } = productionLink(env);
-  return overLink(() => link.export({ key, operatorEmail, agentId }));
+async function linkedExport(env: Ctx["services"]["env"], session: Ctx["session"], agentId: string) {
+  const { link, key } = productionLink(env, session);
+  return overLink(() => link.export({ key, operatorEmail: session.user.email, agentId }));
 }
 
 export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
@@ -662,7 +662,7 @@ export function opsAgentPullRoutes(app: Hono<AppEnv>): void {
     // agent, as this operator there; it changes nothing in production but its audit rows.
     const raw =
       productionAgentId !== undefined
-        ? await linkedExport(ctx.services.env, ctx.session.user.email, productionAgentId)
+        ? await linkedExport(ctx.services.env, ctx.session, productionAgentId)
         : url !== undefined
           ? await fetchFile(ctx.services, url)
           : given;

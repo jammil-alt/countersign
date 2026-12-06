@@ -28,6 +28,12 @@ How each control is built is in `docs/security.md`; this policy is what we commi
   Staff use **passkeys or hardware security keys** on the systems that hold client data or can change
   production: GitHub, Google Workspace, Cloudflare, Neon, WorkOS, Intuit, Plaid, Sentry and Stripe.
 - **Sessions** in our app end after 30 minutes idle and 12 hours in total.
+- **Staging** (`staging.mezonas.com`) holds test clients and agent definitions only, never client
+  data, and refuses clients in HIPAA mode. Its sessions last longer so testing isn't cut off: 8
+  hours idle and 7 days in total, a Claude connection 7 days without a call. Anything on staging
+  that reaches production (the production link) still needs a sign-in, second step or Claude
+  approval from the last 12 hours. Multi-factor authentication, the audit log and client isolation
+  are the same as production's.
 - **Joining:** access is granted by the security officer, at the lowest role that works.
 - **Leaving:** all access is removed within one business day of someone leaving or changing role.
 - **Quarterly access review:** the security officer reviews every account in our app (`/ops/audit` →
@@ -109,3 +115,4 @@ How each control is built is in `docs/security.md`; this policy is what we commi
 | Date | Version | Change | Approved |
 |---|---|---|---|
 | 2026-11-09 | 1.0 | First version | Jammil |
+| 2026-12-06 | 1.1 | §3: staging's longer sessions, and the 12-hour limit on reaching production from it | Jammil |

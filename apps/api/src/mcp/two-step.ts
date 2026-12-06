@@ -4,7 +4,7 @@
 // the Dev queue keep their own copies of the same steps.
 
 import { HttpError } from "../http";
-import { CONFIRM_TTL_SEC, checkConfirmToken, claimNonce, issueConfirmToken } from "./confirm";
+import { checkConfirmToken, claimNonce, confirmTtlSec, issueConfirmToken } from "./confirm";
 import type { OpsToolCtx } from "./ops-tools";
 
 /** A token for `tool` with these arguments, for this operator, and the words that offer it. */
@@ -19,11 +19,12 @@ export async function issueFor(
     tool,
     args: bound,
     now: ctx.now(),
+    ttlSec: confirmTtlSec(ctx.config),
   });
   ctx.audit.outcome = "preview";
   return {
     ...issued,
-    offer: `To do it, call ${tool} again with the same arguments and confirm_token "${issued.token}" (it expires at ${issued.expiresAt.toISOString()}, ${CONFIRM_TTL_SEC / 60} minutes).`,
+    offer: `To do it, call ${tool} again with the same arguments and confirm_token "${issued.token}" (it expires at ${issued.expiresAt.toISOString()}, ${confirmTtlSec(ctx.config) / 60} minutes).`,
   };
 }
 

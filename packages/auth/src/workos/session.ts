@@ -8,10 +8,12 @@
 // idle lock clear the cookie, and the account with it.
 //
 // Lifetime (docs/plan.md §1.35):
-//   - `exp`: an absolute limit, 12 hours after sign-in (SESSION_MAX_AGE_SEC in core). A cookie
-//     from before that limit (30 days) ends 12 hours after its own sign-in too.
+//   - `exp`: an absolute limit, 12 hours after sign-in (SESSION_MAX_AGE_SEC in core; 7 days on
+//     staging, core's STAGING_SESSION_LIMITS, passed in as `limits`). A cookie from before that
+//     limit (30 days) ends 12 hours after its own sign-in too.
 //   - `lat` ("last active"): the last request the person made themselves (the app sends
-//     SESSION_ACTIVITY_HEADER). After SESSION_IDLE_SEC without one, the session ends. A cookie
+//     SESSION_ACTIVITY_HEADER). After SESSION_IDLE_SEC (8 hours on staging) without one, the
+//     session ends. A cookie
 //     without `lat` counts its last refresh as activity.
 //   - `rat` ("refresh at"): 5 minutes after the last refresh. After it, the refresh token is
 //     exchanged with WorkOS before the request is admitted, so a session ended in WorkOS stops
@@ -28,7 +30,9 @@ import {
   SECOND_FACTOR_REMEMBER_SEC,
   SESSION_ACTIVITY_WINDOW_SEC,
   SESSION_IDLE_SEC,
+  SESSION_LIMITS,
   SecondFactorState,
+  type SessionLimits,
 } from "@countersign/core";
 import { z } from "zod";
 import { clearCookie, serializeCookie } from "../cookies";
@@ -120,7 +124,11 @@ export interface NewSession {
 /** Seconds since the epoch. */
 export const epochSec = (now: Date) => Math.floor(now.getTime() / 1000);
 
-export function newSession(input: NewSession, now: number): SessionPayload {
+export function newSession(
+  input: NewSession,
+  now: number,
+  limits: SessionLimits = SESSION_LIMITS,
+): SessionPayload {
   return {
     v: 1,
     uid: input.userId,
@@ -131,16 +139,18 @@ export function newSession(input: NewSession, now: number): SessionPayload {
     rt: input.refreshToken,
     iat: now,
     rat: now + REFRESH_INTERVAL_SEC,
-    exp: now + SESSION_MAX_AGE_SEC,
+    exp: now + limits.maxAgeSec,
     lat: now,
     mf: input.secondFactor ?? "exempt",
     ...(input.secondFactor === "pending" ? { mfx: now + SECOND_FACTOR_PENDING_SEC } : {}),
   };
 }
 
-/** When the session ends whatever happens: its own `exp`, or 12 hours after sign-in. */
-export const sessionEnds = (session: SessionPayload): number =>
-  Math.min(session.exp, session.iat + SESSION_MAX_AGE_SEC);
+/** When the session ends whatever happens: its own `exp`, or 12 hours (staging 7 days) after sign-in. */
+export const sessionEnds = (
+  session: SessionPayload,
+  limits: SessionLimits = SESSION_LIMITS,
+): number => Math.min(session.exp, session.iat + limits.maxAgeSec);
 
 /** The session's last activity; an old cookie without `lat` counts its last refresh. */
 export const lastActive = (session: SessionPayload): number =>
@@ -227,10 +237,14 @@ export async function resolveSession(
   now: number,
   workos: Pick<WorkOSClient, "refresh">,
   active = false,
+  limits: SessionLimits = SESSION_LIMITS,
 ): Promise<SessionResolution> {
-  if (now >= sessionEnds(session)) return { status: "invalid", reason: "session expired" };
-  if (now - lastActive(session) >= IDLE_TIMEOUT_SEC) {
-    return { status: "invalid", reason: "signed out after 30 minutes without activity" };
+  if (now >= sessionEnds(session, limits)) return { status: "invalid", reason: "session expired" };
+  if (now - lastActive(session) >= limits.idleSec) {
+    return {
+      status: "invalid",
+      reason: `signed out after ${limits.idleSec / 60} minutes without activity`,
+    };
   }
   // DECISION: `lat` is written at most once a minute, so an active person's every click doesn't
   // re-seal the cookie; the idle limit is 30 minutes, so a minute's slack changes nothing.
@@ -278,8 +292,12 @@ export async function resolveSession(
   };
 }
 
-export const sessionCookie = (sealed: string, session: SessionPayload, now: number) =>
-  serializeCookie(SESSION_COOKIE, sealed, { maxAgeSec: sessionEnds(session) - now });
+export const sessionCookie = (
+  sealed: string,
+  session: SessionPayload,
+  now: number,
+  limits: SessionLimits = SESSION_LIMITS,
+) => serializeCookie(SESSION_COOKIE, sealed, { maxAgeSec: sessionEnds(session, limits) - now });
 export const clearSessionCookie = () => clearCookie(SESSION_COOKIE);
 export const stateCookie = (sealed: string) =>
   serializeCookie(STATE_COOKIE, sealed, { maxAgeSec: STATE_MAX_AGE_SEC });

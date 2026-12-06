@@ -5,6 +5,7 @@
 //     short to be a key. No session is ever accepted; it never degrades into "off".
 //   - on: everything needed to sign somebody in.
 
+import { type SessionLimits, sessionLimitsFor } from "@countersign/core";
 import { MIN_COOKIE_PASSWORD_LENGTH } from "../seal";
 
 export interface WorkOSConfig {
@@ -15,6 +16,8 @@ export interface WorkOSConfig {
   readonly appOrigin: string;
   /** Path of the callback route on `appOrigin`. */
   readonly callbackPath: string;
+  /** How long a session lasts here: staging's own, else production's (core `sessionLimitsFor`). */
+  readonly limits?: SessionLimits;
 }
 
 export type WorkOSState =
@@ -27,6 +30,8 @@ export interface WorkOSEnv {
   readonly WORKOS_API_KEY?: string | undefined;
   readonly WORKOS_COOKIE_PASSWORD?: string | undefined;
   readonly APP_ORIGIN?: string | undefined;
+  /** production | staging | development: staging's sign-ins last longer (owner, 2026-12-06). */
+  readonly ENVIRONMENT?: string | undefined;
 }
 
 // DECISION: the callback is `/api/auth/callback` on APP_ORIGIN (a var next to the WORKOS_* ones
@@ -64,6 +69,13 @@ export function workosStateOf(env: WorkOSEnv): WorkOSState {
 
   return {
     state: "on",
-    config: { clientId, apiKey, cookiePassword, appOrigin, callbackPath: DEFAULT_CALLBACK_PATH },
+    config: {
+      clientId,
+      apiKey,
+      cookiePassword,
+      appOrigin,
+      callbackPath: DEFAULT_CALLBACK_PATH,
+      limits: sessionLimitsFor(env.ENVIRONMENT),
+    },
   };
 }

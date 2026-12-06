@@ -2,7 +2,12 @@
 // start sign-in, finish it on the callback, and sign out. Provisioning (find or create the
 // app_user, refuse the uninvited) is the directory's job, done by the API with packages/db.
 
-import { type MobileApp, SESSION_ACTIVITY_HEADER, type SecondFactorState } from "@countersign/core";
+import {
+  type MobileApp,
+  SESSION_ACTIVITY_HEADER,
+  SESSION_LIMITS,
+  type SecondFactorState,
+} from "@countersign/core";
 import { compactAccount, cookieFits, expandAccount } from "../account";
 import { requestCookie } from "../cookies";
 import { randomToken, timingSafeEqual } from "../seal";
@@ -257,6 +262,9 @@ export function createWorkOSAdapter(options: {
       ...(options.fetch ? { fetch: options.fetch } : {}),
     });
   const password = config.cookiePassword;
+  // Staging's sign-ins last longer than production's (core `sessionLimitsFor`, owner 2026-12-06).
+  // DECISION: tests' configs may leave it out; production's limits then apply.
+  const limits = config.limits ?? SESSION_LIMITS;
   const redirectUri = `${config.appOrigin}${config.callbackPath}`;
 
   return {
@@ -285,7 +293,7 @@ export function createWorkOSAdapter(options: {
         }
       }
       const active = request.headers.get(SESSION_ACTIVITY_HEADER) === "1";
-      const resolved = await resolveSession(opened, now, workos, active);
+      const resolved = await resolveSession(opened, now, workos, active, limits);
       if (resolved.status === "invalid") {
         // End WorkOS's own session too, or the next sign-in would pass without a password: an
         // idle or expired session must be signed in to again (docs/plan.md §1.35).
@@ -294,7 +302,7 @@ export function createWorkOSAdapter(options: {
       }
       const session = resolved.session;
       const setCookies = resolved.rotated
-        ? [sessionCookie(await sealSession(session, password), session, now)]
+        ? [sessionCookie(await sealSession(session, password), session, now, limits)]
         : [];
       // With the step off, a session is never held back by it (one signed in while it was on
       // included).
@@ -323,13 +331,13 @@ export function createWorkOSAdapter(options: {
           const { acct: _old, ...rest } = session;
           if (account) {
             const next = { ...rest, acct: compactAccount(account) };
-            const cookie = sessionCookie(await sealSession(next, password), next, sent);
+            const cookie = sessionCookie(await sealSession(next, password), next, sent, limits);
             // DECISION: an account too big for a cookie (an operator with very many clients) is
             // not carried; that person's requests read it each time, as before (§1.93).
             if (cookieFits(cookie)) return [cookie];
           }
           if (session.acct === undefined) return setCookies;
-          return [sessionCookie(await sealSession(rest, password), rest, sent)];
+          return [sessionCookie(await sealSession(rest, password), rest, sent, limits)];
         },
       };
     },
@@ -346,7 +354,7 @@ export function createWorkOSAdapter(options: {
         opened.uid !== userId ||
         opened.mf !== "pending" ||
         now >= (opened.mfx ?? 0) ||
-        now >= sessionEnds(opened)
+        now >= sessionEnds(opened, limits)
       ) {
         return refuse("session_invalid", "this sign-in is not waiting on a second step");
       }
@@ -354,7 +362,7 @@ export function createWorkOSAdapter(options: {
       const done: SessionPayload = { ...rest, mf: "done", mft: now, lat: now };
       return {
         ok: true,
-        setCookies: [sessionCookie(await sealSession(done, password), done, now)],
+        setCookies: [sessionCookie(await sealSession(done, password), done, now, limits)],
       };
     },
 
@@ -479,6 +487,7 @@ export function createWorkOSAdapter(options: {
           secondFactor,
         },
         now,
+        limits,
       );
       // DECISION: a pending sign-in lands on the second step's page, then goes where it meant to.
       const redirectTo =
@@ -488,7 +497,10 @@ export function createWorkOSAdapter(options: {
       return {
         ok: true,
         redirectTo,
-        setCookies: [...clear, sessionCookie(await sealSession(session, password), session, now)],
+        setCookies: [
+          ...clear,
+          sessionCookie(await sealSession(session, password), session, now, limits),
+        ],
         signedIn: {
           userId: outcome.userId,
           method,
