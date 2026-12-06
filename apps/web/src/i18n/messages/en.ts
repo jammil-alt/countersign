@@ -1589,6 +1589,8 @@ export const en = {
   "directory.filter.relationship": "Relationship",
   "directory.filter.kind": "Kind of organization",
   "directory.filter.any": "Any",
+  "directory.filter.reach": "Agreed to",
+  "directory.field.contact": "Contact",
   "directory.relationship.employee": "Employee",
   "directory.relationship.contractor": "Contractor",
   "directory.relationship.customer": "Customer",

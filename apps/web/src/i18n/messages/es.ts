@@ -1634,6 +1634,8 @@ export const es: Messages = {
   "directory.filter.relationship": "Relación",
   "directory.filter.kind": "Tipo de organización",
   "directory.filter.any": "Cualquiera",
+  "directory.filter.reach": "Aceptó",
+  "directory.field.contact": "Contacto",
   "directory.relationship.employee": "Empleado",
   "directory.relationship.contractor": "Contratista",
   "directory.relationship.customer": "Cliente",

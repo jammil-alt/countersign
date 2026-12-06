@@ -137,6 +137,7 @@ describe("portal directory", () => {
 
     // Organizations are a filter of the list.
     await userEvent.click(screen.getByTestId("people-filter-organizations"));
+    await userEvent.click(await screen.findByTestId("directory-add-org"));
     await userEvent.type(screen.getByTestId("directory-org-new-name"), "Oak Mill");
     await userEvent.click(screen.getByTestId("directory-org-new-kind-vendor"));
     await userEvent.selectOptions(screen.getByTestId("directory-org-new-language"), "fr");
@@ -145,6 +146,7 @@ describe("portal directory", () => {
       expect(sent).toEqual([{ name: "Oak Mill", kinds: ["vendor"], language: "fr" }]),
     );
 
+    await userEvent.click(await screen.findByTestId(`directory-org-${BIRCH}-row`));
     await userEvent.click(await screen.findByTestId(`directory-org-${BIRCH}-link`));
     expect(await screen.findByTestId(`directory-org-${BIRCH}-vendor`)).toHaveTextContent(
       "Vendor record: Birch & Co",
@@ -332,6 +334,7 @@ describe("portal directory", () => {
     // R3: its runs, asked for only once opened.
     expect(api.calls).not.toContain(`GET /api/records/${BIRCH}/runs`);
     api.on(`GET /api/records/${BIRCH}/runs`, () => ({ runs: [] }));
+    await userEvent.click(screen.getByTestId(`directory-org-${BIRCH}-row`));
     await userEvent.click(screen.getByTestId(`directory-org-${BIRCH}-runs-toggle`));
     expect(await screen.findByTestId(`directory-org-${BIRCH}-runs-empty`)).toHaveTextContent(
       "No run has been about this yet.",
@@ -374,13 +377,14 @@ describe("back office directory", () => {
     renderAt(`/ops/clients/${DEMO}/directory`, api);
     expect(await screen.findByTestId(`directory-person-${PAT}`)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Directory" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(`directory-person-${PAT}-row`));
     expect(screen.getByTestId(`directory-person-${PAT}-edit`)).toBeInTheDocument();
     expect(screen.getByTestId("directory-tab-import")).toBeInTheDocument();
   });
 
   // Staging, 2026-12-06: the client's contacts left Messaging; their consent, how they like to be
   // reached and their messages are under Manage on each person here.
-  it("shows a person's consent and roles, and records consent under Manage", async () => {
+  it("shows what a person agreed to on their row, and records consent once it's open", async () => {
     let row: Record<string, unknown> = { ...pat, roles: ["ap-invoices"], canEmail: false };
     const sent: unknown[] = [];
     const api = fakeApi({
@@ -415,12 +419,15 @@ describe("back office directory", () => {
     });
     renderAt(`/ops/clients/${DEMO}/directory`, api);
     const reach = await screen.findByTestId(`directory-person-${PAT}-reach`);
-    expect(within(reach).getByTestId(`contact-${PAT}-email`)).toHaveTextContent(
-      "Email: not agreed",
-    );
-    expect(within(reach).getByTestId(`contact-${PAT}-role-ap-invoices`)).toBeInTheDocument();
+    expect(within(reach).getByTestId(`contact-${PAT}-tag-email`)).toHaveTextContent("Email");
+    // Only what they agreed to passes the filter.
+    await userEvent.selectOptions(screen.getByTestId("directory-filter-reach"), "email");
+    expect(screen.queryByTestId(`directory-person-${PAT}`)).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId("directory-filter-reach"), "");
 
-    await userEvent.click(screen.getByTestId(`directory-person-${PAT}-manage`));
+    await userEvent.click(await screen.findByTestId(`directory-person-${PAT}-row`));
+    expect(screen.getByTestId(`contact-${PAT}-role-ap-invoices`)).toBeInTheDocument();
+    expect(screen.getByTestId(`contact-${PAT}-email`)).toHaveTextContent("Email: not agreed");
     // Their words show as text, never as markup.
     expect(await screen.findByText("<b>Invoice attached</b>")).toBeInTheDocument();
     await userEvent.click(screen.getByTestId(`contact-${PAT}-open`));
@@ -496,6 +503,7 @@ describe("back office directory", () => {
       }),
     });
     renderAt(`/ops/clients/${DEMO}/directory`, api);
+    await userEvent.click(await screen.findByTestId(`directory-person-${PAT}-row`));
     const toggle = await screen.findByTestId(`directory-person-${PAT}-inbox-toggle`);
     await userEvent.click(toggle);
     const list = await screen.findByTestId(`directory-person-${PAT}-inbox`);
@@ -597,6 +605,9 @@ describe("back office directory", () => {
     });
     renderAt(`/ops/clients/${DEMO}/directory`, api);
     await screen.findByTestId(`directory-person-${SAM}`);
+    for (const id of [SAM, PAT, ROW, NOEMAIL]) {
+      await userEvent.click(screen.getByTestId(`directory-person-${id}-row`));
+    }
     // A vendor and a member get no button; an employee with no email gets a quiet hint.
     expect(screen.queryByTestId(`directory-person-${PAT}-invite`)).toBeNull();
     expect(screen.queryByTestId(`directory-person-${ROW}-invite`)).toBeNull();
@@ -685,6 +696,8 @@ describe("back office directory", () => {
     );
 
     // A new phone takes WhatsApp with it.
+    await userEvent.click(screen.getByTestId(`directory-person-${LEE}-row`));
+    await userEvent.click(screen.getByTestId(`directory-person-${KIM}-row`));
     await userEvent.click(screen.getByTestId(`directory-person-${LEE}-edit`));
     const leeForm = `directory-person-${LEE}-form`;
     expect(screen.getByTestId(`${leeForm}-whatsapp-same`)).toBeChecked();

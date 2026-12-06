@@ -148,6 +148,33 @@ export function ConsentPills({ contact }: { contact: Contact }) {
   );
 }
 
+/**
+ * What a person agreed to, short, for a row in the back office's Directory: each channel they
+ * have an address for, named and tinted when agreed; or that they opted out.
+ */
+export function ReachTags({ contact }: { contact: Contact }) {
+  const { t } = useI18n();
+  if (contact.optedOut) return <Badge>{t("contacts.optedOut")}</Badge>;
+  const tags: [ReachChannel, boolean][] = [];
+  if (contact.phone) tags.push(["sms", !!contact.canMessage.sms]);
+  if (contact.whatsapp) tags.push(["whatsapp", !!contact.canMessage.whatsapp]);
+  if (contact.phone) tags.push(["voice", !!contact.canCall]);
+  if (contact.email) tags.push(["email", !!contact.canEmail]);
+  return (
+    <>
+      {tags.map(([ch, agreed]) => (
+        <Badge
+          key={ch}
+          tone={agreed ? "positive" : "neutral"}
+          testId={`contact-${contact.id}-tag-${ch}`}
+        >
+          {agreed ? `✓ ${t(CHANNEL_KEY[ch])}` : t(CHANNEL_KEY[ch])}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
 /** The contact's details: addresses, how and when they like to be reached, roles and notes. */
 function ContactDetails({
   contact,

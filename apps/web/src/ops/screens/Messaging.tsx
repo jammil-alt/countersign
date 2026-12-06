@@ -243,7 +243,7 @@ function PageIndex({
                       e.preventDefault();
                       el.scrollIntoView({ behavior: "smooth", block: "start" });
                     }}
-                    className="-mx-2 block rounded px-2 py-1.5 hover:bg-surface-sunken"
+                    className="-mx-2 block rounded px-2 py-1.5 hover:bg-surface-subtle"
                     data-testid={`ops-messaging-index-${p.id}`}
                   >
                     <span className="block text-sm text-ink">{p.label}</span>
@@ -260,7 +260,7 @@ function PageIndex({
           <span className="eyebrow text-ink-muted">People</span>
           <Link
             to={directory}
-            className="-mx-2 mt-1.5 block rounded px-2 py-1.5 text-sm text-ink hover:bg-surface-sunken"
+            className="-mx-2 mt-1.5 block rounded px-2 py-1.5 text-sm text-ink hover:bg-surface-subtle"
             data-testid="ops-messaging-index-directory"
           >
             Directory

@@ -35,7 +35,7 @@ import { type FormEvent, type ReactNode, startTransition, useState } from "react
 import { isApiError } from "../api/client";
 import { apiRoutes } from "../api/routes";
 import { useApi, useApiClient } from "../api/useApi";
-import { ConsentPills, ContactConsent } from "../contacts/ContactsPanel";
+import { ContactConsent, ReachTags } from "../contacts/ContactsPanel";
 import type { PlainKey } from "../i18n/catalog";
 import { errorText } from "../i18n/errors";
 import { type I18n, useI18n } from "../i18n/i18n";
@@ -231,6 +231,26 @@ function useDirectoryApi(surface: DirectorySurface, query: DirectoryListQuery) {
 
 type DirectoryApi = ReturnType<typeof useDirectoryApi>;
 
+type Reach = "sms" | "whatsapp" | "voice" | "email" | "opted_out";
+
+const REACH_FILTERS: [Reach, PlainKey][] = [
+  ["sms", "contacts.channel.sms"],
+  ["whatsapp", "contacts.channel.whatsapp"],
+  ["voice", "contacts.channel.voice"],
+  ["email", "contacts.channel.email"],
+  ["opted_out", "contacts.optedOut"],
+];
+
+/** Whether a person agreed to a channel (and hasn't opted out), or opted out. */
+function reaches(p: Contact, reach: Reach | ""): boolean {
+  if (!reach) return true;
+  if (reach === "opted_out") return !!p.optedOut;
+  if (p.optedOut) return false;
+  if (reach === "voice") return !!p.canCall;
+  if (reach === "email") return !!p.canEmail;
+  return !!p.canMessage[reach];
+}
+
 export function DirectoryPanel({
   surface,
   canEdit,
@@ -246,6 +266,9 @@ export function DirectoryPanel({
   const [q, setQ] = useState("");
   const [relationship, setRelationship] = useState<Relationship | "">("");
   const [kind, setKind] = useState<OrganizationKind | "">("");
+  // What a person agreed to (back office): filtered here, on the list the server sent.
+  const [reach, setReach] = useState<Reach | "">("");
+  const [adding, setAdding] = useState(false);
   // The server is asked once typing pauses, not once a letter (docs/audit-plan.md 2.4).
   const typed = useDebounced(q.trim());
   const query: DirectoryListQuery = {
@@ -284,7 +307,10 @@ export function DirectoryPanel({
           <button
             key={x.id}
             type="button"
-            onClick={() => setTab(x.id)}
+            onClick={() => {
+              setTab(x.id);
+              setAdding(false);
+            }}
             data-testid={`directory-tab-${x.id}`}
             aria-current={tab === x.id ? "page" : undefined}
             className={cx(
@@ -301,8 +327,9 @@ export function DirectoryPanel({
       </nav>
 
       {tab === "people" || tab === "organizations" ? (
-        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_200px_200px]">
-          <Field label={t("directory.search")}>
+        // Staging, 2026-12-06: search, every filter and Add in one bar above the list.
+        <div className="mb-5 flex flex-wrap items-end gap-3" data-testid="directory-filters">
+          <Field label={t("directory.search")} className="min-w-56 flex-1">
             <TextInput
               type="search"
               value={q}
@@ -312,7 +339,7 @@ export function DirectoryPanel({
             />
           </Field>
           {tab === "people" ? (
-            <Field label={t("directory.filter.relationship")}>
+            <Field label={t("directory.filter.relationship")} className="w-44">
               <Select
                 value={relationship}
                 onChange={(e) => {
@@ -329,10 +356,8 @@ export function DirectoryPanel({
                 ))}
               </Select>
             </Field>
-          ) : (
-            <span />
-          )}
-          <Field label={t("directory.filter.kind")}>
+          ) : null}
+          <Field label={t("directory.filter.kind")} className="w-44">
             <Select
               value={kind}
               onChange={(e) => {
@@ -349,6 +374,36 @@ export function DirectoryPanel({
               ))}
             </Select>
           </Field>
+          {tab === "people" && surface.kind === "ops" ? (
+            <Field label={t("directory.filter.reach")} className="w-44">
+              <Select
+                value={reach}
+                onChange={(e) => setReach(e.target.value as Reach | "")}
+                data-testid="directory-filter-reach"
+              >
+                <option value="">{t("directory.filter.any")}</option>
+                {REACH_FILTERS.map(([value, key]) => (
+                  <option key={value} value={value}>
+                    {t(key)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
+          {canEdit ? (
+            <Button
+              variant={adding ? "secondary" : "primary"}
+              onClick={() => setAdding(!adding)}
+              aria-expanded={adding}
+              data-testid={`directory-add-${tab === "people" ? "person" : "org"}`}
+            >
+              {adding
+                ? t("common.cancel")
+                : tab === "people"
+                  ? t("directory.person.add")
+                  : t("directory.org.add")}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -363,12 +418,19 @@ export function DirectoryPanel({
                 className={cx("transition-opacity", stale && "opacity-60")}
               >
                 {tab === "people" ? (
-                  <People api={d} people={list.people} canEdit={canEdit} onChanged={reload} />
+                  <People
+                    api={d}
+                    people={list.people.filter((p) => reaches(p, reach))}
+                    canEdit={canEdit}
+                    adding={adding}
+                    onChanged={reload}
+                  />
                 ) : (
                   <Organizations
                     api={d}
                     organizations={list.organizations}
                     canEdit={canEdit}
+                    adding={adding}
                     onChanged={reload}
                   />
                 )}
@@ -391,19 +453,17 @@ function People({
   api,
   people,
   canEdit,
+  adding,
   onChanged,
 }: {
   api: DirectoryApi;
   people: Contact[];
   canEdit: boolean;
+  /** The add form, opened by the button in the filter bar. */
+  adding: boolean;
   onChanged: () => void;
 }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const [editing, setEditing] = useState<string | null>(null);
-  // The back office's consent, reach-out settings and messages (on Messaging until staging,
-  // 2026-12-06); the portal keeps them in a person's detail on Contacts.
-  const [managing, setManaging] = useState<string | null>(null);
+  const { t } = useI18n();
   const orgs = useApi(
     api.ops ? apiRoutes.opsDirectory : apiRoutes.portalDirectory,
     canEdit
@@ -413,146 +473,221 @@ function People({
       : null,
   );
   const organizations = (orgs.data?.organizations ?? []) as Organization[];
+  // Staging, 2026-12-06: one row a person, like a table; a row opens to their details, consent,
+  // how to reach them, messages, runs and edit. Several can be open at once.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    setOpen(next);
+  };
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="min-w-0">
-        {people.length === 0 ? <EmptyState>{t("directory.people.empty")}</EmptyState> : null}
-        <ul className="flex flex-col gap-3" data-testid="directory-people">
-          {people.map((p) => (
-            <li key={p.id}>
-              <Card testId={`directory-person-${p.id}`}>
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <span className="block font-medium text-ink">{p.name}</span>
-                    <span className="block text-sm text-ink-muted">
-                      {[p.title, p.organization?.name].filter(Boolean).join(" · ") ||
-                        t("directory.person.noOrganization")}
-                    </span>
-                    <span className="block text-sm text-ink-muted">
-                      {/* Staging, 2026-11-27 ("2 numbers?"): a WhatsApp number that is the
-                          phone number shows once; one of its own says so. */}
-                      {[
-                        p.email,
-                        p.phone ? phoneForField(p.phone) : null,
-                        p.whatsapp && p.whatsapp !== p.phone
-                          ? `${t("directory.field.whatsapp")} ${phoneForField(p.whatsapp)}`
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    {p.languageUsed ? (
-                      <span
-                        className="block text-sm text-ink-muted"
-                        data-testid={`directory-person-${p.id}-language`}
-                      >
-                        {languageUsedText(p.languageUsed, i18n)}
-                      </span>
-                    ) : null}
-                    {api.ops ? (
-                      <span
-                        className="mt-1.5 flex flex-wrap gap-1"
-                        data-testid={`directory-person-${p.id}-reach`}
-                      >
-                        <ConsentPills contact={p} />
-                        {(p.roles ?? []).map((r) => (
-                          <Badge key={r} testId={`contact-${p.id}-role-${r}`}>
-                            {r}
-                          </Badge>
-                        ))}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {p.relationship ? <Badge>{t(RELATIONSHIP_KEY[p.relationship])}</Badge> : null}
-                    {p.optedOut ? <Badge>{t("contacts.optedOut")}</Badge> : null}
-                    <AccessBadge access={p.access} testId={`directory-person-${p.id}-access`} />
-                    {p.source && SOURCE_KEY[p.source] ? (
-                      <span className="text-xs text-ink-muted">
-                        {t(SOURCE_KEY[p.source] as PlainKey)}
-                      </span>
-                    ) : null}
-                    {canEdit ? (
-                      <InviteContactAction
-                        person={p}
-                        surface={api.ops ? "ops" : "portal"}
-                        testId={`directory-person-${p.id}-invite`}
-                        onInvite={(body) => api.invite(p.id, body)}
-                        onInvited={onChanged}
-                      />
-                    ) : null}
-                    {api.ops ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-expanded={managing === p.id}
-                        onClick={() => setManaging(managing === p.id ? null : p.id)}
-                        data-testid={`directory-person-${p.id}-manage`}
-                      >
-                        {managing === p.id ? t("contacts.close") : t("contacts.manage")}
-                      </Button>
-                    ) : null}
-                    {canEdit ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setEditing(editing === p.id ? null : p.id)}
-                        data-testid={`directory-person-${p.id}-edit`}
-                      >
-                        {editing === p.id ? t("common.cancel") : t("directory.edit")}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                {api.ops && managing === p.id ? (
-                  <div className="mt-4 border-t border-line pt-4">
-                    <ContactConsent
-                      contact={p}
-                      canEdit={canEdit}
-                      onChanged={onChanged}
-                      surface={{ kind: "ops", clientId: api.ops }}
-                      pills={false}
-                    />
-                  </div>
-                ) : null}
-                <DirectoryRuns api={api} id={p.id} testId={`directory-person-${p.id}-runs`} />
-                {api.ops && isPersona(p) ? (
-                  <PersonaInbox
-                    clientId={api.ops}
-                    contactId={p.id}
-                    testId={`directory-person-${p.id}-inbox`}
-                  />
-                ) : null}
-                {editing === p.id ? (
-                  <PersonForm
-                    person={p}
-                    organizations={organizations}
-                    onSubmit={async (body) => {
-                      await api.updatePerson(p.id, body);
-                      setEditing(null);
-                      onChanged();
-                    }}
-                  />
-                ) : null}
-              </Card>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {canEdit ? (
-        <div>
+    <div className="flex flex-col gap-4">
+      {canEdit && adding ? (
+        <Card testId="directory-person-add">
           <SectionLabel>{t("directory.person.add")}</SectionLabel>
-          <Card>
-            <PersonForm
-              person={null}
-              organizations={organizations}
-              onSubmit={async (body) => {
-                await api.createPerson(body as ContactCreateInput);
-                onChanged();
-              }}
+          <PersonForm
+            person={null}
+            organizations={organizations}
+            onSubmit={async (body) => {
+              await api.createPerson(body as ContactCreateInput);
+              onChanged();
+            }}
+          />
+        </Card>
+      ) : null}
+      {people.length === 0 ? (
+        <EmptyState>{t("directory.people.empty")}</EmptyState>
+      ) : (
+        <Card flush>
+          <div
+            aria-hidden
+            className="hidden border-b border-line px-4 py-2 md:grid md:grid-cols-[16px_minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.4fr)] md:gap-3"
+          >
+            <span />
+            <span className="eyebrow text-ink-muted">{t("directory.field.name")}</span>
+            <span className="eyebrow text-ink-muted">{t("directory.field.contact")}</span>
+            <span className="eyebrow text-ink-muted">{t("directory.filter.relationship")}</span>
+            <span className="eyebrow text-ink-muted">
+              {api.ops ? t("directory.filter.reach") : ""}
+            </span>
+          </div>
+          <ul data-testid="directory-people">
+            {people.map((p) => (
+              <li
+                key={p.id}
+                className="border-b border-line last:border-b-0"
+                data-testid={`directory-person-${p.id}`}
+              >
+                <PersonRow person={p} api={api} open={open.has(p.id)} onToggle={toggle} />
+                {open.has(p.id) ? (
+                  <PersonDetail
+                    person={p}
+                    api={api}
+                    canEdit={canEdit}
+                    organizations={organizations}
+                    onChanged={onChanged}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+/** A person's row: who, how to reach them, their relationship and what they agreed to. */
+function PersonRow({
+  person: p,
+  api,
+  open,
+  onToggle,
+}: {
+  person: Contact;
+  api: DirectoryApi;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(p.id)}
+      aria-expanded={open}
+      data-testid={`directory-person-${p.id}-row`}
+      className="grid w-full grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-surface-subtle md:grid-cols-[16px_minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.4fr)] md:items-center"
+    >
+      <span aria-hidden className={cx("text-ink-muted transition-transform", open && "rotate-90")}>
+        ›
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-medium text-ink">{p.name}</span>
+        <span className="block truncate text-sm text-ink-muted">
+          {[p.title, p.organization?.name].filter(Boolean).join(" · ") ||
+            t("directory.person.noOrganization")}
+        </span>
+      </span>
+      <span className="col-start-2 min-w-0 text-sm text-ink-muted md:col-start-auto">
+        {/* Staging, 2026-11-27 ("2 numbers?"): a WhatsApp number that is the phone number shows
+            once; one of its own says so. */}
+        {[
+          p.email,
+          p.phone ? phoneForField(p.phone) : null,
+          p.whatsapp && p.whatsapp !== p.phone
+            ? `${t("directory.field.whatsapp")} ${phoneForField(p.whatsapp)}`
+            : null,
+        ]
+          .filter(Boolean)
+          .map((line) => (
+            <span key={line} className="block truncate">
+              {line}
+            </span>
+          ))}
+      </span>
+      <span className="col-start-2 flex flex-wrap gap-1 md:col-start-auto">
+        {p.relationship ? <Badge>{t(RELATIONSHIP_KEY[p.relationship])}</Badge> : null}
+        <AccessBadge access={p.access} testId={`directory-person-${p.id}-access`} />
+      </span>
+      <span
+        className="col-start-2 flex flex-wrap gap-1 md:col-start-auto"
+        data-testid={`directory-person-${p.id}-reach`}
+      >
+        {api.ops ? <ReachTags contact={p} /> : null}
+      </span>
+    </button>
+  );
+}
+
+/** An open row: the rest of what we know, consent and reach-out, runs, the inbox and edit. */
+function PersonDetail({
+  person: p,
+  api,
+  canEdit,
+  organizations,
+  onChanged,
+}: {
+  person: Contact;
+  api: DirectoryApi;
+  canEdit: boolean;
+  organizations: Organization[];
+  onChanged: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const [editing, setEditing] = useState(false);
+  return (
+    <div
+      className="flex flex-col gap-3 bg-surface-subtle px-4 pt-1 pb-4 md:pl-11"
+      data-testid={`directory-person-${p.id}-detail`}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        {p.languageUsed ? (
+          <span
+            className="text-sm text-ink-muted"
+            data-testid={`directory-person-${p.id}-language`}
+          >
+            {languageUsedText(p.languageUsed, i18n)}
+          </span>
+        ) : null}
+        {(p.roles ?? []).map((r) => (
+          <Badge key={r} testId={`contact-${p.id}-role-${r}`}>
+            {r}
+          </Badge>
+        ))}
+        {p.source && SOURCE_KEY[p.source] ? (
+          <span className="text-xs text-ink-muted">{t(SOURCE_KEY[p.source] as PlainKey)}</span>
+        ) : null}
+        <span className="ml-auto flex flex-wrap items-center gap-1.5">
+          {canEdit ? (
+            <InviteContactAction
+              person={p}
+              surface={api.ops ? "ops" : "portal"}
+              testId={`directory-person-${p.id}-invite`}
+              onInvite={(body) => api.invite(p.id, body)}
+              onInvited={onChanged}
             />
-          </Card>
-        </div>
+          ) : null}
+          {canEdit ? (
+            <Button
+              size="sm"
+              onClick={() => setEditing(!editing)}
+              data-testid={`directory-person-${p.id}-edit`}
+            >
+              {editing ? t("common.cancel") : t("directory.edit")}
+            </Button>
+          ) : null}
+        </span>
+      </div>
+      {editing ? (
+        <PersonForm
+          person={p}
+          organizations={organizations}
+          onSubmit={async (body) => {
+            await api.updatePerson(p.id, body);
+            setEditing(false);
+            onChanged();
+          }}
+        />
+      ) : null}
+      {/* The back office's consent, reach-out settings and messages (on Messaging until staging,
+          2026-12-06); the portal keeps them in a person's detail on Contacts. */}
+      {api.ops ? (
+        <ContactConsent
+          contact={p}
+          canEdit={canEdit}
+          onChanged={onChanged}
+          surface={{ kind: "ops", clientId: api.ops }}
+        />
+      ) : null}
+      <DirectoryRuns api={api} id={p.id} testId={`directory-person-${p.id}-runs`} />
+      {api.ops && isPersona(p) ? (
+        <PersonaInbox
+          clientId={api.ops}
+          contactId={p.id}
+          testId={`directory-person-${p.id}-inbox`}
+        />
       ) : null}
     </div>
   );
@@ -839,17 +974,26 @@ function Organizations({
   api,
   organizations,
   canEdit,
+  adding,
   onChanged,
 }: {
   api: DirectoryApi;
   organizations: Organization[];
   canEdit: boolean;
+  /** The add form, opened by the button in the filter bar. */
+  adding: boolean;
   onChanged: () => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [problemOf, setProblemOf] = useState<Record<string, string>>({});
+  const toggle = (id: string) => {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    setOpen(next);
+  };
 
   async function link(o: Organization, on: boolean) {
     setProblemOf({ ...problemOf, [o.id]: "" });
@@ -861,111 +1005,153 @@ function Organizations({
     }
   }
 
+  const cols = "md:grid-cols-[16px_minmax(0,1.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1.2fr)]";
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="min-w-0">
-        {organizations.length === 0 ? (
-          <EmptyState>{t("directory.organizations.empty")}</EmptyState>
-        ) : null}
-        <ul className="flex flex-col gap-3" data-testid="directory-organizations">
-          {organizations.map((o) => (
-            <li key={o.id}>
-              <Card testId={`directory-org-${o.id}`}>
-                <div className="flex flex-wrap items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <span className="block font-medium text-ink">{o.name}</span>
-                    <span className="block text-sm text-ink-muted">
-                      {[o.website, o.email, o.phone ? phoneForField(o.phone) : null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    <span className="block text-sm text-ink-muted">
+    <div className="flex flex-col gap-4">
+      {canEdit && adding ? (
+        <Card testId="directory-org-add">
+          <SectionLabel>{t("directory.org.add")}</SectionLabel>
+          <OrganizationForm
+            organization={null}
+            onSubmit={async (body) => {
+              await api.createOrg(body as OrganizationCreateInput);
+              onChanged();
+            }}
+          />
+        </Card>
+      ) : null}
+      {organizations.length === 0 ? (
+        <EmptyState>{t("directory.organizations.empty")}</EmptyState>
+      ) : (
+        <Card flush>
+          <div
+            aria-hidden
+            className={cx("hidden border-b border-line px-4 py-2 md:grid md:gap-3", cols)}
+          >
+            <span />
+            <span className="eyebrow text-ink-muted">{t("directory.field.name")}</span>
+            <span className="eyebrow text-ink-muted">{t("directory.field.contact")}</span>
+            <span className="eyebrow text-ink-muted">{t("directory.field.kinds")}</span>
+            <span />
+          </div>
+          <ul data-testid="directory-organizations">
+            {organizations.map((o) => (
+              <li
+                key={o.id}
+                className="border-b border-line last:border-b-0"
+                data-testid={`directory-org-${o.id}`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggle(o.id)}
+                  aria-expanded={open.has(o.id)}
+                  data-testid={`directory-org-${o.id}-row`}
+                  className={cx(
+                    "grid w-full grid-cols-[16px_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-surface-subtle md:items-center",
+                    cols,
+                  )}
+                >
+                  <span
+                    aria-hidden
+                    className={cx(
+                      "text-ink-muted transition-transform",
+                      open.has(o.id) && "rotate-90",
+                    )}
+                  >
+                    ›
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-ink">{o.name}</span>
+                    <span className="block truncate text-sm text-ink-muted">
                       {t("directory.org.people", { count: o.people })}
                     </span>
-                    <span
-                      className="block text-sm text-ink-muted"
-                      data-testid={`directory-org-${o.id}-language`}
-                    >
-                      {languageUsedText(o.languageUsed, i18n)}
-                    </span>
-                    {o.notes ? <p className="mt-1 text-sm text-ink">{o.notes}</p> : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  </span>
+                  <span className="col-start-2 min-w-0 text-sm text-ink-muted md:col-start-auto">
+                    {[o.website, o.email, o.phone ? phoneForField(o.phone) : null]
+                      .filter(Boolean)
+                      .map((line) => (
+                        <span key={line} className="block truncate">
+                          {line}
+                        </span>
+                      ))}
+                  </span>
+                  <span className="col-start-2 flex flex-wrap gap-1 md:col-start-auto">
                     {o.kinds.map((k) => (
                       <Badge key={k}>{t(KIND_KEY[k])}</Badge>
                     ))}
-                    {canEdit ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setEditing(editing === o.id ? null : o.id)}
-                        data-testid={`directory-org-${o.id}-edit`}
-                      >
-                        {editing === o.id ? t("common.cancel") : t("directory.edit")}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  {o.vendor ? (
-                    <>
+                  </span>
+                  <span className="col-start-2 md:col-start-auto">
+                    {o.vendor ? (
                       <Badge tone="positive" testId={`directory-org-${o.id}-vendor`}>
                         {t("directory.org.vendorLinked", { name: o.vendor.name })}
                       </Badge>
-                      {canEdit ? (
+                    ) : null}
+                  </span>
+                </button>
+                {open.has(o.id) ? (
+                  <div
+                    className="flex flex-col gap-3 bg-surface-subtle px-4 pt-1 pb-4 md:pl-11"
+                    data-testid={`directory-org-${o.id}-detail`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span
+                        className="text-ink-muted"
+                        data-testid={`directory-org-${o.id}-language`}
+                      >
+                        {languageUsedText(o.languageUsed, i18n)}
+                      </span>
+                      {o.vendor && canEdit ? (
                         <Button size="sm" variant="link" onClick={() => link(o, false)}>
                           {t("directory.org.unlinkVendor")}
                         </Button>
                       ) : null}
-                    </>
-                  ) : canEdit && o.kinds.includes("vendor") ? (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => link(o, true)}
-                        data-testid={`directory-org-${o.id}-link`}
-                      >
-                        {t("directory.org.linkVendor")}
-                      </Button>
-                      <span className="text-ink-muted">{t("directory.org.linkHint")}</span>
-                    </>
-                  ) : null}
-                  {problemOf[o.id] ? (
-                    <span role="alert" className="text-risk">
-                      {problemOf[o.id]}
-                    </span>
-                  ) : null}
-                </div>
-                <DirectoryRuns api={api} id={o.id} testId={`directory-org-${o.id}-runs`} />
-                {editing === o.id ? (
-                  <OrganizationForm
-                    organization={o}
-                    onSubmit={async (body) => {
-                      await api.updateOrg(o.id, body);
-                      setEditing(null);
-                      onChanged();
-                    }}
-                  />
+                      {!o.vendor && canEdit && o.kinds.includes("vendor") ? (
+                        <>
+                          <Button
+                            size="sm"
+                            onClick={() => link(o, true)}
+                            data-testid={`directory-org-${o.id}-link`}
+                          >
+                            {t("directory.org.linkVendor")}
+                          </Button>
+                          <span className="text-ink-muted">{t("directory.org.linkHint")}</span>
+                        </>
+                      ) : null}
+                      {problemOf[o.id] ? (
+                        <span role="alert" className="text-risk">
+                          {problemOf[o.id]}
+                        </span>
+                      ) : null}
+                      {canEdit ? (
+                        <Button
+                          size="sm"
+                          className="ml-auto"
+                          onClick={() => setEditing(editing === o.id ? null : o.id)}
+                          data-testid={`directory-org-${o.id}-edit`}
+                        >
+                          {editing === o.id ? t("common.cancel") : t("directory.edit")}
+                        </Button>
+                      ) : null}
+                    </div>
+                    {o.notes ? <p className="text-sm text-ink">{o.notes}</p> : null}
+                    {editing === o.id ? (
+                      <OrganizationForm
+                        organization={o}
+                        onSubmit={async (body) => {
+                          await api.updateOrg(o.id, body);
+                          setEditing(null);
+                          onChanged();
+                        }}
+                      />
+                    ) : null}
+                    <DirectoryRuns api={api} id={o.id} testId={`directory-org-${o.id}-runs`} />
+                  </div>
                 ) : null}
-              </Card>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {canEdit ? (
-        <div>
-          <SectionLabel>{t("directory.org.add")}</SectionLabel>
-          <Card>
-            <OrganizationForm
-              organization={null}
-              onSubmit={async (body) => {
-                await api.createOrg(body as OrganizationCreateInput);
-                onChanged();
-              }}
-            />
-          </Card>
-        </div>
-      ) : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }
