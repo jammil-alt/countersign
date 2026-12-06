@@ -217,6 +217,22 @@ export function dbDirectoryPort(db: Db): DirectoryPort {
       const since = new Date(input.now.getTime() - input.sinceDays * 24 * 60 * 60 * 1000);
       const suggestedName = sql`lower(${inboxItem.payload}->'directorySuggestion'->'change'->'organization'->>'name')`;
       return withTenant(db, tenantId, async (tx) => {
+        let limit = input.limit;
+        if (input.maxOpen !== undefined) {
+          const [waiting] = await tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(inboxItem)
+            .where(
+              and(
+                eq(inboxItem.tenantId, tenantId),
+                eq(inboxItem.status, "open"),
+                eq(inboxItem.subjectType, DIRECTORY_SUGGESTION_SUBJECT),
+                sql`${inboxItem.payload}->'directorySuggestion'->'change'->>'action' = 'add_organization'`,
+              ),
+            );
+          limit = Math.min(limit, input.maxOpen - (waiting?.n ?? 0));
+          if (limit <= 0) return [];
+        }
         const rows = await tx
           .select({
             vendorId: vendor.id,
@@ -246,7 +262,7 @@ export function dbDirectoryPort(db: Db): DirectoryPort {
           )
           .groupBy(vendor.id, vendor.name)
           .orderBy(sql`max(${transaction.createdAt}) desc`)
-          .limit(input.limit);
+          .limit(limit);
         return rows.map((r) => ({ vendorId: r.vendorId, name: r.name, sources: r.sources ?? [] }));
       });
     },
