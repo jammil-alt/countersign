@@ -174,7 +174,7 @@ async function recordTry(
         and(eq(vendor.id, transaction.vendorId), eq(vendor.tenantId, transaction.tenantId)),
       )
       .where(and(eq(transaction.id, record.id), eq(transaction.tenantId, sandbox)));
-    if (!t) throw notFound("record in the Sandbox");
+    if (!t) throw notFound("record in Mezonas Lab");
     const r = t.row;
     const from = t.vendorName ? ` from ${t.vendorName}` : "";
     return {
@@ -192,7 +192,7 @@ async function recordTry(
     .select()
     .from(receivable)
     .where(and(eq(receivable.id, record.id), eq(receivable.tenantId, sandbox)));
-  if (!r) throw notFound("record in the Sandbox");
+  if (!r) throw notFound("record in Mezonas Lab");
   return {
     name: `Try: invoice${r.docNumber ? ` ${r.docNumber}` : ""} to ${r.customerName}`,
     payload: {
@@ -244,7 +244,7 @@ async function skillDocumentTry(
   }
   const sandbox = await sandboxClient(scoped);
   const view = await getDocument(tx, sandbox, documentId);
-  if (!view) throw notFound("document in the Sandbox");
+  if (!view) throw notFound("document in Mezonas Lab");
   const d = view.document;
   if (!view.extraction && isExtractable(d.mimeType)) {
     if (d.status === "failed") {
@@ -310,7 +310,7 @@ async function tryCase(
       .select()
       .from(document)
       .where(and(eq(document.id, body.documentId), eq(document.tenantId, sandbox)));
-    if (!doc) throw notFound("document in the Sandbox");
+    if (!doc) throw notFound("document in Mezonas Lab");
     return {
       name: `Try: ${doc.filename}`.slice(0, NAME_MAX),
       input: {

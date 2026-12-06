@@ -559,7 +559,7 @@ export function TryPanel(props: TryPanelProps) {
               {(clients ?? []).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                  {c.sandbox ? " (Sandbox)" : ""}
+                  {c.sandbox ? " (Mezonas Lab)" : ""}
                 </option>
               ))}
             </Select>
@@ -680,17 +680,17 @@ export function TryPanel(props: TryPanelProps) {
             </fieldset>
             <p className="text-xs text-ink-muted" data-testid="steps-try-people-words">
               {!runsInSandbox ? (
-                "Ask me works in the Sandbox only. Here, only the test people below are sent anything."
+                "Ask me works in Mezonas Lab only. Here, only the test people below are sent anything."
               ) : peopleNow === "ask_me" ? (
                 <>
                   You stand in for everyone: its messages go to you, and it waits for your answers
                   and approvals. Approved changes are still not written. They go to your email and
-                  your phone from the Sandbox's people, or{" "}
+                  your phone from Mezonas Lab's people, or{" "}
                   <Link
                     className="ui-link text-slate underline"
                     to={`${OPS_PATHS.client(sandbox as string)}/records`}
                   >
-                    where the Sandbox's Records page says
+                    where Mezonas Lab's Records page says
                   </Link>
                   .
                 </>
@@ -732,9 +732,9 @@ export function TryPanel(props: TryPanelProps) {
             <>
               <label htmlFor={notesField} className="text-xs text-ink-muted">
                 {kind === "message"
-                  ? "We make up the email that starts it, with receipts or invoices attached as PDFs, kept in the Sandbox. Say what it should be, or attach your own files."
+                  ? "We make up the email that starts it, with receipts or invoices attached as PDFs, kept in the Lab. Say what it should be, or attach your own files."
                   : kind === "document"
-                    ? "We make up a document for it to read (a receipt, an invoice), kept in the Sandbox as a PDF. Say what it should be, or use your own file."
+                    ? "We make up a document for it to read (a receipt, an invoice), kept in the Lab as a PDF. Say what it should be, or use your own file."
                     : "We make up what starts it from the trigger's shape. Say what it should look like, or leave it to us."}
               </label>
               <TextInput
@@ -753,7 +753,7 @@ export function TryPanel(props: TryPanelProps) {
               />
               <fieldset className="flex flex-col gap-1.5" data-testid="steps-try-variations">
                 <legend className="mb-1 text-xs text-ink-muted">
-                  A case to try (pick any). In the Sandbox, made-up data uses its own vendors,
+                  A case to try (pick any). In Mezonas Lab, made-up data uses its own vendors,
                   people and items, or misses them on purpose.
                 </legend>
                 <div className="flex flex-wrap gap-1.5">
@@ -859,11 +859,11 @@ export function TryPanel(props: TryPanelProps) {
                     {made.files.length > 0
                       ? `, with ${made.files.join(", ")}`
                       : ", with nothing attached"}
-                    , in the Sandbox. Run the test to read it.
+                    , in the Lab. Run the test to read it.
                   </span>
                 ) : made?.kind === "document" ? (
                   <span className="text-xs text-ink-muted" data-testid="steps-try-made">
-                    Made {made.filename}, in the Sandbox. Run the test to read it.
+                    Made {made.filename}, in the Lab. Run the test to read it.
                   </span>
                 ) : made?.kind === "json" ? (
                   <span className="text-xs text-ink-muted" data-testid="steps-try-made">
@@ -877,8 +877,8 @@ export function TryPanel(props: TryPanelProps) {
             </>
           ) : (
             <p className="text-xs text-ink-muted">
-              A made-up document or email is kept in the Sandbox only. Try the template there, or
-              run this on what the client sent.
+              A made-up document or email is kept in the Lab only. Try the template there, or run
+              this on what the client sent.
             </p>
           )}
         </section>
@@ -976,7 +976,7 @@ export function TryPanel(props: TryPanelProps) {
             disabled={live.busy || busy || making || !live.target}
             onClick={() => void live.run()}
           >
-            Run it live in the Sandbox
+            Run it live in Mezonas Lab
           </Button>
         ) : null}
         {runId ? (

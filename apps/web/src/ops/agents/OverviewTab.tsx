@@ -210,7 +210,7 @@ function TemplateRunsNote() {
   return (
     <Card title="Runs">
       <p className="text-sm text-ink-muted">
-        A template never runs for a client. Its test runs run as its test copy in the Sandbox
+        A template never runs for a client. Its test runs run as its test copy in the Mezonas Lab
         client; each client's copy runs in its own client.
       </p>
     </Card>

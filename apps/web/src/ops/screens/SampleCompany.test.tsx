@@ -106,7 +106,7 @@ describe("the Sandbox's sample company", () => {
     await user.click(within(card).getByTestId("ops-sample-company-run"));
     const counts = await within(card).findByTestId("ops-sample-company-counts");
     expect(counts).toHaveTextContent(
-      "Ridgeline Builders is in the Sandbox: 8 vendors · 12 organizations · 16 people",
+      "Ridgeline Builders is in Mezonas Lab: 8 vendors · 12 organizations · 16 people",
     );
     expect(bodies).toEqual([
       { you: { name: "Pat Operator", email: "pat@mezonas.test", phone: "+15125550177" } },
@@ -166,7 +166,7 @@ describe("the Sandbox's sample company", () => {
         return new Reply(422, {
           error: {
             code: "not_a_contact",
-            message: "No one in the Sandbox has this address: add yourself first",
+            message: "No one in Mezonas Lab has this address: add yourself first",
           },
         });
       }
@@ -177,7 +177,7 @@ describe("the Sandbox's sample company", () => {
     expect(card).toHaveTextContent("Messages to made-up people");
     await user.type(within(card).getByTestId("ops-sandbox-delivery-email"), "nobody@realmail.co");
     await user.click(within(card).getByTestId("ops-sandbox-delivery-save"));
-    expect(await within(card).findByRole("alert")).toHaveTextContent("No one in the Sandbox");
+    expect(await within(card).findByRole("alert")).toHaveTextContent("No one in Mezonas Lab");
     await user.clear(within(card).getByTestId("ops-sandbox-delivery-email"));
     await user.type(within(card).getByTestId("ops-sandbox-delivery-email"), "pat@mezonas.co");
     await user.type(within(card).getByTestId("ops-sandbox-delivery-phone"), "(512) 555-1234");

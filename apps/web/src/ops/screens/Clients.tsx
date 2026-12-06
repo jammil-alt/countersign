@@ -256,7 +256,7 @@ function ClientCards({ clients }: { clients: Clients }) {
                   >
                     {c.name}
                   </Link>
-                  {c.sandbox ? <Tag>Sandbox</Tag> : null}
+                  {c.sandbox ? <Tag>Mezonas Lab</Tag> : null}
                 </span>
                 <p className="mt-0.5 truncate text-xs text-ink-muted">
                   {c.timezone} · since {since(c.createdAt)}
@@ -357,7 +357,7 @@ function ClientRows({ clients }: { clients: Clients }) {
                     >
                       {c.name}
                     </Link>
-                    {c.sandbox ? <Tag>Sandbox</Tag> : null}
+                    {c.sandbox ? <Tag>Mezonas Lab</Tag> : null}
                   </span>
                   <span className="block text-xs text-ink-muted">
                     {c.timezone} · since {since(c.createdAt)}

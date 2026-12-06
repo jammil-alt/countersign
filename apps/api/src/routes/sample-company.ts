@@ -109,7 +109,7 @@ export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
     const t = await sandboxClient(
       ctx,
       ctx.params.id,
-      "the sample company is set up in the Sandbox client only",
+      "the sample company is set up in the Mezonas Lab client only",
     );
     const seeded = await seedSampleCompany(ctx.tx, ctx.services, {
       tenantId: t.id,
@@ -177,7 +177,7 @@ export function sampleCompanyRoutesFor(app: Hono<AppEnv>): void {
         throw new HttpError(
           422,
           "not_a_contact",
-          `No one in the Sandbox has this ${what === "email" ? "address" : "number"}: add yourself as an employee of the sample company first`,
+          `No one in Mezonas Lab has this ${what === "email" ? "address" : "number"}: add yourself as an employee of the sample company first`,
         );
       }
     }
@@ -207,7 +207,7 @@ async function deliveryClient(ctx: { tx: Tx; tenantIds: readonly string[] }, id:
     throw new HttpError(
       422,
       "not_sandbox",
-      "messages to made-up people are redirected in the Sandbox client only",
+      "messages to made-up people are redirected in the Mezonas Lab client only",
     );
   }
   return t;

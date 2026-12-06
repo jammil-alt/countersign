@@ -97,7 +97,7 @@ function AddressField({
   if (!fired.address) {
     return (
       <p className="text-sm text-ink-muted" data-testid="sandbox-address-none">
-        {name} gets its email address once it's on. Start its trial in the Sandbox first.
+        {name} gets its email address once it's on. Start its trial in Mezonas Lab first.
       </p>
     );
   }
@@ -106,7 +106,7 @@ function AddressField({
     <div className="flex flex-col gap-3" data-testid="sandbox-address">
       <Field
         label="Email address"
-        hint={`Mail to it from one of the Sandbox's people starts ${name}, as a client's would. /${fired.commandName ?? current} in a thread follows it.`}
+        hint={`Mail to it from one of the Lab's people starts ${name}, as a client's would. /${fired.commandName ?? current} in a thread follows it.`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <TextInput
@@ -266,7 +266,7 @@ function TestMessage({
           label="From"
           hint={
             people.length === 0 && !contacts.loading
-              ? "Add people to the Sandbox first."
+              ? "Add people to Mezonas Lab first."
               : undefined
           }
         >
@@ -304,7 +304,7 @@ function TestMessage({
           data-testid="sandbox-test-text"
         />
       </Field>
-      <Field label="Attachments" hint="PDFs and images, kept in the Sandbox.">
+      <Field label="Attachments" hint="PDFs and images, kept in the Lab.">
         <input
           type="file"
           multiple

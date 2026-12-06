@@ -125,7 +125,7 @@ export function isSandbox(settings: Record<string, unknown>): boolean {
 export async function sandboxClient(
   ctx: { tx: Tx; tenantIds: readonly string[] },
   id: string,
-  refusal = "only the Sandbox client's tools are connected from the back office",
+  refusal = "only the Mezonas Lab client's tools are connected from the back office",
 ) {
   ensureClient(ctx, id);
   const [t] = await ctx.tx.select().from(tenant).where(eq(tenant.id, id));

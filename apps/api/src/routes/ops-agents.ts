@@ -110,7 +110,11 @@ async function sandboxClient(ctx: Pick<HandlerCtx<never>, "tx" | "tenantIds">): 
         .limit(1)
     : [];
   if (!row) {
-    throw new HttpError(409, "no_sandbox", "a template is test-run in a Sandbox client you serve");
+    throw new HttpError(
+      409,
+      "no_sandbox",
+      "a template is test-run in a Mezonas Lab client you serve",
+    );
   }
   return row.id;
 }
@@ -137,7 +141,7 @@ async function testPeopleFor(
     throw new HttpError(
       422,
       "not_sandbox",
-      "People in a test are asked only in the Sandbox: a test run in a client never sends anything",
+      "People in a test are asked only in Mezonas Lab: a test run in a client never sends anything",
     );
   }
   const parsed = TestPeople.shape.email.safeParse(ctx.session.user.email?.trim().toLowerCase());
@@ -157,8 +161,8 @@ async function testPeopleFor(
       422,
       "no_test_person",
       channel === "email"
-        ? "We have no email address for you: set where test messages go on the Sandbox's Records page"
-        : "We have no phone number to text you at: add yours to your contact in the Sandbox, or set where test messages go on its Records page",
+        ? "We have no email address for you: set where test messages go on Mezonas Lab's Records page"
+        : "We have no phone number to text you at: add yours to your contact in Mezonas Lab, or set where test messages go on its Records page",
     );
   }
   return people;

@@ -710,7 +710,7 @@ function Offering({
       <SectionLabel>Recommend to {clientName}</SectionLabel>
       <p className="mb-3 text-sm text-ink-muted" data-testid="ops-connections-offering-intro">
         {data.sandbox
-          ? "Every connector the Sandbox hasn't connected. Recommended ones show first in its portal."
+          ? "Every connector Mezonas Lab hasn't connected. Recommended ones show first in its portal."
           : `Recommended connectors show first in ${clientName}'s portal. Listed: the ones we recommend now, and the ones their areas or agents need that they haven't connected.`}
       </p>
       <Card flush testId="ops-connections-offering">

@@ -82,10 +82,10 @@ export function SampleCompanySetup({
   return (
     <Card title="Sample company" testId="ops-sample-company" className="mb-6 max-w-3xl">
       <p className="text-sm text-ink-muted">
-        Fills the Sandbox with Ridgeline Builders, an invented contractor: 8 vendors with their reps
+        Fills Mezonas Lab with Ridgeline Builders, an invented contractor: 8 vendors with their reps
         and email domains, 4 employees, 3 customers and their projects, a chart of accounts, 15
         master items with the vendors' SKUs and prices, and 10 bills and purchases. Every name,
-        address and number is made up, and it is added to the Sandbox only. Running it again adds
+        address and number is made up, and it is added to Mezonas Lab only. Running it again adds
         only what is missing.
       </p>
       <p className="mt-2 text-sm text-ink-muted">
@@ -140,7 +140,7 @@ export function SampleCompanySetup({
           <p role="status" className="text-ink figures" data-testid="ops-sample-company-counts">
             {added === 0
               ? `Already set up: ${sampleCounts(result.counts)}.`
-              : `${result.company.name} is in the Sandbox: ${sampleCounts(result.counts)}.`}
+              : `${result.company.name} is in Mezonas Lab: ${sampleCounts(result.counts)}.`}
           </p>
           <h3 className="mt-4 text-sm font-medium text-ink">Employees</h3>
           <ul
@@ -263,7 +263,7 @@ export function SampleQuickBooks({ clientId }: { clientId: string }) {
     <div className="mt-6 border-t border-line pt-4" data-testid="ops-sample-qbo">
       <h3 className="text-sm font-medium text-ink">In QuickBooks too</h3>
       <p className="mt-1 text-sm text-ink-muted">
-        Puts Ridgeline Builders into the Sandbox's QuickBooks, an Intuit sandbox company only: its
+        Puts Ridgeline Builders into Mezonas Lab's QuickBooks, an Intuit sandbox company only: its
         accounts, vendors, customers and their jobs, products and services, bills, card purchases,
         six invoices, three of them more than 30 days overdue, and two payments: half of one overdue
         invoice, and a check for another that isn't applied yet. You see what it adds first, and
@@ -392,7 +392,7 @@ export function SandboxDeliverySetting({ clientId }: { clientId: string }) {
       className="mb-6 max-w-3xl"
     >
       <p className="text-sm text-ink-muted">
-        When a Sandbox agent runs live and emails or texts one of the sample company's made-up
+        When a Mezonas Lab agent runs live and emails or texts one of the sample company's made-up
         people (an example.com address or a 555-01xx number), we send it to you instead, marked with
         their name, so you can answer as them. Use your own email and phone as the sample company
         has them. With nothing set, they aren't sent: we keep them in each person's inbox, where you

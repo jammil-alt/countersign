@@ -761,7 +761,7 @@ const opsHealth: Tool<OpsToolCtx> = {
   name: "ops_health",
   title: "Platform health",
   description:
-    "What went wrong across the clients you serve, or for one client, in the last `hours` (default 24): failed live runs and failed writes to clients' tools grouped by error key, failed checks of the connector self-test on the Sandbox (selftest_failed, by check id; its ids are connections: selftest_last has the provider's error), and what is stuck now (runs that stopped before finishing, signed items their run never took, connections in error or not syncing, events set aside after failing to dispatch, by type with the oldest). Each finding has sample ids: runs for run_get, signed items for inbox_list, connections for connections_list; a set-aside finding's ids are event ids, which none of those tools reads (the client's Health page in the back office lists them).",
+    "What went wrong across the clients you serve, or for one client, in the last `hours` (default 24): failed live runs and failed writes to clients' tools grouped by error key, failed checks of the connector self-test on Mezonas Lab (selftest_failed, by check id; its ids are connections: selftest_last has the provider's error), and what is stuck now (runs that stopped before finishing, signed items their run never took, connections in error or not syncing, events set aside after failing to dispatch, by type with the oldest). Each finding has sample ids: runs for run_get, signed items for inbox_list, connections for connections_list; a set-aside finding's ids are event ids, which none of those tools reads (the client's Health page in the back office lists them).",
   input: z.strictObject({
     client: ClientId.optional(),
     hours: z.int().min(1).max(168).default(24),
@@ -827,9 +827,9 @@ const selftestLast: Tool<OpsToolCtx> = {
   name: "selftest_last",
   title: "Connector self-test results",
   description:
-    "The connector self-test's latest results on the Sandbox client: for each live connection (QuickBooks' sandbox company, Resend, Twilio), every check with pass, fail or skip, its time and the provider's error. It runs daily on staging at 12:05 UTC; selftest_run runs it now.",
+    "The connector self-test's latest results on the Mezonas Lab client: for each live connection (QuickBooks' sandbox company, Resend, Twilio), every check with pass, fail or skip, its time and the provider's error. It runs daily on staging at 12:05 UTC; selftest_run runs it now.",
   input: z.strictObject({
-    client: ClientId.describe("The Sandbox client's id, from clients_list"),
+    client: ClientId.describe("The Mezonas Lab client's id, from clients_list"),
   }),
   annotations: READ,
   async run(ctx, args) {
@@ -843,9 +843,9 @@ const selftestRun: Tool<OpsToolCtx> = {
   name: "selftest_run",
   title: "Run the connector self-test",
   description:
-    "Run the connector self-test now on the Sandbox client's live connections and answer its results (as selftest_last). Staging only; any other client is refused. It reads and parses only: nothing is written to the tools and nothing is sent. Takes up to a minute.",
+    "Run the connector self-test now on the Mezonas Lab client's live connections and answer its results (as selftest_last). Staging only; any other client is refused. It reads and parses only: nothing is written to the tools and nothing is sent. Takes up to a minute.",
   input: z.strictObject({
-    client: ClientId.describe("The Sandbox client's id, from clients_list"),
+    client: ClientId.describe("The Mezonas Lab client's id, from clients_list"),
   }),
   annotations: {
     readOnlyHint: false,

@@ -148,14 +148,14 @@ async function chosenSender(
         .where(and(eq(contact.tenantId, sandbox), eq(contact.id, id))),
     );
   });
-  if (!c) throw new HttpError(422, "invalid_contact", "not one of the Sandbox's contacts");
+  if (!c) throw new HttpError(422, "invalid_contact", "not one of Mezonas Lab's contacts");
   // DECISION: left out, the channel is their email, else a text to their phone, else WhatsApp.
   const channel: TestMessageChannel =
     body.channel ?? (c.email ? "email" : c.phone ? "sms" : c.whatsapp ? "whatsapp" : "email");
   const address = channel === "email" ? c.email : channel === "sms" ? c.phone : c.whatsapp;
   if (!address) {
     const what = channel === "email" ? "email address" : "phone number";
-    throw new HttpError(422, "no_address", `${c.name} has no ${what} in the Sandbox`);
+    throw new HttpError(422, "no_address", `${c.name} has no ${what} in Mezonas Lab`);
   }
   return { contactId: c.id, name: c.name, channel, address };
 }
@@ -464,7 +464,7 @@ export function assistDraftRoutes(app: Hono<AppEnv>): void {
       throw new HttpError(
         422,
         "sandbox_only",
-        "a made-up document is kept in the Sandbox only: try the template there, or upload one of the client's documents",
+        "a made-up document is kept in Mezonas Lab only: try the template there, or upload one of the client's documents",
       );
     }
     const stepNames: string[] = [];
@@ -568,7 +568,7 @@ export function assistDraftRoutes(app: Hono<AppEnv>): void {
           throw new HttpError(
             422,
             "invalid_request",
-            "an attached file isn't one of the Sandbox's",
+            "an attached file isn't one of Mezonas Lab's",
           );
         }
         // Staging, 2026-11-27: a message from an invented sender has no contact, so a step that

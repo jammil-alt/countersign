@@ -620,7 +620,7 @@ export function documentRoutes(app: Hono<AppEnv>): void {
     const t = await sandboxClient(
       ctx,
       ctx.params.id,
-      "only the Sandbox client's documents are uploaded from the back office",
+      "only the Mezonas Lab client's documents are uploaded from the back office",
     );
     return narrowToTenant(ctx.tx, t.id, (tx) =>
       receiveUploads({ ...ctx, tx }, t.id, false, ctx.query.for === "try"),
@@ -633,7 +633,7 @@ export function documentRoutes(app: Hono<AppEnv>): void {
     const t = await sandboxClient(
       ctx,
       ctx.params.id,
-      "only the Sandbox client's documents are uploaded from the back office",
+      "only the Mezonas Lab client's documents are uploaded from the back office",
     );
     const files: UploadFile[] = ctx.body.files.map((f) => ({
       name: f.filename,
@@ -649,7 +649,7 @@ export function documentRoutes(app: Hono<AppEnv>): void {
     const t = await sandboxClient(
       ctx,
       ctx.params.id,
-      "only the Sandbox client's documents are uploaded from the back office",
+      "only the Mezonas Lab client's documents are uploaded from the back office",
     );
     const expires = Date.now() + UPLOAD_LINK_MINUTES * 60_000;
     const token = await signLink(ctx.services.env, UPLOAD_LINK_LABEL, {

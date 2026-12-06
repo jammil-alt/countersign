@@ -661,7 +661,7 @@ export function SecurityClientsScreen() {
                         <Link to={SECURITY_PATHS.client(c.id)} className="ui-link hover:underline">
                           {c.name}
                         </Link>
-                        {c.sandbox ? <Tag className="ml-2">Sandbox</Tag> : null}
+                        {c.sandbox ? <Tag className="ml-2">Mezonas Lab</Tag> : null}
                       </td>
                       <td>
                         {c.tier === "regulated" ? (
