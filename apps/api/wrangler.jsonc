@@ -171,12 +171,17 @@
         "ENVIRONMENT": "staging",
         // The code service's mail domain: its mail reaches email() with the rest of the zone's and
         // is handed on through CODES (./src/mail-route.ts). Matches apps/mfa's AGENT_EMAIL_DOMAIN.
-        "AGENT_EMAIL_DOMAIN": "agents.staging.mezonas.com",
+        "AGENT_EMAIL_DOMAIN": "agents.mezonas-staging.com",
+        // Owner, 2026-12-06: staging's mail moved to its own zone (mezonas-staging.com, whose
+        // catch-all is this Worker). The old domains are still read, for addresses already given
+        // out that mezonas.com still routes here by a rule of their own.
+        "AGENT_EMAIL_DOMAIN_OLD": "agents.staging.mezonas.com",
         "AUTH_PROVIDER": "workos",
         // Email forwarding and agents' own addresses (docs/operations.md, "Email forwarding"):
         // Cloudflare Email Routing sends this subdomain's catch-all to this Worker. Until that
         // routing exists no mail arrives, and nothing else changes.
-        "EMAIL_FORWARDING_DOMAIN": "in.staging.mezonas.com",
+        "EMAIL_FORWARDING_DOMAIN": "in.mezonas-staging.com",
+        "EMAIL_FORWARDING_DOMAIN_OLD": "in.staging.mezonas.com",
         // WorkOS "Mezonas Staging" app, Staging environment. Client ids are not secrets.
         "WORKOS_CLIENT_ID": "client_01M6HNS5BGAXTK0TK2A1RRGWGP",
         // The Staging environment's AuthKit domain, with Dynamic Client Registration and Client ID

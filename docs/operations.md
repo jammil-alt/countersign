@@ -21,10 +21,10 @@ Mezonas is the product name and the name of every public resource; `countersign`
 | Neon project / branch | `mezonas` / `staging` | `mezonas` / `main` |
 | Hyperdrive | `mezonas-db-staging` → `staging` as `cs_worker` | `mezonas-db` → `main` as `cs_worker` |
 | R2 bucket | `mezonas-staging` | `mezonas` |
-| Email forwarding | `in.staging.mezonas.com` | `in.mezonas.com` |
+| Email forwarding | `in.mezonas-staging.com` (before 2026-12-06: `in.staging.mezonas.com`, still read) | `in.mezonas.com` |
 | Code service Worker (apps/mfa) | `mezonas-codes-staging` | `mezonas-codes` |
 | Code service address (Twilio's webhooks only) | `https://codes-staging.mezonas.com` | `https://codes.mezonas.com` |
-| Agent email (code service) | `agents.staging.mezonas.com` | `agents.mezonas.com` |
+| Agent email (code service) | `agents.mezonas-staging.com` (before 2026-12-06: `agents.staging.mezonas.com`, still read) | `agents.mezonas.com` |
 | Browser service Worker (apps/browser; no address, service binding only) | `mezonas-browser-staging` | `mezonas-browser` |
 | WorkOS | staging environment | production environment |
 | MCP server (Claude connector, operators) | `https://staging.mezonas.com/mcp` | `https://app.mezonas.com/mcp` |
@@ -86,7 +86,14 @@ After the first run: save the project id from the run summary as the repository 
    `ENCRYPTION_KEY`) and streams the file from the R2 binding (`apps/api/src/storage.ts`).
 2. **Custom domains**: nothing by hand. `wrangler deploy` creates `staging.mezonas.com` and
    `app.mezonas.com` on the `mezonas.com` zone; make sure no existing DNS record uses those names.
-3. **Email forwarding** (built: stream D, `apps/api/src/email.ts`). Cloudflare Email Routing has
+3. **Email forwarding** (built: stream D, `apps/api/src/email.ts`). **Since 2026-12-06 (owner)
+   staging has its own mail zone, `mezonas-staging.com`**: Email Routing on, subdomains
+   `in.mezonas-staging.com` and `agents.mezonas-staging.com`, and its catch-all sends to the Worker
+   `mezonas-staging`, so every staging address works with no rule. `mezonas.com`'s catch-all sends
+   to `mezonas` (production). Staging still reads its old domains (`EMAIL_FORWARDING_DOMAIN_OLD`,
+   `AGENT_EMAIL_DOMAIN_OLD`) for addresses given out before the move, where a custom address rule
+   on `mezonas.com` still sends them to `mezonas-staging`. What follows is how it was set up before,
+   kept for those rules. Cloudflare Email Routing has
    **one catch-all per zone**, not one per subdomain (owner, 2026-11-09), and staging and production
    share `mezonas.com`. So:
    - Cloudflare → `mezonas.com` → Email → Email Routing → Subdomains: add `in.staging.mezonas.com`,

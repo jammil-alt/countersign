@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InboundEmail } from "./email";
 import type { Bindings } from "./env";
-import { AGENT_EMAIL_MAX_BYTES, isAgentMail, routeEmail } from "./mail-route";
+import { AGENT_EMAIL_MAX_BYTES, forwardingDomainFor, isAgentMail, routeEmail } from "./mail-route";
 
 const mail = (to: string, body = "Your code is 482913.", size?: number): InboundEmail => {
   const bytes = new TextEncoder().encode(`To: ${to}\r\n\r\n${body}`);
@@ -30,6 +30,29 @@ describe("routeEmail", () => {
     expect(isAgentMail("a@agents.mezonas.com", {} as Pick<Bindings, "AGENT_EMAIL_DOMAIN">)).toBe(
       false,
     );
+  });
+
+  // Owner, 2026-12-06: staging moved to its own mail zone; the old domains are still read.
+  it("reads mail on the old domain as it was given out, and everything else on the current one", () => {
+    const env = {
+      EMAIL_FORWARDING_DOMAIN: "in.mezonas-staging.com",
+      EMAIL_FORWARDING_DOMAIN_OLD: "in.staging.mezonas.com",
+      AGENT_EMAIL_DOMAIN: "agents.mezonas-staging.com",
+      AGENT_EMAIL_DOMAIN_OLD: "agents.staging.mezonas.com",
+    } as Bindings;
+    expect(forwardingDomainFor("r-x@IN.STAGING.MEZONAS.COM", env)).toBe("in.staging.mezonas.com");
+    expect(forwardingDomainFor("mae.acme@in.mezonas-staging.com", env)).toBe(
+      "in.mezonas-staging.com",
+    );
+    expect(forwardingDomainFor("x@elsewhere.example", env)).toBe("in.mezonas-staging.com");
+    expect(
+      forwardingDomainFor("x@in.staging.mezonas.com", {
+        EMAIL_FORWARDING_DOMAIN: "in.mezonas.com",
+      } as Bindings),
+    ).toBe("in.mezonas.com");
+    expect(isAgentMail("agent-x@agents.staging.mezonas.com", env)).toBe(true);
+    expect(isAgentMail("agent-x@agents.mezonas-staging.com", env)).toBe(true);
+    expect(isAgentMail("agent-x@in.staging.mezonas.com", env)).toBe(false);
   });
 
   it("hands agent mail to the code service with its bytes, and never forwards it", async () => {
