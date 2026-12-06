@@ -314,6 +314,8 @@ export interface RunResult {
    * draft fix that passed its checks and its test run: apps/api starts the continuation.
    */
   continueOn?: ContinueOnDraft;
+  /** A stop step's name, for the reason a run it failed gives (`stop` alone said nothing). */
+  stoppedAt?: string;
 }
 
 // v0.13 W2-I: run oversight (ARCHITECTURE §10.11; docs/plan.md §1.54). R6: the owner, whose
@@ -801,9 +803,15 @@ export async function executeLoaded(
     return { status: "succeeded", ...(ex.passedOn ? { passedOn: ex.passedOn } : {}) };
   } catch (error) {
     if (error instanceof RunEnd) {
-      return ex.passedOn && error.result.status === "succeeded"
-        ? { ...error.result, passedOn: ex.passedOn }
-        : error.result;
+      // Staging, 2026-11-28..30: runs a Stop step failed read only "stop". DECISION: a run's
+      // reason names the Stop step that failed it; inside the run, `stop` keeps meaning a stop.
+      const { stoppedAt, ...result } = error.result;
+      if (result.status === "failed" && result.reason === "stop" && stoppedAt) {
+        return { ...result, reason: `stopped at "${stoppedAt}"` };
+      }
+      return ex.passedOn && result.status === "succeeded"
+        ? { ...result, passedOn: ex.passedOn }
+        : result;
     }
     throw error;
   }
@@ -6305,7 +6313,12 @@ class Executor {
       });
       return null;
     });
-    throw new RunEnd({ status: step.status, reason: "stop", nodeId: name });
+    throw new RunEnd({
+      status: step.status,
+      reason: "stop",
+      nodeId: name,
+      stoppedAt: clientLabel(step),
+    });
   }
 }
 
