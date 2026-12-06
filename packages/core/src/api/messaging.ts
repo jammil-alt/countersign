@@ -634,6 +634,23 @@ export const messagingRoutes = {
     params: ClientParams,
     response: SetupResponse,
   }),
+  // Staging's Sandbox texts under another client's approved US campaign (go-live tests,
+  // 2026-12-06): its numbers move into that client's subaccount and Messaging Service.
+  opsTwilioShareTexting: defineRoute({
+    method: "POST",
+    path: "/api/ops/clients/:id/messaging/share-texting",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Staging's Sandbox only: move its numbers under another client's approved US texting registration and text through that client's subaccount",
+    params: ClientParams,
+    body: z.strictObject({
+      /** The client whose approved registration the Sandbox texts under. */
+      fromClient: Id,
+      reason: z.string().trim().min(3).max(500),
+    }),
+    response: SetupResponse,
+  }),
   // §1.160: calls that carry the client's name.
   opsTwilioCalling: defineRoute({
     method: "POST",

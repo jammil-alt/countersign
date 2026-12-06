@@ -6,20 +6,24 @@
 // account's are deployment secrets and never stored.
 
 import {
+  addServiceNumber,
   buyNumber,
   createSubaccount,
   type FetchLike,
   fetchA2pStatus,
   fetchSubaccount,
   globalFetch,
+  numberIn,
   readTwilioConfig,
   readVoiceConfig,
   releaseNumber,
   searchNumbers,
+  serviceNumbers,
   TWILIO_CONNECTOR_ID,
   type TwilioAuth,
   type TwilioConfig,
   TwilioError,
+  transferNumber,
   twilioCredentialsOf,
   twilioWebhookUrls,
 } from "@countersign/connectors";
@@ -49,6 +53,7 @@ import {
   unassignBeforeRelease,
 } from "../messaging/calling";
 import { messagingSettingsOf } from "../messaging/contacts";
+import { isSandboxClient } from "../sandbox/sandbox";
 import { cipherFor, connectionCredentials } from "../secrets";
 import { takeCalls } from "./calls-setup";
 import { newConnectionMatrix } from "./ops-connectors";
@@ -514,6 +519,104 @@ export function messagingSetupRoutes(app: Hono<AppEnv>): void {
       campaignStatus: a2p.campaignStatus,
     });
     return setupOf(ctx.c, ctx.tx, ctx.services.env, tenantId);
+  });
+
+  // Go-live tests (owner, 2026-12-06): staging's Sandbox texts real phones under Twelve
+  // Thirty-Four's approved US campaign. Its numbers move into that client's subaccount and
+  // Messaging Service (the service keeps each number's own webhook, so replies still reach the
+  // Sandbox), and the Sandbox's connection takes that subaccount's credentials.
+  // DECISION: staging (and development) only, the Sandbox only, and both clients ones the operator
+  // serves. The Sandbox's own registration is dropped; it records the source's brand and service
+  // as approved, so sends go from its number without the service (the number is in the campaign
+  // either way). If the source client's subaccount is ever closed, the Sandbox's numbers go with it.
+  mount(app, routes.opsTwilioShareTexting, async (ctx) => {
+    const { tx, services, session } = ctx;
+    const tenantId = ctx.params.id;
+    const fromId = ctx.body.fromClient;
+    ensureClient(ctx, tenantId);
+    ensureClient(ctx, fromId);
+    const environment = services.env.ENVIRONMENT?.trim();
+    if (environment !== "staging" && environment !== "development") {
+      throw new HttpError(403, "staging_only", "sharing texting is for staging's Sandbox only");
+    }
+    if (!(await isSandboxClient(tx, tenantId))) {
+      throw new HttpError(403, "not_sandbox", "only the Sandbox client can share texting");
+    }
+    if (fromId === tenantId) throw new HttpError(422, "same_client", "pick another client");
+    const main = mainAccount(services.env);
+    if (!main) {
+      throw new HttpError(503, "not_configured", "Mezonas' Twilio account isn't set up here yet");
+    }
+    const target = await connected(tx, services.env, tenantId);
+    const source = await connected(tx, services.env, fromId);
+    const service = source.config.a2p.messagingServiceSid;
+    if (source.config.a2p.status !== "approved" || !service) {
+      throw new HttpError(409, "a2p_not_approved", "that client's US texting isn't approved");
+    }
+    if (target.config.subaccountSid === source.config.subaccountSid) {
+      throw new HttpError(409, "already_shared", "the Sandbox already texts under that client");
+    }
+    const fetch = fetchFor(services);
+    if (target.config.numbers.some((n) => n.whatsapp)) {
+      // A WhatsApp sender belongs to the account it was registered in.
+      throw new HttpError(409, "whatsapp_sender", "a Sandbox number is a WhatsApp sender");
+    }
+    const moving = target.config.numbers.filter((n) => n.capabilities.sms);
+    if (!moving.length) {
+      throw new HttpError(409, "no_numbers", "the Sandbox has no number to text from");
+    }
+    const inService = new Set(await twilio(() => serviceNumbers(fetch, source.auth, service)));
+    for (const n of moving) {
+      // A try that stopped part way left some numbers moved already: those are skipped.
+      const moved = await twilio(() => numberIn(fetch, main, n.sid, source.config.subaccountSid));
+      if (!moved) {
+        await twilio(() =>
+          transferNumber(
+            fetch,
+            main,
+            n.sid,
+            target.config.subaccountSid,
+            source.config.subaccountSid,
+          ),
+        );
+      }
+      if (!inService.has(n.sid)) {
+        await twilio(() => addServiceNumber(fetch, source.auth, service, n.sid));
+      }
+    }
+    const a2p = A2pRegistration.parse({
+      brandSid: source.config.a2p.brandSid,
+      messagingServiceSid: service,
+      brandStatus: source.config.a2p.brandStatus,
+      campaignStatus: source.config.a2p.campaignStatus,
+      status: "approved",
+      checkedAt: source.config.a2p.checkedAt,
+    });
+    // Calling (SHAKEN/STIR, CNAM) was set up in the old subaccount: it is dropped, to set up again.
+    const { calling: _calling, ...kept } = target.config;
+    const config: TwilioConfig = {
+      ...kept,
+      subaccountSid: source.config.subaccountSid,
+      a2p,
+      sharedTexting: {
+        fromClient: fromId,
+        previousSubaccountSid: target.config.subaccountSid,
+        at: new Date().toISOString(),
+      },
+    };
+    await tx
+      .update(connection)
+      .set({ externalAccountId: source.config.subaccountSid })
+      .where(and(eq(connection.id, target.row.id), eq(connection.tenantId, tenantId)));
+    await (await connectionCredentials(tx, services.env, target.row)).set({ ...source.auth });
+    await saveConfig(tx, target.row, config, session.user.id, {
+      kind: "texting_shared",
+      fromClient: fromId,
+      numbers: moving.map((n) => n.sid),
+      subaccountSid: source.config.subaccountSid,
+      reason: ctx.body.reason,
+    });
+    return setupOf(ctx.c, tx, services.env, tenantId);
   });
 
   // §1.160: calls that carry the client's name (SHAKEN/STIR and CNAM), on the business profile

@@ -70,6 +70,26 @@ async function closeOne(
     .limit(1);
   const config = row ? readTwilioConfig(row.config) : null;
   if (!row || !config || config.closedAt) return null;
+  // A Sandbox texting under another client's subaccount (`opsTwilioShareTexting`) closes nothing
+  // at Twilio: the subaccount and its numbers are that client's to give up.
+  if (config.sharedTexting) {
+    await tx
+      .update(connection)
+      .set({
+        config: { ...config, numbers: [], closedAt: now.toISOString() } as unknown as Record<
+          string,
+          unknown
+        >,
+      })
+      .where(and(eq(connection.id, row.id), eq(connection.tenantId, tenantId)));
+    await tx.insert(connectionChange).values({
+      tenantId,
+      connectionId: row.id,
+      actorId: null,
+      change: { by: "system", reason: "client retired", kind: "shared_texting_left" },
+    });
+    return { released: 0, closed: true };
+  }
   const record = (change: Record<string, unknown>) =>
     tx.insert(connectionChange).values({
       tenantId,
