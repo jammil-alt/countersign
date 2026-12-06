@@ -173,6 +173,25 @@ describe("the Sandbox's delivery", () => {
     expect(
       sandboxRedirect({ ...dana, settings: {}, channel: "email", address: "a@intuit.com" }),
     ).toEqual({ kind: "keep" });
+    // A plus address of one of its own people reaches the same mailbox: sent as addressed.
+    expect(
+      sandboxRedirect({
+        ...dana,
+        settings: {},
+        channel: "email",
+        address: "Jammil+Dallas@Real.co",
+        own: ["jammil@real.co"],
+      }),
+    ).toEqual({ kind: "as_is" });
+    expect(
+      sandboxRedirect({
+        ...dana,
+        settings: {},
+        channel: "email",
+        address: "other+dallas@real.co",
+        own: ["jammil@real.co"],
+      }),
+    ).toEqual({ kind: "keep" });
   });
   it("names the person it was for", () => {
     expect(redirectedSubject("Friday's delivery", "Dana Whitfield")).toBe(

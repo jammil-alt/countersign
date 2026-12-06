@@ -74,6 +74,11 @@ export type SandboxRedirect =
   | { kind: "redirect"; to: string }
   | { kind: "keep" };
 
+/** An email address without its plus tag: `jammil+dallas@x.com` is `jammil@x.com`. */
+function withoutPlusTag(email: string): string {
+  return email.replace(/^([^@+]+)\+[^@]*@/, "$1@");
+}
+
 /** An address as compared with the Sandbox's own: an email lowercased, a number's digits. */
 export function sandboxAddressKey(channel: ReachChannel, address: string): string {
   const a = address.trim().replace(/^whatsapp:/i, "");
@@ -109,6 +114,10 @@ export function sandboxRedirect(input: {
     sandboxAddressKey(input.channel, a),
   );
   if (key !== "" && own.includes(key)) return { kind: "as_is" };
+  // Owner's demo, 2026-12-05: a plus address of one of the Sandbox's own (jammil+dallas@ for
+  // jammil@) reaches the same mailbox, so it is the Sandbox's own too: one person playing several.
+  // DECISION: the Sandbox's own check only; test people (AS8) still compare whole addresses.
+  if (input.channel === "email" && own.includes(withoutPlusTag(key))) return { kind: "as_is" };
   return to ? { kind: "redirect", to } : { kind: "keep" };
 }
 
