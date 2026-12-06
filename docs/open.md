@@ -826,9 +826,14 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
   clients are made, how the pentest accounts sign in, what their connections talk to, the
   agents' models, calibration's thresholds) [decision]; wave 0's setup (`pentest` environment, accounts, its own model
   key) [owner]; PT-1–PT-8, PT-10 (the pentest app, `pentest.mezonas.com`), PT-11 and
-  PT-12 (calibration) [code]; PT-1 started (the package outside the workspace, the schema, five
-  cases, the published route list; the rest of §7's cases to add, and a CI job for its own checks,
-  which `pnpm check` doesn't run, in a CI PR), PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
+  PT-12 (calibration) [code]; PT-1 built (78 cases mapped to the OWASP API, LLM and agentic top
+  10s, ASVS and WSTG, `docs/pentest-plan.md` §15) but its CI job for its own checks, which
+  `pnpm check` doesn't run (a CI PR); PT-4 built for the code-checked cases and the route sweeps,
+  its agents' tools to come with PT-5; PT-6's format built, its upload waiting on PT-10; PT-2 also
+  seeds Pentest C (an unserved client) and writes the seed file (`tools/pentest/fixtures/
+  seeds.example.json`); PT-5's first version built (one agent per case, the verifier in code), its supervisor, the
+  tools that need PT-2 (`plant`, `agent_run`, `actions`, `outbox`, `webhook`, `mcp`) and
+  `pentest.yml` to come; PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
   [code]. Until PT-9, a full release isn't held by it. Whether v1's scope for `v1.0.0` is ARCHITECTURE §1 as
   it stands, and v2's scope (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
