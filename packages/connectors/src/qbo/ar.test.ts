@@ -406,6 +406,113 @@ describe("qbo: create a bill", () => {
       captureBefore(s.connector, QBO_TOOLS.billCreate, bad, s.propose()),
     ).rejects.toBeInstanceOf(ToolCallError);
   });
+
+  it("books a discount as its own negative account line, never a negative total", async () => {
+    const s = await setup();
+    const discount = { accountId: "81", description: "Early-pay discount 2%", amount: "-4.25" };
+    const discounted = { ...bill, expectedTotal: "208.25", lines: [...bill.lines, discount] };
+    const written = await executeWrite(s.connector, QBO_TOOLS.billCreate, discounted, s.ctx());
+    expect(written.output).toMatchObject({ total: "208.2500", lineCount: 3 });
+    // The hinges keep their invoiced price.
+    const id = (written.output as { id: string }).id;
+    expect(s.qbo.get("Bill", id)).toMatchObject({ TotalAmt: 208.25 });
+    expect(s.qbo.apiCalls("POST", "bill")[0]?.body).toContain('"Amount":-4.25');
+    // A credit larger than the goods (a negative total) is still refused.
+    const credit = { ...discount, description: "Return credit", amount: "-300.00" };
+    const negative = {
+      ...bill,
+      docNumber: "PHF-3302",
+      expectedTotal: "-87.50",
+      lines: [...bill.lines, credit],
+    };
+    expect(
+      await refusal(captureBefore(s.connector, QBO_TOOLS.billCreate, negative, s.propose())),
+    ).toMatch(/must be more than zero/);
+    // Only an account line may be negative: not an item line or a tax line.
+    for (const line of [
+      { itemId: "23", qty: "-1", unitPrice: "3.25", amount: "-3.25" },
+      { accountId: "81", amount: "-3.25", tax: true },
+    ]) {
+      const bad = {
+        ...bill,
+        docNumber: "PHF-3303",
+        expectedTotal: "209.25",
+        lines: [...bill.lines, line],
+      };
+      await expect(
+        captureBefore(s.connector, QBO_TOOLS.billCreate, bad, s.propose()),
+      ).rejects.toThrow(/can't be negative/);
+    }
+  });
+});
+
+describe("qbo: create a vendor credit", () => {
+  const credit = {
+    vendorId: "58",
+    docNumber: "CM-4471",
+    txnDate: "2026-12-04",
+    expectedTotal: "128.40",
+    privateNote: "Pacific Hardware credit memo CM-4471: 12 hinges returned",
+    lines: [
+      { accountId: "81", description: "Return of 12 Euro hinges, RMA 4471", amount: "128.40" },
+    ],
+  };
+
+  it("names the vendor for the card and creates the credit once", async () => {
+    const s = await setup();
+    const proposed = await captureBefore(
+      s.connector,
+      QBO_TOOLS.vendorCreditCreate,
+      credit,
+      s.propose(),
+    );
+    expect(proposed.before).toMatchObject({
+      vendor: { id: "58", name: "Pacific Hardware & Finishes" },
+    });
+    const written = await executeWrite(s.connector, QBO_TOOLS.vendorCreditCreate, credit, s.ctx());
+    expect(written.output).toMatchObject({
+      docNumber: "CM-4471",
+      total: "128.4000",
+      lineCount: 1,
+      alreadyDone: false,
+    });
+    const id = (written.output as { id: string }).id;
+    expect(s.qbo.get("VendorCredit", id)).toMatchObject({
+      VendorRef: { value: "58" },
+      TotalAmt: 128.4,
+    });
+    expect(s.qbo.apiCalls("POST", "vendorcredit")).toHaveLength(1);
+    // A retried step finds it; any other proposal with that number is a duplicate.
+    const again = await executeWrite(s.connector, QBO_TOOLS.vendorCreditCreate, credit, s.ctx());
+    expect(again.output).toMatchObject({ id, alreadyDone: true });
+    expect(s.qbo.apiCalls("POST", "vendorcredit")).toHaveLength(1);
+    expect(
+      await refusal(captureBefore(s.connector, QBO_TOOLS.vendorCreditCreate, credit, s.propose())),
+    ).toMatch(/vendor credit CM-4471 from this vendor is already in QuickBooks/);
+  });
+
+  it("refuses a total that doesn't add up, a negative credit, and a vendor not the company's", async () => {
+    const s = await setup();
+    const off = { ...credit, expectedTotal: "130.00" };
+    expect(
+      await refusal(captureBefore(s.connector, QBO_TOOLS.vendorCreditCreate, off, s.propose())),
+    ).toMatch(/add up/);
+    const negative = {
+      ...credit,
+      expectedTotal: "-128.40",
+      lines: [{ ...credit.lines[0], amount: "-128.40" }],
+    };
+    await expect(
+      captureBefore(s.connector, QBO_TOOLS.vendorCreditCreate, negative, s.propose()),
+    ).rejects.toThrow(/can't be negative/);
+    const stranger = { ...credit, vendorId: "999" };
+    expect(
+      await refusal(
+        captureBefore(s.connector, QBO_TOOLS.vendorCreditCreate, stranger, s.propose()),
+      ),
+    ).toMatch(/isn't one of this company's vendors/);
+    expect(s.qbo.apiCalls("POST", "vendorcredit")).toHaveLength(0);
+  });
 });
 
 describe("qbo sync: customers, invoices and payments", () => {

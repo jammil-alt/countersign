@@ -9,6 +9,7 @@
 
 import type {
   AgentBundle,
+  AgentOrigin,
   AutomationDefinition,
   ConnectionSettings,
   MezonasMay,
@@ -87,7 +88,7 @@ export const AGENT_RUN_STATUSES = ["draft", "testing", "active", "paused", "reti
 /** A client agent's go-live stage (ARCHITECTURE §10.9, migration 0019); null for templates. */
 export const AGENT_STAGES = ["bench", "trial", "signoff", "live"] as const;
 export type AgentStage = (typeof AGENT_STAGES)[number];
-export const AUTHOR_TYPES = ["operator", "builder", "pack", "merge", "promote"] as const;
+export const AUTHOR_TYPES = ["operator", "builder", "pack", "merge", "promote", "import"] as const;
 export const RUN_MODES = ["live", "test"] as const;
 export const RUN_STATUSES = [
   "queued",
@@ -1188,6 +1189,11 @@ export const agent = pgTable(
      * code). Null when not held.
      */
     hold: json<AgentHold>("hold"),
+    /**
+     * Where an agent copied from another environment came from (environments plan): that
+     * environment, agent and version. Null for an agent built here. Core's `AgentOrigin` validates it.
+     */
+    origin: json<AgentOrigin>("origin"),
   },
   (t) => [
     unique("agent_tenant_slug_key").on(t.tenantId, t.slug).nullsNotDistinct(),
@@ -3291,6 +3297,11 @@ export const formRequest = pgTable(
     openedAt: ts("opened_at"),
     submittedAt: ts("submitted_at"),
     runReceivedAt: ts("run_received_at"),
+    /**
+     * Migration 0118 (owner, 2026-12-06): the short link's code, `/f/<code>`, 10 letters and
+     * digits, random; found with `form_request_by_code()` before the client is known.
+     */
+    shortCode: text("short_code"),
     createdAt: createdAt(),
     updatedAt: ts("updated_at")
       .notNull()
@@ -3302,6 +3313,7 @@ export const formRequest = pgTable(
     uniqueIndex("form_request_step_key").on(t.tenantId, t.runId, t.nodeId),
     index("form_request_status_idx").on(t.tenantId, t.status, t.dueAt),
     index("form_request_contact_idx").on(t.tenantId, t.contactId, t.createdAt),
+    uniqueIndex("form_request_short_code_key").on(t.shortCode),
     foreignKey({
       name: "form_request_contact_fk",
       columns: [t.contactId, t.tenantId],
@@ -4841,7 +4853,7 @@ export const automationVersion = pgTable(
 // Shared cases and their runs have tenant_id null (operator only); a case built from a client's
 // records carries that client's id and never runs or shows outside it (CLAUDE.md invariant 1).
 
-export const TEST_TARGET_KINDS = ["skill", "template"] as const;
+export const TEST_TARGET_KINDS = ["skill", "template", "agent"] as const;
 export type TestTargetKind = (typeof TEST_TARGET_KINDS)[number];
 export const TEST_CASE_SOURCES = ["manual", "builder", "run"] as const;
 export const TEST_SUITE_RUN_STATUSES = ["running", "done", "failed"] as const;
@@ -4861,7 +4873,7 @@ export const testCase = pgTable(
     id: id(),
     tenantId: optionalTenantId(),
     targetKind: text("target_kind").$type<TestTargetKind>().notNull(),
-    /** `skill.id` or the template's `agent.id`. */
+    /** `skill.id`, the template's `agent.id`, or a client agent's `agent.id` (kind `agent`). */
     targetId: uuid("target_id").notNull(),
     name: text("name").notNull(),
     input: json<unknown>("input").notNull(),
@@ -7221,6 +7233,8 @@ export const TENANT_TABLES = [
   "record_write",
   // 0108: a run item's summary for the person acting on it (owner, 2026-11-30).
   "item_summary",
+  // docs/test-data-plan.md (0115): test data on staging.
+  "seed_set",
 ] as const;
 export type TenantTable = (typeof TENANT_TABLES)[number];
 
@@ -7257,3 +7271,68 @@ export const OPERATOR_ONLY_TABLES = [
   // 0096: the quarterly access reviews (§1.218); their people are access_review_item.
   "access_review",
 ] as const;
+
+// ── Test data on staging (docs/test-data-plan.md) ─────────────────────────────────────────────
+
+export const SEED_LANES = ["vendor", "simulated"] as const;
+export const SEED_SET_STATUSES = ["applying", "applied", "cleaned", "partial"] as const;
+
+/** One record a seed set made, in order (`n` is its place in `MZ-SEED-<ref>-<n>`). */
+export interface SeedItem {
+  n: number;
+  /** The vendor's entity, as the driver names it (`bill`, `transaction`, `Deals`). */
+  kind: string;
+  /** Its id in the vendor or the simulator. */
+  id: string;
+  /** `MZ-SEED-<ref>-<n>`, as written on the record. */
+  reference: string;
+  /** Set by cleanup: `removed`, `voided`, or `left` (the vendor refused; see the set's notes). */
+  outcome?: "removed" | "voided" | "left";
+}
+
+/**
+ * One apply of test data into a sandbox client's connection (docs/test-data-plan.md §4): the
+ * scenario or records it put in, the reference that marks every record (`MZ-SEED-<ref>-<n>`), and
+ * the ledger of what it made in the vendor or the simulator, so cleanup removes exactly those.
+ * Staging and development only; refused in production and outside sandbox clients. Kept until
+ * someone cleans it (`keep` passes over it when everything is cleaned); never deleted.
+ */
+export const seedSet = pgTable(
+  "seed_set",
+  {
+    id: id(),
+    tenantId: tenantId(),
+    connectionId: uuid("connection_id").notNull(),
+    connector: text("connector").notNull(),
+    lane: text("lane").$type<(typeof SEED_LANES)[number]>().notNull(),
+    /** The scenario's name, or `records` for explicit records. */
+    scenario: text("scenario").notNull(),
+    params: json("params").notNull().default({}),
+    /** Short and unique per client: `4f2a` in `MZ-SEED-4f2a-0007`. */
+    ref: text("ref").notNull(),
+    /** What was made, in order: `{ n, kind, id, reference, removed? }` per record. */
+    items: json<SeedItem[]>("items").notNull().default([]),
+    status: text("status").$type<(typeof SEED_SET_STATUSES)[number]>().notNull().default("applied"),
+    keep: boolean("keep").notNull().default(false),
+    /** What cleanup could only void or leave, and why. */
+    notes: json<string[]>("notes").notNull().default([]),
+    createdBy: uuid("created_by").references(() => appUser.id),
+    createdAt: createdAt(),
+    cleanedAt: ts("cleaned_at"),
+  },
+  (t) => [
+    unique("seed_set_ref_key").on(t.tenantId, t.ref),
+    foreignKey({
+      name: "seed_set_connection_fk",
+      columns: [t.connectionId, t.tenantId],
+      foreignColumns: [connection.id, connection.tenantId],
+    }),
+    index("seed_set_tenant_idx").on(t.tenantId, t.createdAt),
+    check("seed_set_lane_check", oneOf(t.lane, SEED_LANES)),
+    check("seed_set_status_check", oneOf(t.status, SEED_SET_STATUSES)),
+    check(
+      "seed_set_json_check",
+      sql`jsonb_typeof(${t.params}) = 'object' and jsonb_typeof(${t.items}) = 'array' and jsonb_typeof(${t.notes}) = 'array'`,
+    ),
+  ],
+);

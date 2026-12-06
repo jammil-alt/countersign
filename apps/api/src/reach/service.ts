@@ -76,9 +76,9 @@ import {
   routeApproval,
   sandboxRedirect,
   subjectWithRef,
-  testPersonAddress,
   testPersonSubject,
   testPersonText,
+  testRunTarget,
   textWithRef,
   type Urgency,
   type WhyApproval,
@@ -1518,21 +1518,32 @@ export async function attemptFrom(
     // Owner, 2026-11-27: a Sandbox test run with people in it sends every message to its test
     // person (the operator who started it, or the Sandbox's delivery setting), whoever the step
     // names, made up or real; anything else in a test run sends nothing.
+    // Owner, 2026-12-04: any client's test run with test people sends to the person the step
+    // names when they are one of them (in the Sandbox, a persona too, its delivery sealed as
+    // ever); anyone else goes to the Sandbox's stand-in, or is held (core `testRunTarget`). The
+    // send is checked again as it is made (`executeAction`).
     let testTo: string | null = null;
     if (state.test) {
-      const people = inSandbox ? state.test.people : null;
+      const people = state.test.people;
       if (!people) {
         await failed("a test run never sends");
         continue;
       }
-      const to = testPersonAddress(state.t.settings, people, channel);
-      testTo = to;
-      if (!to) {
-        await failed(
-          `we have no ${channel === "email" ? "email address" : "phone number"} for you as the test person: set where test messages go on the Sandbox's Records page`,
-        );
+      const target = testRunTarget({
+        sandbox: inSandbox,
+        settings: state.t.settings,
+        people,
+        channel,
+        who: { id: who.id, name: who.name, address: channelAddress(reach, channel) ?? null },
+      });
+      if (target.kind === "held") {
+        await failed(target.reason);
         continue;
       }
+      const to = target.to;
+      // As addressed: the named person's own checks above hold, and the Sandbox's sealed
+      // delivery below (a persona's message is kept or goes to its delivery address).
+      if (target.kind === "stand_in") testTo = to;
       // DECISION: the test person's own contact in the Sandbox, when there is one, holds too: their
       // opt-out and consent for the channel (it only tightens). Without one, their "Ask me" is
       // their say-so for their own test messages. The named person's checks above still hold.
@@ -1611,8 +1622,11 @@ export async function attemptFrom(
     }
     // v0.19 (ARCHITECTURE §10.15 "Signature"): a message to someone outside the client is signed
     // by the area owner of the agent sending it, with "Powered by mezonas.com" under it.
-    if (channel !== "voice" && who.relationship !== "employee") {
+    // Owner, 2026-12-04 (email rule): one to the client's own employee is signed too, as
+    // "<owner> at Mezonas", the name its email comes from (./email.ts `senderOf`).
+    if (channel !== "voice") {
       text = await signed(deps, {
+        internal: who.relationship === "employee",
         tenantId,
         agentId: row.agentId,
         definition: agentPinned.bundle.definition,
@@ -1630,8 +1644,12 @@ export async function attemptFrom(
     if (channel === "email") text = textWithRef(text, ref);
     const address =
       redirect.kind === "redirect" ? redirect.to : (channelAddress(reach, channel) as string);
-    if (redirect.kind === "redirect" && channel !== "email" && channel !== "voice") {
-      text = testTo ? testPersonText(text, who.name) : redirectedText(text, who.name);
+    // DECISION (owner, 2026-12-04): a test run's message to a test person as addressed is marked
+    // as the test's, as one to the stand-in is: `[Test · For <name>]`.
+    const testMark = testTo !== null || (state.test !== null && redirect.kind === "as_is");
+    if (channel !== "email" && channel !== "voice") {
+      if (testMark) text = testPersonText(text, who.name);
+      else if (redirect.kind === "redirect") text = redirectedText(text, who.name);
     }
     // P-3: the plan's documents go with the email, the text (MMS) or the WhatsApp message.
     const files = plan.attachments?.length
@@ -1642,7 +1660,7 @@ export async function attemptFrom(
         ? {
             to: address,
             // Folded again here, so a plan stored before subjects were one line still sends.
-            subject: testTo
+            subject: testMark
               ? testPersonSubject(subjectWithRef(plan.emailSubject, ref), who.name)
               : redirect.kind === "redirect"
                 ? redirectedSubject(subjectWithRef(plan.emailSubject, ref), who.name)
@@ -1839,6 +1857,8 @@ async function signed(
     channel: ReachChannel;
     first: boolean;
     text: string;
+    /** To the client's own employee: "<owner> at Mezonas", without "Powered by". */
+    internal?: boolean;
   },
 ): Promise<string> {
   const owner = await withTenant(deps.db, input.tenantId, async (tx) => {
@@ -1852,6 +1872,7 @@ async function signed(
     );
     return ensureAreaOwner(tx, input.tenantId, area);
   });
+  if (input.internal) return [input.text.trimEnd(), "", `${owner.name} at Mezonas`].join("\n");
   const lines = ownerSignature({
     name: owner.name,
     area: owner.area,

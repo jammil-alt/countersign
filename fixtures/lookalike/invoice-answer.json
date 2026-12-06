@@ -1,0 +1,34 @@
+{
+  "payload": {
+    "from": "accounts@harlow-metals.example",
+    "documentNumber": "HM-7714",
+    "vendor": "Harlow Metals Ltd",
+    "phone": "+44 20 7946 0958",
+    "address": "88 Quarry Lane, Leeds",
+    "total": "960.00",
+    "lines": [
+      { "sku": "HM-SCREW-A4", "description": "Zinc screw A4", "qty": 40, "price": "6.00" },
+      { "sku": "HM-SHEET-09", "description": "Metal sheet 9mm", "qty": 2, "price": "360.00" }
+    ]
+  },
+  "steps": {
+    "read": { "status": "ok", "vendor": "Harlow Metals Ltd", "total": "960.00", "lineCount": 2 },
+    "match": {
+      "status": "matched",
+      "matches": [
+        { "sku": "HM-SCREW-A4", "item": "screw-a4" },
+        { "sku": "HM-SHEET-09", "item": "sheet-09" }
+      ]
+    }
+  },
+  "reads": [
+    {
+      "input": { "sku": "HM-SCREW-A4" },
+      "output": { "vendor": "Harlow Metals Ltd", "item": "screw-a4" }
+    },
+    {
+      "input": { "sku": "HM-SHEET-09" },
+      "output": { "vendor": "Harlow Metals Ltd", "item": "sheet-09" }
+    }
+  ]
+}

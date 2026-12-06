@@ -7,6 +7,7 @@
 // Google's answers as far as we know them (NOTES.md).
 
 import { isoUtc, zonedToUtc } from "../calendar/time";
+import { simulatedGoogleAddress } from "../gdrive/fake";
 import type { FetchLike, HttpRequestInit, HttpResponseLike } from "../http";
 import { formDecode, parseUrl } from "../http";
 import { toBase64Url, utf8 } from "../runtime";
@@ -55,6 +56,23 @@ export interface FakeGoogleNotice {
   to: string[];
 }
 
+/** What a simulated Calendar keeps between calls, as plain JSON (the simulated vendor's state). */
+export interface FakeCalendarState {
+  n: number;
+  tag: number;
+  events: FakeGoogleEvent[];
+}
+
+export interface FakeCalendarOptions {
+  /**
+   * A simulated Calendar (docs/test-data-plan.md): a simulated connection's token (`mzsim.`,
+   * signed by the platform) opens the primary calendar in the state, its refresh is answered with
+   * the same token, and the events the person organizes are shown with the connection's own
+   * address.
+   */
+  simulated?: boolean;
+}
+
 interface Grant {
   address: string;
   scopes: string[];
@@ -83,6 +101,8 @@ export interface FakeGoogleCalendar {
   touch(id: string, change?: Partial<FakeGoogleEvent>): void;
   /** The next insert is made, but its answer is lost (a 503). */
   loseNextInsertAnswer(): void;
+  snapshot(): FakeCalendarState;
+  restore(state: FakeCalendarState): void;
 }
 
 function respond(status: number, body: unknown): HttpResponseLike {
@@ -105,7 +125,7 @@ function idToken(claims: Record<string, unknown>): string {
 
 const BASE32HEX = /^[0-9a-v]{5,1024}$/;
 
-export function fakeGoogleCalendar(): FakeGoogleCalendar {
+export function fakeGoogleCalendar(options: FakeCalendarOptions = {}): FakeGoogleCalendar {
   let n = 0;
   const requests: FakeGoogleCalendar["requests"] = [];
   const events = new Map<string, FakeGoogleEvent>();
@@ -178,6 +198,18 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
 
   function token(form: Record<string, string>): HttpResponseLike {
     if (
+      options.simulated &&
+      form.grant_type === "refresh_token" &&
+      form.refresh_token?.startsWith("mzsim.")
+    ) {
+      return respond(200, {
+        access_token: form.refresh_token,
+        expires_in: 3599,
+        scope: GCAL_EVENTS_SCOPE,
+        token_type: "Bearer",
+      });
+    }
+    if (
       form.client_id !== FAKE_GOOGLE_CALENDAR.clientId ||
       form.client_secret !== FAKE_GOOGLE_CALENDAR.clientSecret
     ) {
@@ -208,7 +240,11 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
   const etag = (e: FakeGoogleEvent) => `"${e.etag}"`;
   const utc = (ms: number) => `${isoUtc(ms).slice(0, 19)}Z`;
 
+  /** The address the signed-in person has (a simulated connection's own), in `render`. */
+  let self: string | null = null;
+
   function render(e: FakeGoogleEvent) {
+    const mine = self && e.organizer.self ? self : e.organizer.email;
     return {
       kind: "calendar#event",
       etag: etag(e),
@@ -218,8 +254,8 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
       summary: e.summary,
       ...(e.description ? { description: e.description } : {}),
       ...(e.location ? { location: e.location } : {}),
-      creator: { email: e.organizer.email, ...(e.organizer.self ? { self: true } : {}) },
-      organizer: e.organizer.self ? { ...e.organizer, self: true } : { email: e.organizer.email },
+      creator: { email: mine, ...(e.organizer.self ? { self: true } : {}) },
+      organizer: e.organizer.self ? { ...e.organizer, email: mine, self: true } : { email: mine },
       start: e.allDay
         ? { date: e.startDate }
         : { dateTime: utc(e.startMs), timeZone: e.timeZone ?? "UTC" },
@@ -234,7 +270,7 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
               ...(e.organizer.self
                 ? [
                     {
-                      email: e.organizer.email,
+                      email: mine,
                       organizer: true,
                       self: true,
                       responseStatus: "accepted",
@@ -341,7 +377,20 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
     body: string,
   ): HttpResponseLike {
     const auth = headers.authorization ?? "";
-    const at = accessTokens.get(auth.slice("Bearer ".length));
+    const simulated =
+      options.simulated && auth.startsWith("Bearer mzsim.")
+        ? {
+            grant: {
+              address: simulatedGoogleAddress(auth.slice("Bearer ".length)),
+              scopes: [GCAL_EVENTS_SCOPE],
+              emailVerified: true,
+              revoked: false,
+            },
+            live: true,
+          }
+        : null;
+    self = simulated?.grant.address ?? null;
+    const at = simulated ?? accessTokens.get(auth.slice("Bearer ".length));
     if (!auth.startsWith("Bearer ") || !at?.live || at.grant.revoked) {
       return error(401, "Request had invalid authentication credentials.");
     }
@@ -503,6 +552,15 @@ export function fakeGoogleCalendar(): FakeGoogleCalendar {
       for (const g of refreshTokens.values()) g.revoked = true;
     },
     seed,
+    snapshot: () => ({ n, tag, events: JSON.parse(JSON.stringify([...events.values()])) }),
+    restore(state) {
+      n = state.n;
+      tag = state.tag;
+      events.clear();
+      for (const e of JSON.parse(JSON.stringify(state.events)) as FakeGoogleEvent[]) {
+        events.set(e.id, e);
+      }
+    },
     touch(id, change = {}) {
       const e = events.get(id);
       if (!e) throw new Error(`no event ${id}`);

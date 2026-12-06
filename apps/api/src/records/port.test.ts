@@ -12,6 +12,7 @@ import {
   agentVersion,
   customField,
   type Db,
+  document,
   recordWrite,
   run,
   stepRun,
@@ -25,6 +26,7 @@ import {
   databaseAvailable,
   type TestDatabase,
 } from "@countersign/db/testing";
+import { receipt } from "@countersign/pack-bookkeeping";
 import { packToolContext } from "@countersign/pack-materials";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -335,6 +337,45 @@ describe.skipIf(!online)("the records port", () => {
     const [v] = await port.get(A.tenantId, "vendor", [A.vendorId]);
     expect(v?.region).toBe("West");
     expect(await t.db.select().from(recordWrite).where(eq(recordWrite.key, "k-test"))).toEqual([]);
+  });
+
+  it("keeps a new receipt once, with its agent version, and marks it matched later", async () => {
+    const [doc] = await t.db
+      .insert(document)
+      .values({
+        tenantId: A.tenantId,
+        source: "email",
+        storageKey: "a/receipt.jpg",
+        mimeType: "image/jpeg",
+        filename: "receipt.jpg",
+        sizeBytes: 1000,
+        sha256: "a".repeat(64),
+      })
+      .returning();
+    if (!doc) throw new Error("no document");
+    const values = {
+      documentId: doc.id,
+      merchant: "Home Depot",
+      receiptDate: "2026-11-24",
+      total: "84.12",
+      currency: "USD",
+      memo: "Materials for Elm St",
+      status: "unmatched",
+    };
+    const made = await port.create(A.tenantId, "receipt", values, meta(A, "r1"));
+    expect(made).toMatchObject({ ...values, total: "84.1200", bankTransactionId: null });
+    // A retried step gives the same receipt, not a second.
+    const again = await port.create(A.tenantId, "receipt", values, meta(A, "r1"));
+    expect(again.id).toBe(made.id);
+    const rows = await t.db.select().from(receipt).where(eq(receipt.documentId, doc.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.agentVersionId).toBe(A.meta.agentVersionId);
+    // Matched names its transaction (the table's own rule).
+    await expect(
+      port.update(A.tenantId, "receipt", String(made.id), { status: "matched" }, meta(A, "r2")),
+    ).rejects.toThrow();
+    // Another client never sees it.
+    expect(await port.get(B.tenantId, "receipt", [String(made.id)])).toEqual([]);
   });
 
   it("finds a client's transactions through their vendor's custom field, with decimal totals", async () => {

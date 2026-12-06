@@ -300,6 +300,17 @@ describe.skipIf(!h)("Reggie on the back office's work", () => {
       ).toBeNull();
     });
 
+    it("cuts a found line longer than the stored read keeps, rather than failing the read", () => {
+      const long = "x".repeat(450);
+      const read = checkedRead(
+        { ...baseRead, found: [{ text: long, sources: ["m1"] }] },
+        { ids: new Set(["m1"]), agents: [], sourceMessageId: null },
+        new Date(),
+      );
+      expect(read?.found[0]?.text).toHaveLength(300);
+      expect(read?.found[0]?.text.endsWith("…")).toBe(true);
+    });
+
     it("hands an unsure read to the operator", async () => {
       const id = await raise("The thing is slow sometimes.");
       await only(id);

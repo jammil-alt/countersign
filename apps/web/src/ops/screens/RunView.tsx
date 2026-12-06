@@ -91,7 +91,7 @@ import {
   ranWorkflow,
 } from "../run/checklist";
 // Wave 6 (docs/plan.md §1.86 "Run audit (wave 6)"): the owner's checks, the audit, the export.
-import { OwnerCheckLines, RunAuditCard, RunExportCard } from "../run/RunAudit";
+import { OwnerCheckLines, RunAuditCard, RunExportCard, RunTestCaseCard } from "../run/RunAudit";
 import { ModelCalls, RunControls } from "../run/RunControls";
 import { OpsStepPanel } from "../run/StepPanel";
 import { SupervisionLines, stepSupervision } from "../run/Supervision";
@@ -416,6 +416,7 @@ export function OpsRunScreen() {
             />
           }
         />
+        {data.mayReach ? <MayReachLine reach={data.mayReach} /> : null}
         {wait ? (
           <WaitingBlock
             key={wait.item.id}
@@ -456,6 +457,9 @@ export function OpsRunScreen() {
             {/* Wave 6 review: only live runs are audited (the API refuses a test run's mark). */}
             {run.mode === "live" ? (
               <RunAuditCard runId={run.id} audit={data.audit} finished={!going} onMarked={reload} />
+            ) : null}
+            {run.status === "succeeded" || run.status === "failed" ? (
+              <RunTestCaseCard runId={run.id} />
             ) : null}
             <RunExportCard runId={run.id} />
           </>
@@ -1051,6 +1055,37 @@ function ToolCallsBlock({ calls }: { calls: RunDetail["toolCalls"] }) {
         )
         .join("\n\n")}
     </pre>
+  );
+}
+
+/**
+ * Owner, 2026-12-04: who a test run may reach, its test people: "May reach: you (stand-in), Dana
+ * Whitfield (dana@ridgeline.co, external), the Sandbox's personas. Anyone else is held."
+ */
+function MayReachLine({ reach }: { reach: NonNullable<RunDetail["mayReach"]> }) {
+  const parts = [
+    ...(reach.standIn
+      ? [
+          `you, standing in for everyone (${[reach.standIn.email, reach.standIn.phone].filter(Boolean).join(", ") || "no address"})`,
+        ]
+      : []),
+    ...reach.people.map(
+      (p) =>
+        `${p.name} (${[
+          p.email,
+          p.phone,
+          p.personId ? null : "one-off",
+          p.external ? "external" : null,
+        ]
+          .filter(Boolean)
+          .join(", ")})`,
+    ),
+    ...(reach.personas ? ["the Sandbox's personas"] : []),
+  ];
+  return (
+    <p className="text-sm text-ink" data-testid="ops-run-may-reach">
+      Test people: {parts.join("; ") || "nobody"}. Anyone else is held.
+    </p>
   );
 }
 

@@ -83,6 +83,7 @@ async function checkCall(
     to,
     now: ctx.now(),
     ignoreQuietHours: !opts.forPlacing,
+    runId: ctx.runId,
   });
   if (!check.ok) throw new CallBlockedError(check.block, check.message);
   return { contact: check.contact, from };

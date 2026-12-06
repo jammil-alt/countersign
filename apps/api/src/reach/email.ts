@@ -14,8 +14,10 @@ import {
   RESEND_CONNECTOR_ID,
   UPLOAD_CONNECTOR_ID,
 } from "@countersign/connectors";
-import { consentBlockFor, uuidv7 } from "@countersign/core";
+import { consentBlockFor, ownForEmail, TEST_PERSON_CONTACT_ID, uuidv7 } from "@countersign/core";
 import {
+  areaOwner,
+  areaOwnerVersion,
   connection as connectionTable,
   contact,
   type Db,
@@ -24,13 +26,16 @@ import {
   rawRecord,
   run,
   type Tx,
+  tenant,
   withTenant,
 } from "@countersign/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
+  clientMemberEmails,
   contactThread,
   getContact,
   reachContactFor,
+  runTestPerson,
   type ThreadMessageBody,
 } from "../messaging/contacts";
 import { meter } from "../metering";
@@ -129,16 +134,61 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
         keptReplyTag(tx, connection, idempotencyKey, new Date(), PLAIN_REPLY_TAG_ENTITY),
       );
     },
-    checkSend({ to }) {
+    // Owner, 2026-12-03: the sender's name is the run's area owner (its name now) at the client.
+    senderOf({ idempotencyKey, to }) {
+      // The key starts with the run's id (`<run>:<node>:…`, the executor's idempotency key).
+      const runId = idempotencyKey.split(":")[0] ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(runId)) return Promise.resolve(null);
+      return withTenant(db, tenantId, async (tx) => {
+        const [client] = await tx
+          .select({ name: tenant.name })
+          .from(tenant)
+          .where(eq(tenant.id, tenantId));
+        const [owner] = await tx
+          .select({ name: areaOwner.name })
+          .from(run)
+          .innerJoin(
+            areaOwnerVersion,
+            and(
+              eq(areaOwnerVersion.id, run.ownerVersionId),
+              eq(areaOwnerVersion.tenantId, run.tenantId),
+            ),
+          )
+          .innerJoin(
+            areaOwner,
+            and(
+              eq(areaOwner.id, areaOwnerVersion.ownerId),
+              eq(areaOwner.tenantId, areaOwnerVersion.tenantId),
+            ),
+          )
+          .where(and(eq(run.id, runId), eq(run.tenantId, tenantId)));
+        // To the client's own people (an employee or a user) it comes from Mezonas.
+        const [c] = await tx
+          .select({ relationship: contact.relationship })
+          .from(contact)
+          .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
+        const internal =
+          ownForEmail({ relationship: c?.relationship }) ||
+          (await clientMemberEmails(tx, tenantId)).has(to.toLowerCase());
+        return { person: owner?.name ?? null, client: client?.name ?? "", internal };
+      });
+    },
+    checkSend({ to, runId }) {
       return withTenant(db, tenantId, async (tx) => {
         const [c] = await tx
           .select()
           .from(contact)
           .where(and(eq(contact.tenantId, tenantId), eq(contact.email, to.toLowerCase())));
-        if (!c) return { ok: false, message: "that address is not one of this client's contacts" };
+        // Owner, 2026-12-04: one of this test run's own test people, for this run only.
+        const tester = await runTestPerson(tx, tenantId, runId, "email", to);
+        if (!c) {
+          return tester
+            ? { ok: true, contact: { id: TEST_PERSON_CONTACT_ID, name: tester.name } }
+            : { ok: false, message: "that address is not one of this client's contacts" };
+        }
         // AS8: the client's own people (employees and users) count as agreeing to email.
         const block = consentBlockFor(await reachContactFor(tx, c), "email");
-        if (block && block in BLOCK_WORDS) {
+        if (block && block in BLOCK_WORDS && !(tester && block === "no_consent")) {
           return { ok: false, message: BLOCK_WORDS[block as keyof typeof BLOCK_WORDS] };
         }
         return { ok: true, contact: { id: c.id, name: c.name } };
@@ -316,6 +366,8 @@ export function dbEmailServices(db: Db, connection: ConnectionRef): EmailService
             runId: action?.runId ?? null,
           });
         }
+        // A one-off tester has no contact, so no thread: the record above and the run keep it.
+        if (m.contactId === TEST_PERSON_CONTACT_ID) return;
         const c = await getContact(tx, tenantId, m.contactId);
         const threadId = await contactThread(tx, c);
         const body: ThreadMessageBody = {

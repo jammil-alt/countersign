@@ -33,6 +33,22 @@ function personName(p: Payload): string | undefined {
   return parts.length > 0 ? parts.join(" ") : text(p, "Full_Name");
 }
 
+/**
+ * Zoho has no standard D-U-N-S field: an org that keeps one adds its own, and its connection syncs
+ * it (`config.syncFields`). These are the API names such a field takes.
+ */
+// DECISION: the API names Zoho makes from the usual labels ("DUNS", "DUNS Number", "D-U-N-S
+// Number"), first found wins; a field named otherwise is a setting for later (docs/open.md §17).
+export const ZOHO_DUNS_FIELDS = ["DUNS", "DUNS_Number", "Duns_Number", "D_U_N_S_Number"] as const;
+
+function duns(p: Payload): string | undefined {
+  for (const f of ZOHO_DUNS_FIELDS) {
+    const v = text(p, f);
+    if (v) return v;
+  }
+  return undefined;
+}
+
 function read(module: string, p: Payload): MappedRecord | null {
   const phone = text(p, "Phone") ?? text(p, "Mobile");
   switch (module) {
@@ -45,6 +61,8 @@ function read(module: string, p: Payload): MappedRecord | null {
         firstName: text(p, "First_Name"),
         lastName: text(p, "Last_Name"),
         name: text(p, "Full_Name"),
+        street: text(p, "Street"),
+        zip: text(p, "Zip_Code"),
       };
       return {
         fields,
@@ -65,6 +83,8 @@ function read(module: string, p: Payload): MappedRecord | null {
         firstName: text(p, "First_Name"),
         lastName: text(p, "Last_Name"),
         name: text(p, "Full_Name"),
+        street: text(p, "Mailing_Street"),
+        zip: text(p, "Mailing_Zip"),
       };
       return {
         fields,
@@ -82,7 +102,13 @@ function read(module: string, p: Payload): MappedRecord | null {
         phone,
         website: text(p, "Website"),
         company: text(p, "Account_Name"),
+        duns: duns(p),
+        street: text(p, "Billing_Street"),
+        zip: text(p, "Billing_Code"),
       };
+      const place = [text(p, "Billing_Street"), text(p, "Billing_City"), text(p, "Billing_State")]
+        .filter(Boolean)
+        .join(", ");
       return {
         fields,
         display: display({
@@ -90,6 +116,9 @@ function read(module: string, p: Payload): MappedRecord | null {
           phone,
           website: text(p, "Website"),
           industry: text(p, "Industry"),
+          duns: duns(p),
+          address: place || undefined,
+          zip: text(p, "Billing_Code"),
         }),
       };
     }

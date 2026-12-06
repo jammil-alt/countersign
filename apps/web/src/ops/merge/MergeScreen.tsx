@@ -876,7 +876,7 @@ function Saved({
   );
 }
 
-function ConflictRow({
+export function ConflictRow({
   conflict: c,
   index,
   labels,

@@ -51,7 +51,7 @@ import {
   stepRun,
   type Tx,
 } from "@countersign/db";
-import { duplicateOfMeta } from "@countersign/documents";
+import { duplicateOfMeta, senderOf } from "@countersign/documents";
 import { leadDisplayName, leadOf } from "@countersign/threads";
 import { type RunRequest, requestRun } from "@countersign/workflows";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -166,6 +166,7 @@ async function payloadFor(
       filename: doc.filename,
       mimeType: doc.mimeType,
       sha256: doc.sha256,
+      ...senderOf(doc.meta),
     };
   } else if (start.on === "document.extracted") {
     if (!reading) return null;

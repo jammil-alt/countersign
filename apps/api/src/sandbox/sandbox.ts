@@ -20,16 +20,19 @@
 // people send from the client's tools (we never act in a client's tools on our own, invariant 8).
 // DECISION: texts only from the client's own number: until it can text (connected, an SMS number,
 // A2P approved) a text can be read but not sent (owner, 2026-11-24).
-// DECISION: limits, counted over the last 24 hours across both sides: 20 sandbox runs and 20 sends
-// a client; one open sandbox run per agent; one send a minute per person. Sandbox runs are test
+// DECISION: limits, counted over the last 24 hours across both sides: 20 sends a client; one open
+// sandbox run per agent; one send a minute per person. Owner, 2026-12-04: no daily limit on runs. Sandbox runs are test
 // runs of the client's agent, so their model use is the client's (as tries are).
 
 import {
+  type AgentVersionRow,
+  bundleActionAreas,
   checkAgainst,
   existingBundle,
   getVersion,
   latestVersion,
   type RegistryContext,
+  skillContext,
   snapshotSharedSkills,
   validateForPublish,
 } from "@countersign/agents";
@@ -41,13 +44,16 @@ import {
 } from "@countersign/connectors";
 import {
   type AgentBundle,
+  AREA_WORDS,
   isPlainObject,
-  SANDBOX_RUNS_PER_DAY,
+  processArea,
   SANDBOX_SEND_CHANGE,
   SANDBOX_SENDS_PER_DAY,
+  type SandboxAgent,
   type SandboxChange,
   type SandboxChannel,
   type SandboxField,
+  type SandboxLastTest,
   SandboxMark,
   type SandboxMessage,
   type SandboxNotice,
@@ -59,12 +65,15 @@ import {
   type SandboxStartBody,
   type SandboxUse,
   type SandboxView,
+  type TestPeople,
+  type TestPerson,
   uuidv7,
 } from "@countersign/core";
 import {
   agent,
   agentVersion,
   appUser,
+  areaOwner,
   connection,
   connectionChange,
   document,
@@ -84,6 +93,7 @@ import { meter } from "../metering";
 import type { Texter } from "../notify/mailer";
 import { reportHandled } from "../observability/report";
 import type { Platform } from "../platform";
+import { pickTestPeople } from "../routes/ops-agents";
 import { stepFinder, stepOfRow } from "../routes/run-checks";
 import { createRunRow } from "../runs/dispatch";
 import { connectionCredentials } from "../secrets";
@@ -141,22 +151,13 @@ export async function sandboxUse(tx: Tx, tenantId: string): Promise<SandboxUse> 
     );
   return {
     runs: runs?.n ?? 0,
-    maxRuns: SANDBOX_RUNS_PER_DAY,
     sends: sends?.n ?? 0,
     maxSends: SANDBOX_SENDS_PER_DAY,
   };
 }
 
-/** Refuses a sandbox run past the day's limit, or while one of the same agent is open. */
+/** Refuses a sandbox run while one of the same agent is open. */
 export async function ensureSandboxRoom(tx: Tx, tenantId: string, agentId: string): Promise<void> {
-  const use = await sandboxUse(tx, tenantId);
-  if (use.runs >= use.maxRuns) {
-    throw new HttpError(
-      429,
-      "sandbox_limit",
-      `You've used today's ${use.maxRuns} sandbox runs. Try again tomorrow.`,
-    );
-  }
   const [open] = await tx
     .select({ id: run.id })
     .from(run)
@@ -198,7 +199,7 @@ async function clientAgents(tx: Tx, tenantId: string, sees: readonly string[] | 
   return rows.filter((r) => r.runStatus !== "retired" && (sees === null || sees.includes(r.id)));
 }
 
-async function oneAgent(tx: Tx, tenantId: string, agentId: string, lock = false) {
+export async function oneAgent(tx: Tx, tenantId: string, agentId: string, lock = false) {
   const q = tx
     .select()
     .from(agent)
@@ -211,17 +212,147 @@ async function oneAgent(tx: Tx, tenantId: string, agentId: string, lock = false)
 }
 
 /**
- * The version a sandbox run of the agent runs: its live one, else (being set up) its latest.
+ * The version the sandbox works on: the agent's draft when it has one newer than its live version,
+ * else its live one (owner, 2026-12-04: the sandbox is where a client tests a draft, makes small
+ * changes and publishes it).
  */
-// DECISION: the portal runs what the client would get: the live version once there is one, so a
-// draft of ours in progress is never put before the client. The back office chooses the version.
+// DECISION: the latest version when it is a draft newer than the live one (a draft sent from
+// staging, a change of ours or the client's own adjustment); else the live one; else, never
+// published, the latest. A draft that isn't the latest (an older one left behind) is not offered.
 export async function sandboxVersion(tx: Tx, row: AgentRow) {
-  if (row.liveVersionId) {
-    const v = await getVersion(tx, row.liveVersionId);
-    return v.tenantId === row.tenantId ? v : null;
-  }
-  const v = await latestVersion(tx, row.id);
+  const latest = await latestVersion(tx, row.id);
+  const live = row.liveVersionId ? await getVersion(tx, row.liveVersionId) : null;
+  const v =
+    latest && latest.status === "draft" && (!live || latest.version > live.version)
+      ? latest
+      : (live ?? latest);
   return v && v.tenantId === row.tenantId ? v : null;
+}
+
+/**
+ * A draft the portal may publish: one the operator saved (by hand, in the Builder, or sent from
+ * staging), never an area owner's flow fix (no author) or an unreviewed template merge
+ * (invariants 9 and 11).
+ */
+// DECISION: "the operator made it" is the author type and a person as author.
+export function operatorMade(v: { authorType: string; authorId: string | null }): boolean {
+  return v.authorId !== null && ["operator", "builder", "import"].includes(v.authorType);
+}
+
+/** Where the agent stands, from the version the sandbox works on. */
+export function agentState(row: Pick<AgentRow, "liveVersionId">, v: { id: string }) {
+  if (!row.liveVersionId) return "draft" as const;
+  return row.liveVersionId === v.id ? ("live" as const) : ("live_with_draft" as const);
+}
+
+/**
+ * The last whole test run of this version (no range of steps): the publish gate's signal, the
+ * same one an import's draft of a live agent waits for (ops-agent-import.ts `assertTriedHere`).
+ */
+export async function lastTestOf(
+  tx: Tx,
+  tenantId: string,
+  agentId: string,
+  versionId: string,
+): Promise<SandboxLastTest | null> {
+  const [r] = await tx
+    .select()
+    .from(run)
+    .where(
+      and(
+        eq(run.tenantId, tenantId),
+        eq(run.agentId, agentId),
+        eq(run.agentVersionId, versionId),
+        eq(run.mode, "test"),
+        sql`${run.trigger} -> 'range' is null`,
+      ),
+    )
+    .orderBy(desc(run.createdAt))
+    .limit(1);
+  if (!r) return null;
+  const status =
+    r.status === "succeeded"
+      ? ("passed" as const)
+      : r.status === "failed" || r.status === "cancelled"
+        ? ("failed" as const)
+        : ("running" as const);
+  let failedStep: string | null = null;
+  if (status === "failed") {
+    const [s] = await tx
+      .select({ nodeId: stepRun.nodeId })
+      .from(stepRun)
+      .where(
+        and(eq(stepRun.tenantId, tenantId), eq(stepRun.runId, r.id), eq(stepRun.status, "failed")),
+      )
+      .limit(1);
+    failedStep = s?.nodeId ?? null;
+  }
+  return {
+    runId: r.id,
+    status,
+    at: (r.finishedAt ?? r.startedAt ?? r.createdAt).toISOString(),
+    failedStep,
+  };
+}
+
+/** The agent's business area in words, and its owner (its supervisor) by the client's name. */
+async function supervisorOf(
+  tx: Tx,
+  platform: Pick<Platform, "tools" | "catalog">,
+  row: AgentRow,
+  bundle: AgentBundle,
+): Promise<{ area: string | null; supervisor: string | null }> {
+  const tenantId = row.tenantId as string;
+  const { skills } = await skillContext(tx, { tenantId, bundle, catalog: platform.catalog });
+  const definition = bundle.definition;
+  const area = processArea({
+    set: row.area,
+    declared: definition.area,
+    requiresPacks: [
+      ...new Set((definition.skills ?? []).flatMap((s) => skills[s.skill]?.requiresPacks ?? [])),
+    ],
+    actionAreas: bundleActionAreas(bundle, platform.tools),
+  });
+  const [owner] = await tx
+    .select({ name: areaOwner.name })
+    .from(areaOwner)
+    .where(and(eq(areaOwner.tenantId, tenantId), eq(areaOwner.area, area)));
+  return { area: AREA_WORDS[area] ?? null, supervisor: owner?.name ?? null };
+}
+
+/** One agent as the sandbox lists it, or null when it has no version yet. */
+export async function sandboxAgentOf(
+  tx: Tx,
+  input: PortalPerson & { platform: Pick<Platform, "tools" | "catalog">; admin: boolean },
+  row: AgentRow,
+): Promise<{ agent: SandboxAgent; version: AgentVersionRow } | null> {
+  const v = await sandboxVersion(tx, row);
+  if (!v) return null;
+  const bundle = v.bundle as AgentBundle;
+  const documents = await tryCandidates(tx, row, input, bundle);
+  const forms = clientRunnable(bundle);
+  const live = row.liveVersionId ? await getVersion(tx, row.liveVersionId) : null;
+  const state = agentState(row, v);
+  const lastTest = await lastTestOf(tx, input.tenantId, row.id, v.id);
+  return {
+    version: v,
+    agent: {
+      id: row.id,
+      name: nameOfAgent(row),
+      state,
+      stage: row.stage ?? null,
+      version: v.version,
+      liveVersion: live?.version ?? null,
+      ...(await supervisorOf(tx, input.platform, row, bundle)),
+      lastTest,
+      canPublish:
+        input.admin && state !== "live" && lastTest?.status === "passed" && operatorMade(v),
+      documents,
+      forms,
+      running: await sandboxOpen(tx, input.tenantId, row.id),
+      canStart: documents.length > 0 || forms.length > 0 || documentStarts(bundle).length > 0,
+    },
+  };
 }
 
 const nameOfAgent = (a: Pick<AgentRow, "name" | "serviceName">) => a.serviceName ?? a.name;
@@ -234,29 +365,18 @@ export interface PortalPerson {
   sees: readonly string[] | null;
 }
 
-/** The portal's sandbox: the agents this person may try, what each starts from, recent runs. */
+/**
+ * The portal's sandbox (owner, 2026-12-04): every agent of the client's this person sees, published
+ * or not, where each stands and its last test; and recent sandbox runs.
+ */
 export async function portalSandbox(
   tx: Tx,
-  input: PortalPerson & { platform?: Pick<Platform, "tools"> },
+  input: PortalPerson & { platform: Pick<Platform, "tools" | "catalog">; admin: boolean },
 ): Promise<SandboxView> {
   const agents: SandboxView["agents"] = [];
   for (const row of await clientAgents(tx, input.tenantId, input.sees)) {
-    const v = await sandboxVersion(tx, row);
-    if (!v) continue;
-    const bundle = v.bundle as AgentBundle;
-    const documents = await tryCandidates(tx, row, input, bundle);
-    const forms = clientRunnable(bundle);
-    // An agent with nothing a person can start it on (a schedule only) is the back office's to try.
-    if (documents.length === 0 && forms.length === 0 && documentStarts(bundle).length === 0) {
-      continue;
-    }
-    agents.push({
-      id: row.id,
-      name: nameOfAgent(row),
-      documents,
-      forms,
-      running: await sandboxOpen(tx, input.tenantId, row.id),
-    });
+    const one = await sandboxAgentOf(tx, input, row);
+    if (one) agents.push(one.agent);
   }
   return {
     agents,
@@ -264,10 +384,11 @@ export async function portalSandbox(
       tenantId: input.tenantId,
       sees: input.sees,
       side: "portal",
-      ...(input.platform ? { platform: input.platform } : {}),
+      platform: input.platform,
     }),
     use: await sandboxUse(tx, input.tenantId),
     canTry: input.canSign,
+    canPublish: input.admin,
   };
 }
 
@@ -296,7 +417,7 @@ async function sandboxOpen(tx: Tx, tenantId: string, agentId: string) {
 export async function startPortalSandboxRun(
   tx: Tx,
   input: PortalPerson & { body: SandboxStartBody; ctx: RegistryContext },
-): Promise<RunRequest> {
+): Promise<RunRequest & { testPeople?: TestPeople }> {
   if (!input.canSign) {
     throw new HttpError(
       403,
@@ -373,11 +494,40 @@ export async function startPortalSandboxRun(
   } catch (error) {
     throw new HttpError(409, "cannot_try", error instanceof Error ? error.message : String(error));
   }
-  const marked = markSandbox(request, {
+  const marked: RunRequest & { testPeople?: TestPeople } = markSandbox(request, {
     by: input.userId,
     side: "portal",
     title: title.slice(0, 300),
   });
+  // Owner, 2026-12-04: the run's test people, as Try it picks them (AS8): its emails, texts and
+  // calls go to them only, anyone else is held.
+  // DECISION: from the portal, the client's own people and one-off testers of theirs only; someone
+  // outside the business is the operator's to add (invariant 8: "an external person only with the
+  // operator's explicit tick"), so a `confirmExternal` here is ignored and such a pick refused.
+  if (body.testPeople?.length) {
+    const picks = body.testPeople.map((p) =>
+      "personId" in p ? { personId: p.personId } : { ...p, confirmExternal: undefined },
+    );
+    let people: TestPerson[];
+    try {
+      people = await pickTestPeople(
+        { tx, session: { user: { id: input.userId } } } as never,
+        input.tenantId,
+        picks,
+      );
+    } catch (error) {
+      if (error instanceof HttpError && error.code === "external_test_person") {
+        throw new HttpError(
+          422,
+          "external_test_person",
+          "Test people are your own team here. To test with someone outside your business, ask your lead.",
+          error.details,
+        );
+      }
+      throw error;
+    }
+    marked.testPeople = { by: input.userId, email: null, phone: null, standIn: false, people };
+  }
   await createRunRow(tx, marked);
   return marked;
 }
@@ -457,6 +607,8 @@ export async function sandboxRuns(
     sees: readonly string[] | null;
     side: SandboxSide;
     platform?: Pick<Platform, "tools">;
+    /** Only this agent's runs. */
+    agentId?: string;
   },
 ): Promise<SandboxRunSummary[]> {
   if (input.sees !== null && input.sees.length === 0) return [];
@@ -471,6 +623,7 @@ export async function sandboxRuns(
         IS_SANDBOX,
         eq(agent.testCopy, false),
         ...(input.sees === null ? [] : [inArray(run.agentId, [...input.sees])]),
+        ...(input.agentId ? [eq(run.agentId, input.agentId)] : []),
       ),
     )
     .orderBy(desc(run.createdAt), desc(run.id))

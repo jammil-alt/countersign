@@ -61,6 +61,53 @@ export interface FakeGscRow {
   position: number;
 }
 
+/** What a Search Analytics query asks for (the parts the connector sends). */
+export interface AnalyticsRequest {
+  startDate: string;
+  endDate: string;
+  dimensions: string[];
+  dataState?: string;
+  rowLimit?: number;
+  startRow?: number;
+}
+
+/**
+ * The rows Search Analytics answers for a query: the figures grouped by the dimensions asked,
+ * most clicks first, final days only when asked, cut to `rowLimit` from `startRow`. Shared with
+ * the seed driver's simulated Search Console (./seed.ts).
+ */
+export function searchAnalytics(
+  rows: readonly FakeGscRow[],
+  body: AnalyticsRequest,
+  finalThrough: string,
+) {
+  const startRow = body.startRow ?? 0;
+  const until = body.dataState === "final" ? finalThrough : "9999-12-31";
+  const groups = new Map<string, { keys: string[]; i: number; c: number; w: number }>();
+  for (const r of rows) {
+    if (r.day < body.startDate || r.day > body.endDate || r.day > until) continue;
+    const keys = body.dimensions.map((d) =>
+      d === "date" ? r.day : d === "query" ? r.query : d === "page" ? r.url : "",
+    );
+    const k = keys.join("\u0000");
+    const g = groups.get(k) ?? { keys, i: 0, c: 0, w: 0 };
+    g.i += r.impressions;
+    g.c += r.clicks;
+    g.w += r.position * r.impressions;
+    groups.set(k, g);
+  }
+  const all = [...groups.values()]
+    .sort((a, b) => b.c - a.c || b.i - a.i || (a.keys.join() < b.keys.join() ? -1 : 1))
+    .map((g) => ({
+      keys: g.keys,
+      clicks: g.c,
+      impressions: g.i,
+      ctr: g.i > 0 ? g.c / g.i : 0,
+      position: g.i > 0 ? g.w / g.i : 0,
+    }));
+  return all.slice(startRow, startRow + (body.rowLimit ?? 1000));
+}
+
 export interface FakeSearchConsole {
   fetch: FetchLike;
   /** The service account's key JSON, as Google Cloud downloads it. */
@@ -226,46 +273,15 @@ export async function fakeSearchConsole(
         error: { code: 403, message: "User does not have sufficient permission for site." },
       });
     }
-    const body = JSON.parse(init?.body ?? "{}") as {
-      startDate: string;
-      endDate: string;
-      dimensions: string[];
-      dataState?: string;
-      rowLimit?: number;
-      startRow?: number;
-    };
-    const startRow = body.startRow ?? 0;
+    const body = JSON.parse(init?.body ?? "{}") as AnalyticsRequest;
     fake.queries.push({
       property,
       dimensions: body.dimensions,
       from: body.startDate,
       to: body.endDate,
-      startRow,
+      startRow: body.startRow ?? 0,
     });
-    const until = body.dataState === "final" ? fake.finalThrough : "9999-12-31";
-    const groups = new Map<string, { keys: string[]; i: number; c: number; w: number }>();
-    for (const r of fake.rows) {
-      if (r.day < body.startDate || r.day > body.endDate || r.day > until) continue;
-      const keys = body.dimensions.map((d) =>
-        d === "date" ? r.day : d === "query" ? r.query : d === "page" ? r.url : "",
-      );
-      const k = keys.join("\u0000");
-      const g = groups.get(k) ?? { keys, i: 0, c: 0, w: 0 };
-      g.i += r.impressions;
-      g.c += r.clicks;
-      g.w += r.position * r.impressions;
-      groups.set(k, g);
-    }
-    const all = [...groups.values()]
-      .sort((a, b) => b.c - a.c || b.i - a.i || (a.keys.join() < b.keys.join() ? -1 : 1))
-      .map((g) => ({
-        keys: g.keys,
-        clicks: g.c,
-        impressions: g.i,
-        ctr: g.i > 0 ? g.c / g.i : 0,
-        position: g.i > 0 ? g.w / g.i : 0,
-      }));
-    const page = all.slice(startRow, startRow + (body.rowLimit ?? 1000));
+    const page = searchAnalytics(fake.rows, body, fake.finalThrough);
     // Google leaves `rows` out when there are none.
     return respond(200, page.length ? { rows: page, responseAggregationType: "byPage" } : {});
   }

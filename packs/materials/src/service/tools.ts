@@ -5,12 +5,14 @@
 // Reads only; writes nothing.
 
 import { findVendor } from "@countersign/connectors";
+import { dec } from "@countersign/core";
 import { withTenant } from "@countersign/db";
 import { z } from "zod";
 import { agreedPrices, vendorContracts } from "../contracts/store";
 import { contractOn } from "../pricing/contract";
 import { defineTool, type PackTool } from "../tools";
 import { checkServiceInvoice, type ServiceCheck } from "./audit";
+import { dollars } from "./billing";
 import { earlierWorkOrders, reviewedBefore } from "./history";
 import { ServiceCheckOut, ServiceInvoiceReading } from "./reading";
 
@@ -89,6 +91,44 @@ export function vendorNotes(r: ServiceCheck): { subject: string; body: string } 
   return { subject: subject.slice(0, 200), body: body.slice(0, 20_000) };
 }
 
+/**
+ * Owner, 2026-12-03: the summary for whoever emailed the invoice in: the invoice total, each issue
+ * with its amount, and the amount approved, ending that the invoice went on to billing. Plain text
+ * (agents never send HTML), laid out to read in any mail app.
+ */
+export function submitterNotes(r: ServiceCheck): { subject: string; body: string } {
+  const cur = r.invoice.currency;
+  const money = (v: string) => (cur === "USD" ? dollars(dec(v)) : `${cur} ${dec(v).toFixed(2)}`);
+  const issues = [...r.findings, ...r.tickets.flatMap((k) => k.findings)].filter(
+    (f) => f.severity === "warning",
+  );
+  const subject = `Invoice ${r.invoice.invoiceNumber} reviewed: ${money(r.invoice.allowed)} approved of ${money(r.invoice.billed)}`;
+  const body = [
+    `Invoice ${r.invoice.invoiceNumber} from ${r.invoice.vendorName}`,
+    `Invoice date: ${r.invoice.invoiceDate}. Work orders: ${r.counts.tickets}.`,
+    "",
+    `Invoice total:    ${money(r.invoice.billed)}`,
+    `Not approved:     ${money(r.invoice.overbilled)}`,
+    `Approved amount:  ${money(r.invoice.allowed)}`,
+    ...(dec(r.invoice.held).greaterThan(0)
+      ? [`  of which ${money(r.invoice.held)} is held until a PO number is given`]
+      : []),
+    "",
+    ...(issues.length === 0
+      ? ["Issues found: none."]
+      : [
+          `Issues found (${issues.length}):`,
+          ...issues.map(
+            (f, i) =>
+              `${i + 1}. ${f.title}${dec(f.dollars).greaterThan(0) ? ` (${money(f.dollars)})` : ""}`,
+          ),
+        ]),
+    "",
+    "The invoice has been sent to the Billing agent with the correct amounts.",
+  ].join("\n");
+  return { subject: subject.slice(0, 200), body: body.slice(0, 9_000) };
+}
+
 /** Checks a service invoice's work orders against the vendor's contract. */
 export const serviceInvoiceCheck = defineTool({
   id: "materials.service-invoice.check",
@@ -114,6 +154,9 @@ export const serviceInvoiceCheck = defineTool({
     /** What to send back to the vendor: the portions and each issue to correct. */
     vendorSubject: z.string(),
     vendorBody: z.string(),
+    /** The summary for whoever emailed the invoice: total, issues, approved amount. */
+    submitterSubject: z.string(),
+    submitterBody: z.string(),
     /** When this vendor's invoice of the same number was checked before (sent again); else null. */
     reviewedBefore: z.object({ at: z.string(), runId: z.string().nullable() }).nullable(),
     sources: z.array(z.string()),
@@ -172,6 +215,9 @@ export const serviceInvoiceCheck = defineTool({
         held: check.invoice.held,
         ...(({ subject, body }) => ({ vendorSubject: subject, vendorBody: body }))(
           vendorNotes(check),
+        ),
+        ...(({ subject, body }) => ({ submitterSubject: subject, submitterBody: body }))(
+          submitterNotes(check),
         ),
         sources: [
           ...new Set([

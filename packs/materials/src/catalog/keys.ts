@@ -28,6 +28,35 @@ export function parseNormalized(normalized: string, category?: Category): Parsed
   return withCompleteness(normalized, cat, attributes, "rules");
 }
 
+/**
+ * Parses a line that came with the vendor's own SKU. A code in the words that is that SKU, on a
+ * hardware line naming no maker, is the vendor's code for the item, not a maker's model: the
+ * words are read without it when they still say what the item is.
+ */
+// DECISION (staging, 2026-12-04, invoice BCS-3107): "Pull BCSPL96 96mm brushed nickel" read as an
+// exact pull with model BCSPL96, so it missed the commodity pull it is. A line that names a maker
+// (Blum 563H5330B) keeps its model.
+export function parseWithVendorSku(
+  normalized: string,
+  vendorSku: string | null | undefined,
+): ParsedLine {
+  const parsed = parseNormalized(normalized);
+  const bare = (vendorSku ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (
+    bare.length === 0 ||
+    parsed.category !== "hardware" ||
+    parsed.attributes.brand ||
+    parsed.attributes.model !== bare.toLowerCase()
+  ) {
+    return parsed;
+  }
+  const words = normalized
+    .split(" ")
+    .filter((t) => t.length > 0 && t.replace(/[^A-Z0-9]/g, "") !== bare);
+  const without = parseNormalized(words.join(" "), "hardware");
+  return without.complete ? without : parsed;
+}
+
 /** Normalizes and parses a vendor's description. */
 export function parseLine(raw: string, options: NormalizeOptions = {}): ParsedLine {
   return parseNormalized(normalize(raw, options));

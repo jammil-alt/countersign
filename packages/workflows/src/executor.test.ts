@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { FOR_EACH_MAX_ITEMS, jsonBytes, pool, STEP_OUTPUT_MAX_BYTES } from "./executor";
+import {
+  FOR_EACH_MAX_ITEMS,
+  FOR_EACH_STEP_BUDGET,
+  jsonBytes,
+  pool,
+  STEP_OUTPUT_MAX_BYTES,
+} from "./executor";
 import { FakeStepRunner } from "./fake-runner";
 import { executeProcess, Harness, RUN, SKILL, WRITE_TOOL, wf } from "./fakes.test-helper";
 import { inboxEventType } from "./runner";
@@ -1000,6 +1006,21 @@ describe("for_each", () => {
     });
     expect(h.agentCalls).toHaveLength(0);
     expect(h.row("each")).toMatchObject({ status: "failed", input: { count: lines.length } });
+  });
+
+  it("fails at its start when its items times its steps are over the step budget", async () => {
+    const h = new Harness();
+    const many = {
+      ...each,
+      steps: Array.from({ length: 19 }, (_, i) => ({ ...each.steps[0], id: `line${i}` })),
+    };
+    const lines = Array.from({ length: FOR_EACH_STEP_BUDGET / 20 + 1 }, (_, i) => i);
+    const result = await executeProcess(new FakeStepRunner(), h.context(), wf([many]), { lines });
+    expect(result).toMatchObject({
+      status: "failed",
+      reason: `Each line: ${lines.length} items of 20 steps, over the ${FOR_EACH_STEP_BUDGET} steps one for each may run`,
+    });
+    expect(h.agentCalls).toHaveLength(0);
   });
 
   it("takes a list at the cap, and a run already past its start goes on (in flight)", async () => {

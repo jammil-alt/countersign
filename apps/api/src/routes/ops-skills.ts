@@ -33,6 +33,7 @@ import {
 import { agent, agentVersion, skill, skillVersion, tenant } from "@countersign/db";
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { Hono } from "hono";
+import { flowLockedAway, flowLockOn } from "../flow-lock";
 import {
   type AppEnv,
   ensureClient,
@@ -52,6 +53,19 @@ type SkillVersionRow = typeof skillVersion.$inferSelect;
 
 /** The skills that run only as a step of their own (Reach out, Converse, Request info). */
 const STEP_ONLY: ReadonlySet<string> = new Set(STEP_ONLY_SKILLS);
+
+/**
+ * docs/environments-plan.md §2: in production a client's own skill changes, but a shared skill and
+ * a Loop are staging's (the shared skill editor and the Loop designer are off there).
+ */
+function refuseSharedOrLoop(
+  env: Parameters<typeof flowLockOn>[0],
+  tenantId: string | null,
+  definition: unknown,
+): void {
+  if (!flowLockOn(env)) return;
+  if (tenantId === null || isLoopSkill(definition)) throw flowLockedAway();
+}
 
 export function skillVersionView(v: SkillVersionRow) {
   return {
@@ -409,6 +423,7 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsCreateSkill, async (ctx) => {
     const { tx, body, session, services } = ctx;
     if (body.clientId) ensureClient(ctx, body.clientId);
+    refuseSharedOrLoop(services.env, body.clientId ?? null, body.definition);
     const created = await createSkill(tx, {
       tenantId: body.clientId ?? null,
       definition: body.definition,
@@ -449,6 +464,7 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
       tenantId = body.clientId ?? row.tenantId;
     }
     if (tenantId) ensureClient(ctx, tenantId);
+    refuseSharedOrLoop(services.env, tenantId, source);
     if (source.handler !== undefined || (source.mode === "tool" && !source.rules?.length)) {
       throw new AgentsError(
         "invalid_definition",
@@ -489,6 +505,7 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
 
   mount(app, routes.opsSaveSkillVersion, async (ctx) => {
     const row = await skillInScope(ctx, ctx.params.id);
+    refuseSharedOrLoop(ctx.services.env, row.tenantId, ctx.body.definition);
     const v = await createSkillVersion(ctx.tx, {
       skillId: row.id,
       definition: ctx.body.definition,
@@ -509,6 +526,7 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
       .select({ definition: skillVersion.definition })
       .from(skillVersion)
       .where(and(eq(skillVersion.id, ctx.params.vid), eq(skillVersion.skillId, row.id)));
+    refuseSharedOrLoop(ctx.services.env, row.tenantId, target?.definition);
     if (target && isLoopSkill(target.definition)) {
       await assertLoopTestsPass(ctx.tx, row, ctx.params.vid);
     } else {
@@ -526,6 +544,7 @@ export function opsSkillRoutes(app: Hono<AppEnv>): void {
       .select({ definition: skillVersion.definition })
       .from(skillVersion)
       .where(and(eq(skillVersion.id, ctx.body.versionId), eq(skillVersion.skillId, row.id)));
+    refuseSharedOrLoop(ctx.services.env, row.tenantId, older?.definition);
     if (older && isLoopSkill(older.definition)) {
       throw new HttpError(
         422,

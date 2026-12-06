@@ -123,6 +123,9 @@ function emailServices() {
     async plainReplyTag() {
       return null;
     },
+    async senderOf() {
+      return null;
+    },
     async checkSend({ to }) {
       return to === "maria@proveedor.example"
         ? { ok: true, contact: { id: "c1", name: "María Núñez" } }

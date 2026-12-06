@@ -150,6 +150,7 @@ describe.skipIf(!online)("migrations on an empty database", () => {
         "purchase_request_line",
         "quote_line",
         "quote_request",
+        "receipt",
         // M43 (0037): the Marketing pack's measured sites and what their visitors did.
         "site",
         "site_bot_daily",

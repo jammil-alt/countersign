@@ -401,6 +401,19 @@ describe.skipIf(!h)("compliance", () => {
       expect(
         (await call(OPERATOR, "GET", `/api/ops/clients/${B.tenantId}/compliance`)).status,
       ).toBe(200);
+      // It leaves the clients list and its pickers, and is listed only as retired.
+      const listed = (await call(OPERATOR, "GET", "/api/ops/clients?view=names")).json as {
+        clients: { id: string; retiredAt?: string }[];
+      };
+      expect(listed.clients.map((c) => c.id)).not.toContain(B.tenantId);
+      expect(listed.clients.map((c) => c.id)).toContain(A.tenantId);
+      const full = (await call(OPERATOR, "GET", "/api/ops/clients")).json as typeof listed;
+      expect(full.clients.map((c) => c.id)).not.toContain(B.tenantId);
+      const retired = (await call(OPERATOR, "GET", "/api/ops/clients?view=names&retired=only"))
+        .json as typeof listed;
+      expect(retired.clients).toEqual([
+        expect.objectContaining({ id: B.tenantId, retiredAt: expect.any(String) }),
+      ]);
       expect(
         (
           await call(OPERATOR, "POST", `/api/ops/clients/${B.tenantId}/retire`, {

@@ -14,6 +14,7 @@ import { OwnerThread } from "../oversight/thread";
 import { OwnerArea } from "../owners/areas";
 import { STEP_KINDS } from "../process/schema";
 import { THINKING_STATES } from "../process/thinking";
+import { MayReach, TEST_PEOPLE_MAX, TestPersonPick } from "../reach/made-up";
 import { ROLES, Role } from "../roles";
 import { JsonSchema, Slug } from "../schemas/common";
 import { ConnectorAuth } from "../schemas/connector";
@@ -133,6 +134,8 @@ import {
 import { sampleCompanyRoutes } from "./sample-company";
 import { sandboxRoutes } from "./sandbox";
 import { secondFactorRoutes } from "./second-factor";
+// docs/test-data-plan.md: test data on staging
+import { seedingRoutes } from "./seeding";
 // The skill model (owner, 2026-11-10)
 import {
   SkillKindSchema,
@@ -214,6 +217,11 @@ export const SessionResponse = SessionBase.extend({
    * client's day from its first draw; null or absent with no active client.
    */
   timezone: z.string().nullable().optional(),
+  /**
+   * docs/environments-plan.md §2: true where AGENT_FLOW_LOCK is on (production): the workflow chart
+   * is read-only and the Builder, builds, Loops and shared skills are off. Absent: off.
+   */
+  flowLock: z.boolean().optional(),
 });
 export type SessionResponse = z.infer<typeof SessionResponse>;
 
@@ -314,6 +322,8 @@ export const ClientSummary = z.object({
   sandbox: z.boolean().optional(),
   /** §1.73: one of our own (`tenant.settings.internal`, Mezonas): the Marketing entry opens it. */
   internal: z.boolean().optional(),
+  /** When the client was retired; set only on the retired list (`?retired=only`). */
+  retiredAt: Timestamp.optional(),
 });
 
 export const AgentSummary = z.object({
@@ -444,6 +454,12 @@ export const OpsRun = z.object({
   errorStep: z.string().nullable().optional(),
   /** What the run is about, for its title: see RunSubject. */
   subject: RunSubject.optional(),
+  /**
+   * Who the message that started the run came from (the contact's name), for a run started by a
+   * message or handed on from one; null when no person is known. Absent where a route doesn't
+   * read it (staging feedback, 2026-12-04: runs titled by their trigger).
+   */
+  from: z.string().nullable().optional(),
   /**
    * How long the run has waited on people in all, in ms: its inbox items' spans joined (an open
    * one counts to now). "Took" is start to finish less this. Absent where a route doesn't read it.
@@ -939,7 +955,11 @@ export const SandboxUploadJsonBody = z.strictObject({
           .string()
           .min(1)
           .max(Math.ceil((8 * 1024 * 1024 * 4) / 3) + 4)
-          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only"),
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/, "base64 only")
+          // Sentry MEZONAS-API-15: the characters alone let through a length atob refuses (a 500).
+          .refine((b) => (b.endsWith("=") ? b.length % 4 === 0 : b.length % 4 !== 1), {
+            message: "base64 cut short: its length does not fit",
+          }),
       }),
     )
     .min(1)
@@ -1049,6 +1069,54 @@ export const ResolutionSchema = z.union([
   z.strictObject({ path: z.string().max(2000), choice: z.enum(["ours", "theirs", "base"]) }),
   z.strictObject({ path: z.string().max(2000), choice: z.literal("value"), value: z.unknown() }),
 ]);
+
+/** One refusal of an import (core's `CopyRefusal`, plus the import's own codes). */
+export const CopyRefusalSchema = z.object({
+  code: z.string(),
+  agent: z.string().optional(),
+  workflow: z.string().optional(),
+  at: z.string().optional(),
+  subject: z.string().optional(),
+  message: z.string(),
+});
+
+/** An approval the import set back (core's `ApprovalReset`). */
+export const ApprovalResetSchema = z.object({
+  workflow: z.string().optional(),
+  at: z.string().optional(),
+  what: z.string(),
+  from: z.unknown(),
+  to: z.unknown(),
+  reason: z.string(),
+});
+
+/** Where one agent of an import landed (environments plan §6). */
+export const AgentImportLanding = z.object({
+  /** The agent's slug (the file's and here). */
+  slug: z.string(),
+  name: z.string(),
+  kind: z.enum(["template", "client"]),
+  /** merged: a draft on the agent it came from here; new: a new agent; unchanged: no draft. */
+  landed: z.enum(["merged", "new", "unchanged"]),
+  /** The agent here; null for a new one while the import is refused or has conflicts. */
+  agentId: z.string().nullable(),
+  /** The draft made; null when unchanged or not saved. */
+  version: VersionSummary.nullable(),
+  /** The live version here it was merged onto (merged only). */
+  liveVersionId: z.string().nullable(),
+  conflicts: z.array(MergeConflictSchema),
+  approvals: z.array(ApprovalResetSchema),
+  /** What the draft loosens against the live version, in words, for the merge view. */
+  widenings: z.array(z.string()),
+  /** A name for each step and workflow the conflicts and approvals name (as the merge view's). */
+  labels: z.record(z.string(), z.string()),
+});
+
+export const AgentImportResult = z.object({
+  clientId: z.string().nullable(),
+  agents: z.array(AgentImportLanding),
+});
+export type AgentImportResult = z.infer<typeof AgentImportResult>;
 
 /**
  * A three-way merge's inputs and its unresolved result, for the merge view (ARCHITECTURE §10.5).
@@ -1430,7 +1498,11 @@ export const opsRoutes = {
     roles: OPS,
     summary: "The clients this operator serves",
     // §1.84: `names` leaves out Needs us and runs waiting (the costly counts), for pickers.
-    query: z.object({ view: z.enum(["full", "names"]).optional() }),
+    // Retired clients are left out; `retired=only` lists just them (the Clients page's Retired section).
+    query: z.object({
+      view: z.enum(["full", "names"]).optional(),
+      retired: z.enum(["only"]).optional(),
+    }),
     response: z.object({ clients: z.array(ClientSummary) }),
   }),
   opsCreateClient: defineRoute({
@@ -1798,6 +1870,30 @@ export const opsRoutes = {
       }),
     response: z.object({ agent: AgentSummary, version: VersionSummary }),
   }),
+  // Environments (docs/environments-plan.md §6): the send-up file for an agent and its handoff
+  // group. The answer is `AgentCopyFile`; it stays loose here because parsing it would add the
+  // schema's defaults to bundles whose hashes were taken as stored.
+  opsAgentExport: defineRoute({
+    method: "GET",
+    path: "/api/ops/agents/:id/export",
+    auth: "session",
+    roles: OPS,
+    summary: "The send-up file for an agent and its handoff group (staging to production)",
+    params: IdParams,
+    query: z.object({
+      /** A version of the chosen agent to send, instead of its live one. */
+      version: ApiId.optional(),
+      /** Agent ids (comma-separated) of the group to send; the rest are left out of the file. */
+      only: z.string().max(2000).optional(),
+      /** 1: every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.enum(["1"]).optional(),
+      /** 1: answer with the whole file (the web's download button) instead of a link to it. */
+      inline: z.enum(["1"]).optional(),
+      /** file: the link and summary as usual, and the whole file in the answer's `file` (the MCP tool). */
+      with: z.enum(["file"]).optional(),
+    }),
+    response: z.record(z.string(), z.unknown()),
+  }),
   opsAgent: defineRoute({
     method: "GET",
     path: "/api/ops/agents/:id",
@@ -1916,6 +2012,133 @@ export const opsRoutes = {
     params: IdParams,
     body: z.strictObject({ versionId: ApiId }),
     response: z.object({ version: VersionSummary }),
+  }),
+  // Environments (docs/environments-plan.md §6): a send-up file brought from the other
+  // environment, landed as drafts. Refusals (422 `import_refused`, `details.refusals`) and merge
+  // conflicts (409 `import_conflicts`, `details.agents`) change nothing.
+  opsAgentImport: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/import",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Import a send-up file (agents with their skills) as drafts: merged into the agents they came from here, or new",
+    body: z.strictObject({
+      /** The file as the export gave it (core's `AgentCopyFile`): uploaded from the web. */
+      file: z.unknown().optional(),
+      /**
+       * Or where to fetch it: the export's signed download link on the other Mezonas environment
+       * (or this one's), so the file never passes through a model (the MCP tool).
+       */
+      url: z.url().max(4000).optional(),
+      /** The client new client agents land in; agents with a counterpart here land on it. */
+      clientId: ApiId.optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier try sent back. */
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
+  }),
+  // Environments (docs/environments-plan.md §5): a production export pulled down into the client's
+  // stand-in on staging, published there. Refusals are 422 `import_refused`; edits in the stand-in
+  // since its last pull are 409 `unsent_changes` (`details.agents`), and `force` goes ahead.
+  opsAgentPull: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/pull",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Pull a production export into that client's stand-in client on staging (made on the first pull), published there",
+    body: z.strictObject({
+      /** The export's download link (production's `agent_export` answer). */
+      url: z.url().max(4000).optional(),
+      /** Or the file itself, as the export gave it (exactly one of `url` and `file`). */
+      file: z.unknown().optional(),
+      /**
+       * Or a production agent's id, fetched over the production link where it is set up
+       * (docs/environment-link-plan.md). Exactly one of `url`, `file` and `productionAgentId`.
+       */
+      productionAgentId: ApiId.optional(),
+      /** Replace the stand-in's copies although they have changes made since the last pull. */
+      force: z.boolean().optional(),
+    }),
+    response: z.object({
+      client: z.object({ id: ApiId, name: z.string(), created: z.boolean() }),
+      agents: z.array(
+        z.object({
+          slug: z.string(),
+          name: z.string(),
+          agentId: ApiId,
+          versionId: ApiId.nullable(),
+          version: z.number().int().nullable(),
+          landed: z.enum(["new", "replaced", "unchanged"]),
+          stage: z.string().nullable(),
+          published: z.boolean(),
+          /** Why it stayed a draft. */
+          notPublished: z.string().nullable(),
+        }),
+      ),
+      /** Connectors the agents use that the stand-in has no connection of: add one there. */
+      missingConnections: z.array(z.string()),
+      /** The personas made for the agents' people roles. */
+      personas: z.array(z.object({ role: z.string(), contactId: ApiId, name: z.string() })),
+      swaps: z.object({
+        schedulesOff: z.number().int(),
+        emailIntake: z.number().int(),
+        approver: z.number().int(),
+        browserScripts: z.number().int(),
+      }),
+      testCases: z.number().int(),
+      /** Browser scripts the stand-in has no browser login for. */
+      skippedBrowserScripts: z.array(z.string()),
+      /** What to do next, in words (connect a kind, then pull again). */
+      notes: z.array(z.string()),
+    }),
+  }),
+  // The production link (docs/environment-link-plan.md): staging reaches production's `EnvLink`
+  // entrypoint through its PRODUCTION service binding, as the signed-in operator. Off (409
+  // `link_off`) where the binding or ENV_LINK_KEY is missing, and on production itself.
+  opsProductionClients: defineRoute({
+    method: "GET",
+    path: "/api/ops/production/clients",
+    auth: "session",
+    roles: OPS,
+    summary: "The production clients this operator serves there, over the production link",
+    response: z.object({ clients: z.array(z.object({ id: ApiId, name: z.string() })) }),
+  }),
+  opsAgentSend: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/:id/send",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Send a client agent and its handoff group to a production client over the production link, landed there as drafts as Bring in lands them",
+    params: IdParams,
+    body: z.strictObject({
+      /** The production client the agents land in. */
+      clientId: ApiId,
+      /** Every agent of the group at its newest version, a draft ahead of live included. */
+      drafts: z.boolean().optional(),
+      /** The merge view's choices, by agent slug, for conflicts an earlier send answered. */
+      // DECISION: the send takes the import's choices too, so conflicts are settled in the same
+      // sheet rather than by falling back to the file.
+      resolutions: z.record(z.string(), z.array(ResolutionSchema).max(500)).optional(),
+    }),
+    response: AgentImportResult,
+  }),
+  opsAgentImportPublish: defineRoute({
+    method: "POST",
+    path: "/api/ops/agents/import/publish",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Publish the drafts one import made, together in one transaction, each agent as its own new version",
+    body: z.strictObject({
+      versions: z
+        .array(z.strictObject({ agentId: ApiId, versionId: ApiId }))
+        .min(1)
+        .max(50),
+    }),
+    response: z.object({ versions: z.array(VersionSummary) }),
   }),
   opsOperation: defineRoute({
     method: "PATCH",
@@ -2161,9 +2384,21 @@ export const opsRoutes = {
        * (default): messages are composed and not sent, and approvals read as given.
        */
       people: z.enum(["ask_me", "skip"]).optional(),
+      /**
+       * Owner, 2026-12-04: the run's test people, in any client: people from the client's list or
+       * one-off testers for this run. Its emails, texts and calls go out only to them; anyone else
+       * is held. An external person needs their own `confirmExternal: true` (422 without it).
+       */
+      testPeople: z.array(TestPersonPick).max(TEST_PEOPLE_MAX).optional(),
     }),
     // For a template, the run belongs to its test copy: agentId and versionId name that copy.
-    response: z.object({ runId: z.string(), agentId: z.string(), versionId: z.string() }),
+    response: z.object({
+      runId: z.string(),
+      agentId: z.string(),
+      versionId: z.string(),
+      /** Owner, 2026-12-04: who the run may reach (absent: nobody, it sends nothing). */
+      mayReach: MayReach.optional(),
+    }),
   }),
   opsClientEvents: defineRoute({
     method: "GET",
@@ -2371,6 +2606,8 @@ export const opsRoutes = {
       handedOffFrom: RunHandoffView.optional(),
       // Owner, 2026-11-28: the area owner the run was watched by (the "Agent run" tab).
       owner: RunOwnerView.nullable().optional(),
+      /** Owner, 2026-12-04: a test run's test people, who it may reach; absent: it sends nothing. */
+      mayReach: MayReach.optional(),
     }),
   }),
   // Speed run 6.2: what a run page polls; it reloads the full view (`opsRun`) only on a change.
@@ -2802,8 +3039,8 @@ export const portalRoutes = {
     auth: "session",
     roles: CLIENT,
     summary:
-      "Upload files (multipart, field `files`): PDFs and images become documents, a CSV of purchases becomes transactions; `for=chat` keeps PDFs and images quiet for a message (§1.110)",
-    query: z.object({ for: z.enum(["chat"]).optional() }),
+      "Upload files (multipart, field `files`): PDFs and images become documents, a CSV of purchases becomes transactions; `for=chat` keeps PDFs and images quiet for a message (§1.110), `for=try` for a test in the sandbox",
+    query: z.object({ for: z.enum(["chat", "try"]).optional() }),
     response: z.object({ results: z.array(UploadResult) }),
   }),
   portalDocuments: defineRoute({
@@ -2980,6 +3217,8 @@ export const routes = {
   ...sandboxRoutes,
   // Owner, 2026-11-27: the Sandbox's sample company
   ...sampleCompanyRoutes,
+  // docs/test-data-plan.md: test data on staging
+  ...seedingRoutes,
   // v0.12 W1-B: notifications, the Table and the Weekly Table
   ...notifyRoutes,
   // §1.116: the phone app

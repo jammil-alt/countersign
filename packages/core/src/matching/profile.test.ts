@@ -113,7 +113,12 @@ const run = (
 describe("the Match engine", () => {
   it("takes one record on a key, in the step's order, at 100", async () => {
     const r = await run([{ taxId: "22-222", name: "Acme Supply" }], { keys: ["tax_id", "name"] });
-    expect(r.output.items[0]).toMatchObject({ matched: "v2", how: "exact", confidence: 100 });
+    expect(r.output.items[0]).toMatchObject({
+      matched: "v2",
+      matchedName: "Acme Lumber",
+      how: "exact",
+      confidence: 100,
+    });
     expect(r.notes[0]?.rule).toBe("key:tax_id");
     const byName = await run([{ taxId: "22-222", name: "Acme Supply" }], { keys: ["name"] });
     // The name finds Acme Supply, but its tax id differs: never the same.
@@ -193,6 +198,29 @@ describe("the Match engine", () => {
       answer("v1", 0.8),
     );
     expect(person.output.items[0]).toMatchObject({ unsure: true });
+  });
+
+  it("asks a person when the model is unsure it's none and nothing would be added", async () => {
+    const band = { secondOpinion: { from: 70, by: "ai_then_person" } };
+    const unsure = await run([{ name: "Acme Supplies" }], band, answer(null, 0.6));
+    expect(unsure.output.items[0]).toMatchObject({ matched: null, unsure: true, isNew: false });
+    expect(unsure.output.items[0]?.candidates[0]?.record).toBe("v1");
+    expect(unsure.notes[0]?.rule).toBe("model_none_unsure");
+    // Sure it's none, a step that adds new items, or no person in the second opinion: none.
+    const sure = await run([{ name: "Acme Supplies" }], band, answer(null, 0.95));
+    expect(sure.output.items[0]).toMatchObject({ unsure: false, candidates: [] });
+    const adds = await run(
+      [{ name: "Acme Supplies" }],
+      { ...band, noMatch: "new" },
+      answer(null, 0.6),
+    );
+    expect(adds.output.items[0]).toMatchObject({ isNew: true, unsure: false });
+    const aiOnly = await run(
+      [{ name: "Acme Supplies" }],
+      { secondOpinion: { from: 70, by: "ai" } },
+      answer(null, 0.6),
+    );
+    expect(aiOnly.output.items[0]).toMatchObject({ unsure: false });
   });
 
   it("follows below the floor, the search floor and no match means", async () => {

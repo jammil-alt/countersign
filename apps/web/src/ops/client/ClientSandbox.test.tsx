@@ -39,7 +39,7 @@ const LIST = {
       messages: 2,
     },
   ],
-  use: { runs: 3, maxRuns: 20, sends: 0, maxSends: 20 },
+  use: { runs: 3, sends: 0, maxSends: 20 },
   canSend: false,
 };
 
@@ -102,7 +102,7 @@ describe("the back office's sandbox", () => {
     "lists the runs and today's use, starts a sandbox run, and opens it",
     async () => {
       const { sent } = setup(`/ops/clients/${CLIENT}/sandbox`);
-      expect(await screen.findByTestId("ops-sandbox-use")).toHaveTextContent("3 of 20 runs today");
+      expect(await screen.findByTestId("ops-sandbox-use")).toHaveTextContent("3 runs today");
       expect(screen.getByTestId("ops-sandbox-no-send")).toHaveTextContent(
         "Only the client's own people can send from its tools",
       );

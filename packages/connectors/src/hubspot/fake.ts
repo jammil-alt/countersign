@@ -1,5 +1,6 @@
-// A fake HubSpot for tests (re-exported by @countersign/connectors/testing; never imported by the
-// Worker): the OAuth token, token-info and refresh-token revocation endpoints, and the CRM v3
+// A fake HubSpot for tests (re-exported by @countersign/connectors/testing). Where test data is on
+// (staging, docs/test-data-plan.md) it is also the simulated HubSpot's engine (`simulated: true`,
+// hubspot/seed.ts), so the Worker imports it there; in production nothing builds it. It answers: the OAuth token, token-info and refresh-token revocation endpoints, and the CRM v3
 // objects API (search, get, create, update) for contacts, companies, deals, notes and tasks, in
 // memory. Shaped like HubSpot's answers as far as we know them (NOTES.md). Like HubSpot, it takes
 // no idempotency key, refuses a second contact with the same email, and can lose an answer after
@@ -48,6 +49,27 @@ export interface FakeHubspot {
   rateLimitNext(count: number): void;
   revoked(): string[];
   apiCalls(): FakeHubspot["requests"];
+  /** The state to save, and a way to load one saved before (the simulated vendor's state). */
+  snapshot(): FakeHubspotState;
+  restore(state: FakeHubspotState): void;
+}
+
+/** All the fake's records, as plain JSON. */
+export interface FakeHubspotState {
+  nextId: number;
+  objects: FakeHubspotObject[];
+}
+
+/** The access tokens of a simulated connection start with this. */
+export const SIMULATED_TOKEN_PREFIX = "mzsim.";
+
+export interface FakeHubspotOptions {
+  now?: Date;
+  /**
+   * A simulated HubSpot: no fixture records, and a simulated connection's token is accepted (the
+   * platform signed it; the fake doesn't check it again), its refresh included.
+   */
+  simulated?: boolean;
 }
 
 const TYPES = new Set(["contacts", "companies", "deals", "notes", "tasks"]);
@@ -70,7 +92,7 @@ function respond(status: number, body: unknown): HttpResponseLike {
 const error = (status: number, category: string, message: string) =>
   respond(status, { status: "error", category, message, correlationId: "fake" });
 
-export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
+export function fakeHubspot(opts: FakeHubspotOptions = {}): FakeHubspot {
   let clock = opts.now ?? new Date("2026-11-05T15:00:00.000Z");
   let n = 0;
   let nextId = 9000;
@@ -83,7 +105,7 @@ export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
   let rateLimit = 0;
   let loseAnswer = false;
   const old = "2026-10-01T09:00:00.000Z";
-  const objects: FakeHubspotObject[] = [
+  const fixtures: FakeHubspotObject[] = [
     {
       id: FAKE_HUBSPOT.contact,
       type: "contacts",
@@ -124,6 +146,9 @@ export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
       associations: [],
     },
   ];
+  const objects: FakeHubspotObject[] = opts.simulated ? [] : fixtures;
+  const simulatedToken = (t: string) =>
+    opts.simulated === true && t.startsWith(SIMULATED_TOKEN_PREFIX);
 
   function tokens(withRefresh: string | null) {
     const access = `hs-access-${++n}`;
@@ -202,9 +227,19 @@ export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
 
     if (path === "/oauth/v1/token" && method === "POST") {
       const form = formDecode(init.body ?? "");
+      // A simulated token's refresh: the same token again, valid for a long time.
+      if (form.grant_type === "refresh_token" && simulatedToken(form.refresh_token ?? "")) {
+        return respond(200, {
+          access_token: form.refresh_token,
+          refresh_token: form.refresh_token,
+          expires_in: 1800,
+          token_type: "bearer",
+        });
+      }
       if (
-        form.client_id !== FAKE_HUBSPOT.clientId ||
-        form.client_secret !== FAKE_HUBSPOT.clientSecret
+        !opts.simulated &&
+        (form.client_id !== FAKE_HUBSPOT.clientId ||
+          form.client_secret !== FAKE_HUBSPOT.clientSecret)
       ) {
         return respond(400, { status: "BAD_CLIENT_ID", message: "unknown client" });
       }
@@ -245,7 +280,9 @@ export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
     }
 
     const bearer = (init.headers?.authorization ?? "").slice("Bearer ".length);
-    if (!accessTokens.get(bearer)) return error(401, "EXPIRED_AUTHENTICATION", "expired token");
+    if (!accessTokens.get(bearer) && !simulatedToken(bearer)) {
+      return error(401, "EXPIRED_AUTHENTICATION", "expired token");
+    }
     if (rateLimit > 0) {
       rateLimit -= 1;
       return error(429, "RATE_LIMITS", "You have reached your secondly limit.");
@@ -373,5 +410,11 @@ export function fakeHubspot(opts: { now?: Date } = {}): FakeHubspot {
     },
     revoked: () => [...revoked],
     apiCalls: () => requests.filter((r) => !r.url.includes("/oauth/")),
+    snapshot: () => ({ nextId, objects: JSON.parse(JSON.stringify(objects)) }),
+    restore(state) {
+      const loaded = JSON.parse(JSON.stringify(state)) as FakeHubspotState;
+      nextId = loaded.nextId;
+      objects.splice(0, objects.length, ...loaded.objects);
+    },
   };
 }

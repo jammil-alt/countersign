@@ -164,4 +164,30 @@ describe.skipIf(!h)("an agent's email intake", () => {
     // Nobody the client knows: no contact, and the words stay data for `inbound.get`.
     expect(row?.payload).toMatchObject({ contactId: null, from: "invoices@never-seen.example" });
   });
+
+  it("open: a proven stranger becomes a contact the agent may email, once", async () => {
+    const payloadOf = async (out: unknown) => {
+      const id = (out as { rawRecordId: string }).rawRecordId;
+      const [row] = await withTenant(H.db, H.A.tenantId, (tx) =>
+        tx
+          .select({ payload: rawRecord.payload })
+          .from(rawRecord)
+          .where(and(eq(rawRecord.id, id), eq(rawRecord.tenantId, H.A.tenantId))),
+      );
+      return row?.payload as { contactId: string | null };
+    };
+    const first = await payloadOf(await receive("owen", "ap@first-time.example"));
+    expect(first.contactId).toBeTruthy();
+    const [c] = await withTenant(H.db, H.A.tenantId, (tx) =>
+      tx
+        .select()
+        .from(contact)
+        .where(and(eq(contact.tenantId, H.A.tenantId), eq(contact.id, first.contactId as string))),
+    );
+    expect(c).toMatchObject({ email: "ap@first-time.example", source: "email_intake" });
+    expect(j(c?.consent).email).toMatchObject({ basis: "relationship" });
+    // Again from the same address: the same contact.
+    const again = await payloadOf(await receive("owen", "ap@first-time.example"));
+    expect(again.contactId).toBe(first.contactId);
+  });
 });

@@ -561,6 +561,15 @@ export async function turnOn(ctx: Ctx, id: string, body: TurnOnBody): Promise<Tu
   const { platform } = services;
   const actorId = ctx.session.user.id;
   const s = await subject(ctx, id, body);
+  // Sending up (environments plan §6): an import's drafts go live together, through the group
+  // publish, which checks the handoffs between them and their Loops' test sets (as opsPublish).
+  if (s.version.status === "draft" && s.version.authorType === "import") {
+    throw new HttpError(
+      409,
+      "import_draft",
+      `v${s.version.version} came with an import: publish it with the rest of that import (POST /api/ops/agents/import/publish), then turn it on`,
+    );
+  }
   const before = await itemsOf(ctx, s, [s.version.bundleHash]);
   const holding = before.filter((i) => i.holds);
   if (holding.length > 0) {

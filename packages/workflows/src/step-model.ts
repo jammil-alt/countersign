@@ -313,16 +313,33 @@ function loadDo(
     throw new ProcessLoadError(error instanceof Error ? error.message : String(error));
   }
   const input = step.input;
+  // Owner, 2026-12-05 (Bookkeeper): an action's own values (`rules.values`) reach its tool as a
+  // skill step's settings do (a pack tool's `ctx.settings`, e.g. `book_confidence_auto`).
+  const own =
+    engine.engine === "read" || engine.engine === "write" ? step.rules?.values : undefined;
+  const settings = own && Object.keys(own).length > 0 ? { settings: own } : {};
   switch (engine.engine) {
     case "read": {
-      const out = { ...base, kind: "read", tool: engine.action, input } as processes.Step;
+      const out = {
+        ...base,
+        kind: "read",
+        tool: engine.action,
+        input,
+        ...settings,
+      } as processes.Step;
       if (steps.mergedAction(engine.action)) merged.add(out);
       return out;
     }
     case "write": {
       const action = STEP_MODEL_WRITE_ACTIONS[engine.action];
-      if (action) return { ...base, kind: "write", action, input } as processes.Step;
-      const out = { ...base, kind: "write", tool: engine.action, input } as processes.Step;
+      if (action) return { ...base, kind: "write", action, input, ...settings } as processes.Step;
+      const out = {
+        ...base,
+        kind: "write",
+        tool: engine.action,
+        input,
+        ...settings,
+      } as processes.Step;
       if (steps.mergedAction(engine.action)) merged.add(out);
       return out;
     }

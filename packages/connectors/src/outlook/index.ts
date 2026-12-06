@@ -326,7 +326,11 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
         beforeSchema: OutlookSendBefore,
         async before(input, ctx) {
           const services = emailServices(ctx);
-          const check = await services.checkSend({ to: input.to, now: ctx.now() });
+          const check = await services.checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
@@ -370,7 +374,11 @@ export function createOutlookConnector(options: OutlookOptions = {}): Connector 
               },
             );
           }
-          const check = await services.checkSend({ to: input.to, now: ctx.now() });
+          const check = await services.checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }

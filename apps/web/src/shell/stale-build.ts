@@ -11,8 +11,10 @@ const KEY = "mezonas:reloaded-for-new-build";
 const WINDOW_MS = 30_000;
 
 // What each browser says when a module file can't be fetched: Chrome and Edge, Firefox, Safari.
+// Safari also says this when the old file's address answers with the app's page, as an unknown
+// address does (Sentry MEZONAS-WEB-9, "'text/html' is not a valid JavaScript MIME type.").
 const STALE_BUILD =
-  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i;
+  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|'text\/html' is not a valid JavaScript MIME type/i;
 
 /** Whether an error is a screen's file that couldn't be fetched (an old build after a deploy). */
 export function isStaleBuildError(error: unknown): boolean {

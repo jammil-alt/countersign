@@ -12,6 +12,8 @@ import {
   findNodeStep,
   type GoLive,
   GoLivePayload,
+  type MayReach,
+  mayReachOf,
   type OpsAgentActivity,
   parseCoveredProcessors,
   processingRefusal,
@@ -20,6 +22,7 @@ import {
   type RunWait,
   readPause,
   readStageState,
+  readTestPeople,
   routes,
   stepDocumentIds,
   stepNodeOf,
@@ -45,7 +48,7 @@ import {
 } from "@countersign/db";
 import type { EventRow } from "@countersign/senses";
 import { nextSchedules, type RoutableAgent } from "@countersign/workflows";
-import { and, count, desc, eq, inArray, or, type SQL, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { sloanByDefault, withSloan } from "../account/sloan";
 import { browserConfigEdit, editedSettings, settingsOf } from "../connector-access/service";
@@ -79,7 +82,7 @@ import { daysOf, runsByDay } from "../runs/figures";
 import { handedOffFrom } from "../runs/handoff";
 import { itemSummaries, itemSummaryKey, summariesOf } from "../runs/item-summaries";
 import { opsStatusWhere, reachContext, runWaitedMs, runWaits, waitedMsOf } from "../runs/run-wait";
-import { payloadSources, runSubjects, sourceNames } from "../runs/subject";
+import { payloadSources, runSenders, runSubjects, sourceNames } from "../runs/subject";
 import { stepModelFacts } from "../skill-facts";
 import { checkZohoSetup } from "../zoho/fields";
 import { lastActivityOf, sourceActivity, usedByWith } from "./built-in-sources";
@@ -413,6 +416,7 @@ async function clientSummaries(
   ids: readonly string[],
   services: Pick<Services, "auth" | "env" | "platform">,
   view: "full" | "names" = "full",
+  retired: "exclude" | "only" = "exclude",
 ) {
   if (ids.length === 0) return [];
   // §1.84: `names` (the back office's picker) leaves out the costly counts; its badges come from
@@ -425,7 +429,12 @@ async function clientSummaries(
     tx
       .select()
       .from(tenant)
-      .where(inArray(tenant.id, [...ids]))
+      .where(
+        and(
+          inArray(tenant.id, [...ids]),
+          retired === "only" ? isNotNull(tenant.retiredAt) : isNull(tenant.retiredAt),
+        ),
+      )
       .orderBy(tenant.name),
     tx
       .select({ tenantId: agent.tenantId, n: count() })
@@ -496,6 +505,7 @@ async function clientSummaries(
     sandbox: isSandbox(t.settings as Record<string, unknown>),
     // §1.73: one of our own (Mezonas), for the back office's Marketing entry.
     internal: isInternal(t.settings as Record<string, unknown>),
+    ...(t.retiredAt ? { retiredAt: t.retiredAt.toISOString() } : {}),
   }));
 }
 
@@ -736,7 +746,13 @@ async function connectionInScope(tx: Tx, tenantIds: readonly string[], id: strin
 
 export function opsClientRoutes(app: Hono<AppEnv>): void {
   mount(app, routes.opsClients, async (ctx) => ({
-    clients: await clientSummaries(ctx.tx, ctx.tenantIds, ctx.services, ctx.query.view),
+    clients: await clientSummaries(
+      ctx.tx,
+      ctx.tenantIds,
+      ctx.services,
+      ctx.query.view,
+      ctx.query.retired === "only" ? "only" : "exclude",
+    ),
   }));
 
   mount(app, routes.opsCreateClient, async (ctx) => {
@@ -1123,8 +1139,9 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
     ]);
     const rows = found.slice(0, query.limit);
     const next = found.length > query.limit ? (rows[rows.length - 1]?.id ?? null) : null;
-    const [subjects, views, agents] = await Promise.all([
+    const [subjects, senders, views, agents] = await Promise.all([
       runSubjects(tx, ctx.tenantIds, rows, ctx.services.platform),
+      runSenders(tx, ctx.tenantIds, rows),
       opsRunViews(tx, rows, ctx.services),
       agentRefs(tx, ctx.tenantIds, [
         ...rows.map((r) => r.agentId),
@@ -1132,7 +1149,11 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       ]),
     ]);
     return {
-      runs: views.map((v) => ({ ...v, subject: subjects.get(v.id) })),
+      runs: views.map((v) => ({
+        ...v,
+        subject: subjects.get(v.id),
+        from: senders.get(v.id) ?? null,
+      })),
       agents,
       ...(perDay ? { perDay } : {}),
       ...(groups ? { groups } : {}),
@@ -1265,6 +1286,21 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
  * The back office's run view (`opsRun`): steps, tool calls, writes, inbox items, oversight, the
  * owner's checks and the audit state; with the rows it was built from, for the run's export.
  */
+/** Owner, 2026-12-04: who a test run with test people may reach (core `mayReachOf`). */
+async function runMayReach(
+  tx: Tx,
+  r: { mode: string; tenantId: string; trigger: unknown },
+): Promise<{ mayReach?: MayReach }> {
+  const people = r.mode === "test" ? readTestPeople(r.trigger) : null;
+  if (!people) return {};
+  const [t] = await tx
+    .select({ settings: tenant.settings })
+    .from(tenant)
+    .where(eq(tenant.id, r.tenantId));
+  const sandbox = (t?.settings as { sandbox?: unknown } | undefined)?.sandbox === true;
+  return { mayReach: mayReachOf(t?.settings, sandbox, people) };
+}
+
 export async function opsRunDetail(
   {
     tx,
@@ -1408,7 +1444,11 @@ export async function opsRunDetail(
   ]);
   const outcomes = stepOutcomes(steps, items);
   const response = {
-    run: { ...view, subject: subjects.get(r.id) },
+    run: {
+      ...view,
+      subject: subjects.get(r.id),
+      from: (await runSenders(tx, [r.tenantId], [r])).get(r.id) ?? null,
+    },
     steps: steps.map((s) => ({
       ...opsStep(s),
       models: modelsByStep.get(s.id) ?? [],
@@ -1435,6 +1475,7 @@ export async function opsRunDetail(
     stepFacts,
     ...(from ? { handedOffFrom: from } : {}),
     owner,
+    ...(await runMayReach(tx, r)),
   };
   return { response, rows: { run: r, steps, items, version, workflow: wf ?? null } };
 }

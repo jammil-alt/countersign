@@ -23,7 +23,7 @@ const OPS = ["operator"] as const;
 /** `skill:<id>` or `template:<id>`: what a list of cases is for. */
 export const TestTargetRef = z
   .string()
-  .regex(/^(skill|template):[0-9a-fA-F-]{36}$/, "skill:<id> or template:<id>")
+  .regex(/^(skill|template|agent):[0-9a-fA-F-]{36}$/, "skill:<id>, template:<id> or agent:<id>")
   .transform((v) => {
     const at = v.indexOf(":");
     return { kind: v.slice(0, at) as TestTargetKind, id: v.slice(at + 1).toLowerCase() };
@@ -241,7 +241,7 @@ export const testbenchRoutes = {
     auth: "session",
     roles: OPS,
     summary:
-      "A skill's or template's test cases (shared and the served clients'), its recent suite runs and whether publishing needs them",
+      "A skill's, template's or client agent's test cases (shared and the served clients'), its recent suite runs and whether publishing needs them",
     query: z.object({
       target: TestTargetRef,
       client: Id.optional(),
@@ -262,6 +262,18 @@ export const testbenchRoutes = {
     summary:
       "Add a test case: shared (synthetic data) or a client's (its records; runs and shows in that client only)",
     body: CreateTestCaseBody,
+    response: z.object({ case: TestCaseView }),
+  }),
+  // E6: a lookalike of a finished run, saved as a test case of that client agent.
+  opsTestFromRun: defineRoute({
+    method: "POST",
+    path: "/api/ops/runs/:id/test-case",
+    auth: "session",
+    roles: OPS,
+    summary:
+      "Make a test case from a finished run: its structure and steps with made-up values, never a real name or number",
+    params: IdParams,
+    body: z.strictObject({ name: TestCaseFields.shape.name.optional() }),
     response: z.object({ case: TestCaseView }),
   }),
   opsUpdateTest: defineRoute({

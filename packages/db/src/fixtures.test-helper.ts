@@ -42,7 +42,6 @@ import {
   document,
   externalAction,
   feedback,
-  formRequest,
   inboxItem,
   knowledgeChunk,
   knowledgeEntry,
@@ -340,6 +339,14 @@ export async function insertClient(db: Db, name: string): Promise<ClientFixture>
       insert into item_summary (tenant_id, run_id, subject_type, subject_id, status, summary)
       values (${tenantId}, ${r.id}, 'inbox_item', ${r.id}, 'done', 'Asked for the receipt.')`;
   }
+  // 0115: test data on staging, a seed set, where the table exists.
+  const [seeds] = await db.$client<{ ok: boolean }[]>`
+    select to_regclass('public.seed_set') is not null as ok`;
+  if (seeds?.ok) {
+    await db.$client`
+      insert into seed_set (tenant_id, connection_id, connector, lane, scenario, ref)
+      values (${tenantId}, ${c.id}, 'test', 'simulated', 'records', ${tenantId.slice(-4)})`;
+  }
   await db.insert(threadRead).values({ tenantId, threadId: th.id, userId: u.id });
   // 0055: its columns named, not drizzle's whole list (which has `action`), so a client seeded on
   // a database migrated only to an earlier migration gets this row too.
@@ -389,20 +396,16 @@ export async function insertClient(db: Db, name: string): Promise<ClientFixture>
   // migration tests seed this fixture on a database stopped at an earlier migration.
   const [forms] = await db.$client<{ ok: boolean }[]>`
     select to_regclass('public.form_request') is not null as ok`;
+  // Plain SQL, so a column added later (0118's short_code) isn't named on an older database.
   if (forms?.ok)
-    await db.insert(formRequest).values({
-      tenantId,
-      agentId: a.id,
-      agentVersionId: av.id,
-      runId: r.id,
-      nodeId: "s2",
-      contactId: ct.id,
-      purpose: "Invoice 1042 has no PO number",
-      definition: { schemaVersion: 1, title: "Invoice 1042", questions: [] },
-      ask: { required: [] },
-      status: "open",
-      dueAt: new Date(Date.now() + 86_400_000),
-    });
+    await db.$client`
+      insert into form_request (tenant_id, agent_id, agent_version_id, run_id, node_id, contact_id,
+        purpose, definition, ask, status, due_at)
+      values (${tenantId}, ${a.id}, ${av.id}, ${r.id}, 's2', ${ct.id},
+        'Invoice 1042 has no PO number',
+        ${JSON.stringify({ schemaVersion: 1, title: "Invoice 1042", questions: [] })}::jsonb,
+        ${JSON.stringify({ required: [] })}::jsonb, 'open',
+        ${new Date(Date.now() + 86_400_000).toISOString()}::timestamptz)`;
   // §1.124 (0060): an issue with its thread and first event, and an idea the client asked for, on
   // a thread of its own. Plain SQL, and only where the tables exist, like the form above.
   const [work] = await db.$client<{ ok: boolean }[]>`
