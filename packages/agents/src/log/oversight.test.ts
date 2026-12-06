@@ -173,7 +173,7 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
         assigneeRole: "operator",
         payload: expect.objectContaining({
           summary: "Trim the note before reading it",
-          fingerprint: expect.stringContaining("trim the note before reading it"),
+          fingerprint: expect.stringContaining("|step-read"),
         }),
       }),
     ]);
@@ -194,7 +194,7 @@ describe.skipIf(!harness)("run oversight: the review and its record", () => {
             input: { note: "Oak board" },
             note: "Trailing space again.",
             sources: [],
-            proposal: { summary: "Trim the note  before reading it", change: "Trim." },
+            proposal: { summary: "Strip trailing spaces from the note", change: "Trim." },
           }),
         ]),
       ),
