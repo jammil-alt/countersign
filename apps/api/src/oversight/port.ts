@@ -74,6 +74,7 @@ export function oversightPort(
         seq: req.seq,
         cause: req.cause,
         input: req.input,
+        ...(req.actionInput ? { actionInput: true } : {}),
         error: req.error,
         errorKey: req.errorKey,
         attempts: req.attempts,

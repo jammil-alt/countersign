@@ -130,7 +130,8 @@ function billBundle(review: "checkpoints" | "failures"): AgentBundle {
       extraTools: [TESTKIT_UPDATE_TOOL],
       permissions: { mode: "suggest_only" },
       memory: { enabled: false },
-      oversight: { review },
+      // Hyper care is off here: these tests count the model's calls.
+      oversight: { review, conclusion: "off" },
     },
     workflows: [
       {

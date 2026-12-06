@@ -196,6 +196,36 @@ export function ChecksSection(props: StepFormProps<Step>) {
         </Switch>
       ) : null}
 
+      {can.review ? (
+        <div className="flex items-center justify-between gap-2" data-testid="check-review">
+          <div className="flex items-center gap-2 text-sm text-ink">
+            Supervisor
+            <SmallSelect
+              aria-label="Supervisor"
+              value={step.review ?? "auto"}
+              onChange={(e) => {
+                const value = e.target.value as "auto" | "off" | "always";
+                const { review: _drop, ...rest } = step;
+                onChange((value === "auto" ? rest : { ...rest, review: value }) as Step);
+              }}
+            >
+              {REVIEW_CHOICES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </SmallSelect>
+          </div>
+          {suggest("review", "Supervisor")}
+        </div>
+      ) : null}
+      {can.review && step.review === "always" ? (
+        <p className="text-xs text-ink-muted" data-testid="check-review-words">
+          The supervisor reads this step's result before the run goes on (and before any write that
+          uses it), and can fix it, ask a person or stop the run.
+        </p>
+      ) : null}
+
       {can.approval ? (
         <Switch
           id="approver"
@@ -217,30 +247,6 @@ export function ChecksSection(props: StepFormProps<Step>) {
             />
           ) : null}
         </Switch>
-      ) : null}
-
-      {can.review ? (
-        <div className="flex items-center justify-between gap-2" data-testid="check-review">
-          <div className="flex items-center gap-2 text-sm text-ink">
-            Review: the owner's check
-            <SmallSelect
-              aria-label="Review"
-              value={step.review ?? "auto"}
-              onChange={(e) => {
-                const value = e.target.value as "auto" | "off" | "always";
-                const { review: _drop, ...rest } = step;
-                onChange((value === "auto" ? rest : { ...rest, review: value }) as Step);
-              }}
-            >
-              {REVIEW_CHOICES.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </SmallSelect>
-          </div>
-          {suggest("review", "Review")}
-        </div>
       ) : null}
 
       {can.tellAfter ? (

@@ -8330,6 +8330,25 @@ answers by email. It is Sloan's email path (§1.150) with the owner as the other
 | Shown | Sloan's reach (portal Sloan page and the client's page in the back office) lists each owner's address. |
 | Checked | `apps/api/src/sloan-reach.test.ts` ("an area owner's own address"), `triggers.test.ts`. |
 
+### 1.262 The supervisor steps in where it should (owner, 2026-12-06; no migration)
+
+The owner asked whether the supervisor (the area owner's run oversight, ARCHITECTURE §10.11, §10.26)
+is called at every step. It isn't, and shouldn't be: a review of a deterministic step that didn't fail
+costs a model call ($0.05 to $0.40 on Sonnet, staging 2026-12-06) and finds little. The audit of
+staging found it reasons well but was kept from acting. Decisions:
+
+| Topic | Decision |
+|---|---|
+| Every failure | A failure of any step kind is reviewed. A step the owner doesn't watch (a fork, a for each, a match, a tell, a person, a collect, a hand off, a wait) is reviewed once, only to `stop` with why and a `proposal` for the operator; the run fails as before, with the owner's diagnosis on it (`Executor.diagnoseFailure`, R-01a2484b). |
+| A refused action input | A write whose action input its tool refused before anything was sent is reviewed (it was skipped as `input_unresolved`, R-01a2451b): the owner sees the action's input and schema (`actionInput`), and a corrected one is mapped to the tool's as the step's own is. |
+| All of the data | A review shows the first 8,000 characters of the step's input, output or error and reads the rest with `read_step {part, from}`, at most 12 pages (`OVERSEE_READ_PAGES_MAX`); what it read counts as seen. It had stopped because "the input was cut off" (R-01a24869, R-01a244a9). |
+| A loop | The same step on later items of a loop counts once toward `maxPerRun` and the run's moves (R-01a2486d used its 10 on 10 items); each item keeps its own limit per step, and the cost limit holds. |
+| Free checks | The cheap watch's signals (empty result, unusual total, a confer's no) on a watched step are reviewed under `failures` as before. |
+| Before a write | A step's `review: always`, now "Supervisor" right under confer in the step's checks ("Before the run goes on"), off unless the operator sets it; not a default. |
+| Outcome check | Every run, as it ends (`Executor.conclude`, a durable `run:conclusion`; apps/api `conclusionPort`), code only: a failure says where and why with the supervisor's diagnosis; a success is flagged when any of its external actions didn't land (`failed`, `executing`, `approved` or `proposed` at the end). A test run's changes stay proposed and pass. Only a flag is kept, as an `oversight_decision` at node `run:conclusion` on the run's last step row (model `none`), never on the portal's timeline, with an operator item; a pass or failure adds no row (the run already says it) and nothing to the run's result. Skipped when the supervisor is off. |
+| Content review | On a success that passed the outcome check, while due (`conclusionReviewDue`): the supervisor reads what the run delivers, every step's output and its writes, may look things up and page, and passes it (`continue`) or flags it (`stop`: an operator item, and what the End would hand on is held). `definition.oversight.conclusion`: `auto` (absent) is the agent's first 100 live runs (`HYPER_CARE_RUNS`, "hyper care"), `always`, or `off`; Settings, Definition, "Each run's result". One review per run, outside the step limits; live runs only. |
+| Not every step | Declined: "every step" costs about 100 times a run's own model cost on a long run. |
+
 ## 2. Package layering
 
 Arrows point to allowed dependencies. Each package's `package.json` lists only these, and

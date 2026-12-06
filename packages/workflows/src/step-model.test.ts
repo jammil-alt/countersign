@@ -3,7 +3,7 @@
 // engine's words; Fork, For each, Wait and Hand off as today's; a Loop on the runtime's loop with
 // reads only; a Match through its port; an End delivers the outputs it selects, each through the
 // path today's steps take, a write's approval on by default (invariant 8).
-import { type SkillDefinition, steps, type ToolSpec } from "@countersign/core";
+import { OversightSettings, type SkillDefinition, steps, type ToolSpec } from "@countersign/core";
 import { describe, expect, it } from "vitest";
 import { executeWorkflow } from "./executor";
 import { FakeMatchPort } from "./fake-match";
@@ -756,6 +756,44 @@ describe("a v5 End delivers the workflow's outputs", () => {
     };
     const { result } = await run(h, wf([read, end(["o_pass"])], [passOn]));
     expect(result.passedOn).toEqual({ output: { name: "Bolt" }, sources: ["r1"] });
+  });
+
+  // Supervisor audit (2026-12-06): a result the supervisor flagged hands nothing on.
+  it("holds what it would pass on when the run's conclusion is flagged", async () => {
+    const h = new Harness();
+    h.handlers.s_read = () => ({ kind: "done", output: { name: "Bolt", id: "r1" } });
+    const passOn = {
+      id: "o_pass",
+      name: "Passed on",
+      kind: "pass_on",
+      passOn: { output: { name: "{{steps.s_read.output.name}}" }, sources: ["r1"] },
+    };
+    const asked: unknown[] = [];
+    const { result } = await run(
+      h,
+      wf([read, end(["o_pass"])], [passOn]),
+      { id: "7" },
+      {
+        oversight: {
+          port: { review: async () => ({ action: "none", reason: "unused" }) },
+          settings: OversightSettings.parse({ review: "failures" }),
+        },
+        conclusion: {
+          conclude: async (req: unknown) => {
+            asked.push(req);
+            return { verdict: "flagged", reviewed: true, note: "The name doesn't match the file." };
+          },
+        },
+      },
+    );
+    expect(result.status).toBe("succeeded");
+    expect(result.passedOn).toBeUndefined();
+    expect(result.conclusion).toMatchObject({ verdict: "flagged" });
+    expect(asked[0]).toMatchObject({
+      status: "succeeded",
+      delivered: { name: "Bolt" },
+      outputs: { s_read: expect.objectContaining({ output: { name: "Bolt", id: "r1" } }) },
+    });
   });
 
   it("ends the run failed on a failed End, as today's Stop", async () => {

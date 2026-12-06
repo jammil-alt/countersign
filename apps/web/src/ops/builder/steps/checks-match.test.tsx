@@ -116,7 +116,7 @@ describe("Checks", () => {
     await userEvent.click(within(screen.getByTestId("check-tell-after")).getByRole("checkbox"));
     const first = arg<Step>(onChange, 0);
     expect(first.checks?.notify).toHaveLength(1);
-    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Review" }), "always");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Supervisor" }), "always");
     expect(arg<Step>(onChange, 1).review).toBe("always");
   });
 

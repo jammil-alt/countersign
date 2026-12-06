@@ -15,6 +15,7 @@ import {
   anomalySignals,
   type OversightSettings,
   type OwnerReviewDue,
+  type OwnerReviewedStep,
   type OwnerWatchedStep,
   ownerReviewsFailure,
   ownerReviewsSuccess,
@@ -123,7 +124,7 @@ export function ownerStepInput(step: OwnerWatchedStep): unknown {
  * `<tool id or step kind>:<code>` (ARCHITECTURE §10.10): a step that calls one tool (a read or a
  * write) names it, any other its kind.
  */
-export function ownerErrorKey(step: OwnerWatchedStep, reason: string | undefined): string {
+export function ownerErrorKey(step: OwnerReviewedStep, reason: string | undefined): string {
   const tool = step.kind === "read" || step.kind === "write" ? (step.tool ?? null) : null;
   return runErrorKey({ tool, kind: step.kind }, reason ?? null);
 }

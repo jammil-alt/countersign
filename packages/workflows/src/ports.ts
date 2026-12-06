@@ -14,6 +14,7 @@ import {
   type OversightActionName,
   type OwnerCallOutcome,
   type OwnerCheckEntry,
+  type OwnerReviewedStep,
   type OwnerWatchedStep,
   processes,
   type SkillDefinition,
@@ -645,8 +646,11 @@ export interface StepCatalog {
 /** A step for the run's own agent (its owner, R6) to review. */
 export interface OversightRequest {
   run: RunInfo;
-  /** The step as the owner watches it: a read, skill, write or conversation step. */
-  step: OwnerWatchedStep;
+  /**
+   * The step as the owner watches it: a read, skill, write or conversation step; or (supervisor
+   * audit, 2026-12-06) any other step that failed, reviewed only to `stop` with why.
+   */
+  step: OwnerReviewedStep;
   /** The step's durable name. */
   nodeId: string;
   stepRunId: string;
@@ -656,6 +660,11 @@ export interface OversightRequest {
   cause: "failed" | "checkpoint";
   /** The input the attempt ran with (resolved, or the corrected one). */
   input: unknown;
+  /**
+   * Supervisor audit (2026-12-06): `input` is a write step's action input, which its tool refused
+   * before anything was sent; a corrected one is the action's too.
+   */
+  actionInput?: boolean;
   /** A failure: the step's error, as it would fail the run. A checkpoint: "". */
   error: string;
   /** A failure: `<tool id or step kind>:<code>` (ARCHITECTURE §10.10). A checkpoint: "". */
@@ -842,6 +851,37 @@ export interface ContinueOnDraft {
  */
 export interface OversightPort {
   review(request: OversightRequest): Promise<OversightVerdict>;
+}
+
+/**
+ * Supervisor audit (owner, 2026-12-06): the run's conclusion, as it ends. apps/api checks the
+ * outcome in code on every run (a failure: where and why; a success: that every change it made
+ * to the client's tools landed) and, when it is due (an agent's first live runs, "hyper care"),
+ * has the supervisor read the result itself. Called once, inside a durable step.
+ */
+export interface ConclusionPort {
+  conclude(request: ConclusionRequest): Promise<ConclusionVerdict>;
+}
+
+export interface ConclusionRequest {
+  run: RunInfo;
+  /** How the run ended. */
+  status: "succeeded" | "failed" | "cancelled";
+  reason?: string;
+  /** The step that ended it, and the owner's diagnosis of a failure. */
+  nodeId?: string;
+  diagnosis?: string;
+  /** What the run hands on (its End's output), and every top-level step's output by id. */
+  delivered?: unknown;
+  outputs: Record<string, unknown>;
+}
+
+export interface ConclusionVerdict {
+  /** `passed`: nothing off; `flagged`: something is (a write that didn't land, or the review's no). */
+  verdict: "passed" | "flagged" | "failed";
+  /** Whether the supervisor read the result (the content review), not only code. */
+  reviewed: boolean;
+  note: string;
 }
 
 /**

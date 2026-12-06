@@ -12,6 +12,7 @@ import { DecimalString } from "../money";
 import type {
   ConversationStep,
   SkillStep as ProcessSkillStep,
+  Step as ProcessStep,
   ReadStep,
   WriteStep,
 } from "../process/schema";
@@ -37,6 +38,28 @@ export const STEP_REVIEWS = ["auto", "off", "always"] as const;
 export const StepReview = z.enum(STEP_REVIEWS);
 export type StepReview = z.infer<typeof StepReview>;
 
+/** The content review of a run's result (`OversightSettings.conclusion`). */
+export const CONCLUSION_REVIEWS = ["auto", "always", "off"] as const;
+export type ConclusionReview = (typeof CONCLUSION_REVIEWS)[number];
+/** An agent's first live runs whose result the supervisor reads under `auto` ("hyper care"). */
+export const HYPER_CARE_RUNS = 100;
+/** The node id a run's conclusion is recorded under (on the run's last step row). */
+export const CONCLUSION_NODE = "run:conclusion";
+
+/**
+ * Whether the supervisor reads this run's result: `always`, or under `auto` while the agent has
+ * finished fewer than HYPER_CARE_RUNS live runs before this one. `off`, or oversight off, never.
+ */
+export function conclusionReviewDue(
+  settings: Pick<OversightSettings, "review" | "conclusion"> | undefined,
+  liveRunsBefore: number,
+): boolean {
+  if (!settings || settings.review === "off") return false;
+  const mode = settings.conclusion ?? "auto";
+  if (mode === "off") return false;
+  return mode === "always" || liveRunsBefore < HYPER_CARE_RUNS;
+}
+
 /** Interventions per step: past two, the step fails as it would without oversight. */
 export const OVERSIGHT_MAX_PER_STEP = 2;
 export const OVERSIGHT_DEFAULT_MAX_PER_RUN = 3;
@@ -59,6 +82,12 @@ export const OversightSettings = z
      * before it reaches a person or goes ahead. Absent (every agent before) is `off`.
      */
     verify: VerifyMode.optional(),
+    /**
+     * Supervisor audit (owner, 2026-12-06): the content review of each run's result. `auto` (and
+     * absent) reviews it on the agent's first HYPER_CARE_RUNS live runs ("hyper care"), `always`
+     * on every run, `off` never. The outcome check runs on every run whatever this says.
+     */
+    conclusion: z.enum(CONCLUSION_REVIEWS).optional(),
   })
   .meta({ id: "OversightSettings" });
 export type OversightSettings = z.infer<typeof OversightSettings>;
@@ -534,6 +563,22 @@ export const OWNER_WATCHED_KINDS = ["skill", "action", "read", "write", "convers
 
 /** A step the owner watches. */
 export type OwnerWatchedStep = ReadStep | ProcessSkillStep | WriteStep | ConversationStep;
+
+/**
+ * Supervisor audit (owner, 2026-12-06: "every failure, of any step kind"): a step the owner
+ * reviews. A watched step is reviewed as before; any other step (a fork, a for each, a match, a
+ * tell, a person, a collect, a hand off, a wait) only when it fails, to say why and what would
+ * fix it: its one decision is `stop`, with a note and a proposal for the operator.
+ */
+export type OwnerReviewedStep = OwnerWatchedStep | ProcessStep;
+
+/** Whether a step under review is one the owner watches (and may correct or run again). */
+export function isOwnerWatched(step: OwnerReviewedStep): step is OwnerWatchedStep {
+  return ownerWatches(step);
+}
+
+/** The decisions a failure of a step the owner doesn't watch allows. */
+export const OWNER_UNWATCHED_FAILED: readonly OversightActionName[] = ["stop"];
 
 /**
  * A failure running the step again can't get past: the model refused the file itself, or the file

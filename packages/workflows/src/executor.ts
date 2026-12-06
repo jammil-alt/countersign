@@ -49,6 +49,7 @@ import {
   OWNER_CALLS_PER_LOOP,
   OWNER_CHANGES_PER_RUN,
   OWNER_MOVES_PER_RUN,
+  OWNER_UNWATCHED_FAILED,
   type OwnerCallOutcome,
   type OwnerCallRecord,
   // Wave 6
@@ -61,6 +62,7 @@ import {
   ownerCallAnswer,
   ownerCallEventType,
   ownerStepApproval,
+  ownerWatches,
   parseDuration,
   personAnswer,
   processes,
@@ -71,9 +73,11 @@ import {
   renderText,
   resolvePath,
   resolveTemplate,
+  reviewsFailures,
   runErrorKey,
   shortRunId,
   singleRef,
+  stepPathOf,
   steps,
   TIMELINE_WORDS,
   type TimelineWords,
@@ -98,6 +102,9 @@ import {
   type AgentPort,
   type ChoicePort,
   type CollectPort,
+  // v0.13 W2-I
+  type ConclusionPort,
+  type ConclusionVerdict,
   type ConferPort,
   type ContinueOnDraft,
   type ConversationPort,
@@ -116,7 +123,6 @@ import {
   type MatchResult,
   NeedsHelp,
   type NotifyPort,
-  // v0.13 W2-I
   type OversightPort,
   type OversightVerdict,
   type OwnerCallPort,
@@ -187,6 +193,8 @@ export interface ExecutorContext {
   // v0.13 W2-I: run oversight (ARCHITECTURE §10.11; docs/plan.md §1.54).
   /** The run's own agent reviewing failed steps; absent: no step is reviewed, as before. */
   oversight?: ExecutorOversight;
+  /** Supervisor audit (2026-12-06): the run's conclusion as it ends; absent: none. */
+  conclusion?: ConclusionPort;
   // Wave 6 (docs/plan.md §1.86 "Run audit (wave 6)")
   /** Where the owner's check on each attempt at a native v4 step is kept; absent: nowhere. */
   ownerChecks?: OwnerCheckLog;
@@ -303,6 +311,8 @@ export interface RunResult {
   // v0.13 W2-I
   /** A failure the run's agent reviewed: its last decision's note (operator side only). */
   diagnosis?: string;
+  /** Supervisor audit (2026-12-06): the run's conclusion, when one was made. */
+  conclusion?: ConclusionVerdict;
   // The step model (docs/step-model-plan.md §9)
   /**
    * What the End that ended the run passed on (its `pass_on` output), evaluated over the run: what
@@ -367,6 +377,8 @@ interface AttemptRetry {
   keyNode: string;
   /** R3: its durable name, when not `${name}:retry:${seq}`. */
   at?: string;
+  /** The input is the action's, as the step's resolves (its tool refused that one): map it. */
+  map?: boolean;
 }
 
 // R3: what a v4 work step adds to an attempt.
@@ -794,27 +806,24 @@ export async function executeLoaded(
   // v0.13 M32: checkpoints, from the version's steps and the automations they expand to. Pure over
   // immutable versions, so a replay computes the same set.
   if (ctx.oversight) ex.checkpoints = checkpointsOf(loaded, ctx, expansions);
+  const scope: RunContext = { trigger, steps: {} };
+  let result: RunResult;
   try {
-    await ex.runList(loaded.process.steps, {
-      prefix: "",
-      scope: { trigger, steps: {} },
-      top: true,
-    });
-    return { status: "succeeded", ...(ex.passedOn ? { passedOn: ex.passedOn } : {}) };
+    await ex.runList(loaded.process.steps, { prefix: "", scope, top: true });
+    result = { status: "succeeded", ...(ex.passedOn ? { passedOn: ex.passedOn } : {}) };
   } catch (error) {
-    if (error instanceof RunEnd) {
-      // Staging, 2026-11-28..30: runs a Stop step failed read only "stop". DECISION: a run's
-      // reason names the Stop step that failed it; inside the run, `stop` keeps meaning a stop.
-      const { stoppedAt, ...result } = error.result;
-      if (result.status === "failed" && result.reason === "stop" && stoppedAt) {
-        return { ...result, reason: `stopped at "${stoppedAt}"` };
-      }
-      return ex.passedOn && result.status === "succeeded"
-        ? { ...result, passedOn: ex.passedOn }
-        : result;
+    if (!(error instanceof RunEnd)) throw error;
+    // Staging, 2026-11-28..30: runs a Stop step failed read only "stop". DECISION: a run's
+    // reason names the Stop step that failed it; inside the run, `stop` keeps meaning a stop.
+    const { stoppedAt, ...ended } = error.result;
+    if (ended.status === "failed" && ended.reason === "stop" && stoppedAt) {
+      result = { ...ended, reason: `stopped at "${stoppedAt}"` };
+    } else {
+      result =
+        ex.passedOn && ended.status === "succeeded" ? { ...ended, passedOn: ex.passedOn } : ended;
     }
-    throw error;
   }
+  return ex.conclude(result, scope);
 }
 
 /**
@@ -899,6 +908,47 @@ class Executor {
   /** The step model: what the End that ended the run passed on (`RunResult.passedOn`). */
   passedOn: { output: unknown; sources: string[] } | undefined;
 
+  /**
+   * Supervisor audit (owner, 2026-12-06): the run's conclusion, once it ended (`ConclusionPort`),
+   * in one durable step so a replay concludes the same way. A flagged success still succeeds,
+   * but what it would hand on to another process is held. A conclusion that can't be made never
+   * changes how the run ended.
+   */
+  // DECISION: a run that is waiting never gets here (it ends later and concludes then); a
+  // cancelled one concludes too, so the operator sees where and why it stopped.
+  async conclude(result: RunResult, scope: RunContext): Promise<RunResult> {
+    const port = this.ctx.conclusion;
+    // The supervisor switched off (or an agent from before it) concludes nothing.
+    const settings = this.ctx.oversight?.settings;
+    if (!port || !settings || settings.review === "off") return result;
+    let verdict: ConclusionVerdict;
+    try {
+      verdict = await this.runner.do(
+        "run:conclusion",
+        () =>
+          port.conclude({
+            run: this.ctx.run,
+            status: result.status,
+            ...(result.reason !== undefined ? { reason: result.reason } : {}),
+            ...(result.nodeId !== undefined ? { nodeId: result.nodeId } : {}),
+            ...(result.diagnosis !== undefined ? { diagnosis: result.diagnosis } : {}),
+            ...(result.passedOn ? { delivered: result.passedOn.output } : {}),
+            outputs: scope.steps as Record<string, unknown>,
+          }),
+        this.ctx.stepConfig,
+      );
+    } catch {
+      return result;
+    }
+    if (verdict.verdict === "flagged" && result.status === "succeeded") {
+      const { passedOn: _held, ...rest } = result;
+      return { ...rest, conclusion: verdict };
+    }
+    // DECISION: a conclusion that changes nothing about how the run ended stays off its result;
+    // it is kept as the run's decision (and, for a failure, its diagnosis is already there).
+    return result;
+  }
+
   /** The step model: a merged action's step, resolved, by the concrete step that runs it. */
   readonly mergedCalls = new WeakMap<object, { action: string; connector: string }>();
 
@@ -924,6 +974,13 @@ class Executor {
    * OWNER_MOVES_PER_RUN. `interventions` counts the steps it stepped into (`maxPerRun`).
    */
   ownerMoves = 0;
+  /**
+   * Supervisor audit (2026-12-06, R-01a2486d): the steps it stepped into, by step path (loop
+   * indexes dropped). The same step on a later item of a loop counts toward neither `maxPerRun`
+   * nor the run's moves again, so one wrong field on every item doesn't use up the owner on the
+   * first few; each item still has its own limit per step, and the cost limit holds.
+   */
+  steppedPaths = new Set<string>();
   /**
    * v0.13 M32: the workflow's checkpoints (`workflowCheckpoints`): a step by its id, an
    * automation's inner step as `${useStepId}/${innerId}`.
@@ -1174,12 +1231,71 @@ class Executor {
         throw error;
       }
       await this.recordFailure(step, name, message(error));
+      const diagnosis = await this.diagnoseFailure(step, name, message(error));
       throw new RunEnd({
         status: "failed",
         reason: message(error),
         nodeId: name,
         errorKey: this.errorKeyOf(step, message(error)),
+        ...withDiagnosis(diagnosis),
       });
+    }
+  }
+
+  /**
+   * Supervisor audit (owner, 2026-12-06: "every failure, of any step kind"; R-01a2484b): a step
+   * the owner doesn't watch (a fork, a for each, a tell, a person, a collect, a hand off, a wait)
+   * failed. The owner reviews it once, to say why and propose the fix to the operator; it can
+   * only `stop`, so the run fails as it would have, with the owner's diagnosis on it. A watched
+   * step's failures went through its own loop (`overseen`) and an End is the plan's own.
+   */
+  // DECISION: one review, no retry: these steps fail on how they were built (a list that isn't
+  // one, a rule over a missing field), which running them again doesn't change, and a passing
+  // fault inside them (a send) is retried by the platform's durable step first.
+  async diagnoseFailure(
+    step: processes.Step,
+    name: string,
+    error: string,
+  ): Promise<string | undefined> {
+    const oversight = this.ctx.oversight;
+    if (!oversight || ownerWatches(step) || step.kind === "stop") return undefined;
+    if (!reviewsFailures(oversight.settings, step as { review?: "auto" | "off" | "always" }))
+      return undefined;
+    const maxPerRun = oversight.settings?.maxPerRun ?? OVERSIGHT_DEFAULT_MAX_PER_RUN;
+    if (this.interventions >= maxPerRun || this.ownerMoves >= OWNER_MOVES_PER_RUN) return undefined;
+    const { run, log } = this.ctx;
+    try {
+      const verdict = await this.runner.do(
+        `${name}:oversee:1`,
+        async () => {
+          // The row its failure was recorded on (the upsert finds it).
+          const stepRunId = await log.start({
+            runId: run.id,
+            nodeId: name,
+            nodeType: storedKind(step) as never,
+          });
+          return oversight.port.review({
+            run,
+            step,
+            nodeId: name,
+            stepRunId,
+            seq: 1,
+            cause: "failed",
+            input: "input" in step ? (step.input ?? null) : null,
+            error,
+            errorKey: this.errorKeyOf(step, error),
+            attempts: 1,
+            allowed: OWNER_UNWATCHED_FAILED,
+          });
+        },
+        this.ctx.stepConfig,
+      );
+      if (verdict.action === "none") return undefined;
+      this.stepIn(false, name);
+      return verdict.note;
+    } catch {
+      // A review that fails never hides the step's own error.
+      return undefined;
     }
   }
 
@@ -2199,10 +2315,16 @@ class Executor {
         let input: unknown;
         let refused: string | undefined;
         try {
-          input = retry ? retry.input : this.stepInput(step, frame, opts);
+          // Supervisor audit (2026-12-06): an owner's input for a step whose action input the
+          // tool refused is the action's, so it becomes the tool's as the step's own does.
+          input = retry
+            ? retry.map && opts.mapInput
+              ? opts.mapInput(retry.input)
+              : retry.input
+            : this.stepInput(step, frame, opts);
         } catch (error) {
           if (!(error instanceof processes.ActionInputError)) throw error;
-          input = this.inputOf(step, frame);
+          input = retry ? retry.input : this.inputOf(step, frame);
           refused = `refused: ${error.message}`;
         }
         const start = {
@@ -5292,6 +5414,8 @@ class Executor {
     let off = false;
     // v0.25: this step counts once toward `maxPerRun`, however many moves its loop makes.
     let steppedIn = false;
+    // The input the owner was shown is the action's, not the tool's (the tool refused it).
+    let unmapped = false;
     const result = () =>
       "thrown" in current
         ? { kind: "thrown" as const, error: current.thrown, ...withDiagnosis(diagnosis) }
@@ -5364,10 +5488,12 @@ class Executor {
       // stored verdicts again); the port holds the cost limit, from the decisions' recorded cost.
       // v0.25: each question the person answered in words buys one more review of the step.
       const answered = Math.min(conversation.length, OWNER_LOOP_ASKS_MAX);
+      // The same step on a later item of a loop, already counted on an earlier one.
+      const laterItem = !steppedIn && this.steppedPaths.has(stepPathOf(name));
       if (
         seq - firstSeq + 1 > OVERSIGHT_MAX_PER_STEP + answered ||
-        (!steppedIn && this.interventions >= maxPerRun) ||
-        this.ownerMoves >= OWNER_MOVES_PER_RUN
+        (!steppedIn && !laterItem && this.interventions >= maxPerRun) ||
+        (!laterItem && this.ownerMoves >= OWNER_MOVES_PER_RUN)
       ) {
         await flag("limit");
         break;
@@ -5375,9 +5501,17 @@ class Executor {
       if (seq === firstSeq && !from && step.kind !== "conversation") {
         try {
           input = this.stepInput(step, frame, opts);
-        } catch {
-          await flag("input_unresolved");
-          break;
+        } catch (error) {
+          // Supervisor audit, 2026-12-06 (R-01a2451b): an action's input the tool refused is the
+          // step's failure, and the owner reviews it with the input as it was resolved, so it can
+          // `retry_with` a corrected one (the gate decides it again). Anything else that can't be
+          // resolved isn't reviewed.
+          if (!(error instanceof processes.ActionInputError)) {
+            await flag("input_unresolved");
+            break;
+          }
+          input = this.inputOf(step, frame);
+          unmapped = true;
         }
       }
       const failed = current;
@@ -5413,6 +5547,7 @@ class Executor {
               seq,
               cause,
               input,
+              ...(unmapped ? { actionInput: true } : {}),
               error,
               errorKey: failing ? ownerErrorKey(watched, error) : "",
               ...(failing ? {} : { output }),
@@ -5479,7 +5614,7 @@ class Executor {
       if (verdict.action === "continue") break;
       // v0.26 (§10.26): the result corrected for the rest of the run; the step's row shows it.
       if (verdict.action === "correct") {
-        this.stepIn(steppedIn);
+        this.stepIn(steppedIn, name);
         steppedIn = true;
         diagnosis = verdict.note;
         if (!("thrown" in current) && current.outcome.kind === "done") {
@@ -5493,7 +5628,7 @@ class Executor {
         }
         break;
       }
-      this.stepIn(steppedIn);
+      this.stepIn(steppedIn, name);
       steppedIn = true;
       diagnosis = verdict.note;
       // v0.25 (§10.26): one of the agent's writes, so the step can finish: an external action of
@@ -5606,7 +5741,14 @@ class Executor {
         // and an approval given for the old input never carries (ARCHITECTURE §10.11).
         keyNode = `${name}:o${seq}`;
       }
-      current = await this.tryAttempt(step, name, frame, approval, { seq, input, keyNode }, opts);
+      current = await this.tryAttempt(
+        step,
+        name,
+        frame,
+        approval,
+        { seq, input, keyNode, ...(unmapped ? { map: true } : {}) },
+        opts,
+      );
       rereview = false;
       // Staging, 2026-11-29 (R-638fc7): the owner told the step what to do, the step ran again and
       // still came back short (it refused an instruction its own rules don't allow). The next
@@ -5623,9 +5765,15 @@ class Executor {
   }
 
   /** One move of the owner's in this run; the first on a step also counts toward `maxPerRun`. */
-  stepIn(already: boolean): void {
+  stepIn(already: boolean, name: string): void {
+    const path = stepPathOf(name);
+    // A later item of a loop the owner already stepped into on this step: not counted again.
+    if (!already && this.steppedPaths.has(path)) return;
     this.ownerMoves += 1;
-    if (!already) this.interventions += 1;
+    if (!already) {
+      this.interventions += 1;
+      this.steppedPaths.add(path);
+    }
   }
 
   /**

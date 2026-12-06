@@ -4,6 +4,7 @@
 // platform's words for each decision, in the client's language (invariant 11).
 
 import {
+  CONCLUSION_NODE,
   changedFields,
   fieldLabel,
   findAnyStep,
@@ -25,7 +26,7 @@ import {
   stepRun,
   type Tx,
 } from "@countersign/db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import type { Platform } from "../platform";
 import { tenantLocale } from "../routes/language";
 
@@ -135,6 +136,8 @@ export async function timelineOversight(
         eq(oversightDecision.tenantId, tenantId),
         eq(oversightDecision.runId, runId),
         inArray(oversightDecision.cause, [...OVERSIGHT_CAUSES]),
+        // Supervisor audit (2026-12-06): the run's conclusion is ours, not a step's line.
+        ne(oversightDecision.nodeId, CONCLUSION_NODE),
       ),
     )
     .orderBy(asc(oversightDecision.createdAt), asc(oversightDecision.seq));

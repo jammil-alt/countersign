@@ -193,6 +193,9 @@ function bundle(step = talkStep(), definition: Record<string, unknown> = {}): Ag
     schemaVersion: 1,
     definition: {
       schemaVersion: 2,
+      // Hyper care (docs/plan.md §1.262) reads each live result with the model: off here, where
+      // the model's calls are counted.
+      oversight: { review: "failures", conclusion: "off" },
       identity: { name: "Purchasing", role: "purchasing desk", mission: "Buy the right things." },
       kind: "functional",
       model: { id: "test-model", maxTokens: 1024 },
