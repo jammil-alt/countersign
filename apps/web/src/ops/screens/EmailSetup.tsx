@@ -19,12 +19,16 @@ export function EmailPanel({ clientId }: { clientId: string }) {
   const [localPart, setLocalPart] = useState("assistant");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A save that changes nothing on screen still says it worked.
+  const [saved, setSaved] = useState(false);
 
-  async function act(call: () => Promise<{ setup: EmailSetup }>) {
+  async function act(call: () => Promise<{ setup: EmailSetup }>, isSave = false) {
     setBusy(true);
     setError(null);
+    setSaved(false);
     try {
       setOverride((await call()).setup);
+      setSaved(isSave);
     } catch (e) {
       setError(isApiError(e) ? e.message : "That didn't work. Try again.");
     } finally {
@@ -99,24 +103,36 @@ export function EmailPanel({ clientId }: { clientId: string }) {
         className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px_auto] sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
-          void act(() =>
-            api.call(apiRoutes.opsEmailConnect, {
-              params: { id: clientId },
-              body: { domain: domain.trim() || conn?.domain || null, localPart },
-            }),
+          void act(
+            () =>
+              api.call(apiRoutes.opsEmailConnect, {
+                params: { id: clientId },
+                body: { domain: domain.trim() || conn?.domain || null, localPart },
+              }),
+            true,
           );
         }}
       >
-        <Field label="The client's domain" hint="Empty: send from ours.">
+        {/* The hint sits below the row, not in the field, so both inputs and the button share one line. */}
+        <Field label="The client's domain">
           <TextInput
             value={domain}
             placeholder={conn?.domain ?? "shop.com"}
-            onChange={(e) => setDomain(e.target.value)}
+            onChange={(e) => {
+              setDomain(e.target.value);
+              setSaved(false);
+            }}
             data-testid="ops-email-domain"
           />
         </Field>
         <Field label="Address">
-          <TextInput value={localPart} onChange={(e) => setLocalPart(e.target.value)} />
+          <TextInput
+            value={localPart}
+            onChange={(e) => {
+              setLocalPart(e.target.value);
+              setSaved(false);
+            }}
+          />
         </Field>
         <Button
           type="submit"
@@ -124,9 +140,10 @@ export function EmailPanel({ clientId }: { clientId: string }) {
           disabled={busy || !setup.available}
           data-testid="ops-email-save"
         >
-          {conn ? "Update" : "Set up email"}
+          {busy ? "Saving…" : conn ? "Update" : "Set up email"}
         </Button>
       </form>
+      <p className="ds-help mt-1 text-sm">Empty domain: send from ours.</p>
       {conn?.domain && conn.domainStatus !== "verified" ? (
         <div className="mt-3">
           <Button
@@ -139,6 +156,11 @@ export function EmailPanel({ clientId }: { clientId: string }) {
             Check the DNS records
           </Button>
         </div>
+      ) : null}
+      {saved && !error ? (
+        <p role="status" className="mt-3 text-sm text-positive" data-testid="ops-email-saved">
+          Saved. Agents send from {setup.connection?.from}.
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="ds-error mt-3 text-sm">

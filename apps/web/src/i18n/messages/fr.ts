@@ -2528,6 +2528,11 @@ export const fr: Messages = {
   "workflow.viewOnly": "Lecture seule", // fluent review
   "workflow.revision": "Révision {number}", // fluent review
   "workflow.hint": "Pointez une étape pour voir ce qu'elle fait ; cliquez pour sa fiche.", // fluent review
+  "workflow.shape.chart": "Schéma", // fluent review
+  "workflow.shape.list": "Liste", // fluent review
+  "workflow.shape": "Afficher en", // fluent review
+  "workflow.list.step": "Étape", // fluent review
+  "workflow.list.how": "Comment il décide", // fluent review
   "workflow.which": "Quel flux", // fluent review
   "workflow.askChange": "Demander un changement", // fluent review
   "workflow.changeLine": "Flux de travail de {agent}", // fluent review

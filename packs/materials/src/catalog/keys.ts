@@ -93,6 +93,22 @@ export function statedKeys(category: Category, attributes: Attributes): Attribut
 }
 
 /**
+ * The required key attributes a line states (with a hardware item's `class`): what an item that
+ * records fewer optional details than the line must still contain, to be found and scored.
+ */
+// DECISION (quote agent tests, 2026-12-03): a request for "flat head" #8 x 1-1/4 screws must find
+// the commodity screw that records no head; the rules then score it (one-sided, never a veto).
+export function requiredStated(category: Category, attributes: Attributes): Attributes {
+  const stated = statedKeys(category, attributes);
+  const out: Attributes = {};
+  for (const k of [...CATEGORY_SPECS[category].required(attributes), "class"]) {
+    const v = stated[k];
+    if (v) out[k] = v;
+  }
+  return out;
+}
+
+/**
  * The category and every key attribute in order, `?` for an optional one nobody stated; null
  * unless every required one is stated. Unique per client among live items (migration 0006).
  */

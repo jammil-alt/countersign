@@ -30,10 +30,11 @@ import {
   billcomEnvironment,
   type Connector,
   ConnectorRegistry,
+  // M45 (docs/plan.md §1.75)
+  createApolloConnector,
   // v0.12 bankfeed
   createBankfeedConnector,
   createBillcomConnector,
-  // M45 (docs/plan.md §1.75)
   createBingWebmasterConnector,
   createBrowserConnector,
   createDesktopConnector,
@@ -534,6 +535,9 @@ export function deploymentConnectors(
     // own Odoo, registered everywhere; the client admin enters the address, database, login and
     // API key of an Odoo user made for us. Nothing to configure for the deployment.
     createOdooConnector(simulated ? { fetch: simulated } : {}),
+    // Apollo (lead research, 2026-12-05): read only, registered everywhere; the client admin
+    // enters an Apollo API key. Nothing to configure for the deployment.
+    createApolloConnector(simulated ? { fetch: simulated } : {}),
     // §1.151, §1.204: folders on a client's computer through the Mezonas desktop app; registered
     // everywhere. A client admin pairs a computer from the app, never from the portal's Connect.
     createDesktopConnector(),

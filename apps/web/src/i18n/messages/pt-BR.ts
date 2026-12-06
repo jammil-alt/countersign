@@ -2490,6 +2490,11 @@ export const ptBR: Messages = {
   "workflow.viewOnly": "Somente leitura", // fluent review
   "workflow.revision": "Revisão {number}", // fluent review
   "workflow.hint": "Aponte para uma etapa para ver o que ela faz; clique para ver o cartão.", // fluent review
+  "workflow.shape.chart": "Diagrama", // fluent review
+  "workflow.shape.list": "Lista", // fluent review
+  "workflow.shape": "Mostrar como", // fluent review
+  "workflow.list.step": "Etapa", // fluent review
+  "workflow.list.how": "Como decide", // fluent review
   "workflow.which": "Qual fluxo", // fluent review
   "workflow.askChange": "Pedir uma alteração", // fluent review
   "workflow.changeLine": "Fluxo de trabalho de {agent}", // fluent review
