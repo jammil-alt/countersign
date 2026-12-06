@@ -124,8 +124,9 @@ describe.skipIf(!online)("0119: client handles and agent email codes", () => {
     await sqlc()`update tenant set handle = 'rename-me' where id = ${a.id}`;
     expect(await clientIdByHandle(t.db, "renamed")).toBe(a.id);
     const rows = await sqlc()<{ handle: string }[]>`
-      select handle from client_handle where tenant_id = ${a.id} order by handle`;
-    expect(rows.map((r) => r.handle)).toEqual(["rename-me", "renamed"]);
+      select handle from client_handle where tenant_id = ${a.id}`;
+    // Sorted here: the database's collation orders "rename-me" and "renamed" either way.
+    expect(rows.map((r) => r.handle).sort()).toEqual(["rename-me", "renamed"]);
   });
 
   it("fills an agent's code from the last 6 hex characters, then 8, then all 32; templates get none", async () => {
