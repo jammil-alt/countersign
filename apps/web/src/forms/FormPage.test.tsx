@@ -115,6 +115,72 @@ describe("the form page", () => {
     );
   });
 
+  // Owner, 2026-12-06: a manager's filings, filled in, answered like a spreadsheet.
+  it("answers a filled-in table row by row, starting from the given values", async () => {
+    const sent: unknown[] = [];
+    const api = fakeApi({
+      "GET /api/session": signedOut,
+      [`GET /api/forms/${TOKEN}`]: () =>
+        page({
+          questions: [
+            {
+              id: "reasons",
+              label: "Your filings",
+              type: "rows",
+              required: true,
+              max: 20,
+              shown: [
+                { id: "company", label: "Buyer" },
+                { id: "value", label: "Value", money: true },
+              ],
+              given: [
+                { company: "Sandia Const LLC", value: "183388", reason: "price" },
+                { company: "Brazos Paving", value: 120000 },
+              ],
+              columns: [
+                {
+                  id: "reason",
+                  label: "Reason",
+                  type: "choice",
+                  required: true,
+                  other: false,
+                  options: [
+                    { id: "price", label: "Price" },
+                    { id: "relationship", label: "Relationship" },
+                  ],
+                },
+                { id: "note", label: "Note", type: "text", required: false },
+              ],
+            },
+          ],
+        }),
+      [`POST /api/forms/${TOKEN}`]: ({ init }) => {
+        sent.push(JSON.parse(String(init.body)));
+        return { state: "submitted", submittedAt: "2026-12-06T10:00:00.000Z" };
+      },
+    });
+    renderAt(`/f/${TOKEN}`, api);
+    const table = await screen.findByTestId("form-q-reasons");
+    expect(table).toHaveTextContent("Sandia Const LLC");
+    expect(table).toHaveTextContent("$183,388");
+    expect(table).toHaveTextContent("$120,000");
+    expect(screen.queryByText("Add a row")).toBeNull();
+    expect(screen.getByTestId("form-q-reasons-0-reason")).toHaveValue("price");
+    await userEvent.selectOptions(screen.getByTestId("form-q-reasons-1-reason"), "relationship");
+    await userEvent.type(screen.getByTestId("form-q-reasons-1-note"), "Their usual dealer");
+    await userEvent.click(screen.getByTestId("form-review-button"));
+    expect(await screen.findByTestId("form-review")).toHaveTextContent("Brazos Paving");
+    await userEvent.click(screen.getByTestId("form-send"));
+    await screen.findByTestId("form-thanks");
+    expect(sent).toEqual([
+      {
+        answers: {
+          reasons: [{ reason: "price" }, { reason: "relationship", note: "Their usual dealer" }],
+        },
+      },
+    ]);
+  });
+
   it("reads in the person's language", async () => {
     const api = fakeApi({
       "GET /api/session": signedOut,

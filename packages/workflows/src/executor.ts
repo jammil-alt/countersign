@@ -4128,6 +4128,17 @@ class Executor {
         return result;
       }
       if (outcome === "no_answer") continue; // No file before the link closed: follow up.
+      // A table answered on the page: its rows are the report; the form checked every one.
+      if (item.table) {
+        const answers = isPlainObject(sent.answers) ? sent.answers : {};
+        const rows = answers[processes.COLLECT_FILE_QUESTION];
+        result.status = "received";
+        result.documents = [];
+        result.rows = Array.isArray(rows) ? rows.filter(isPlainObject) : [];
+        result.senderProven = null;
+        result.problems = [];
+        return result;
+      }
       const documentIds = Array.isArray(sent.documents)
         ? sent.documents.filter((d): d is string => typeof d === "string")
         : [];
@@ -4193,19 +4204,31 @@ class Executor {
         title: title.slice(0, 200),
         ask: {
           required: [
-            {
-              id: processes.COLLECT_FILE_QUESTION,
-              type: "files",
-              label: title.slice(0, 300),
-              ...(item.describe ? { help: item.describe.slice(0, 500) } : {}),
-              required: true,
-              accept: item.formats,
-              max: 5,
-            },
+            item.table
+              ? {
+                  id: processes.COLLECT_FILE_QUESTION,
+                  type: "rows",
+                  label: title.slice(0, 300),
+                  ...(item.describe ? { help: item.describe.slice(0, 500) } : {}),
+                  required: true,
+                  shown: item.table.shown,
+                  columns: item.table.columns,
+                }
+              : {
+                  id: processes.COLLECT_FILE_QUESTION,
+                  type: "files",
+                  label: title.slice(0, 300),
+                  ...(item.describe ? { help: item.describe.slice(0, 500) } : {}),
+                  required: true,
+                  accept: item.formats,
+                  max: 5,
+                },
           ],
           maxExtra: 0,
           allowFiles: false,
         },
+        // A table's rows are the step's data (rendered when the link goes), never the ask.
+        ...(item.table ? { given: { [processes.COLLECT_FILE_QUESTION]: item.table.rows } } : {}),
       },
       // Invariant 8: the link's message is signed as the step's approval says (on by default).
       // A no, or nobody signing in time, ends this report as not sent, never the run.

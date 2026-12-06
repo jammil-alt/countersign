@@ -22,7 +22,7 @@ import { useApi, useApiClient } from "../api/useApi";
 import { dateLocaleFor } from "../i18n/format";
 import { useI18n } from "../i18n/i18n";
 import { Logo } from "../ui/brand";
-import { Field, TextArea, TextInput } from "../ui/forms";
+import { Field, Select, TextArea, TextInput } from "../ui/forms";
 import { Button, Card, ErrorNotice, Loading } from "../ui/primitives";
 
 type Answers = Record<string, unknown>;
@@ -115,7 +115,12 @@ function shownAnswer(q: Question, v: unknown, w: FormPageWords): string {
   if (q.type === "files") return (v as FormFile[]).map((f) => f.filename).join(", ");
   if (q.type === "rows") {
     return (v as Answers[])
-      .map((row) => q.columns.map((c) => shownAnswer(c as Question, row[c.id], w)).join(" · "))
+      .map((row, i) =>
+        [
+          ...(q.shown ?? []).slice(0, 2).map((c) => shownCell(q.given?.[i]?.[c.id], c.money)),
+          ...q.columns.map((c) => shownAnswer(c as Question, row[c.id], w)),
+        ].join(" · "),
+      )
       .join("\n");
   }
   return String(v);
@@ -297,6 +302,11 @@ function QuestionInput({
       );
     }
     case "rows": {
+      if (q.given) {
+        return (
+          <GivenTable q={q} value={value} onChange={onChange} w={w} token={token} testId={testId} />
+        );
+      }
       const rows = Array.isArray(value) ? (value as Answers[]) : [];
       const set = (i: number, key: string, v: unknown) =>
         onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
@@ -337,6 +347,135 @@ function QuestionInput({
   }
 }
 
+type RowsQuestion = Extract<Question, { type: "rows" }>;
+
+/** A filled-in table's answer rows to start: each given row's values for the answered columns. */
+export function startingRows(q: RowsQuestion): Answers[] {
+  return (q.given ?? []).map((g) =>
+    Object.fromEntries(
+      q.columns.filter((c) => !isEmptyAnswer(g[c.id])).map((c) => [c.id, g[c.id]]),
+    ),
+  );
+}
+
+/** Saved answers, with each filled-in table started from its given rows when not yet answered. */
+function withGivenRows(questions: readonly Question[], answers: Answers): Answers {
+  const out = { ...answers };
+  for (const q of questions) {
+    if (q.type === "rows" && q.given && !Array.isArray(out[q.id])) out[q.id] = startingRows(q);
+  }
+  return out;
+}
+
+function shownCell(v: unknown, money: boolean | undefined): string {
+  if (v === null || v === undefined || v === "") return "";
+  const n = typeof v === "number" ? v : Number(v);
+  if (money && Number.isFinite(n)) {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 0,
+    }).format(n);
+  }
+  return String(v);
+}
+
+/**
+ * Owner, 2026-12-06: a table that comes filled in (a manager's filings), answered in the browser
+ * like a spreadsheet: the given columns to read, a dropdown for a choice and a box for text.
+ */
+// DECISION: a choice in a row is a single dropdown (no "other" box), as a grid needs; every other
+// cell is the form's own QuestionInput.
+function GivenTable({
+  q,
+  value,
+  onChange,
+  w,
+  token,
+  testId,
+}: {
+  q: RowsQuestion;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  w: FormPageWords;
+  token: string;
+  testId?: string;
+}) {
+  const given = q.given ?? [];
+  const rows =
+    Array.isArray(value) && value.length === given.length ? (value as Answers[]) : startingRows(q);
+  const set = (i: number, key: string, v: unknown) =>
+    onChange(rows.map((r, j) => (j === i ? { ...r, [key]: v } : r)));
+  return (
+    <div className="dt overflow-x-auto" data-testid={testId}>
+      <table>
+        <thead>
+          <tr className="dt-cols">
+            {(q.shown ?? []).map((c) => (
+              <th key={c.id} className={c.money ? "text-right" : undefined}>
+                {c.label}
+              </th>
+            ))}
+            {q.columns.map((c) => (
+              <th key={c.id}>
+                {c.label}
+                {c.required ? " *" : ""}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {given.map((g, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: given rows keep their order.
+            <tr key={i}>
+              {(q.shown ?? []).map((c) => (
+                <td key={c.id} className={c.money ? "text-right tabular-nums" : undefined}>
+                  {shownCell(g[c.id], c.money)}
+                </td>
+              ))}
+              {q.columns.map((c) => {
+                const cell = rows[i]?.[c.id];
+                const id = `${testId}-${i}-${c.id}`;
+                if (c.type === "choice") {
+                  return (
+                    <td key={c.id} className="min-w-40">
+                      <Select
+                        aria-label={c.label}
+                        value={typeof cell === "string" ? cell : ""}
+                        onChange={(e) => set(i, c.id, e.target.value || undefined)}
+                        data-testid={id}
+                      >
+                        <option value="" />
+                        {c.options.map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </td>
+                  );
+                }
+                return (
+                  <td key={c.id} className="min-w-56">
+                    <QuestionInput
+                      q={c as Question}
+                      value={cell}
+                      onChange={(v) => set(i, c.id, v)}
+                      w={w}
+                      token={token}
+                      testId={id}
+                    />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function FormPageScreen() {
   const reader = useI18n().locale;
   const api = useApiClient();
@@ -353,7 +492,7 @@ export function FormPageScreen() {
 
   const v: FormPageView | null = view.data ?? null;
   useEffect(() => {
-    if (v && answers === null) setAnswers(v.answers);
+    if (v && answers === null) setAnswers(withGivenRows(v.questions, v.answers));
   }, [v, answers]);
 
   const w = FORM_PAGE_WORDS[v?.language ?? reader] ?? FORM_PAGE_WORDS.en;

@@ -47,6 +47,8 @@ export const FORM_CAPS = {
   options: 20,
   columns: 8,
   rows: 50,
+  /** Rows a table may come with, filled in by the step (owner, 2026-12-06: a manager's filings). */
+  givenRows: 200,
   filesPerQuestion: 10,
   title: 200,
   intro: 2000,
@@ -111,12 +113,30 @@ export const ColumnQuestion = z.union([
 ]);
 export type ColumnQuestion = z.infer<typeof ColumnQuestion>;
 
+/** A column the person reads but doesn't answer: shown from each given row (money as dollars). */
+export const ShownColumn = z.strictObject({
+  id: QuestionId,
+  label: Label,
+  money: z.boolean().optional(),
+});
+
+/** A given row: the step's record (kept to the form's columns when the request is made). */
+const GivenRow = z.record(z.string().max(100), z.unknown());
+
 const RowsQuestion = z.strictObject({
   ...base,
   type: z.literal("rows"),
   columns: z.array(ColumnQuestion).min(1).max(FORM_CAPS.columns),
   min: z.number().int().min(0).max(FORM_CAPS.rows).optional(),
   max: z.number().int().min(1).max(FORM_CAPS.rows).default(20),
+  /**
+   * Owner, 2026-12-06: a table that comes filled in, one row per item the step gives (a
+   * manager's filings), with `shown` columns to read and `columns` to answer (a given value for
+   * an answered column fills it in to start). The person answers every given row and adds or
+   * removes none; each answer row comes back with its given values.
+   */
+  shown: z.array(ShownColumn).max(FORM_CAPS.columns).optional(),
+  given: z.array(GivenRow).min(1).max(FORM_CAPS.givenRows).optional(),
 });
 
 export const Question = z
@@ -168,6 +188,12 @@ export const FormRequestInput = z
     ask: FormAsk.default({ required: [], maxExtra: FORM_DEFAULTS.maxExtra, allowFiles: true }),
     /** The form as the agent wrote it (`forms.draft`'s output, or any step's); else the required questions. */
     form: z.unknown().optional(),
+    /**
+     * The rows a filled-in table starts with, by its question's id: an earlier step's records
+     * (a manager's filings). Data, never instructions, so it may come from a template while the
+     * ask stays the step's own text.
+     */
+    given: z.record(QuestionId, z.array(GivenRow).min(1).max(FORM_CAPS.givenRows)).optional(),
     /** How long the person has to answer. */
     due: Duration.default(FORM_DEFAULTS.due),
   })
@@ -268,6 +294,13 @@ export function formProblems(form: FormDefinition): FormProblem[] {
       if (q.min !== undefined && q.min > q.max) {
         out.push({ question: q.id, message: "at least more rows than at most" });
       }
+      for (const c of q.shown ?? []) {
+        if (cols.has(c.id)) out.push({ question: q.id, message: `column ${c.id} is listed twice` });
+        cols.add(c.id);
+      }
+      if (q.shown?.length && !q.given) {
+        out.push({ question: q.id, message: "columns to read need the rows they come from" });
+      }
     }
   }
   return out;
@@ -346,7 +379,7 @@ export function askProblems(form: FormDefinition, ask: FormAsk): FormProblem[] {
  * step's title. An error names what is wrong; nothing is sent then.
  */
 export function formForRequest(
-  input: Pick<FormRequestInput, "form" | "ask" | "title" | "purpose">,
+  input: Pick<FormRequestInput, "form" | "ask" | "title" | "purpose" | "given">,
 ): { ok: true; form: FormDefinition } | { ok: false; problems: FormProblem[] } {
   let form: FormDefinition;
   if (input.form === undefined || input.form === null) {
@@ -370,8 +403,36 @@ export function formForRequest(
     }
     form = parsed.data;
   }
+  const given = withGiven(form, input.given);
+  if (!given.ok) return given;
+  form = given.form;
   const problems = [...formProblems(form), ...askProblems(form, input.ask)];
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, form };
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, form: trimGiven(form) };
+}
+
+/** A form with the step's given rows put in its tables; an id that names no table is refused. */
+function withGiven(
+  form: FormDefinition,
+  given: FormRequestInput["given"],
+): { ok: true; form: FormDefinition } | { ok: false; problems: FormProblem[] } {
+  if (!given) return { ok: true, form };
+  const tables = new Set(form.questions.filter((q) => q.type === "rows").map((q) => q.id));
+  const unknown = Object.keys(given).filter((id) => !tables.has(id));
+  if (unknown.length > 0) {
+    return {
+      ok: false,
+      problems: unknown.map((id) => ({ question: id, message: "rows given for no such table" })),
+    };
+  }
+  return {
+    ok: true,
+    form: {
+      ...form,
+      questions: form.questions.map((q) =>
+        q.type === "rows" && given[q.id] ? { ...q, given: given[q.id] } : q,
+      ),
+    },
+  };
 }
 
 /** Whether a due date is within the cap. */
@@ -483,10 +544,18 @@ export function answerProblems(
         out.push({ question: q.id, message: "a table of rows" });
         continue;
       }
-      if (v.length > q.max) out.push({ question: q.id, message: `at most ${q.max} rows` });
-      if (options.final && q.min !== undefined && v.length < q.min) {
-        out.push({ question: q.id, message: `at least ${q.min} rows` });
+      if (q.given) {
+        if (v.length !== q.given.length) {
+          out.push({ question: q.id, message: `one answer row for each of the ${q.given.length}` });
+        }
+      } else {
+        if (v.length > q.max) out.push({ question: q.id, message: `at most ${q.max} rows` });
+        if (options.final && q.min !== undefined && v.length < q.min) {
+          out.push({ question: q.id, message: `at least ${q.min} rows` });
+        }
       }
+      // A given row's own values may come back with it; they are the step's, set again on keeping.
+      const readOnly = new Set((q.shown ?? []).map((c) => c.id));
       v.forEach((row, i) => {
         if (!isPlainObject(row)) {
           out.push({ question: `${q.id}.${i}`, message: "a row" });
@@ -494,7 +563,7 @@ export function answerProblems(
         }
         const cols = new Map(q.columns.map((c) => [c.id, c]));
         for (const key of Object.keys(row)) {
-          if (!cols.has(key))
+          if (!cols.has(key) && !readOnly.has(key))
             out.push({ question: `${q.id}.${i}.${key}`, message: "no such column" });
         }
         for (const c of q.columns) {
@@ -523,9 +592,56 @@ export function cleanAnswers(form: FormDefinition, answers: Record<string, unkno
   for (const q of form.questions) {
     const v = answers[q.id];
     if (isEmptyAnswer(v)) continue;
-    out[q.id] = typeof v === "string" ? v.trim() : v;
+    out[q.id] =
+      q.type === "rows" && q.given && Array.isArray(v)
+        ? givenAnswers(q, v)
+        : typeof v === "string"
+          ? v.trim()
+          : v;
   }
   return out;
+}
+
+/** A filled-in table's answer rows, each with its given row's shown values (the step's, never the person's). */
+function givenAnswers(q: Extract<Question, { type: "rows" }>, rows: unknown[]) {
+  const answered = q.columns.map((c) => c.id);
+  return rows.map((row, i) => {
+    const given = q.given?.[i] ?? {};
+    const out: Record<string, unknown> = {};
+    for (const c of q.shown ?? []) if (c.id in given) out[c.id] = given[c.id];
+    for (const id of answered) {
+      const cell = isPlainObject(row) ? row[id] : undefined;
+      if (!isEmptyAnswer(cell)) out[id] = typeof cell === "string" ? cell.trim() : cell;
+    }
+    return out;
+  });
+}
+
+/** A given value as the form keeps it: a short text, number, yes or no, or nothing. */
+function givenValue(v: unknown): string | number | boolean | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "number" || typeof v === "boolean") return v;
+  return (typeof v === "string" ? v : JSON.stringify(v)).slice(0, FORM_CAPS.text);
+}
+
+/**
+ * A filled-in table's given rows kept to the columns it shows or answers: a step may hand over
+ * whole records (a manager's filings), and the form keeps only what the person sees.
+ */
+export function trimGiven(form: FormDefinition): FormDefinition {
+  return {
+    ...form,
+    questions: form.questions.map((q) => {
+      if (q.type !== "rows" || !q.given) return q;
+      const keep = [...(q.shown ?? []), ...q.columns].map((c) => c.id);
+      return {
+        ...q,
+        given: q.given.map((g) =>
+          Object.fromEntries(keep.filter((k) => k in g).map((k) => [k, givenValue(g[k])])),
+        ),
+      };
+    }),
+  };
 }
 
 /** The required answers and the agent's added ones, apart: what the step puts out. */
