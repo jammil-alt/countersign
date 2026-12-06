@@ -108,6 +108,26 @@ describe("a v5 workflow's Do steps", () => {
     expect(runner.names()).toEqual(["s_read", "s_end"]);
   });
 
+  it("hands an action its own values (rules.values) as its tool's settings", async () => {
+    const h = new Harness();
+    const change = {
+      id: "s_save",
+      kind: "do",
+      name: "Save the note",
+      doneBy: "rules",
+      uses: { type: "action", action: "testkit.note.save" },
+      input: { id: "{{trigger.id}}" },
+      rules: { values: { book_confidence_auto: 0.6 } },
+    };
+    await run(h, wf([read, change, end()]));
+    expect(h.agentCalls[0]?.step).not.toHaveProperty("settings");
+    expect(h.agentCalls[1]?.step).toMatchObject({
+      kind: "action",
+      tool: "testkit.note.save",
+      settings: { book_confidence_auto: 0.6 },
+    });
+  });
+
   it("asks for approval on a Change by default (invariant 8)", async () => {
     const h = new Harness();
     const change = {

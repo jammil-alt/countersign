@@ -87,6 +87,8 @@ describe.skipIf(!h)("QuickBooks test data", () => {
     expect(q.scenarios.map((s: { name: string }) => s.name)).toEqual([
       "qbo.ap_bills",
       "qbo.ar_invoices",
+      "qbo.bill_rows",
+      "qbo.invoice_rows",
     ]);
     expect(q.kinds).toContain("bill");
     const made = await H.call(OPERATOR, "POST", `${base()}/simulated`, { connector: "qbo" });
@@ -123,5 +125,41 @@ describe.skipIf(!h)("QuickBooks test data", () => {
     expect(await bills()).toEqual([]);
     const rows = await H.t.db.select().from(seedSet).where(eq(seedSet.tenantId, A()));
     expect(rows).toHaveLength(1);
+  });
+
+  it("takes many bills of your own at once, as rows, and refuses a bad row", async () => {
+    const r = await H.call(OPERATOR, "POST", `${base()}/sets`, {
+      connection: conn,
+      scenario: "qbo.bill_rows",
+      params: {
+        rows: [
+          { vendor: "Lone Star Lumber", amount: "768.01" },
+          { vendor: "Lone Star Lumber", amount: "40.00", description: "Nails" },
+          { vendor: "Gulf Glass", amount: "1200.00", due: "2027-01-03" },
+        ],
+      },
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const set = j(r.json);
+    expect(set.items.map((i: { kind: string }) => i.kind)).toEqual([
+      "vendor",
+      "vendor",
+      "bill",
+      "bill",
+      "bill",
+    ]);
+    const seen = await bills();
+    expect(seen.map((b) => b.docNumber).sort()).toEqual(
+      [3, 4, 5].map((n) => `MZ-SEED-${set.ref}-000${n}`),
+    );
+
+    const bad = await H.call(OPERATOR, "POST", `${base()}/sets`, {
+      connection: conn,
+      scenario: "qbo.bill_rows",
+      params: { rows: [{ vendor: "Lone Star Lumber", amount: "7,68" }] },
+    });
+    expect(bad.status).toBe(422);
+    await H.call(OPERATOR, "POST", `${base()}/cleanup`, { set: set.id });
+    expect(await bills()).toEqual([]);
   });
 });

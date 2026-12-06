@@ -19,7 +19,14 @@ import {
 } from "./checks";
 import { agentCoverage, controlRefs } from "./coverage";
 import { providerKeeps, trainingWords } from "./terms";
-import type { ArchBox, ArchFlow, Architecture, AssuranceCheckRow, AssuranceView } from "./view";
+import type {
+  ArchBox,
+  ArchFlow,
+  Architecture,
+  AssuranceChange,
+  AssuranceCheckRow,
+  AssuranceView,
+} from "./view";
 
 /** A check's latest stored result (`control_check`), and since when it has been in review. */
 export type StoredResult = {
@@ -353,6 +360,21 @@ export function assuranceView(
   opts: { audience: "client" | "ops"; asOf: string; agent: { id: string; name: string } },
 ): AssuranceView {
   const latest = new Map(stored.map((r) => [r.checkId, r]));
+  // The period's changes, for the checks that read them (owner, 2026-12-04: "make this clickable
+  // and give the detail"). Only changes that were made, as the checks count them.
+  const changes: AssuranceChange[] = input.actions
+    .filter((a) => a.status === "done" || a.status === "failed" || a.status === "executing")
+    .filter((a) => a.runId)
+    .map((a) => ({
+      id: a.id,
+      runId: a.runId as string,
+      label: a.label ?? "Change",
+      at: a.at ?? null,
+      approvedBy: a.approvedBy ? (a.approverName ?? "A person") : null,
+      asked: a.asked,
+    }))
+    .sort((x, y) => (y.at ?? "").localeCompare(x.at ?? ""));
+  const CHANGE_CHECKS = new Set(["approval_before_change", "change_once"]);
   const checks: AssuranceCheckRow[] = CHECKS.map((c) => {
     const r = latest.get(c.id);
     const refs = controlRefs(c.controls, input.hipaa);
@@ -382,6 +404,7 @@ export function assuranceView(
       found: review && opts.audience === "client" ? "" : r.found,
       since: review ? r.inReviewSince : null,
       checkedAt: r.checkedAt,
+      ...(CHANGE_CHECKS.has(c.id) && changes.length > 0 ? { changes } : {}),
       ...(opts.audience === "ops" ? { evidence: r.evidence, issueId: r.issueId } : {}),
     };
   });

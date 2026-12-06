@@ -11,7 +11,8 @@ import {
   ZOHO_CRM_CONNECTOR_ID,
   zohoCrmSeedDriver,
 } from "@countersign/connectors";
-import { rawRecord, tenant } from "@countersign/db";
+import { connection, rawRecord, tenant, tenantPack } from "@countersign/db";
+import { matchRecords } from "@countersign/pack-sales";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ApiHarness, createApiHarness, OPERATOR } from "./api.test-helper";
@@ -87,7 +88,7 @@ describe.skipIf(!h)("test data: Zoho CRM", () => {
       .where(eq(tenant.id, A()));
   });
 
-  it("offers Zoho's two scenarios and connects a simulated Zoho", async () => {
+  it("offers Zoho's scenarios and connects a simulated Zoho", async () => {
     const cat = await H.call(OPERATOR, "GET", base());
     expect(cat.status, JSON.stringify(cat.json)).toBe(200);
     const c = j(cat.json).connectors.find((x: { connector: string }) => x.connector === "zoho_crm");
@@ -96,6 +97,8 @@ describe.skipIf(!h)("test data: Zoho CRM", () => {
     expect(c.scenarios.map((s: { name: string }) => s.name)).toEqual([
       "zoho_crm.deals_pipeline",
       "zoho_crm.leads",
+      "zoho_crm.equipment_dealer",
+      "zoho_crm.equipment_dealer_book",
     ]);
     const made = await H.call(OPERATOR, "POST", `${base()}/simulated`, { connector: "zoho_crm" });
     expect(made.status, JSON.stringify(made.json)).toBe(200);
@@ -135,5 +138,71 @@ describe.skipIf(!h)("test data: Zoho CRM", () => {
     const deals = await stored("Deals");
     expect(deals).toHaveLength(4);
     expect(deals.every((d) => d.isDeleted)).toBe(true);
+  });
+
+  it("seeds an equipment dealer whose accounts UCC filings match by D-U-N-S, phone and address", async () => {
+    // The org's D-U-N-S field, synced as the connection's own field.
+    await H.t.db
+      .update(connection)
+      .set({
+        config: sql`${connection.config} || '{"syncFields": {"Accounts": ["DUNS_Number"]}}'::jsonb`,
+      })
+      .where(eq(connection.id, conn));
+    const r = await H.call(OPERATOR, "POST", `${base()}/sets`, {
+      connection: conn,
+      scenario: "zoho_crm.equipment_dealer",
+      params: {},
+    });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    await sync();
+    await H.t.db.insert(tenantPack).values({ tenantId: A(), pack: "sales", version: "0.1.0" });
+    // As filings print the buyers: short forms, a lost leading zero, another phone.
+    const filings = [
+      { BUYCOMP1: "Eberle Matl Inc", BUYDUNS: 556259042, BUYADR1: "PO Box 1028", BUYZIP: 78537 },
+      {
+        BUYCOMP1: "Williams Bros Const Co",
+        BUYPHONE: 7135229821,
+        BUYADR1: "3800 Milam St",
+        BUYZIP: 77006,
+      },
+      {
+        BUYCOMP1: "C I Const Svc Inc",
+        BUYADR1: "3003 Boyd Dr",
+        BUYZIP: 88220,
+        BUYPHONE: 5758858838,
+      },
+      // Not a customer at all.
+      { BUYCOMP1: "Valley Dirt Works", BUYADR1: "17 Elm St", BUYZIP: 79936, BUYPHONE: 9155550100 },
+    ];
+    const res = await matchRecords(
+      {
+        tenantId: A(),
+        agentVersionId: crypto.randomUUID(),
+        runId: null,
+        mode: "test",
+        settings: {},
+        db: H.db,
+        llm: null,
+      },
+      {
+        rows: filings,
+        keys: {
+          company: "BUYCOMP1",
+          duns: "BUYDUNS",
+          phone: "BUYPHONE",
+          street: "BUYADR1",
+          zip: "BUYZIP",
+        },
+        modules: ["Accounts"],
+      },
+    );
+    const named = (i: number) => res.rows[i]?.record?.values.company;
+    expect(res.rows[0]).toMatchObject({ decision: "matched", method: "key" });
+    expect(named(0)).toBe("Eberle Materials, Inc.");
+    expect(res.rows[1]).toMatchObject({ decision: "matched", method: "key" });
+    expect(named(1)).toBe("Williams Brothers Construction");
+    expect(res.rows[2]).toMatchObject({ decision: "matched", method: "key" });
+    expect(named(2)).toBe("CI Construction Services");
+    expect(res.rows[3]?.decision).not.toBe("matched");
   });
 });

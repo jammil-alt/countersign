@@ -336,6 +336,18 @@ Next:
     notice: their held message just goes at midnight UTC [decision].
   - [ ] Messages held overnight count toward the day they were made, not the day they go [decision].
   - [ ] Send one notice and a RESET on staging; built against the Gmail fake only [check].
+- [ ] **The portal's Sandbox as an agent list** (owner, 2026-12-04; `docs/plan.md` §1.259). Left:
+  - [ ] A failed Sandbox test doesn't call the supervisor yet; it waits on "The supervisor as the
+    first pass on any failure" [code].
+  - [ ] Agents started by a schedule or an event can't be tested from the portal (`canStart`
+    false) [code].
+  - [ ] A client's light settings still apply at once to the live agent, not to the draft [decision].
+  - [ ] An import group (handoffs) publishes from the back office only [code].
+  - [ ] Test-case variations aren't offered in the portal: their labels are English only [code].
+  - [ ] A test waiting on an approval shows as Running and keeps the page polling [code].
+  - [ ] A one-off tester's phone isn't turned into E.164 before sending; a typed format fails
+    with a plain 400 [code].
+  - [ ] Try it on staging with a client admin in the Sandbox client [check].
 - [ ] **The supervisor as the first pass on any failure** (owner, 2026-12-01): a Contact step
   that stops part-way (R-ee2b35) now goes to the owner's review before the run fails, and a retry
   takes the same conversation up where it stopped. Still failing without a review:
@@ -600,6 +612,18 @@ Also open: new connections are bound with the agent's grants, not narrowed to wh
 (`docs/connectors-plan.md` §5.5) [decision]. Not planned until the owner picks one: Zoho Books,
 Inventory and Expense; SharePoint.
 
+Sales matching for UCC filings (Jammil, 2026-12-04; D-U-N-S and address keys, migration 0117):
+- [ ] Zoho connections synced before addresses were read keep their records' addresses empty until
+  each record next changes in Zoho; a full re-read fills them (the sync reads again only for a
+  change of the connection's own fields) [code].
+- [ ] A client's D-U-N-S field is found only under the API names `DUNS`, `DUNS_Number`,
+  `Duns_Number` or `D_U_N_S_Number` (`packs/sales/src/keys/zoho.ts`); check ROMCO's [check].
+- [ ] The UCC agent's manager review is a worksheet uploaded on a form: a form question can't list
+  given rows to answer, and holds at most 40 questions [code].
+- [ ] Answers can't be written to a custom Zoho module (a UCC module): the connector reaches Leads,
+  Contacts, Accounts, Deals, notes and tasks only [code, decision].
+- [ ] Write table makes one sheet per file; the UCC report wants tabs [code].
+
 ### 9.1 Test data seeding (`docs/test-data-plan.md`, `docs/operations.md` "Test data on staging")
 
 Every connector has a seed driver or a `SEED_EXEMPT` line. Built against fakes; left:
@@ -843,6 +867,27 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Rate-limit the form page's routes per address** (2026-12-06, #1068): a short link's code is
+  50 random bits, so guessing is hopeless, but a limit would make someone trying cheaper to notice.
+- **Voice per cell and a spreadsheet layout on the filled-in table** (2026-12-06, #1065): answer
+  columns stay ordinary column questions on `QuestionInput`, so both can be added cheaply.
+- **Save a half-filled form as the person goes** (2026-12-06, #1065): today they press Save.
+- **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
+  step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
+  the MCP or agent_edit only; a builder field would let the operator see and change them.
+- **Sandbox: made-up inbound messages in a real client** (2026-12-04, Jammil's Sandbox redesign):
+  an email or text made up and fed in, as the lab's personas do, for agents started by a message.
+- **Sandbox: an outside test person from the portal** (2026-12-04): today the operator's tick only
+  (invariant 8); a client-admin tick with a notice if clients ask for it.
+- **Build every CRM key when the Sales area is switched on** (2026-12-05, #1053): today the
+  first match after it does the work; only matters for a large CRM.
+- **Count a nested for each's inner lists in the step budget** (2026-12-05, #1053): each loop
+  is checked alone today.
+- **One Zoho catch-up per client at a time** (2026-12-05, #1053): a for each's first wave of
+  matches each starts its own catch-up (10 at once took about 7 minutes on a 1,700-record
+  Sandbox); a pass under way could make the others wait or skip.
+- **A D-U-N-S field named by the client** (2026-12-04, UCC matching): a setting for the Zoho
+  field holding it, rather than a fixed list of API names, if a client names it otherwise.
 - **Book a vendor's cash refund against its vendor credit** (2026-12-04, Jammil): a check or
   transfer back from a vendor arrives in the bank feed; the Bookkeeper could book it as a deposit
   from that vendor and apply it to the open vendor credit, so A/P stays right.
@@ -939,8 +984,6 @@ to To do, or drops it by deleting the line; items older than 30 days come up in 
 - **Seeding: richer simulators** (2026-12-04, #1022, #1023): HubSpot deal-to-company
   associations, Odoo stock quantities, new spreadsheets or workbooks, recurring events; BILL
   payments checked to name a bill in the set.
-- **Seeding: a back office panel** (2026-12-04): sets per client and a cleanup button; the MCP
-  tools cover it for now.
 
 ## 18. Docs housekeeping
 

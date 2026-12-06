@@ -196,6 +196,8 @@ describe.skipIf(!h)("forms: request info from a contact", () => {
     expect(sent.to).toEqual([RAY]);
     const m = /https:\/\/app\.mezonas\.test(\/f\/[A-Za-z0-9_\-.]+)/.exec(sent.text ?? "");
     if (!m?.[1]) throw new Error(`no link in: ${sent.text}`);
+    // Owner, 2026-12-06: the email carries the short link, opened through 0118's lookup.
+    expect(m[1]).toMatch(/^\/f\/[0-9A-HJKMNP-TV-Z]{10}$/);
     return m[1].replace("/f/", "/api/forms/");
   }
 

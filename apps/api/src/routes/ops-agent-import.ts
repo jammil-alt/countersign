@@ -1097,7 +1097,7 @@ async function assertTriedHere(tx: Tx, row: AgentRow, v: AgentVersionRow): Promi
  * Handoffs both ways (§4), for each client the drafts belong to: the drafts against that client's
  * agents as they are live now, which may have changed since the import.
  */
-async function handoffRefusals(
+export async function handoffRefusals(
   tx: Tx,
   pending: readonly { row: AgentRow; v: AgentVersionRow }[],
 ): Promise<CopyRefusal[]> {

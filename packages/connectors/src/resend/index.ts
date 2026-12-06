@@ -15,6 +15,7 @@
 import {
   AttachmentSummary,
   EMAIL_SENDABLE_TYPES,
+  emailHtml,
   OutboundAttachments,
   redirectedSubject,
 } from "@countersign/core";
@@ -291,8 +292,11 @@ export function refusalReason(error: unknown): string {
 }
 
 export interface EmailServices {
-  /** The contact with this address, with email consent, not opted out. */
-  checkSend(input: { to: string; now: Date }): Promise<EmailSendCheck>;
+  /**
+   * The contact with this address, with email consent, not opted out. `runId` (owner,
+   * 2026-12-04): the run sending, so a test run's own test people pass for that run only.
+   */
+  checkSend(input: { to: string; now: Date; runId?: string | undefined }): Promise<EmailSendCheck>;
   /**
    * Owner, 2026-12-03: who sends, for the sender's name: the area owner of the run this send's
    * key names (by its name now, so a client's rename shows), the client's name, and whether `to`
@@ -416,6 +420,17 @@ export function senderName(
   return `${person} at ${who?.internal || !client ? "Mezonas" : client}`;
 }
 
+/**
+ * The text with the sender ("Mae at Mezonas") on its last line, unless it ends with it already.
+ * DECISION: added as it is sent, like a contact step's signature, so no model writes it.
+ */
+export function signedText(text: string, sender: string | null): string {
+  if (!sender) return text;
+  const body = text.trimEnd();
+  const last = body.split("\n").at(-1)?.trim();
+  return last === sender ? body : `${body}\n\n${sender}`;
+}
+
 /** `assistant@shop.com`, with the display name when there is one. */
 export function fromAddress(
   config: ResendConfig,
@@ -477,7 +492,11 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
         beforeSchema: EmailSendBefore,
         async before(input, ctx) {
           const config = configOf(ctx);
-          const check = await emailServices(ctx).checkSend({ to: input.to, now: ctx.now() });
+          const check = await emailServices(ctx).checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
@@ -498,7 +517,11 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           // A re-run after a crash returns what was sent, before any check.
           const sent = await services.sentFor(ctx.idempotencyKey);
           if (sent) return sent;
-          const check = await services.checkSend({ to: input.to, now: ctx.now() });
+          const check = await services.checkSend({
+            to: input.to,
+            now: ctx.now(),
+            runId: ctx.runId,
+          });
           if (!check.ok || !check.contact) {
             throw new EmailBlockedError(check.message ?? "this contact can't be emailed");
           }
@@ -527,14 +550,16 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
           const config = configOf(ctx);
           // P-3: read from storage for this one send; refused before anything goes out.
           const files = await loadOutbound(ctx, input.attachments, RESEND_ATTACHMENT_LIMITS);
-          const from = fromAddress(
-            config,
-            input.fromName?.trim() ||
-              senderName(
+          const sender = input.fromName?.trim()
+            ? null
+            : senderName(
                 await services.senderOf?.({ idempotencyKey: ctx.idempotencyKey, to: input.to }),
-              ) ||
-              undefined,
-          );
+              );
+          const from = fromAddress(config, input.fromName?.trim() || sender || undefined);
+          // Owner, 2026-12-04: a step's own email is signed by who sends it. A contact step's
+          // message carries a reply tag and is signed already (apps/api/src/reach/service.ts).
+          const text = input.replyTag ? input.text : signedText(input.text, sender);
+          const html = emailHtml(text);
           // The reply address, never the forwarding address itself (upload/forwarding.ts).
           const replyTo = reachReplyTo(config.replyTo, redirected.replyTag);
           // Our own Message-ID, so a reply's In-Reply-To names this send (NOTES.md).
@@ -552,7 +577,10 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
                   from: from.header,
                   to: [deliverTo],
                   subject,
-                  text: input.text,
+                  text,
+                  // Owner, 2026-12-06: a form's link goes as a button in an HTML part; every
+                  // other email stays text only (core `emailHtml`).
+                  ...(html ? { html } : {}),
                   ...(replyTo ? { reply_to: replyTo } : {}),
                   headers: { "Message-ID": messageId },
                   // P-3: base64 content with the record's name and type (NOTES.md: `content_type`).
@@ -587,7 +615,7 @@ export function createResendConnector(options: ResendConnectorOptions = {}): Con
             contactId: check.contact.id,
             output,
             subject: input.subject,
-            text: input.text,
+            text,
             idempotencyKey: ctx.idempotencyKey,
             sentAt: ctx.now(),
             ...redirected.record,

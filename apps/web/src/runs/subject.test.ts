@@ -5,7 +5,7 @@ import { createI18n } from "../i18n/i18n";
 import { runWaiting } from "../ops/run/waiting";
 import { money } from "./format";
 import { eventLabel, qualifiedToolLabel } from "./labels";
-import { opsRunShortTitle, opsRunTitle, subjectTitle } from "./subject";
+import { opsRunShortTitle, opsRunTitle, opsRunTrigger, subjectTitle } from "./subject";
 
 describe("run titles", () => {
   const doc = {
@@ -152,5 +152,44 @@ describe("what a run waits on", () => {
       waited: "39 h",
       nobodyToAct: "not_signed_in",
     });
+  });
+});
+
+const now = new Date("2026-12-04T22:00:00Z");
+const at = "2026-12-04T21:04:01.874Z";
+
+describe("opsRunTrigger", () => {
+  it("names an email run by its sender and time", () => {
+    const title = opsRunTrigger(
+      {
+        trigger: { type: "message", channel: "email" },
+        from: "Matt McCabe",
+        startedAt: at,
+        createdAt: at,
+      },
+      now,
+    );
+    expect(title).toMatch(/^Email: Matt McCabe · /);
+  });
+
+  it("names a scheduled run, and one with no known person", () => {
+    expect(
+      opsRunTrigger({ trigger: { type: "schedule" }, startedAt: at, createdAt: at }, now),
+    ).toMatch(/^Scheduled · /);
+    expect(
+      opsRunTrigger(
+        { trigger: { type: "message", channel: "sms" }, from: null, startedAt: at, createdAt: at },
+        now,
+      ),
+    ).toMatch(/^Text · /);
+  });
+
+  it("names a handoff by the person it was passed on from", () => {
+    expect(
+      opsRunTrigger(
+        { trigger: { type: "handoff" }, from: "Matt", startedAt: null, createdAt: at },
+        now,
+      ),
+    ).toMatch(/^Handoff: Matt · /);
   });
 });

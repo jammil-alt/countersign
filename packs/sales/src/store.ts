@@ -49,6 +49,8 @@ const KEY_COLUMNS = {
   email: crmRecordKey.email,
   phone: crmRecordKey.phone,
   domain: crmRecordKey.domain,
+  duns: crmRecordKey.duns,
+  address: crmRecordKey.address,
   companyName: crmRecordKey.companyName,
   personName: crmRecordKey.personName,
   dealName: crmRecordKey.dealName,
@@ -65,6 +67,8 @@ function keyRow(r: KeySelect): KeyRow {
   if (r.email) keys.email = r.email;
   if (r.phone) keys.phone = r.phone;
   if (r.domain) keys.domain = r.domain;
+  if (r.duns) keys.duns = r.duns;
+  if (r.address) keys.address = r.address;
   if (r.companyName) keys.company = r.companyName;
   if (r.personName) keys.name = r.personName;
   if (r.dealName) keys.deal = r.dealName;
@@ -228,6 +232,8 @@ export async function refreshRecordKeys(
       email: keys.email ?? null,
       phone: keys.phone ?? null,
       domain: keys.domain ?? null,
+      duns: keys.duns ?? null,
+      address: keys.address ?? null,
       companyName: keys.company ?? null,
       personName: keys.name ?? null,
       dealName: keys.deal ?? null,
@@ -420,12 +426,18 @@ export const MEANING_SIMILARITY_MIN = 0.4;
 // still comes up; the rules and the model decide what it is.
 export const TEXT_SIMILARITY_MIN = 0.25;
 
-/** Records in the modules with any of the emails, phones or domains, by key and value. */
+/** Records in the modules with any of the exact keys' values, by key and value. */
 export async function exactCandidates(
   tx: Tx,
   tenantId: string,
   modules: readonly string[],
-  values: { emails: readonly string[]; phones: readonly string[]; domains: readonly string[] },
+  values: {
+    emails: readonly string[];
+    phones: readonly string[];
+    domains: readonly string[];
+    duns?: readonly string[];
+    addresses?: readonly string[];
+  },
 ): Promise<KeyRow[]> {
   const parts: SQL[] = [];
   const by = (column: SQL, list: readonly string[]) =>
@@ -438,6 +450,8 @@ export async function exactCandidates(
   if (values.emails.length) parts.push(by(sql`k.email`, values.emails));
   if (values.phones.length) parts.push(by(sql`k.phone`, values.phones));
   if (values.domains.length) parts.push(by(sql`k.domain`, values.domains));
+  if (values.duns?.length) parts.push(by(sql`k.duns`, values.duns));
+  if (values.addresses?.length) parts.push(by(sql`k.address`, values.addresses));
   if (parts.length === 0 || modules.length === 0) return [];
   const ids = [...(await tx.execute<{ id: string }>(sql.join(parts, sql` union `)))].map(
     (r) => r.id,

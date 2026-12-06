@@ -567,6 +567,39 @@ function cellXml(ref: string, cell: tableFiles.WriteCell): string {
   }
 }
 
+// DECISION (2026-12-05): each column as wide as its longest text (header or cell), between 8
+// and 50 characters, so a written file reads without widening columns by hand (a phone can't).
+function cellWidth(cell: tableFiles.WriteCell): number {
+  if (cell === null) return 0;
+  switch (cell.kind) {
+    case "text":
+      return cell.value.length;
+    case "number":
+      return String(cell.value).length;
+    case "money":
+      // #,##0.00: the digits, a comma per three, the cents.
+      return (
+        cell.value.length + Math.floor(cell.value.split(".")[0]!.replace("-", "").length / 3) + 3
+      );
+    case "date":
+      return 10;
+    case "boolean":
+      return 5;
+  }
+}
+
+/** The sheet's <cols>: one width per column, from its longest header or cell. */
+export function colsXml(grid: tableFiles.WriteGrid): string {
+  if (grid.headers.length === 0) return "";
+  const cols = grid.headers.map((h, i) => {
+    let w = h.length;
+    for (const row of grid.rows) w = Math.max(w, cellWidth(row[i] ?? null));
+    const width = Math.min(50, Math.max(8, w + 2));
+    return `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`;
+  });
+  return `<cols>${cols.join("")}</cols>`;
+}
+
 /** One worksheet as an .xlsx file: the header row, then each row, in the grid's order. */
 export function writeXlsx(
   grid: tableFiles.WriteGrid,
@@ -586,7 +619,7 @@ export function writeXlsx(
       `<row r="${r}">${cells.map((c, j) => cellXml(`${xlsxColumnLetters(j + 1)}${r}`, c)).join("")}</row>`,
     );
   });
-  const sheet = `${XML_HEAD}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData>${rows.join("")}</sheetData></worksheet>`;
+  const sheet = `${XML_HEAD}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}"><dimension ref="A1:${last}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${colsXml(grid)}<sheetData>${rows.join("")}</sheetData></worksheet>`;
   const name = xlsxSheetName(options.sheet);
   const files: Record<string, Uint8Array> = {
     "[Content_Types].xml": strToU8(

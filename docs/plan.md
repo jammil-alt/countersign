@@ -5394,7 +5394,7 @@ Bill 145 would land on company A's row.
 | Summaries last | Conversation summaries ran inside each client's turn of the every-minute tick, so a slow model held back every later client's schedules and approvals. They now run last, within 30 s, each call 15 s with no retries, started only if it fits whole; the starting client turns with the minute (`apps/api/src/account/summaries.ts`). Each attempt writes an `audit_event` row (`account.summary`, ids only), which records that a person's conversation went to a model vendor; a failed or empty one is tried again after an hour, not every minute, its row the marker (no new column). // DECISION |
 | Summaries are ours | Sloan's cost, free to the client (ARCHITECTURE §10.15): no run, model call or usage row. A failing `billingTick` no longer skips the later passes. // DECISION |
 | Notifications claimed | The outbox claims rows in a short `FOR UPDATE SKIP LOCKED` transaction, the claim held in `reason` (`sending:<ms>:…`) since the status check has no `sending` value, then sends each outside it and settles it alone while it still holds the claim. An expired claim: an email is sent again under its key; a text or push is marked `send_unconfirmed` and reported, never sent again. Someone who left the client is told nothing more (`apps/api/src/notify/outbox.ts`). // DECISION |
-| Step sizes | Workflows keep a step's result under 1 MiB. A skill or action step whose output is over 900 KiB fails on its own row with its size; every other durable step has a backstop at 960 KiB (`apps/api/src/runs/step-runner.ts`). A `for_each` takes at most 200 items and fails before the first when given more; runs already past the check go on (`packages/workflows/src/executor.ts`). // DECISION |
+| Step sizes | Workflows keep a step's result under 1 MiB. A skill or action step whose output is over 900 KiB fails on its own row with its size; every other durable step has a backstop at 960 KiB (`apps/api/src/runs/step-runner.ts`). A `for_each` takes at most 1,000 items, and at most 8,000 steps (its items times the steps inside it, plus one each; 2026-12-05, was 200 items), and fails before the first when given more; runs already past the check go on (`packages/workflows/src/executor.ts`). // DECISION |
 | Events while paused | They were marked dispatched and never replayed. Resuming now says how many would have started the agent, and the operator may run them from the go-live panel through the past-event path (deterministic run ids, so a second click starts nothing). Never started on resume by themselves: whoever paused may not want them (`apps/api/src/lifecycle/runs.ts`). // DECISION |
 | Set-aside events | An `events_set_aside` health finding, and an operator-only, audited **Give them back** (at most 100 a call) instead of hand-run SQL (§1.112, `apps/api/src/routes/ops-events.ts`, `docs/operations.md` §5). // DECISION |
 
@@ -6420,6 +6420,24 @@ with its Now / Once live switch; What if as a chat in a side sheet).
 | Cost and limits | The operator's own cost, metered as the back office's `questions`; 10 a minute and 200 a day per person per client (`what_if` in `METERED_LIMITS`). HIPAA mode refuses it until `anthropic` is covered (`WHAT_IF_FEATURE`). // DECISION |
 | The sheet | What if beside Try it on a client agent's bar opens a wide side sheet with a one-row head (`SideSheet`'s `compact` and `actions`): the version and the reading as quiet selects, Start over, Close. Examples only while it is empty; one composer that grows; each answer's path folds to one line ("10 steps · 3 wait for a person · 1 skipped"), the newest open; a gap in risk colours; assumptions in one line. A step in the path, and Open step on the tab, open it in the builder (`#step-<id>`). Nothing is kept: the conversation lasts while the sheet is open. // DECISION |
 | Checked | `packages/core/src/sop/autonomy.test.ts`, `what-if.test.ts`; `apps/api/src/autonomy.test.ts` (the tab now and once live, a template refused, the walk-through named from the outline, a made-up step refused, a conversation that doesn't end on a question refused); `apps/web/src/ops/agents/AutonomyTab.test.tsx`, `WhatIfSheet.test.tsx`. |
+
+### 1.259 The portal's Sandbox as an agent list: test, adjust, publish (owner, 2026-12-04; no migration)
+
+The owner (2026-12-04): the client Sandbox "should very much be an agent list for agents that are
+published within the client and not yet published where they can test and make minor modifications
+to the agent before publishing". Design: https://claude.ai/artifact/ViV3WDrYPTqcwujVHNJS55.
+
+| Topic | Decision |
+|---|---|
+| The list | Every agent of the client the person sees: drafts (incl. ones sent up from staging), live, and live with a draft beside it; filters by where it stands and by supervisor (the area owner). |
+| What the Sandbox runs | The newest version if it is a draft newer than live, else live (`sandboxVersion`). // DECISION |
+| What clients change | Light settings only, through the existing settings and approvals pages: approvers, logins, feedback, wording, recipients and test people, schedules, limits, stricter approvals. Steps and looser approvals stay the operator's. |
+| Publishing | Operators and client admins. Refused (409 `untested_draft`) unless a test run of that exact version succeeded (mode `test`, not a range). An import draft keeps the import checks (reimport, handoffs, Loops). |
+| Passing | The happy path: the run finished cleanly. No person marks it. |
+| Test data | The same as the lab: a recent document, an upload (kept out of Recent), a form, or made-up data from the lab's model calls; a made-up document is stored quietly in the client's own store. |
+| Test people | The client's people or a one-off tester; an outside person stays the operator's (invariant 8). |
+| Daily limit | Dropped. |
+| The agent profile | `/sandbox/agents/:id`: the steps chart read from `GET /api/services/:id/sop?version=sandbox` (clickable, as the portal's workflow view), the test panel, recent runs, links to its settings. |
 
 ### 1.258 Agents across staging and production: build on staging, run in production (owner, 2026-12-03; built E1 to E6)
 

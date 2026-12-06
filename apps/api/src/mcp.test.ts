@@ -519,6 +519,7 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_publish",
         "agent_export",
         "agent_import",
+        "agent_send",
         "agent_pull",
         "ops_routes",
         "ops_call",
@@ -552,6 +553,7 @@ describe.skipIf(!h)("MCP server", () => {
         "agent_edit",
         "agent_publish",
         "agent_import",
+        "agent_send",
         "agent_pull",
         "ops_call",
       ]);
@@ -583,6 +585,23 @@ describe.skipIf(!h)("MCP server", () => {
         expect(listed.length).toBeGreaterThan(10);
         expect(listed.filter((n) => n.startsWith("seed_"))).toEqual([]);
       }
+    });
+
+    // docs/environment-link-plan.md: agent_send is staging's; production has no link of its own.
+    it("lists agent_send off production only", async () => {
+      const names = async (env: Partial<Bindings>) => {
+        const res = await post(
+          opToken,
+          { jsonrpc: "2.0", id: nextId++, method: "tools/list" },
+          {},
+          env,
+        );
+        return (res.json.result.tools as { name: string }[]).map((t) => t.name);
+      };
+      expect(await names({})).toContain("agent_send");
+      const prod = await names({ ENVIRONMENT: "production" });
+      expect(prod).not.toContain("agent_send");
+      expect(prod).toEqual(expect.arrayContaining(["agent_import", "agent_pull"]));
     });
 
     it("answers JSON-RPC errors: unknown method, unknown tool, bad arguments, bad JSON, batches", async () => {

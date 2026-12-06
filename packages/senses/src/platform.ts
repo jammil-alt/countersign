@@ -45,6 +45,11 @@ export const DocumentReceivedPayload = z.strictObject({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   /** §1.110: handed to one agent (a file Sloan passed); only that agent starts on it. */
   forAgentId: Id.optional(),
+  /**
+   * A forwarded email's proven sender (the allowed address it came from), so a process can send
+   * its result back to whoever sent the file. Absent for an upload.
+   */
+  from: z.string().optional(),
 });
 
 export const DocumentExtractedPayload = z.strictObject({

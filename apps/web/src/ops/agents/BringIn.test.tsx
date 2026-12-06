@@ -1,6 +1,6 @@
 // Bring in agents and Send up: the screens' main states (refused, conflicts then resolved, landed
 // and published) and the export's group, link and download.
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -288,5 +288,187 @@ describe("BringInScreen errors", () => {
     const card = screen.getByTestId("bring-in-conflicts");
     await waitFor(() => expect(card.textContent).toContain("Something broke."));
     expect(bodies[0]?.clientId).toBeUndefined();
+  });
+});
+
+// The production link (docs/environment-link-plan.md): Send to production in the Send up sheet,
+// and Pull from production on the Bring in screen.
+const PROD_CLIENT = "00000000-0000-4000-8000-00000000c001";
+const PROD_CLIENTS = { clients: [{ id: PROD_CLIENT, name: "Acme in production" }] };
+const LINK_OFF = () =>
+  new Reply(409, { error: { code: "link_off", message: "The production link isn't set up." } });
+const ON_PRODUCTION = () =>
+  new Reply(409, {
+    error: { code: "link_off", message: "This is production.", details: { where: "production" } },
+  });
+
+function sendUp(routes: Parameters<typeof fakeApi>[0], agent: object = AGENT_SUMMARY) {
+  const api = fakeApi(routes);
+  render(
+    <MemoryRouter>
+      <ApiProvider client={api.client}>
+        <SendUp agent={agent as never} />
+      </ApiProvider>
+    </MemoryRouter>,
+  );
+  return { api, user: userEvent.setup() };
+}
+
+describe("SendUp, Send to production", () => {
+  it("sends to the production client picked and shows what landed there", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = sendUp({
+      "GET /api/ops/production/clients": () => PROD_CLIENTS,
+      [`POST /api/ops/agents/${AGENT}/send`]: ({ init }) => {
+        bodies.push(JSON.parse(String(init.body)));
+        return { clientId: PROD_CLIENT, agents: [landing({ landed: "new", liveVersionId: null })] };
+      },
+    });
+    await user.click(screen.getByTestId("agent-send-up"));
+    await user.click(screen.getByTestId("send-up-drafts"));
+    const pick = await screen.findByTestId("send-production-client");
+    expect(screen.getByTestId("send-production-submit")).toHaveProperty("disabled", true);
+    await user.selectOptions(pick, PROD_CLIENT);
+    await user.click(screen.getByTestId("send-production-submit"));
+    const done = await screen.findByTestId("send-production-done");
+    expect(done.textContent).toContain("1 draft in production");
+    expect(bodies).toEqual([{ clientId: PROD_CLIENT, drafts: true }]);
+    // It landed in production: nothing here to open.
+    expect(screen.getByTestId("bring-in-agent-invoice-review").textContent).not.toContain("Open");
+  });
+
+  it("shows production's refusals, and its conflicts with a choice each", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = sendUp({
+      "GET /api/ops/production/clients": () => PROD_CLIENTS,
+      [`POST /api/ops/agents/${AGENT}/send`]: ({ init }) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (bodies.length === 1) {
+          return new Reply(422, {
+            error: {
+              code: "import_refused",
+              message: "refused",
+              details: { refusals: [{ code: "hipaa", message: "This client is in HIPAA mode." }] },
+            },
+          });
+        }
+        if (!body.resolutions) {
+          return new Reply(409, {
+            error: {
+              code: "import_conflicts",
+              message: "conflicts",
+              details: { agents: [landing({ conflicts: [CONFLICT], version: null })] },
+            },
+          });
+        }
+        return { clientId: PROD_CLIENT, agents: [landing()] };
+      },
+    });
+    await user.click(screen.getByTestId("agent-send-up"));
+    await user.selectOptions(await screen.findByTestId("send-production-client"), PROD_CLIENT);
+    await user.click(screen.getByTestId("send-production-submit"));
+    const refused = await screen.findByTestId("send-production-refused");
+    expect(refused.textContent).toContain("HIPAA mode");
+
+    await user.click(screen.getByTestId("send-production-submit"));
+    await screen.findByTestId("send-production-conflicts");
+    expect(screen.getByTestId("send-production-resolve")).toHaveProperty("disabled", true);
+    await user.click(screen.getByTestId("merge-conflict-0-theirs"));
+    await user.click(screen.getByTestId("send-production-resolve"));
+    await screen.findByTestId("send-production-done");
+    expect(bodies[2]?.resolutions).toEqual({
+      "invoice-review": [expect.objectContaining({ path: CONFLICT.path, choice: "theirs" })],
+    });
+  });
+
+  it("says when the link isn't set up, and isn't there on production or for a template", async () => {
+    const off = sendUp({ "GET /api/ops/production/clients": LINK_OFF });
+    await off.user.click(screen.getByTestId("agent-send-up"));
+    expect((await screen.findByTestId("send-production-off")).textContent).toContain(
+      "isn't set up",
+    );
+    cleanup();
+
+    const here = sendUp({ "GET /api/ops/production/clients": ON_PRODUCTION });
+    await here.user.click(screen.getByTestId("agent-send-up"));
+    await waitFor(() => expect(here.api.calls).toContain("GET /api/ops/production/clients"));
+    await waitFor(() => expect(screen.queryByTestId("send-to-production")).toBeNull());
+    expect(screen.getByTestId("send-up-make")).toBeTruthy();
+    cleanup();
+
+    const template = sendUp(
+      { "GET /api/ops/production/clients": () => PROD_CLIENTS },
+      {
+        ...AGENT_SUMMARY,
+        kind: "template",
+        tenantId: null,
+      },
+    );
+    await template.user.click(screen.getByTestId("agent-send-up"));
+    expect(screen.queryByTestId("send-to-production")).toBeNull();
+    expect(template.api.calls).not.toContain("GET /api/ops/production/clients");
+  });
+});
+
+describe("BringInScreen, Pull from production", () => {
+  it("pulls a production agent by its id, and replaces the stand-in's changes when asked", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = bringIn({
+      "GET /api/ops/production/clients": () => PROD_CLIENTS,
+      "POST /api/ops/agents/pull": ({ init }) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (!body.force) {
+          return new Reply(409, {
+            error: {
+              code: "unsent_changes",
+              message: "Invoice review has changes in the stand-in.",
+            },
+          });
+        }
+        return {
+          client: { id: CLIENT, name: "Acme, from production", created: false },
+          agents: [
+            {
+              slug: "invoice-review",
+              name: "Invoice review",
+              agentId: AGENT,
+              versionId: versionId(3),
+              version: 3,
+              landed: "replaced",
+              stage: "live",
+              published: true,
+              notPublished: null,
+            },
+          ],
+          missingConnections: [],
+          personas: [],
+          swaps: { schedulesOff: 0, emailIntake: 0, approver: 0, browserScripts: 0 },
+          testCases: 0,
+          skippedBrowserScripts: [],
+          notes: [],
+        };
+      },
+    });
+    await user.type(await screen.findByTestId("pull-agent-id"), AGENT);
+    await user.click(screen.getByTestId("pull-submit"));
+    expect((await screen.findByTestId("pull-error")).textContent).toContain("changes");
+    await user.click(screen.getByTestId("pull-force"));
+    const done = await screen.findByTestId("pull-done");
+    expect(done.textContent).toContain("1 agent pulled into Acme, from production");
+    expect(bodies).toEqual([
+      { productionAgentId: AGENT },
+      { productionAgentId: AGENT, force: true },
+    ]);
+  });
+
+  it("says when the link isn't set up, and isn't there on production", async () => {
+    bringIn({ "GET /api/ops/production/clients": LINK_OFF });
+    expect((await screen.findByTestId("pull-link-off")).textContent).toContain("isn't set up");
+    cleanup();
+    const here = bringIn({ "GET /api/ops/production/clients": ON_PRODUCTION });
+    await waitFor(() => expect(here.api.calls).toContain("GET /api/ops/production/clients"));
+    await waitFor(() => expect(screen.queryByTestId("pull-from-production")).toBeNull());
   });
 });

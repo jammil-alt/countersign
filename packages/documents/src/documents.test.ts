@@ -162,6 +162,45 @@ describe.skipIf(!h)("documents", () => {
     expect(events).toHaveLength(1);
   });
 
+  it("makes a file kept for a test one of the client's documents when it really arrives", async () => {
+    const bytes = read("keystone-55102.pdf");
+    const keep = (meta: Record<string, unknown>, announce?: false) =>
+      harness.as(B, (tx) =>
+        storeDocument(tx, harness.content, {
+          tenantId: B.tenantId,
+          source: meta.via ? "upload" : "email",
+          connectionId: B.uploadConnectionId,
+          bytes,
+          filename: "keystone-55102.pdf",
+          mimeType: "application/pdf",
+          meta,
+          ...(announce === false ? { announce } : {}),
+        }),
+      );
+    const tried = await keep({ via: "try", uploadedBy: "someone" }, false);
+    expect(tried.event).toBeNull();
+    await extractDocument(harness.deps(answering(expectedOf("keystone-55102"))), {
+      tenantId: B.tenantId,
+      documentId: tried.document.id,
+      testRun: true,
+    });
+    const real = await keep({ email: { from: "ap@keystonehw.example" } });
+    expect(real.document.id).toBe(tried.document.id);
+    expect(real.created).toBe(false);
+    expect(real.event?.type).toBe("document.received");
+    expect(real.document.meta).toEqual({ email: { from: "ap@keystonehw.example" } });
+    const announced = await harness.as(B, (tx) =>
+      tx.select({ type: event.type }).from(event).where(eq(event.subjectId, tried.document.id)),
+    );
+    expect(announced.map((e) => e.type).sort()).toEqual([
+      "document.extracted",
+      "document.received",
+    ]);
+    // Once it is the client's own, the same file again is a plain duplicate.
+    const again = await keep({});
+    expect(again.event).toBeNull();
+  });
+
   it("refuses files that are not PDFs or images", async () => {
     await expect(
       harness.as(A, (tx) =>

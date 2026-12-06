@@ -256,3 +256,40 @@ export function renderBrandedEmail(input: BrandedEmailInput): RenderedEmail {
 
   return { subject, text, html };
 }
+
+/**
+ * A line "<label>: <link to a form page of ours>" (core i18n `FORM_MESSAGE_WORDS`): the one link
+ * a plain email's HTML part shows as a button. Only our own app's form pages, so an agent's text
+ * can't dress another site's link up as one.
+ */
+const FORM_LINK_LINE =
+  /^([^:\n]{1,60}): ((?:https:\/\/(?:[a-z0-9-]+\.)*mezonas\.com|http:\/\/localhost(?::\d{2,5})?)\/f\/[A-Za-z0-9._-]{4,400})$/;
+
+/**
+ * The HTML part of a plain-text email that carries a form's link (owner, 2026-12-06: the long
+ * link read badly on a phone): its paragraphs as they are, escaped, and the form's link as a
+ * button. Null when the text has no such link: those emails stay text only.
+ */
+export function emailHtml(text: string): string | null {
+  const paras = text
+    .replace(/\r\n?/g, "\n")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (!paras.some((p) => FORM_LINK_LINE.test(p))) return null;
+  const body = paras
+    .map((p) => {
+      const m = FORM_LINK_LINE.exec(p);
+      return m
+        ? blockHtml({ kind: "button", label: m[1] as string, href: m[2] as string })
+        : blockHtml({ kind: "paragraph", text: p });
+    })
+    .join("");
+  return [
+    "<!doctype html>",
+    `<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>`,
+    `<body style="margin:0;padding:16px">`,
+    body,
+    `</body></html>`,
+  ].join("");
+}

@@ -41,6 +41,8 @@ export interface ActionStep extends PortStepBase {
   kind: "action";
   tool: string;
   input: Record<string, unknown>;
+  /** The step's own values for its tool (`ctx.settings`). */
+  settings?: Record<string, unknown> | undefined;
   approval: Approval;
   review?: StepReview | undefined;
 }
@@ -168,6 +170,7 @@ export function workView(
     kind: "action",
     tool: step.tool,
     input: step.input,
+    ...(step.settings ? { settings: step.settings } : {}),
     approval: approval ?? DEFAULT_APPROVAL,
   };
 }

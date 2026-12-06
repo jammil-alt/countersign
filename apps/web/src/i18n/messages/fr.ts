@@ -2341,6 +2341,15 @@ export const fr: Messages = {
   "assurance.inReviewSince":
     "En examen depuis le {date}. Nous l'examinons ; vous n'avez rien à faire sauf si nous vous le demandons.", // fluent review
   "assurance.openIssue": "Ouvrir le ticket", // fluent review
+  "assurance.changes.open": "Voir les {count} modifications", // fluent review
+  "assurance.changes.title": "Modifications de la période", // fluent review
+  "assurance.changes.lede":
+    "Chaque modification examinée par ce contrôle, la plus récente d'abord. Ouvrez-en une pour voir son exécution.", // fluent review
+  "assurance.changes.approvedBy": "Approuvée d'abord par {name}", // fluent review
+  "assurance.changes.own": "Faite seule, comme autorisé", // fluent review
+  "assurance.changes.unsigned": "Faite sans l'approbation demandée", // fluent review
+  "assurance.showControls": "Afficher les contrôles", // fluent review
+  "assurance.hideControls": "Masquer les contrôles", // fluent review
   "assurance.soc2Note":
     "Les références SOC 2 nomment les Trust Services Criteria auxquels répond chaque contrôle, selon notre propre correspondance. Elles ne signifient pas que nous sommes certifiés : un auditeur confirme la correspondance, et nous n'avons pas encore de rapport SOC 2.", // fluent review
   "assurance.coverage.title": "Chaque contrôle, pris en compte", // fluent review
@@ -3022,6 +3031,8 @@ export const fr: Messages = {
   "sales.review.found.email": "Même e-mail",
   "sales.review.found.phone": "Même téléphone",
   "sales.review.found.website": "Même site web",
+  "sales.review.found.duns": "Même numéro D-U-N-S",
+  "sales.review.found.address": "Même adresse",
   "sales.review.found.alias": "Un nom que vous avez confirmé avant",
   "sales.review.found.name": "Nom proche",
   "sales.review.found.meaning": "Sens proche",
@@ -3036,6 +3047,8 @@ export const fr: Messages = {
   "sales.review.field.email": "E-mail",
   "sales.review.field.phone": "Téléphone",
   "sales.review.field.website": "Site web",
+  "sales.review.field.duns": "D-U-N-S",
+  "sales.review.field.address": "Adresse",
   "sales.review.field.deal": "Affaire",
   "sales.review.differs": "Différent",
   "sales.review.noValues": "Cette ligne n'a aucune des valeurs que nous comparons.",
@@ -4435,6 +4448,77 @@ export const fr: Messages = {
   "sandbox.record.after": "Deviendrait",
   "sandbox.record.empty": "(vide)",
   "sandbox.send.button": "Me l'envoyer",
+  "sandbox.list.title": "Vos agents",
+  "sandbox.list.intro":
+    "Testez un agent, modifiez ce qui vous revient, puis publiez-le. Un test n'écrit jamais dans vos outils et n'envoie qu'aux personnes de test que vous choisissez.",
+  "sandbox.filter.show": "Afficher",
+  "sandbox.filter.all": "Tous {count}",
+  "sandbox.filter.waiting": "À publier {count}",
+  "sandbox.filter.live": "Actifs {count}",
+  "sandbox.filter.supervisor": "Superviseur",
+  "sandbox.filter.allSupervisors": "Tous les superviseurs",
+  "sandbox.filter.none": "Aucun agent ne correspond.",
+  "sandbox.col.agent": "Agent",
+  "sandbox.col.supervisor": "Superviseur",
+  "sandbox.col.stands": "Où il en est",
+  "sandbox.col.lastTest": "Dernier test",
+  "sandbox.col.action": "Action",
+  "sandbox.state.draft": "Brouillon",
+  "sandbox.state.live": "Actif",
+  "sandbox.state.waiting": "Changements en attente",
+  "sandbox.state.new": "Pas encore publié",
+  "sandbox.state.version": "Version {number}",
+  "sandbox.test.none": "Pas testé",
+  "sandbox.test.noneOf": "Version {number}",
+  "sandbox.test.passed": "Réussi",
+  "sandbox.test.failed": "Pas terminé",
+  "sandbox.test.running": "En cours",
+  "sandbox.action.fix": "Corriger",
+  "sandbox.action.test": "Tester",
+  "sandbox.action.open": "Ouvrir",
+  "sandbox.action.publish": "Publier",
+  "sandbox.noSupervisor": "Pas encore de superviseur",
+  "sandbox.publish.who": "Vos administrateurs et votre responsable Mezonas peuvent publier.",
+  "sandbox.agent.publish": "Publier la version {number}",
+  "sandbox.agent.supervisedBy": "Supervisé par {name}",
+  "sandbox.agent.liveKeeps": "La version active continue de tourner jusqu'à ce que vous publiiez.",
+  "sandbox.agent.draftWrites": "Pas encore publié. Testez-le ici, puis publiez-le.",
+  "sandbox.agent.isLive": "Actif. Testez-le ici quand vous voulez.",
+  "sandbox.agent.publishNeedsTest": "Publiez une fois qu'un test de cette version a réussi.",
+  "sandbox.agent.steps": "Étapes",
+  "sandbox.agent.test": "Lancer un test",
+  "sandbox.agent.runTest": "Lancer le test",
+  "sandbox.agent.tests": "Tests",
+  "sandbox.agent.settings": "Vos réglages",
+  "sandbox.agent.settingsHint":
+    "Changez qui approuve, qui il contacte et les réglages que votre responsable vous a ouverts. Pour le reste, demandez sur une étape.",
+  "sandbox.agent.agentSettings": "Réglages de l'agent",
+  "sandbox.agent.approvers": "Approbateurs",
+  "sandbox.agent.cantStart":
+    "Cet agent démarre selon un horaire ou depuis un autre outil, il ne peut donc pas être lancé ici. Demandez à votre responsable de le tester.",
+  "sandbox.data.title": "Données de test",
+  "sandbox.data.recent": "Un document récent",
+  "sandbox.data.upload": "Importer un fichier",
+  "sandbox.data.form": "Remplir le formulaire",
+  "sandbox.data.makeUp": "Inventer des données",
+  "sandbox.data.notes": "À quoi les données doivent ressembler (facultatif)",
+  "sandbox.data.making": "Création…",
+  "sandbox.data.madeDocument": "{name} inventé. Nous le lisons. Lancez le test dans un instant.",
+  "sandbox.data.madeForm":
+    "Nous avons rempli le formulaire avec des données inventées. Vérifiez-le, puis lancez le test.",
+  "sandbox.data.uploaded": "{name} importé.",
+  "sandbox.data.uploadHint":
+    "Un PDF ou une image. Gardé pour les tests seulement, aucun agent ne démarre dessus.",
+  "sandbox.data.refused": "Ce fichier ne convient pas. Utilisez un PDF ou une image.",
+  "sandbox.people.title": "Personnes de test",
+  "sandbox.people.hint":
+    "E-mails, SMS et appels ne vont qu'aux personnes choisies ici. Les autres sont retenus et affichés.",
+  "sandbox.people.pick": "Choisir dans vos contacts",
+  "sandbox.people.name": "Nom",
+  "sandbox.people.address": "E-mail ou téléphone",
+  "sandbox.people.add": "Ajouter",
+  "sandbox.people.none": "Personne pour l'instant. Les messages sont retenus et affichés.",
+  "sandbox.people.remove": "Retirer {name}",
   "sandbox.send.toEmail": "Depuis votre propre boîte mail à {to}, et à personne d'autre.",
   "sandbox.send.toSms": "Depuis votre propre numéro à {to}, et à personne d'autre.",
   "sandbox.sent.by": "Envoyé à {name}, {when} ({to}).",

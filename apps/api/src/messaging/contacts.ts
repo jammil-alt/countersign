@@ -20,6 +20,7 @@ import {
   consentBlock,
   consentBlockFor,
   DEFAULT_QUIET_HOURS,
+  isUuid,
   type Keyword,
   type LanguageUsed,
   languageFor,
@@ -32,7 +33,10 @@ import {
   type ReachChannel,
   type ReachContact,
   readAutonomy,
+  readTestPeople,
   relationshipChannelsFor,
+  type TestPerson,
+  testPersonOf,
 } from "@countersign/core";
 import {
   appUser,
@@ -44,6 +48,7 @@ import {
   message,
   organization,
   rawRecord,
+  run,
   type Tx,
   tenant,
   thread,
@@ -279,6 +284,39 @@ export async function getContact(tx: Tx, tenantId: string, id: string): Promise<
     .where(and(eq(contact.id, id), eq(contact.tenantId, tenantId)));
   if (!row) throw notFound("contact");
   return row;
+}
+
+/**
+ * Owner, 2026-12-04: the test person a send of run `runId` to `address` is for, read now from the
+ * run's row: only in a test run, only one of that run's own named test people, and only with the
+ * consent the operator gave by adding them (core `testPersonOf`). Null for any other run, any
+ * live run and any other address, so it never widens consent outside that run.
+ */
+// DECISION: the exception is consent and being a contact only. An opt-out the person sent still
+// stops them, and quiet hours still hold.
+export async function runTestPerson(
+  tx: Tx,
+  tenantId: string,
+  runId: string | undefined,
+  channel: ReachChannel,
+  address: string,
+): Promise<TestPerson | null> {
+  if (!runId || !isUuid(runId)) return null;
+  const [r] = await tx
+    .select({ mode: run.mode, trigger: run.trigger })
+    .from(run)
+    .where(and(eq(run.id, runId), eq(run.tenantId, tenantId)));
+  if (r?.mode !== "test") return null;
+  return testPersonOf(readTestPeople(r.trigger), channel, address);
+}
+
+/** The language a one-off tester is written to in: the client's (they have no contact). */
+export async function clientLanguage(tx: Tx, tenantId: string): Promise<LanguageUsed["language"]> {
+  return languageFor({
+    person: null,
+    organization: null,
+    client: await clientLanguageOf(tx, tenantId),
+  }).language;
 }
 
 async function ensureFree(

@@ -25,6 +25,7 @@ import {
   inQuietHours,
   type MessagingChannel,
   sendBlockMessage,
+  TEST_PERSON_CONTACT_ID,
 } from "@countersign/core";
 import {
   contact,
@@ -49,12 +50,14 @@ import type { Platform } from "../platform";
 import { dbEmailServices } from "../reach/email";
 import { sandboxDeliverTo } from "../reach/sandbox-delivery";
 import {
+  clientLanguage,
   contactLanguage,
   contactThread,
   findContactByNumber,
   getContact,
   lastTextAt,
   messagingSettings,
+  runTestPerson,
   type ThreadMessageBody,
 } from "./contacts";
 
@@ -109,23 +112,29 @@ export function dbMessagingServices(db: Db, connection: ConnectionRef): Messagin
     checkSend(input) {
       return withTenant(db, tenantId, async (tx) => {
         const c = await findContactByNumber(tx, tenantId, input.channel, input.to);
-        if (!c) {
+        // Owner, 2026-12-04: one of this test run's own test people, for this run only.
+        const tester = await runTestPerson(tx, tenantId, input.runId, input.channel, input.to);
+        if (!c && !tester) {
           return {
             ok: false as const,
             block: "no_contact" as const,
             message: "that number is not one of this client's contacts",
           };
         }
-        const block = consentBlock(
-          {
-            phone: c.phone,
-            whatsapp: c.whatsapp,
-            consent: (c.consent ?? {}) as ContactConsent,
-            optedOutAt: c.optedOutAt,
-          },
-          input.channel,
-        );
-        if (block) return { ok: false as const, block, message: sendBlockMessage(block) };
+        const block = c
+          ? consentBlock(
+              {
+                phone: c.phone,
+                whatsapp: c.whatsapp,
+                consent: (c.consent ?? {}) as ContactConsent,
+                optedOutAt: c.optedOutAt,
+              },
+              input.channel,
+            )
+          : null;
+        if (block && !(tester && block === "no_consent")) {
+          return { ok: false as const, block, message: sendBlockMessage(block) };
+        }
         if (!input.ignoreQuietHours) {
           const s = await messagingSettings(tx, tenantId);
           if (inQuietHours(input.now, s.timezone, s.quietHours)) {
@@ -140,7 +149,7 @@ export function dbMessagingServices(db: Db, connection: ConnectionRef): Messagin
         const texts =
           input.channel === "sms"
             ? {
-                lastTextAt: await lastTextAt(tx, tenantId, c.id),
+                lastTextAt: c ? await lastTextAt(tx, tenantId, c.id) : null,
                 client: await clientNameOf(tx, tenantId),
               }
             : {};
@@ -148,7 +157,13 @@ export function dbMessagingServices(db: Db, connection: ConnectionRef): Messagin
           ok: true as const,
           ...texts,
           // The language to write to them in (§1.27): theirs, their organization's, the client's.
-          contact: { id: c.id, name: c.name, language: (await contactLanguage(tx, c)).language },
+          contact: c
+            ? { id: c.id, name: c.name, language: (await contactLanguage(tx, c)).language }
+            : {
+                id: TEST_PERSON_CONTACT_ID,
+                name: tester?.name ?? input.to,
+                language: await clientLanguage(tx, tenantId),
+              },
           lastInboundAt: await lastInboundAt(
             tx,
             tenantId,
@@ -482,6 +497,8 @@ async function recordOutboundTx(
     )
     .limit(1);
 
+  // A one-off tester has no contact, so no thread: the record above and the run keep it.
+  if (m.contactId === TEST_PERSON_CONTACT_ID) return;
   const c = await getContact(tx, tenantId, m.contactId);
   const threadId = await contactThread(tx, c);
   const body: ThreadMessageBody = {

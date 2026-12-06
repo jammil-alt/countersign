@@ -91,6 +91,8 @@ export const CLIENT_TABS: {
       ["ledger", "Chart of accounts"],
       // §1.216: what the checks find in the client's QuickBooks.
       ["books-health", "Books health"],
+      // Test data on staging (docs/test-data-plan.md): shown only in a sandbox client.
+      ["test-data", "Test data"],
     ],
   },
   {
@@ -357,12 +359,14 @@ function FrameView({
                 <SubTabs
                   label={tab.label}
                   testId={`ops-client-${tab.id}-pages`}
-                  items={tab.pages.map(([page, label]) => ({
-                    to: clientPagePath(clientId, page),
-                    label,
-                    active: page === at.page,
-                    testId: `ops-client-page-${page}`,
-                  }))}
+                  items={tab.pages
+                    .filter(([page]) => page !== "test-data" || sandbox)
+                    .map(([page, label]) => ({
+                      to: clientPagePath(clientId, page),
+                      label,
+                      active: page === at.page,
+                      testId: `ops-client-page-${page}`,
+                    }))}
                 />
               </div>
             ) : null}

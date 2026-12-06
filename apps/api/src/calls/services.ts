@@ -9,7 +9,13 @@ import {
   readVoiceConfig,
   type VoiceServices,
 } from "@countersign/connectors";
-import { type ContactConsent, callBlock, callBlockMessage, inQuietHours } from "@countersign/core";
+import {
+  type ContactConsent,
+  callBlock,
+  callBlockMessage,
+  inQuietHours,
+  TEST_PERSON_CONTACT_ID,
+} from "@countersign/core";
 import {
   agent,
   agentVersion,
@@ -23,10 +29,12 @@ import {
 } from "@countersign/db";
 import { and, eq, inArray } from "drizzle-orm";
 import {
+  clientLanguage,
   contactLanguage,
   findContactByNumber,
   getContact,
   messagingSettings,
+  runTestPerson,
 } from "../messaging/contacts";
 import type { Platform } from "../platform";
 import { ensureVoiceAgent, type VoiceDeps, voiceAgentConfig } from "./answer";
@@ -51,20 +59,26 @@ export function dbVoiceServices(
     checkCall(input) {
       return withTenant(db, tenantId, async (tx) => {
         const c = await findContactByNumber(tx, tenantId, "sms", input.to);
-        if (!c) {
+        // Owner, 2026-12-04: one of this test run's own test people, for this run only.
+        const tester = await runTestPerson(tx, tenantId, input.runId, "voice", input.to);
+        if (!c && !tester) {
           return {
             ok: false as const,
             block: "no_contact" as const,
             message: callBlockMessage("no_contact"),
           };
         }
-        const block = callBlock({
-          phone: c.phone,
-          whatsapp: c.whatsapp,
-          consent: (c.consent ?? {}) as ContactConsent,
-          optedOutAt: c.optedOutAt,
-        });
-        if (block) return { ok: false as const, block, message: callBlockMessage(block) };
+        const block = c
+          ? callBlock({
+              phone: c.phone,
+              whatsapp: c.whatsapp,
+              consent: (c.consent ?? {}) as ContactConsent,
+              optedOutAt: c.optedOutAt,
+            })
+          : null;
+        if (block && !(tester && block === "no_consent")) {
+          return { ok: false as const, block, message: callBlockMessage(block) };
+        }
         if (!input.ignoreQuietHours) {
           const s = await messagingSettings(tx, tenantId);
           if (inQuietHours(input.now, s.timezone, s.quietHours)) {
@@ -75,7 +89,12 @@ export function dbVoiceServices(
             };
           }
         }
-        return { ok: true as const, contact: { id: c.id, name: c.name, language: c.language } };
+        return {
+          ok: true as const,
+          contact: c
+            ? { id: c.id, name: c.name, language: c.language }
+            : { id: TEST_PERSON_CONTACT_ID, name: tester?.name ?? input.to, language: null },
+        };
       });
     },
 
@@ -193,9 +212,12 @@ export function dbVoiceServices(
           );
         const [t] = await tx.select().from(tenant).where(eq(tenant.id, tenantId));
         if (!v || !t) throw new CallBlockedError("no_call", "the agent's version is missing");
-        const who = await getContact(tx, tenantId, r.contactId);
-        // The person's language, else their organization's, else the client's (§1.27).
-        const language = (await contactLanguage(tx, who)).language;
+        // The person's language, else their organization's, else the client's (§1.27); a one-off
+        // tester (no contact, owner 2026-12-04) is spoken to in the client's.
+        const language =
+          r.contactId === TEST_PERSON_CONTACT_ID
+            ? await clientLanguage(tx, tenantId)
+            : (await contactLanguage(tx, await getContact(tx, tenantId, r.contactId))).language;
         // r.settings' purpose and opening are the step's fixed text: the gate refused the call
         // otherwise, before its approval card (call.place `fixedInputs`, invariant 9).
         const config = voiceAgentConfig({

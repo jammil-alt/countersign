@@ -1196,9 +1196,10 @@ export async function invokeRoute<R extends RouteSpec>(
   raw: RouteInput = {},
   /**
    * Which front door called it, for the audit row: the MCP server, Reggie (§1.101), a build
-   * (§1.108), a deal's set-up (§1.124.2), or a to-do done from Your call (§1.124.3).
+   * (§1.108), a deal's set-up (§1.124.2), a to-do done from Your call (§1.124.3), or the
+   * production link (docs/environment-link-plan.md).
    */
-  via: "mcp" | "reggie" | "build" | "deal" | "todo" = "mcp",
+  via: "mcp" | "reggie" | "build" | "deal" | "todo" | "link" = "mcp",
 ): Promise<z.output<R["response"]>> {
   const handler = mounted.get(app)?.get(spec);
   const longHandler = handler ? undefined : mountedLong.get(app)?.get(spec);

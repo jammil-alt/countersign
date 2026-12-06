@@ -12,6 +12,7 @@ import type {
   JsonObject,
   PermissionLevel,
   ReachChannel,
+  TestReach,
   WriteThreshold,
 } from "@countersign/core";
 import type { ModelCallPort } from "../log/model-calls";
@@ -146,8 +147,9 @@ export interface RuntimeStore {
    */
   approvalRouting(tenantId: string): Promise<ApprovalRouting>;
   /**
-   * `testPerson` (owner, 2026-11-27): a Sandbox test run with people in it, where its messages may
-   * go: the test person's address and number (core `testPersonAddress`). Absent anywhere else.
+   * `testReach` (owner, 2026-11-27; every client, 2026-12-04): a test run with people in it, where
+   * its messages may go (core `testReachOf`): its test people, and in the Sandbox its stand-in and
+   * personas. Read from the run's row and its client each time. Absent anywhere else.
    */
   run(
     tenantId: string,
@@ -155,7 +157,7 @@ export interface RuntimeStore {
   ): Promise<{
     mode: RunMode;
     agentId: string;
-    testPerson?: { email: string | null; phone: string | null } | undefined;
+    testReach?: TestReach | undefined;
   } | null>;
   /**
    * Another client agent of the same client that `agents.ask` may run: its live version and

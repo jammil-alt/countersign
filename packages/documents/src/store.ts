@@ -2,9 +2,9 @@
 // one `document` row per client and sha256. A new document emits `document.received`.
 
 import { type ContentStore, isDocumentType } from "@countersign/connectors";
-import { document, type Tx } from "@countersign/db";
+import { docExtraction, docLine, document, type Tx } from "@countersign/db";
 import { type EventRow, emit } from "@countersign/senses";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 export type DocumentRow = typeof document.$inferSelect;
 export type DocumentSource = DocumentRow["source"];
@@ -126,6 +126,7 @@ export async function storeDocument(
         filename: row.filename,
         mimeType: row.mimeType,
         sha256: row.sha256,
+        ...senderOf(row.meta),
       },
     });
     return { document: row, created: true, event: received };
@@ -135,5 +136,81 @@ export async function storeDocument(
     .from(document)
     .where(and(eq(document.tenantId, input.tenantId), eq(document.sha256, stored.sha256)));
   if (!existing) throw new Error("document vanished after a conflicting insert");
+  const kept = existing.meta as { via?: unknown } | null;
+  if (kept?.via === "try" && input.announce !== false) {
+    return promoteTestCopy(tx, existing, input.meta ?? {});
+  }
   return { document: existing, created: false, event: null };
+}
+
+/**
+ * The same file, kept earlier for a test (`meta.via = "try"`: a Sandbox upload, read quietly),
+ * now really arrives: it becomes one of the client's documents and is announced as a new one
+ * would be (received, then extracted from the reading it has), so its live agents start on it.
+ */
+async function promoteTestCopy(
+  tx: Tx,
+  row: DocumentRow,
+  meta: Record<string, unknown>,
+): Promise<{ document: DocumentRow; created: boolean; event: EventRow | null }> {
+  const {
+    via: _via,
+    madeUp: _madeUp,
+    uploadedBy: _by,
+    ...rest
+  } = row.meta as Record<string, unknown>;
+  const [promoted] = await tx
+    .update(document)
+    .set({ meta: { ...rest, ...meta } })
+    .where(and(eq(document.id, row.id), eq(document.tenantId, row.tenantId)))
+    .returning();
+  const doc = promoted ?? row;
+  const received = await emit(tx, {
+    tenantId: doc.tenantId,
+    type: "document.received",
+    subjectId: doc.id,
+    payload: {
+      documentId: doc.id,
+      source: doc.source,
+      filename: doc.filename,
+      mimeType: doc.mimeType,
+      sha256: doc.sha256,
+      ...senderOf(doc.meta),
+    },
+  });
+  const [read] = await tx
+    .select()
+    .from(docExtraction)
+    .where(and(eq(docExtraction.documentId, doc.id), eq(docExtraction.tenantId, doc.tenantId)))
+    .orderBy(desc(docExtraction.createdAt))
+    .limit(1);
+  if (read) {
+    const [lines] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(docLine)
+      .where(and(eq(docLine.extractionId, read.id), eq(docLine.tenantId, doc.tenantId)));
+    await emit(tx, {
+      tenantId: doc.tenantId,
+      type: "document.extracted",
+      subjectId: doc.id,
+      payload: {
+        documentId: doc.id,
+        extractionId: read.id,
+        lineCount: lines?.n ?? 0,
+        totalsValid: read.totalsMatch,
+      },
+    });
+  }
+  // `created: false`: it is read already, so the caller doesn't read it again.
+  return { document: doc, created: false, event: received };
+}
+
+/**
+ * A forwarded email's proven sender, as the document's meta keeps it (`email.authenticatedAs`), for
+ * `document.received`'s `from`; nothing for an upload or an unproven sender.
+ */
+export function senderOf(meta: unknown): { from?: string } {
+  const email = (meta as { email?: { authenticatedAs?: unknown } } | null)?.email;
+  const from = email?.authenticatedAs;
+  return typeof from === "string" && from.length > 0 ? { from } : {};
 }

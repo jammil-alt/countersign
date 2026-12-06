@@ -27,7 +27,7 @@ import { BOOKKEEPING_HANDLERS } from "./manifest";
 import type { PackToolContext } from "./pack";
 import { isGenericPayeeKey, payeeKey } from "./payee";
 import { qboInput, writeCheck } from "./posting";
-import { bankAccountLink, bankTxn, booking, bookingRule } from "./schema";
+import { bankAccountLink, bankTxn, booking, bookingLine, bookingRule } from "./schema";
 import { AMEX, type BooksFixture, CHECKING, insertBooks } from "./testing.test-helper";
 
 const online = await databaseAvailable();
@@ -603,6 +603,44 @@ describe.skipIf(!online)("settling (database, as cs_worker)", () => {
     expect(r.open).toEqual([(await b.txn("seen")).id]);
     // Nothing the match step could take: none of them is read again.
     expect(r.checked).toBe(1);
+  });
+
+  it("lists money out already in QuickBooks with its record, for a receipt to be attached to", async () => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const b = await books(
+      [{ account: CHECKING, ledger: "Checking" }],
+      [
+        { id: "booked", amount: "42.10", date: day(2), merchantName: "Staples" },
+        { id: "open", amount: "18.00", date: day(1), merchantName: "Shell" },
+        { id: "old", amount: "7.00", date: day(60), merchantName: "Shell" },
+      ],
+    );
+    for (const ext of ["booked", "old"]) {
+      const { bookingId } = await b.inA(async (tx) =>
+        propose(tx, b.who, {
+          bankTxnId: (await b.txn(ext)).id,
+          lines: [{ ledgerAccountId: b.A.accounts.Software ?? "" }],
+          confidence: 0.95,
+          reason: "office supplies",
+        }),
+      );
+      await b.posted(bookingId, "purchase", ext === "booked" ? "801" : "802");
+    }
+    const out = (await tool("bookkeeping.transactions.booked").run({}, b.ctx())) as {
+      transactions: { id: string; qboEntity: string; qboId: string; amount: string }[];
+    };
+    expect(out.transactions).toEqual([
+      expect.objectContaining({
+        id: (await b.txn("booked")).id,
+        amount: "42.1000",
+        qboEntity: "Purchase",
+        qboId: "801",
+      }),
+    ]);
+    const longer = (await tool("bookkeeping.transactions.booked").run({ days: 90 }, b.ctx())) as {
+      transactions: unknown[];
+    };
+    expect(longer.transactions).toHaveLength(2);
   });
 
   it("hands on at most as many open transactions as the next step reads", async () => {
@@ -1189,6 +1227,82 @@ describe.skipIf(!online)("settling (database, as cs_worker)", () => {
     const r = await b.inA((tx) => settle(tx, b.who));
     expect(r.ruled).toBe(0);
     expect(r.open).toEqual([(await b.txn("k-3")).id]);
+  });
+
+  it("applies a rule by the bank's category or by words, inside its amount range, when no payee rule fits", async () => {
+    const b = await books(
+      [{ account: AMEX, ledger: "Amex" }],
+      [
+        {
+          id: "c-1",
+          account: AMEX,
+          amount: "42.10",
+          date: "2026-11-03",
+          merchantName: "Shell",
+          description: "SHELL OIL 5741",
+          category: "TRANSPORTATION_GAS",
+        },
+        {
+          id: "c-2",
+          account: AMEX,
+          amount: "412.00",
+          date: "2026-11-04",
+          merchantName: "Shell",
+          description: "SHELL OIL 5741",
+          category: "TRANSPORTATION_GAS",
+        },
+        {
+          id: "c-3",
+          account: AMEX,
+          amount: "59.99",
+          date: "2026-11-05",
+          description: "ADOBE *CREATIVE CLD SAN JOSE",
+          category: "GENERAL_SERVICES_OTHER",
+        },
+        {
+          id: "c-4",
+          account: AMEX,
+          amount: "18.00",
+          date: "2026-11-06",
+          description: "ADOBE STOCK",
+          category: "GENERAL_SERVICES_OTHER",
+        },
+      ],
+    );
+    await t.db.insert(bookingRule).values([
+      {
+        tenantId: b.A.tenantId,
+        bankCategory: "TRANSPORTATION_GAS",
+        maxAmount: "100",
+        direction: "out",
+        ledgerAccountId: b.A.accounts.Fuel ?? "",
+        customerRef: "58",
+        source: "person",
+      },
+      {
+        tenantId: b.A.tenantId,
+        words: "adobe creative",
+        direction: "out",
+        ledgerAccountId: b.A.accounts.Software ?? "",
+        source: "person",
+      },
+    ]);
+    const r = await b.inA((tx) => settle(tx, b.who));
+    expect(r.ruled).toBe(2);
+    const lineOf = async (ext: string) => {
+      const live = await b.liveOf(ext);
+      const [line] = live
+        ? await t.db.select().from(bookingLine).where(eq(bookingLine.bookingId, live.id))
+        : [];
+      return line ?? null;
+    };
+    expect(await lineOf("c-1")).toMatchObject({
+      ledgerAccountId: b.A.accounts.Fuel,
+      customerRef: "58",
+    });
+    expect(await lineOf("c-3")).toMatchObject({ ledgerAccountId: b.A.accounts.Software });
+    // Over the rule's amount, and without all its words: left for the model and a person.
+    expect(r.open.sort()).toEqual([(await b.txn("c-2")).id, (await b.txn("c-4")).id].sort());
   });
 
   // ── Transactions the bank removes and sends again (a person decides, unless already written) ──

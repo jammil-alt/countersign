@@ -23,6 +23,8 @@ export const PORTAL_PATHS = {
   // docs/plan.md §1.243: the sandbox, an agent run on your own data that writes nothing; one run.
   sandbox: "/sandbox",
   sandboxRun: (runId: string) => `/sandbox/${runId}`,
+  // Owner, 2026-12-04: one agent in the sandbox (its steps, its tests, publish).
+  sandboxAgent: (agentId: string) => `/sandbox/agents/${agentId}`,
   // DECISION: the portal addresses an agent by its service id (`/agents/:id`), not a slug: every
   // portal route takes the service id, so no lookup is needed (the service route names the
   // template's slug only to pick the agent's own view).

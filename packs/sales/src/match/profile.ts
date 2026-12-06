@@ -34,10 +34,11 @@ import {
   type KeyRow,
   keyRowsByIds,
   meaningCandidates,
+  refreshRecordKeys,
   textCandidates,
 } from "../store";
 import { kindOf, rowKeys } from "./match";
-import { MATCH_THRESHOLD, scorePair } from "./score";
+import { type ExactKey, MATCH_THRESHOLD, scorePair } from "./score";
 
 /** What a profile's store needs of a call: one client, its database and model, test or live. */
 export type CrmMatchContext = Pick<PackToolContext, "tenantId" | "db" | "llm" | "mode">;
@@ -64,6 +65,14 @@ export const CRM_RECORDS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse(
     { name: "firstName", type: "text", required: false },
     { name: "lastName", type: "text", required: false },
     { name: "deal", type: "text", required: false },
+    { name: "duns", type: "text", required: false, about: "A company's D-U-N-S number" },
+    {
+      name: "street",
+      type: "text",
+      required: false,
+      about: "The street line of an address: number, street and any suite",
+    },
+    { name: "zip", type: "text", required: false, about: "The address's ZIP code" },
     {
       name: "module",
       type: "text",
@@ -75,12 +84,14 @@ export const CRM_RECORDS_PROFILE: steps.MatchProfile = steps.MatchProfile.parse(
     { id: "email", name: "Email", field: "email" },
     { id: "phone", name: "Phone", field: "phone" },
     { id: "website", name: "Website", field: "website" },
+    { id: "duns", name: "D-U-N-S number", field: "duns" },
+    { id: "address", name: "Street address", field: "street" },
   ],
   semantic: { text: ["name", "company", "deal"] },
   types: ["exact", "semantic", "hybrid"],
   neverSame: [
     { id: "email", words: "Two different emails" },
-    { id: "phone", words: "Two different phones" },
+    { id: "phone", words: "Two different phones on a person" },
   ],
   learns: true,
 });
@@ -104,6 +115,9 @@ export function crmItemKeys(item: Readonly<Record<string, unknown>>): CrmKeys {
     "firstName",
     "lastName",
     "deal",
+    "duns",
+    "street",
+    "zip",
   ]) {
     const v = text(item[f]);
     if (v !== undefined) values[f] = v;
@@ -111,10 +125,12 @@ export function crmItemKeys(item: Readonly<Record<string, unknown>>): CrmKeys {
   return rowKeys(values);
 }
 
-const KEY_FIELD: Readonly<Record<string, "email" | "phone" | "domain">> = {
+const KEY_FIELD: Readonly<Record<string, ExactKey>> = {
   email: "email",
   phone: "phone",
   website: "domain",
+  duns: "duns",
+  address: "address",
 };
 
 /**
@@ -162,7 +178,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The CRM records' store for one call. */
 export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
   const rows = new Map<string, KeyRow>();
-  const read = <T>(work: (tx: Tx) => Promise<T>) => withTenant(ctx.db, ctx.tenantId, work);
+  // DECISION (2026-12-05): the keys are brought up to date once, before the store's first read, as
+  // `sales.match_records` did. The sync keeps them (`SALES_SYNCED`), but only while the Sales area
+  // is on: records synced before it was switched on had none, and no match found them.
+  let fresh: Promise<unknown> | null = null;
+  const read = async <T>(work: (tx: Tx) => Promise<T>) => {
+    fresh ??= withTenant(ctx.db, ctx.tenantId, (tx) => refreshRecordKeys(tx, ctx.tenantId));
+    await fresh;
+    return withTenant(ctx.db, ctx.tenantId, work);
+  };
   const modulesOf = (item: Readonly<Record<string, unknown>>) => {
     const m = text(item.module);
     return m ? CRM_MODULES.filter((x) => x.toLowerCase() === m.toLowerCase()) : [...CRM_MODULES];
@@ -194,6 +218,8 @@ export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
             emails: field === "email" ? [value] : [],
             phones: field === "phone" ? [value] : [],
             domains: field === "domain" ? [value] : [],
+            duns: field === "duns" ? [value] : [],
+            addresses: field === "address" ? [value] : [],
           }),
         ),
       );
@@ -314,4 +340,6 @@ export function crmRecordsStore(ctx: CrmMatchContext): ProfileStore {
 export const CRM_RECORDS_MATCHER: ProfileMatcher<CrmMatchContext> = {
   profile: CRM_RECORDS_PROFILE,
   store: crmRecordsStore,
+  // The run catches Zoho's sync up first, as for the area's tools (`ZOHO_FEED`).
+  feed: ZOHO_CONNECTOR,
 };

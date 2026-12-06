@@ -957,6 +957,10 @@ note), and cleanup removes only records that still carry their set's reference.
   the agent, then `seed_cleanup` (`all` for every set on the client, `disconnect` to also disconnect
   simulated connections no open set uses). `seed_sets` lists what is there. A set made with `keep`
   stays for multi-agent flows until cleaned by name.
+- **The same from the back office:** a sandbox client's Data › Test data
+  (`/ops/clients/<id>/test-data`) connects a simulated tool, adds a ready-made set or your own
+  rows (QuickBooks bills and invoices, typed or pasted from a sheet, up to 200 at once; JSON in the
+  vendor's format for any other kind), lists the sets and cleans them up.
 - **Sets** are rows in `seed_set` (written `applying` before any record, then `applied`), so a
   crash leaves a set that cleanup still finds; cleanup leaves an `applying` set alone for 15
   minutes.
@@ -1045,7 +1049,29 @@ WorkOS values below. Each PR's checks pass before it merges.
 Agents are built and changed on staging and run in production. One copy tool moves them, always
 as drafts. Code goes up only by release, never with an agent.
 
-**Send one up** (staging to production), once its change is tested:
+**The production link is the default, once it is set up** (`docs/environment-link-plan.md`).
+Staging calls production directly through its `PRODUCTION` service binding (Worker `mezonas`,
+entrypoint `EnvLink`), so the file never leaves Cloudflare; production holds no binding back and
+exposes nothing new to the internet. Every call carries `ENV_LINK_KEY`, the same secret on both
+Workers; production compares it in constant time, answers only as production, finds the signed-in
+staging operator by email among its own operators, and acts only for clients they serve there.
+The import and export run as their own routes there, with every check and audit row (marked
+`link …`); drafts land with that operator as author, so they publish them in production's back
+office. The link carries client agents only. Without the binding or the key, the link is off:
+staging's buttons say so, its routes answer 503 `link_off`, and the file steps below still work
+(a fallback, and the way between other accounts). Local development has no link.
+
+- **Send to production:** on staging, Send up › pick a production client › Send to production
+  (`POST /api/ops/agents/:id/send` with `clientId` and `drafts`, or the MCP tool `agent_send`). It
+  answers as Bring in does: the drafts, conflicts (choose, then send again with `resolutions`) and
+  refusals. Then publish in production as in step 4 below.
+- **Pull from production:** on staging, Bring in agents › Pull from production with the
+  production agent's id (`POST /api/ops/agents/pull` with `productionAgentId`, or `agent_pull` with
+  `agent`). It runs the pull below; production changes nothing but its audit rows.
+- Production's clients for the picker: `GET /api/ops/production/clients`.
+- To rotate the key, change the GitHub secret and deploy both Workers.
+
+**Send one up by file** (staging to production), once its change is tested:
 
 1. On staging, open the agent and choose Send up, or call `agent_export` (`GET /api/ops/agents/:id/export`).
    The file holds the agent and every agent of its client connected by handoffs, each at its live
@@ -1063,7 +1089,7 @@ as drafts. Code goes up only by release, never with an agent.
 5. A new client agent lands unbound. Set its connections, channels and grants in production before
    publishing.
 
-**Bring one down** (production to staging), to change or debug it:
+**Bring one down by file** (production to staging), to change or debug it:
 
 1. In production, export the agent as above.
 2. On staging, call `agent_pull` (`POST /api/ops/agents/pull`) with the link. The group lands in the
@@ -1106,6 +1132,9 @@ production until its test set exists there).
 | `pull_on_production`, `unknown_source`, `no_client`, `stand_in_not_sandbox`, `template_not_pulled` | Pull: run on staging, from a production file, for a client you serve; a template group isn't pulled. |
 | `test_copy`, `platform_agent`, `no_version`, `hipaa` | Export: nothing sendable in what was chosen. |
 | `flow_locked` (403) | Production's line: do it on staging and send it up. |
+| `link_off` (503) | The production link isn't set up here (no `PRODUCTION` binding or `ENV_LINK_KEY`, or the keys differ), or this is production: use the file. |
+| `link_failed` (502) | Staging couldn't reach production over the link; try again, or use the file. |
+| `not_an_operator`, `not_served` (403), `client_required`, `template_refused` (422) | Link: your email isn't an operator on production, you don't serve that client there, no client was picked, or a template was sent (templates go by file). |
 
 ### The first operator
 
@@ -1878,6 +1907,28 @@ are `VOLUME_LIMITS` in `apps/api/src/lockdown/volume.ts`.
   Locally: `pnpm dev`, then `pnpm --filter @countersign/web sweep`; `SWEEP_LOOKS` picks the looks
   (`desktop-light`, `desktop-dark`, `phone-light`, `phone-dark`) and `SWEEP_SHOTS=<folder>` saves a
   screenshot of every page in each (`apps/web/e2e/harness.mjs`).
+
+### Deploy lanes (production)
+
+A production deploy is sorted by what it changes since the commit production runs
+(`https://app.mezonas.com/api/ready` names it). `scripts/deploy-lane.mjs` picks the lane; the `tested`
+job runs it and writes the lane and why to the run's summary. Anything it can't read (production's
+commit, the comparison, 300 files or more, a commit that isn't ahead of production's) is careful. The
+riskiest file wins.
+
+| Lane | When | What it needs |
+|---|---|---|
+| Hotfix | only `apps/web`, `apps/site`, `docs` or `*.md` change, or at most 5 files and 150 lines with nothing careful | `staged` and the approval. The tests and sweep don't rerun if CI's `checks / check` and `checks / sweep` passed on the head of the pull request merged as that commit. |
+| Standard | any other change | the full checks, `staged`, the approval (as before) |
+| Careful | a migration, `packages/auth`, `apps/mfa`, tenant code (`packages/db/src/client.ts`, `schema.ts`), the permission gate, approvals, grants, external actions, the vault and secrets, route and session code, the browser service, lockdown, compliance, `.github/workflows`, `apps/*/wrangler.jsonc` or `pnpm-lock.yaml` | everything standard needs, and staging's first passing deploy of the commit at least 1 hour old (the `soak` job fails and says when to run it again) |
+
+- Run Deploy by hand with `lane: careful` to raise a lane; nothing lowers it. A run started that way
+  says "careful" in its title; otherwise the lane is in the summary and in the name of the
+  `Deploy production` job the approval waits on.
+- A careful deploy's summary lists what the approver checks by hand, which nothing in CI checks:
+  the pull requests carry an Opus review, and the staging self-test (`selftest_run`) passes on the commit.
+- The hotfix skip needs every commit since production's to be a merge whose pull request's CI passed; one direct push or squash merge, or a failed check, runs the full checks.
+- The list of careful paths is `CAREFUL` in `scripts/deploy-lane.mjs`, with its test table beside it.
 
 ## 3. Migrations
 
