@@ -867,8 +867,6 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
-- **A consent filter in the back office's Directory** (2026-12-06, #1078): "agreed to texts",
-  "opted out" and the like, once a client has hundreds of people.
 - **WhatsApp's status in the Messaging page's section list** (2026-12-06, #1078): conversations
   kept, attachments on or off; the list shows none for it today.
 - **Rate-limit the form page's routes per address** (2026-12-06, #1068): a short link's code is
