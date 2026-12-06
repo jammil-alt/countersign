@@ -8299,6 +8299,22 @@ for one field added to Draft's registry (§1.168).
 | A new agent's name from its words | "Let's create the name of the template with AI based on the description… make it editable." On the lab's New (Describe it), the Name may be left empty: leaving the words names it from them into the Name field (20 characters of words at least), where it can be changed; Draft the steps and List the steps myself name it on the way when it is still empty. A name someone typed is never replaced, and a failure asks for a typed name. It is Draft's route with a new field, `build.name` (shape `name`: two to five words, 60 characters at most, the work and not the worker, no client's or person's name), from the operator's own description as the notes; no record is read. A client agent sends its `clientId`, so HIPAA mode refuses it as any draft about that client. // DECISION |
 | Checked | `apps/web/src/ops/flow/Chart.test.tsx`, `frame.test.ts`, `status.test.ts`, `StepPanel.test.tsx`, `DescribeScreen.test.tsx`, `apps/web/src/ops/builder/WorkflowBuilder.test.tsx` (a path added from the chart), `packages/core/src/assist/fields.test.ts`, `apps/api/src/assist.test.ts` (a name with no record behind it), and `apps/web/e2e/walkthroughs.mjs`. |
 
+### 1.260 Short inbound email addresses: `mae.a1b2c3@`, `sloan.acme@` (owner, 2026-12-06; no migration; the database part is migration 0119)
+
+The owner found the long addresses (`ucc.sandbox-5kowodqtlvobvdr72oo6fq357q+01a24408-…@`) spammy.
+Built on 0119's `tenant.handle`, `agent.email_code` and their two definer lookups.
+
+| Topic | Decision |
+|---|---|
+| Agent | `<name>.<email code>@<domain>`: `mae.a1b2c3@in.mezonas.com`. The code is the last 6 hex of the agent's id (8 or 32 on a clash). `<name>` is the lower-case name of the area owner over the agent's area (`agent.area`, else the area its live version declares, else General); with no owner for it, the agent's command name. The name is cosmetic: only the code routes, so a renamed owner or any word before the dot still reaches the agent. |
+| A step | `<name>.<code>.<step number>@` (`mae.a1b2c3.1b@`), and `mae.a1b2c3.w2.1b@` in the agent's 2nd or later workflow. The number is the chart's and the SOP's ("5 A1" → `5a1`, "6.2" → `6-2`: lower case, no spaces, a dot written as a dash). Today only Collect steps take mail. |
+| A step whose number moved | Read against the agent's live version. A number that names a collect step the sender has a report open on goes there. Else, when the sender has a report open on exactly one collect step of this agent, the mail goes to that step. Else a number that names a collect step is taken as the long form's `+<step id>` is (its report trigger may start a run). Anything else is dropped as an unknown address. |
+| Sloan | `sloan.<client handle>@` (`sloan.acme@`); a handle the client had before answers too. |
+| Area owner | `<other name>.<client handle>@` is read and dropped as an unknown address for now; the owner's own address is the next PR. |
+| Old addresses | `<agent>.<label>-<client id>[+<step id>]@` and Sloan's long form are checked exactly as before. A short address has no `+` and a handle is at most 24 characters, so neither form, nor a forwarding, reply or voice-sample address, parses as another. |
+| Shown | The agents' list, the triggers list, the MCP, a collect step's link page and Sloan's reach all show the short form (`agentAddresses`, `sloanAddress`, `shortStepAddress`). |
+| Checked | `packages/core/src/triggers/triggers.test.ts`, `account/reach.test.ts`, `apps/api/src/inbound-address-kinds.test.ts`, `collect-email.test.ts`, `triggers.test.ts`, `sloan-reach.test.ts`, `sandbox-inbound.test.ts`. |
+
 ## 2. Package layering
 
 Arrows point to allowed dependencies. Each package's `package.json` lists only these, and

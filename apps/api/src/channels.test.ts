@@ -4,14 +4,13 @@
 // database: the portal reads, the operator binds the account's, an agent's own stays the existing
 // route's, and which agents listen on a number.
 
-import { agentAddress, type ChannelBindings, INBOUND_MESSAGE_EVENT } from "@countersign/core";
+import { type ChannelBindings, INBOUND_MESSAGE_EVENT } from "@countersign/core";
 import {
   agent,
   agentVersion,
   connection,
   contact,
   rawRecord,
-  tenant,
   tenantChange,
   withTenant,
 } from "@countersign/db";
@@ -293,18 +292,13 @@ describe.skipIf(!h)("channels through the API", () => {
     });
     // An agent's email is its own address (§10.8), sent through the account's connection; an
     // agent without one (not live) shows the account's.
-    const [t] = await H.t.db.select({ name: tenant.name }).from(tenant).where(eq(tenant.id, A()));
     const remyLines = body.agents.find((a: J) => a.agentId === remy);
     expect(remyLines.channels.find((l: J) => l.kind === "email")).toEqual({
       kind: "email",
       connectionId: mail,
       connector: "resend",
-      address: agentAddress({
-        commandName: "remy",
-        clientName: t?.name ?? "",
-        tenantId: A(),
-        domain: DOMAIN,
-      }),
+      // Owner, 2026-12-06: `<name>.<email code>@`, the code the last 6 hex of the agent id.
+      address: `remy.${remy.replace(/-/g, "").slice(-6)}@${DOMAIN}`,
       source: "agent",
     });
     expect(piaLines.channels.find((l: J) => l.kind === "email")).toMatchObject({

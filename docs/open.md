@@ -83,6 +83,11 @@ Now:
 
 Next:
 
+- [ ] **Area owner's own address `<name>.<client handle>@`** [code] (`docs/plan.md` §1.260): short
+  addresses read it today and drop it as unknown; the next PR answers it.
+- [ ] **Short addresses: the address name ignores a pack's or an action's area** [code]
+  (`docs/plan.md` §1.260): `agentAddresses` uses the agent's row and its live version's declared
+  area only, so an agent whose area comes from a pack can show its name over General's owner. Cosmetic.
 - [ ] **The buyer on staging**: P1–P5 [owner], then build it in v5 and run the done-when (§3).
 - [ ] **Agents across staging and production** [code, decision] (`docs/environments-plan.md`,
   `docs/plan.md` §1.258; built E1 to E6, #973; the first send-up is still to run). Left, from the

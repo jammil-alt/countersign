@@ -1,7 +1,17 @@
-// The agent's own email address (ARCHITECTURE §10.8): `<agent>.<client label>-<client id in
-// base32>@<EMAIL_FORWARDING_DOMAIN>`, received by the Worker's `email()` like forwarding. The
-// client id lets the handler open the right client's transaction (RLS) with no lookup across
-// clients; the agent is found by its command name among that client's agents only.
+// The agent's own email address (ARCHITECTURE §10.8), received by the Worker's `email()` like
+// forwarding. Two forms, both on `<EMAIL_FORWARDING_DOMAIN>`:
+//
+//   short (owner, 2026-12-06; what we show now)
+//     agent   `<name>.<email code>@`                 `mae.a1b2c3@in.mezonas.com`
+//     step    `<name>.<code>.<step number>@`         `mae.a1b2c3.1b@`; 2nd+ workflow `mae.a1b2c3.w2.1b@`
+//     Sloan   `sloan.<client handle>@`               `sloan.acme@`
+//     other   `<name>.<client handle>@`              an area owner's own address (read, not yet answered)
+//   The code (migration 0119: the last 6 hex of the agent's id, 8 or 32 on a clash) and the handle
+//   are looked up in the database; the name is cosmetic and never routes.
+//   long (still accepted, never built for display)
+//     `<agent>.<client label>-<client id in base32>[+<step id>]@`: the client id lets the handler
+//     open the right client's transaction with no lookup; the agent is found by its command name.
+//
 // Parsing walks the string with index scans (no regex over the address).
 
 // DECISION: agent addresses are built on the existing forwarding domain (owner default,
@@ -81,7 +91,7 @@ export function agentAddressLabel(clientName: string): string {
   return out || "client";
 }
 
-/** `remy.millwork-<id>@in.mezonas.com`. */
+/** The long form, `remy.millwork-<id>@in.mezonas.com`: built now only to compare with mail that arrives to it. */
 export function agentAddress(input: {
   commandName: string;
   clientName: string;
@@ -172,4 +182,133 @@ export function sameAgentAddress(a: string, b: string): boolean {
     diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
   }
   return diff === 0;
+}
+
+// ── The short form (owner, 2026-12-06) ─────────────────────────────────────────────────────────
+
+// DECISION: the long form was spammy to read. The short form names the agent by a code and the
+// client by a handle, both looked up (migration 0119), so the address says nothing the database
+// doesn't back up; the word in front is for people and never routes (a renamed owner, or any word,
+// still reaches the agent). No `+`: a short address has parts split by `.` only, so it can never
+// be read as a long one (which has a `-<26 characters>` in its second part) or as a forwarding or
+// reply address.
+
+/** A code is the last 6 hex characters of an agent's id, 8 on a clash, or all 32. */
+function isEmailCode(part: string): boolean {
+  return (part.length === 6 || part.length === 8 || part.length === 32) && [...part].every(isHex);
+}
+
+/** A client handle: 1 to 24 of a-z, 0-9 and dashes, none at either end, never a code (migration 0119). */
+function isHandle(part: string): boolean {
+  return (
+    part.length >= 1 &&
+    part.length <= 24 &&
+    !part.startsWith("-") &&
+    !part.endsWith("-") &&
+    [...part].every(isWordChar) &&
+    !isEmailCode(part)
+  );
+}
+
+/** The readable word in front: lower case, letters, digits and dashes, 16 at most; `agent` if none is left. */
+export function shortAddressName(name: string): string {
+  let out = "";
+  for (const ch of name.slice(0, 100).normalize("NFKD").toLowerCase()) {
+    if (out.length >= 16) break;
+    if ((ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9")) out += ch;
+    else if (ch === "-" && out.length > 0 && !out.endsWith("-")) out += "-";
+  }
+  while (out.endsWith("-")) out = out.slice(0, -1);
+  return out || "agent";
+}
+
+/**
+ * A step number as an address writes it: the chart's number ("5 A1", "6.2") lower case with no
+ * spaces, and a `.` written as `-` because dots separate the parts ("6.2" → "6-2", "5 A1" → "5a1").
+ */
+export function stepNumberPart(number: string): string {
+  return number.replace(/\s+/g, "").toLowerCase().split(".").join("-");
+}
+
+/** `mae.a1b2c3@in.mezonas.com`; with a step, `mae.a1b2c3.1b@…`, and `mae.a1b2c3.w2.1b@…` in the 2nd+ workflow. */
+export function shortAgentAddress(input: {
+  name: string;
+  code: string;
+  domain: string;
+  /** The step's number as the chart shows it, and its workflow's position from 1 (left out: the first). */
+  step?: { number: string; workflow?: number | undefined };
+}): string {
+  const code = input.code.toLowerCase();
+  if (!isEmailCode(code)) throw new Error("not an email code");
+  const parts = [shortAddressName(input.name), code];
+  if (input.step) {
+    if (input.step.workflow && input.step.workflow > 1) parts.push(`w${input.step.workflow}`);
+    const n = stepNumberPart(input.step.number);
+    if (!n) throw new Error("not a step number");
+    parts.push(n);
+  }
+  return `${parts.join(".")}@${input.domain.trim().toLowerCase()}`;
+}
+
+/** A short agent address with a step on it: `mae.a1b2c3@d` + `1b` → `mae.a1b2c3.1b@d` (`.w2.` in the 2nd+ workflow). */
+export function shortStepAddress(
+  agentAddr: string,
+  step: { number: string; workflow?: number | undefined },
+): string {
+  const a = agentAddr.trim().toLowerCase();
+  const at = a.lastIndexOf("@");
+  const n = stepNumberPart(step.number);
+  if (at < 0 || !n) throw new Error("not a step address");
+  const w = step.workflow && step.workflow > 1 ? `.w${step.workflow}` : "";
+  return `${a.slice(0, at)}${w}.${n}${a.slice(at)}`;
+}
+
+/** `sloan.acme@in.mezonas.com`, or any name over a handle: `mae.acme@…`. */
+export function handleAddress(input: { name: string; handle: string; domain: string }): string {
+  const handle = input.handle.toLowerCase();
+  if (!isHandle(handle)) throw new Error("not a client handle");
+  return `${shortAddressName(input.name)}.${handle}@${input.domain.trim().toLowerCase()}`;
+}
+
+export type ShortAddress =
+  | {
+      kind: "agent";
+      name: string;
+      code: string;
+      /** The workflow's position from 1; null when the address has no `.wN`. */
+      workflow: number | null;
+      /** The step part as written (`1b`, `6-2`), compared with `stepNumberPart` of each step's number. */
+      step: string | null;
+    }
+  | { kind: "handle"; name: string; handle: string };
+
+/**
+ * What a short address names, or null when it isn't one on `domain` (a long address, a forwarding
+ * or reply address and the rest are not). The caller looks the code or handle up.
+ */
+export function parseShortAddress(address: string, domain: string): ShortAddress | null {
+  const a = address.trim().toLowerCase();
+  if (a.length > 254) return null;
+  const at = a.lastIndexOf("@");
+  if (at < 0 || a.slice(at + 1) !== domain.trim().toLowerCase()) return null;
+  const parts = a.slice(0, at).split(".");
+  const [name, key, third, fourth] = parts;
+  if (parts.length < 2 || parts.length > 4 || !name || !key) return null;
+  if (name.length > 24 || ![...name].every(isWordChar)) return null;
+  if (!isEmailCode(key)) {
+    return parts.length === 2 && isHandle(key) ? { kind: "handle", name, handle: key } : null;
+  }
+  if (parts.length === 2) return { kind: "agent", name, code: key, workflow: null, step: null };
+  let workflow: number | null = null;
+  let step = third;
+  if (parts.length === 4) {
+    if (!third || !/^w[1-9][0-9]{0,2}$/.test(third)) return null;
+    workflow = Number(third.slice(1));
+    step = fourth;
+  }
+  // A step's number: digits, letters and dashes, starting with a digit (`1b`, `5a1`, `6-2`).
+  const first = step?.[0] ?? "";
+  if (!step || step.length > 24 || first < "0" || first > "9") return null;
+  if (![...step].every(isWordChar) || step.endsWith("-")) return null;
+  return { kind: "agent", name, code: key, workflow, step };
 }
