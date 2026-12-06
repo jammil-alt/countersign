@@ -353,7 +353,7 @@ export const PurchaseCreateInput = z
      * vendor that is that payee (`qbo.vendor.query` with `payee`) is named; none, and it is booked
      * with no payee (a vendor is never added here: that is `qbo.vendor.create`, its own write).
      */
-    payeeName: z.string().trim().max(100).optional(),
+    payeeName: z.string().trim().max(100).nullish(),
     txnDate: IsoDate,
     currency: CurrencyCode.optional(),
     expectedTotal: DecimalString,
