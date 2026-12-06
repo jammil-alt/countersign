@@ -27,6 +27,7 @@ import {
   loadPricedDocument,
   type PricedDocument,
   type PricingContext,
+  PricingError,
   priceLines,
   unitPriced,
 } from "./record";
@@ -299,9 +300,25 @@ export async function checkPrices(
   input: { documentId: string; settings: PriceSettings; ignoreVendors?: readonly string[] },
 ): Promise<CheckResult> {
   return withTenant(db, ctx.tenantId, async (tx) => {
+    // Staging, 2026-12-01 (R-d63507): an invoice whose purchase waits on a person (its totals
+    // didn't add up) failed the run at its price check. DECISION: until the purchase is recorded
+    // there is nothing recorded to check: none checked, none raised, and the run goes on.
     const doc = await loadPricedDocument(tx, ctx.tenantId, input.documentId, {
       testRun: ctx.testRun,
+    }).catch((error: unknown) => {
+      if (error instanceof PricingError && error.code === "no_vendor") return null;
+      throw error;
     });
+    if (!doc) {
+      return {
+        documentId: input.documentId,
+        checked: 0,
+        raised: 0,
+        deduped: 0,
+        alerts: [],
+        sources: [],
+      };
+    }
     const { drafts } = await priceLines(tx, ctx.tenantId, doc);
     // Live runs check what was recorded; a test run checks what would have been.
     const current = ctx.testRun

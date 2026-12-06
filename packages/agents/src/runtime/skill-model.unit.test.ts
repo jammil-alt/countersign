@@ -376,11 +376,33 @@ describe("an AI skill in a run", () => {
     expect(result.status === "failed" && result.error).toMatch(/set Currency/);
   });
 
-  it("fails, running nothing, when the answer was cut off at max_tokens mid-call", async () => {
+  it("asks again once at a higher ceiling when the answer was cut off at max_tokens mid-call", async () => {
+    const { deps } = setUp([{ skill: READ.id, settings: {}, parameters: { currency: "USD" } }]);
+    const model = new FakeModel([
+      { toolUse: { name: "finish", input: { total: "12.00" } }, cutOff: true },
+      { toolUse: { name: "finish", input: { total: "12.00" } } },
+    ]);
+    const result = await runAgent(deps(model, new Date("2026-11-10T12:00:00Z")), {
+      tenantId: TENANT,
+      agentVersionId: "v1",
+      skill: READ.id,
+      input: {},
+      runId: "r1",
+      stepId: "read",
+    });
+    expect(result).toMatchObject({ status: "succeeded" });
+    expect(model.requests.map((r) => r.max_tokens)).toEqual([
+      model.requests[0]?.max_tokens,
+      Math.min((model.requests[0]?.max_tokens ?? 0) * 4, 32_000),
+    ]);
+  });
+
+  it("fails, running nothing, when the answer is cut off at max_tokens again", async () => {
     const { deps, steps } = setUp([
       { skill: READ.id, settings: {}, parameters: { currency: "USD" } },
     ]);
     const model = new FakeModel([
+      { toolUse: { name: "finish", input: { total: "12.00" } }, cutOff: true },
       { toolUse: { name: "finish", input: { total: "12.00" } }, cutOff: true },
     ]);
     const result = await runAgent(deps(model, new Date("2026-11-10T12:00:00Z")), {
@@ -396,6 +418,6 @@ describe("an AI skill in a run", () => {
       /cut off at max_tokens .* while calling finish/,
     );
     expect(steps.at(-1)?.status).toBe("failed");
-    expect(model.requests).toHaveLength(1);
+    expect(model.requests).toHaveLength(2);
   });
 });

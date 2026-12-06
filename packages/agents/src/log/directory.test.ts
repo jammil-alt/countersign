@@ -4,7 +4,15 @@
 // nothing; another client's agent sees none of it. Inputs and outputs are checked by their schemas.
 
 import { DirectorySearchOutput, type SkillDefinition } from "@countersign/core";
-import { agent, contact, inboxItem, organization, withTenant } from "@countersign/db";
+import {
+  agent,
+  contact,
+  inboxItem,
+  organization,
+  transaction,
+  vendor,
+  withTenant,
+} from "@countersign/db";
 import { withRecording } from "@countersign/llm";
 import { fileFixtureStore } from "@countersign/llm/node";
 import { eq } from "drizzle-orm";
@@ -229,5 +237,53 @@ describe.skipIf(!harness)("directory tools in the runtime", () => {
       reason: "x",
     });
     expect(cross.status).toBe("failed");
+  });
+  it("the upkeep suggests no more vendors while its limit of open suggestions waits", async () => {
+    const tenantId = h.B.tenantId;
+    await withTenant(h.db, tenantId, async (tx) => {
+      for (const name of ["Oak Yard", "Pine Mill", "Ash Supply"]) {
+        const [v] = await tx
+          .insert(vendor)
+          .values({ tenantId, name, normalizedName: name.toLowerCase() })
+          .returning({ id: vendor.id });
+        await tx.insert(transaction).values({
+          tenantId,
+          kind: "bill",
+          connector: "qbo",
+          vendorId: v?.id ?? "",
+          total: "10.0000",
+          currency: "USD",
+          externalId: `bill-${name}`,
+        });
+      }
+    });
+    const unlisted = (maxOpen?: number) =>
+      ports.directory?.unlistedVendors?.(tenantId, {
+        sinceDays: 30,
+        limit: 5,
+        now: new Date(Date.now() + 60_000),
+        ...(maxOpen === undefined ? {} : { maxOpen }),
+      });
+    const waiting = (name: string) =>
+      withTenant(h.db, tenantId, (tx) =>
+        tx.insert(inboxItem).values({
+          tenantId,
+          kind: "review",
+          subjectType: "directory_suggestion",
+          subjectId: tenantId,
+          assigneeRole: "client_admin",
+          title: `Add ${name} to the directory`,
+          payload: {
+            directorySuggestion: {
+              change: { action: "add_organization", organization: { name, kinds: ["vendor"] } },
+            },
+          },
+        }),
+      );
+    expect(await unlisted()).toHaveLength(3);
+    await waiting("Somewhere Else");
+    expect(await unlisted(2)).toHaveLength(1);
+    await waiting("Another Place");
+    expect(await unlisted(2)).toEqual([]);
   });
 });
