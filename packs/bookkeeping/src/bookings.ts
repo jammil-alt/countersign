@@ -2135,3 +2135,157 @@ export async function toReview(tx: Tx, tenantId: string, limit = 50): Promise<st
     .limit(limit);
   return rows.map((r) => r.id);
 }
+
+/** One thing the daily check of the books found (owner, 2026-12-06). */
+export interface BooksProblem {
+  kind: "not_booked" | "booked_twice" | "amount_differs" | "no_bank_charge";
+  date: string | null;
+  payee: string | null;
+  amount: string;
+  /** The bank or card transaction, when the problem is one. */
+  bankTxnId: string | null;
+  /** The accounting tool's records it concerns, as `Purchase 196`. */
+  records: string[];
+}
+
+export interface BooksCheck {
+  from: string;
+  checked: number;
+  booked: number;
+  problems: BooksProblem[];
+}
+
+/** Any of the client's marks in a memo: `bt-<txn>`, `bk-<booking>`, or a bare id (a receipt's). */
+const ANY_ID_MARK = /\[Mezonas (?:(bt|bk)-)?([0-9a-f-]{36})\]/g;
+
+/**
+ * The books held against the bank feed, money out only: each charge on an account the Bookkeeper
+ * books or suggests for, within `days`, is in the accounting tool exactly once and for its amount,
+ * and each purchase there paid from one of those accounts is a charge on the feed (owner,
+ * 2026-12-06: "how can we make sure the end data is correct?"). A charge younger than `graceDays`
+ * isn't missing yet; nor is a purchase, which the feed may not have brought in yet.
+ */
+// DECISION: a charge's records are those a booking of it was posted as or matched to, and those
+// whose memo carries its mark (or one of its bookings'). Deposits and transfers aren't synced from
+// QuickBooks, so money in isn't checked yet.
+export async function checkBooks(
+  tx: Tx,
+  tenantId: string,
+  opts: { days: number; graceDays: number },
+): Promise<BooksCheck> {
+  const [{ from, cutoff } = { from: "", cutoff: "" }] = (await tx.execute(
+    sql`select (current_date - ${opts.days}::int)::text as from, (current_date - ${opts.graceDays}::int)::text as cutoff`,
+  )) as unknown as { from: string; cutoff: string }[];
+  const txns = await tx
+    .select({ t: bankTxn, accountQboId: ledgerAccount.externalId })
+    .from(bankTxn)
+    .innerJoin(
+      bankAccountLink,
+      and(
+        eq(bankAccountLink.id, bankTxn.accountLinkId),
+        eq(bankAccountLink.tenantId, bankTxn.tenantId),
+      ),
+    )
+    .innerJoin(
+      ledgerAccount,
+      and(
+        eq(ledgerAccount.id, bankAccountLink.ledgerAccountId),
+        eq(ledgerAccount.tenantId, bankAccountLink.tenantId),
+      ),
+    )
+    .where(
+      and(
+        eq(bankTxn.tenantId, tenantId),
+        eq(bankTxn.direction, "out"),
+        ne(bankAccountLink.mode, "off"),
+        notInArray(bankTxn.status, ["pending", "excluded", "removed"]),
+        gte(bankTxn.txnDate, from),
+      ),
+    );
+  const accounts = new Set(txns.map((r) => r.accountQboId).filter(Boolean));
+  const records = await tx
+    .select()
+    .from(transaction)
+    .where(
+      and(
+        eq(transaction.tenantId, tenantId),
+        eq(transaction.connector, "qbo"),
+        eq(transaction.kind, "purchase"),
+        sql`coalesce((${transaction.ext} -> 'qbo' ->> 'deleted')::boolean, false) = false`,
+        sql`${transaction.txnDate} >= ${from}::date - ${MATCH_DAYS}::int`,
+      ),
+    );
+  const ids = txns.map((r) => r.t.id);
+  const bookings = ids.length
+    ? await tx
+        .select()
+        .from(booking)
+        .where(and(eq(booking.tenantId, tenantId), inArray(booking.bankTxnId, ids)))
+    : [];
+  const qboOf = (r: typeof transaction.$inferSelect) =>
+    (r.ext as { qbo?: { entity?: string; id?: string; accountId?: string | null } }).qbo ?? {};
+  const name = (r: typeof transaction.$inferSelect) =>
+    `${qboOf(r).entity ?? "Purchase"} ${qboOf(r).id ?? r.externalId}`;
+  const byQbo = new Map(records.map((r) => [`${qboOf(r).entity}:${qboOf(r).id}`, r]));
+  const bookingTxn = new Map(bookings.map((b) => [b.id, b.bankTxnId]));
+  // Each record's charges: by its marks, then by the bookings posted as or matched to it.
+  const claims = new Map<string, Set<string>>();
+  const claim = (txnId: string, recordId: string) => {
+    const set = claims.get(txnId) ?? new Set<string>();
+    set.add(recordId);
+    claims.set(txnId, set);
+  };
+  const known = new Set(ids);
+  for (const r of records) {
+    for (const m of (r.memo ?? "").matchAll(ANY_ID_MARK)) {
+      const id = m[1] === "bk" ? bookingTxn.get(m[2] ?? "") : m[2];
+      if (id && known.has(id)) claim(id, r.id);
+    }
+  }
+  for (const b of bookings) {
+    if (b.status !== "posted" && b.status !== "approved") continue;
+    if (b.matchedTransactionId) claim(b.bankTxnId, b.matchedTransactionId);
+    const r = b.qboEntity && b.qboId ? byQbo.get(`${b.qboEntity}:${b.qboId}`) : undefined;
+    if (r) claim(b.bankTxnId, r.id);
+  }
+  const recordById = new Map(records.map((r) => [r.id, r]));
+  const problems: BooksProblem[] = [];
+  let booked = 0;
+  for (const { t } of txns) {
+    const mine = [...(claims.get(t.id) ?? [])].flatMap((id) => {
+      const r = recordById.get(id);
+      return r ? [r] : [];
+    });
+    const base = { date: t.txnDate, payee: t.payee, amount: t.amount, bankTxnId: t.id };
+    if (mine.length === 0) {
+      if (t.txnDate <= cutoff) problems.push({ ...base, kind: "not_booked", records: [] });
+      continue;
+    }
+    booked++;
+    if (mine.length > 1) {
+      problems.push({ ...base, kind: "booked_twice", records: mine.map(name) });
+    } else if (mine[0] && !dec(mine[0].total).equals(dec(t.amount))) {
+      problems.push({
+        ...base,
+        kind: "amount_differs",
+        records: [`${name(mine[0])} for ${dec(mine[0].total).toFixed(2)}`],
+      });
+    }
+  }
+  const claimed = new Set([...claims.values()].flatMap((s) => [...s]));
+  for (const r of records) {
+    const account = qboOf(r).accountId;
+    if (claimed.has(r.id) || !account || !accounts.has(account)) continue;
+    if (!r.txnDate || r.txnDate < from || r.txnDate > cutoff) continue;
+    problems.push({
+      kind: "no_bank_charge",
+      date: r.txnDate,
+      payee: null,
+      amount: r.total,
+      bankTxnId: null,
+      records: [name(r)],
+    });
+  }
+  problems.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+  return { from, checked: txns.length, booked, problems };
+}

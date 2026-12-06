@@ -643,6 +643,66 @@ describe.skipIf(!online)("settling (database, as cs_worker)", () => {
     expect(longer.transactions).toHaveLength(2);
   });
 
+  it("checks the books against the feed: missing, twice, another amount, and no charge (owner, 2026-12-06)", async () => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const b = await books(
+      [{ account: CHECKING, ledger: "Checking" }],
+      [
+        { id: "ok", amount: "42.10", date: day(5), merchantName: "Staples" },
+        { id: "twice", amount: "20.00", date: day(6), merchantName: "Shell" },
+        { id: "diff", amount: "30.00", date: day(7), merchantName: "Lowes" },
+        { id: "missing", amount: "15.00", date: day(8), merchantName: "Uber" },
+        { id: "young", amount: "9.00", date: day(1), merchantName: "Uber" },
+      ],
+    );
+    const id = async (x: string) => (await b.txn(x)).id;
+    await b.A.qboPurchase({
+      id: "801",
+      total: "42.10",
+      date: day(5),
+      accountQboId: "35",
+      memo: `Staples [Mezonas bt-${await id("ok")}]`,
+    });
+    // A receipt's booking marks the bare id; the bank feed's marks bt-.
+    await b.A.qboPurchase({
+      id: "802",
+      total: "20.00",
+      date: day(6),
+      accountQboId: "35",
+      memo: `[Mezonas ${await id("twice")}]`,
+    });
+    await b.A.qboPurchase({
+      id: "803",
+      total: "20.00",
+      date: day(6),
+      accountQboId: "35",
+      memo: `[Mezonas bt-${await id("twice")}]`,
+    });
+    await b.A.qboPurchase({
+      id: "804",
+      total: "31.00",
+      date: day(7),
+      accountQboId: "35",
+      memo: `[Mezonas ${await id("diff")}]`,
+    });
+    await b.A.qboPurchase({ id: "805", total: "55.00", date: day(5), accountQboId: "35" });
+    // Paid from an account the feed doesn't carry (petty cash): not the feed's to check.
+    await b.A.qboPurchase({ id: "806", total: "12.00", date: day(5), accountQboId: "99" });
+    const out = (await tool("bookkeeping.transactions.check").run({}, b.ctx())) as {
+      checked: number;
+      booked: number;
+      problems: { kind: string; bankTxnId: string | null; records: string[] }[];
+    };
+    expect(out.checked).toBe(5);
+    expect(out.booked).toBe(3);
+    expect(out.problems.map((p) => [p.kind, p.bankTxnId, p.records])).toEqual([
+      ["no_bank_charge", null, ["Purchase 805"]],
+      ["booked_twice", await id("twice"), ["Purchase 802", "Purchase 803"]],
+      ["amount_differs", await id("diff"), ["Purchase 804 for 31.00"]],
+      ["not_booked", await id("missing"), []],
+    ]);
+  });
+
   it("hands on at most as many open transactions as the next step reads", async () => {
     const b = await books(
       [{ account: CHECKING, ledger: "Checking" }],
