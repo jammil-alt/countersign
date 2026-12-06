@@ -37,6 +37,8 @@ export * from "./lockdown";
 export * from "./match-rules";
 export {
   accountIn,
+  agentByEmailCode,
+  clientIdByHandle,
   membershipsOfUser,
   type UserMembership,
   userMemberships,
