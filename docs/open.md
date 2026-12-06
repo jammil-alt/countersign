@@ -798,7 +798,9 @@ packet, E11 the onboarding checklist, E12 runbooks, E15 the production rollback 
   `pnpm check` doesn't run (a CI PR); PT-4 built for the code-checked cases and the route sweeps,
   its agents' tools to come with PT-5; PT-6's format built, its upload waiting on PT-10; PT-2 also
   seeds Pentest C (an unserved client) and writes the seed file (`tools/pentest/fixtures/
-  seeds.example.json`); PT-5's agents need the Claude SDK added to `tools/pentest` [decision]; PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
+  seeds.example.json`); PT-5's first version built (one agent per case, the verifier in code), its supervisor, the
+  tools that need PT-2 (`plant`, `agent_run`, `actions`, `outbox`, `webhook`, `mcp`) and
+  `pentest.yml` to come; PT-3 already there (`/api/ready`); PT-9, the release gate in `deploy.yml`, in its own PR
   [code]. Until PT-9, a full release isn't held by it. Whether v1's scope for `v1.0.0` is ARCHITECTURE §1 as
   it stands, and v2's scope (change management §5, release numbers) [decision].
 - Before any BAA is recorded: `BAA_PROCESSORS` empty on both environments and no tenant in HIPAA
