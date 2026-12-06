@@ -245,7 +245,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     const opened = await confirm(browser);
     expect(opened.status, JSON.stringify(opened.json)).toBe(200);
     const to = String(opened.json.redirectTo);
-    expect(to.startsWith("mezonas://signed-in?code=")).toBe(true);
+    expect(to.startsWith("mezonas-staging://signed-in?code=")).toBe(true);
     code = new URL(to).searchParams.get("code") ?? "";
     expect(browser.jar.has("__Host-cs_session")).toBe(false);
     expect(browser.jar.has("__Host-cs_mobile")).toBe(false);
@@ -450,7 +450,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     expect(await signInFrom(b, `/api/mobile/sign-in?challenge=${CHALLENGE}`)).toBe(
       "/api/mobile/handoff",
     );
-    expect((await handOver(b)).startsWith("mezonas://signed-in?code=")).toBe(true);
+    expect((await handOver(b)).startsWith("mezonas-staging://signed-in?code=")).toBe(true);
   });
 
   it("refuses an operator at the handoff: no code, and the browser keeps its session", async () => {
@@ -462,7 +462,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     );
     const r = await request(b, "GET", "/api/mobile/handoff", { env: off });
     expect(r.status).toBe(302);
-    expect(r.location).toBe("mezonas://signed-in?error=operator");
+    expect(r.location).toBe("mezonas-staging://signed-in?error=operator");
     expect(b.jar.has("__Host-cs_mobile")).toBe(false);
     expect(b.jar.has("__Host-cs_session")).toBe(true);
     expect((await audits("session.mobile_handoff", H.operator)).at(-1)).toMatchObject({
@@ -510,7 +510,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     expect(await signInFrom(b, `/api/mobile/sign-in?challenge=${CHALLENGE}`, off)).toBe(
       "/api/mobile/handoff",
     );
-    expect((await handOver(b, off)).startsWith("mezonas://signed-in?code=")).toBe(true);
+    expect((await handOver(b, off)).startsWith("mezonas-staging://signed-in?code=")).toBe(true);
   });
 
   it("names the desktop app in every audit row of its sign-in, and on the page", async () => {
@@ -528,7 +528,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     expect(pending.json).toMatchObject({ app: "desktop" });
     const opened = await confirm(b);
     const to = String(opened.json.redirectTo);
-    expect(to.startsWith("mezonas://signed-in?code=")).toBe(true);
+    expect(to.startsWith("mezonas-staging://signed-in?code=")).toBe(true);
     expect((await audits("session.mobile_handoff", H.B.admin)).at(-1)).toMatchObject({
       outcome: "ok",
       target: { app: "desktop" },
@@ -549,7 +549,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
       "GET",
       `/api/mobile/sign-in?challenge=${CHALLENGE}&app=tablet`,
     );
-    expect([r.status, r.location]).toEqual([302, "mezonas://signed-in?error=bad_request"]);
+    expect([r.status, r.location]).toEqual([302, "mezonas-staging://signed-in?error=bad_request"]);
   });
 
   it("hands nothing over on Cancel: the browser keeps its session, and the sign-in is over", async () => {
@@ -567,7 +567,7 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     });
     // Open afterwards (a second tab, Back) finds no sign-in to finish.
     const late = await confirm(b, true);
-    expect(late.json).toEqual({ redirectTo: "mezonas://signed-in?error=no_start" });
+    expect(late.json).toEqual({ redirectTo: "mezonas-staging://signed-in?error=no_start" });
     const pending = await request(b, "GET", "/api/mobile/handoff/pending");
     expect([pending.status, pending.json?.error?.code]).toEqual([404, "no_start"]);
   });
@@ -599,6 +599,6 @@ describe.skipIf(!h)("signing in from the phone app with the second step on", () 
     // The browser still holds both: the sign-in waits for the person.
     expect(b.jar.has("__Host-cs_session")).toBe(true);
     expect(b.jar.has("__Host-cs_mobile")).toBe(true);
-    expect((await handOver(b)).startsWith("mezonas://signed-in?code=")).toBe(true);
+    expect((await handOver(b)).startsWith("mezonas-staging://signed-in?code=")).toBe(true);
   });
 });

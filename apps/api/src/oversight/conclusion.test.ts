@@ -1,4 +1,4 @@
-// Supervisor audit (2026-12-06): the outcome check, code only (docs/plan.md §1.261).
+// Supervisor audit (2026-12-06): the outcome check, code only (docs/plan.md §1.262).
 
 import { conclusionReviewDue, HYPER_CARE_RUNS, OversightSettings } from "@countersign/core";
 import { describe, expect, it } from "vitest";

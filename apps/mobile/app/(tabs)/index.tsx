@@ -7,11 +7,12 @@ import { useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import {
   ago,
+  cardQuickAnswers,
   clock,
   type DeskItem,
   isChange,
+  isTestItem,
   needOf,
-  quickAnswers,
   snoozeTimes,
   undoLeft,
   whyLines,
@@ -146,7 +147,7 @@ function DeskCard({ item, onLater }: { item: DeskItem; onLater: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const need = needOf(item);
   const locale = me?.language.effective ?? "en";
-  const choices = need === "answer" ? quickAnswers(item.payload, locale) : null;
+  const choices = need === "answer" ? cardQuickAnswers(item.payload, locale) : null;
   const question = typeof item.payload.question === "string" ? item.payload.question : null;
   const service = item.service?.name ?? null;
   const [agent, role] = service?.includes(",") ? service.split(/,\s*/, 2) : [service, undefined];
@@ -196,7 +197,10 @@ function DeskCard({ item, onLater }: { item: DeskItem; onLater: () => void }) {
         <View
           style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
         >
-          <Pill tone="warning" label="Your answer" />
+          <View style={{ flexDirection: "row", gap: space["2"] }}>
+            <Pill tone="warning" label="Your answer" />
+            {isTestItem(item) ? <Pill tone="neutral" label="Test" /> : null}
+          </View>
           <Text variant="small" tone="inkMuted">
             {ago(item.createdAt, Date.now())}
           </Text>
@@ -233,12 +237,15 @@ function DeskCard({ item, onLater }: { item: DeskItem; onLater: () => void }) {
       style={{ padding: space["4"], gap: space["2_5"] }}
     >
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Pill
-          tone="warning"
-          label={
-            need === "answer" ? "Your answer" : need === "code" ? "Your code" : "Waiting on you"
-          }
-        />
+        <View style={{ flexDirection: "row", gap: space["2"] }}>
+          <Pill
+            tone="warning"
+            label={
+              need === "answer" ? "Your answer" : need === "code" ? "Your code" : "Waiting on you"
+            }
+          />
+          {isTestItem(item) ? <Pill tone="neutral" label="Test" /> : null}
+        </View>
         <Text variant="small" tone="inkMuted">
           {ago(item.createdAt, Date.now())}
         </Text>

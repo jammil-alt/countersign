@@ -8,12 +8,15 @@ import {
 } from "../notify/notify";
 import { renderPush } from "../notify/render";
 import {
+  appSchemeForEnvironment,
+  appSchemeForOrigin,
   DevicePublicKey,
   deviceSignedText,
   itemFingerprintText,
   PkceChallenge,
   PkceVerifier,
   PushToken,
+  signedInUrl,
 } from "./mobile";
 
 describe("the phone app's contract", () => {
@@ -186,5 +189,19 @@ describe("push settings", () => {
     });
     expect(named.title).toBe("Northside Millwork");
     expect(named.body).toBe(plain.body);
+  });
+});
+
+describe("the apps' sign-in scheme per environment", () => {
+  it("is mezonas:// only for production, else the staging app's", () => {
+    expect(appSchemeForEnvironment("production")).toBe("mezonas");
+    expect(appSchemeForEnvironment("staging")).toBe("mezonas-staging");
+    expect(appSchemeForEnvironment("development")).toBe("mezonas-staging");
+    expect(appSchemeForEnvironment(undefined)).toBe("mezonas-staging");
+    expect(appSchemeForOrigin("https://app.mezonas.com")).toBe("mezonas");
+    expect(appSchemeForOrigin("https://app.mezonas.com/")).toBe("mezonas");
+    expect(appSchemeForOrigin("https://staging.mezonas.com")).toBe("mezonas-staging");
+    expect(appSchemeForOrigin("http://192.168.1.4:8787")).toBe("mezonas-staging");
+    expect(signedInUrl("mezonas-staging")).toBe("mezonas-staging://signed-in");
   });
 });

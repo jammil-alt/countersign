@@ -1,4 +1,4 @@
-// Supervisor audit (owner, 2026-12-06; docs/plan.md §1.261): the run's conclusion, as it ends.
+// Supervisor audit (owner, 2026-12-06; docs/plan.md §1.262): the run's conclusion, as it ends.
 // Every run gets the outcome check, in code: a failure says where and why; a success says whether
 // every change it made to the client's tools landed. While it is due (an agent's first live runs,
 // "hyper care", or the operator's `always`), the supervisor also reads the result itself: does it

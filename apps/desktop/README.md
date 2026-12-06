@@ -49,14 +49,14 @@ MEZONAS_API_URL=https://staging.mezonas.com pnpm --filter @countersign/desktop s
 Against local `wrangler dev`: `MEZONAS_API_URL=http://localhost:8787 MEZONAS_DEV_USER=<a seeded
 client admin's email>` signs in with the dev adapter's header (ignored in a packaged app).
 
-The API's desktop routes aren't built yet (`docs/open.md`): until they are, adding a computer says so,
-and the app waits politely.
+Signing in needs `MOBILE_SIGNIN=on` on that API (`docs/operations.md`); the desktop routes are in
+`apps/api/src/desktop` (`docs/plan.md` §1.204).
 
 ## Settings
 
 | Name | Where | What |
 |---|---|---|
-| `MEZONAS_API_URL` | the shell, when building or starting | The Mezonas API. Default `https://app.mezonas.com`; a staging build sets `https://staging.mezonas.com`. |
+| `MEZONAS_API_URL` | the shell, when building or starting | The Mezonas API. Default `https://app.mezonas.com`; a staging build sets `https://staging.mezonas.com`. Any API but production's signs in through `mezonas-staging://` (the staging API hands sign-in back there). |
 | `MEZONAS_DEV_USER` | the shell, development only | Sign in with the dev adapter as this email. |
 | `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | the build machine | Signing and notarising the Mac build. |
 | Azure Trusted Signing or `CSC_LINK` | the build machine | Signing the Windows installer. |
@@ -65,6 +65,13 @@ and the app waits politely.
 
 ```sh
 pnpm --filter @countersign/desktop dist     # on a Mac for the .dmg, on Windows for the installer
+```
+
+The staging app, "Mezonas Staging" (`com.mezonas.desktop.staging`, `mezonas-staging://`, update
+channel `staging`), installs beside the production app:
+
+```sh
+MEZONAS_API_URL=https://staging.mezonas.com pnpm --filter @countersign/desktop dist:staging
 ```
 
 `electron-builder` runs from `pnpm dlx` at a pinned version, so the workspace doesn't install it.

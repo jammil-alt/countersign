@@ -776,22 +776,23 @@ function normalise(text: string): string {
 }
 
 /**
- * A proposal's fingerprint (docs/plan.md §1.54): the agent, the workflow, the step and the
- * proposal's normalised summary, so an open proposal is not made twice.
+ * A proposal's fingerprint (docs/plan.md §1.54): the agent, the workflow and the step, so a step
+ * has one open proposal at a time. An owner's suggestion adds its fixed `summary`.
+ *
+ * DECISION (staging, 2026-12-06: 68 open proposals over 38 steps, 7 for one step from one run in
+ * one minute): a run's proposal is not keyed on its summary. The model words the same fix a new
+ * way each time, so the summary made every wording a new item; a later proposal for a step whose
+ * proposal is still open joins that item.
  */
 export function oversightFingerprint(input: {
   agentId: string;
   workflowSlug: string;
   nodeId: string;
-  summary: string;
+  summary?: string;
 }): string {
-  return [
-    "oversight",
-    input.agentId,
-    input.workflowSlug,
-    stepPathOf(input.nodeId),
-    normalise(input.summary),
-  ].join("|");
+  const parts = ["oversight", input.agentId, input.workflowSlug, stepPathOf(input.nodeId)];
+  if (input.summary !== undefined) parts.push(normalise(input.summary));
+  return parts.join("|");
 }
 
 function isDigits(s: string): boolean {

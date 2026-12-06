@@ -31,7 +31,7 @@ const bundle = {
   schemaVersion: 1,
   definition: {
     schemaVersion: 2,
-    // Hyper care (docs/plan.md §1.261) reads each live result with the model: off here, where
+    // Hyper care (docs/plan.md §1.262) reads each live result with the model: off here, where
     // the model's calls are counted.
     oversight: { review: "failures", conclusion: "off" },
     identity: { name: "AP clerk", role: "enters bills", mission: "Bills in on time." },

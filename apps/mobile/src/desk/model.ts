@@ -11,8 +11,10 @@ import {
   ownerThreadHistory,
   ownerThreadLineKeys,
   ownerThreadText,
+  type PersonField,
   type PortalInboxItem,
   pickLocalized,
+  readAnswerFields,
   readWhyApproval,
 } from "@countersign/core";
 import type { z } from "zod";
@@ -66,6 +68,76 @@ export function foldConversations(items: readonly DeskItem[]): DeskItem[] {
     seen.add(runId);
     return true;
   });
+}
+
+/**
+ * A test run's item (`payload.testRun`): nothing it approves is written. Test people can be any of
+ * the client's people (AS8), so the phone says so on the card and the item, as the web does.
+ */
+export const isTestItem = (item: Pick<DeskItem, "payload">) => item.payload.testRun === true;
+
+/** The fields a person step asks for (`payload.fields`), or null when it asks for one answer. */
+export function askedFields(payload: Record<string, unknown>): PersonField[] | null {
+  return readAnswerFields(payload.fields);
+}
+
+/** A field's label: what it is about, else its name in words ("paid_with" → "Paid with"). */
+export function fieldLabel(field: Pick<PersonField, "name" | "about">): string {
+  if (field.about) return field.about;
+  const w = field.name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+/**
+ * The answer sent for a person step's fields, each as its type, as the web's card sends it
+ * (apps/web AskedFields `answerOf`): a quick answer pressed fills the first field.
+ */
+export function fieldsAnswer(
+  fields: readonly PersonField[],
+  values: Readonly<Record<string, string>>,
+  choice?: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  fields.forEach((f, i) => {
+    if (i === 0 && choice !== undefined) {
+      out[f.name] = choice;
+      return;
+    }
+    const raw = (values[f.name] ?? "").trim();
+    if (raw === "") return;
+    if (f.type === "number") out[f.name] = Number(raw);
+    else if (f.type === "yes_no") out[f.name] = raw === "yes";
+    else out[f.name] = raw;
+  });
+  return out;
+}
+
+/** A required field still empty (the first is left to the quick answers when there are some). */
+export function missingField(
+  fields: readonly PersonField[],
+  values: Readonly<Record<string, string>>,
+  choices: boolean,
+): boolean {
+  return fields.some(
+    (f, i) => f.required && !(choices && i === 0) && (values[f.name] ?? "").trim() === "",
+  );
+}
+
+/**
+ * The quick answers the Desk card may send in one tap: none when the step asks for more fields
+ * than the one a button fills, so the person opens the item and fills them.
+ */
+export function cardQuickAnswers(
+  payload: Record<string, unknown>,
+  locale: Locale,
+): { value: string; label: string }[] | null {
+  const fields = askedFields(payload);
+  if (fields && fields.length > 1) return null;
+  return quickAnswers(payload, locale);
 }
 
 /** A question's one-tap answers (`payload.choices`), or null when it takes free text. */

@@ -59,7 +59,8 @@ export function signDecision(input: {
   deviceId: string;
   item: { id: string; title: string; display?: unknown; payload?: unknown };
   decision: "approve" | "reject";
-  answer?: string;
+  /** A string, or an object of a person step's fields (§1.203: v2 signs any JSON answer). */
+  answer?: unknown;
   note?: string;
   at: Date;
 }): DeviceSignature {
@@ -89,7 +90,8 @@ export function signDecision(input: {
 /** What the app sends to decide an item (`POST /api/inbox/:id/resolve`), signed on this phone. */
 export interface SignedDecisionBody {
   decision: "approve" | "reject";
-  answer?: string;
+  /** A string, or an object of a person step's fields (§1.203: v2 signs any JSON answer). */
+  answer?: unknown;
   /** A note with the decision; the signature covers it (§1.203). */
   note?: string;
   /** Audit 3.4: the item as the person saw it. */
@@ -107,7 +109,8 @@ export async function signedDecision(input: {
   deviceId: string | null;
   item: { id: string; title: string; display?: unknown; payload?: unknown };
   decision: "approve" | "reject";
-  answer?: string;
+  /** A string, or an object of a person step's fields (§1.203: v2 signs any JSON answer). */
+  answer?: unknown;
   note?: string;
   prompt: string;
   readKey: (prompt: string) => Promise<string | null>;

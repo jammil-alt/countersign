@@ -181,10 +181,8 @@ export class Ingest {
       const { body, contentType: type } = await uploadBody(meta, name, bytes);
       const res = await this.deps.api.asDevice("POST", DESKTOP_PATHS.files, body, type);
       if (!res.ok) {
-        // 404: this API has no desktop routes yet. The file is tried again when it next changes
-        // or the app starts.
-        if (res.status !== 404)
-          await this.deps.log("error", `${rel} wasn't sent (Mezonas answered ${res.status}).`);
+        // The file is tried again when it next changes or the app starts.
+        await this.deps.log("error", `${rel} wasn't sent (Mezonas answered ${res.status}).`);
         return "failed";
       }
       await this.deps.recordSent(key, sha256);

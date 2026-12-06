@@ -191,20 +191,22 @@ describe("helpers", () => {
     expect(fieldLabel({ properties: {} }, "constructor")).toBe("constructor");
   });
 
-  it("fingerprints a proposal by agent, workflow, step and its summary in any wording of spaces and case", () => {
-    const a = oversightFingerprint({
-      agentId: "ag",
-      workflowSlug: "wf",
-      nodeId: "each:3:lookup",
-      summary: "Trim  the vendor\nname",
-    });
-    const b = oversightFingerprint({
-      agentId: "ag",
-      workflowSlug: "wf",
-      nodeId: "each:7:lookup",
-      summary: " trim the Vendor name ",
-    });
+  it("fingerprints a proposal by agent, workflow and step, whatever its wording", () => {
+    const a = oversightFingerprint({ agentId: "ag", workflowSlug: "wf", nodeId: "each:3:lookup" });
+    const b = oversightFingerprint({ agentId: "ag", workflowSlug: "wf", nodeId: "each:7:lookup" });
     expect(a).toBe(b);
+    expect(oversightFingerprint({ agentId: "ag", workflowSlug: "wf", nodeId: "other" })).not.toBe(
+      a,
+    );
+    // An owner's suggestion keeps its fixed summary in its fingerprint.
+    expect(
+      oversightFingerprint({
+        agentId: "ag",
+        workflowSlug: "owner",
+        nodeId: "s",
+        summary: "Owner  Suggestion",
+      }),
+    ).toBe("oversight|ag|owner|s|owner suggestion");
     expect(stepPathOf("each:12:inner")).toBe("each:inner");
     expect(stepPathOf("use/inner")).toBe("use/inner");
   });

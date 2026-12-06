@@ -19,7 +19,11 @@ on:
         required: false
         default: ""
       cases:
-        description: "Case ids, comma-separated (blank: every case)"
+        description: "Case ids, comma-separated (blank: every case); sloan and reggie run the account agents' eval"
+        required: false
+        default: ""
+      models:
+        description: "The account agents' eval: model ids to compare, comma-separated (blank: Sonnet 5.5 and Haiku 5.5)"
         required: false
         default: ""
 
@@ -33,7 +37,7 @@ concurrency:
 jobs:
   evals:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     environment: staging
     steps:
       - uses: actions/checkout@v7
@@ -54,14 +58,18 @@ jobs:
           BUILDER_EVAL_MODEL: ${{ github.event.inputs.model }}
           BUILDER_EVAL_CASES: ${{ github.event.inputs.cases }}
           BUILDER_EVAL_REPORT: ${{ runner.temp }}/builder-evals.md
+          ACCOUNT_EVAL_MODELS: ${{ github.event.inputs.models }}
         run: pnpm exec vitest run --config vitest.eval.config.ts
 
       - name: Report
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/builder-evals.md" ]; then
-            cat "$RUNNER_TEMP/builder-evals.md" >> "$GITHUB_STEP_SUMMARY"
-            cat "$RUNNER_TEMP/builder-evals.md"
-          else
+          shopt -s nullglob
+          reports=("$RUNNER_TEMP"/builder-evals*.md)
+          if [ ${#reports[@]} -eq 0 ]; then
             echo "No report was written." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          for f in "${reports[@]}"; do
+            cat "$f" >> "$GITHUB_STEP_SUMMARY"
+            cat "$f"
+          done

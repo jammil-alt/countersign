@@ -577,14 +577,18 @@ describe.skipIf(!h)("triggers, six kinds", () => {
       expect((await send(long, "long-1"))?.status).toBe("accepted");
       expect((await send(address.replace(/^remy\./, "mae."), "short-1"))?.status).toBe("accepted");
       expect(runsOf(remy)).toHaveLength(before + 2);
-      // A code no agent has, and a client handle where a code goes: dropped quietly.
-      for (const to of [address.replace(/\.[0-9a-f]{6}@/, ".ffffff@"), `mae.client-a@${DOMAIN}`]) {
-        expect(await send(to, `none-${to}`)).toMatchObject({
-          status: "dropped",
-          tenantId: null,
-          reason: "unknown_address",
-        });
-      }
+      // A code no agent has: dropped quietly.
+      expect(await send(address.replace(/\.[0-9a-f]{6}@/, ".ffffff@"), "none-code")).toMatchObject({
+        status: "dropped",
+        tenantId: null,
+        reason: "unknown_address",
+      });
+      // A client handle where a code goes is an area owner's address (apps/api/src/sloan-reach.test.ts);
+      // from someone who is not the client's person it starts no run.
+      expect(await send(`mae.client-a@${DOMAIN}`, "none-handle")).toMatchObject({
+        status: "dropped",
+        reason: "unknown_address",
+      });
       expect(runsOf(remy)).toHaveLength(before + 2);
     });
 
