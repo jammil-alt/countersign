@@ -19,15 +19,16 @@ import {
   workosStateOf,
 } from "@countersign/auth";
 import {
+  appSchemeForEnvironment,
   isOperatorRole,
   MOBILE_CONFIRM_PATH,
   MOBILE_SESSION_HEADER,
-  MOBILE_SIGNED_IN_URL,
   MobileApp,
   type MyPush,
   PkceChallenge,
   personPush,
   routes,
+  signedInUrl,
 } from "@countersign/core";
 import type { Tx } from "@countersign/db";
 import type { Hono } from "hono";
@@ -86,7 +87,11 @@ const signInOff = createMiddleware<AppEnv>(async (c, next) => {
   );
 });
 
-const toApp = (reason: string) => `${MOBILE_SIGNED_IN_URL}?error=${encodeURIComponent(reason)}`;
+/** Where this environment's apps take a sign-in back: `mezonas://` on production, else staging's. */
+const appSignedIn = (c: AppContext) => signedInUrl(appSchemeForEnvironment(c.env.ENVIRONMENT));
+
+const toApp = (c: AppContext, reason: string) =>
+  `${appSignedIn(c)}?error=${encodeURIComponent(reason)}`;
 
 /** The audit row of the handoff itself (§1.219): which app, who, and how it ended. */
 export const HANDOFF_ACTION = "session.mobile_handoff";
@@ -127,9 +132,9 @@ async function handoffGate(
     userId: string | null = null,
     setCookies: readonly string[] = [],
   ): HandoffGate => ({ go: false, app, userId, reason, redirectTo, setCookies });
-  if (!app) return stop("no_start", toApp("no_start"));
+  if (!app) return stop("no_start", toApp(c, "no_start"));
   const identified = await workos.identify(c.req.raw, now);
-  if (!identified.ok) return stop("no_session", toApp("no_session"));
+  if (!identified.ok) return stop("no_session", toApp(c, "no_session"));
   // DECISION (audit, 2026-11-17): our apps are for a client's people (docs/plan.md §1.116); an
   // operator's session never leaves the browser for one. The browser keeps its session; the app is
   // told why, with no code.
@@ -137,7 +142,7 @@ async function handoffGate(
     identified.userId,
   );
   if (memberships.some((m) => isOperatorRole(m.role))) {
-    return stop("operator", toApp("operator"), identified.userId, [
+    return stop("operator", toApp(c, "operator"), identified.userId, [
       clearCookie(MOBILE_START_COOKIE),
       ...identified.setCookies,
     ]);
@@ -206,16 +211,16 @@ export function mobileRoutes(app: Hono<AppEnv>): void {
     const choice = c.get("req").services().auth();
     const password = workosPassword(c);
     if (!choice.ok || !choice.workos || !password) {
-      return c.redirect(toApp(choice.ok ? "dev_sign_in" : choice.refusal.code), 302);
+      return c.redirect(toApp(c, choice.ok ? "dev_sign_in" : choice.refusal.code), 302);
     }
     const query = PkceChallenge.safeParse(c.req.query("challenge"));
-    if (!query.success) return c.redirect(toApp("bad_request"), 302);
+    if (!query.success) return c.redirect(toApp(c, "bad_request"), 302);
     // §1.219: which app is asking; absent is the phone, as phones already in the field send it.
     const asking = MobileApp.safeParse(c.req.query("app") ?? "phone");
-    if (!asking.success) return c.redirect(toApp("bad_request"), 302);
+    if (!asking.success) return c.redirect(toApp(c, "bad_request"), 302);
     const now = new Date();
     const r = await choice.workos.signIn({ returnTo: MOBILE_HANDOFF_PATH }, now);
-    if (!r.ok) return c.redirect(toApp(r.code), 302);
+    if (!r.ok) return c.redirect(toApp(c, r.code), 302);
     c.header("Set-Cookie", await mobileStartCookie(query.data, password, now, asking.data), {
       append: true,
     });
@@ -231,7 +236,7 @@ export function mobileRoutes(app: Hono<AppEnv>): void {
   app.get(routes.mobileHandoff.path, async (c) => {
     const choice = c.get("req").services().auth();
     const password = workosPassword(c);
-    if (!choice.ok || !choice.workos || !password) return c.redirect(toApp("dev_sign_in"), 302);
+    if (!choice.ok || !choice.workos || !password) return c.redirect(toApp(c, "dev_sign_in"), 302);
     const gate = await handoffGate(c, choice.workos, password, new Date());
     sendCookies(c, gate.setCookies);
     if (!gate.go) {
@@ -282,10 +287,10 @@ export function mobileRoutes(app: Hono<AppEnv>): void {
     }
     // A WorkOS refresh just now rotated the session: the app gets the new one.
     const current = mobileSessionFromSetCookies(gate.setCookies);
-    const r = await mobileHandoff(c.req.raw, password, now, current || null);
+    const r = await mobileHandoff(c.req.raw, password, now, current || null, appSignedIn(c));
     if (!r.ok) {
       await auditHandoff(c, { ...gate, outcome: "refused", reason: r.reason });
-      return { redirectTo: toApp(r.reason) };
+      return { redirectTo: toApp(c, r.reason) };
     }
     sendCookies(c, r.setCookies);
     await auditHandoff(c, { userId: gate.userId, app: r.app, outcome: "ok" });

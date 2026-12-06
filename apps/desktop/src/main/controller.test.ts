@@ -134,7 +134,7 @@ async function signIn() {
   await controller.signIn();
   const challenge = new URL(opened[0] ?? "").searchParams.get("challenge");
   expect(challenge).toMatch(/^[A-Za-z0-9\-_]{43}$/);
-  await controller.handleUrl("mezonas://signed-in?code=handoff-code");
+  await controller.handleUrl("mezonas-staging://signed-in?code=handoff-code");
 }
 
 describe("signing in", () => {
@@ -156,12 +156,19 @@ describe("signing in", () => {
   });
 
   it("ignores links it didn't ask for and says why sign-in failed", async () => {
-    await controller.handleUrl("mezonas://signed-in?code=unasked");
+    await controller.handleUrl("mezonas-staging://signed-in?code=unasked");
     expect(controller.view().person).toBeNull();
     expect(controller.view().notice?.tone).toBe("risk");
     await controller.signIn();
-    await controller.handleUrl("mezonas://signed-in?error=operator");
+    await controller.handleUrl("mezonas-staging://signed-in?error=operator");
     expect(controller.view().notice?.text).toMatch(/back office/);
+  });
+
+  it("a staging build takes only the staging app's link, never production's", async () => {
+    await controller.signIn();
+    await controller.handleUrl("mezonas://signed-in?code=handoff-code");
+    expect(fake.requests.some((r) => r.path === "/api/mobile/session")).toBe(false);
+    expect(controller.view().person).toBeNull();
   });
 });
 
@@ -171,7 +178,7 @@ describe("pairing and folders", () => {
     await signIn();
     expect(await controller.pair("Front office PC")).toMatchObject({ ok: false, message: /admin/ });
     fake.role = "client_admin";
-    await controller.handleUrl("mezonas://signed-in?code=x");
+    await controller.handleUrl("mezonas-staging://signed-in?code=x");
     await signIn();
     expect(await controller.pair("Front office PC")).toEqual({ ok: true });
     const pairing = fake.requests.find((r) => r.path === "/api/desktop/devices");
