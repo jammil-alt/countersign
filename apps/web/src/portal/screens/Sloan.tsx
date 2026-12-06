@@ -639,6 +639,20 @@ function SloanRail() {
                 </span>
               </ActivityRow>
             ) : null}
+            {reach.data.owners.map((o) => (
+              <ActivityRow key={o.email} badge={<Icon name="email" className="text-ink-muted" />}>
+                <span className="text-sm">
+                  {o.name}{" "}
+                  <a
+                    href={`mailto:${o.email}`}
+                    className="ui-link text-link hover:underline break-all"
+                    data-testid="portal-sloan-reach-owner"
+                  >
+                    {o.email}
+                  </a>
+                </span>
+              </ActivityRow>
+            ))}
             {reach.data.phone ? (
               <ActivityRow badge={<Icon name="message" className="text-ink-muted" />}>
                 <span className="text-sm">

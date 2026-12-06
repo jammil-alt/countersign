@@ -7,16 +7,17 @@ import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { basename } from "node:path";
 import {
+  appSchemeForOrigin,
   DESKTOP_MAX_FOLDERS,
   DESKTOP_PATHS,
   type DesktopFolder,
   DesktopFolder as DesktopFolderSchema,
   type DesktopPlatform,
   folderGrantProblem,
-  MOBILE_SIGNED_IN_URL,
   normaliseDevicePath,
   PairedDesktop,
   routes,
+  signedInUrl,
 } from "@countersign/core";
 import type { DeskRow, DesktopView, FolderRow, NewFolder, Result } from "../shared/ipc";
 import { Api, ApiError, type Credentials, type Fetch } from "./api";
@@ -191,9 +192,9 @@ export class Controller {
     );
   }
 
-  /** A `mezonas://` link the OS handed the app. Only sign-in's is taken. */
+  /** A `mezonas://` (or staging's) link the OS handed the app. Only sign-in's is taken. */
   async handleUrl(url: string): Promise<void> {
-    if (!url.startsWith(MOBILE_SIGNED_IN_URL)) return;
+    if (!url.startsWith(signedInUrl(appSchemeForOrigin(this.api.origin)))) return;
     const pending = this.signingIn;
     this.signingIn = null;
     const q = new URL(url).searchParams;

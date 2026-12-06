@@ -138,6 +138,8 @@ export async function channelAccountThread(
   tenantId: string,
   userId: string,
   title: string,
+  /** An area owner's own address (owner, 2026-12-06): the conversation with that owner, not Sloan. */
+  ownerId?: string,
 ): Promise<ThreadRow> {
   const find = async () => {
     const [row] = await tx
@@ -147,7 +149,7 @@ export async function channelAccountThread(
         and(
           eq(thread.tenantId, tenantId),
           eq(thread.subjectType, "account"),
-          isNull(thread.subjectId),
+          ownerId ? eq(thread.subjectId, ownerId) : isNull(thread.subjectId),
           eq(thread.createdBy, userId),
           eq(thread.title, title),
         ),
@@ -159,13 +161,19 @@ export async function channelAccountThread(
   const found = await find();
   if (found) return found;
   await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`thread:account:${tenantId}:${userId}:${title}`}, 0))`,
+    sql`select pg_advisory_xact_lock(hashtextextended(${`thread:account:${tenantId}:${userId}:${title}:${ownerId ?? ""}`}, 0))`,
   );
   const again = await find();
   if (again) return again;
   const [made] = await tx
     .insert(thread)
-    .values({ tenantId, subjectType: "account", subjectId: null, title, createdBy: userId })
+    .values({
+      tenantId,
+      subjectType: "account",
+      subjectId: ownerId ?? null,
+      title,
+      createdBy: userId,
+    })
     .returning();
   if (!made) throw new Error("thread insert returned nothing");
   return made;

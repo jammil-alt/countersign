@@ -17,9 +17,37 @@ import { isPlainObject } from "../json";
 // limit, WorkOS refresh and revocation, the account it carries) holds unchanged on the phone.
 export const MOBILE_SESSION_HEADER = "x-mezonas-session";
 
-/** The app's URL scheme, and where sign-in hands the session back to the app. */
+/** The production apps' URL scheme, and where sign-in hands the session back to them. */
 export const MOBILE_APP_SCHEME = "mezonas";
 export const MOBILE_SIGNED_IN_URL = `${MOBILE_APP_SCHEME}://signed-in`;
+
+/**
+ * The staging apps' scheme (Jammil, 2026-12-06): a build for any API but production's is its own
+ * app ("Mezonas Staging", its own bundle id), so a tester's phone or computer holds both and each
+ * sign-in comes back to the app that started it.
+ */
+// DECISION: the scheme follows the environment, not the request: the staging API hands back to
+// `mezonas-staging://` and production's to `mezonas://`, and each build talks to one API, so
+// nothing about the app travels with the sign-in and no older build's start changes.
+export const MOBILE_STAGING_APP_SCHEME = "mezonas-staging";
+
+/** Production's API: the one origin whose apps use `mezonas://`. */
+export const PRODUCTION_API_ORIGIN = "https://app.mezonas.com";
+
+/** The apps' scheme for an API environment (`ENVIRONMENT`): production's, else staging's. */
+export function appSchemeForEnvironment(environment: string | undefined): string {
+  return environment === "production" ? MOBILE_APP_SCHEME : MOBILE_STAGING_APP_SCHEME;
+}
+
+/** The scheme a build for this API origin registers: production's, else staging's. */
+export function appSchemeForOrigin(origin: string): string {
+  // A trailing slash is allowed; no pattern, so a long run of slashes costs nothing.
+  const bare = origin.endsWith("/") ? origin.slice(0, -1) : origin;
+  return bare === PRODUCTION_API_ORIGIN ? MOBILE_APP_SCHEME : MOBILE_STAGING_APP_SCHEME;
+}
+
+/** Where sign-in hands the session back to an app with this scheme. */
+export const signedInUrl = (scheme: string) => `${scheme}://signed-in`;
 
 /**
  * Which of our apps a sign-in is for (docs/plan.md §1.116, §1.151, §1.219): the phone app or the

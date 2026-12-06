@@ -9,6 +9,7 @@ import {
   handleAddress,
   parseAgentAddress,
   parseShortAddress,
+  shortAddressName,
 } from "../triggers/address";
 
 /** The address name of the account agent: `sloan.<client handle>@<domain>` (long form: `sloan.<client label>-<client id>@`). */
@@ -45,6 +46,30 @@ export function longSloanAddress(input: { clientName: string; tenantId: string; 
 export function sloanHandleOf(to: string, domain: string): string | null {
   const short = parseShortAddress(to, domain);
   return short?.kind === "handle" && short.name === SLOAN_ADDRESS_NAME ? short.handle : null;
+}
+
+/** An area owner's address for a client: `mae.acme@in.mezonas.com` (owner, 2026-12-06). */
+export function ownerAddress(input: { name: string; handle: string; domain: string }) {
+  return handleAddress(input);
+}
+
+/**
+ * The name and client handle of a short address that isn't Sloan's (`mae.acme@`): the caller
+ * looks the handle up, then the owner whose name (as an address writes it) is this one.
+ */
+export function ownerAddressOf(
+  to: string,
+  domain: string,
+): { name: string; handle: string } | null {
+  const short = parseShortAddress(to, domain);
+  return short?.kind === "handle" && short.name !== SLOAN_ADDRESS_NAME
+    ? { name: short.name, handle: short.handle }
+    : null;
+}
+
+/** True when an owner's name is the one this address name writes. */
+export function ownerNameIs(ownerName: string, addressName: string): boolean {
+  return shortAddressName(ownerName) === addressName;
 }
 
 /** True when `to` is shaped as a Sloan address on `domain`, short or long (the caller still checks it). */
@@ -103,11 +128,15 @@ export function sloanTextBody(text: string, link: string, locale: Locale): strin
 }
 
 /** The subject of Sloan's email answer: `Re:` the person's subject, else a plain default. */
-export function sloanReplySubject(subject: string | null | undefined): string {
+export function sloanReplySubject(
+  subject: string | null | undefined,
+  /** The one answering: Sloan, or an area owner by name. */
+  who = "Sloan",
+): string {
   const s = (subject ?? "")
     .replace(/[\r\n]+/g, " ")
     .trim()
     .slice(0, 200);
-  if (!s) return "Your message to Sloan";
+  if (!s) return `Your message to ${who}`;
   return /^re:/i.test(s) ? s : `Re: ${s}`;
 }

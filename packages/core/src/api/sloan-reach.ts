@@ -13,6 +13,8 @@ export const SloanReachView = z.object({
   email: z.string().nullable(),
   /** The account's number for texts (E.164); null when it has none that can text yet. */
   phone: z.string().nullable(),
+  /** The client's area owners' own addresses (owner, 2026-12-06); empty when email isn't set up. */
+  owners: z.array(z.object({ name: z.string(), email: z.string() })),
 });
 export type SloanReachView = z.infer<typeof SloanReachView>;
 

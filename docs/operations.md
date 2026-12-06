@@ -1214,7 +1214,9 @@ It talks to the API of the environment it was built for (`EXPO_PUBLIC_API_ORIGIN
 `development` and `preview` profiles, `https://app.mezonas.com` for `production`). The Worker side:
 
 - Sign-in needs nothing new in WorkOS: `/api/mobile/sign-in` runs the usual sign-in and returns to
-  `/api/mobile/handoff` on our own origin, which hands the session to `mezonas://signed-in`. With
+  `/api/mobile/handoff` on our own origin, which hands the session to `mezonas://signed-in` on
+  production and to `mezonas-staging://signed-in` everywhere else (the staging apps, which install
+  beside the production ones). With
   the second step on, a phone sign-in always asks for the code (a remembered browser doesn't
   count), and the sign-in's audit row says `app: phone`.
 - Not usable until the store accounts exist and a build is made (`docs/open.md`, "The phone app"):

@@ -150,6 +150,8 @@ export async function mobileHandoff(
   password: string,
   now: Date,
   current?: string | null,
+  /** Where the app takes the session back (`signedInUrl` of this environment's scheme). */
+  signedIn: string = MOBILE_SIGNED_IN_URL,
 ): Promise<MobileHandoff> {
   const clear = [clearCookie(MOBILE_START_COOKIE)];
   const start = await startOf(request, password, now);
@@ -166,7 +168,7 @@ export async function mobileHandoff(
   return {
     ok: true,
     app: start.a,
-    redirectTo: `${MOBILE_SIGNED_IN_URL}?code=${encodeURIComponent(code)}`,
+    redirectTo: `${signedIn}?code=${encodeURIComponent(code)}`,
     setCookies: [...clear, clearSessionCookie()],
   };
 }
