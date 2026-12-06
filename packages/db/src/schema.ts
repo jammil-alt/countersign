@@ -3297,6 +3297,11 @@ export const formRequest = pgTable(
     openedAt: ts("opened_at"),
     submittedAt: ts("submitted_at"),
     runReceivedAt: ts("run_received_at"),
+    /**
+     * Migration 0118 (owner, 2026-12-06): the short link's code, `/f/<code>`, 10 letters and
+     * digits, random; found with `form_request_by_code()` before the client is known.
+     */
+    shortCode: text("short_code"),
     createdAt: createdAt(),
     updatedAt: ts("updated_at")
       .notNull()
@@ -3308,6 +3313,7 @@ export const formRequest = pgTable(
     uniqueIndex("form_request_step_key").on(t.tenantId, t.runId, t.nodeId),
     index("form_request_status_idx").on(t.tenantId, t.status, t.dueAt),
     index("form_request_contact_idx").on(t.tenantId, t.contactId, t.createdAt),
+    uniqueIndex("form_request_short_code_key").on(t.shortCode),
     foreignKey({
       name: "form_request_contact_fk",
       columns: [t.contactId, t.tenantId],
