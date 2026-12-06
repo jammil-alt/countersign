@@ -378,6 +378,61 @@ describe("back office directory", () => {
     expect(screen.getByTestId("directory-tab-import")).toBeInTheDocument();
   });
 
+  // Staging, 2026-12-06: the client's contacts left Messaging; their consent, how they like to be
+  // reached and their messages are under Manage on each person here.
+  it("shows a person's consent and roles, and records consent under Manage", async () => {
+    let row: Record<string, unknown> = { ...pat, roles: ["ap-invoices"], canEmail: false };
+    const sent: unknown[] = [];
+    const api = fakeApi({
+      "GET /api/session": () => OPERATOR_SESSION,
+      [`GET /api/ops/clients/${DEMO}`]: () => ({
+        client: { id: DEMO, name: "Demo client", timezone: "America/Chicago" },
+        agents: [],
+      }),
+      [`GET /api/ops/clients/${DEMO}/directory`]: () => ({
+        people: [row],
+        organizations: [birch()],
+        pendingSuggestions: 0,
+      }),
+      [`GET /api/ops/clients/${DEMO}/contacts/${PAT}/messages`]: () => ({
+        items: [
+          {
+            id: "m1",
+            direction: "in",
+            channel: "email",
+            text: "<b>Invoice attached</b>",
+            sid: null,
+            status: null,
+            at: "2026-11-04T11:00:00.000Z",
+          },
+        ],
+      }),
+      [`POST /api/ops/clients/${DEMO}/contacts/${PAT}/consent`]: ({ init }) => {
+        sent.push(JSON.parse(String(init.body)));
+        row = { ...row, canEmail: true };
+        return { contact: row };
+      },
+    });
+    renderAt(`/ops/clients/${DEMO}/directory`, api);
+    const reach = await screen.findByTestId(`directory-person-${PAT}-reach`);
+    expect(within(reach).getByTestId(`contact-${PAT}-email`)).toHaveTextContent(
+      "Email: not agreed",
+    );
+    expect(within(reach).getByTestId(`contact-${PAT}-role-ap-invoices`)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByTestId(`directory-person-${PAT}-manage`));
+    // Their words show as text, never as markup.
+    expect(await screen.findByText("<b>Invoice attached</b>")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId(`contact-${PAT}-open`));
+    await userEvent.selectOptions(screen.getByTestId(`contact-${PAT}-channel`), "email");
+    await userEvent.type(screen.getByTestId(`contact-${PAT}-source`), "asked by email");
+    await userEvent.click(screen.getByTestId(`contact-${PAT}-grant`));
+    await waitFor(() =>
+      expect(sent).toEqual([{ action: "grant", channel: "email", source: "asked by email" }]),
+    );
+    expect(await screen.findByTestId(`contact-${PAT}-email`)).toHaveTextContent("Email: agreed");
+  });
+
   // Owner, 2026-11-30: a made-up person's inbox in the Sandbox: what its agents sent them.
   it("shows a persona's inbox on their card", async () => {
     const api = fakeApi({
@@ -624,7 +679,7 @@ describe("back office directory", () => {
     // The same number shows once; a different one says it is WhatsApp's.
     const leeCard = await screen.findByTestId(`directory-person-${LEE}`);
     expect(leeCard).toHaveTextContent("(512) 555-0177");
-    expect(leeCard).not.toHaveTextContent("WhatsApp");
+    expect(leeCard).not.toHaveTextContent("WhatsApp number");
     expect(screen.getByTestId(`directory-person-${KIM}`)).toHaveTextContent(
       "WhatsApp number (512) 555-0100",
     );

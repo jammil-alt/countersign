@@ -35,6 +35,7 @@ import { type FormEvent, type ReactNode, startTransition, useState } from "react
 import { isApiError } from "../api/client";
 import { apiRoutes } from "../api/routes";
 import { useApi, useApiClient } from "../api/useApi";
+import { ConsentPills, ContactConsent } from "../contacts/ContactsPanel";
 import type { PlainKey } from "../i18n/catalog";
 import { errorText } from "../i18n/errors";
 import { type I18n, useI18n } from "../i18n/i18n";
@@ -400,6 +401,9 @@ function People({
   const i18n = useI18n();
   const { t } = i18n;
   const [editing, setEditing] = useState<string | null>(null);
+  // The back office's consent, reach-out settings and messages (on Messaging until staging,
+  // 2026-12-06); the portal keeps them in a person's detail on Contacts.
+  const [managing, setManaging] = useState<string | null>(null);
   const orgs = useApi(
     api.ops ? apiRoutes.opsDirectory : apiRoutes.portalDirectory,
     canEdit
@@ -445,6 +449,19 @@ function People({
                         {languageUsedText(p.languageUsed, i18n)}
                       </span>
                     ) : null}
+                    {api.ops ? (
+                      <span
+                        className="mt-1.5 flex flex-wrap gap-1"
+                        data-testid={`directory-person-${p.id}-reach`}
+                      >
+                        <ConsentPills contact={p} />
+                        {(p.roles ?? []).map((r) => (
+                          <Badge key={r} testId={`contact-${p.id}-role-${r}`}>
+                            {r}
+                          </Badge>
+                        ))}
+                      </span>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {p.relationship ? <Badge>{t(RELATIONSHIP_KEY[p.relationship])}</Badge> : null}
@@ -464,6 +481,17 @@ function People({
                         onInvited={onChanged}
                       />
                     ) : null}
+                    {api.ops ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-expanded={managing === p.id}
+                        onClick={() => setManaging(managing === p.id ? null : p.id)}
+                        data-testid={`directory-person-${p.id}-manage`}
+                      >
+                        {managing === p.id ? t("contacts.close") : t("contacts.manage")}
+                      </Button>
+                    ) : null}
                     {canEdit ? (
                       <Button
                         size="sm"
@@ -476,6 +504,17 @@ function People({
                     ) : null}
                   </div>
                 </div>
+                {api.ops && managing === p.id ? (
+                  <div className="mt-4 border-t border-line pt-4">
+                    <ContactConsent
+                      contact={p}
+                      canEdit={canEdit}
+                      onChanged={onChanged}
+                      surface={{ kind: "ops", clientId: api.ops }}
+                      pills={false}
+                    />
+                  </div>
+                ) : null}
                 <DirectoryRuns api={api} id={p.id} testId={`directory-person-${p.id}-runs`} />
                 {api.ops && isPersona(p) ? (
                   <PersonaInbox
