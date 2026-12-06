@@ -12,6 +12,7 @@ import { DecimalString } from "../money";
 import type {
   ConversationStep,
   SkillStep as ProcessSkillStep,
+  Step as ProcessStep,
   ReadStep,
   WriteStep,
 } from "../process/schema";
@@ -534,6 +535,22 @@ export const OWNER_WATCHED_KINDS = ["skill", "action", "read", "write", "convers
 
 /** A step the owner watches. */
 export type OwnerWatchedStep = ReadStep | ProcessSkillStep | WriteStep | ConversationStep;
+
+/**
+ * Supervisor audit (owner, 2026-12-06: "every failure, of any step kind"): a step the owner
+ * reviews. A watched step is reviewed as before; any other step (a fork, a for each, a match, a
+ * tell, a person, a collect, a hand off, a wait) only when it fails, to say why and what would
+ * fix it: its one decision is `stop`, with a note and a proposal for the operator.
+ */
+export type OwnerReviewedStep = OwnerWatchedStep | ProcessStep;
+
+/** Whether a step under review is one the owner watches (and may correct or run again). */
+export function isOwnerWatched(step: OwnerReviewedStep): step is OwnerWatchedStep {
+  return ownerWatches(step);
+}
+
+/** The decisions a failure of a step the owner doesn't watch allows. */
+export const OWNER_UNWATCHED_FAILED: readonly OversightActionName[] = ["stop"];
 
 /**
  * A failure running the step again can't get past: the model refused the file itself, or the file

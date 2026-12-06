@@ -8315,6 +8315,24 @@ Built on 0119's `tenant.handle`, `agent.email_code` and their two definer lookup
 | Shown | The agents' list, the triggers list, the MCP, a collect step's link page and Sloan's reach all show the short form (`agentAddresses`, `sloanAddress`, `shortStepAddress`). |
 | Checked | `packages/core/src/triggers/triggers.test.ts`, `account/reach.test.ts`, `apps/api/src/inbound-address-kinds.test.ts`, `collect-email.test.ts`, `triggers.test.ts`, `sloan-reach.test.ts`, `sandbox-inbound.test.ts`. |
 
+### 1.261 The supervisor steps in where it should (owner, 2026-12-06; no migration)
+
+The owner asked whether the supervisor (the area owner's run oversight, ARCHITECTURE §10.11, §10.26)
+is called at every step. It isn't, and shouldn't be: a review of a deterministic step that didn't fail
+costs a model call ($0.05 to $0.40 on Sonnet, staging 2026-12-06) and finds little. The audit of
+staging found it reasons well but was kept from acting. Decisions:
+
+| Topic | Decision |
+|---|---|
+| Every failure | A failure of any step kind is reviewed. A step the owner doesn't watch (a fork, a for each, a match, a tell, a person, a collect, a hand off, a wait) is reviewed once, only to `stop` with why and a `proposal` for the operator; the run fails as before, with the owner's diagnosis on it (`Executor.diagnoseFailure`, R-01a2484b). |
+| A refused action input | A write whose action input its tool refused before anything was sent is reviewed (it was skipped as `input_unresolved`, R-01a2451b): the owner sees the action's input and schema (`actionInput`), and a corrected one is mapped to the tool's as the step's own is. |
+| All of the data | A review shows the first 8,000 characters of the step's input, output or error and reads the rest with `read_step {part, from}`, at most 12 pages (`OVERSEE_READ_PAGES_MAX`); what it read counts as seen. It had stopped because "the input was cut off" (R-01a24869, R-01a244a9). |
+| A loop | The same step on later items of a loop counts once toward `maxPerRun` and the run's moves (R-01a2486d used its 10 on 10 items); each item keeps its own limit per step, and the cost limit holds. |
+| Free checks | The cheap watch's signals (empty result, unusual total, a confer's no) on a watched step are reviewed under `failures` as before. |
+| Before a write | Offered as a check on a step, beside confer ("Supervisor"), off unless the operator adds it; not a default. Next PR. |
+| The run's conclusion | Next PR. (1) An outcome check on every run, code first: did the run reach its goal and do the writes it says it made exist; when not, what failed. (2) A content review, the model reading the result (a report, the values written) against the goal: on for each agent's first 100 live runs ("hyper care"), then off unless the operator keeps it. |
+| Not every step | Declined: "every step" costs about 100 times a run's own model cost on a long run. |
+
 ## 2. Package layering
 
 Arrows point to allowed dependencies. Each package's `package.json` lists only these, and

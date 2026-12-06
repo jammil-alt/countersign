@@ -23,16 +23,19 @@
 import {
   // R6
   type AnomalySignal,
+  type Approval,
   askItemTitle,
   // P-4
   CHANNEL_TOOLS,
   CONVERSE_SKILL,
   cannotPassByRetrying,
   changedFields,
+  DEFAULT_APPROVAL,
   Decimal,
   type Duration,
   historyTotals,
   inventedIds,
+  isOwnerWatched,
   isPlainObject,
   type JsonSchema,
   LOCALE_ENGLISH_NAMES,
@@ -52,8 +55,10 @@ import {
   OWNER_HISTORY_MAX,
   OWNER_LOOP_MAX_COST_USD,
   OWNER_REVIEW_NOT_USED,
+  OWNER_UNWATCHED_FAILED,
   type OwnerCallable,
   type OwnerLookupRecord,
+  type OwnerReviewedStep,
   type OwnerWatchedStep,
   oversightActionToStore,
   oversightDefaults,
@@ -66,6 +71,7 @@ import {
   parseDuration,
   parseOversightDecision,
   parseSkillRef,
+  processes,
   type SkillDefinition,
   type StoredOversightAction,
   skillTools,
@@ -101,13 +107,18 @@ export interface OverseeRequest {
   workflowSlug: string;
   mode: "live" | "test";
   language?: Locale | undefined;
-  /** R6: a read, skill, write or conversation step. */
-  step: OwnerWatchedStep;
+  /** R6: a read, skill, write or conversation step; or any other step that failed (2026-12-06). */
+  step: OwnerReviewedStep;
   nodeId: string;
   stepRunId: string;
   seq: number;
   cause: OversightCause;
   input: unknown;
+  /**
+   * Supervisor audit (2026-12-06): `input` is a write step's action input, which its tool refused
+   * before anything was sent; it is described, and a corrected one checked, by the action's schema.
+   */
+  actionInput?: boolean | undefined;
   /** A failure's error and key; "" at a checkpoint. */
   error: string;
   errorKey: string;
@@ -461,6 +472,51 @@ function clip(value: unknown): unknown {
   return `${text.slice(0, DATA_MAX)}… (cut)`;
 }
 
+/**
+ * Supervisor audit (2026-12-06, R-01a24869, R-01a244a9): the step's input, output or error past
+ * the first DATA_MAX characters, read a page at a time with `read_step` ({part, from}). The
+ * review had stopped because "the input was cut off in what I was given".
+ */
+export const OVERSEE_READ_PAGES_MAX = 12;
+const READ_PARTS = ["input", "output", "error"] as const;
+type ReadPart = (typeof READ_PARTS)[number];
+
+function clipPart(value: unknown, part: ReadPart): unknown {
+  const text = typeof value === "string" ? value : JSON.stringify(value ?? null);
+  if (text.length <= DATA_MAX) return value;
+  return `${text.slice(0, DATA_MAX)}… (cut at ${DATA_MAX} of ${text.length} characters: call read_step with part "${part}" and from ${DATA_MAX} to read on)`;
+}
+
+/** One page of a part, as `read_step` answers it. */
+export function readStepPage(
+  full: Partial<Record<ReadPart, string>>,
+  input: unknown,
+): { text: string; error: boolean } {
+  const ask = isPlainObject(input) ? input : {};
+  const part = READ_PARTS.find((p) => p === ask.part);
+  if (!part) return { text: 'Give part ("input", "output" or "error") and from.', error: true };
+  const text = full[part];
+  if (text === undefined) return { text: `This review has no ${part}.`, error: true };
+  const from =
+    typeof ask.from === "number" && Number.isInteger(ask.from) && ask.from >= 0 ? ask.from : 0;
+  if (from >= text.length) {
+    return {
+      text: `The ${part} has ${text.length} characters; nothing from ${from}.`,
+      error: true,
+    };
+  }
+  const to = Math.min(text.length, from + DATA_MAX);
+  const more = to < text.length ? ` Read on from ${to}.` : " That is the end.";
+  return {
+    text: `${part}, characters ${from} to ${to} of ${text.length}:${more}\n${text.slice(from, to)}`,
+    error: false,
+  };
+}
+
+function fullText(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value ?? null);
+}
+
 function verdictOf(row: RecordedDecision): OverseeVerdict {
   switch (row.action) {
     case "retry":
@@ -508,9 +564,10 @@ async function skillOf(
 
 /** The step and what it calls, for the instructions: operator- and platform-written text. */
 function describe(
-  step: OwnerWatchedStep,
+  step: OwnerReviewedStep,
   def: SkillDefinition | null,
   deps: RuntimeDeps,
+  actionInput = false,
 ): {
   text: string;
   inputSchema: JsonSchema | undefined;
@@ -518,6 +575,14 @@ function describe(
   outputSchema: JsonSchema | undefined;
   fixed: string[];
 } {
+  // Supervisor audit (2026-12-06): any other step is shown as the operator built it, to diagnose.
+  if (!isOwnerWatched(step)) {
+    const lines = [
+      `Step "${step.name}" (id ${step.id}) is a ${step.kind} step of the plan. It failed, and the run ends with it. You can't run it again or change it: say what went wrong and why with \`stop\`, and propose the fix to the workflow in \`proposal\`.`,
+      `Its definition: ${String(clip(JSON.stringify(step)))}`,
+    ];
+    return { text: lines.join("\n"), inputSchema: undefined, outputSchema: undefined, fixed: [] };
+  }
   // R6: a conversation has no input to correct; its plan is the operator's (who, channel, goal).
   if (step.kind === "conversation") {
     const lines = [
@@ -539,6 +604,18 @@ function describe(
       outputSchema: def?.output,
       fixed: def?.fixedInputs ?? [],
     };
+  }
+  // Supervisor audit (2026-12-06): the action's input, refused before it became the tool's, is
+  // corrected against the action's own schema.
+  if (actionInput && step.kind === "write" && step.action) {
+    const action = step.action as processes.WriteAction;
+    const schema = processes.actionInputSchema(action);
+    const lines = [
+      `Step "${step.name}" (id ${step.id}) does the action ${processes.ACTION_SPECS[action]?.label ?? action}.`,
+      "Its input was refused before anything was sent: the error says why. A corrected input is the action's, in this schema.",
+      `Its input schema: ${JSON.stringify(schema)}`,
+    ];
+    return { text: lines.join("\n"), inputSchema: schema, outputSchema: undefined, fixed: [] };
   }
   const toolId = step.tool ?? `the ${step.kind === "write" ? step.action : step.kind} action`;
   const spec = step.tool === undefined ? undefined : deps.tools.get(step.tool)?.spec;
@@ -664,7 +741,12 @@ export async function overseeStep(
   // spoken. No model call is spent on a failed step that can't be retried; a checkpoint whose
   // write went out (v0.13 M32) may still go on, ask or stop, never run again.
   let allowed: readonly OversightActionName[] | undefined;
-  if (writes(deps, step, def)) {
+  // Supervisor audit (2026-12-06): a step the owner doesn't watch (a fork, a for each, a tell...)
+  // is reviewed only after it failed, to say why and propose the fix: `stop`, nothing else.
+  if (!isOwnerWatched(step)) {
+    if (req.cause !== "failed") return none("only a failure of this kind of step is reviewed");
+    allowed = OWNER_UNWATCHED_FAILED;
+  } else if (writes(deps, step, def)) {
     const actions = await store.stepActions(tenantId, req.stepRunId);
     const reached = actions.filter(reachedTool);
     // DECISION: a checkpoint that wrote is reviewed without `retry_with` (its write is done and
@@ -712,7 +794,7 @@ export async function overseeStep(
   // input), narrowed further by the write check above.
   const base0 =
     allowed ?? (step.kind === "conversation" ? ownerAllowedActions(step, req.cause) : undefined);
-  const described = describe(step, def, deps);
+  const described = describe(step, def, deps, req.actionInput === true);
   // v0.26: the executor may narrow it further (a step's question), never widen it; and `correct`
   // is never offered on a step that writes or reaches people (its result may already be written
   // or sent: invariant 8), nor on a result whose shape the step doesn't declare.
@@ -720,7 +802,7 @@ export async function overseeStep(
     ? (base0 ?? oversightDefaults(req.cause)).filter((a) => req.allowed?.includes(a))
     : base0;
   let decides =
-    writes(deps, step, def) || !described.outputSchema
+    !isOwnerWatched(step) || writes(deps, step, def) || !described.outputSchema
       ? (narrowed ?? oversightDefaults(req.cause)).filter((a) => a !== "correct")
       : narrowed;
   // AP tests, 2026-12-02: a failure running again can't get past (a file the model refused) is
@@ -821,11 +903,11 @@ export async function overseeStep(
   ].join("\n\n");
   const data = {
     step: { id: step.id, nodeId: req.nodeId, attempts: req.attempts, cause: req.cause },
-    input: clip(req.input),
+    input: clipPart(req.input, "input"),
     // v0.13 M32: a checkpoint has an output and no error.
     ...(checkpoint
-      ? { output: clip(req.output ?? null) }
-      : { error: clip(req.error), errorKey: req.errorKey }),
+      ? { output: clipPart(req.output ?? null, "output") }
+      : { error: clipPart(req.error, "error"), errorKey: req.errorKey }),
     ...(signals ? { signals } : {}),
     earlierSteps: context.earlier,
     pastDecisions: context.history,
@@ -913,10 +995,27 @@ export async function overseeStep(
       remember: !!req.owner,
     }) as never,
   };
+  // Supervisor audit (2026-12-06): what was cut from the first read, a page at a time.
+  const full: Partial<Record<ReadPart, string>> = {
+    input: fullText(req.input),
+    ...(checkpoint ? { output: fullText(req.output ?? null) } : { error: req.error }),
+  };
+  const cut = Object.values(full).some((t) => t !== undefined && t.length > DATA_MAX);
   const readTool = {
     name: OVERSEE_READ_TOOL,
-    description: "The step under review: already read, its result is above.",
-    input_schema: { type: "object", properties: {} } as never,
+    description: cut
+      ? `The step under review: its first read is above. Where a part was cut, call it with that part and a character offset (from) to read ${DATA_MAX} more characters.`
+      : "The step under review: already read, its result is above.",
+    input_schema: (cut
+      ? {
+          type: "object",
+          properties: {
+            part: { type: "string", enum: [...READ_PARTS] },
+            from: { type: "integer", minimum: 0 },
+          },
+          required: ["part", "from"],
+        }
+      : { type: "object", properties: {} }) as never,
   };
   const ctx: StepContext = {
     tenantId,
@@ -937,8 +1036,10 @@ export async function overseeStep(
   const lookupLog: OwnerLookupRecord[] = [];
   let result: LlmCallResult;
   let looked = 0;
+  let pages = 0;
   for (;;) {
     const mayLook = lookupTools.length + consultTools.length > 0 && looked < OWNER_LOOKUPS_MAX;
+    const mayRead = cut && pages < OVERSEE_READ_PAGES_MAX;
     try {
       result = await llm.message(
         {
@@ -959,10 +1060,11 @@ export async function overseeStep(
     const content = result.message.content;
     const calls = content.filter(
       (b): b is Extract<(typeof content)[number], { type: "tool_use" }> =>
-        b.type === "tool_use" && (byName.has(b.name) || b.name === OWNER_CONSULT_TOOL),
+        b.type === "tool_use" &&
+        ((mayLook && (byName.has(b.name) || b.name === OWNER_CONSULT_TOOL)) ||
+          (mayRead && b.name === OVERSEE_READ_TOOL)),
     );
     if (
-      !mayLook ||
       calls.length === 0 ||
       content.some((b) => b.type === "tool_use" && b.name === OVERSEE_FINISH_TOOL)
     ) {
@@ -970,6 +1072,19 @@ export async function overseeStep(
     }
     const results = [];
     for (const call of calls) {
+      if (call.name === OVERSEE_READ_TOOL) {
+        pages += 1;
+        const page = readStepPage(full, call.input);
+        // What it read counts as what the review saw (an id found there may be used).
+        if (!page.error) lookedUp.push(page.text);
+        results.push({
+          type: "tool_result" as const,
+          tool_use_id: call.id,
+          ...(page.error ? { is_error: true } : {}),
+          content: page.text,
+        });
+        continue;
+      }
       looked += 1;
       if (call.name === OWNER_CONSULT_TOOL) {
         const text = await consult(deps, req, consultable, call.input);
@@ -1010,6 +1125,17 @@ export async function overseeStep(
         is_error: o.status !== "done",
         content: String(clip(text)),
       });
+    }
+    // Every call needs an answer: one it may not make now (a lookup past its limit) is told so.
+    for (const b of content) {
+      if (b.type === "tool_use" && !calls.includes(b)) {
+        results.push({
+          type: "tool_result" as const,
+          tool_use_id: b.id,
+          is_error: true,
+          content: "Not available now: decide with finish.",
+        });
+      }
     }
     messages.push({ role: "assistant", content: content as never });
     messages.push({ role: "user", content: results });
@@ -1153,7 +1279,8 @@ export async function overseeStep(
   const label = ownerStepLabel(step);
   const words = OVERSIGHT_WORDS[req.language ?? "en"];
   // R6: the step's `checks.approval`, by its first approver.
-  const approval = ownerStepApproval(step);
+  // An unwatched step only stops, so it asks nobody: the default approval stands in.
+  const approval: Approval = isOwnerWatched(step) ? ownerStepApproval(step) : DEFAULT_APPROVAL;
   // v0.26: a draft fix is kept under its own name with its words in the note; its own "make it
   // permanent" item comes once its draft passed and the run went on on it, so it opens no
   // proposal item here.

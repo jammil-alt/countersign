@@ -14,6 +14,7 @@ import {
   type OversightActionName,
   type OwnerCallOutcome,
   type OwnerCheckEntry,
+  type OwnerReviewedStep,
   type OwnerWatchedStep,
   processes,
   type SkillDefinition,
@@ -645,8 +646,11 @@ export interface StepCatalog {
 /** A step for the run's own agent (its owner, R6) to review. */
 export interface OversightRequest {
   run: RunInfo;
-  /** The step as the owner watches it: a read, skill, write or conversation step. */
-  step: OwnerWatchedStep;
+  /**
+   * The step as the owner watches it: a read, skill, write or conversation step; or (supervisor
+   * audit, 2026-12-06) any other step that failed, reviewed only to `stop` with why.
+   */
+  step: OwnerReviewedStep;
   /** The step's durable name. */
   nodeId: string;
   stepRunId: string;
@@ -656,6 +660,11 @@ export interface OversightRequest {
   cause: "failed" | "checkpoint";
   /** The input the attempt ran with (resolved, or the corrected one). */
   input: unknown;
+  /**
+   * Supervisor audit (2026-12-06): `input` is a write step's action input, which its tool refused
+   * before anything was sent; a corrected one is the action's too.
+   */
+  actionInput?: boolean;
   /** A failure: the step's error, as it would fail the run. A checkpoint: "". */
   error: string;
   /** A failure: `<tool id or step kind>:<code>` (ARCHITECTURE §10.10). A checkpoint: "". */

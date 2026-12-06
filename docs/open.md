@@ -16,6 +16,10 @@ setting), **[decision]** the owner's call, **[check]** a look on staging or agai
 
 Now:
 
+- [ ] **The supervisor before a write, as a step check** [build]. "Supervisor" beside confer in a
+  step's checks, off by default (`docs/plan.md` §1.261).
+- [ ] **The supervisor's conclusion review** [build]. An outcome check on every run and a content
+  review on each agent's first 100 live runs (`docs/plan.md` §1.261).
 - [ ] **A full-access Resend key on staging** [owner]. Staging's `RESEND_API_KEY` can only send,
   so setting up a client's email (a domain and its own sending key) is refused (Sentry
   MEZONAS-API-Q). Make a Full access key in Resend, put it in the `staging` GitHub environment as

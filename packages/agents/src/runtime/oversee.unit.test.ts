@@ -31,6 +31,7 @@ import {
   overseeStep,
   ownerHistory,
   ownerReadTools,
+  readStepPage,
   runPlan,
   WATCH_PREAMBLE,
 } from "./oversee";
@@ -123,7 +124,7 @@ function store(actions: { id: string; status: string; error: unknown }[] = []) {
   return { s, records };
 }
 
-function request(step: OwnerWatchedStep, over: Partial<OverseeRequest> = {}): OverseeRequest {
+function request(step: OverseeRequest["step"], over: Partial<OverseeRequest> = {}): OverseeRequest {
   return {
     tenantId: "t1",
     runId: "r1",
@@ -1007,5 +1008,115 @@ describe("the loop's budget", () => {
     expect(
       await overseeStep(deps(second), over(store().s), request(fix, { seq: 2 })),
     ).toMatchObject({ action: "stop" });
+  });
+});
+
+// Supervisor audit (owner, 2026-12-06).
+describe("the supervisor audit", () => {
+  it("reads past the first 8,000 characters, a page at a time, and may use what it read", async () => {
+    const big = { rows: Array.from({ length: 900 }, (_, i) => ({ n: i, id: `rec-${i}` })) };
+    const model = new FakeModel([
+      { toolUse: { name: "read_step", input: { part: "input", from: 8000 } } },
+      finish({ action: "stop", note: "Read it all; the schema is wrong.", sources: [] }),
+    ]);
+    const { s } = store();
+    const verdict = await overseeStep(deps(model), s, request(fix, { input: big }));
+    expect(verdict).toMatchObject({ action: "stop" });
+    expect(String(readStep(model.requests[0]).input)).toContain('call read_step with part "input"');
+    expect(model.requests).toHaveLength(2);
+    const last = model.requests[1]?.messages.at(-1);
+    const block = Array.isArray(last?.content) ? last.content[0] : undefined;
+    expect(block).toMatchObject({ type: "tool_result" });
+    expect(String(block && "content" in block ? block.content : "")).toMatch(
+      /^input, characters 8000 to 16000 of \d+: Read on from 16000\./,
+    );
+  });
+
+  it("answers a page out of range, or a part it doesn't have, as an error", () => {
+    expect(readStepPage({ input: "abc" }, { part: "input", from: 5 }).error).toBe(true);
+    expect(readStepPage({ input: "abc" }, { part: "output", from: 0 }).error).toBe(true);
+    expect(readStepPage({ input: "abc" }, { part: "nope" }).error).toBe(true);
+    expect(readStepPage({ input: "abc" }, { part: "input", from: 1 })).toEqual({
+      text: "input, characters 1 to 3 of 3: That is the end.\nbc",
+      error: false,
+    });
+  });
+
+  it("corrects a refused action input against the action's own schema", async () => {
+    const mail = processes.Process.parse({
+      schemaVersion: 4,
+      triggers: [{ id: "t", on: { type: "manual", input: {} } }],
+      steps: [
+        {
+          id: "mail",
+          kind: "write",
+          name: "Send email",
+          action: "send_email",
+          input: { to: "a@b.co", subject: "Hi", body: "Hello" },
+        },
+      ],
+    }).steps[0] as OwnerWatchedStep;
+    const model = new FakeModel([
+      finish({
+        action: "retry_with",
+        input: { to: "a@b.co", subject: "Hi", body: "Hello" },
+        note: "Dropped the key Send email doesn't take.",
+        sources: [],
+      }),
+    ]);
+    const { s } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(mail, {
+        input: { to: "a@b.co", subject: "Hi", body: "Hello", text: "x" },
+        actionInput: true,
+        error: 'refused: Send email: Unrecognized key: "text"',
+      }),
+    );
+    expect(verdict).toMatchObject({ action: "retry_with" });
+    expect(String(model.requests[0]?.system)).toContain("does the action Send email");
+  });
+
+  it("reviews a failed step it doesn't watch only to stop, with a proposal", async () => {
+    const each = processes.Process.parse({
+      schemaVersion: 4,
+      triggers: [{ id: "t", on: { type: "manual", input: {} } }],
+      steps: [
+        {
+          id: "each",
+          kind: "for_each",
+          name: "Each manager",
+          over: "{{x}}",
+          steps: [
+            { id: "n", kind: "notify", name: "Tell", notify: { to: ["lead"], message: "y" } },
+          ],
+        },
+      ],
+    }).steps[0] as OverseeRequest["step"];
+    const model = new FakeModel([
+      finish({
+        action: "stop",
+        note: "x is a text, not a list.",
+        proposal: { summary: "Group the managers first", change: "Add a group step." },
+        sources: [],
+      }),
+    ]);
+    const { s, records } = store();
+    const verdict = await overseeStep(
+      deps(model),
+      s,
+      request(each, { input: null, error: '"{{x}}" is not a list', errorKey: "for_each:failed" }),
+    );
+    expect(verdict).toMatchObject({ action: "stop" });
+    expect(finishEnum(model.requests[0])).toEqual(["stop"]);
+    expect(String(model.requests[0]?.system)).toContain("is a for_each step of the plan");
+    expect(records[0]).toMatchObject({ action: "stop" });
+    expect(records[0]?.proposal).toBeTruthy();
+    // A step it doesn't watch is never reviewed after it succeeded.
+    const quiet = new FakeModel([]);
+    expect(
+      await overseeStep(deps(quiet), store().s, request(each, { cause: "checkpoint" })),
+    ).toMatchObject({ action: "none" });
   });
 });
