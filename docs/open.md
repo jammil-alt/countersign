@@ -867,6 +867,11 @@ Ideas to consider in the future, not agreed work (CLAUDE.md, "Build small"). Eac
 why it might matter, the date and the PR or person it came from. The owner promotes one by moving it
 to To do, or drops it by deleting the line; items older than 30 days come up in the weekly review.
 
+- **Rate-limit the form page's routes per address** (2026-12-06, #1068): a short link's code is
+  50 random bits, so guessing is hopeless, but a limit would make someone trying cheaper to notice.
+- **Voice per cell and a spreadsheet layout on the filled-in table** (2026-12-06, #1065): answer
+  columns stay ordinary column questions on `QuestionInput`, so both can be added cheaply.
+- **Save a half-filled form as the person goes** (2026-12-06, #1065): today they press Save.
 - **Edit an action step's own values in the builder** (2026-12-05, Bookkeeper): an action Do
   step's `rules.values` now reach its tool's settings (e.g. `book_confidence_auto`), set through
   the MCP or agent_edit only; a builder field would let the operator see and change them.
