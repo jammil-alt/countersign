@@ -3,10 +3,16 @@ import { pathForNotification } from "../notifications/links";
 import { changeModel, formatMoney } from "./change";
 import {
   ago,
+  askedFields,
+  cardQuickAnswers,
   clock,
   conversationOf,
+  fieldLabel,
+  fieldsAnswer,
   foldConversations,
   isChange,
+  isTestItem,
+  missingField,
   needOf,
   quickAnswers,
   signedInput,
@@ -168,5 +174,39 @@ describe("the Desk on the phone", () => {
     expect(pathForNotification({ kind: "lead_message", path: "/" })).toBe("/messages");
     expect(pathForNotification({ kind: "credits", path: "/settings" })).toBe("/settings");
     expect(pathForNotification(null)).toBe("/");
+  });
+
+  it("marks a test run's item", () => {
+    expect(isTestItem({ payload: { testRun: true } })).toBe(true);
+    expect(isTestItem({ payload: {} })).toBe(false);
+  });
+
+  it("answers a person step's fields as one object, each as its type", () => {
+    const payload = {
+      choices: [{ value: "card", label: "Card" }, { value: "cash" }],
+      fields: [
+        { name: "paid_with", type: "text", required: true },
+        { name: "amount", type: "money", required: true },
+        { name: "count", type: "number" },
+        { name: "billable", type: "yes_no", about: "Bill the client?" },
+      ],
+    };
+    const fields = askedFields(payload);
+    expect(fields?.map(fieldLabel)).toEqual(["Paid with", "Amount", "Count", "Bill the client?"]);
+    if (!fields) throw new Error("no fields");
+    // The first field is the button pressed; the amount is still needed.
+    expect(missingField(fields, {}, true)).toBe(true);
+    const values = { amount: "12.50", count: "3", billable: "no" };
+    expect(missingField(fields, values, true)).toBe(false);
+    expect(fieldsAnswer(fields, values, "card")).toEqual({
+      paid_with: "card",
+      amount: "12.50",
+      count: 3,
+      billable: false,
+    });
+    // More fields than a button fills: no one-tap answer on the Desk card.
+    expect(cardQuickAnswers(payload, "en")).toBeNull();
+    expect(cardQuickAnswers({ choices: payload.choices }, "en")).toHaveLength(2);
+    expect(askedFields({ fields: [] })).toBeNull();
   });
 });

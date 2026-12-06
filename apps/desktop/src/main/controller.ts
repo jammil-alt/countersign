@@ -289,7 +289,7 @@ export class Controller {
   }
 
   async openDesk(): Promise<void> {
-    await this.o.shell.openExternal(`${this.api.origin}/desk`);
+    await this.o.shell.openExternal(`${this.api.origin}/inbox`);
   }
 
   // ── Pairing ──
