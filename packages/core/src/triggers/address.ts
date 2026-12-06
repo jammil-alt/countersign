@@ -210,6 +210,11 @@ function isHandle(part: string): boolean {
   );
 }
 
+/** Whether this is a client handle as the database accepts it (`tenant_handle_check`, migration 0119). */
+export function isClientHandle(part: string): boolean {
+  return isHandle(part) && part !== "r" && part !== "sloan";
+}
+
 /** The readable word in front: lower case, letters, digits and dashes, 16 at most; `agent` if none is left. */
 export function shortAddressName(name: string): string {
   let out = "";

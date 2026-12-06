@@ -5,15 +5,18 @@
 // channels are ours to set (`PUT /api/ops/clients/:id/channels`); an agent's own stay on the
 // agent's page. Back-office words are English.
 import { type ChannelLine, formatPhone } from "@countersign/core";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { isApiError } from "../../api/client";
 import { apiRoutes } from "../../api/routes";
 import { useApi, useApiClient } from "../../api/useApi";
 import { ChannelLines } from "../../channels/ChannelLines";
 import { BusinessHoursCard, PersonHoursLine, PersonHoursSummary } from "../../hours/HoursParts";
 import { ChannelsEditor } from "../../people/PeoplePanel";
 import { AgentBadge, PersonBadge } from "../../ui/badges";
+import { Field, TextInput } from "../../ui/forms";
 import { Loaded, Section } from "../../ui/page";
-import { Card, Tag } from "../../ui/primitives";
+import { Button, Card, Tag } from "../../ui/primitives";
 
 /** Business hours and people's hours, read-only: the client admin changes them in the portal. */
 export function ClientHoursSection({ clientId }: { clientId: string }) {
@@ -86,6 +89,77 @@ const SOURCE: Record<ChannelLine["source"], string> = {
 };
 
 /**
+ * The client's email handle (owner, 2026-12-06): the last part of Sloan's and each area owner's
+ * address. Only we change it; the portal shows it. The database keeps every handle a client has
+ * had, so old addresses keep routing and no other client can take one.
+ */
+function HandleCard({ clientId }: { clientId: string }) {
+  const api = useApiClient();
+  const state = useApi(apiRoutes.opsSloanReach, { params: { id: clientId } });
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const reach = state.data;
+  const value = draft ?? reach?.handle ?? "";
+  return (
+    <Card flush title="Email handle" testId="ops-client-handle">
+      <div className="ui-card__body flex flex-col gap-3 text-sm">
+        {!reach ? null : (
+          <>
+            <p data-testid="ops-client-handle-current">
+              Current handle: <strong>{reach.handle}</strong>
+            </p>
+            {reach.email ? <p data-testid="ops-client-handle-sloan">Sloan: {reach.email}</p> : null}
+            {reach.owners.map((o) => (
+              <p key={o.email} data-testid="ops-client-handle-owner">
+                {o.name}: {o.email}
+              </p>
+            ))}
+            <Field label="Email handle" error={error ?? undefined}>
+              <TextInput
+                value={value}
+                maxLength={24}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setError(null);
+                }}
+                data-testid="ops-client-handle-input"
+              />
+            </Field>
+            <div>
+              <Button
+                variant="primary"
+                disabled={busy || value.trim().toLowerCase() === reach.handle}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    await api.call(apiRoutes.opsSetClientHandle, {
+                      params: { id: clientId },
+                      body: { handle: value },
+                    });
+                    setDraft(null);
+                    state.reload();
+                  } catch (e) {
+                    setError(isApiError(e) ? e.message : "That didn't save. Try again.");
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                data-testid="ops-client-handle-save"
+              >
+                Save handle
+              </Button>
+            </div>
+            <p className="text-ink-muted">Old handles keep working.</p>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/**
  * §1.150: where the client's people email and text Sloan, to pass on. Only their own people are
  * answered; anyone else gets the polite fixed reply.
  */
@@ -153,6 +227,7 @@ export function ClientChannelsSection({ clientId }: { clientId: string }) {
                 return next.bindings;
               }}
             />
+            <HandleCard clientId={clientId} />
             <SloanReachCard clientId={clientId} />
             <Card flush title="In use" testId="ops-client-channels-account">
               {data.account.length === 0 ? (

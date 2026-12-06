@@ -8349,6 +8349,18 @@ staging found it reasons well but was kept from acting. Decisions:
 | Content review | On a success that passed the outcome check, while due (`conclusionReviewDue`): the supervisor reads what the run delivers, every step's output and its writes, may look things up and page, and passes it (`continue`) or flags it (`stop`: an operator item, and what the End would hand on is held). `definition.oversight.conclusion`: `auto` (absent) is the agent's first 100 live runs (`HYPER_CARE_RUNS`, "hyper care"), `always`, or `off`; Settings, Definition, "Each run's result". One review per run, outside the step limits; live runs only. |
 | Not every step | Declined: "every step" costs about 100 times a run's own model cost on a long run. |
 
+### 1.263 A client's email handle is edited in the back office, shown in the portal (owner, 2026-12-06; no migration)
+
+Short addresses (§1.260, §1.261) end in `tenant.handle`. Only operators change it; the portal shows it.
+
+| Topic | Decision |
+|---|---|
+| Change | `PUT /api/ops/clients/:id/handle` `{ handle }` (operator): lower-cased, then the database's own rule (`isClientHandle` in core: 1 to 24 of a-z, 0-9, dashes, none at either end, not 6 or 8 hex characters, not `r` or `sloan`). A bad body is the platform's 400; another client's handle, a past one too, is 409 `handle_taken` (the migration 0119 trigger); a client may take back its own old handle. A change writes the audit row (`mount()`) and a `tenant_change` `{ setting: "handle" }`. |
+| Old handles | Never removed: mail to an old handle keeps routing. The screens say so. |
+| Reads | `handle` is in both Sloan reach views (`GET /api/sloan/reach`, `GET /api/ops/clients/:id/sloan/reach`) and in the ops client detail. |
+| Screens | Back office, client settings, Channels: "Email handle" with the addresses it makes, an edit field and Save. Portal, Settings, Channels: the handle and the addresses, read-only (new `channels.handle` keys in all six languages). |
+| MCP | Not reachable for writes: `/api/ops/clients/:id/handle` is not under the MCP's write prefixes (as the account's channels are not). |
+
 ## 2. Package layering
 
 Arrows point to allowed dependencies. Each package's `package.json` lists only these, and

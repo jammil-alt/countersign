@@ -895,6 +895,7 @@ export function opsClientRoutes(app: Hono<AppEnv>): void {
       client: {
         id: t.id,
         name: t.name,
+        handle: t.handle,
         timezone: t.timezone,
         settings: t.settings,
         createdAt: t.createdAt.toISOString(),

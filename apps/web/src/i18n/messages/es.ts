@@ -3474,6 +3474,9 @@ export const es: Messages = {
   "channels.accountHelp": "Todos los agentes los usan, salvo los que tienen los suyos.",
   "channels.accountNone":
     "Su cuenta aún no tiene número ni dirección de correo. Nosotros los configuramos.",
+  "channels.handle": "Identificador de correo",
+  "channels.handleHelp":
+    "La parte de sus direcciones que va después del nombre. Lo cambiamos nosotros; los identificadores anteriores siguen funcionando.",
   "channels.agents": "Sus agentes",
   "channels.agentsNone": "Aún no hay agentes.",
   "channels.notSetUp": "Aún sin configurar",

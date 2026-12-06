@@ -21,6 +21,8 @@ import { askSloan } from "../paths";
 export function PortalChannels() {
   const { t } = useI18n();
   const state = useApi(apiRoutes.portalChannels);
+  // Owner, 2026-12-06: the email handle and the addresses it makes, read-only (we change it).
+  const reach = useApi(apiRoutes.portalSloanReach).data;
   const session = useSession();
   const client =
     session.tenants.find((c) => c.id === session.activeTenantId) ?? session.tenants[0] ?? null;
@@ -30,6 +32,24 @@ export function PortalChannels() {
     <Loaded state={state}>
       {(data) => (
         <div className="flex flex-col gap-6" data-testid="portal-channels">
+          {reach?.handle ? (
+            <Card flush title={t("channels.handle")} testId="portal-channels-handle">
+              <div className="ui-card__body flex flex-col gap-1 text-sm">
+                <p data-testid="portal-channels-handle-value">
+                  <strong>{reach.handle}</strong>
+                </p>
+                {reach.email ? (
+                  <p data-testid="portal-channels-handle-sloan">Sloan: {reach.email}</p>
+                ) : null}
+                {reach.owners.map((o) => (
+                  <p key={o.email} data-testid="portal-channels-handle-owner">
+                    {o.name}: {o.email}
+                  </p>
+                ))}
+                <p className="text-ink-muted">{t("channels.handleHelp")}</p>
+              </div>
+            </Card>
+          ) : null}
           <Card flush title={t("channels.account")} testId="portal-channels-account">
             <p className="ui-card__body text-sm text-ink-muted">{t("channels.accountHelp")}</p>
             {data.account.length === 0 ? (
